@@ -10,16 +10,16 @@ Use **Inherit theory** in the editor to build on a published edition. **Open fil
 
 ## Website source
 
-[ADA_Website_v8.tar.xz](ADA_Website_v8.tar.xz) contains the complete v8 release, including the website, original editor, build tools, Worker, schema, books, tests and deployment command. Private drafts and account data are stored separately on Cloudflare.
+[ADA_Website_v8_1.tar.xz](ADA_Website_v8_1.tar.xz) contains the complete v8.1 release, including the website, original editor, build tools, Worker, schema, books, tests and deployment command. Private drafts and account data are stored separately on Cloudflare.
 
 To preview this version locally with Node.js 24 and npm, run the following in a checkout of this repository.
 
 ```sh
-tar -xf ADA_Website_v8.tar.xz
+tar -xf ADA_Website_v8_1.tar.xz
 cd ADA_Website
 bash preview.sh
 ```
 
 Open [localhost](http://localhost:8787/). See the extracted README for release instructions and tests.
 
-The archive's SHA-256 digest is `888df1f69806caf760a83a7a47ae1fb254de2704cbcaeda1137f7404595bb08a`.
+The archive's SHA-256 digest is `ad2ec2e9fc3cbbdfa3a4e60d83e9f1d11544edbc8a76b63a3a591c0a44825f62`.
