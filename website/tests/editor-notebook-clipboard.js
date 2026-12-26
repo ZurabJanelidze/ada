@@ -137,4 +137,19 @@ q('.copyPolished').click();await until(()=>written);
 assert(written.startsWith('Proof. '+given)&&written.includes('Step 1#1')&&!written.includes('Step 1#4'),
  'Polished proof did not use the displayed assumption and numbers. '+written);
 assert(source()===pasted,'Copy applied the polished proof');
-return {copy:true,cut:true,paste:true,assumption:true,expanded:true,partial:true,multipleDigits:true,opener:true,multiline:true,polished:true,declarationOrder:true,confirmed:4};
+assert(written.includes('Conclude F(x).')&&written.includes('with F(): F(y).')&&
+  !/[₀-₉]/.test(written+q('.polishPreview').innerText),'Internal names escaped into the polished proof');
+[...document.querySelectorAll('#dialog button')].find(b=>b.textContent==='Cancel').click();
+// Replace the three original paragraphs with one editable destination,
+// then paste the actual clipboard payload through the Notebook handler.
+view.dispatch({changes:{from:view.state.doc.line(6).from,to:view.state.doc.line(8).to,insert:assumption},
+  userEvent:'input.type'});
+await until(()=>source()===initial.replace(canonical,assumption)&&q('.nbHit[data-line="6"]'));
+await wait(350);
+await focus(6);select();transfer('paste',written);
+const rewritten=source().slice(source().indexOf(theorem)+theorem.length,source().indexOf('# '+literal));
+assert(rewritten.includes('Conclude F(x).')&&rewritten.includes('by [1.4.1]#4 with F(): F(y).')&&!/[₀-₉]/.test(rewritten),
+ 'Pasting changed the variables in the polished proof. '+rewritten);
+q('#run').click();await until(idle,30000);
+await until(()=>document.querySelectorAll('.nbVerdict[data-state="confirmed"]').length===4,20000);
+return {polishedPaste:true,copy:true,cut:true,paste:true,assumption:true,expanded:true,partial:true,multipleDigits:true,opener:true,multiline:true,polished:true,declarationOrder:true,confirmed:4};

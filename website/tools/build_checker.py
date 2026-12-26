@@ -250,7 +250,7 @@ def _saved_derivation(A, request, recipe, choice_refs):
 
 
 def install_verified_replays(html, *, publication=False):
-    """Replay imports in both editors. The interactive editor handles its own local proposals."""
+    """Validate stored deductions for imports, publication and read-only structure scans."""
     from build_reader import once
     if 'def _valid_saved_operations(' in html:
         return html
@@ -279,14 +279,26 @@ def install_verified_replays(html, *, publication=False):
         # from a full application. Both use the same kernel _apply method.
         html = once(html, 'full_only=True, outputs=tuple(map(ada.exp, op[3])))',
                     "full_only=op[4:] != ['conditional'], outputs=tuple(map(ada.exp, op[3])))")
+    else:
+        # A saved file is untrusted. Keep these operations separate from
+        # interactive search proposals, including when the worker is reused.
+        marker = "        cache.replay_lines=data.get('replayLines', {})"
+        html = once(html, marker, marker + """
+        stored = data.get('structureReplay') if getattr(ada, '__version__', None) == '57' else None
+        cache.structure_replay = stored if isinstance(stored, dict) else {}""")
+        # A background scan can resume an unchanged prefix. The same words
+        # with different (or missing) deductions require a new inspection.
+        marker = '            keys=[(n,line,restored.get(i)) for i,(n,line) in enumerate(zip(numbers,lines))]'
+        html = once(html, marker, """            recorded = getattr(self, 'structure_replay', {})
+            keys=[(n,line,restored.get(i),recorded.get(str(n))) for i,(n,line) in enumerate(zip(numbers,lines))]""")
     # Use the original command number, including any generated rest stages,
     # before _search_goal receives a potentially shared search-budget key.
     marker = "                hints = _hint_facts(row, hint_text, body, refs, A)"
-    guard = '' if publication else 'prefix and '
+    field = "'replay_lines'" if publication else "'replay_lines' if prefix else 'structure_replay'"
     html = once(html, marker, marker + """
-                if """ + guard + """draft is None and kind in ('compute', 'prove'):
+                if draft is None and kind in ('compute', 'prove'):
                     holder = report if prefix else getattr(report, 'memory', None)
-                    records_by_line = getattr(holder, 'replay_lines', None)
+                    records_by_line = getattr(holder, """ + field + """, None)
                     if isinstance(records_by_line, dict) and number in records_by_line:
                         row['_saved_operations'] = records_by_line[number]""")
     marker = "    rules = tuple(h for h in row.get('hintRefs', ()) if h in _RULE_HINTS)"

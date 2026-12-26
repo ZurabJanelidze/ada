@@ -3,7 +3,7 @@ from contextlib import ExitStack
 import importlib
 from unittest import TestCase, main
 
-from search_separation import ROOT, runtime
+from search_separation import ROOT, runtime, source
 
 
 class ExpressionStructure(TestCase):
@@ -21,6 +21,31 @@ class ExpressionStructure(TestCase):
         cache.uniform_search = False
         return self.editor.run_document(lines, list(map(str,range(1,len(lines)+1))),
                                         cache=cache, seconds=0)['rows']
+
+    def test_v57_scan_rechecks_recorded_deductions_when_only_the_record_changes(self):
+        html = (ROOT / 'public/editor/index.html').read_text()
+        with runtime(html.replace(source(html, 'ada-source'), source(html, 'ada-source-v57'), 1)) as editor:
+            editor.ada.notebook(printing=False, mode='console')
+            cache = editor.DocumentCache()
+            cache.strict_insertion = True
+            cache.search_lines = set()
+            cache.uniform_search = True
+            lines = ['Argument Sample', 'Formulators F(), x, M(,)', 'Assume M(F(),F(x))',
+                     'Prove M(F(),F(x)) by using citation', 'QED']
+
+            def inspect(actions):
+                cache.structure_replay = {'4': actions} if actions else {}
+                return editor.run_document(lines, list('12345'), seconds=0, cache=cache)['rows'][3]
+
+            # A checked citation can still be non-uniform. Inspect the actual
+            # deduction even when the preference for NEW proofs is uniform.
+            statement = '[M[F[]][F[x]]]'
+            result = inspect([['restate', statement]])
+            self.assertEqual(result['status'], 'ok')
+            self.assertTrue(result['uniformity'] and result['saturation'])
+            self.assertEqual(inspect([['assume', statement]])['status'], 'error')
+            self.assertEqual(inspect(None)['status'], 'miss')
+            self.assertEqual(inspect([['restate', statement]])['status'], 'ok')
 
     def test_relative_to_bindings_and_positions(self):
         for text, fixed, saturated, uniform in (

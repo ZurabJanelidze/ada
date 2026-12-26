@@ -131,6 +131,39 @@ class ProofNames(unittest.TestCase):
             with self.subTest(claim=claim):
                 self.assertIn(expected, self.generated(self.editor, claim)['sourceSteps'])
 
+    def test_v57_polish_uses_the_names_in_each_written_argument(self):
+        html = (ROOT / 'public/editor/index.html').read_text()
+        with runtime(html.replace(source(html, 'ada-source'), source(html, 'ada-source-v57'), 1)) as editor:
+            editor.ada.notebook(printing=False, mode='console')
+            cache = editor.DocumentCache()
+            cache.strict_insertion = True
+            lines = ['Theory Example']
+            # The editor wraps each handwritten argument in a checking block.
+            # Its variables need not use the same spelling as the theorem.
+            for x, y, f in [('x', 'y', 'F'), ('x', 'y', 'F'), ('p₁', 'p₂', 'Q₄')]:
+                claim = len(lines) + 1
+                given = f'Let {x}, {y}, {f}() be such that {x} = {y}, {f}({x})'
+                lines.extend(['Theorem For any x, y, F() if x = y, F(x) then F(y)',
+                              f'Proof !checking @{claim}', 'Proof', given,
+                              f'Conclude @{claim+3}#5', f'Conclude @{claim+3}#4({f}())',
+                              'QED', 'QED', f'Proof of @{claim} by @{claim+1}'])
+                def check(commands):
+                    labels = [str(i + 1) for i in range(len(commands))]
+                    return editor.run_document(commands, labels, seconds=0, cache=cache)['rows']
+                rows = check(lines.copy())
+                self.assertTrue(all(r['status'] == 'ok' for r in rows))
+                polished = rows[claim]['polished']
+                self.assertEqual(polished['sourceSteps'][2:5], [
+                    given, f'Conclude {f}({x})', f'Conclude @{claim+1}.1.1#4({f}())'])
+                self.assertEqual(polished['proofReadings'][4], f'{f}({y})')
+                self.assertIn(f'{x} = {y}', polished['proofReadings'][5])
+            # Editing the deduction must still invalidate the result. Restoring
+            # it through the incremental checker must restore the same names.
+            invalid = lines.copy()
+            invalid[-4] = 'Conclude missing'
+            self.assertNotEqual(check(invalid)[-4]['status'], 'ok')
+            self.assertEqual(check(lines)[claim]['polished'], polished)
+
     def test_v55_previous_declarations_and_witness(self):
         html = (ROOT / 'public/editor/index.html').read_text()
         with runtime(html.replace(source(html, 'ada-source'), source(html, 'ada-source-v55'), 1)) as editor:

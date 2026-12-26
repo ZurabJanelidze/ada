@@ -3653,6 +3653,8 @@ def check_document(raw):
         cache.search_lines=set(data['searchLines']) if 'searchLines' in data else None
         cache.uniform_search=data.get('uniformSearch',True) is not False
         cache.replay_lines=data.get('replayLines', {})
+        stored = data.get('structureReplay') if getattr(ada, '__version__', None) == '57' else None
+        cache.structure_replay = stored if isinstance(stored, dict) else {}
         cache.batch_partial=data.get('batchPartial',False)
         cache.conditional_line=data.get('conditionalLine')
         cache.pending_proof=None
@@ -88823,6 +88825,14 @@ def _scope_names(refs):
 """Manuscript spellings for a checked search result, local to one proof block."""
 
 
+def _written_inputs(argument, refs):
+    """Restore only the inputs declared in this particular handwritten block."""
+    aliases = {str(actual): str(name) for name, actual in (refs.aliases or {}).items()}
+    return {token: aliases.get(token, token)
+            for kind, statement in argument._steps if kind == 'assumption'
+            for token in map(str, ada.contextTokens(statement))}
+
+
 class _ProofNames(dict):
     """Map active tokens to printed names. Preferences are not declarations."""
 
@@ -89331,7 +89341,7 @@ def _result_words(value, refs, *, literal=False, hint=None, local_aliases=None, 
     return ''
 
 
-def _source_steps(A, start, refs, B, theory, stop=None, *, first=None, target=None, prove=False, readings=None):
+def _source_steps(A, start, refs, B, theory, stop=None, *, first=None, target=None, prove=False, readings=None, written=None):
     """Turn successful steps into editable commands. Do not trust the display
     transcript as evidence. Every inserted command goes through ADA again."""
     lines = []
@@ -89374,7 +89384,7 @@ def _source_steps(A, start, refs, B, theory, stop=None, *, first=None, target=No
     generated_witnesses = set()
     def emit(steps, notes, visible, base, names, offset=0, root=False):
         nonlocal selections
-        if root and offset < len(steps) and ':' in steps[-1][1]:
+        if written is None and root and offset < len(steps) and ':' in steps[-1][1]:
             names = _ProofNames(names, _display_form(steps[-1][1], names, simplify=False))
         local = visible.copy()
         prefix, dot, digit = (base or '1').rpartition('.')
@@ -89394,7 +89404,11 @@ def _source_steps(A, start, refs, B, theory, stop=None, *, first=None, target=No
                                   if isinstance(a, ada.argument) and a._closed}
                 child_notes, child_steps = child
                 arg = selections.get(id(child_steps))
-                child_names = names.child(arg) if isinstance(names, _ProofNames) else names.copy()
+                inputs = written.get(('proof-inputs', id(child_steps))) if written is not None else None
+                if inputs is not None:
+                    child_names = _ProofNames(names, '', inputs=inputs)
+                else:
+                    child_names = names.child(arg) if isinstance(names, _ProofNames) else names.copy()
                 lines.append('Proof')
                 emit(child_steps, child_notes, local, here + '.1', child_names)
                 selected = arg._closing_selection if arg is not None else None
@@ -94268,7 +94282,8 @@ class DocumentCache:
             # A restored fact is a different cache entry from an authored
             # inference, even if its line number and source happen to match.
             restored=getattr(self, 'restored', {})
-            keys=[(n,line,restored.get(i)) for i,(n,line) in enumerate(zip(numbers,lines))]
+            recorded = getattr(self, 'structure_replay', {})
+            keys=[(n,line,restored.get(i),recorded.get(str(n))) for i,(n,line) in enumerate(zip(numbers,lines))]
             start=0
             mode=_search_policy(self)
             modes=getattr(self,'_uniform_modes',())
@@ -95219,9 +95234,9 @@ def _run_lines(lines, numbers, base, B, imported, named, origins, seconds, repor
                     body = str(request)
                     row['iff'] = False
                 hints = _hint_facts(row, hint_text, body, refs, A)
-                if prefix and draft is None and kind in ('compute', 'prove'):
+                if draft is None and kind in ('compute', 'prove'):
                     holder = report if prefix else getattr(report, 'memory', None)
-                    records_by_line = getattr(holder, 'replay_lines', None)
+                    records_by_line = getattr(holder, 'replay_lines' if prefix else 'structure_replay', None)
                     if isinstance(records_by_line, dict) and number in records_by_line:
                         row['_saved_operations'] = records_by_line[number]
                 if not prefix and kind in ('compute','prove') and draft is None:
@@ -95295,6 +95310,8 @@ def _run_lines(lines, numbers, base, B, imported, named, origins, seconds, repor
                         if missing:
                             _derive_missing_orders(A, missing, A._evidence().facts())
                     value = A.end(*selected)
+                    if ending.proving and not prefix:
+                        history['proof-inputs', id(A._steps)] = _written_inputs(A, ending.refs)
                     if shown is not None and value:
                         shown_goal = _statement(shown, frame.refs, cite=True)
                         if not _same_goal(shown_goal, value, scopes.table[rows[ending.header]["scope"]]):
@@ -95348,7 +95365,7 @@ def _run_lines(lines, numbers, base, B, imported, named, origins, seconds, repor
                                 prior.pop(ending.proving, None)
                                 prior.bind(frame.refs.names)
                                 readings = {}
-                                script = _source_steps(frame.arg, first, prior, B, False, first=loc,
+                                script = _source_steps(frame.arg, first, prior, B, False, first=loc, written=history,
                                                        prove=True, readings=readings)
                                 rows[header]['polished'] = dict(sourceSteps=script, proofReadings=readings)
                             except (ValueError, TypeError, KeyError, IndexError, RecursionError):
@@ -119555,6 +119572,29 @@ function captureStructure(m){
  })
 }
 
+// A published proof may abbreviate a deduction. Send its actual steps,
+// never the saved verdict. Both scans replay them under the current
+// assumptions with search disabled and without a provisional draft pass.
+function structureScanOptions(plan){
+ if(kernelVersion!=='57')return {};
+ const stored=currentProofView()?.replayLines;
+ if(stored&&Object.keys(stored).length)return {structureReplay:stored,strictInsertion:true};
+ // An open manuscript can also have strictly checked steps from this
+ // session. Reuse only those from the exact same checking plan.
+ const base=currentBase(),prior=base?.layout.plan;
+ if(!prior||prior.lines.length!==plan.lines.length||
+    !plan.lines.every((s,k)=>s===prior.lines[k]&&plan.numbers[k]===prior.numbers[k]))return {};
+ const steps={};
+ for(const [k,line] of plan.lines.entries()){
+   if(!/^(?:Prove|Compute|Similarly)\b/i.test(line))continue;
+   const row=base.raw.rows[k];
+   if(!verifiedResult(row))continue;
+   if(row.checkedSteps?.length)steps[plan.numbers[k]]=row.checkedSteps;
+   else if(/^Prove !choose /i.test(line))steps[plan.numbers[k]]=[['choice']]
+ }
+ return Object.keys(steps).length?{structureReplay:steps,strictInsertion:true}:{}
+}
+
 // With automatic proof checking off, or only a partial check, use a
 // separate read-only worker. It cannot insert steps, publish facts or
 // change the search worker's cache. Reuse its prefix across nearby edits.
@@ -119592,7 +119632,7 @@ function scanStructure(){
    if(current())showStructureReport(structureReport(shape,[]),layout)
  }
  function send(){
-   engine.postMessage({id:'structure',boolean:active.boolean,seconds:0,searchLines:[],
+   engine.postMessage({id:'structure',boolean:active.boolean,seconds:0,searchLines:[],...structureScanOptions(plan),
      lines:plan.lines,numbers:plan.numbers,...(reuse?{previous:'structure'}:{imports:importPayload})})
  }
  engine.onerror=engine.onmessageerror=fail;
@@ -121482,6 +121522,7 @@ function performCheck(){
    busy(true);
    const packet=checkPayload(running,false,plan);
    packet.searchLines=[];packet.retry=false;
+   Object.assign(packet,structureScanOptions(plan));
    // Replay every line, even folded or previously confirmed proofs. Keep
    // existing handles available for subsequent incremental proof checks.
    packet.local={first:0,restore:[],retain:base?.raw.rows.map(r=>r.checkedFact).filter(Boolean)||[]};

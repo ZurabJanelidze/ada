@@ -120,6 +120,29 @@ function captureStructure(m){
  })
 }
 
+// A published proof may abbreviate a deduction. Send its actual steps,
+// never the saved verdict. Both scans replay them under the current
+// assumptions with search disabled and without a provisional draft pass.
+function structureScanOptions(plan){
+ if(kernelVersion!=='57')return {};
+ const stored=currentProofView()?.replayLines;
+ if(stored&&Object.keys(stored).length)return {structureReplay:stored,strictInsertion:true};
+ // An open manuscript can also have strictly checked steps from this
+ // session. Reuse only those from the exact same checking plan.
+ const base=currentBase(),prior=base?.layout.plan;
+ if(!prior||prior.lines.length!==plan.lines.length||
+    !plan.lines.every((s,k)=>s===prior.lines[k]&&plan.numbers[k]===prior.numbers[k]))return {};
+ const steps={};
+ for(const [k,line] of plan.lines.entries()){
+   if(!/^(?:Prove|Compute|Similarly)\b/i.test(line))continue;
+   const row=base.raw.rows[k];
+   if(!verifiedResult(row))continue;
+   if(row.checkedSteps?.length)steps[plan.numbers[k]]=row.checkedSteps;
+   else if(/^Prove !choose /i.test(line))steps[plan.numbers[k]]=[['choice']]
+ }
+ return Object.keys(steps).length?{structureReplay:steps,strictInsertion:true}:{}
+}
+
 // With automatic proof checking off, or only a partial check, use a
 // separate read-only worker. It cannot insert steps, publish facts or
 // change the search worker's cache. Reuse its prefix across nearby edits.
@@ -157,7 +180,7 @@ function scanStructure(){
    if(current())showStructureReport(structureReport(shape,[]),layout)
  }
  function send(){
-   engine.postMessage({id:'structure',boolean:active.boolean,seconds:0,searchLines:[],
+   engine.postMessage({id:'structure',boolean:active.boolean,seconds:0,searchLines:[],...structureScanOptions(plan),
      lines:plan.lines,numbers:plan.numbers,...(reuse?{previous:'structure'}:{imports:importPayload})})
  }
  engine.onerror=engine.onmessageerror=fail;

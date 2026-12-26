@@ -1,6 +1,14 @@
 """Manuscript spellings for a checked search result, local to one proof block."""
 
 
+def _written_inputs(argument, refs):
+    """Restore only the inputs declared in this particular handwritten block."""
+    aliases = {str(actual): str(name) for name, actual in (refs.aliases or {}).items()}
+    return {token: aliases.get(token, token)
+            for kind, statement in argument._steps if kind == 'assumption'
+            for token in map(str, ada.contextTokens(statement))}
+
+
 class _ProofNames(dict):
     """Map active tokens to printed names. Preferences are not declarations."""
 

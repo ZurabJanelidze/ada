@@ -597,15 +597,30 @@ def _inference_names(html):
     html = once(html, marker, '            incoming = scope\n' + marker)
     html = once(html, 'opening = _result_words(_display_form(statement,names), scope,',
                 'opening = _result_words(_display_form(statement,names), incoming,')
+    # The parent receives a fresh copy of each closed inference. Remember
+    # the actual declarations and their manuscript aliases before export.
+    # history is rolled back together with the checked steps during edits.
+    marker = '                    value = A.end(*selected)'
+    html = once(html, marker, marker + '''
+                    if ending.proving and not prefix:
+                        history['proof-inputs', id(A._steps)] = _written_inputs(A, ending.refs)''')
+    marker = 'def _source_steps(A, start, refs, B, theory, stop=None, *, first=None, target=None, prove=False, readings=None):'
+    html = once(html, marker, marker.replace('readings=None', 'readings=None, written=None'))
+    marker = 'script = _source_steps(frame.arg, first, prior, B, False, first=loc,'
+    html = once(html, marker, marker + ' written=history,')
     marker = "        local = visible.copy()\n        prefix, dot, digit = (base or '1').rpartition('.')"
-    html = once(html, marker, '''        if root and offset < len(steps) and ':' in steps[-1][1]:
+    html = once(html, marker, '''        if written is None and root and offset < len(steps) and ':' in steps[-1][1]:
             names = _ProofNames(names, _display_form(steps[-1][1], names, simplify=False))
 ''' + marker)
     html = once(html, '''                child_names = names.copy()
                 lines.append('Proof')
                 emit(child_steps, child_notes, local, here + '.1', child_names)
                 arg = selections.get(id(child_steps))''', '''                arg = selections.get(id(child_steps))
-                child_names = names.child(arg) if isinstance(names, _ProofNames) else names.copy()
+                inputs = written.get(('proof-inputs', id(child_steps))) if written is not None else None
+                if inputs is not None:
+                    child_names = _ProofNames(names, '', inputs=inputs)
+                else:
+                    child_names = names.child(arg) if isinstance(names, _ProofNames) else names.copy()
                 lines.append('Proof')
                 emit(child_steps, child_notes, local, here + '.1', child_names)''')
     html = once(html, '''                local = names.copy()

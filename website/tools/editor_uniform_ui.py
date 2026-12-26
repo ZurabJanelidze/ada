@@ -171,6 +171,7 @@ def uniform_ui(html):
    busy(true);
    const packet=checkPayload(running,false,plan);
    packet.searchLines=[];packet.retry=false;
+   Object.assign(packet,structureScanOptions(plan));
    // Replay every line, even folded or previously confirmed proofs. Keep
    // existing handles available for subsequent incremental proof checks.
    packet.local={first:0,restore:[],retain:base?.raw.rows.map(r=>r.checkedFact).filter(Boolean)||[]};

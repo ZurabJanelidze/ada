@@ -100,6 +100,8 @@ def build(output):
     from step_numbers import proof_steps
     html = proof_steps(html, once)
     html = kernel_picker(editor_fresh_names.apply(html, include_v57=True))
+    from build_checker import install_verified_replays
+    html = install_verified_replays(html)
     with output.open('x', encoding='utf-8') as f:
         f.write(html)
 

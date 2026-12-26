@@ -1338,6 +1338,36 @@ if(step===27) {
   assert(renumbered!==citation&&moved.replayLines?.[renumbered]?.length,'move saved deductions with their commands');
   const again=await window.adaCheckPythonEditionV57(edited);
   assert(again.complete&&again.confirmed===2&&testEditor.packets===packets,'saved steps must survive a comment edit');
-  return {step:'abbreviated-proof-publication'};
+  return {step:'abbreviated-proof-publication',next:'index.html?publication='+encodeURIComponent(published.id)};
+}
+if(step===28) {
+  await appear('.cm-content');
+  assert(select('#title').value==='Abbreviated proofs','reopen the published edition');
+  const before=testEditor.saveSource(),verdicts=testEditor.verdicts.join(',');
+  assert(verdicts==='confirmed,confirmed','load both published proofs');
+  const complete=()=>{
+    const current=window.adaCurrentStructure();
+    return current?.structure==='S'&&current.structureLines.every(line=>
+      !line||line.value==='S'&&!line.steps?.includes('?'));
+  };
+  await until(()=>window.adaCurrentStructure(),30000);
+  assert(complete(),'the automatic scan must inspect all published steps');
+  const scans=[],post=Worker.prototype.postMessage;
+  Worker.prototype.postMessage=function(data,...options){
+    if(data?.structureReplay)scans.push(data);
+    return post.call(this,data,...options);
+  };
+  try {
+    select('#checkUniformity').click();
+    await until(()=>select('#dialog').open&&select('#stopCompute').disabled,30000);
+    const report=select('#dialog').innerText;
+    assert(report.includes('Saturated')&&report.includes('Uniform')&&!report.includes('Scan incomplete'),report);
+    assert(complete()&&scans.some(p=>p.seconds===0&&p.searchLines?.length===0&&p.strictInsertion&&
+       Object.keys(p.structureReplay).length===2),'scan the recorded deductions without searching');
+    assert(testEditor.saveSource()===before&&testEditor.verdicts.join(',')===verdicts,
+      'structure checks must leave the edition and proof verdicts unchanged');
+    select('#close').click();
+  } finally { Worker.prototype.postMessage=post; }
+  return {step:'published-saturation-scan'};
 }
 throw Error('Unrecognised browser step '+step);
