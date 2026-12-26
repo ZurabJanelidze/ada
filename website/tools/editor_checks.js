@@ -9,7 +9,9 @@ function trackRequests(update,meta){
    for(let i=doc.lineAt(from).number-1;i<doc.lineAt(to).number;i++){
      const row=meta[i];
      for(const step of row.steps||[row]){
-       if(!isSearch(step.cmd)||step.waiting)continue;
+       // Result-first Conclude can carry a rule hint. Record the edit
+       // here and let scopeEdit select only actual search commands.
+       if(step.waiting||!isSearch(step.cmd)&&!(step.cmd==='conclude'&&/\sby\s/i.test(step.line.text)))continue;
        const start=step.from??row.line.from,end=step.to??row.line.to;
        if(from<end&&(to>start||from===to&&from===start))editedRequests.add(end)
      }

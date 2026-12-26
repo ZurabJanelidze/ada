@@ -187,6 +187,7 @@
       <li><code>by closure of argument</code> suggests proving an inference by <a href="#closure">closing a subargument</a> under its premises.</li>
       <li><code>by introduction via equality</code> suggests <a href="#introduction">introducing a fresh formulator</a> with its defining equation.</li>
     </ul>
+    <p>All four hints work after <code>Conclude</code> in a proof. For example, <code>Conclude Q(a) by application of inference.</code> asks [ADA] to try applying an inference first. Writing <code>Conclude Q(a) by Implication.</code> requires the particular inference <i>Implication</i>.</p>
     <p>To suggest a specific inference, write <code>Then Q(a) by application of Implication.</code> If Step 3 established the inference, you can write <code>Then Q(a) by application of Step 3.</code> A named step works too, as in <code>by application of Step Local rule</code>.</p>
     <p>You can combine a rule with a named result, as in <code>Then Q(a) by application of inference and Implication.</code> If the suggested route fails, [ADA] can continue searching with the time left. Every step still needs a justification.</p>
     <p class="ref"><a href="manual.html#deduction-rules-as-search-hints">Try all four hints in the manual →</a></p>

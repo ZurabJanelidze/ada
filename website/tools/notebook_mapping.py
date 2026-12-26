@@ -77,9 +77,8 @@ def mapping_patch(html, once):
  });''', r'''   if(step)writeStep(i,indent,step);
    else if(notebook&&waiting)commentLine(source,i)
  }
- rows.forEach((row,i)=>{
+ function emitRow(row,i){
    if(!nbRows)return writeManuscriptRow(row,i);
-   if(notebook.line!=null&&i!==notebook.line)return;
    const first=lines.length;
    try{writeManuscriptRow(row,i)}
    catch{
@@ -93,7 +92,9 @@ def mapping_patch(html, once):
    for(let at=first;at<lines.length;at++){
      if(lines[at].startsWith('\\'))nbRows.set(at,i)
    }
- });''')
+ }
+ if(notebook?.line!=null)emitRow(rows[notebook.line],notebook.line);
+ else rows.forEach(emitRow);''')
     html = once(html, '   function add(kind,runs,extra={}){blocks.push({kind,runs,indent:0,...extra})}',
                 '''   function add(kind,runs,extra={}){
      const block={kind,runs,indent:0,...extra};

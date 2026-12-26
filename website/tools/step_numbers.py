@@ -89,8 +89,23 @@ def proof_steps(html, once):
      if((showParts||editing.has(n))&&line.text.includes('#')){""")
     change("if(tag?.num)replace(base+tag.from+1,base+tag.to-1,nums.number(tag.num))",
            "if(tag?.num&&!stepTagLabel(rows,r,tag))replace(base+tag.from+1,base+tag.to-1,nums.number(tag.num))")
-    change("function numberSteps(rows,tr,edits){",
-           "function numberSteps(rows,tr,edits){\n if(tr)followParagraphNumbers(rows,tr,edits);")
+    # A stable Notebook proof can be renumbered in isolation. Keep original
+    # row indices for scope resolution and restrict just the marker scans.
+    change("const rows=changedStructure(tr).rows,edits=headingChanges(rows,tr);",
+           "const rows=changedStructure(tr).rows,local=notebookNumberingScope(tr,rows);\n"
+           " const edits=headingChanges(rows,tr,local);")
+    change(" renumberReferences(tr,rows,edits);", " if(!local)renumberReferences(tr,rows,edits);")
+    change("function headingChanges(rows,tr){\n const changes=[];\n for(let i=tr?changedFrom(tr):0;i<rows.length;i++){",
+           "function headingChanges(rows,tr,local){\n const changes=[],stop=local?.stop??rows.length;\n"
+           " for(let i=tr?changedFrom(tr):0;i<stop;i++){")
+    change(" numberSteps(rows,tr,changes);", " numberSteps(rows,tr,changes,local);")
+    change("function numberSteps(rows,tr,edits){\n const {labels,uses}=stepTags(rows);",
+           """function numberSteps(rows,tr,edits,local){
+ if(tr)followParagraphNumbers(rows,tr,edits,local?.stop);
+ const tags=all=>stepTags(local?all.slice(local.start,local.stop):all);
+ const {labels,uses}=tags(rows);""")
+    change("const old=tr?stepTags(structure(tr.startState.doc).rows)",
+           "const old=tr?tags(structure(tr.startState.doc).rows)")
     change("         if(!hit.target||hit.kind!=='number')continue;",
            """         if(!hit.target||hit.kind!=='number')continue;
          if(!hit.target.prefix&&stepDisplay(rows,r,hit.target.stamp))continue;""")

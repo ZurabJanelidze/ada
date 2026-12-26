@@ -67,6 +67,7 @@ Conclude by reverse with a, b: R(b,a). QED.</code></pre>
 <p><strong>Working with the examples.</strong> Use Ctrl+Enter or ⌘+Enter in a numbered example to check the steps you wrote. The checker will not search for missing steps. In the online manual, choose <strong>Open in editor</strong> to try a proof search or inspect the [ADA] and Python views in a new tab. Use <strong>Save .ada</strong> to keep a file. An example you edit here is lost when you reload the page.</p>
 <h3 id="let-the-editor-fill-in-the-inputs">Let the editor fill in the inputs</h3>
 <p>In the first example we can write <code>Conclude R(b,a) by reverse.</code> Why can we omit <code>with a, b</code>? The rule declares <i>x</i> and then <i>y</i>. Its conclusion is <code>R(y,x)</code>. To obtain <code>R(b,a)</code> we must therefore put <i>a</i> in the place of <i>x</i> and <i>b</i> in the place of <i>y</i>. The premise <code>R(a,b)</code> is available by Axiom 1.3.</p>
+<p>To suggest a deduction rule, write <code>Conclude R(b,a) by application of inference.</code> This lets [ADA] try any available inference. Writing <code>Conclude R(b,a) by reverse.</code> requires the particular inference <i>reverse</i>.</p>
 <p>Try typing <code>Conclude R(b,a) by reverse:</code> in Source or Notebook. Notice the colon in place of the full stop. This time we are asking [ADA] to supply the inputs in the text of the proof.</p>
 <pre><code>Conclude R(b,a) by reverse with a, b.</code></pre>
 <p>We can also write <code>Conclude by reverse: R(b,a).</code> Here [ADA] first applies the rule as written and compares the entire result with the one after the colon. If this fails, [ADA] looks for a substitution and checks the deduction again. When you type the full stop, the editor inserts the inputs only if this second check was needed. In v57, [ADA] tries dropping trailing arguments before filling them. It stops at the first application that satisfies the deduction, including any premises you specified with <code>from</code>.</p>
@@ -901,6 +902,12 @@ We have shown that for any x, if P(x) then R(x). QED.</code></pre>
 <p>To revise the wording of existing proofs, try <strong>Editor settings → Polish current proof</strong> or <strong>Polish all proofs</strong>. Compare the proposed paragraphs. <strong>Check and apply</strong> verifies them before replacing text. During a save you may also choose <strong>Save as written</strong>. Undo restores the previous wording.</p>
 
 <h3 id="deduction-rules-as-search-hints">Deduction rules as search hints</h3>
+<p>In a proof, you can write <code>Conclude</code> followed by the assertion, <code>by</code> and a deduction rule. [ADA] tries the rule first and checks the resulting proof. Here are four independent examples with <i>x</i> and <code>P(x)</code> in scope and <i>b</i> fresh.</p>
+<pre><code>Conclude P(x) by citation.
+Conclude Q(x) by application of inference.
+Conclude if P(x) then P(x) by closure of argument.
+Conclude b and b = x by introduction via equality.</code></pre>
+<p>In the second example, <code>Conclude Q(x) by application of First.</code> suggests <i>First</i> as a starting point. Writing <code>Conclude Q(x) by First.</code> requires that inference.</p>
 <p>After <code>by</code>, you can name a <a href="deduction.html">deduction rule</a> on its own or combine it with an earlier result using <code>and</code> or a comma. In the example above, try the following requests separately. For the intermediate steps, start just after <code>Let x be such that P(x).</code></p>
 <table>
 <thead><tr><th>Search request</th><th>What [ADA] tries first</th></tr></thead>

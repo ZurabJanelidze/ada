@@ -54,7 +54,7 @@ function nbSearchHints(at){
  const easy=group?.attached&&(prefix.match(restLead)||prefix.match(easyLead));
  if(easy)prefix='Then @'+group.targetNumber+prefix.slice(easy[0].length);
  const head=prefix.match(syntax.resultStart);
- if(!choiceLead.test(prefix)&&(!head||!isSearch(commandKey(head[1]))))return [];
+ if(!choiceLead.test(prefix)&&(!head||!isSearch(commandKey(head[1]))&&commandKey(head[1])!=='conclude'))return [];
  const hints=wordGuidance(prefix,part?.rows||rows,part?.i??i);
  if(!hints||!hints.hintRefs&&!hints.options.some(o=>o.label==='by'))return [];
  const from=at-(prefix.length-hints.from);

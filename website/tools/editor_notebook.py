@@ -16,9 +16,11 @@ def notebook_editor(html, once, online=False):
     path = Path(__file__)
     anchor = 'const exportMathCommands=new Set(['
     html = once(html, anchor, path.with_name('notebook_tex.js').read_text(encoding='utf-8') + '\n' + anchor)
+    html = once(html, 'return docMaps.get(tr.newDoc)||structure(tr.newDoc,false,',
+                'return docMaps.get(tr.newDoc)||nbLocalStructure(tr)||structure(tr.newDoc,false,')
     css = path.with_suffix('.css').read_text(encoding='utf-8')
     js = '\n'.join(p.read_text(encoding='utf-8') for p in
-                   (path.with_name('notebook_raw.js'), path.with_name('notebook_typing.js'),
+                   (path.with_name('notebook_structure.js'), path.with_name('notebook_raw.js'), path.with_name('notebook_typing.js'),
                     path.with_name('notebook_modes.js'), path.with_name('notebook_latex.js'),
                     path.with_name('notebook_caret.js'), path.with_name('notebook_completions.js'),
                     path.with_name('notebook_suggestions.js'), path.with_suffix('.js')))
@@ -64,7 +66,7 @@ def notebook_editor(html, once, online=False):
     html = once(html, "function setTitle(title){", """function setTitle(title){
  if(notebook&&!notebook.writing)notebook.refresh(300);""")
     html = once(html, " updateProofNavigation(view);", """ updateProofNavigation(view);
- if(languageMode==='notebook')notebook?.updateMargins();""")
+ if(languageMode==='notebook')notebook?.updateMargins(baseline);""")
     html = once(html, "$('#closeOutput').onclick=()=>chooseView('source');",
                 "$('#closeOutput').onclick=()=>languageMode==='notebook'?output.close():chooseView('source');")
     return infer_with(apply_xy(html, once), once)

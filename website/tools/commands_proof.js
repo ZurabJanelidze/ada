@@ -250,6 +250,10 @@ const commandProof = [
     ['Conclude from …','Restate facts already available. Join several citations with “and”. When a target precedes “from”, the cited facts must supply it unless you also apply a rule.','Conclude from Axiom 1.2 and Axiom 1.3.','premises facts evidence cite'],
     ['Conclude by …','Apply one established inference. Here reverse takes inputs a, b and uses the premise R(a,b) to produce R(b,a).','Conclude by reverse with a, b: R(b,a).','rule application by title'],
     ['Conclude by … : …','[ADA] first checks the deduction as written. If its result differs from the one after the colon, [ADA] tries to determine the missing inputs and checks the whole result again. Typing the full stop inserts the inputs only when this second check is needed.','Conclude by reverse: R(b,a).','colon expected result annotation'],
+    ['Conclude … by …',
+      'In a proof, suggest citation, application of inference, closure of argument or introduction via equality. If the hint fails, [ADA] can try another deduction. Naming an inference directly, as in “Conclude Q(a) by Implication.”, requires that inference.',
+      'Conclude Q(a) by application of inference.',
+      'deduction rule hint proof search conclusion'],
     ['Conclude … by … :','Put the result first. Finish with a colon to insert the inputs. Finish with a full stop to leave them implicit. To see the inputs later, place the cursor in the deduction and choose Show inferred inputs in the Proof menu.','Conclude R(b,a) by reverse:','with substitution implicit inputs inspect'],
     ['Conclude by specialising …','Substitute inputs while keeping the conditions inside the resulting rule. For a rule taking P(x) to Q(x), this gives “If P(a) then Q(a)” even when P(a) is available.','Conclude by specialising Implication with a for x.','specializing specialisation specialization instantiate conditional'],
     ['Conclude apply […](…)','Apply an established inference written out in exact brackets. Supply the inputs in parentheses. The rule and all required premises must be available.','Conclude apply [[x][P[x]]:[Q[x]]](a).','literal explicit rule application']

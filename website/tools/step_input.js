@@ -27,7 +27,9 @@ function numericStepSites(rows,step){
 // Resolve uses in the original proof, before an edit can change the scope
 // of a completion or make a short, partially typed name ambiguous.
 function proofNameOrigin(doc,from,to){
- const rows=structure(doc).rows,row=rows[doc.lineAt(from).number-1];
+ const line=doc.lineAt(from);
+ if(!/\b(?:Step\s*:|We\s+prove\b)/i.test(line.text))return null;
+ const rows=structure(doc).rows,row=rows[line.number-1];
  if(!row.paragraph)return null;
  const step=stepAt(row,from);
  if(!step||step.comment||step.malformed)return null;
@@ -115,11 +117,33 @@ function followProofNames(tr){
  const effects=proofNameRenamed.of(next.map(p=>mapProofName(p,linked)));
  return [tr,{changes:linked,effects,sequential:true}]
 }
+// A paragraph proof has private step addresses. If both parses agree on
+// its boundaries and enclosing claim, only that proof can need new step
+// numbers. Never carry this shortcut across a split, merge or changed claim.
+function notebookNumberingScope(tr,rows){
+ if(!tr.isUserEvent('input.notebook')||tr.newDoc.lines!==tr.startState.doc.lines)return;
+ const before=structure(tr.startState.doc).rows,first=changedFrom(tr);
+ const old=before[first],row=rows[first];
+ if(!old||!row||old.n!==row.n||old.root!==row.root)return;
+ let last=first;
+ tr.changes.iterChangedRanges((a,b,c,d)=>{last=Math.max(
+   tr.startState.doc.lineAt(b).number,tr.newDoc.lineAt(d).number)-1});
+ const a=old.paragraph,b=row.paragraph;
+ if(a?.attached&&b?.attached&&last<=a.end&&a.start===b.start&&a.end===b.end&&
+    a.claim===b.claim&&a.number===b.number&&a.stamp===b.stamp&&
+    a.closed===b.closed&&a.automatic===b.automatic)
+   return {start:a.start,stop:a.end+1};
+ // Plain comments outside a proof contain no declarations or step labels.
+ if(!a&&!b&&first===last&&!old.depth&&!row.depth&&!old.cmd&&!row.cmd&&
+    isComment(old.line.text)&&isComment(row.line.text)&&
+    !clusterMarker(old.line.text)&&!clusterMarker(row.line.text))
+   return {start:first,stop:first+1}
+}
 // Keep the author's starting number and gaps. A surviving label moves by
 // the number of actual steps inserted before it in the same proof. Match
 // source positions rather than digits: a freshly inserted label may have
 // exactly the number of the old step which it displaces.
-function followCustomNumbers(rows,tr,edits){
+function followCustomNumbers(rows,tr,edits,stop){
  const old=structure(tr.startState.doc).rows;
  const ordinal=step=>Number(step.stamp.slice(step.stamp.lastIndexOf('.')+1));
  const unchanged=(from,to)=>{
@@ -127,7 +151,7 @@ function followCustomNumbers(rows,tr,edits){
    return b-a===to-from&&tr.startState.doc.sliceString(from,to)===tr.newDoc.sliceString(a,b)?a:-1
  };
  const start=changedFrom(tr),seen=new Set();
- for(let i=start;i<old.length;i++){
+ for(let i=start;i<stop;i++){
    const g=old[i].paragraph;
    if(!g||seen.has(g))continue;
    seen.add(g);
@@ -180,10 +204,10 @@ function followCustomNumbers(rows,tr,edits){
  }
 }
 // Track the original sentence's end through a split or insertion before it.
-function followParagraphNumbers(rows,tr,edits){
- followCustomNumbers(rows,tr,edits);
+function followParagraphNumbers(rows,tr,edits,stop=tr.startState.doc.lines){
+ followCustomNumbers(rows,tr,edits,stop);
  const before=structure(tr.startState.doc).rows;
- for(let i=changedFrom(tr);i<before.length;i++){
+ for(let i=changedFrom(tr);i<stop;i++){
    const row=before[i];
    if(!row.paragraph||!numericStepSyntax.test(row.line.text))continue;
    for(const step of row.steps)for(const site of numericStepSites(before,step)){
@@ -344,7 +368,7 @@ function nbStoredSteps(doc,edit,text){
  const kept=stepProjection(text,keep);
  if(!/\bStep[ \t]+\d/i.test(kept.text))return kept;
  const draft=editor.state.changes({from:line.from,to:line.to,insert:kept.text}).apply(doc);
- structure(draft,false,structure(doc),i);
+ nbDraftStructure(doc,draft,i);
  const edits=stepInputEdits(draft,i,i+kept.text.split('\n').length-1);
  const added=stepProjection(kept.text,edits.map(e=>({from:e.from-line.from,to:e.to-line.from,value:e.insert})));
  return {text:added.text,offset:p=>added.offset(kept.offset(p))}

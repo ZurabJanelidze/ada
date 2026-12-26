@@ -144,6 +144,12 @@ We have shown that for any x, if P(x) then R(x). QED.</code></pre>
 <p>To revise the wording of existing proofs, try <strong>Editor settings → Polish current proof</strong> or <strong>Polish all proofs</strong>. Compare the proposed paragraphs. <strong>Check and apply</strong> verifies them before replacing text. During a save you may also choose <strong>Save as written</strong>. Undo restores the previous wording.</p>
 
 <h3>Deduction rules as search hints</h3>
+<p>In a proof, you can write <code>Conclude</code> followed by the assertion, <code>by</code> and a deduction rule. [ADA] tries the rule first and checks the resulting proof. Here are four independent examples with <i>x</i> and <code>P(x)</code> in scope and <i>b</i> fresh.</p>
+<pre><code>Conclude P(x) by citation.
+Conclude Q(x) by application of inference.
+Conclude if P(x) then P(x) by closure of argument.
+Conclude b and b = x by introduction via equality.</code></pre>
+<p>In the second example, <code>Conclude Q(x) by application of First.</code> suggests <i>First</i> as a starting point. Writing <code>Conclude Q(x) by First.</code> requires that inference.</p>
 <p>After <code>by</code>, you can name a <a href="deduction.html">deduction rule</a> on its own or combine it with an earlier result using <code>and</code> or a comma. In the example above, try the following requests separately. For the intermediate steps, start just after <code>Let x be such that P(x).</code></p>
 <table>
 <thead><tr><th>Search request</th><th>What [ADA] tries first</th></tr></thead>

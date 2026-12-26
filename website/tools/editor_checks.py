@@ -107,9 +107,9 @@ afterSearchToggle.onclick=()=>{
                 '''state,verdict?.message||'',body,collapsed,written);''')
     marker = 'EditorState.transactionFilter.of(formatHeadings),'
     html = once(html, marker, marker+'EditorState.transactionFilter.of(completeEasyCommand),')
-    html = once(html, ' queueProofRefresh();\n trackRequests(update,after);',
+    html = once(html, ' queueProofRefresh(update);\n trackRequests(update,after);',
                 ''' if(theoremPunctuation(update,after))return;
- queueProofRefresh();
+ queueProofRefresh(update);
  trackRequests(update,after);''')
     # Detaching an existing paragraph would otherwise renumber all later
     # statements and references before the edit handler sees the keystroke.

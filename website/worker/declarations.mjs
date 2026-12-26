@@ -1454,6 +1454,12 @@ function conclusionColon(body){
  }
  return -1
 }
+// Only a result-first deduction inside an argument can ask for a rule
+// hint. Explicit applications, named citations and discharges keep their
+// existing grammar and their original source positions.
+function conclusionGoal(row,body){
+ return !row?.theory&&!row?.close&&!/^\s*(?:by|from|as\s+in)\b/i.test(body)
+}
 function findReferenceSites(rows,i){
  const r=rows[i],hits=[];
  if(r.completes){
@@ -1474,6 +1480,7 @@ function findReferenceSites(rows,i){
    if(colon>=0)s=s.slice(0,colon).trimEnd()
  }
  if(!s||/^@[\w.]+(?:#\d+)?$/.test(s))return hits;
+ let conclusion=r.cmd==='conclude'&&conclusionGoal(r,s);
  let choices,level=0,place=!r.choice,strict=false,formula=!!r.choice,article=0;
  const options=query=>choices??(query?citationOptions(rows,i,query):(choices=citationOptions(rows,i)));
  for(let at=0;at<s.length;){
@@ -1537,7 +1544,7 @@ function findReferenceSites(rows,i){
    if('([{'.includes(c))level++;
    else if(')]}'.includes(c))level=Math.max(0,level-1);
    else if(!level){
-     if(isSearch(r.cmd)&&(at===0||/\s/.test(s[at-1]))){
+     if((isSearch(r.cmd)||conclusion&&at>0)&&(at===0||/\s/.test(s[at-1]))){
        const divider=/^by(?:\s+using)?(?=\s|$)\s*/i.exec(s.slice(at));
        if(divider){
          const next=at+divider[0].length;
@@ -1548,16 +1555,20 @@ function findReferenceSites(rows,i){
            if(!entry.prefix)entry.localStep=stepDisplay(rows,rows[entry.index])
          }
          const hints=hintList(tail,entries,start+next);
-         // Track the divider separately from title and number references.
-         // Its position is in the original source, including any heading.
-         hits.hint={from:start+at,to:start+next};
-         if(!s.slice(next).trim())return [{error:'After “by”, choose an earlier result or a deduction rule.'}];
-         // @ references are already in checker form and the margin-number
-         // tracker updates them separately. Never edit the same text twice.
-         // A rule is a preference, with no citation target or source link.
-         hits.push(...hints.filter(h=>h.kind!=='rule'&&(h.kind!=='margin'||h.error))
-           .map(h=>h.kind==='margin'?{error:h.error}:h));
-         return hits
+         // A visible result called "citation" still wins over the rule.
+         if(!conclusion||hints.some(h=>h.rule||h.application&&
+             (h.target||!/\s(?:with|calling)\s/i.test(h.input)))){
+           // Track the divider separately from title and number references.
+           // Its position is in the original source, including any heading.
+           hits.hint={from:start+at,to:start+next};
+           if(!s.slice(next).trim())return [{error:'After “by”, choose an earlier result or a deduction rule.'}];
+           // @ references are already in checker form and the margin-number
+           // tracker updates them separately. Never edit the same text twice.
+           // A rule is a preference, with no citation target or source link.
+           hits.push(...hints.filter(h=>h.kind!=='rule'&&(h.kind!=='margin'||h.error))
+             .map(h=>h.kind==='margin'?{error:h.error}:h));
+           return hits
+         }
        }
      }
      const marker=(at===0||/\s/.test(s[at-1]))&&/^(?:that|with|calling|by|from|as\s+in|speciali[sz]ing|(?:the\s+)?(?:[\w-]+|\d+(?:st|nd|rd|th))\s+(?:direction|part)\s+of|and)(?=\s)/i.exec(s.slice(at));
@@ -1566,7 +1577,7 @@ function findReferenceSites(rows,i){
        // literal, even when a parameter has the same spelling as a title.
        const word=marker[0].toLowerCase();
        if(['with','calling','that'].includes(word))formula=true;
-       else if(word==='by'||word==='from')formula=false;
+       else if(word==='by'||word==='from'){formula=false;conclusion=false}
        place=!formula;strict=place&&word!=='and';at+=marker[0].length;continue
      }
      if(!formula&&c===','){place=true;strict=false}
@@ -1601,6 +1612,7 @@ function resolvedCommand(rows,i){
    s=s.slice(0,from-start)+insert+s.slice(to-start);
  // Prove handles both a literal expression and a reference to a target.
  if(row.choice)return 'Prove !choose '+s;
+ if(row.cmd==='conclude'&&hits.hint)return 'Prove '+s.replace(/^that\s+/i,'');
  if(row.cmd==='similarly')return 'Similarly '+s;
  return (isProofStep(row.cmd)?'Prove':row.cmd)+' '+s
 }

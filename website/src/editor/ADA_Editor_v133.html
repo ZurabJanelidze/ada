@@ -22229,6 +22229,12 @@ function conclusionColon(body){
  }
  return -1
 }
+// Only a result-first deduction inside an argument can ask for a rule
+// hint. Explicit applications, named citations and discharges keep their
+// existing grammar and their original source positions.
+function conclusionGoal(row,body){
+ return !row?.theory&&!row?.close&&!/^\s*(?:by|from|as\s+in)\b/i.test(body)
+}
 function findReferenceSites(rows,i){
  const r=rows[i],hits=[];
  if(r.completes){
@@ -22249,6 +22255,7 @@ function findReferenceSites(rows,i){
    if(colon>=0)s=s.slice(0,colon).trimEnd()
  }
  if(!s||/^@[\w.]+(?:#\d+)?$/.test(s))return hits;
+ let conclusion=r.cmd==='conclude'&&conclusionGoal(r,s);
  let choices,level=0,place=!r.choice,strict=false,formula=!!r.choice,article=0;
  const options=query=>choices??(query?citationOptions(rows,i,query):(choices=citationOptions(rows,i)));
  for(let at=0;at<s.length;){
@@ -22312,7 +22319,7 @@ function findReferenceSites(rows,i){
    if('([{'.includes(c))level++;
    else if(')]}'.includes(c))level=Math.max(0,level-1);
    else if(!level){
-     if(isSearch(r.cmd)&&(at===0||/\s/.test(s[at-1]))){
+     if((isSearch(r.cmd)||conclusion&&at>0)&&(at===0||/\s/.test(s[at-1]))){
        const divider=/^by(?:\s+using)?(?=\s|$)\s*/i.exec(s.slice(at));
        if(divider){
          const next=at+divider[0].length;
@@ -22323,16 +22330,20 @@ function findReferenceSites(rows,i){
            if(!entry.prefix)entry.localStep=stepDisplay(rows,rows[entry.index])
          }
          const hints=hintList(tail,entries,start+next);
-         // Track the divider separately from title and number references.
-         // Its position is in the original source, including any heading.
-         hits.hint={from:start+at,to:start+next};
-         if(!s.slice(next).trim())return [{error:'After “by”, choose an earlier result or a deduction rule.'}];
-         // @ references are already in checker form and the margin-number
-         // tracker updates them separately. Never edit the same text twice.
-         // A rule is a preference, with no citation target or source link.
-         hits.push(...hints.filter(h=>h.kind!=='rule'&&(h.kind!=='margin'||h.error))
-           .map(h=>h.kind==='margin'?{error:h.error}:h));
-         return hits
+         // A visible result called "citation" still wins over the rule.
+         if(!conclusion||hints.some(h=>h.rule||h.application&&
+             (h.target||!/\s(?:with|calling)\s/i.test(h.input)))){
+           // Track the divider separately from title and number references.
+           // Its position is in the original source, including any heading.
+           hits.hint={from:start+at,to:start+next};
+           if(!s.slice(next).trim())return [{error:'After “by”, choose an earlier result or a deduction rule.'}];
+           // @ references are already in checker form and the margin-number
+           // tracker updates them separately. Never edit the same text twice.
+           // A rule is a preference, with no citation target or source link.
+           hits.push(...hints.filter(h=>h.kind!=='rule'&&(h.kind!=='margin'||h.error))
+             .map(h=>h.kind==='margin'?{error:h.error}:h));
+           return hits
+         }
        }
      }
      const marker=(at===0||/\s/.test(s[at-1]))&&/^(?:that|with|calling|by|from|as\s+in|speciali[sz]ing|(?:the\s+)?(?:[\w-]+|\d+(?:st|nd|rd|th))\s+(?:direction|part)\s+of|and)(?=\s)/i.exec(s.slice(at));
@@ -22341,7 +22352,7 @@ function findReferenceSites(rows,i){
        // literal, even when a parameter has the same spelling as a title.
        const word=marker[0].toLowerCase();
        if(['with','calling','that'].includes(word))formula=true;
-       else if(word==='by'||word==='from')formula=false;
+       else if(word==='by'||word==='from'){formula=false;conclusion=false}
        place=!formula;strict=place&&word!=='and';at+=marker[0].length;continue
      }
      if(!formula&&c===','){place=true;strict=false}
@@ -22376,6 +22387,7 @@ function resolvedCommand(rows,i){
    s=s.slice(0,from-start)+insert+s.slice(to-start);
  // Prove handles both a literal expression and a reference to a target.
  if(row.choice)return 'Prove !choose '+s;
+ if(row.cmd==='conclude'&&hits.hint)return 'Prove '+s.replace(/^that\s+/i,'');
  if(row.cmd==='similarly')return 'Similarly '+s;
  return (isProofStep(row.cmd)?'Prove':row.cmd)+' '+s
 }
@@ -27550,6 +27562,7 @@ function proofHintGuidance(prefix,body,entries,titles,checked,hintWord){
    }
  }
  return {from:prefix.length-replace.length,options,live:!!replace&&!space,
+   ruleRequest:hints.some(h=>h.rule||h.application)||!!item.rule||!!item.application,
    hintRefs:new Set(eligible.map(e=>e.ref))}
 }
 function wordGuidance(prefix,rows,i){
@@ -27575,9 +27588,11 @@ function wordGuidance(prefix,rows,i){
    titles.add(popupCitationKey(e.name));
    if(e.prefix)titles.add(popupCitationKey(e.prefix+e.name))
  }
- if(proving){
-   const hints=proofHintGuidance(prefix,body,entries,titles,checked,hintWord);
-   if(hints)return hints
+ const goal=commandKey(head[1])==='conclude'&&conclusionGoal(rows[i],body)&&!/\sfrom\s/i.test(body);
+ if(proving||goal){
+   const hints=proofHintGuidance(prefix,body,entries,titles,checked,goal?'by':hintWord);
+   // Leave ordinary "by <name> with ..." completions available.
+   if(hints&&(proving||hints.ruleRequest||hints.options.some(o=>o.ruleHint)))return hints
  }
  const {role,fragment,rule,depth,by,from,specialise,direction}=citationClause(body,titles);
  const root=!body,query=popupCitationKey(fragment),spaced=/\s$/.test(prefix);
@@ -28649,7 +28664,7 @@ function edited(update){
      slot.el.replaceWith(node);slot.el=node;slot.name=line.name
    })
  }
- queueProofRefresh();
+ queueProofRefresh(update);
  trackProofEdits(update,after,cut);
  trackTheoremPeriod(update,after,cut);
  completeConclusion(update,after);
@@ -33275,7 +33290,11 @@ function showProofView(view,loading=false){
  }
  if(old)old.replaceWith(box);else list.replaceChildren(box)
 }
-function queueProofRefresh(){
+function notebookTyping(update){
+ return update.state.doc.lines>=120&&update.transactions.some(tr=>
+   tr.isUserEvent('input.notebook')&&!tr.isUserEvent('input.notebook.paste'))
+}
+function queueProofRefresh(update){
  clearTimeout(proofRefreshTimer);
  if(!proofRecord)return;
  const owner=active,doc=editor.state.doc;
@@ -33283,7 +33302,7 @@ function queueProofRefresh(){
    if(owner!==active||doc!==editor.state.doc||lastResult)return;
    const view=currentProofView();
    if(view)showProofView(view)
- },110)
+ },notebookTyping(update)?300:110)
 }
 function recordCheckedProofs(base){
  clearTimeout(proofRefreshTimer);
@@ -33428,8 +33447,9 @@ function localEdit(update,after){
  // typing. Always compare to the last checked snapshot, including edits
  // made earlier in the burst. Manual checks and file switches cancel this
  // timer. Commands that move the cursor programmatically stay synchronous.
- if(base&&!running&&!queued&&after.length>=120&&update.transactions.some(tr=>
-     tr.isUserEvent('input.type')||tr.isUserEvent('delete'))){
+ const onPaper=notebookTyping(update);
+ if(base&&!running&&!queued&&after.length>=120&&(onPaper||update.transactions.some(tr=>
+     tr.isUserEvent('input.type')||tr.isUserEvent('delete')))){
    const generation=++revision;
    clearTimeout(autoTimer);
    lastResult=null;$('#copy').disabled=true;
@@ -33442,7 +33462,7 @@ function localEdit(update,after){
      else localDisplay(job,job.changed);
      if(job.changed&&store.auto&&!running&&!queued&&generation===revision)
        autoTimer=setTimeout(checkAfterEdit,80)
-   },100);
+   },onPaper?240:100);
    return true
  }
  const layout=localLayout(after,checkingPlan({meta:after}));
@@ -35899,7 +35919,7 @@ function dependenceModel(snapshotRows=null,snapshotResults=null){
        }
      }
      if(!resultCommand.test(r.cmd))return;
-     if(isSearch(r.cmd)){
+     if(isSearch(r.cmd)||r.cmd==='conclude'&&referenceSites(scope,index).hint){
        if(!result)needsCheck=true;
        // Hints are suggestions, not evidence. Trace the accepted replay.
        if(result?.status==='ok'){
@@ -40059,7 +40079,7 @@ const dictionaryPages = [
     "level": 2,
     "short": "Paragraphs & search",
     "title": "Proof sentences and computation",
-    "forward": "To request a derivation, write «Prove» or a search sentence such as «Then». A hint guides the search. In «Conclude … by …» the rule is part of the required justification.",
+    "forward": "To request a derivation, write «Prove» or a search sentence such as «Then». A hint guides the search. In «Conclude Q(a) by application of inference.» the rule guides search. In «Conclude Q(a) by Implication.» the named inference is required.",
     "backward": "A search record gives the target and may include hints. Its checked derivation can be written out step by step. The final statement cannot tell you whether the author requested a search, supplied the steps or recalled a proof.",
     "notes": [25, 0, 1, 14, 27],
     "rows": [

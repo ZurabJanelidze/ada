@@ -268,6 +268,21 @@ class Notebook{
    pane.focus({preventScroll:true});
    this.observer=new ResizeObserver(()=>this.resize());
    this.observer.observe(pane);
+   // Refresh the sheet above and below the viewport ahead of scrolling.
+   // The active paragraph also stays current during a jump between pages.
+   this.nearby=new Set();
+   if(typeof IntersectionObserver==='function'){
+     this.visibility=new IntersectionObserver(entries=>{
+       let arrived=false;
+       for(const entry of entries){
+         const page=this.sheets.get(entry.target);
+         if(!page)continue;
+         if(entry.isIntersecting){this.nearby.add(page);arrived=true}
+         else this.nearby.delete(page)
+       }
+       if(arrived)this.updateMargins()
+     },{root:pane,rootMargin:'100% 0px'})
+   }
    this.listeners=new AbortController();
    const options={signal:this.listeners.signal};
    this.suggestions=new NotebookSuggestions(this,options);
@@ -290,7 +305,7 @@ class Notebook{
  dispose(){
    this.live?.close();
    this.version++;
-   this.observer.disconnect();this.listeners.abort();
+   this.observer.disconnect();this.visibility?.disconnect();this.listeners.abort();
    clearTimeout(this.timer);cancelAnimationFrame(this.marginTick);
    this.finish(false);this.info.textContent='';
    $('#shortcut').replaceChildren(...this.hints)
@@ -331,7 +346,7 @@ class Notebook{
    let last=performance.now();
    const tick=async()=>{
      if(!current())throw Error('Newer layout requested');
-     if(performance.now()-last>40){
+     if(performance.now()-last>(this.edit?12:40)){
        await new Promise(resolve=>setTimeout(resolve,0));
        last=performance.now()
      }
@@ -376,7 +391,9 @@ class Notebook{
      if(single){
        if(pages.length!==1||!pages[0].regions.length||this.edit?.region!==region)return this.refresh();
        this.updateLine(region,pages[0].regions[0]);
-       this.refresh(480)
+       // Page breaks and reference links still need a complete layout.
+       // Allow longer pauses between words on an unchanged sheet.
+       this.refresh(this.pages.length>4&&region.h===region.baseHeight?1250:480)
      }else this.mount(pages);
      this.info.textContent=''
    }catch(err){
@@ -402,13 +419,16 @@ class Notebook{
    Object.assign(r,next);
    nbPosition(r.hit,r);
    const dy=r.h-r.baseHeight;
-   for(const item of r.page.regions){
-     if(item===r||item.y<=r.y)continue;
-     for(const el of [item.element,item.hit,item.left,item.right])
-       if(el)el.style.translate=dy?'0 '+dy+'px':''
-   }
-   for(const el of r.page.element.querySelectorAll('.nbAdd,.nbLink')){
-     if(parseFloat(el.style.top)>r.y)el.style.translate=dy?'0 '+dy+'px':''
+   if(dy!==(r.displacement||0)){
+     r.displacement=dy;
+     for(const item of r.page.regions){
+       if(item===r||item.y<=r.y)continue;
+       for(const el of [item.element,item.hit,item.left,item.right])
+         if(el)el.style.translate=dy?'0 '+dy+'px':''
+     }
+     for(const el of r.page.element.querySelectorAll('.nbAdd,.nbLink')){
+       if(parseFloat(el.style.top)>r.y)el.style.translate=dy?'0 '+dy+'px':''
+     }
    }
    this.attach(this.edit);
    this.updateMargins()
@@ -417,9 +437,11 @@ class Notebook{
    const edit=this.edit,scroll=this.pane.scrollTop;
    this.moving=true;
    this.pages=pages;this.mapped=this.doc;this.places=new Map();
+   this.visibility?.disconnect();this.nearby.clear();this.sheets=new Map();
    const fragment=document.createDocumentFragment();
    for(const [index,page] of pages.entries()){
      const host=page.host=el('div','nbPageHost');
+     this.sheets.set(host,page);
      host.setAttribute('aria-label','Page '+(index+1));
      host.append(page.element);fragment.append(host);
      for(const r of page.regions){
@@ -485,11 +507,13 @@ class Notebook{
    add.style.top=(end?Math.min(780,end.y+end.h+6):87)+'px';
    (end?.page||this.bodyPage).element.append(add);
    this.pane.querySelector('.nbNotice')?.remove();
+   this.resize();
    this.book.replaceChildren(fragment);
-   this.resize();this.pane.scrollTop=scroll;
+   if(this.visibility)for(const host of this.sheets.keys())this.visibility.observe(host);
+   this.pane.scrollTop=scroll;
    if(edit)this.attach(edit);
    this.moving=false;
-   this.margins();
+   this.margins(true);
    if(this.pending){const action=this.pending;this.pending=null;action()}
  }
  hit(r){
@@ -559,23 +583,32 @@ class Notebook{
    this.start(i+1,0);
    this.refresh()
  }
- updateMargins(){
+ updateMargins(all=false){
+   // A completed check publishes all verdicts together, even when its
+   // notification shares a frame with a local typing or scrolling update.
+   this.allMargins||=all;
    if(this.marginTick)return;
    this.marginTick=requestAnimationFrame(()=>{
-     this.marginTick=0;
-     if(notebook===this)this.margins()
+     const full=this.allMargins;
+     this.marginTick=0;this.allMargins=false;
+     if(notebook===this)this.margins(full)
    })
  }
- margins(){
+ margins(all=false){
    const state=editor.state,rows=structure(state.doc).rows;
    const view=proofRecord?.doc===state.doc?proofRecord.view:null;
-   const units=new Map(view?.layout.units.map(u=>[u.claim,u]));
+   if(this.marginLayout!==view?.layout||!this.marginUnits){
+     this.marginLayout=view?.layout;
+     this.marginUnits=new Map(view?.layout.units.map(u=>[u.claim,u]))
+   }
+   const units=this.marginUnits;
    const endings=generatedEndings(state.doc);
    const verdicts=state.field(theoremBadges).verdicts,checks=state.field(statuses);
    const report=liveStructure(state)?.report,activity=state.field(verification);
    // Some lines (e.g. Reserve directives) generate no printed paragraph.
    // Attach their diagnostics to the nearest margin without changing layout.
-   if(this.pages.length&&this.mapped===this.doc){
+   if(this.pages.length&&this.mapped===state.doc&&(all||checks!==this.marginChecks)){
+     this.marginChecks=checks;
      let previous=null;
      for(let i=0;i<rows.length;i++){
        const pos=this.places.get(i)?.at(-1);
@@ -590,7 +623,9 @@ class Notebook{
        this.places.set(i,[r]);previous=r
      }
    }
-   for(const page of this.pages){
+   const visible=new Set(this.nearby);
+   if(this.edit?.region?.page)visible.add(this.edit.region.page);
+   for(const page of all||!this.visibility||!visible.size?this.pages:visible){
      let bottom=0;
      for(const r of page.regions){
        const i=r.key;
@@ -625,7 +660,8 @@ class Notebook{
          r.page.element.append(r.left,r.right)
        }
        const top=Math.max(bottom,r.y+1);
-       r.left.style.top=r.right.style.top=top+'px';bottom=top+13;
+       if(r.marginTop!==top){r.marginTop=top;r.left.style.top=r.right.style.top=top+'px'}
+       bottom=top+13;
        r.left.toggleAttribute('data-current',i===this.edit?.key);
        const tex=nbTeXSource(raw)!==null;
        const comment=!!row.cluster?.title||nbProseLine(raw);
@@ -724,7 +760,7 @@ class Notebook{
    if(/#\d/.test(text)){
      const first=line.number-1,lines=text.split('\n');
      const draft=editor.state.changes({from:line.from,to:line.to,insert:text}).apply(this.doc);
-     structure(draft,false,structure(this.doc),first);
+     nbDraftStructure(this.doc,draft,first);
      for(let j=0;j<lines.length;j++){
        const part=nbPartLine(draft,first+j,true);
        if(lines.length===1)pos=part.offset(pos);
@@ -860,7 +896,8 @@ class Notebook{
  attach(edit){
    const r=this.locate(edit.key);
    edit.region=r;
-   for(const b of this.book.querySelectorAll('.nbCoverTools button'))b.toggleAttribute('data-current',b.dataset.field===edit.field);
+   if(edit.field)for(const b of this.pages[0].element.querySelectorAll('.nbCoverTools button'))
+     b.toggleAttribute('data-current',b.dataset.field===edit.field);
    edit.map=nbCaretMap(this.places.get(edit.key)||[r],edit.node.textContent);
    this.paint(true)
  }
@@ -977,7 +1014,9 @@ class Notebook{
    // current category and search intact while clearing the old caret.
    this.showMode(this.mode==='sections'?'sections':'auto','','',false);
    edit.node.remove();
-   for(const b of this.book.querySelectorAll('[data-current]'))b.removeAttribute('data-current');
+   edit.region?.left?.removeAttribute('data-current');
+   if(edit.field)for(const b of this.pages[0].element.querySelectorAll('.nbCoverTools [data-current]'))
+     b.removeAttribute('data-current');
    if(print&&(edit.dirty||edit.region.temporary||!this.places.has(edit.key)))this.refresh()
  }
  convert(edit,text,final){
