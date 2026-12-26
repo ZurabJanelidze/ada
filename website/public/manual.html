@@ -84,7 +84,7 @@ Conclude by reverse with a, b: R(b,a). QED.</code></pre>
 <pre><code>Corollary 1.5. R(a,b).
 Conclude by Axiom 1.2 with b, a: R(a,b). QED.</code></pre>
 <details><summary>Show a shorter proof</summary><p>The displayed proof uses Theorem 1.4 to supply the premise. The conclusion is also Axiom 1.3, so <code>Conclude as in Axiom 1.3. QED.</code> suffices. This difference between <em>using</em> a rule and <em>citing</em> a fact recurs throughout [ADA].</p></details>
-<p>In the full editor, set a positive proof search time and try <code>The proof is easy by citation.</code> as the proof of Corollary 1.5. To suggest the other route, try <code>The proof is easy by application of inference and reverse.</code> Compare the checked deductions in <strong>Proof output</strong>. A <a href="#deduction-rules-as-search-hints">rule hint</a> tells [ADA] what to try first. If that fails, it can still find another proof.</p>
+<p>In the full editor, set a positive proof search time and try <code>The proof is easy by citation.</code> as the proof of Corollary 1.5. To suggest the other route, try <code>The proof is easy by application of reverse.</code> Compare the checked deductions in <strong>Proof output</strong>. A <a href="#deduction-rules-as-search-hints">rule hint</a> tells [ADA] what to try first. If that fails, it can still find another proof.</p>
 <h3 id="read-the-same-deduction-three-ways">Read the same deduction three ways</h3>
 <p>In the editor, select <strong>View → Explicit [ADA] · Fitch</strong>, then <strong>View → Python commands</strong>. The same six lines support all three readings. Here are the central parts with the names of intermediate objects shortened.</p>
 <table>
@@ -906,11 +906,12 @@ We have shown that for any x, if P(x) then R(x). QED.</code></pre>
 <thead><tr><th>Search request</th><th>What [ADA] tries first</th></tr></thead>
 <tbody>
 <tr><td><code>Then P(x) by citation.</code></td><td>Cite the local assumption <code>P(x)</code>.</td></tr>
-<tr><td><code>Then Q(x) by application of inference and First.</code></td><td>Apply <i>First</i> to <i>x</i> using the available premise <code>P(x)</code>.</td></tr>
+<tr><td><code>Then Q(x) by application of First.</code></td><td>Apply <i>First</i> to <i>x</i> using the available premise <code>P(x)</code>.</td></tr>
 <tr><td><code>The proof is easy by closure of argument.</code></td><td>For the entire theorem, introduce <i>x</i>, assume <code>P(x)</code>, derive <code>R(x)</code> and close the argument.</td></tr>
 <tr><td><code>We can let b be such that b = x by introduction via equality.</code></td><td>Introduce the fresh name <i>b</i> and its defining equation.</td></tr>
 </tbody>
 </table>
+<p>To suggest a particular inference, give its name or the step that established it. For example, if <code>Step: Local rule. Conclude as in First.</code> has already established the inference, write <code>Then Q(x) by application of Step Local rule.</code> Numbered steps work the same way, as in <code>by application of Step 2</code> or <code>by application of Step (7)</code>. To let the prover choose an inference, write <code>by application of inference</code>.</p>
 <p>You can also write <code>Prove Theorem 1.4 by closure of argument.</code> A hint adds no evidence. If the suggested rule fails, search can try other deductions in the time left. To require a particular application, write it explicitly, as in <code>Conclude by First with x: Q(x).</code></p>
 
 <h3 id="diagnosing-a-gap-or-a-pending-result">Diagnosing a gap or a pending result</h3>

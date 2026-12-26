@@ -149,11 +149,12 @@ We have shown that for any x, if P(x) then R(x). QED.</code></pre>
 <thead><tr><th>Search request</th><th>What [ADA] tries first</th></tr></thead>
 <tbody>
 <tr><td><code>Then P(x) by citation.</code></td><td>Cite the local assumption <code>P(x)</code>.</td></tr>
-<tr><td><code>Then Q(x) by application of inference and First.</code></td><td>Apply <i>First</i> to <i>x</i> using the available premise <code>P(x)</code>.</td></tr>
+<tr><td><code>Then Q(x) by application of First.</code></td><td>Apply <i>First</i> to <i>x</i> using the available premise <code>P(x)</code>.</td></tr>
 <tr><td><code>The proof is easy by closure of argument.</code></td><td>For the entire theorem, introduce <i>x</i>, assume <code>P(x)</code>, derive <code>R(x)</code> and close the argument.</td></tr>
 <tr><td><code>We can let b be such that b = x by introduction via equality.</code></td><td>Introduce the fresh name <i>b</i> and its defining equation.</td></tr>
 </tbody>
 </table>
+<p>To suggest a particular inference, give its name or the step that established it. For example, if <code>Step: Local rule. Conclude as in First.</code> has already established the inference, write <code>Then Q(x) by application of Step Local rule.</code> Numbered steps work the same way, as in <code>by application of Step 2</code> or <code>by application of Step (7)</code>. To let the prover choose an inference, write <code>by application of inference</code>.</p>
 <p>You can also write <code>Prove Theorem 1.4 by closure of argument.</code> A hint adds no evidence. If the suggested rule fails, search can try other deductions in the time left. To require a particular application, write it explicitly, as in <code>Conclude by First with x: Q(x).</code></p>
 
 <h3>Diagnosing a gap or a pending result</h3>

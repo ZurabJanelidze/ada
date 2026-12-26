@@ -225,10 +225,10 @@ def build(editor_path=EDITOR, output_path=SITE / "worker" / "declarations.mjs"):
     parser = once(parser, "if('([{'.includes(c))level++;", "if(c==='('||c==='['||c==='{')level++;")
     parser = once(parser, "if(')]}'.includes(c))level=Math.max(0,level-1);",
                   "if(c===')'||c===']'||c==='}')level=Math.max(0,level-1);")
-    # A typed “This completes the proof of Step 2.1” uses the same
-    # sibling numbers as the editor, even in a plain text import.
+    # Resolve literal local numbers in completions and application hints
+    # with the same proof scope and sibling numbering as the editor.
     numbering = Path(__file__).with_name("step_numbers.js").read_text(encoding="utf-8")
-    plan = numbering[:numbering.index("function stepLabel(")] + import_references(editor_ranges(html, PROOF_RANGES))
+    plan = numbering[:numbering.index("function stepTagLabel(")] + import_references(editor_ranges(html, PROOF_RANGES))
     plan = once(plan, "function addParagraphRow(", "function addProofRow(")
     plan = once(plan, "const s=EditorState.create({doc:item.python?item.source:sectionHeadings(item.source)});",
                 "const doc=manuscript(item.python?item.source:sectionHeadings(item.source),item.displays);")

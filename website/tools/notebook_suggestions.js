@@ -59,7 +59,7 @@ function nbSearchHints(at){
  if(!hints||!hints.hintRefs&&!hints.options.some(o=>o.label==='by'))return [];
  const from=at-(prefix.length-hints.from);
  return hints.options.filter(o=>o.citation||o.ruleHint||o.label==='by'||o.label==='and').map(o=>({
-   item:{label:o.label,match:o.label,topic:'Proof search hints',description:o.detail,category:'deductions',continuation:!o.citation&&!o.ruleHint},
+   item:{label:o.label,match:o.label,topic:'Proof search hints',description:o.detail,category:'deductions',continuation:o.continuation||!o.citation&&!o.ruleHint},
    from,insert:/^Step\s+/i.test(o.label)?o.label:o.apply
  }))
 }

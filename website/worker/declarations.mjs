@@ -1117,6 +1117,28 @@ function stepNumbers(group){
  stepNumberCache.set(group,result);
  return result
 }
+function stepLabel(group,stamp){
+ const number=group?.steps&&stepNumbers(group).byStamp.get(stamp);
+ return number?'Step '+number:''
+}
+function stepGroup(rows,step){
+ if(step?.physical==null)return null;
+ return rows[step.physical]?.paragraph||citationPrefixes.get(rows)?.rows[step.physical]?.paragraph
+}
+function stepProof(rows,row){
+ if(!row?.depth||row.physical!=null)return null;
+ let proof=rows[row.owner];
+ while(proof?.depth&&proof.owner>=0)proof=rows[proof.owner];
+ return proof?.cmd==='proof'?proof:null
+}
+function stepDisplay(rows,step,stamp=step?.stamp){
+ if(!stamp)return '';
+ const group=stepGroup(rows,step);
+ if(group)return stepLabel(group,stamp);
+ const proof=stepProof(rows,step);
+ if(!proof?.stamp||!stamp.startsWith(proof.stamp+'.'))return '';
+ return 'Step '+stamp.slice(proof.stamp.length+1)
+}
 const MathInput = (() => {
   "use strict";
   const symbols = {
@@ -1256,6 +1278,8 @@ function hintReference(value,entries,allowArticle=true){
  let matches=[],kind='name',suffix='';
  if(raw.startsWith('@')){
    kind='margin';matches=entries.filter(o=>o.ref===raw)
+ }else if(/^Step\s+\d+(?:\.\d+)*$/i.test(raw)){
+   kind='mark';matches=entries.filter(o=>o.localStep&&citationKey(o.localStep)===citationKey(raw))
  }else if(number&&number[0]===key){
    kind='number';matches=entries.filter(o=>o.stamp===number[2]&&labelMatches(o,number[1]))
  }else{
@@ -1297,26 +1321,38 @@ const deductionHints=new Map([
  ['closure of argument','Prove an inference under its assumptions and close the argument.'],
  ['introduction via equality','Give a fresh name to an expression by its defining equality.']
 ]);
+const applicationHintLead=/^(?:(?:a|an|the)\s+)?application\s+of\s+/i;
 function searchHint(input,entries){
  const hit=hintReference(input,entries);
+ if(hit.target||hit.error.includes('ambiguous'))return hit;
  const rule=citationKey(input.trim().replace(citationArticle,''));
- return !hit.target&&deductionHints.has(rule)&&!hit.error.includes('ambiguous')?
-   {kind:'rule',rule,raw:input.trim(),error:''}:hit
+ if(deductionHints.has(rule))return {kind:'rule',rule,raw:input.trim(),error:''};
+ const lead=input.match(applicationHintLead)?.[0];
+ if(!lead)return hit;
+ const target=input.slice(lead.length);
+ const ref=hintReference(target,entries);
+ if(!target.trim())ref.error='After “application of”, choose an earlier inference or proof step.';
+ return {...ref,application:lead.length}
 }
 function hintList(text,entries,offset=0,typing=false){
  const names=hintNames(entries),parts=[];
  let start=0,depth=0,through=0;
  const skip=()=>{
    start+=text.slice(start).match(/^\s*/)[0].length;
-   through=start+popupTitleSpan(text.slice(start),names,typing);
-   if(through===start){
-     const article=text.slice(start).match(citationArticle)?.[0].length||0;
-     if(article)through=start+article+popupTitleSpan(text.slice(start+article),names,typing)
-   }
+   // Protect a complete title such as “First and second” after the
+   // application prefix as well as a literal title beginning with it.
+   const titleEnd=at=>{
+     const rest=text.slice(at),article=rest.match(citationArticle)?.[0].length||0;
+     return at+(popupTitleSpan(rest,names,typing)||
+       (article?article+popupTitleSpan(rest.slice(article),names,typing):0))
+   };
+   through=titleEnd(start);
+   const lead=text.slice(start).match(applicationHintLead);
+   if(lead)through=Math.max(through,titleEnd(start+lead[0].length))
  };
  function take(end){
    const input=text.slice(start,end),o=searchHint(input,entries);
-   const from=offset+start+(o.article||0);
+   const from=offset+start+(o.application||0)+(o.article||0);
    parts.push({...o,input,from,to:from+o.raw.length})
  }
  skip();
@@ -1505,7 +1541,13 @@ function findReferenceSites(rows,i){
        const divider=/^by(?:\s+using)?(?=\s|$)\s*/i.exec(s.slice(at));
        if(divider){
          const next=at+divider[0].length;
-         const hints=hintList(s.slice(next),options(),start+next);
+         const entries=options(),tail=s.slice(next);
+         // Typed Step numbers normally arrive as stored addresses. A
+         // manuscript imported as plain text may still use local numbers.
+         if(/\bStep\s+\d/i.test(tail))for(const entry of entries){
+           if(!entry.prefix)entry.localStep=stepDisplay(rows,rows[entry.index])
+         }
+         const hints=hintList(tail,entries,start+next);
          // Track the divider separately from title and number references.
          // Its position is in the original source, including any heading.
          hits.hint={from:start+at,to:start+next};
@@ -2200,7 +2242,10 @@ function proofPlan(meta){
      if(step.rest&&/^Prove @[\d.]+(?:\s|$)/i.test(text)){
        const finish=[],hint=text.match(/\s+by\s+using\s+(.+)$/i);
        const hints=hint?hint[1].split(/\s*,\s*(?:and\s+)?|\s+and\s+/i):[];
-       const visible=hints.filter(ref=>!g.steps.some(s=>ref.split('#')[0]==='@'+s.n));
+       const visible=hints.filter(ref=>{
+         const key=ref.replace(applicationHintLead,'').replace(citationArticle,'').split('#')[0];
+         return !g.steps.some(s=>'@'+s.n===key)
+       });
        const add=(command)=>{
          const at=put(command,finish.length?step.n+'.0.'+finish.length:step.n);
          finish.push(at);block.checks.push(at)

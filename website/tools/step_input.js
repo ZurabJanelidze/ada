@@ -1,6 +1,6 @@
 // Older manuscripts also cite a step by its kind and stamp, or by its
 // internal @ address. Use the original parser's scope for these references.
-const numericStepSyntax=/(?:\b[A-Za-z-]+\s+\d+\.|@)\d+\.\d+/;
+const numericStepSyntax=/(?:\b[A-Za-z-]+\s+\d+\.|@)\d+\.\d+|\bStep\s+\d/i;
 function numericStepSites(rows,step){
  const text=step.raw??step.line?.text;
  if(!step.line||step.comment||!resultCommand.test(step.cmd)||!numericStepSyntax.test(text))return [];
@@ -15,7 +15,8 @@ function numericStepSites(rows,step){
    if(words&&stepDisplay(rows,step,target.stamp)===words)sites.push({target,from,to,words,margin})
  }
  const offset=step.offset||0;
- for(const hit of referenceSites(scope,k))if(hit.kind==='number')
+ for(const hit of referenceSites(scope,k))if(hit.kind==='number'||
+     hit.kind==='mark'&&!step.completes&&/^Step\s+\d/i.test(hit.raw))
    add(hit.target,hit.from-offset,hit.to-offset);
  if(text.includes('@'))for(const m of text.matchAll(/(?<![\p{L}\p{N}_@\\])@\d+(?:\.\d+)+(?![\p{L}\p{N}_]|\.[\p{L}\p{N}_])/gu)){
    const entry=citationOptions(scope,k,m[0]).find(e=>e.ref===m[0]);
@@ -136,7 +137,15 @@ function followCustomNumbers(rows,tr,edits){
      if(!step.stamp||step.comment||!step.raw.includes('Step'))continue;
      // During typing, the incomplete new sentence and the original label
      // can temporarily be one sentence. Retain that surviving marker.
-     for(const m of step.raw.matchAll(/Step\s*:\s*\(([1-9]\d*)\)\./gi)){
+     // An unfinished expression can also hide several later sentences.
+     // Do not count restoring them as newly inserted steps.
+     let level=0;
+     for(const m of step.raw.matchAll(/[()[\]{}]|Step\s*:\s*\(([1-9]\d*)\)\./gi)){
+       if(!m[1]){
+         level='([{'.includes(m[0])?level+1:Math.max(0,level-1);
+         continue
+       }
+       if(level)continue;
        const from=step.from+m.index,at=unchanged(from,from+m[0].length);
        if(at<0){
          // A removed label must not redirect its old references to the
@@ -185,7 +194,8 @@ function followParagraphNumbers(rows,tr,edits){
      const end=tr.changes.mapPos(target.to,-1),start=tr.changes.mapPos(target.from,1);
      const next=end>start&&rows[tr.newDoc.lineAt(end).number-1].steps?.find(s=>s.from<end&&s.to>=end);
      const number=next&&!next.comment&&(margin?next.n:next.stamp);
-     const insert=number?raw.replace(/\d+(?:\.\d+)+$/,number):'?'+raw;
+     const insert=!number?'?'+raw:/^Step\s+\d/i.test(raw)?stepDisplay(rows,next)||'?'+raw:
+       raw.replace(/\d+(?:\.\d+)+$/,number);
      if(insert!==raw)edits.push({from,to,insert})
    }
  }
@@ -200,6 +210,8 @@ function stepLineEdits(doc,i){
    const start=(step.from??row.line.from)-row.line.from;
    for(const {from,to,words} of proofStepWords(rows,step)){
      // Literal labels remain editable, including their individual digits.
+     // Keep a space typed before the full stop while renaming a step.
+     if(step.mark?.title!=null&&from===step.mark.from)continue;
      if(row.line.text.slice(start+from,start+to)===words)continue;
      edits.push({from:start+from,to:start+to,value:words})
    }
@@ -240,7 +252,7 @@ const beforeStepNumber=stepPattern(/(?:\b(?:by|as in|using|of|and|from|conclude|
 // marker and citation sites returned by the proof parser are translated.
 // This also works for several new proofs supplied in a single paste.
 function stepInputEdits(doc,first,last,transaction){
- const candidates=[];
+ const candidates=[],back=transaction?.changes.invertedDesc;
  for(let i=first;i<=last;i++){
    const {text,from}=doc.line(i+1);
    if(!/\bStep[ \t]+\d/i.test(text)||isComment(text)||intuition.test(text))continue;
@@ -250,6 +262,9 @@ function stepInputEdits(doc,first,last,transaction){
      if(leading&&!/^(?:[.:])?[ \t]+\S/.test(rest))continue;
      if(!leading&&!beforeStepNumber.test(head)&&!/^\.\s*$/.test(rest))continue;
      const at=from+m.index,to=at+m[0].length+(leading&&/^[.:]/.test(rest)?1:0);
+     // Leave untouched imported references to followParagraphNumbers.
+     // Resolving one against the new text here could change its target.
+     if(!leading&&back&&!back.touchesRange(at,to))continue;
      const input={from:at,to,number:m[1],insert:'[0.0.'+(candidates.length+1)+']'};
      candidates.push(input)
    }
@@ -301,6 +316,13 @@ function nbStoredSteps(doc,edit,text){
  const old=edit.savedSteps||{text:prior.text,sites:stepLineEdits(doc,i).map(e=>({
    from:prior.offset(e.from),to:prior.offset(e.to),value:line.text.slice(e.from,e.to)
  }))};
+ // A plain-text import may contain literal Step numbers alongside stored
+ // addresses. Bind those numbers in the original paragraph too.
+ if(!edit.savedSteps&&/\bStep[ \t]+\d/i.test(line.text)){
+   for(const {from,to,insert} of stepInputEdits(doc,i,i))
+     old.sites.push({from:prior.offset(from-line.from),to:prior.offset(to-line.from),value:insert});
+   old.sites.sort((a,b)=>a.from-b.from)
+ }
  if(isComment(text)&&!text.includes('\n')){
    // Typing before the first Step can briefly produce “Proof. TStep 1.”
    // Preserve its original sites while the opening word is incomplete.

@@ -66,6 +66,34 @@ class RuleHints(unittest.TestCase):
                 row = self.document('Compute P(a) by '+text)['rows'][-2]
                 self.assertEqual(row['status'], 'error')
 
+    def test_targeted_application_chooses_the_requested_inference(self):
+        # Both inferences prove Q(a). The requested one also gives R(a),
+        # so the checked application distinguishes the two routes.
+        for hint in ('application of @5', 'application of the @5#1',
+                     '@4 and application of @5'):
+            with self.subTest(hint=hint):
+                self.editor.ada.notebook(printing=False, mode='console')
+                lines = ['Theory X', 'Formulators P(), Q(), R(), a', 'Axiom P(a)',
+                         'Axiom For any x, if P(x) then Q(x)',
+                         'Axiom For any x, if P(x) then Q(x) and R(x)',
+                         'Proof', 'Compute Q(a) by using '+hint, 'QED']
+                result = self.editor.run_document(lines, list('12345678'), seconds=2,
+                                                  cache=self.editor.DocumentCache())
+                row = result['rows'][-2]
+                self.assertEqual(row['status'], 'ok', row['message'])
+                self.assertEqual(row['hintMode'], 'focused')
+                self.assertEqual(row['checkedSteps'][0][0], 'apply')
+                self.assertIn('R[', row['checkedSteps'][0][1])
+                exec(result['pythonTheory'], {'__name__': 'replay'})
+
+    def test_targeted_application_checks_scope_and_premises(self):
+        bad = self.document('Compute Q(a) by application of @99')['rows'][-2]
+        self.assertEqual(bad['status'], 'error')
+        self.assertNotIn('checkedSteps', bad)
+        missing = self.document('Compute R(a) by application of @4')['rows'][-2]
+        self.assertEqual(missing['status'], 'miss')
+        self.assertNotIn('checkedSteps', missing)
+
     def test_no_search_or_wrong_equality_during_replay(self):
         with patch.object(self.editor, '_try_rule_hint', side_effect=AssertionError('Search is disabled')):
             row = self.document('Compute Q(a) by application of inference', seconds=0)['rows'][-2]
