@@ -22,9 +22,10 @@ function visibleStepSites(scope,k,raw){
 }
 function previewSites(scope,k){
  const r=scope[k],sites=[];
- if(!r||r.comment)return sites;
+ if(!r||r.comment&&!r.announcement?.hint)return sites;
  const raw=r.raw??r.line.text,offset=r.offset||0;
  function add(entry,from,to){
+   if(r.announcement&&from<r.announcement.from+(r.next||0))return;
    const target=entry?.prefix?entry:entry&&scope[entry.index];
    if(!target)return;
    const part=/^#\d+/.exec(raw.slice(to))?.[0]||'';

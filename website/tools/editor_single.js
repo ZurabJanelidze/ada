@@ -8,7 +8,7 @@ function wholeRequest(layout,u){
 // Expand this shorthand on entry so the saved text remains ordinary ADA,
 // including when it is later read by the publication checker.
 function completeEasyCommand(tr){
- if(!tr.docChanged||!tr.isUserEvent('input'))return tr;
+ if(!tr.docChanged||(!tr.isUserEvent('input')&&!nbContinuation(tr)))return tr;
  const doc=tr.newDoc,changes=[];
  tr.changes.iterChangedRanges((_a,_b,from,to)=>{
    if(from===to)return;
@@ -121,7 +121,7 @@ function theoremPunctuation(update,after){
    clearTimeout(autoTimer);clearTimeout(proofRefreshTimer);
    if(prior.python)active.insertedPython=prior.python;
    typedTheorem=null;
-   const automatic=store.auto&&store.seconds&&update.transactions.some(tr=>tr.isUserEvent('input'));
+   const automatic=store.auto&&store.seconds&&update.transactions.some(tr=>tr.isUserEvent('input')||nbContinuation(tr));
    queueMicrotask(()=>{
      if(editor.state.doc!==doc||revision!==prior.revision||running||queued)return;
      const view=currentProofView();

@@ -32,8 +32,12 @@ def proof_steps(html, once):
            "isSearch(kind)||['introduce','conclude','proof'].includes(kind)")
     change("const step=scope[k],at=step.from??step.line.from;",
            "const step=scope[k],at=stepCommandFrom(step,ctx.pos);")
-    change("wordGuidance(s.sliceDoc(sentence.step.from,p),sentence.rows,sentence.i)",
-           "wordGuidance(s.sliceDoc(stepCommandFrom(sentence.step,p),p),sentence.rows,sentence.i)")
+    change("if(sentence&&!sentence.step.comment&&wordGuidance(s.sliceDoc(sentence.step.from,p),sentence.rows,sentence.i)?.live){startCompletion(view);return}",
+           """if(sentence&&(!sentence.step.comment||sentence.step.announcement)){
+       const input=s.sliceDoc(stepCommandFrom(sentence.step,p),p);
+       const prefix=sentence.step.announcement?input.replace(goalLead,'Then'):input;
+       if(wordGuidance(prefix,sentence.rows,sentence.i)?.live){startCompletion(view);return}
+     }""")
     change("const also={label:'and',apply:'and ',detail:",
            "const also={label:'and',apply:'and ',continuation:true,detail:")
     change("choice?.continuation||/(?:^|",

@@ -747,6 +747,9 @@ function changingResultKind(previous,text){
 // the implicit proof header and a separate command for each sentence.
 const theoremWords=new Set(['theorem','lemma','proposition','corollary']);
 const intuition=/^\s*This\s+means\s+that\b/i;
+const goalLead=/^\s*We\s+(?:will|want\s+to)\s+show\b(?:\s+that\b)?/i;
+const goalPhrases=['We will show','We want to show'];
+const goalHelp='Announce a goal without asserting it. Add “by” to suggest a hint for a later search for the same goal.';
 const closeLead=/^\s*(We\s+have\s+shown|This\s+proves)\b(?:\s+that\b)?/i;
 const closePhrases=['We have shown','This proves'];
 const siblingLead=/^\s*Now\s+(?:let|assume)\b/i;
@@ -758,13 +761,28 @@ const nextHelp='Leave the innermost subproof and continue with any proof sentenc
 const completesHelp='Close the named subproof or the one containing a Step, including any subproofs inside it.';
 const siblingHelp='Close only the innermost subproof and start a new one at the same level.';
 const closeHelp='Check the stated result and close the innermost subproof.';
-const proseSignal=/(?:^|\.\s+)(?:We\s+prove|Next\s*,|This\s+completes|We\s+have\s+shown|This\s+proves|We\s+can\s+let|Now\s+(?:let|assume)|Let|Suppose|Assume\s+(?:further|moreover|furthermore))\b/i;
+const proseSignal=/(?:^|\.\s+)(?:We\s+prove|We\s+(?:will|want\s+to)\s+show|Next\s*,|This\s+completes|We\s+have\s+shown|This\s+proves|We\s+can\s+let|Now\s+(?:let|assume)|Let|Suppose|Assume\s+(?:further|moreover|furthermore))\b/i;
 const proofBoundary=/^(?:(?:Theorem-Definition|Definition\s+\(Theorem\)|Introduce)\s+(?:\([^()]+\)\s+)?\d+\.\d+(?!\d|\.\d)|Theory|Theorem(?!-Definition\b)|Proposition|Lemma|Corollary|Conjecture|Axiom|Definition(?!\s+\(Theorem\)(?=[:.\s]|$))|Argument|Proof|Extension)\b/i;
 const explicitProof=/^(?:Proof\b|Argument\b|(?:Prove|Compute)\b(?!.*\.\s+\S))/i;
 // A custom Step header and its sentence form a single proof line. The
 // literal label is kept in the manuscript. Only its address is checked.
 const customStepHead=/^Step\s*:\s*(\([^)]*\)|[^.\n]+?)\s*\./i;
 const customStepNumber=/^\(([1-9]\d*)\)$/;
+function goalAnnouncement(text){
+ const lead=text.match(goalLead);
+ if(!lead)return;
+ const body=text.replace(/\.$/,'');
+ let depth=0;
+ for(const m of body.matchAll(/[()[\]{}⟨⟩]|(?<!\S)by(?:\s+using)?(?=\s|$)\s*/gi)){
+   if('([{⟨'.includes(m[0]))depth++;
+   else if(')]}⟩'.includes(m[0]))depth=Math.max(0,depth-1);
+   else if(!depth){
+     const from=m.index+m[0].length;
+     return {goal:body.slice(lead[0].length,m.index).trim(),hint:body.slice(from).trimEnd(),from}
+   }
+ }
+ return {goal:body.slice(lead[0].length).trim()}
+}
 function proofSentences(text,hardBreak){
  const out=[];
  if(isComment(text))return [{from:0,to:text.length,text,complete:true,comment:true}];
@@ -773,7 +791,7 @@ function proofSentences(text,hardBreak){
    const raw=text.slice(start,end),word=raw.trim();
    if(word){
      const from=start+raw.length-raw.trimStart().length;
-     out.push({from,to:from+word.length,text:word,comment:intuition.test(word),complete:complete||/^QED$/i.test(word)})
+     out.push({from,to:from+word.length,text:word,comment:intuition.test(word)||goalLead.test(word),complete:complete||/^QED$/i.test(word)})
    }
    start=end
  }
@@ -781,7 +799,7 @@ function proofSentences(text,hardBreak){
    const c=text[p];
    // An incomplete parenthesis inside a marked comment must not consume
    // the next proof sentence while the author edits the expression.
-   if(c==='{'&&text[p+1]==='{'&&intuition.test(text.slice(start,p))){
+   if(c==='{'&&text[p+1]==='{'&&(intuition.test(text.slice(start,p))||goalLead.test(text.slice(start,p)))){
      const item=headingPieces(text.slice(p)).next().value;
      if(item?.ada!==undefined){p+=item.to-1;continue}
    }
@@ -958,7 +976,8 @@ function structure(doc,exact=false,base=null,start=0){
  for(let i=start;i<doc.lines;i++){
    const line=doc.line(i+1),beforeRoot=root;
    if(group&&i>group.end)group=null;
-   if(!group&&!exact&&stack.length===1&&rows[root]?.cmd!=='argument'&&/^\s*(?:Now\s+(?:let|assume)|Let|Assume|Suppose|We\s+prove|We\s+can\s+let)\b/i.test(line.text)){
+   if(!group&&!exact&&stack.length===1&&rows[root]?.cmd!=='argument'&&
+      (goalLead.test(line.text)||/^\s*(?:Now\s+(?:let|assume)|Let|Assume|Suppose|We\s+prove|We\s+can\s+let)\b/i.test(line.text))){
      if(/^\s*(?:Now\s+(?:let|assume)|Let|Suppose|We\s+prove|We\s+can\s+let)\b/i.test(line.text)||proofSentences(line.text,false).length>1||implicitProse(doc,i))
        group=paragraphAt(doc,i,-1,stack.at(-1).ops)
    }
@@ -966,7 +985,10 @@ function structure(doc,exact=false,base=null,start=0){
      maxDigits=addParagraphRow(group,line,stack.at(-1),root,section,maxDigits,closed,stack.length-1,rows);
      continue
    }
-   const tagged=!exact&&!isComment(line.text)&&!intuition.test(line.text)&&line.text.includes('[')&&!/^\s*(?:Formulators|Notation)\b/i.test(line.text)?labelParts(line.text):null;
+   // Explicit line-by-line arguments have no paragraph object. Do not
+   // turn a mixed line into a comment and lose its following deductions.
+   const announcement=!exact&&goalLead.test(line.text)&&!isComment(line.text)&&proofSentences(line.text,true).length===1&&goalAnnouncement(line.text.trimEnd());
+   const tagged=!exact&&!announcement&&!isComment(line.text)&&!intuition.test(line.text)&&line.text.includes('[')&&!/^\s*(?:Formulators|Notation)\b/i.test(line.text)?labelParts(line.text):null;
    const part=sourceLine(tagged?.masked||line.text,stack.at(-1).ops,exact);
    let typed=blockCommand(line,part,rows.at(-1)?.cursor,exact);
    // A bare inference in a theory remains a translation preview.
@@ -1003,6 +1025,7 @@ function structure(doc,exact=false,base=null,start=0){
    }
    if(isRoot(cmd)&&stack.length===1){if(root>=0)rows[root].end=i-1;root=i}
    const r={n,cmd:typed,waiting:part.waiting,heading:part.heading,stamp,ops:frame.ops,name:part.name,clean:part.text,bases:frame.bases,beforeRoot,closed,depth:stack.length-1,end:-1,line,root,owner:frame.i};
+   if(announcement){r.announcement=announcement;r.comment=true}
    if(tagged&&r.stamp&&(tagged.mark||tagged.tags.length)&&r.cmd!=='notation'){
      r.mark=tagged.mark;r.tags=tagged.tags;r.masked=tagged.masked
    }
@@ -1106,7 +1129,7 @@ function displayArgs(token) {
 // rescan arguments for delimiters. They already contain rendered fragments.
 
 function unfinishedLine(row){
- if(!row)return false;
+ if(!row||row.announcement)return false;
  return row.steps?row.steps.some(s=>s.waiting&&!s.comment):row.waiting&&!intuition.test(row.line.text)
 }
 
@@ -1547,8 +1570,37 @@ function conclusionColon(body){
 function conclusionGoal(row,body){
  return !row?.theory&&!row?.close&&!/^\s*(?:by|from|as\s+in)\b/i.test(body)
 }
+// Resolve an announced hint where it was written. Its target and ordinary
+// prose are never reference sites, even if they happen to contain a title.
+function announcementSites(rows,i){
+ const step=rows[i],{hint,from}=step.announcement,hits=[];
+ if(!hint)return hits;
+ const entries=citationOptions(rows,i);
+ if(/\bStep\s+\d/i.test(hint))for(const e of entries){
+   if(!e.prefix)e.localStep=stepDisplay(rows,rows[e.index])
+ }
+ for(const tag of step.tags||[]){
+   const target=entries.find(e=>!e.prefix&&e.stamp===tag.num);
+   if(!target)continue;
+   const name=step.raw.slice(tag.from,tag.to);
+   if(!entries.some(e=>e.tagged&&e.name===name))
+     entries.push({...target,name,plain:name,localStep:name,stepInput:name,tagged:true})
+ }
+ const parts=hintList(hint,entries,from),suggestions=[];
+ for(const part of parts){
+   if(part.error)return [];
+   if(part.rule){suggestions.push(part.rule);continue}
+   const target=part.target,selector=part.input.trim().match(/#\d+$/)?.[0]||'';
+   if(!target||selector&&!/^#[1-9]\d*$/.test(selector))return [];
+   if(!target.tagged&&part.kind!=='margin')hits.push(part);
+   suggestions.push((part.application?'application of ':'')+target.ref+selector)
+ }
+ hits.suggestion=(suggestions.some(s=>s.includes('#'))?'!announced ':'')+suggestions.join(' and ');
+ return hits
+}
 function findReferenceSites(rows,i){
  const r=rows[i],hits=[];
+ if(r.announcement)return announcementSites(rows,i);
  if(r.completes){
    const target=rows[r.completedIndex];
    if(!target)return hits;
@@ -1838,10 +1890,15 @@ function newStep(group,item,physical,ops){
  }
  const next=!item.comment&&item.text.match(nextLead)?.[0].length||0;
  const body=item.text.slice(next);
- const exitNote=!!next&&intuition.test(body);
+ const announcement=(item.comment||next)&&!isComment(body)&&goalAnnouncement(body);
+ const exitNote=!!next&&(intuition.test(body)||!!announcement);
  const pending=!item.comment&&(body==='[]'||body==='['+group.stamp+'.'+(group.seq+1)+']');
  const {mark,masked,tags,error}=pending?{mark:{from:0,to:body.length,num:body.slice(1,-1)},masked:'',tags:[]}:
-   item.comment?{mark:null,masked:body,tags:[]}:customStepParts(group,body);
+   item.comment||announcement?{mark:null,masked:body,tags:[]}:customStepParts(group,body);
+ if(announcement?.hint){
+   // Brackets in the announced expression are prose, never labels.
+   for(const tag of customStepParts(group,body).tags)if(tag.from>=announcement.from)tags.push(tag)
+ }
  if(next)for(const tag of [mark,...tags])if(tag){tag.from+=next;tag.to+=next}
  let exits=0,namedProof='',completes=false,completedIndex=-1,finishDepth=0;
  let raw=masked.trimEnd(),offset=0,malformed=error||'',open=false,close=false;
@@ -1955,7 +2012,7 @@ function newStep(group,item,physical,ops){
    from:physical.line.from+item.from,to:physical.line.from+item.to,physical:physical.line.number-1,
    clean:part.text,name:namedProof||part.name,heading:part.heading,waiting:!item.complete&&!fill||!!part.waiting&&!malformed,ops,depth:physical.depth+levels.length,
    owner:group.start,root:physical.root,bases:physical.bases,beforeRoot:physical.beforeRoot,theory:false,closed:false,end:-1,
-   comment:item.comment||exitNote,exitNote,claim:group.claim};
+   comment:item.comment||exitNote,announcement,exitNote,claim:group.claim};
  if(mark?.custom||mark?.title){
    mark.num=stamp;
    const label=mark.custom?'('+mark.custom+')':mark.title;
@@ -1986,10 +2043,10 @@ function addProofRow(group,line,frame,root,section,maxDigits,closed,depth,rows){
  for(const item of group.parts[i-group.start]){
    const step=newStep(group,item,r,group.ops);
    if(step.cmd==='introduce'&&group.reserved)step.reserved=group.reserved;
-   // A heading is a comment for display and polish. Give it a private
-   // address so existing dotted references still pick the same sentences.
-   if(marker){
-     step.sectionMarker=marker;
+   // Neither a heading nor an announcement should change the addresses
+   // of actual deductions, even in a document using old dotted references.
+   if(marker||step.announcement){
+     if(marker)step.sectionMarker=marker;
      step.n=group.number+'.0.'+(++group.headings)
    }else if(group.headings)step.n=group.number+'.'+(group.steps.length+1-group.headings);
    group.steps.push(step);r.steps.push(step);
@@ -2292,14 +2349,46 @@ function orderedProofPremise(command,claim){
    (total,shown)=>{recovered=total===inputs.length&&shown===0});
  return recovered?m[1]+list+', '+m[2]+m[3]:command
 }
+// Compare the printed goal with an actual search request. Preserve names
+// and their case. Only ordinary spacing and an initial connective can vary.
+function announcedGoalKey(scope,goal){
+ return scope+'\n'+goal.trim().replace(/\s+/g,' ').replace(/\s*([(),])\s*/g,'$1')
+   .replace(/^(?:If|For any|For all|There exists|There is some|We have)\b/i,w=>w.toLowerCase())
+}
 function proofPlan(meta){
  const lines=[],numbers=[],map=[],blocks=[];
  const put=(text,n)=>{numbers.push(n);return lines.push(text)-1};
- let context,block;
+ let context,block,announced;
+ // An announcement is a blank command. Its hint may accompany only a
+ // later, otherwise unhinted search in the same open subproof.
+ function suggestion(rows,k,text,g){
+   const step=rows[k];
+   if(!step.announcement&&(!announced||!isSearch(step.cmd)||step.choice))return '';
+   const scope=g?'p'+g.start+'.'+(step.rest?0:step.path.at(-1)||0):'a'+step.root+'.'+step.owner;
+   if(step.announcement){
+     if(step.announcement.goal&&!step.waiting&&(step.announcement.hint||announced)){
+       const goal=paragraphCommand('Prove '+math.expand(step.announcement.goal));
+       const key=announcedGoalKey(scope,goal.slice(6));
+       const hint=referenceSites(rows,k).suggestion;
+       if(hint&&goal.startsWith('Prove '))(announced??=new Map()).set(key,hint);
+       else announced?.delete(key)
+     }
+     return ''
+   }
+   const search=text.match(/^(?:Prove|Compute|Similarly)\s+(.+)$/i);
+   if(!search||/\sby\s/i.test(search[1]))return '';
+   const goal=g?.attached&&search[1]==='@'+g.targetNumber?
+     commandAt(meta,g.claim).replace(/^\w+\s*:?\s*/,''):search[1];
+   return announced.get(announcedGoalKey(scope,goal))||''
+ }
  for(let i=0;i<meta.length;i++){
    const r=meta[i],g=r.paragraph;
    if(!g){
      let command=commandAt(meta,i);
+     if(r.depth||meta[r.root]?.cmd==='argument'){
+       const hint=suggestion(meta,i,command);
+       if(hint)command+=' by using '+hint
+     }
      if(r.cmd==='introduce'&&r.proofBadge)
        command=command.replace(/^\s*Introduce\b\s*:?\s*/i,'Introduce !claim ');
      map.push({at:put(command,r.n)});continue
@@ -2312,6 +2401,8 @@ function proofPlan(meta){
    for(const step of r.steps){
      const k=step.index;
      let text=paragraphCommand(commandAt(context,k)),previous;
+     const suggested=suggestion(context,k,text,g);
+     if(suggested&&!step.rest)text+=' by using '+suggested;
      if(g.attached&&!g.naming&&step.open&&step.path.length===1&&/\bwe\s+are\s+given\b/i.test(text))
        text=orderedProofPremise(text,commandAt(meta,g.claim));
      if((step.arbitrary||step.combinedLet)&&/^Assume\s+/i.test(text))
@@ -2351,7 +2442,7 @@ function proofPlan(meta){
        };
        for(let depth=step.path.length;depth>=0;depth--){
          const use=finish.length?visible:hints;
-         const tail=use.length?' by using '+use.join(' and '):'';
+         const tail=use.length?' by using '+use.join(' and '):!depth&&suggested?' by using '+suggested:'';
          add('Compute !rest '+depth+' @'+g.targetNumber+tail);
          if(depth)add('QED')
        }
@@ -2543,7 +2634,7 @@ function inlineProofStart(rows,i,body=citationBody(rows[i])){
     }
     const rows=needsImports?scanDeclarations(body):local,nums=displayNumbering(rows),statements=[];
     for(const [i,r] of rows.entries()){
-      if(r.hidden||r.depth||r.paragraph||!r.line.text.trim()||isComment(r.line.text)||
+      if(r.hidden||r.depth||r.paragraph||r.announcement||!r.line.text.trim()||isComment(r.line.text)||
          intuition.test(r.line.text)||r.cmd==='proof'||r.cmd==='prooflink'||isSearch(r.cmd))continue;
       const kind=resultKind(r),claim=proofClaim(r);
       const body=citationBody(r);
@@ -2594,7 +2685,7 @@ function inlineProofStart(rows,i,body=citationBody(rows[i])){
    const r=meta[i],cell=plan.map[i];
    if(!cell.block){
      // A spelling for future introductions carries no ADA expression.
-     if(r.reservation)continue;
+     if(r.reservation||r.announcement)continue;
      if(r.hidden||r.cluster||/^(?: *\t|\s*(?:#|\/\/|This\s+means\s+that\b|$))/i.test(r.line.text))continue;
      // A declaration with no uses still counts. A title alone is not a
      // manuscript on which to award a positive theory badge.

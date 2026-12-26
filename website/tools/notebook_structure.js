@@ -2,7 +2,7 @@
 // whole argument, including its local headings, using the normal parser. Only
 // reuse its surroundings if the physical and logical boundaries still agree.
 function nbLocalStructure(tr){
- if(!tr.isUserEvent?.('input.notebook')||tr.isUserEvent('input.notebook.paste'))return;
+ if(!nbInput(tr)||tr.isUserEvent('input.notebook.paste'))return;
  const doc=tr.newDoc,prior=tr.startState.doc;
  if(doc.lines!==prior.lines)return;
  const i=changedFrom(tr);

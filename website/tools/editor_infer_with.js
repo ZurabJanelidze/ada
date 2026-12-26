@@ -74,7 +74,7 @@ function completeInputs(update,rows){
  if(applying||state.selection.ranges.length!==1||!state.selection.main.empty)return;
  if(!update.transactions.some(tr=>tr.isUserEvent('input.type')||
    tr.annotation(Transaction.userEvent)==='input'||
-   (tr.isUserEvent('input.notebook')&&notebook?.edit?.typing)))return;
+   (nbInput(tr)&&notebook?.edit?.typing)))return;
  // Renumbering later citations can extend the change beyond the caret.
  const end=state.selection.main.head;
  if(!end)return;

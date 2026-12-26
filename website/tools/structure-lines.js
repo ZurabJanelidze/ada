@@ -8,7 +8,7 @@ function structureLayout(meta,plan){
    const r=meta[i],cell=plan.map[i];
    if(!cell.block){
      // A spelling for future introductions carries no ADA expression.
-     if(r.reservation)continue;
+     if(r.reservation||r.announcement)continue;
      if(r.hidden||r.cluster||/^(?: *\t|\s*(?:#|\/\/|This\s+means\s+that\b|$))/i.test(r.line.text))continue;
      // A declaration with no uses still counts. A title alone is not a
      // manuscript on which to award a positive theory badge.

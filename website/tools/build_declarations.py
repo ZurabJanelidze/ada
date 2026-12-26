@@ -152,7 +152,7 @@ function parseManuscript(body, imports, displays, withProofs, ancestors, scans, 
     }
     const rows=needsImports?scanDeclarations(body):local,nums=displayNumbering(rows),statements=[];
     for(const [i,r] of rows.entries()){
-      if(r.hidden||r.depth||r.paragraph||!r.line.text.trim()||isComment(r.line.text)||
+      if(r.hidden||r.depth||r.paragraph||r.announcement||!r.line.text.trim()||isComment(r.line.text)||
          intuition.test(r.line.text)||r.cmd==='proof'||r.cmd==='prooflink'||isSearch(r.cmd))continue;
       const kind=resultKind(r),claim=proofClaim(r);
       const body=citationBody(r);

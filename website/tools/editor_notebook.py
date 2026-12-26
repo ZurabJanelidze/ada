@@ -18,6 +18,12 @@ def notebook_editor(html, once, online=False):
     html = once(html, anchor, path.with_name('notebook_tex.js').read_text(encoding='utf-8') + '\n' + anchor)
     html = once(html, 'return docMaps.get(tr.newDoc)||structure(tr.newDoc,false,',
                 'return docMaps.get(tr.newDoc)||nbLocalStructure(tr)||structure(tr.newDoc,false,')
+    html = once(html, "history(),extractedStatement",
+                "history({joinToEvent:joinManuscriptHistory}),extractedStatement")
+    html = once(html, "tr.isUserEvent('input.notebook')&&!tr.isUserEvent('input.notebook.paste')",
+                "nbInput(tr)&&!tr.isUserEvent('input.notebook.paste')")
+    html = once(html, "$('#undo').onclick=()=>{undo(editor);editor.focus()};$('#redo').onclick=()=>{redo(editor);editor.focus()};",
+                "$('#undo').onclick=()=>nbHistoryControl(false);$('#redo').onclick=()=>nbHistoryControl(true);")
     css = path.with_suffix('.css').read_text(encoding='utf-8')
     js = '\n'.join(p.read_text(encoding='utf-8') for p in
                    (path.with_name('notebook_structure.js'), path.with_name('notebook_raw.js'), path.with_name('notebook_typing.js'),

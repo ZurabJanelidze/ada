@@ -48,8 +48,11 @@ function nbSearchHints(at){
  const {doc,selection}=editor.state,pos=selection.main.head;
  const rows=structure(doc).rows,i=doc.lineAt(pos).number-1;
  const part=inProof(rows,i,pos),step=part?.step||rows[i];
- if(step.comment)return [];
+ if(step.comment&&!step.announcement)return [];
  let prefix=normalizeSimilarly(doc.sliceString(stepCommandFrom(step,pos),pos));
+ // Use the ordinary hint menu for an announced goal. The replacement
+ // range below is measured back from the caret, leaving the opening intact.
+ if(step.announcement)prefix=prefix.replace(goalLead,'Then');
  const group=rows[i].paragraph;
  const easy=group?.attached&&(prefix.match(restLead)||prefix.match(easyLead));
  if(easy)prefix='Then @'+group.targetNumber+prefix.slice(easy[0].length);

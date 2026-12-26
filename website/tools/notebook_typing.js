@@ -89,7 +89,7 @@ function notebookLead(text){
  if(create)return {kind:'statement',prefix:before+create[0],cmd:'create'};
  const equivalence=body.match(/^We\s+(?:always\s+have|define)\s*:/i);
  if(equivalence)return {kind:'proof',prefix:before+equivalence[0]};
- const phrase=body.match(namedProofLead)||body.match(nextLead)||body.match(completesLead)||
+ const phrase=body.match(goalLead)||body.match(namedProofLead)||body.match(nextLead)||body.match(completesLead)||
    body.match(/^(?:Now\s+(?:let|assume)|Let|Suppose(?:\s+that)?|Assume\s+(?:furthermore|further|moreover|we\s+are\s+given))(?=[:.\s,]|$)/i)
    ||body.match(closeLead)||body.match(choiceLead)||body.match(easyLead)||body.match(restLead);
  if(phrase)return {kind:'proof',prefix:before+phrase[0]};
@@ -149,9 +149,9 @@ const nbOpener=/^\s*Proof\.\s*/i;
 function nbContext(doc,i){
  const rows=structure(doc).rows,row=rows[i],prior=rows[i-1];
  const group=row?.paragraph;
- // A leading part title already carries the printed "Proof.". A following
- // paragraph resumes the argument without another opener in its text.
- const first=group?.steps.find(s=>!s.comment||s.sectionMarker&&!s.sectionMarker.closing)?.physical;
+ // A goal announcement or part title can carry the first "Proof." even
+ // though neither is a deduction. Later paragraphs resume without it.
+ const first=group?.steps.find(s=>!s.comment||s.announcement||s.sectionMarker&&!s.sectionMarker.closing)?.physical;
  const opening=group?.attached&&first===i&&!row.cluster;
  let ongoing=group&&first!=null&&first<=i;
  // A trailing part heading or blank before the next theorem can still be
@@ -161,7 +161,7 @@ function nbContext(doc,i){
    for(let j=i-1;j>=0;j--){
      const p=rows[j],line=p.line.text;
      if(p.paragraph){
-       ongoing=!p.paragraph.closed&&p.paragraph.steps.some(s=>!s.comment);
+       ongoing=!p.paragraph.closed&&p.paragraph.steps.some(s=>!s.comment||s.announcement);
        break
      }
      if(line.trim()&&!isComment(line)){ongoing=part&&proofClaim(p);break}

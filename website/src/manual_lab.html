@@ -102,6 +102,8 @@ Axiom 1.4. For any x, if Green(x) then Cross(x).
 Theorem 1.5. Cross(a).
 Conclude by Axiom 1.3 with a: Green(a).
 Conclude by Axiom 1.4 with a: Cross(a). QED.</code></pre>
+<p>To explain your plan, write <code>We will show that Green(a).</code> or <code>We want to show Green(a).</code> anywhere in the proof. In either form, <code>that</code> is optional. The sentence stays visible without taking a step number, opening a subproof or starting a search. You still need to establish <code>Green(a)</code>.</p>
+<p>You can also write <code>We will show that Green(a) by application of inference.</code> A later <code>Then Green(a).</code> in the same scope uses that hint. A hint on the search itself takes priority. Searches for other goals are unaffected.</p>
 <ol>
 <li><strong>Check the written proof.</strong> Open a copy in the editor. Set <strong>Proof search time</strong> to zero and run <strong>Recheck all</strong>. The first application supplies exactly the premise required by the second. Delete the first conclusion and check again. The missing evidence is <code>Green(a)</code>. Undo the deletion.</li>
 <li><strong>Finish a partial proof.</strong> Give the engine a positive time. Replace the final line with <code>The rest is easy by Axiom 1.4.</code> Inspect the computed remainder. The first step that you wrote is already available. Use <strong>Insert proof</strong> where offered to retain the actual deductions.</li>

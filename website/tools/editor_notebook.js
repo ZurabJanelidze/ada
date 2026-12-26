@@ -253,6 +253,42 @@ function nbPastedSource(doc,first,text,range){
  }
  return lines.join('\n')
 }
+// A word is one undo event, even if typing pauses between letters.
+// Give its first edit the normal (isolated) Notebook event. For subsequent
+// edits use CodeMirror's joinable changes, with the same history time and
+// a marker so the Notebook filters still handle references and labels.
+const nbWordPart=StateEffect.define();
+function nbContinuation(tr){return tr.effects?.some(e=>e.is(nbWordPart))}
+function nbInput(tr){return tr.isUserEvent?.('input.notebook')||nbContinuation(tr)}
+function joinManuscriptHistory(tr,adjacent){
+ if(nbContinuation(tr))return true;
+ // Source uses CodeMirror's native typing groups. Break an otherwise
+ // adjacent burst at the start of a word, leaving trailing spaces attached.
+ if(!adjacent||tr.annotation(Transaction.userEvent)!=='input.type')return adjacent;
+ const before=tr.startState.selection.main;
+ if(!before.empty||!before.head)return false;
+ const pos=tr.changes.mapPos(before.head,-1);
+ return !/\s/.test(tr.startState.sliceDoc(before.head-1,before.head))||
+   /\s/.test(tr.newDoc.sliceString(pos,pos+1))
+}
+function nbWordInput(edit,doc,event){
+ const old=edit.previous,text=edit.node.textContent;
+ const [a,end]=nbSelection(edit.node),prior=edit.word;
+ const start=end-(text.length-old.length);
+ const inserted=start>=0&&start<end&&a===end&&
+   old.slice(0,start)===text.slice(0,start)&&old.slice(start)===text.slice(end);
+ const letters=inserted?text.slice(start,end):event?.data;
+ if(!letters||/[\r\n]/.test(letters))return null;
+ const space=/^\s+$/.test(letters);
+ const join=inserted&&prior?.doc===doc&&prior.end===start&&
+   !(prior.space&&prior.hasWord&&!space);
+ return {join,time:join?prior.time:Date.now(),hasWord:!space||!!(join&&prior.hasWord),
+   space:/\s$/.test(letters),end}
+}
+function nbHistoryControl(redoing){
+ if(notebook&&!notebook.edit?.field)return notebook.history(redoing);
+ (redoing?redo:undo)(editor);editor.focus()
+}
 class Notebook{
  constructor(pane){
    this.pane=pane;
@@ -731,11 +767,10 @@ class Notebook{
    try{
      const prior=this.doc.sliceString(from,to);
      let left=0,end=insert.length;
-     // Two adjacent labels may be identical until the transaction updates
-     // them. Prefer the actual insertion point over the longest equal prefix
-     // so the original marker, and the references to it, move together.
+     // Repeated letters and identical labels can have several equivalent
+     // diffs. Use the actual insertion point for undo and linked references.
      const caret=anchor-from,added=end-prior.length,at=caret-added;
-     if(added>0&&at>=0&&caret<=end&&/\bStep\s*:\s*\(\d+\)/i.test(prior)&&
+     if(added>0&&at>=0&&caret<=end&&
         prior.slice(0,at)===insert.slice(0,at)&&prior.slice(at)===insert.slice(caret)){
        left=at;to=from+at;end=caret
      }else{
@@ -743,13 +778,22 @@ class Notebook{
        while(to>from+left&&end>left&&prior[to-from-1]===insert[end-1]){to--;end--}
      }
      if(to>from+left||end>left){
+       const word=!paste&&this.edit?.typing&&this.edit.pendingWord;
+       const join=word?.join;
+       // A click in the middle of a paragraph moves the native caret.
+       // Record that position in the shared history before the first edit.
+       if(word&&!join&&editor.state.selection.main.head!==from+left)
+         editor.dispatch({selection:{anchor:from+left},annotations:Transaction.addToHistory.of(false)});
        const tr=editor.state.update({changes:{from:from+left,to,insert:insert.slice(left,end)},
-         selection:{anchor},userEvent:paste?'input.notebook.paste':'input.notebook'});
+         selection:{anchor},userEvent:paste?'input.notebook.paste':join?undefined:'input.notebook',
+         annotations:word?Transaction.time.of(word.time):undefined,
+         effects:join?nbWordPart.of(true):undefined});
        const renamed=tr.effects.some(e=>e.is(proofNameRenamed));
        // A composition owns the editable text until it commits. Apply the
        // final spelling and its references together on compositionend.
        if(renamed&&this.edit?.composing)return;
        editor.dispatch(tr);
+       if(word&&this.edit&&tr.docChanged&&tr.newDoc===this.doc)this.edit.word={...word,doc:this.doc};
        return renamed
      }
    }finally{this.writing=false}
@@ -940,11 +984,13 @@ class Notebook{
    const edit=this.edit={key,field,original,context,raw:line?.text??original,node,mode:paragraphMode,
      paragraphMode,previous:value,initial:value};
    this.pane.append(node);
-   if(line)editor.dispatch({selection:{anchor:line.to}});
+   if(line&&!this.restoring)editor.dispatch({selection:{anchor:line.to}});
    node.addEventListener('compositionstart',()=>{edit.composing=true;this.suggestions.close()});
    node.oninput=event=>{
      edit.typing=!edit.composing&&(!event?.inputType||event.inputType==='insertText'||event.inputType==='insertCompositionText');
-     try{this.input(edit)}finally{edit.typing=false}
+     edit.pendingWord=edit.typing&&!field?nbWordInput(edit,this.doc,event):null;
+     edit.word=null;
+     try{this.input(edit)}finally{edit.typing=false;edit.pendingWord=null}
      this.suggestions.update(edit)
    };
    node.addEventListener('compositionend',()=>{edit.composing=false;node.oninput()});
@@ -976,7 +1022,9 @@ class Notebook{
    node.ondrop=e=>{e.preventDefault();this.insertText(edit,e.dataTransfer.getData('text/plain'),true)};
    node.onbeforeinput=e=>{
      if(edit.composing)return;
-     if(e.inputType==='insertParagraph'||e.inputType==='insertLineBreak'){
+     if(!field&&(e.inputType==='historyUndo'||e.inputType==='historyRedo')){
+       e.preventDefault();this.history(e.inputType==='historyRedo')
+     }else if(e.inputType==='insertParagraph'||e.inputType==='insertLineBreak'){
        e.preventDefault();this.enter(edit)
      }else if(e.inputType==='deleteContentBackward'&&nbSelection(node).every(n=>n===0)&&!field){
        e.preventDefault();this.join(edit,-1)
@@ -1220,21 +1268,25 @@ class Notebook{
    this.finish(false);this.change(a.from,b.to,raw,a.from+Math.min(a.length,raw.length));
    this.start(first,boundary);this.refresh()
  }
+ history(redoing){
+   if(!(redoing?redoDepth:undoDepth)(editor.state))return;
+   this.finish(false);
+   if(!(redoing?redo:undo)(editor))return;
+   const pos=editor.state.selection.main.head,line=this.doc.lineAt(pos);
+   const i=line.number-1,part=nbPartLine(this.doc,i);
+   const prefix=nbEditingText(part.text,nbContext(this.doc,i)).length-part.text.length;
+   this.restoring=true;
+   try{this.start(i,Math.max(0,part.offset(pos-line.from)+prefix))}
+   finally{this.restoring=false}
+   this.refresh()
+ }
  keys(e){
    if(e.defaultPrevented||e.isComposing||this.edit?.composing)return;
    if(this.suggestions.keys(e))return;
    const edit=this.edit,mod=e.ctrlKey||e.metaKey;
    if(mod&&e.key==='Enter'){e.preventDefault();requestCheck(true,e.shiftKey);return}
    if(mod&&(!edit||!edit.field)&&['z','y'].includes(e.key.toLowerCase())){
-     e.preventDefault();this.finish(false);
-     const changed=(e.shiftKey||e.key.toLowerCase()==='y'?redo:undo)(editor);
-     if(changed){
-       const pos=editor.state.selection.main.head,line=this.doc.lineAt(pos);
-       const i=line.number-1,part=nbPartLine(this.doc,i);
-       const prefix=nbEditingText(part.text,nbContext(this.doc,i)).length-part.text.length;
-       this.start(i,Math.max(0,part.offset(pos-line.from)+prefix))
-     }
-     this.refresh();return
+     e.preventDefault();this.history(e.shiftKey||e.key.toLowerCase()==='y');return
    }
    if(!edit){
      if(e.target===this.pane&&!mod&&!e.altKey&&(e.key==='Enter'||e.key.length===1)){

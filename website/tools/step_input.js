@@ -3,14 +3,15 @@
 const numericStepSyntax=/(?:\b[A-Za-z-]+\s+\d+\.|@)\d+\.\d+|\bStep\s+\d/i;
 function numericStepSites(rows,step){
  const text=step.raw??step.line?.text;
- if(!step.line||step.comment||!resultCommand.test(step.cmd)||!numericStepSyntax.test(text))return [];
+ if(!step.line||!numericStepSyntax.test(text))return [];
+ if(!step.announcement?.hint&&(step.comment||!resultCommand.test(step.cmd)))return [];
  const group=stepGroup(rows,step),k=step.index??step.line?.number-1;
  if(!group&&!stepProof(rows,step))return [];
  const scope=group&&rows[k]!==step?stepContext(rows,group):rows;
  if(!scope[k]||scope[k]!==step)return [];
  const sites=[];
  function add(entry,from,to,margin=false){
-   if(!entry||entry.prefix)return;
+   if(!entry||entry.prefix||step.announcement&&from<step.announcement.from+(step.next||0))return;
    const target=scope[entry.index],words=stepDisplay(rows,target);
    if(words&&stepDisplay(rows,step,target.stamp)===words)sites.push({target,from,to,words,margin})
  }
@@ -41,7 +42,7 @@ function proofNameOrigin(doc,from,to){
  if(from<start||to>start+title.length)return null;
  const scope=stepContext(rows,row.paragraph),uses=[];
  for(const other of row.paragraph.steps){
-   if(other.index<=step.index||other.comment)continue;
+   if(other.index<=step.index||other.comment&&!other.announcement?.hint)continue;
    if(label){
      for(const tag of other.tags||[]){
        if(!tag.title||tag.num!==step.stamp)continue;
@@ -79,7 +80,7 @@ const proofNameEdits=StateField.define({
  }
 });
 function followProofNames(tr){
- if(!tr.docChanged||!tr.isUserEvent('input')&&!tr.isUserEvent('delete')||
+ if(!tr.docChanged||!tr.isUserEvent('input')&&!nbContinuation(tr)&&!tr.isUserEvent('delete')||
     tr.isUserEvent('input.compute'))return tr;
  const state=tr.startState,doc=state.doc,active=state.field(proofNameEdits);
  const plans=new Map(),parts=[];
@@ -121,7 +122,7 @@ function followProofNames(tr){
 // its boundaries and enclosing claim, only that proof can need new step
 // numbers. Never carry this shortcut across a split, merge or changed claim.
 function notebookNumberingScope(tr,rows){
- if(!tr.isUserEvent('input.notebook')||tr.newDoc.lines!==tr.startState.doc.lines)return;
+ if(!nbInput(tr)||tr.newDoc.lines!==tr.startState.doc.lines)return;
  const before=structure(tr.startState.doc).rows,first=changedFrom(tr);
  const old=before[first],row=rows[first];
  if(!old||!row||old.n!==row.n||old.root!==row.root)return;
@@ -230,7 +231,7 @@ function stepLineEdits(doc,i){
  const rows=structure(doc).rows,row=rows[i],edits=[];
  if(!row.paragraph&&!row.depth||isComment(row.line.text))return edits;
  for(const step of row.steps||[row]){
-   if(step.comment)continue;
+   if(step.comment&&!step.announcement?.hint)continue;
    const start=(step.from??row.line.from)-row.line.from;
    for(const {from,to,words} of proofStepWords(rows,step)){
      // Literal labels remain editable, including their individual digits.
@@ -302,7 +303,7 @@ function stepInputEdits(doc,first,last,transaction){
    const row=rows[i];
    if(!row.paragraph&&!row.depth)continue;
    for(const step of row.steps||[row]){
-     if(step.comment||!step.stamp)continue;
+     if((step.comment||!step.stamp)&&!step.announcement?.hint)continue;
      for(const tag of [step.mark,...step.tags||[]]){
        if(tag)sites.set((step.from??row.line.from)+tag.from,{step,mark:tag===step.mark})
      }
@@ -415,7 +416,7 @@ function stepQuery(left){
 function typeStepReferences(tr){
  if(!tr.docChanged)return tr;
  const event=tr.annotation(Transaction.userEvent);
- if(event==='input.type'||event==='input'||event==='input.notebook'){
+ if(event==='input.type'||event==='input'||event==='input.notebook'||nbContinuation(tr)){
    const label=stepShortcut(tr);
    if(label)return label
  }
@@ -490,7 +491,7 @@ function copyStepReferences(text,state){
 function proofStepOptions(doc,pos,markedOnly=false){
  const rows=structure(doc).rows,i=doc.lineAt(pos).number-1,part=inProof(rows,i,pos);
  const scope=part?.rows||rows,k=part?.i??i;
- if(!part&&!rows[i].depth||scope[k].comment)return [];
+ if(!part&&!rows[i].depth||scope[k].comment&&!scope[k].announcement)return [];
  // A completion may point into any still-open ancestor, including
  // a named header whose proof result is not yet available for citation.
  const here=scope[k];

@@ -2,7 +2,7 @@
 // or run it when loading a file, replaying history or checking proofs.
 const createTheoremEffect=StateEffect.define();
 function createTheoremCommand(tr){
- if(applying||!tr.docChanged||!tr.isUserEvent('input')||tr.startState.selection.ranges.length!==1)return tr;
+ if(applying||!tr.docChanged||(!tr.isUserEvent('input')&&!nbContinuation(tr))||tr.startState.selection.ranges.length!==1)return tr;
  const doc=tr.newDoc;
  let command;
  tr.changes.iterChanges((_a,_b,from,to,text)=>{
