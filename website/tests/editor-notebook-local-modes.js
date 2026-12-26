@@ -70,4 +70,20 @@ write('Proof. ');choose('nbMode','raw');write('[R[a][b]].');mode('auto');write('
 assert(raw(9)==='[R[a][b]]. QED.','Lost the first raw step '+raw(9));
 key('Escape');q('#run').click();await until(idle,30000);
 await until(()=>document.querySelectorAll('.nbVerdict[data-state="confirmed"]').length===2,20000);
-return {caret:true,selection:true,inline:true,raw:true,latex:true,deductions:true,reopen:true,confirmed:2};
+// Replacing all of the text in a saved comment must keep its hidden marker,
+// including when a new sentence starts with a command.
+await open(5);select(0,text().length);
+assert(document.execCommand('delete'),'Could not clear the comment');
+assert(raw(5)==='#','Deleting the text also deleted the margin marker');
+write('Theorem is a word.');
+assert(raw(5)==='# Theorem is a word.','Quoted theorem became a claim '+raw(5));
+key('Escape');await open(5);select(0,text().length);write('Proof. Conclude R(a,b). QED.');
+assert(raw(5)==='# Proof. Conclude R(a,b). QED.','Quoted proof became a deduction '+raw(5));
+await wait(650);
+assert(document.querySelectorAll('.nbVerdict[data-state="confirmed"]').length===2,
+ 'Editing an existing comment removed a confirmation');
+select(0,text().length);write('Section Examples');
+assert(raw(5)==='# Section Examples','Converted prose to a heading in Auto');
+select(0,text().length);mode('sections');
+assert(raw(5)==='# Section (Examples):','Explicit Sections choice did not convert prose '+raw(5));
+return {caret:true,selection:true,inline:true,raw:true,latex:true,deductions:true,reopen:true,prose:true,confirmed:2};

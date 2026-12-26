@@ -501,7 +501,7 @@
 
   // Check every submission from its saved manuscript, including editions
   // with no theorems. Neither the editor's cache nor an earlier check counts.
-  async function verifyEdition(raw, parents, checker, signal, report, progress) {
+  async function verifyEdition(raw, parents, checker, signal, report, progress, prepareSteps) {
     const {kernel,version,asset,entry}=checker;
     await Promise.all(['reader-model',asset].map(name=>loadCheckerScript(name,checker,signal,report)));
     signal.throwIfAborted();
@@ -528,6 +528,17 @@
     }
     // Request the exact imported argument records from a publication.
     // A transient editor check has only statements, without the Python replay.
+    let replayLines;
+    if (kernel==='57' && prepareSteps) {
+      replayLines=await prepareSteps(plan,signal,report);
+      signal.throwIfAborted();
+      if (replayLines) {
+        plan.replayLines=replayLines;
+        if (plan.exportItem) plan.exportItem.replayLines=replayLines;
+        report('Verifying the written proof and every filled step with ada.py v57…');
+        progress.update(counts.theorems,0,0);
+      }
+    }
     const contexts=await window.adaContexts?.resolve(plan.imports,plan.boolean,{signal,forPython:true,kernel})||[];
     signal.throwIfAborted();
     const inheritedTotal=skip=>plan.imports.slice(skip).reduce((n,item)=>n+(item.proofs?.length||0),0);
@@ -535,7 +546,7 @@
       const total=inherited?inheritedTotal(reusedImports):counts.theorems;
       progress.update(total,checked,confirmed,inherited);
       if(!checked)report(inherited?'Checking inherited theories first…':total?
-        'Checking proofs as written. ADA won’t search for missing steps.':'Checking the declarations in this theory…');
+        'Checking all deductions independently.':'Checking the declarations in this theory…');
       else if(checked===total)report(inherited?'Finishing inherited checks…':'Finalizing proof results…');
     };
     if(!contexts.length||!inheritedTotal(0))
@@ -566,7 +577,7 @@
     // to the checker on this device until the Lab independently rebuilds it.
     const prepared=result.contextReady&&{items:[...plan.imports,plan.exportItem],boolean:plan.boolean,ready:result.contextReady};
     const python=result.python&&{...result.python,kernel};
-    return {prepared,python,version,kernel,sourceHash:hash,axioms:counts.axioms,theorems:counts.theorems,
+    return {prepared,python,replayLines,version,kernel,sourceHash:hash,axioms:counts.axioms,theorems:counts.theorems,
       formulators:result.formulators,theoremFormulators:result.theoremFormulators,
       confirmed:result.confirmed,stamps:result.stamps.slice(),complete:result.complete&&!plan.unfinished,
       verdicts:result.verdicts,prerequisites:result.prerequisites,missing};
@@ -593,13 +604,13 @@
         window.addEventListener('pagehide',cancel,{once:true,signal});
         const status=host.querySelector('p[role=status]');
         const report=message=>{status.textContent=message};
-        verifyEdition(raw,editor.getParents(),checker,signal,report,progress).then(async result=>{
+        verifyEdition(raw,editor.getParents(),checker,signal,report,progress,editor.preparePublicationSteps).then(async result=>{
           if (signal.aborted||!dialog.open) return;
           report('Saving proof results to your private draft…');
           const {prepared,python,...results}=result;
           const hash=await saveResults(results,signal);
           if (signal.aborted||!dialog.open) return;
-          const {verdicts,prerequisites,missing,...stats}=results;
+          const {verdicts,prerequisites,missing,replayLines,...stats}=results;
           stats.sourceHash=hash;
           if (stats.complete===true&&stats.confirmed===stats.theorems) return done({stats,prepared,python});
           host.querySelector('h2').textContent='Unconfirmed proofs';

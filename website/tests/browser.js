@@ -1282,6 +1282,62 @@ if(step>=24&&step<=26) {
   checkBadge(select(selector));
   channel.close();
   window.fetch=fetchOriginal;
-  return {step:'publication-refresh-'+document.body.dataset.page,next:['map.html','workspace.html'][step-24]};
+  return {step:'publication-refresh-'+document.body.dataset.page,next:['map.html','workspace.html','editor/index.html?new=1'][step-24]};
+}
+if(step===27) {
+  await appear('.cm-content');
+  if(select('#autoRecheck').getAttribute('aria-checked')==='true')select('#autoRecheck').click();
+  usePublicationKernel('57');
+  const cover={title:'Abbreviated proofs',summary:'Two laws of equality.'};
+  const view=testEditor.view;
+  view.dispatch({changes:{from:0,to:view.state.doc.length,insert:[
+    'Theory 1 (Abbreviated proofs).',
+    'Theorem 1.1. For any x we have x = x.',
+    'Let x be arbitrary. Assume we are given F(x). Conclude F(x) by citation. We have shown x = x. We have shown that for any x, we have x = x. QED.',
+    'Theorem 1.2. For any x, y if x = y then y = x.',
+    'Assume we are given x = y. Conclude by Theorem 1.1 with x: x = x. Then y = x. QED.'
+  ].join('\n')},userEvent:'input.type'});
+  select('#editCover').click();
+  await applyCover(cover);
+  const source=view.state.doc.toString();
+  await reviewPublication(cover);
+  checkPublicationTarget('v1');
+  select('.cloud-submit').click();
+  await until(()=>select('.cloud-form > a')||select('.cloud-form h2')?.textContent==='Unconfirmed proofs',45000);
+  const link=select('.cloud-form a[href*="publication.html"]');
+  assert(link,'Failed to publish abbreviated proofs: '+select('.cloud-form').innerText);
+  const published=await edition(new URL(link.href).searchParams.get('id'));
+  checkEditionKernel(published,'57');
+  assert(published.pythonReady&&published.proofStats.confirmed===2&&
+    published.proofStats.stamps.join(',')==='1.1,1.2','both abbreviated proofs must pass before publishing');
+  assert(published.raw.endsWith(source)&&view.state.doc.toString()===source,
+    'publication must preserve the author’s proof text');
+  const saved=JSON.parse(published.raw.match(/^\/\/ @proofs v1 (.+)$/m)[1]);
+  assert(Object.keys(saved.replayLines||{}).length===2,'save both derivations with the manuscript');
+  // An independent worker must verify the saved edition without the editor's
+  // search engine. A forged assumption must never satisfy an abbreviation.
+  const model=await window.adaReadingModel(published.raw,[]);
+  const proof=await window.adaCheckPythonEditionV57(model);
+  assert(proof.complete&&proof.confirmed===2&&proof.python,'standalone verification of the saved proofs');
+  const plan=model.verification;
+  const citation=plan.numbers[plan.lines.findIndex(line=>/^Prove F\(x\) by using citation$/i.test(line))];
+  assert(plan.replayLines?.[citation]?.length,'missing replay for the citation');
+  plan.replayLines[citation].unshift(['assume','[F[x]]']);
+  const altered=await window.adaCheckPythonEditionV57(model);
+  assert(!altered.complete&&!altered.python&&!altered.stamps.includes('1.1'),'rejected an extra premise');
+  select('.cloud-submit').click();
+  await appear('#workspacePublish:enabled');
+  // A comment shifts both stored command numbers. Confirmations should
+  // survive the edit immediately and the saved steps must still verify.
+  const packets=testEditor.packets;
+  view.dispatch({changes:{from:view.state.doc.line(2).from,insert:'# A comment.\n'},userEvent:'input.type'});
+  assert(testEditor.verdicts.join(',')==='confirmed,confirmed','comments must preserve live confirmations');
+  const edited=await window.adaReadingModel(testEditor.saveSource(),[]);
+  const moved=edited.verification;
+  const renumbered=moved.numbers[moved.lines.findIndex(line=>/^Prove F\(x\) by using citation$/i.test(line))];
+  assert(renumbered!==citation&&moved.replayLines?.[renumbered]?.length,'move saved deductions with their commands');
+  const again=await window.adaCheckPythonEditionV57(edited);
+  assert(again.complete&&again.confirmed===2&&testEditor.packets===packets,'saved steps must survive a comment edit');
+  return {step:'abbreviated-proof-publication'};
 }
 throw Error('Unrecognised browser step '+step);

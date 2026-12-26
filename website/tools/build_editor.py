@@ -556,7 +556,7 @@ def build(editor, theories, output):
                         f'<script src="../assets/checker-version.js?v=17"></script>\n'
                         f'<script src="../assets/contexts.js?v=27"></script>\n'
                         f'<script src="../assets/edition-stats.js?v=20"></script>\n'
-                        f'<script src="../assets/cloud-editor.js?v=46"></script>\n{boot}')
+                        f'<script src="../assets/cloud-editor.js?v=47"></script>\n{boot}')
     html = style_pdf(style_latex(html, replace_once), replace_once)
     output.parent.mkdir(parents=True, exist_ok=True)
     if output.resolve() in {p.resolve() for p in [editor, *theories]}:
@@ -600,6 +600,8 @@ def build(editor, theories, output):
     from step_numbers import proof_steps
     html = proof_steps(html, replace_once)
     html = kernel_picker(editor_fresh_names.apply(html, include_v57=True))
+    from build_checker import install_verified_replays
+    html = install_verified_replays(html)
     output.write_text(html, encoding="utf-8")
     if output.resolve() == (SITE / "public/editor/index.html").resolve():
         from build_publication_export import build as build_export

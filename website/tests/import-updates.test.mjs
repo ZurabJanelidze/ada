@@ -48,6 +48,20 @@ test('display changes can refresh with identical text and no subsequent edits',a
   assert.equal(await api.refreshedInheritance(next,''),next)
 });
 
+test('a refreshed parent carries only its current replay operations and no proof verdicts',async()=>{
+  const replayLines={'3.1':[['restate','[P]']]};
+  const updated={...parent,raw:{...parent.raw,proofs:{codes:'-c',replayLines}}};
+  const api=editor([updated]);
+  const first=await api.refreshedInheritance([pinned],'');
+  assert.deepEqual(first[0].replayLines,replayLines);
+  assert.equal(first[0].proofs,undefined);
+  assert.equal(await api.refreshedInheritance(first,''),first);
+  const next=await editor([parent]).refreshedInheritance(first,'');
+  assert.equal(next[0].source,first[0].source);
+  assert.equal(next[0].replayLines,undefined);
+  assert.equal(first[0].replayLines,replayLines);
+});
+
 test('legacy source must be unique, and stale or untrusted bodies stay untouched',async()=>{
   const legacy=[{...pinned,publicationId:undefined}];
   assert.equal((await editor().refreshedInheritance(legacy,''))[0].publicationId,'base');

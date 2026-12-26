@@ -92,3 +92,25 @@ test('an implicit legacy naming proof cannot be attributed to a saved search', (
   assert.throws(() => publicationProofKeys(compact), /expanded theorem-definitions/);
   assert.deepEqual(manuscriptDeclarations(compact).stamps, ['2.1']);
 });
+
+test('comment text cannot start a separate proof or detach the final QED', () => {
+  const keys = body => publicationProofKeys([
+    'Theory 1.', 'Formulators 1.1. P.', 'Axiom 1.2. P.', 'Theorem 1.3. P.',
+    body, 'Theorem 1.4. P.', 'Conclude P. QED.'
+  ].join('\n')).keys;
+  const ordinary = keys('\tA remark.\nConclude P. QED.');
+  for (const word of ['Proof', 'Argument', 'Prove', 'Compute']) {
+    assert.deepEqual(keys('\t'+word+' plan.\nConclude P. QED.'), ordinary);
+  }
+  for (const finish of ['The proof is easy.', 'The rest is easy.']) {
+    // Blank and comment rows can assign different physical step addresses.
+    // Neither may create a sixth unit or affect the following theorem.
+    const blank = keys(finish+'\n\nQED.');
+    const commented = keys(finish+'\n# Original.\nQED.');
+    assert.equal(commented.length, 5);
+    assert.equal(commented[4], blank[4]);
+    for (const remark of ['# End note.', '// Another note.', '\tQED.']) {
+      assert.deepEqual(keys(finish+'\n'+remark+'\nQED.'), commented);
+    }
+  }
+});

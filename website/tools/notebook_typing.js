@@ -175,8 +175,9 @@ function nbContext(doc,i){
  // rebuilding the catalogue for every character or for an ordinary heading.
  let names,macros;
  return {
-   explicitComment:!!row.cluster?.proofPart||nbEmptyComment.test(row.line.text)||
-     /^ *#[ \t]*#/.test(row.line.text)&&nbProseLine(row.line.text),
+   // A saved margin marker still protects the text when the line is reopened,
+   // even while its entire body is deleted or replaced with a quoted command.
+   explicitComment:!!row.cluster?.proofPart||/^ *#/.test(row.line.text)&&nbProseLine(row.line.text),
    afterClaim:!!prior&&proofClaim(prior),opening,inside:!!(ongoing||explicit),argument:!!(row?.depth&&!group||rows[row?.root]?.cmd==='argument'),
    theory:rows[row?.root]?.stamp,
    get pins(){return names??=nbPins(doc,i)},
@@ -187,11 +188,21 @@ function nbContext(doc,i){
 function nbEditingText(line,context){
  return (context.opening?'Proof. ':'')+notebookRead(line)
 }
+// A whole-paragraph mode can deliberately turn saved prose into a command.
+// Local insertion modes keep the surrounding prose and its marker intact.
+function nbReclassifyProse(edit){
+ if(!edit.context?.explicitComment||edit.paragraphMode==='auto'||
+    !/^ *#[ \t]*[^#\s]/.test(edit.original)||clusterMarker(edit.original,true)?.proofPart)return;
+ edit.context.explicitComment=false;
+ edit.original=''
+}
 // Keep a typed marker out of the selection, just as on reopening the line.
 // If a marker is already in the margin, the new hash belongs to the body.
 function nbCommentInput(edit){
  const {context,node}=edit;
- if(!context||edit.composing||edit.paragraphMode==='latex'||nbTeXSource(edit.original)!==null)return;
+ if(!context||edit.composing)return;
+ nbReclassifyProse(edit);
+ if(edit.paragraphMode==='latex'||nbTeXSource(edit.original)!==null)return;
  const text=node.textContent;
  let body;
  if(context.explicitComment){
@@ -374,6 +385,7 @@ function nbEntry(text,context={},original='',mode='auto'){
  return prose()
 }
 function nbPaste(text,edit,splitProof=false){
+ nbReclassifyProse(edit);
  const rows=nbTeXParagraphs(text);
  for(let j=rows.length-2;j>=0;j--)if(/^[ \t]*Proof\.[ \t]*$/i.test(rows[j])&&rows[j+1]&&!nbTeXBlock(rows[j+1]))
    rows.splice(j,2,'Proof. '+rows[j+1]);

@@ -22567,8 +22567,9 @@ function importData(item){
    const key=name.trim().replace(/\s+/g,'_');
    if(/^[A-Za-z_]\w*$/.test(key)&&!Object.hasOwn(names,key))names[key]=r.n
  }
- const {lines,numbers,proofs=[]}=item.python?{lines:rows.map(r=>r.clean),numbers:rows.map(r=>r.n)}:proofImport(rows);
- return {title:item.title,alias:item.alias,python:!!item.python,branch:item.branch,names,labels,lines,numbers,rows,proofs}
+ const {lines,numbers,proofs=[]}=item.python?{lines:rows.map(r=>r.clean),numbers:rows.map(r=>r.n)}:proofImport(rows,!!item.replayLines||item.keepProofOrder);
+ return {title:item.title,alias:item.alias,python:!!item.python,branch:item.branch,names,labels,lines,numbers,rows,proofs,
+   ...(!item.python&&item.replayLines?{replayLines:item.replayLines}:{})}
 }
 function importList(){return active.imports||[]}
 const importedSource=new Map();
@@ -23026,8 +23027,10 @@ function labelParts(text,prose=false){
 }
 function implicitProse(doc,start){
  for(let j=start+1;j<doc.lines;j++){
-   const text=doc.line(j+1).text.trim();
-   if(proofBoundary.test(text)||clusterMarker(text)?.kind==='Supercluster'||/^QED\b/i.test(text))break;
+   const raw=doc.line(j+1).text,text=raw.trim();
+   if(clusterMarker(raw)?.kind==='Supercluster')break;
+   if(isComment(raw))continue;
+   if(proofBoundary.test(text)||/^QED\b/i.test(text))break;
    if(proseSignal.test(text))return true
  }
  return false
@@ -23079,6 +23082,7 @@ function paragraphAt(doc,start,claim,ops){
        const text=doc.line(at+1).text;
        if(!text.trim()){at++;continue}
        const endMarker=clusterMarker(text,true);
+       if(!endMarker&&isComment(text)){at++;continue}
        if(!endMarker?.closing)break;
        const k=pending.findLastIndex(h=>(h.proofPart||h.kind)===(endMarker.proofPart||endMarker.kind));
        if(k<0)break;
@@ -23630,7 +23634,7 @@ function structure(doc,exact=false,base=null,start=0){
    r.cursor={top:{...stack.at(-1)},root,closed,section,maxDigits}
    if(!exact&&stack.length===1&&!r.waiting&&(cmd==='introduce'||theoremWords.has(cmd))&&!r.tags?.length&&!/^(?:as\s+in\b|by\b|@)/i.test(citationBody(r).s)){
      let next=i+1;
-     while(next<doc.lines&&!doc.line(next+1).text.trim())next++;
+     while(next<doc.lines&&(!doc.line(next+1).text.trim()||isComment(doc.line(next+1).text)&&!clusterMarker(doc.line(next+1).text,true)))next++;
      if(next>=doc.lines||!explicitProof.test(doc.line(next+1).text.trim())){
        r.proofBadge=true;
        group=paragraphAt(doc,i+1,i,frame.ops);
@@ -25861,14 +25865,21 @@ const theoremBadges=StateField.define({
    const rows=(tr.docChanged?changedStructure(tr):structure(tr.newDoc)).rows;
    let verdicts=checked?checked.value:current.verdicts;
    if(tr.docChanged&&!checked&&verdicts.length&&!metadataOnly(tr)){
-     const old=structure(tr.startState.doc).rows;
-     let first=changedFrom(tr);
-     // Enter after a completed QED may touch its end without changing it.
-     if(rows[first]?.line.text===old[first]?.line.text)first++;
-     verdicts=verdicts.slice(0,first);
-     verdicts.forEach((v,i)=>{
-       if(!rows[i]?.proofBadge||rows[i].end!==old[i].end||rows[i].end>=first)delete verdicts[i]
-     })
+     const moves=commentMove(tr);
+     if(moves){
+       const saved=verdicts;
+       verdicts=[];
+       for(const [from,to] of moves)if(saved[from])verdicts[to]=saved[from]
+     }else{
+       const old=structure(tr.startState.doc).rows;
+       let first=changedFrom(tr);
+       // Enter after a completed QED may touch its end without changing it.
+       if(rows[first]?.line.text===old[first]?.line.text)first++;
+       verdicts=verdicts.slice(0,first);
+       verdicts.forEach((v,i)=>{
+         if(!rows[i]?.proofBadge||rows[i].end!==old[i].end||rows[i].end>=first)delete verdicts[i]
+       })
+     }
    }
    return theoremBadgeSet(rows,folds,verdicts)
  },
@@ -28558,6 +28569,7 @@ function metadataOnly(tr){
    if(!same)return;
    const left=tr.startState.doc.lineAt(a),right=tr.newDoc.lineAt(c);
    if(b>left.to||d>right.to||left.number!==right.number){same=false;return}
+   if(reserveStart.test(left.text)||reserveStart.test(right.text)){same=false;return}
    if(!isComment(left.text)||!isComment(right.text)){
      same=/^\s*Theory\b/i.test(left.text)&&renamedTheory(structure(tr.startState.doc).rows,changedStructure(tr).rows,left.number-1);
      return
@@ -28566,6 +28578,45 @@ function metadataOnly(tr){
    if(l?.kind!==r?.kind||l?.proofPart!==r?.proofPart||l?.closing!==r?.closing||l?.level!==r?.level)same=false
  });
  return same
+}
+// A comment or blank paragraph may move every later line. Compare formal
+// commands once for that transaction. A changed proof boundary, reference,
+// statement or unfinished step must still invalidate its normal dependents.
+const commentMoves=new WeakMap();
+function commentMove(tr){
+ if(commentMoves.has(tr))return commentMoves.get(tr);
+ const result=mapCommentEdit(tr);
+ commentMoves.set(tr,result);
+ return result
+}
+function mapCommentEdit(tr){
+ const old=tr.startState.doc,doc=tr.newDoc;
+ function formalText(doc,from,to){
+   const end=doc.lineAt(to).number,out=[];
+   for(let i=doc.lineAt(from).number;i<=end;i++){
+     const text=doc.line(i).text;
+     if(text.trim()&&(!isComment(text)||reserveStart.test(text)))out.push(text)
+   }
+   return out.join('\n')
+ }
+ let candidate=tr.docChanged;
+ tr.changes.iterChangedRanges((a,b,c,d)=>{
+   if(candidate&&formalText(old,a,b)!==formalText(doc,c,d))candidate=false
+ });
+ if(!candidate)return null;
+ const layout=meta=>localLayout(meta,checkingPlan({meta}));
+ const prior=layout(structure(old).rows),next=layout(changedStructure(tr).rows);
+ const diff=compareLocal(prior,next);
+ if(diff.statements.size||diff.proofs.size||diff.removed.size)return null;
+ const moves=[];
+ for(const u of next.units){
+   const v=prior.units[diff.matches.get(u.index)];
+   if(!v)return null;
+   const a=prior.meta[v.claim],b=next.meta[u.claim];
+   if(proofClaim(a)!==proofClaim(b)||proofBoundaryChanged(a.proofGroup,b.proofGroup))return null;
+   if(proofClaim(b))moves.push([v.claim,u.claim])
+ }
+ return moves
 }
 function transactionCut(tr){
  if(metadataOnly(tr))return Infinity;
@@ -33288,6 +33339,9 @@ function readProofView(layout,record){
  invalidateProofs(view,changed);
  return view
 }
+function proofBoundaryChanged(a,b){
+ return a?.closed!==b?.closed||!!a?.steps.some(s=>s.waiting&&!s.comment)!==!!b?.steps.some(s=>s.waiting&&!s.comment)
+}
 function projectProofView(base,layout){
  const diff=compareLocal(base.layout,layout),{matches,statements,proofs,removed}=diff;
  const next=new Map(),changed=new Set([...statements,...proofs]);
@@ -33299,7 +33353,7 @@ function projectProofView(base,layout){
    if(prior==null)continue;
    for(const child of base.children[prior])if(next.has(child))view.children[i].add(next.get(child));
    const a=base.layout.meta[base.layout.units[prior].claim].proofGroup,b=r.proofGroup;
-   if(a?.closed!==b?.closed||!!a?.steps.some(s=>s.waiting&&!s.comment)!==!!b?.steps.some(s=>s.waiting&&!s.comment))changed.add(i)
+   if(proofBoundaryChanged(a,b))changed.add(i)
  }
  // Withdraw dependents even when their prerequisite was removed outright.
  for(const i of reach(base.children,removed))if(next.has(i))changed.add(next.get(i));
@@ -33309,6 +33363,13 @@ function projectProofView(base,layout){
     matches.has(i)&&!localStatement(base.layout.units[matches.get(i)]))first=Math.min(first,i);
  for(const i of removed)if(!localStatement(base.layout.units[i]))first=Math.min(first,layout.units.find(u=>matches.get(u.index)>i)?.index??Infinity);
  for(let i=first;i<view.states.length;i++)changed.add(i);
+ // The seal includes physical command addresses. Re-key only when the
+ // complete formal plan is unchanged. These remain untrusted candidates.
+ if(base.replayLines&&!changed.size&&!removed.size){
+   const entries=Object.entries(base.replayLines).map(([n,steps])=>[diff.remap.get(n),steps]);
+   if(entries.every(([n])=>n!=null)&&new Set(entries.map(([n])=>n)).size===entries.length)
+     view.replayLines=Object.fromEntries(entries)
+ }
  invalidateProofs(view,changed);
  return view
 }
@@ -33316,6 +33377,9 @@ function setProofView(view,baseline=true){
  const doc=editor.state.doc;
  proofRecord={owner:active,doc,importSet,base:baseline?view:proofRecord.base,view};
  const data=packProofs(view);
+ if(data&&active.proofs?.replayLines&&data.seal===active.proofs.seal&&
+    data.checkContext===active.proofs.checkContext)view.replayLines=active.proofs.replayLines;
+ if(data&&view.replayLines)data.replayLines=view.replayLines;
  if(data)active.proofs=data;else delete active.proofs
 }
 function currentProofView(){
@@ -33362,7 +33426,7 @@ function showProofView(view,loading=false){
  if(old)old.replaceWith(box);else list.replaceChildren(box)
 }
 function notebookTyping(update){
- return update.state.doc.lines>=120&&update.transactions.some(tr=>
+ return update?.state.doc.lines>=120&&update.transactions.some(tr=>
    tr.isUserEvent('input.notebook')&&!tr.isUserEvent('input.notebook.paste'))
 }
 function queueProofRefresh(update){
@@ -33502,7 +33566,10 @@ function localDisplay(job,waiting){
 function localEdit(update,after){
  const base=currentBase(),doc=update.state.doc;
  const live=running?.layout&&running.revision===revision&&running.importSet===importSet&&!running.plan&&!running.proposal&&!running.polish;
- if(!base&&!live)return false;
+ // Reopening a document restores verdicts without a live worker. A
+ // comment must not start a new check with no interactive derivations.
+ if(!base&&!live)return !running&&!queued&&!!proofRecord&&
+   update.transactions.every(tr=>!tr.docChanged||metadataOnly(tr)||commentMove(tr));
  if(!running&&!queued&&base&&lastResult&&update.transactions.every(metadataOnly)&&
     lastResult.rows.length===after.length&&lastResult.rows.every((r,i)=>r.steps?.length===after[i].steps?.length)){
    // The document positions of later sentences moved, but none of
@@ -34130,12 +34197,14 @@ function proofPlan(meta){
  }
  return {lines,numbers,map,blocks}
 }
-function proofImport(rows){
+function proofImport(rows,keepOrder=false){
  const plan=proofPlan(rows),{lines,numbers,map,blocks}=plan;
  const layout=localLayout(rows,plan),order=lines.map((_,i)=>i);
  for(const {g,begin,link} of blocks){
    if(!g.attached||!g.closed||link==null)continue;
-   if(g.naming){
+   // Replay in the original scope. Moving the declaration changes the
+   // names the kernel assigns to bound variables in recorded steps.
+   if(g.naming||keepOrder){
      lines[begin]='Proof !checking @'+rows[g.claim].n;
      continue
    }
@@ -37435,6 +37504,7 @@ async function downloadParent(item){
  const imports=parentCopies(item);
  await cacheImports(imports);
  const copy={...item,imports,boolean:!!item.useBoolean};
+ if(!copy.proofs&&item.replayLines)copy.proofs={replayLines:item.replayLines};
  download(sourceName(copy),theoryFile(copy))
 }
 function openInherited(){
@@ -37477,6 +37547,7 @@ function loadSnapshot(data){
  return checkLineage(data.map(d=>{
    if(!d||!['title','source','filename','alias'].every(key=>typeof d[key]==='string')||!/^[A-Za-z_]\w*$/.test(d.alias))throw Error('Invalid theory data.');
    const item={title:d.title,source:d.source,filename:d.filename,alias:d.alias,names:d.names||{},python:!!d.python};
+   if(!item.python&&validReplayLines(d.replayLines))item.replayLines=d.replayLines;
    const displays=!item.python&&displayData(d.displays);
    if(hasDisplays(displays))item.displays=displays;
    if(d.branch!=null){
@@ -37495,6 +37566,12 @@ function loadSnapshot(data){
    }
    return item
  }))
+}
+// Imported operations are candidates only. The kernel checks them against
+// the actual commands in this import, without restoring a parent's verdicts.
+function validReplayLines(lines){
+ return !!lines&&typeof lines==='object'&&!Array.isArray(lines)&&
+   Object.entries(lines).every(([n,steps])=>/^\d+(?:\.\d+)*$/.test(n)&&Array.isArray(steps))
 }
 async function decodeSource(raw){
  let text=raw.replace(/^\uFEFF/,'').replace(/\r\n?/g,'\n');
@@ -37525,6 +37602,7 @@ async function decodeSource(raw){
    text=text.slice(proofs[0].length);
    try{
      if(proofs[1].length<=2000000)result.proofs=JSON.parse(proofs[1])
+     if(result.proofs?.replayLines!==undefined&&!validReplayLines(result.proofs.replayLines))delete result.proofs.replayLines
    }catch{} // Optional status data must not prevent opening the source.
  }
  return {...result,source:text}
@@ -37666,6 +37744,7 @@ async function readFolder(files,inherit=false,reload=''){
          if(f.pack.boolean)item.useBoolean=true
        }
        if(hasDisplays(f.pack.displays))item.displays=f.pack.displays;
+       if(f.pack.proofs?.replayLines)item.replayLines=f.pack.proofs.replayLines;
        if(f.selector){
          const r=f.branches[f.selector.selectedIndex];
          item.branch=r.stamp;

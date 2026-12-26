@@ -27,7 +27,7 @@ function nbReparse(prior,doc,i,last){
    const claim=old[g.claim],{top,root,section,closed}=claim.cursor;
    if(claim.proofGroup!==g||claim.depth||top.up||g.start!==g.claim+1)return;
    let first=g.start;
-   while(first<=g.end&&!doc.line(first+1).text.trim())first++;
+   while(first<=g.end&&(!doc.line(first+1).text.trim()||isComment(doc.line(first+1).text)&&!clusterMarker(doc.line(first+1).text,true)))first++;
    if(first>g.end||explicitProof.test(doc.line(first+1).text.trim()))return;
    const next=paragraphAt(doc,g.start,g.claim,top.ops);
    if(!next||next.end!==g.end||next.closed!==g.closed||next.automatic!==g.automatic)return;

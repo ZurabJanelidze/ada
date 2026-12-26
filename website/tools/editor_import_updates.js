@@ -110,6 +110,7 @@ async function restorePrerequisite(records,editions,{want,have},signal){
    if(Object.keys(item.names||{}).length)throw Error('This copy has custom names. Review the inherited theories first.');
    return {title:want.title,filename:entry.file||want.title+'_'+editionLabel(want)+'.ada',alias:item.alias,
      inherited:true,publicationId:want.id,parents:[],source:pack.source,
+     ...(pack.proofs?.replayLines?{replayLines:pack.proofs.replayLines}:{}),
      ...(pack.cover?{cover:pack.cover}:{}),...(hasDisplays(pack.displays)?{displays:pack.displays}:{})}
  });
  if((await inspectInheritance(next,editions)).some(r=>r.problem))
@@ -173,8 +174,10 @@ async function currentInheritance(items,source,editions,signal){
      for(const dep of dependencies)await install(dep,true);
      parents=pack.imports.map(dep=>dep.alias);
      const displays=hasDisplays(pack.displays)?pack.displays:undefined;
-     if(pack.source!==item.source||JSON.stringify(item.displays)!==JSON.stringify(displays))
-       copy={...item,source:pack.source,displays}
+     const replayLines=pack.proofs?.replayLines;
+     if(pack.source!==item.source||JSON.stringify(item.displays)!==JSON.stringify(displays)||
+        JSON.stringify(item.replayLines)!==JSON.stringify(replayLines))
+       copy={...item,source:pack.source,displays,replayLines}
    }
    parents=expandedLineage(parents,alias=>installed.get(alias)?.parents);
    // All original aliases must survive even when a parent gained imports.

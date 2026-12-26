@@ -266,6 +266,7 @@ function inheritedEdition(p,pack,reload,existing=importList()){
  if(pack.cover)item.cover=pack.cover;
  if(pack.boolean)item.useBoolean=true;
  if(hasDisplays(pack.displays))item.displays=pack.displays;
+ if(pack.proofs?.replayLines)item.replayLines=pack.proofs.replayLines;
  // Keep the original order when every prerequisite is already in place.
  const lastParent=list.reduce((end,x,i)=>item.parents.includes(x.alias)?i+1:end,0);
  list.splice(Math.max(position,lastParent),0,item);
@@ -521,6 +522,73 @@ window.adaStructureForFile=raw=>{
  return {structure:data.structure,structureLines:data.structureLines}
 };
 
+// Fill only explicit requests inside a written proof. Candidates do not
+// establish a result. The independent publication worker replays each
+// operation under its own assumptions with search switched off.
+async function preparePublicationSteps(plan,signal,report){
+ const {lines,numbers,claims,imports}=plan;
+ const positions=claims.flatMap(c=>c.paragraph?.checks||[])
+   .filter(k=>/^(?:Prove|Compute|Similarly)\b/i.test(lines[k]));
+ if(!positions.length)return;
+ // Stored operations are sent only to the independent checker, which
+ // validates their shape and derives the target again from scratch.
+ if(plan.replayLines&&positions.every(k=>plan.replayLines[numbers[k]]?.length))
+   return Object.fromEntries(positions.map(k=>[numbers[k],plan.replayLines[numbers[k]]]));
+ const candidates={},base=currentBase(),prior=base?.layout.plan;
+ const matching=prior&&prior.lines.length===lines.length&&
+   lines.every((line,k)=>line===prior.lines[k]&&numbers[k]===prior.numbers[k]);
+ for(const k of positions){
+   const n=numbers[k],row=matching&&base.raw.rows[k];
+   if(verifiedResult(row)&&row.checkedSteps?.length)
+     candidates[n]=row.checkedSteps;
+ }
+ if(positions.every(k=>candidates[numbers[k]]))return candidates;
+ const seconds=store.proofSeconds;
+ if(!seconds)throw Error('This proof contains abbreviated steps. Set Proof search time above zero so ADA can fill them before checking.');
+ const searchLines=[...new Set(positions.map(k=>/^Compute !rest /i.test(lines[k])?
+   String(numbers[k]).split('.0.')[0]:numbers[k]))];
+ const groups=new Map(plan.units.map(g=>[g.stamp,g.at]));
+ const proofGroups=claims.map(({stamp,at,paragraph:p})=>[groups.get(stamp)||[at],!p||p.closed&&!p.unfinished]);
+ report('Filling abbreviated proof steps before verification…');
+ signal.throwIfAborted();
+ return new Promise((resolve,reject)=>{
+   const task=workerEngine();
+   function finish(error,result){
+     task.terminate();
+     signal.removeEventListener('abort',cancel);
+     if(error)reject(error);else resolve(result)
+   }
+   const cancel=()=>finish(signal.reason);
+   signal.addEventListener('abort',cancel,{once:true});
+   task.onerror=task.onmessageerror=()=>finish(Error('Could not prepare abbreviated proof steps. Try Recheck all before publishing.'));
+   task.onmessage=({data:m})=>{
+     if(signal.aborted)return;
+     if(m.kind==='ready'){
+       task.postMessage({id:'publication-steps',strictInsertion:true,lines,numbers,boolean:false,seconds,
+         searchEngine:selectedSearchEngine(),uniformSearch,searchLines,proofGroups,
+         replayLines:candidates,imports:imports.map(({alias,title,lines,numbers,names,labels,branch,replayLines})=>
+            ({alias,title,lines,numbers,names,labels,branch,replayLines}))});
+       return
+     }
+     if(m.kind==='proof-progress'){
+       report('Filling abbreviated steps before verification · '+m.checked+' of '+claims.length+' proofs processed');
+       return
+     }
+     if(m.kind==='failed'||m.importError)return finish(Error(m.importError||m.message));
+     if(m.kind!=='result')return;
+     const replayLines={};
+     for(const k of positions){
+       const row=m.rows?.[k];
+       if(!verifiedResult(row))continue;
+       if(row.checkedSteps?.length)replayLines[numbers[k]]=row.checkedSteps;
+       else if(/^Prove !choose /i.test(lines[k]))replayLines[numbers[k]]=[['choice']]
+     }
+     finish(null,replayLines)
+   };
+   task.postMessage({packed,sources})
+ })
+}
+
 // Keep publication review tied to its original snapshot. A private save
 // reads the same document again after authentication and title selection.
 function workspaceAPI(resolvedParents){
@@ -543,7 +611,7 @@ function workspaceAPI(resolvedParents){
    return fileCopy(owner)
  }
  return {
-   createProofProgress,getPublicationKernel,
+   createProofProgress,getPublicationKernel,preparePublicationSteps,
    getSource(name=title,live=false){
      const copy=live?liveCopy():snapshot;
      includedProof=live?uploads?.pending:initialProof;
@@ -573,6 +641,10 @@ function workspaceAPI(resolvedParents){
      editor.dispatch({effects:[validate.of([]),verificationEffect.of(null)]});
      renderSourceProofs([]);save();
      const record=active.proofs;
+     if(record&&stats.complete&&stats.replayLines){
+       proofRecord.view.replayLines=record.replayLines=stats.replayLines;
+       save()
+     }
      // Preserve the original bytes, including compression of inherited work.
      const prefix=raw.slice(0,raw.length-submitted.source.length).replace(/\/\/ @proofs v1 [^\n]*\n$/,'');
      // Bind the current log to the exact inherited snapshot just checked.

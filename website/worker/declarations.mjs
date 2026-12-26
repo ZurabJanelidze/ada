@@ -770,8 +770,10 @@ function labelParts(text,prose=false){
 }
 function implicitProse(doc,start){
  for(let j=start+1;j<doc.lines;j++){
-   const text=doc.line(j+1).text.trim();
-   if(proofBoundary.test(text)||clusterMarker(text)?.kind==='Supercluster'||/^QED\b/i.test(text))break;
+   const raw=doc.line(j+1).text,text=raw.trim();
+   if(clusterMarker(raw)?.kind==='Supercluster')break;
+   if(isComment(raw))continue;
+   if(proofBoundary.test(text)||/^QED\b/i.test(text))break;
    if(proseSignal.test(text))return true
  }
  return false
@@ -823,6 +825,7 @@ function paragraphAt(doc,start,claim,ops){
        const text=doc.line(at+1).text;
        if(!text.trim()){at++;continue}
        const endMarker=clusterMarker(text,true);
+       if(!endMarker&&isComment(text)){at++;continue}
        if(!endMarker?.closing)break;
        const k=pending.findLastIndex(h=>(h.proofPart||h.kind)===(endMarker.proofPart||endMarker.kind));
        if(k<0)break;
@@ -982,7 +985,7 @@ function structure(doc,exact=false,base=null,start=0){
    r.cursor={top:{...stack.at(-1)},root,closed,section,maxDigits}
    if(!exact&&stack.length===1&&!r.waiting&&(cmd==='introduce'||theoremWords.has(cmd))&&!r.tags?.length&&!/^(?:as\s+in\b|by\b|@)/i.test(citationBody(r).s)){
      let next=i+1;
-     while(next<doc.lines&&!doc.line(next+1).text.trim())next++;
+     while(next<doc.lines&&(!doc.line(next+1).text.trim()||isComment(doc.line(next+1).text)&&!clusterMarker(doc.line(next+1).text,true)))next++;
      if(next>=doc.lines||!explicitProof.test(doc.line(next+1).text.trim())){
        r.proofBadge=true;
        group=paragraphAt(doc,i+1,i,frame.ops);
@@ -1702,8 +1705,9 @@ function importData(item){
    if(/^[A-Za-z_]\w*$/.test(key)&&!Object.hasOwn(names,key))names[key]=r.n
  }
  if(localOnly)return {rows,labels};
- const {lines,numbers,proofs=[]}=item.python?{lines:rows.map(r=>r.clean),numbers:rows.map(r=>r.n)}:proofImport(rows);
- return {title:item.title,alias:item.alias,python:!!item.python,branch:item.branch,names,labels,lines,numbers,rows,proofs}
+ const {lines,numbers,proofs=[]}=item.python?{lines:rows.map(r=>r.clean),numbers:rows.map(r=>r.n)}:proofImport(rows,!!item.replayLines||item.keepProofOrder);
+ return {title:item.title,alias:item.alias,python:!!item.python,branch:item.branch,names,labels,lines,numbers,rows,proofs,
+   ...(!item.python&&item.replayLines?{replayLines:item.replayLines}:{})}
 }
 
 const choiceLead=/^\s*We\s+can\s+let\b/i;
@@ -2373,13 +2377,15 @@ function proofPlan(meta){
  }
  return {lines,numbers,map,blocks}
 }
-function proofImport(rows){
+function proofImport(rows,keepOrder=false){
  const plan=proofPlan(rows),{lines,numbers,map,blocks}=plan;
  const layout=localLayout(rows,plan),order=lines.map((_,i)=>i);
  const proofNumbers=new Map();
  for(const {g,begin,link} of blocks){
    if(!g.attached||!g.closed||link==null)continue;
-   if(g.naming){
+   // Replay in the original scope. Moving the declaration changes the
+   // names the kernel assigns to bound variables in recorded steps.
+   if(g.naming||keepOrder){
      lines[begin]='Proof !checking @'+rows[g.claim].n;
      continue
    }

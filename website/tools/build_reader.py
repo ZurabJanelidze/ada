@@ -147,9 +147,14 @@ async function readPublication({raw, ancestors}, {EditorState, StateEffect}) {
   // importing this edition. The child's chosen alias is bound on restore.
   let alias='ADAExport';
   while(importPayload.some(item=>item.alias===alias))alias+='_';
-  const {rows:exportRows,...exportItem}=importData({alias,title:active.title,source:active.source,displays:active.displays});
+  // The first publication prepares the recorded steps after reading this
+  // plan. Its exported context must use the same order as a later import.
+  const keepProofOrder=claims.some(c=>c.paragraph?.checks.some(i=>/^(?:Prove|Compute|Similarly)\b/i.test(plan.lines[i])));
+  const {rows:exportRows,...exportItem}=importData({alias,title:active.title,source:active.source,
+    displays:active.displays,replayLines:active.proofs?.replayLines,keepProofOrder});
   Object.assign(exportItem,{source:active.source,inherited:true,useBoolean:!!active.boolean});
   const verification={lines:plan.lines,numbers:plan.numbers,imports:importPayload,boolean:!!active.boolean,claims,unfinished,units,exportItem};
+  if(active.proofs?.replayLines)verification.replayLines=active.proofs.replayLines;
   return {blocks,counts,verification,cover:active.cover,title:active.title,notes:active.displays.explanations||[],external:readingLinks,
     rows:rows.map(r=>({num:r.n,stamp:r.stamp,visible:nums.stamp(r),cmd:r.cmd,name:r.name,
       depth:r.depth,line:r.line.text,cluster:r.cluster?.kind,steps:r.steps?.map(s=>s.n),

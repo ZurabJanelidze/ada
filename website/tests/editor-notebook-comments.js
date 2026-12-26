@@ -106,4 +106,59 @@ change('source');
 await open(['Theory 1 (Arrows).','Formulators 1.1. a.','Theorem 1.2. a.','Assume a.','Conclude a. QED.',
  ...Array(40).fill('# Another line.')].join('\n'));
 await checkHashes(4);
-return {...result,typedMarker:true,literalHash:true,proofComment:true}
+
+// Exercise the delayed proof refresh in a long Notebook. Separate the
+// theorems across pages, so a local repaint cannot mask a stale verdict.
+change('source');
+await open(['Theory 1 (Comments).','Formulators 1.1. a, P(), Q().','Axiom 1.2. P(a).',
+ '# Introduction.','Theorem 1.3. P(a).','Conclude P(a). QED.',
+ 'Theorem 1.4. If P(a) then P(a).','Assume P(a).','# Reason for this step.','Conclude P(a). QED.',
+ 'Theorem 1.5. P(a).','Conclude P(a). QED.',
+ ...Array(48).fill('# Another paragraph.'),'Theorem 1.6. P(a).','Conclude P(a). QED.',
+ ...Array(48).fill('# Another paragraph.'),'Theorem 1.7. P(a).','Conclude P(a). QED.',
+ ...Array(42).fill('# Last.')].join('\n'));
+const states=()=>Array.from(document.querySelectorAll('.nbVerdict'),e=>e.dataset.state);
+const allChecked=()=>states().filter(s=>s==='confirmed').length===5;
+assert(id('autoRecheck').getAttribute('aria-checked')!=='true','Unexpected automatic recheck');
+id('run').click();
+await until(()=>id('stopCompute').disabled&&allChecked(),30000);
+// Even a short switch to Confirm is misleading while the author types.
+// Check every rendered frame as well as the settled count after the timer.
+let frame,lost;
+function monitor(){
+ const current=states();
+ if(current.some(s=>s!=='confirmed'))lost??=current.join(',');
+ frame=requestAnimationFrame(monitor)
+}
+async function checkResults(stage){
+ await wait(650);
+ assert(allChecked()&&id('stopCompute').disabled,stage+' changed proof results: '+states().join(','));
+ assert(!lost,stage+' briefly lost a checked proof: '+lost)
+}
+monitor();
+try{
+ hit(4).click();key('Home');write('Edited ');
+ assert(read(4)==='# Edited Introduction.','Did not edit the introductory comment');
+ await checkResults('Editing an introductory comment');
+ hit(9).click();key('Home');write('Another ');
+ assert(read(9)==='# Another Reason for this step.','Did not edit the proof comment');
+ await checkResults('Editing a proof comment');
+ q('.nbLeft[data-line="8"] .nbInsert').click();
+ await until(()=>hit(9)&&type().dataset.line==='9');
+ write('#');write(' A second point.');
+ assert(read(9)==='# A second point.','Did not insert a proof comment');
+ await checkResults('Inserting a proof comment');
+ getSelection().selectAllChildren(type());
+ document.execCommand('delete',false);
+ key('Backspace');key('Backspace');
+ assert(read(9)==='# Another Reason for this step.','Did not remove the new comment');
+ await checkResults('Deleting a proof comment');
+}finally{cancelAnimationFrame(frame)}
+// Changing the mathematics must still withdraw the affected confirmation.
+hit(10).click();
+const content=type().firstChild,at=content.textContent.indexOf('P(a)');
+getSelection().setBaseAndExtent(content,at,content,at+1);
+write('Q');
+assert(read(10)==='Conclude Q(a). QED.','Did not change the deduction');
+await until(()=>states().join(',')==='confirmed,review,confirmed,confirmed,confirmed');
+return {...result,typedMarker:true,literalHash:true,proofComment:true,commentEdits:true}

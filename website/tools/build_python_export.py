@@ -6,7 +6,7 @@ has its own identity covering both the strict check and the replay.
 import json
 from pathlib import Path
 
-from build_checker import EDITOR, SITE, WORKER, WRAPPER, engine_parts, write_asset
+from build_checker import EDITOR, SITE, WRAPPER, engine_parts, verification_worker, write_asset
 from build_reader import once
 
 ASSET = SITE / "public/assets/python-export.js"
@@ -117,7 +117,7 @@ def build(editor_path=EDITOR, output_path=ASSET, *, kernel='53'):
     hook = "     if(m.packed)return await initialise(m.packed,m.sources);"
     engine = once(engine, hook, hook + REPLAY)
     # Numeric request IDs opt into the editor's _python_theory serializer.
-    worker = once(WORKER, "id:'publication'", "id:1")
+    worker = once(verification_worker(kernel), "id:'publication'", "id:1")
     worker = once(worker, "    let context=null;", REPORT + "    let context=null;")
     wrapper = once(WRAPPER, 'tools/build_checker.py', 'tools/build_python_export.py')
     wrapper = once(wrapper, 'window.adaCheckEdition=(plan,', 'window.adaCheckPythonEdition=(model,')
