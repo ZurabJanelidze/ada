@@ -59,7 +59,7 @@ def apply_step_ui(html, once):
    r=group?.steps.find(step=>'@'+step.n===ref)
  }""")
     change("const label=r?resultLabel(r):publicCitations.find(c=>c.ref===ref)?.qualified;",
-           "const label=r?stepDisplay(rows,r)||resultLabel(r):publicCitations.find(c=>c.ref===ref)?.qualified;")
+           "const label=r?(!r.mark&&r.namedProof)||stepDisplay(rows,r)||resultLabel(r):publicCitations.find(c=>c.ref===ref)?.qualified;")
     change("const ref=button(line.n,'',()=>jump(i+1),'refnum');ref.title='Go to source line '+line.n;",
            """const localLabel=stepDisplay(lastResult.meta,line);
   const ref=button(localLabel||line.n,'',()=>jump(i+1),'refnum');ref.title='Go to source line '+(i+1);""")

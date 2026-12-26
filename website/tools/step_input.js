@@ -23,6 +23,97 @@ function numericStepSites(rows,step){
  }
  return sites
 }
+// Resolve uses in the original proof, before an edit can change the scope
+// of a completion or make a short, partially typed name ambiguous.
+function proofNameOrigin(doc,from,to){
+ const rows=structure(doc).rows,row=rows[doc.lineAt(from).number-1];
+ if(!row.paragraph)return null;
+ const step=stepAt(row,from);
+ if(!step||step.comment||step.malformed)return null;
+ const {mark,namedProof}=step;
+ const label=mark?.title&&to<=step.from+mark.to;
+ const title=label?mark.title:namedProof;
+ if(!title)return null;
+ const start=step.from+step.raw.lastIndexOf(title,label?mark.to-title.length:step.raw.length);
+ if(from<start||to>start+title.length)return null;
+ const scope=stepContext(rows,row.paragraph),uses=[];
+ for(const other of row.paragraph.steps){
+   if(other.index<=step.index||other.comment)continue;
+   if(label){
+     for(const tag of other.tags||[]){
+       if(!tag.title||tag.num!==step.stamp)continue;
+       if(other.completes?other.completedIndex!==step.index:
+          !markedSteps(scope,other.index).some(entry=>entry.index===step.index))continue;
+       const end=other.from+tag.to;
+       uses.push({from:end-tag.title.length,to:end})
+     }
+   }else for(const hit of referenceSites(scope,other.index)){
+     if(hit.kind!=='name'||hit.target?.prefix||hit.target?.index!==step.index)continue;
+     // "This completes the proof of" can retain an article inside the
+     // resolved span. An article belonging to a title is part of the name.
+     let raw=hit.raw;
+     if(other.completes&&citationKey(raw)!==citationKey(title))raw=raw.replace(citationArticle,'');
+     const parens=raw.startsWith('(')&&raw.endsWith(')');
+     if(citationKey(parens?raw.slice(1,-1):raw)!==citationKey(title))continue;
+     const end=other.line.from+hit.to;
+     uses.push({from:end-raw.length,to:end,parens})
+   }
+ }
+ return {from:start,to:start+title.length,label:!!label,uses}
+}
+function mapProofName(plan,changes){
+ const map=site=>({...site,from:changes.mapPos(site.from,-1),to:changes.mapPos(site.to,1)});
+ return {...map(plan),uses:plan.uses.map(map)}
+}
+const proofNameRenamed=StateEffect.define({map:(plans,changes)=>plans.map(p=>mapProofName(p,changes))});
+const proofNameEdits=StateField.define({
+ create:()=>[],
+ update(plans,tr){
+   const effect=tr.effects.find(e=>e.is(proofNameRenamed));
+   if(effect)return effect.value;
+   if(tr.docChanged)return [];
+   return plans.filter(p=>tr.newSelection.ranges.some(r=>r.from>=p.from&&r.to<=p.to))
+ }
+});
+function followProofNames(tr){
+ if(!tr.docChanged||!tr.isUserEvent('input')&&!tr.isUserEvent('delete')||
+    tr.isUserEvent('input.compute'))return tr;
+ const state=tr.startState,doc=state.doc,active=state.field(proofNameEdits);
+ const plans=new Map(),parts=[];
+ tr.changes.iterChanges((from,to,c,d,insert)=>{
+   // A paste may replace the whole heading or physical paragraph. Keep
+   // its common prefix and suffix so a surviving use still maps exactly.
+   if(to<=doc.lineAt(from).to&&insert.lines===1){
+     const old=doc.sliceString(from,to),text=insert.toString();
+     let a=0,b=0;
+     while(a<old.length&&a<text.length&&old[a]===text[a])a++;
+     while(b<old.length-a&&b<text.length-a&&old.at(-1-b)===text.at(-1-b))b++;
+     from+=a;to-=b;insert=text.slice(a,text.length-b);
+     const plan=active.find(p=>from>=p.from&&to<=p.to)||proofNameOrigin(doc,from,to);
+     if(plan)plans.set(plan.from,plan)
+   }
+   parts.push({from,to,insert})
+ });
+ if(!plans.size)return tr;
+ const changes=state.changes(parts),edits=[],next=[];
+ for(const plan of plans.values()){
+   const current=mapProofName(plan,changes);
+   const title=tr.newDoc.sliceString(current.from,current.to).trim();
+   if(/[.\n]/.test(title))continue;
+   // Do not overwrite a use explicitly changed in the same transaction.
+   current.uses=current.uses.filter((site,i)=>!changes.touchesRange(plan.uses[i].from,plan.uses[i].to));
+   next.push(current);
+   if(!title)continue;
+   for(const {from,to,parens} of current.uses){
+     const insert=parens||!plan.label&&!plainTitle(title)?'('+title+')':title;
+     if(tr.newDoc.sliceString(from,to)!==insert)edits.push({from,to,insert})
+   }
+ }
+ if(!next.length)return tr;
+ const linked=tr.changes.constructor.of(edits,tr.newDoc.length);
+ const effects=proofNameRenamed.of(next.map(p=>mapProofName(p,linked)));
+ return [tr,{changes:linked,effects,sequential:true}]
+}
 // Keep the author's starting number and gaps. A surviving label moves by
 // the number of actual steps inserted before it in the same proof. Match
 // source positions rather than digits: a freshly inserted label may have

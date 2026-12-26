@@ -101,8 +101,8 @@ def core_runtime(html):
 ''')
     html = re.sub(r'(?m)^( +)if not \(B and name in B.rules\):\n    ( +named\[name\] = )', r'\2', html)
     html = html.replace(r" and not re.match(r'Boolean(?:\s|$)', body, re.I)", '')
-    replace_block('    if kind == \'compute\' and re.match(r"Boolean', '    fixed = A._fixed_tokens',
-                  '    request = _statement(body, refs, cite=True)\n')
+    replace_block('    if kind == \'compute\' and re.match(r"Boolean',
+                  '    if request is None:\n        request = _statement(body, refs, cite=True)')
     replace_block("                if kind == 'compute' and row.get('iff') and re.match", "                if kind == 'definition':")
     start = html.index('                            goal = request if request is not None else _statement(')
     end = html.index('                    except _TimedOut as exc:', start)

@@ -87,18 +87,18 @@ function nbPartLine(doc,i,inverse=false){
  if(!inverse&&(raw.includes('[')||numericStepSyntax.test(raw)))edits.push(...stepLineEdits(doc,i));
  return stepProjection(raw,edits.sort((a,b)=>a.from-b.from))
 }
-// Custom labels and references live verbatim in the manuscript. When a
-// transaction shifts their numbers, refresh this same editable paragraph
-// before the next keystroke can restore its previous numbering.
-function nbSyncCustomNumbers(doc,edit,input){
- if(edit.composing||edit.context.explicitComment||!/\bStep(?:\s*:\s*|\s+)\(\d+\)/i.test(input))return;
+// Keep the editable paragraph in sync with names and numbers changed by
+// the editor, so the next keystroke cannot restore stale references.
+function nbSyncCustomLabels(doc,edit,input,renamed){
+ if(edit.composing||edit.context.explicitComment)return;
+ if(!renamed&&!/\bStep(?:\s*:\s*|\s+)\(\d+\)/i.test(input))return;
  const node=edit.node,current=node.textContent;
  if(!current.endsWith(input)||isComment(input))return;
  const line=doc.line(edit.key+1);
  if(line.text===input)return;
  const projected=nbPartLine(doc,edit.key);
  const mask=s=>s.replace(/\b(Step(?:\s*:\s*|\s+)\()\d+\)/gi,'$1)');
- if(input===projected.text||mask(input)!==mask(projected.text))return;
+ if(input===projected.text||!renamed&&mask(input)!==mask(projected.text))return;
  const pos=editor.state.selection.main.head-line.from,[a,b]=nbSelection(node);
  if(a!==b||pos<0||pos>line.length)return;
  const prefix=current.slice(0,current.length-input.length);
@@ -707,8 +707,14 @@ class Notebook{
        while(to>from+left&&end>left&&prior[to-from-1]===insert[end-1]){to--;end--}
      }
      if(to>from+left||end>left){
-       editor.dispatch({changes:{from:from+left,to,insert:insert.slice(left,end)},
-         selection:{anchor},userEvent:paste?'input.notebook.paste':'input.notebook'})
+       const tr=editor.state.update({changes:{from:from+left,to,insert:insert.slice(left,end)},
+         selection:{anchor},userEvent:paste?'input.notebook.paste':'input.notebook'});
+       const renamed=tr.effects.some(e=>e.is(proofNameRenamed));
+       // A composition owns the editable text until it commits. Apply the
+       // final spelling and its references together on compositionend.
+       if(renamed&&this.edit?.composing)return;
+       editor.dispatch(tr);
+       return renamed
      }
    }finally{this.writing=false}
  }
@@ -727,7 +733,7 @@ class Notebook{
      text=lines.join('\n');
      if(lines.length>1)pos=text.length
    }
-   this.change(line.from,line.to,text,line.from+Math.max(0,Math.min(text.length,pos)),paste)
+   return this.change(line.from,line.to,text,line.from+Math.max(0,Math.min(text.length,pos)),paste)
  }
  locate(key){
    const known=this.places.get(key)?.[0];if(known)return known;
@@ -898,13 +904,13 @@ class Notebook{
      paragraphMode,previous:value,initial:value};
    this.pane.append(node);
    if(line)editor.dispatch({selection:{anchor:line.to}});
-   node.oncompositionstart=()=>{edit.composing=true;this.suggestions.close()};
+   node.addEventListener('compositionstart',()=>{edit.composing=true;this.suggestions.close()});
    node.oninput=event=>{
      edit.typing=!edit.composing&&(!event?.inputType||event.inputType==='insertText'||event.inputType==='insertCompositionText');
      try{this.input(edit)}finally{edit.typing=false}
      this.suggestions.update(edit)
    };
-   node.oncompositionend=()=>{edit.composing=false;node.oninput()};
+   node.addEventListener('compositionend',()=>{edit.composing=false;node.oninput()});
    node.onblur=e=>{
      if(e.relatedTarget===$('#nbMode')||$('#nbModes').contains(e.relatedTarget)){
        // The compact selector takes focus before a queued selectionchange
@@ -1052,10 +1058,10 @@ class Notebook{
      let pos=nbSelection(node)[1]+(edit.context.explicitComment?input.length-text.length:
        Math.max(0,input.indexOf(text))-Math.max(0,text.indexOf(input)));
      if(visible===storage.text)pos=storage.offset(pos);
-     this.writeParagraph(line,visible,pos,paste);
+     const renamed=this.writeParagraph(line,visible,pos,paste);
      edit.raw=this.doc.line(edit.key+1).text;
      nbSyncSteps(this.doc,edit,input);
-     nbSyncCustomNumbers(this.doc,edit,input);
+     nbSyncCustomLabels(this.doc,edit,input,renamed);
    }
    edit.previous=node.textContent;
    edit.dirty=true;

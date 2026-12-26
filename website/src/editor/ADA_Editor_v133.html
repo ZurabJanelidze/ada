@@ -16580,7 +16580,8 @@ def _hint_congruence(A, request, hints, attempts):
         return None
 
 
-_HINT_WORD = re.compile(r'[\[\](){}]|(?<!\S)by\s+using(?=\s|$)', re.I)
+_RULE_HINTS = ('citation', 'application of inference', 'closure of argument', 'introduction via equality')
+_HINT_WORD = re.compile(r'[\[\](){}]|(?<!\S)by(?:\s+using)?(?=\s|$)', re.I)
 
 
 def _choice_request(body, refs, A):
@@ -16719,13 +16720,18 @@ def _hint_facts(row, text, body, refs, A):
     if re.match(r'Boolean(?:\s|$)', body, re.I):
         raise ValueError('For a Boolean proof by cases, use “from” to supply the premises.')
     if not text:
-        raise ValueError('After “by using”, choose at least one earlier result.')
+        raise ValueError('After “by using”, choose an earlier result or a deduction rule.')
     target = re.fullmatch(_REF, body)
     labels, facts = [], {}
     for key in re.split(r'\s*,\s*(?:and\s+)?|\s+and\s+', text, flags=re.I):
+        rule = re.sub(r'^(?:a|an|the) ', '', ' '.join(key.lower().split()))
+        if rule in _RULE_HINTS:
+            if rule not in labels:
+                labels.append(rule)
+            continue
         ref = re.fullmatch(_REF, key)
         if not ref:
-            raise ValueError('Choose an earlier result by title or number after “by using”.'
+            raise ValueError('Choose a deduction rule or an earlier result by title or number after “by using”.'
                              + (' No visible result matches “'+key+'”.' if key else ''))
         if target and ref[1] == target[1]:
             raise ValueError('The statement being proved cannot be its own hint.')
@@ -16780,6 +16786,67 @@ class _DirectHintSearch(_HintSearch, _IntroduceCase):
 
     Open conditional goals locally before attempting auxiliary inferences.
     """
+
+
+def _hinted_application(search, trial, request):
+    """Try a full application that actually delivers the requested facts."""
+    fixed = trial._fixed_tokens
+    outputs = ada.contextTokens(request)
+    goals = [c for c in ada.components(request) if c not in outputs]
+    if not goals and not outputs:
+        return False
+    facts = list(dict.fromkeys(trial._available()))
+    rules = list(dict.fromkeys(ada._omit_unused(f, fixed) for f in facts if ada.isInf(f)))
+    if outputs:
+        rules = [r for r in rules if list(map(ada.order, ada.contextTokens(ada._inference_parts(r)[1])))
+                 == list(map(ada.order, outputs))]
+    for rule, inputs in search._candidates(rules, goals if outputs else goals[0], facts, fixed):
+        attempt = trial._branch()
+        try:
+            if not search._apply(attempt, rule, inputs, 1, set(), outputs):
+                continue
+            result = attempt._steps[-1][1]
+            if result != request:
+                if outputs or ada._missing_components(goals, ada.components(result), fixed):
+                    continue
+                attempt.restate(request)
+            trial._accept_branch(attempt)
+            return True
+        except ValueError:
+            continue
+    return False
+
+
+def _try_rule_hint(A, request, hints, rule, deadline):
+    """Generate a tentative recipe. Only replay of its checked steps can commit it."""
+    trial = A._branch()
+    try:
+        if rule == 'citation':
+            trial.restate(request)
+        else:
+            search = _HintSearch(trial, hints, deadline, False, 4096)
+            if rule == 'application of inference':
+                if not _hinted_application(search, trial, request):
+                    return False
+            elif rule == 'closure of argument':
+                goals = ada.components(request)
+                if not goals or not all(map(ada.isInf, goals)):
+                    return False
+                for goal in goals:
+                    if not search._conditional(trial, goal, 4, set()):
+                        return False
+                if trial._steps[-1][1] != request:
+                    trial.restate(request)
+            elif rule == 'introduction via equality':
+                outputs = ada.contextTokens(request)
+                laws = [c for c in ada.components(request) if c not in outputs]
+                if len(outputs) != 1 or len(laws) != 1 or not search._naming(trial, request, outputs[0], laws[0]):
+                    return False
+            else:
+                return False
+        return _reuse_proof(A, request, _proof_recipe(trial, 0))
+    except (ValueError, TypeError, KeyError, IndexError, RecursionError, ada._SearchLimit):
+        return False
 
 
 def _pattern_operations(pattern, deadline):
@@ -17538,14 +17605,23 @@ def _reuse_proof(A, request, recipe):
     trial = A._branch()
     trial._name_history.reserve(ada.reservedTokens(request))
     replay(trial, recipe)
-    if not trial._steps or trial._steps[-1] != ('conclusion', request):
+    if not trial._steps or trial._steps[-1][0] != 'conclusion':
         return False
+    result = trial._steps[-1][1]
+    if result != request:
+        # Introduction chooses its own bound predicate in the Leibniz law.
+        # Keep the new name fixed. A declaration cannot be cited to rename it.
+        if (len(recipe) != 1 or recipe[0][0] != 'introduce'
+                or ada.contextTokens(result) != ada.contextTokens(request)
+                or not _same_naming_goal(request, result, trial._fixed_tokens)):
+            return False
     A._accept_branch(trial)
     return True
 
 
 def _search_goal(A, request, hints, row, seconds, number, report, similar, pattern, strict,
                  choice_refs=None):
+    rules = tuple(h for h in row.get('hintRefs', ()) if h in _RULE_HINTS)
     # Similarly depends on the immediately preceding pattern. A draft may
     # use provisional evidence. Neither may publish a reusable derivation.
     # The expression viewer can replay checked steps in its private context.
@@ -17554,7 +17630,7 @@ def _search_goal(A, request, hints, row, seconds, number, report, similar, patte
     if seconds <= 0 and not getattr(cache, 'inspect_expression', False):
         cache = None
     if cache is not None:
-        key = repr((str(request), tuple(map(str, hints)), choice_refs is not None))
+        key = repr((str(request), tuple(map(str, hints)), rules, choice_refs is not None))
         saved = cache.recipes.get(key)
         if saved:
             try:
@@ -17569,7 +17645,21 @@ def _search_goal(A, request, hints, row, seconds, number, report, similar, patte
     start = len(A._steps)
     with _search_clock(seconds, number, report) as budget:
         value = None
-        if choice_refs is not None and any(ada.isInf(c) for c in ada.components(request)):
+        if rules:
+            # Leave most of the same search budget for the selected engine.
+            started = monotonic()
+            share = min(.5, budget * .25) / len(rules)
+            for index, rule in enumerate(rules, 1):
+                if _try_rule_hint(A, request, hints, rule, started + share * index):
+                    value = request
+                    row['hintMode'] = 'focused'
+                    break
+            budget -= monotonic() - started
+            if not value:
+                row['hintMode'] = 'general'
+                if budget <= 0:
+                    raise _TimedOut(f"Time limit reached ({seconds:g} s). No step was added.")
+        if not value and choice_refs is not None and any(ada.isInf(c) for c in ada.components(request)):
             value = _direct_choice(A, request, choice_refs)
         if not value:
             value = _guided_compute(A, request, hints, row, budget, similar=similar, pattern=pattern,
@@ -18873,15 +18963,17 @@ def _boolean_target(body, refs):
     return ada._state(formula if formula.rootToken() == L.Holds else L.Holds(formula))
 
 
-def _draft_search(draft, strictRows, index, number, kind, body, frame, A, refs, row):
+def _draft_search(draft, strictRows, index, number, kind, body, frame, A, refs, row, request=None):
     """Reuse independent checked searches. Never let a provisional target
     prove itself. A retry may run in another preview with its support removed.
     None means an ordinary fresh search for a different statement.
     """
+    # Rest and witness requests have already been resolved in this frame.
+    # Their internal pins may have no spelling in the author's vocabulary.
     strict = strictRows[index] if strictRows and index < len(strictRows) else {}
     if (strict.get('status') == 'ok' and strict.get('kind') == kind and strict.get('value')
             and not any(strict.get(k) for k in ('provisional','borrowed','staged','dependencies','retryResult'))
-            and not (kind == 'compute' and refs.aliases and not re.match(r'Boolean(?:\s|$)', body, re.I)
+            and not (kind == 'compute' and request is None and refs.aliases and not re.match(r'Boolean(?:\s|$)', body, re.I)
                      and _statement(body, refs, cite=True) != strict['value'])):
         value = ada.exp(strict['value'])
         if re.fullmatch(_REF, body) and _statement(body, refs, cite=True) != value:
@@ -18904,7 +18996,7 @@ def _draft_search(draft, strictRows, index, number, kind, body, frame, A, refs, 
         request = _boolean_target(body, refs)
         if request is None:
             return None
-    else:
+    if request is None:
         request = _statement(body, refs, cite=True)
     fixed = A._fixed_tokens
     needed = {ada._proof_signature(c, fixed) for c in ada.components(request)}
@@ -19313,7 +19405,7 @@ def _run_lines(lines, numbers, base, B, imported, named, origins, seconds, repor
                 staged = None
                 if (draft is not None and kind in ('compute','prove')
                         and (request is None or strictRows[index].get('value') == request)):
-                    staged = _draft_search(draft, strictRows, index, number, kind, body, frame, A, refs, row)
+                    staged = _draft_search(draft, strictRows, index, number, kind, body, frame, A, refs, row, request)
                 if staged is not None:
                     if not staged:
                         frame.bad = True
@@ -21984,6 +22076,20 @@ function hintNames(entries){
  }
  return names
 }
+// Rule names belong only to search hints. Keep references to existing
+// titles (including names of completed subproofs) bound to their targets.
+const deductionHints=new Map([
+ ['citation','Cite a fact already established in this scope.'],
+ ['application of inference','Apply an available inference to the requested conclusion.'],
+ ['closure of argument','Prove an inference under its assumptions and close the argument.'],
+ ['introduction via equality','Give a fresh name to an expression by its defining equality.']
+]);
+function searchHint(input,entries){
+ const hit=hintReference(input,entries);
+ const rule=citationKey(input.trim().replace(citationArticle,''));
+ return !hit.target&&deductionHints.has(rule)&&!hit.error.includes('ambiguous')?
+   {kind:'rule',rule,raw:input.trim(),error:''}:hit
+}
 function hintList(text,entries,offset=0,typing=false){
  const names=hintNames(entries),parts=[];
  let start=0,depth=0,through=0;
@@ -21996,7 +22102,7 @@ function hintList(text,entries,offset=0,typing=false){
    }
  };
  function take(end){
-   const input=text.slice(start,end),o=hintReference(input,entries);
+   const input=text.slice(start,end),o=searchHint(input,entries);
    const from=offset+start+(o.article||0);
    parts.push({...o,input,from,to:from+o.raw.length})
  }
@@ -22190,10 +22296,11 @@ function findReferenceSites(rows,i){
          // Track the divider separately from title and number references.
          // Its position is in the original source, including any heading.
          hits.hint={from:start+at,to:start+next};
-         if(!s.slice(next).trim())return [{error:'After “by”, choose at least one earlier result as a hint.'}];
+         if(!s.slice(next).trim())return [{error:'After “by”, choose an earlier result or a deduction rule.'}];
          // @ references are already in checker form and the margin-number
          // tracker updates them separately. Never edit the same text twice.
-         hits.push(...hints.filter(h=>h.kind!=='margin'||h.error)
+         // A rule is a preference, with no citation target or source link.
+         hits.push(...hints.filter(h=>h.kind!=='rule'&&(h.kind!=='margin'||h.error))
            .map(h=>h.kind==='margin'?{error:h.error}:h));
          return hits
        }
@@ -23198,7 +23305,7 @@ function stepTags(rows){
  for(const r of rows){
    for(const t of r.steps||[r]){
      const base=t.from??t.line.from;
-     if(t.mark&&!t.mark.custom&&!t.mark.title&&!t.mark.auto&&t.stamp)labels.push({base,step:t,at:base+t.mark.from,end:base+t.mark.to,num:t.mark.num});
+     if(t.mark&&!t.mark.custom&&t.mark.title==null&&!t.mark.auto&&t.stamp)labels.push({base,step:t,at:base+t.mark.from,end:base+t.mark.to,num:t.mark.num});
      for(const ref of t.tags||[])if(!ref.custom&&!ref.title)uses.push({step:t,at:base+ref.from,end:base+ref.to,num:ref.num})
    }
  }
@@ -27352,7 +27459,7 @@ function wordPrefix(raw,part,rows,i){
  if(part.name&&!part.heading&&resultCommand.test(rows[i].cmd)&&citationOptions(rows,i).some(o=>popupCitationKey(o.name)===popupCitationKey(part.name)))return raw;
  return part.text
 }
-const useHintsDetail='Try these results first in the proof search. Cite a name or number, then add further hints with “and”.';
+const useHintsDetail='Try a deduction rule or an earlier result first. Join hints with “and”.';
 function proofHintGuidance(prefix,body,entries,titles,checked,hintWord){
  if(!/\sb/i.test(body))return null;
  // Do not split "by using" inside a title or a grouped expression.
@@ -27383,16 +27490,21 @@ function proofHintGuidance(prefix,body,entries,titles,checked,hintWord){
  }
  const options=[],space=/\s$/.test(prefix);
  let replace=item.input;
- const also={label:'and',apply:'and ',detail:'Give the prover another result to try first.'};
- if(item.target&&space&&!item.error){
+ const also={label:'and',apply:'and ',detail:'Give the prover another rule or result to try first.'};
+ if((item.target||item.rule)&&space&&!item.error){
    replace='';
    options.push(also,{label:'New line',apply:'\n',detail:'End the command with a full stop and start the search.'})
  }else{
    const part=item.input.match(/\s+(a(?:nd?)?)$/i);
-   if(part&&hintReference(item.input.slice(0,part.index),eligible).target&&
+   if(part&&!searchHint(item.input.slice(0,part.index),eligible).error&&
       popupTitleSpan(item.input,titles,true)<item.input.length){
      replace=part[1];options.push(also)
    }else{
+     const fragment=citationKey(item.input).replace(citationArticle,'');
+     for(const [label,detail] of deductionHints){
+       if(label.startsWith(fragment)&&!hints.some(h=>h.rule===label)&&!titles.has(label))
+         options.push({label,detail,apply:label,ruleHint:true})
+     }
      options.push(...citationChoices(eligible,item.input,false,titles));
      if(!item.input)options.push({label:'@',apply:'@',detail:'Choose an earlier result by its margin number.'})
    }

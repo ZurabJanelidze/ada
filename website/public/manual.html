@@ -84,6 +84,7 @@ Conclude by reverse with a, b: R(b,a). QED.</code></pre>
 <pre><code>Corollary 1.5. R(a,b).
 Conclude by Axiom 1.2 with b, a: R(a,b). QED.</code></pre>
 <details><summary>Show a shorter proof</summary><p>The displayed proof uses Theorem 1.4 to supply the premise. The conclusion is also Axiom 1.3, so <code>Conclude as in Axiom 1.3. QED.</code> suffices. This difference between <em>using</em> a rule and <em>citing</em> a fact recurs throughout [ADA].</p></details>
+<p>In the full editor, set a positive proof search time and try <code>The proof is easy by citation.</code> as the proof of Corollary 1.5. To suggest the other route, try <code>The proof is easy by application of inference and reverse.</code> Compare the checked deductions in <strong>Proof output</strong>. A <a href="#deduction-rules-as-search-hints">rule hint</a> tells [ADA] what to try first. If that fails, it can still find another proof.</p>
 <h3 id="read-the-same-deduction-three-ways">Read the same deduction three ways</h3>
 <p>In the editor, select <strong>View → Explicit [ADA] · Fitch</strong>, then <strong>View → Python commands</strong>. The same six lines support all three readings. Here are the central parts with the names of intermediate objects shortened.</p>
 <table>
@@ -212,6 +213,7 @@ Step: (8). Conclude as in Step First copy.
 Conclude as in Step (8). QED.</code></pre>
 <p>Choose a positive whole number. Custom numbers stay flat even inside a subproof. If you insert a deduction between steps (7) and (8), the old (8) becomes (9) and its references move with it. A name stays the same. Each custom label belongs to one proof and can be reused in another.</p>
 <p>Use <code>Step: First copy.</code> to label one deduction. Use <code>We prove First case.</code> to name an entire subproof. To leave a subproof by reference to a labelled line, write <code>This completes the proof of Step First copy.</code> or <code>This completes the proof of Step (7).</code></p>
+<p>To rename a step or subproof, edit its name after <code>Step:</code> or <code>We prove</code>. For example, change <i>First copy</i> above to <i>First observation</i>. The next line now reads <code>Conclude as in Step First observation.</code> The editor updates references throughout that proof, including search hints and <code>This completes the proof of</code> lines. Comments and other proofs keep their wording. Undo reverses the rename together with its references.</p>
 <h3 id="labels-components-and-substitutions">Labels, components and substitutions</h3>
 <p>In the next proof, count the four components of the first step before reading the application. Which one can move a property from <i>a</i> to <i>b</i>?</p>
 <pre data-example><code>Theory 1 (Transport).
@@ -897,6 +899,19 @@ We have shown that for any x, if P(x) then R(x). QED.</code></pre>
 </ul>
 <p>For a finished independent argument, open <strong>Help → Examples → State a completed proof</strong>. Start a theorem or lemma, press Space after its heading and choose a completed argument. Finishing the suggested statement adds a link such as <code>Proof of Lemma 1.4 by Argument 1.2.</code> You can also write that link yourself. <strong>Matches</strong> requires agreement of inputs, ordered hypotheses, conclusions and bindings, allowing renaming of bound letters. <strong>Summary</strong> shows the argument in prose.</p>
 <p>To revise the wording of existing proofs, try <strong>Editor settings → Polish current proof</strong> or <strong>Polish all proofs</strong>. Compare the proposed paragraphs. <strong>Check and apply</strong> verifies them before replacing text. During a save you may also choose <strong>Save as written</strong>. Undo restores the previous wording.</p>
+
+<h3 id="deduction-rules-as-search-hints">Deduction rules as search hints</h3>
+<p>After <code>by</code>, you can name a <a href="deduction.html">deduction rule</a> on its own or combine it with an earlier result using <code>and</code> or a comma. In the example above, try the following requests separately. For the intermediate steps, start just after <code>Let x be such that P(x).</code></p>
+<table>
+<thead><tr><th>Search request</th><th>What [ADA] tries first</th></tr></thead>
+<tbody>
+<tr><td><code>Then P(x) by citation.</code></td><td>Cite the local assumption <code>P(x)</code>.</td></tr>
+<tr><td><code>Then Q(x) by application of inference and First.</code></td><td>Apply <i>First</i> to <i>x</i> using the available premise <code>P(x)</code>.</td></tr>
+<tr><td><code>The proof is easy by closure of argument.</code></td><td>For the entire theorem, introduce <i>x</i>, assume <code>P(x)</code>, derive <code>R(x)</code> and close the argument.</td></tr>
+<tr><td><code>We can let b be such that b = x by introduction via equality.</code></td><td>Introduce the fresh name <i>b</i> and its defining equation.</td></tr>
+</tbody>
+</table>
+<p>You can also write <code>Prove Theorem 1.4 by closure of argument.</code> A hint adds no evidence. If the suggested rule fails, search can try other deductions in the time left. To require a particular application, write it explicitly, as in <code>Conclude by First with x: Q(x).</code></p>
 
 <h3 id="diagnosing-a-gap-or-a-pending-result">Diagnosing a gap or a pending result</h3>
 <p>The up and down arrows beside <strong>Proof output</strong> go to the previous or next unchecked or unproved result, unfolding enclosing sections. They skip confirmed results and conjectures and wrap at the ends. Use <strong>No badge</strong> to find a different set of items, namely written proofs without recorded [ADA] generation, including unchecked paragraphs.</p>

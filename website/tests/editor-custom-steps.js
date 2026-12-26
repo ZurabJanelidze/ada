@@ -26,7 +26,9 @@ async function confirm(count,valid=true){
  q('#run').click();await until(idle,30000);
  const states=()=>all('.nbVerdict').map(n=>n.dataset.state);
  const error=()=>q('.nbWarning[data-severity="error"]');
- const final=()=>states().length===count&&states().every(s=>s==='confirmed'||s==='invalid')||error();
+ // Notebook can still be showing the previous dependent verdict while
+ // the two checked paragraphs are being painted. Wait for both results.
+ const final=()=>states().length===count&&states().every(s=>s==='confirmed'||s==='invalid')||(!valid&&error());
  try{await until(final,20000)}
  catch{throw Error('No final verdict for '+raw()+' '+states()+' '+all('.nbWarning').map(n=>n.title))}
  const ok=states().length===count&&states().every(s=>s==='confirmed');

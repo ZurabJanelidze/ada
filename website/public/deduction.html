@@ -31,8 +31,9 @@
     <a href="#citation"><span>I</span>Citation</a>
     <a href="#application"><span>II</span>Full application</a>
     <a href="#specialisation" class="subentry">Specialisation</a>
-    <a href="#closure"><span>III</span>Closure</a>
+    <a href="#closure"><span>III</span>Closure of argument</a>
     <a href="#introduction"><span>IV</span>Introduction by equality</a>
+    <a href="#search-hints">Proof search hints</a>
     <p>Consequences</p>
     <a href="#derived">Derived rules</a>
     <a href="#witness">A proof with all four rules</a>
@@ -149,7 +150,7 @@
   </section>
 
   <section id="closure">
-    <h2><span>III</span>Closure</h2>
+    <h2><span>III</span>Closure of argument</h2>
     <p>Open a subargument in context <i>C</i>. Introduce arbitrary formulators <b>f</b> and assume <b>A</b>. If the subargument produces fresh outputs <b>g</b> and facts <b>B</b>, closing it gives an inference in the parent.</p>
     <div class="formula schema" data-tex="\frac{C,\mathbf f,\mathbf A\vdash\mathbf g,\mathbf B}{C\vdash(\mathbf f,\mathbf A:\mathbf g,\mathbf B)}">From C, f, A ⊢ g, B obtain C ⊢ (f, A : g, B).</div>
     <p>For example, fix <i>P</i>(). Let <i>x</i> be such that <i>P</i>(<i>x</i>). Cite <i>P</i>(<i>x</i>) and close. We obtain <code>[x][P[x]]:[P[x]]</code>.</p>
@@ -175,6 +176,19 @@
     <p>For a binary <i>G</i>, we can name its diagonal by <i>D</i>(<i>x</i>) = <i>G</i>(<i>x</i>, <i>x</i>). The complete statement is</p>
     <pre><code>[D[]][[x]:[[H[]][H[D[x]]]:[H[G[x][x]]]]]</code></pre>
     <p>Apply the defining law at <i>a</i> and use the test <i>P</i>(). From <i>P</i>(<i>D</i>(<i>a</i>)) we obtain <i>P</i>(<i>G</i>(<i>a</i>, <i>a</i>)). Each use of the equation needs deductive justification.</p>
+  </section>
+
+  <section id="search-hints">
+    <h2>Proof search hints</h2>
+    <p>In the editor, write <code>by</code> and a rule name to suggest how to prove a statement. For example, <code>Then P(a) by citation.</code> asks [ADA] to look for <i>P</i>(<i>a</i>) among the available facts first.</p>
+    <ul>
+      <li><code>by citation</code> asks for a <a href="#citation">citation</a> of established facts.</li>
+      <li><code>by application of inference</code> asks [ADA] to <a href="#application">apply an inference</a> whose hypotheses it can justify.</li>
+      <li><code>by closure of argument</code> suggests proving an inference by <a href="#closure">closing a subargument</a> under its premises.</li>
+      <li><code>by introduction via equality</code> suggests <a href="#introduction">introducing a fresh formulator</a> with its defining equation.</li>
+    </ul>
+    <p>You can combine a rule with a named result, as in <code>Then Q(a) by application of inference and Implication.</code> If the suggested route fails, [ADA] can continue searching with the time left. Every step still needs a justification.</p>
+    <p class="ref"><a href="manual.html#deduction-rules-as-search-hints">Try all four hints in the manual →</a></p>
   </section>
 
   <section id="derived">
@@ -208,10 +222,10 @@
       <li>Introduce <i>b</i> = <i>a</i>.<small><a href="#introduction">IV · Introduction</a></small></li>
       <li class="inner">Assume <i>P</i>(<i>b</i>).<small>Assumption</small></li>
       <li class="inner">Conclude <i>P</i>(<i>b</i>).<small><a href="#citation">I · Citation</a> of step 3</small></li>
-      <li>We have shown <i>P</i>(<i>b</i>) ⇒ <i>P</i>(<i>b</i>).<small><a href="#closure">III · Closure</a> of steps 3–4</small></li>
+      <li>We have shown <i>P</i>(<i>b</i>) ⇒ <i>P</i>(<i>b</i>).<small><a href="#closure">III · Closure of argument</a> (steps 3–4)</small></li>
       <li>Conclude <i>P</i>(<i>a</i>) ⇒ <i>P</i>(<i>b</i>).<small><a href="#application">II · Apply</a> step 2 with <i>H</i> using step 5</small></li>
       <li>Conclude <i>P</i>(<i>b</i>).<small><a href="#application">II · Apply</a> step 6 using step 1</small></li>
-      <li>Close the argument, exporting <i>b</i> with <i>P</i>(<i>b</i>).<small><a href="#closure">III · Closure</a> of steps 1–7</small></li>
+      <li>Close the argument, exporting <i>b</i> with <i>P</i>(<i>b</i>).<small><a href="#closure">III · Closure of argument</a> (steps 1–7)</small></li>
     </ol>
     <p>The resulting statement records both the fresh declaration and its property.</p>
     <pre><code>[[P[]][a][P[a]]:[b][P[b]]]</code></pre>

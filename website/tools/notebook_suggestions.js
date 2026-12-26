@@ -48,15 +48,18 @@ function nbSearchHints(at){
  const {doc,selection}=editor.state,pos=selection.main.head;
  const rows=structure(doc).rows,i=doc.lineAt(pos).number-1;
  const part=inProof(rows,i,pos),step=part?.step||rows[i];
- if(step.comment||!part&&!step.depth&&step.theory)return [];
- const prefix=normalizeSimilarly(doc.sliceString(stepCommandFrom(step,pos),pos));
+ if(step.comment)return [];
+ let prefix=normalizeSimilarly(doc.sliceString(stepCommandFrom(step,pos),pos));
+ const group=rows[i].paragraph;
+ const easy=group?.attached&&(prefix.match(restLead)||prefix.match(easyLead));
+ if(easy)prefix='Then @'+group.targetNumber+prefix.slice(easy[0].length);
  const head=prefix.match(syntax.resultStart);
- if(!head||!isProofStep(commandKey(head[1])))return [];
+ if(!choiceLead.test(prefix)&&(!head||!isSearch(commandKey(head[1]))))return [];
  const hints=wordGuidance(prefix,part?.rows||rows,part?.i??i);
  if(!hints||!hints.hintRefs&&!hints.options.some(o=>o.label==='by'))return [];
  const from=at-(prefix.length-hints.from);
- return hints.options.filter(o=>o.citation||o.label==='by'||o.label==='and').map(o=>({
-   item:{label:o.label,match:o.label,topic:'Proof search hints',description:o.detail,category:'deductions',continuation:!o.citation},
+ return hints.options.filter(o=>o.citation||o.ruleHint||o.label==='by'||o.label==='and').map(o=>({
+   item:{label:o.label,match:o.label,topic:'Proof search hints',description:o.detail,category:'deductions',continuation:!o.citation&&!o.ruleHint},
    from,insert:/^Step\s+/i.test(o.label)?o.label:o.apply
  }))
 }

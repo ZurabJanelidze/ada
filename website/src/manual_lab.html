@@ -143,6 +143,19 @@ We have shown that for any x, if P(x) then R(x). QED.</code></pre>
 <p>For a finished independent argument, open <strong>Help → Examples → State a completed proof</strong>. Start a theorem or lemma, press Space after its heading and choose a completed argument. Finishing the suggested statement adds a link such as <code>Proof of Lemma 1.4 by Argument 1.2.</code> You can also write that link yourself. <strong>Matches</strong> requires agreement of inputs, ordered hypotheses, conclusions and bindings, allowing renaming of bound letters. <strong>Summary</strong> shows the argument in prose.</p>
 <p>To revise the wording of existing proofs, try <strong>Editor settings → Polish current proof</strong> or <strong>Polish all proofs</strong>. Compare the proposed paragraphs. <strong>Check and apply</strong> verifies them before replacing text. During a save you may also choose <strong>Save as written</strong>. Undo restores the previous wording.</p>
 
+<h3>Deduction rules as search hints</h3>
+<p>After <code>by</code>, you can name a <a href="deduction.html">deduction rule</a> on its own or combine it with an earlier result using <code>and</code> or a comma. In the example above, try the following requests separately. For the intermediate steps, start just after <code>Let x be such that P(x).</code></p>
+<table>
+<thead><tr><th>Search request</th><th>What [ADA] tries first</th></tr></thead>
+<tbody>
+<tr><td><code>Then P(x) by citation.</code></td><td>Cite the local assumption <code>P(x)</code>.</td></tr>
+<tr><td><code>Then Q(x) by application of inference and First.</code></td><td>Apply <i>First</i> to <i>x</i> using the available premise <code>P(x)</code>.</td></tr>
+<tr><td><code>The proof is easy by closure of argument.</code></td><td>For the entire theorem, introduce <i>x</i>, assume <code>P(x)</code>, derive <code>R(x)</code> and close the argument.</td></tr>
+<tr><td><code>We can let b be such that b = x by introduction via equality.</code></td><td>Introduce the fresh name <i>b</i> and its defining equation.</td></tr>
+</tbody>
+</table>
+<p>You can also write <code>Prove Theorem 1.4 by closure of argument.</code> A hint adds no evidence. If the suggested rule fails, search can try other deductions in the time left. To require a particular application, write it explicitly, as in <code>Conclude by First with x: Q(x).</code></p>
+
 <h3>Diagnosing a gap or a pending result</h3>
 <p>The up and down arrows beside <strong>Proof output</strong> go to the previous or next unchecked or unproved result, unfolding enclosing sections. They skip confirmed results and conjectures and wrap at the ends. Use <strong>No badge</strong> to find a different set of items, namely written proofs without recorded [ADA] generation, including unchecked paragraphs.</p>
 <table>

@@ -1289,6 +1289,20 @@ function hintNames(entries){
  }
  return names
 }
+// Rule names belong only to search hints. Keep references to existing
+// titles (including names of completed subproofs) bound to their targets.
+const deductionHints=new Map([
+ ['citation','Cite a fact already established in this scope.'],
+ ['application of inference','Apply an available inference to the requested conclusion.'],
+ ['closure of argument','Prove an inference under its assumptions and close the argument.'],
+ ['introduction via equality','Give a fresh name to an expression by its defining equality.']
+]);
+function searchHint(input,entries){
+ const hit=hintReference(input,entries);
+ const rule=citationKey(input.trim().replace(citationArticle,''));
+ return !hit.target&&deductionHints.has(rule)&&!hit.error.includes('ambiguous')?
+   {kind:'rule',rule,raw:input.trim(),error:''}:hit
+}
 function hintList(text,entries,offset=0,typing=false){
  const names=hintNames(entries),parts=[];
  let start=0,depth=0,through=0;
@@ -1301,7 +1315,7 @@ function hintList(text,entries,offset=0,typing=false){
    }
  };
  function take(end){
-   const input=text.slice(start,end),o=hintReference(input,entries);
+   const input=text.slice(start,end),o=searchHint(input,entries);
    const from=offset+start+(o.article||0);
    parts.push({...o,input,from,to:from+o.raw.length})
  }
@@ -1495,10 +1509,11 @@ function findReferenceSites(rows,i){
          // Track the divider separately from title and number references.
          // Its position is in the original source, including any heading.
          hits.hint={from:start+at,to:start+next};
-         if(!s.slice(next).trim())return [{error:'After “by”, choose at least one earlier result as a hint.'}];
+         if(!s.slice(next).trim())return [{error:'After “by”, choose an earlier result or a deduction rule.'}];
          // @ references are already in checker form and the margin-number
          // tracker updates them separately. Never edit the same text twice.
-         hits.push(...hints.filter(h=>h.kind!=='margin'||h.error)
+         // A rule is a preference, with no citation target or source link.
+         hits.push(...hints.filter(h=>h.kind!=='rule'&&(h.kind!=='margin'||h.error))
            .map(h=>h.kind==='margin'?{error:h.error}:h));
          return hits
        }

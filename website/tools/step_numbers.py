@@ -69,7 +69,13 @@ def proof_steps(html, once):
     change("if(!found)return '!citation-error ['+t.num+'] is not an earlier marked step in this scope.';",
            "if(!found)return '!citation-error '+(stepDisplay(rows,r,t.num)||'['+t.num+']')+' is not an earlier marked step in this scope.';")
     change('EditorState.transactionFilter.of(formatHeadings),',
-           'EditorState.transactionFilter.of(formatHeadings),EditorState.transactionFilter.of(typeStepReferences),')
+           'proofNameEdits,EditorState.transactionFilter.of(formatHeadings),'
+           'EditorState.transactionFilter.of(followProofNames),EditorState.transactionFilter.of(typeStepReferences),')
+    # Preserve an unfinished word boundary when editing a subproof name
+    # immediately before the full stop at the end of a physical paragraph.
+    change('if(space&&space.index>0&&(!h||space.index>=h.end||h.number||!stamp))',
+           '''if(space&&space.index>0&&(!h||space.index>=h.end||h.number||!stamp)&&
+        !tr?.effects.some(e=>e.is(proofNameRenamed)&&e.value.some(p=>p.to===line.from+space.index+space[0].length)))''')
     change('EditorView.clipboardInputFilter.of(pasteText),',
            'EditorView.clipboardInputFilter.of(pasteText),EditorView.clipboardOutputFilter.of(copyStepReferences),EditorView.atomicRanges.of(stepAtomicRanges),')
     # Keep proof numbers visible while editing, including on a line that

@@ -17,8 +17,8 @@ def uniformity(html):
     except _NonUniform:
         return False
     if not trial._steps""")
-    code = once(code, "        key = repr((str(request), tuple(map(str, hints)), choice_refs is not None))",
-                "        key = repr((str(request), tuple(map(str, hints)), choice_refs is not None, _search_policy(cache)))")
+    code = once(code, "        key = repr((str(request), tuple(map(str, hints)), rules, choice_refs is not None))",
+                "        key = repr((str(request), tuple(map(str, hints)), rules, choice_refs is not None, _search_policy(cache)))")
     code = once(code, "    if key != attached and not ada.contextTokens(request)",
                 """    if not prefix and _uniform_enabled(report, seconds, row):
         _uniform_target(request, A._fixed_tokens, row, report)
