@@ -57,8 +57,33 @@ function nbSearchHints(at){
  const from=at-(prefix.length-hints.from);
  return hints.options.filter(o=>o.citation||o.label==='by'||o.label==='and').map(o=>({
    item:{label:o.label,match:o.label,topic:'Proof search hints',description:o.detail,category:'deductions',continuation:!o.citation},
-   from,insert:/^Step \d/.test(o.label)?o.label:o.apply
+   from,insert:/^Step\s+/i.test(o.label)?o.label:o.apply
  }))
+}
+// The end of a subproof names an open argument. A later citation names
+// its result, using exactly the scope and spelling checked in Source.
+function nbProofNames(left,at){
+ const closing=left.match(/\bThis\s+completes\s+the\s+proof\s+of\s+([^.\n]*)$/i);
+ const match=closing||left.match(/\b(?:Conclude|Conclusion)\s+(?:as\s+in|by)\s+([^.\n]*)$/i);
+ if(!match)return [];
+ const {doc,selection}=editor.state,pos=selection.main.head;
+ const part=inProof(structure(doc).rows,doc.lineAt(pos).number-1,pos);
+ if(!part||part.step.comment)return [];
+ const {rows,i}=part;
+ const names=closing?openProofTargets(rows,i).map(s=>s.namedProof):
+   citationOptions(rows,i).filter(o=>!o.prefix&&rows[o.index]?.namedProof&&!o.shared).map(o=>o.named||o.bracketed);
+ const query=citationKey(match[1]);
+ const choices=names.filter(name=>name&&citationKey(name).startsWith(query)&&name!==match[1]).map(name=>({
+   item:{label:name,match:name,category:'deductions',topic:closing?'Open subproofs':'Completed subproofs',
+     description:closing?'Close this subproof.':'Use the conclusion of this subproof.'},
+   from:at-match[1].length,insert:name
+ }))
+ if(closing&&'step'.startsWith(query))choices.push({
+   item:{label:'Step',match:'Step',category:'deductions',topic:'Open subproofs',
+     description:'Choose a line in the subproof to close.',continuation:true},
+   from:at-match[1].length,insert:'Step '
+ });
+ return choices
 }
 function nbSuggestionsFor(edit,at){
  const text=edit.node.textContent,left=text.slice(0,at),after=text.slice(at);
@@ -72,6 +97,11 @@ function nbSuggestionsFor(edit,at){
        from:at-typed.length,insert:o.label}));
    if(options.length)return options
  }
+ if(!edit.field&&!edit.context?.explicitComment&&edit.mode!=='latex'&&edit.mode!=='raw'&&
+    edit.node.dataset.category==='deductions'){
+   const names=nbProofNames(left,at);
+   if(names.length)return names
+ }
  if(!edit.field&&edit.mode!=='latex'&&edit.mode!=='raw'&&/\s(?:b$|by(?:\s|$))/i.test(left)&&
     !/\bby\s+S(?:t(?:e(?:p)?)?)?$/i.test(left)){
    const hints=nbSearchHints(at);
@@ -84,8 +114,8 @@ function nbSuggestionsFor(edit,at){
  const native=mode==='latex'||edit.node.dataset.category==='latex'||/(?:^|[^\\])\$(?:[^$\\]|\\.)*$/.test(left)&&
    (left.match(/(?<!\\)\$/g)?.length||0)%2===1;
  if(tex&&mode==='raw'||!tex&&(native||edit.field))return [];
- const line=left.slice(edit.inputFrom||0).replace(/^(?:\s*(?:Proof\.\s*)?(?:\[[\d.]+\]|Step\s+\d+(?:\.\d+)*[.:]?)?\s*)/i,'');
- const opening=line.split(/\.\s+(?=[^\d]|$)/).at(-1);
+ const line=left.slice(edit.inputFrom||0).replace(nbOpener,'').replace(nextLead,'').replace(nbStepPrefix,'');
+ const opening=line.split(/\.\s+(?=[^\d]|$)/).at(-1).replace(nextLead,'').replace(nbStepPrefix,'');
  const atStart=opening===part||!opening.trim();
  const entry=edit.node.dataset.atCaret||edit.node.dataset.category;
  const command=entry==='sections'||entry==='deductions';
@@ -276,7 +306,7 @@ class NotebookSuggestions{
    this.close();nbSelect(node,a,b);
    if(item.match.startsWith('\\')&&item.from==null&&this.book.complete(edit))return;
    this.book.input(edit,true);
-   if(item.continuation)this.update(edit)
+   if(item.continuation||completesLead.test(insert))this.update(edit)
  }
  keys(e){
    if(!this.current()||this.box.hidden||e.altKey||e.ctrlKey||e.metaKey||e.shiftKey)return false;

@@ -28,6 +28,10 @@
 .math.fitchSentence{line-height:1.55;min-width:0;padding-bottom:1px}
 .fitchStep.note .fitchSentence{font-style:italic;color:var(--muted)}
 .fitchNumber{font:500 12px/1.5 var(--mono);color:var(--berry);white-space:nowrap;padding-top:5px}
+/* Give a named step the full measure above its deduction. */
+.fitchStep.titled>summary{grid-template-columns:16px minmax(0,1fr);row-gap:1px}
+.fitchStep.titled .fitchNumber{grid-row:1;grid-column:2;padding-top:0;white-space:normal;overflow-wrap:anywhere}
+.fitchStep.titled .fitchSentence{grid-column:2}
 /* A closed details element only shows its summary. Keep the premise
    separator attached to that line, even when its justification opens. */
 .fitchStep.lastPremise{padding-bottom:4px}

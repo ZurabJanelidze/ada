@@ -23,9 +23,65 @@ function numericStepSites(rows,step){
  }
  return sites
 }
-// Numbered citations in a paragraph have no independent physical line.
+// Keep the author's starting number and gaps. A surviving label moves by
+// the number of actual steps inserted before it in the same proof. Match
+// source positions rather than digits: a freshly inserted label may have
+// exactly the number of the old step which it displaces.
+function followCustomNumbers(rows,tr,edits){
+ const old=structure(tr.startState.doc).rows;
+ const ordinal=step=>Number(step.stamp.slice(step.stamp.lastIndexOf('.')+1));
+ const unchanged=(from,to)=>{
+   const a=tr.changes.mapPos(from,1),b=tr.changes.mapPos(to,-1);
+   return b-a===to-from&&tr.startState.doc.sliceString(from,to)===tr.newDoc.sliceString(a,b)?a:-1
+ };
+ const start=changedFrom(tr),seen=new Set();
+ for(let i=start;i<old.length;i++){
+   const g=old[i].paragraph;
+   if(!g||seen.has(g))continue;
+   seen.add(g);
+   if(!g.labels?.size&&!g.steps.some(s=>s.raw.includes('Step:')))continue;
+   const moved=new Map();
+   for(const step of g.steps){
+     if(!step.stamp||step.comment||!step.raw.includes('Step'))continue;
+     // During typing, the incomplete new sentence and the original label
+     // can temporarily be one sentence. Retain that surviving marker.
+     for(const m of step.raw.matchAll(/Step\s*:\s*\(([1-9]\d*)\)\./gi)){
+       const from=step.from+m.index,at=unchanged(from,from+m[0].length);
+       if(at<0){
+         // A removed label must not redirect its old references to the
+         // next step when that step moves into the vacant number.
+         if(step.mark?.custom===m[1]&&tr.changes.mapPos(from+m[0].length,-1)<=tr.changes.mapPos(from,1))
+           moved.set(m[1],'?'+m[1]);
+         continue
+       }
+       const row=rows[tr.newDoc.lineAt(at).number-1];
+       const now=row?.steps?.find(s=>s.mark?.custom&&s.from+s.mark.from===at);
+       if(!now?.stamp||now.comment){
+         if(step.mark?.custom===m[1]&&isComment(row?.line.text||''))moved.set(m[1],'?'+m[1]);
+         continue
+       }
+       const delta=ordinal(now)-ordinal(step);
+       if(!delta)continue;
+       const value=BigInt(m[1])+BigInt(delta);
+       if(value<1n)continue;
+       const pos=at+m[0].indexOf('(')+1,insert=String(value);
+       edits.push({from:pos,to:pos+m[1].length,insert});
+       moved.set(m[1],insert)
+     }
+   }
+   if(!moved.size)continue;
+   for(const step of g.steps)for(const tag of step.tags||[]){
+     if(!tag.custom||!moved.has(tag.custom))continue;
+     const a=unchanged(step.from+tag.from,step.from+tag.to);
+     if(a<0)continue;
+     const pos=a+step.raw.slice(tag.from,tag.to).indexOf('(')+1;
+     edits.push({from:pos,to:pos+tag.custom.length,insert:moved.get(tag.custom)})
+   }
+ }
+}
 // Track the original sentence's end through a split or insertion before it.
 function followParagraphNumbers(rows,tr,edits){
+ followCustomNumbers(rows,tr,edits);
  const before=structure(tr.startState.doc).rows;
  for(let i=changedFrom(tr);i<before.length;i++){
    const row=before[i];
@@ -51,8 +107,11 @@ function stepLineEdits(doc,i){
  for(const step of row.steps||[row]){
    if(step.comment)continue;
    const start=(step.from??row.line.from)-row.line.from;
-   for(const {from,to,words} of proofStepWords(rows,step))
+   for(const {from,to,words} of proofStepWords(rows,step)){
+     // Literal labels remain editable, including their individual digits.
+     if(row.line.text.slice(start+from,start+to)===words)continue;
      edits.push({from:start+from,to:start+to,value:words})
+   }
  }
  return edits.sort((a,b)=>a.from-b.from)
 }
@@ -73,13 +132,15 @@ function stepProjection(raw,edits){
  return {text:text+raw.slice(start),offset}
 }
 function stepCitation(target,stamp){
+ if(target?.mark?.custom)return 'Step ('+target.mark.custom+')';
+ if(target?.mark?.title)return 'Step '+target.mark.title;
  return target&&!target.mark&&citationLabels[target.cmd]?resultLabel(target):'['+stamp+']'
 }
 // Keep a leading label out of command completion and hint lookup. The
 // replacement range must still use the original manuscript coordinates.
 function stepCommandFrom(step,pos){
  const start=step.from??step.line.from;
- if(step.mark?.from!==0)return start;
+ if(step.mark?.from!==(step.next||0))return Math.min(pos,start+(step.next||0));
  const text=step.raw??step.line.text;
  return Math.min(pos,start+text.length-text.slice(step.mark.to).trimStart().length)
 }
@@ -94,7 +155,7 @@ function stepInputEdits(doc,first,last,transaction){
    if(!/\bStep[ \t]+\d/i.test(text)||isComment(text)||intuition.test(text))continue;
    for(const m of text.matchAll(/(?<![^\s:])Step[ \t]+([1-9]\d*(?:\.[1-9]\d*)*)(?![\p{L}\p{N}_])/giu)){
      const head=text.slice(0,m.index),rest=text.slice(m.index+m[0].length);
-     const leading=!head.trim()||/\.\s+$/.test(head);
+     const leading=/(?:^|\.\s+)\s*(?:Next\s*,\s*)?$/i.test(head);
      if(leading&&!/^(?:[.:])?[ \t]+\S/.test(rest))continue;
      if(!leading&&!beforeStepNumber.test(head)&&!/^\.\s*$/.test(rest))continue;
      const at=from+m.index,to=at+m[0].length+(leading&&/^[.:]/.test(rest)?1:0);
@@ -200,7 +261,7 @@ function stepShortcut(tr){
  if(!empty||tr.newSelection.ranges.length!==1||pos<5||doc.sliceString(pos-5,pos)!=='Step.')return;
  const from=pos-5,line=doc.lineAt(pos),i=line.number-1;
  const left=doc.sliceString(line.from,from),right=doc.sliceString(pos,line.to);
- if(!/(?:^|\.\s+)\s*$/.test(left)||/^\s*\[(?:[\d.]+)?\]/.test(right))return;
+ if(!/(?:^|\.\s+)\s*(?:Next\s*,\s*)?$/i.test(left)||/^\s*\[(?:[\d.]+)?\]/.test(right))return;
  const changes=tr.changes.constructor.of({from,to:pos,insert:/^[ \t]/.test(right)?'[]':'[] '},doc.length);
  const draft=changes.apply(doc),rows=structure(draft,false,structure(tr.startState.doc),changedFrom(tr)).rows;
  const row=rows[i],step=(row.steps||[row]).find(s=>s.mark&&(s.from??line.from)+s.mark.from===from);
@@ -208,6 +269,8 @@ function stepShortcut(tr){
  return [tr,{changes,sequential:true,selection:{anchor:from+3}}]
 }
 function stepQuery(left){
+ const custom=left.match(/\b(?:by|from|as in|using|of|and)\s+(Step[ \t]+(?:\(\d*|[\p{L}][^.,:()#\n]*))$/iu);
+ if(custom)return custom[1];
  // Keep the existing completions for other citation phrases such as “as in”.
  return left.match(/\bby\s+(Step[ \t]+[\d.]*)$/i)?.[1]||
    left.match(/\b(?:from|as in|using|of|and)\s+(St(?:e(?:p(?:\s+[\d.]*)?)?)?)$/i)?.[1]
@@ -291,6 +354,20 @@ function proofStepOptions(doc,pos,markedOnly=false){
  const rows=structure(doc).rows,i=doc.lineAt(pos).number-1,part=inProof(rows,i,pos);
  const scope=part?.rows||rows,k=part?.i??i;
  if(!part&&!rows[i].depth||scope[k].comment)return [];
+ // A completion may point into any still-open ancestor, including
+ // a named header whose proof result is not yet available for citation.
+ const here=scope[k];
+ if(part&&here.completes){
+   const targets=[];
+   for(let j=k-1;j>here.owner;j--){
+     const target=scope[j],path=target.close?target.visibleIn:target.path;
+     if(!target.stamp||target.waiting||!path?.length||path.some((id,n)=>here.path[n]!==id))continue;
+     if(markedOnly&&!target.mark)continue;
+     const label=stepDisplay(scope,target);
+     if(label)targets.push({label,detail:proofStepText(scope,target),input:stepCitation(target,target.stamp)})
+   }
+   return targets
+ }
  const entries=markedOnly?markedSteps(scope,k):citationOptions(scope,k);
  return entries.flatMap(c=>{
    if(c.prefix||c.index===scope[k].claim)return [];

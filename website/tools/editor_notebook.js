@@ -87,6 +87,25 @@ function nbPartLine(doc,i,inverse=false){
  if(!inverse&&(raw.includes('[')||numericStepSyntax.test(raw)))edits.push(...stepLineEdits(doc,i));
  return stepProjection(raw,edits.sort((a,b)=>a.from-b.from))
 }
+// Custom labels and references live verbatim in the manuscript. When a
+// transaction shifts their numbers, refresh this same editable paragraph
+// before the next keystroke can restore its previous numbering.
+function nbSyncCustomNumbers(doc,edit,input){
+ if(edit.composing||edit.context.explicitComment||!/\bStep(?:\s*:\s*|\s+)\(\d+\)/i.test(input))return;
+ const node=edit.node,current=node.textContent;
+ if(!current.endsWith(input)||isComment(input))return;
+ const line=doc.line(edit.key+1);
+ if(line.text===input)return;
+ const projected=nbPartLine(doc,edit.key);
+ const mask=s=>s.replace(/\b(Step(?:\s*:\s*|\s+)\()\d+\)/gi,'$1)');
+ if(input===projected.text||mask(input)!==mask(projected.text))return;
+ const pos=editor.state.selection.main.head-line.from,[a,b]=nbSelection(node);
+ if(a!==b||pos<0||pos>line.length)return;
+ const prefix=current.slice(0,current.length-input.length);
+ node.textContent=prefix+projected.text;
+ nbSelect(node,prefix.length+projected.offset(pos));
+ edit.savedSteps=null
+}
 // A printed proof may have a synthetic “Proof.” prefix and shorter
 // selectors before a later assumption. Locate each change in the editable
 // buffer, then apply only complete substitutions inside the selection.
@@ -160,7 +179,7 @@ function nbPastedSource(doc,first,text,range){
    const at=(step?.from??row.line.from)-line.from;
    if(at>=end||at+raw.length<=start)return raw;
    if(step?.comment||isComment(raw)||intuition.test(raw))return raw;
-   const lead=step?raw.match(/^\s*(?:\[\d+(?:\.\d+)*\]\s*)?/)[0]:notebookPrefix(raw);
+   const lead=step?raw.match(nbStepPrefix)[0]:notebookPrefix(raw);
    let body=raw.slice(lead.length);
    // A theorem can declare x, F() even though F(x) mentions F first.
    // Use its order only if the expansion displays exactly as pasted.
@@ -676,8 +695,17 @@ class Notebook{
    try{
      const prior=this.doc.sliceString(from,to);
      let left=0,end=insert.length;
-     while(left<prior.length&&left<end&&prior[left]===insert[left])left++;
-     while(to>from+left&&end>left&&prior[to-from-1]===insert[end-1]){to--;end--}
+     // Two adjacent labels may be identical until the transaction updates
+     // them. Prefer the actual insertion point over the longest equal prefix
+     // so the original marker, and the references to it, move together.
+     const caret=anchor-from,added=end-prior.length,at=caret-added;
+     if(added>0&&at>=0&&caret<=end&&/\bStep\s*:\s*\(\d+\)/i.test(prior)&&
+        prior.slice(0,at)===insert.slice(0,at)&&prior.slice(at)===insert.slice(caret)){
+       left=at;to=from+at;end=caret
+     }else{
+       while(left<prior.length&&left<end&&prior[left]===insert[left])left++;
+       while(to>from+left&&end>left&&prior[to-from-1]===insert[end-1]){to--;end--}
+     }
      if(to>from+left||end>left){
        editor.dispatch({changes:{from:from+left,to,insert:insert.slice(left,end)},
          selection:{anchor},userEvent:paste?'input.notebook.paste':'input.notebook'})
@@ -1027,6 +1055,7 @@ class Notebook{
      this.writeParagraph(line,visible,pos,paste);
      edit.raw=this.doc.line(edit.key+1).text;
      nbSyncSteps(this.doc,edit,input);
+     nbSyncCustomNumbers(this.doc,edit,input);
    }
    edit.previous=node.textContent;
    edit.dirty=true;
@@ -1065,13 +1094,19 @@ class Notebook{
      node.textContent=before+pasted+after;nbSelect(node,before.length+pasted.length);
      this.input(edit,false,paste,range);return
    }
-   const parts=nbPaste(before+pasted+after,edit);
+   const splitProof=!paste&&pasted==='\n'&&edit.node.dataset.kind==='proof'&&
+     (edit.context.inside||nbOpener.test(before));
+   const parts=nbPaste(before+pasted+after,edit,splitProof);
    const stored=nbStoredSteps(this.doc,edit,parts.join('\n'));
    const line=this.doc.line(key+1),insert=nbPastedSource(this.doc,key,stored.text,range);
    const at=key+parts.length-1;
    this.finish(false);
    this.writeParagraph(line,insert,insert.length,paste);
    this.start(at,Math.max(0,nbEditingText(nbPartLine(this.doc,at).text,nbContext(this.doc,at)).length-after.length));
+   // The first deduction may follow several comments. There is no
+   // parsed proof yet to restore this writing context from on Enter.
+   if(this.edit?.key===at&&edit.context.inside&&parts.slice(0,-1).every(s=>!s.trim()||isComment(s)))
+     this.edit.context.inside=true;
    this.refresh()
  }
  enter(edit,soft=false){
@@ -1093,6 +1128,24 @@ class Notebook{
    if(!edit.context.explicitComment&&/^\s*Proof\.\s*$/i.test(edit.node.textContent)){
      // Enter after the heading leaves the caret ready for the first step.
      edit.node.textContent='Proof. ';nbSelect(edit.node,7);this.input(edit);return
+   }
+   if(edit.node.dataset.kind==='proof'&&!edit.context.explicitComment){
+     const [a,b]=nbSelection(edit.node),text=edit.node.textContent;
+     const label=a===b&&text.slice(0,a).match(nbPendingCustom);
+     if(label){
+       const start=label.index+label[0].indexOf(label[1]);
+       if(!text.slice(a).trim()){
+         // Enter after a fresh label leaves the command slot ready.
+         edit.node.textContent=text.trimEnd()+' ';nbSelect(edit.node,edit.node.textContent.length);this.input(edit);return
+       }
+       // When splitting at the label's stop, carry the label with its body.
+       nbSelect(edit.node,start)
+     }
+   }
+   if(edit.node.dataset.kind==='proof'&&/(?:^|\.\s+)Next\s*,\s*Step(?:\s+\d+(?:\.\d+)*)?\.\s*$/i.test(value)&&
+      nbSelection(edit.node).every(at=>at===value.length)){
+     // Keep the new label with the command that is about to receive it.
+     edit.node.textContent=value.trimEnd()+' ';nbSelect(edit.node,edit.node.textContent.length);this.input(edit);return
    }
    this.insertText(edit,'\n')
  }

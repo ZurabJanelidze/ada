@@ -49,12 +49,6 @@ def proof_steps(html, once):
     # Only its own address qualifies. A standalone earlier address is a use.
     change(r"first=raw.trim().replace(/^\[(?:[\d.]+)?\]\s*/,'');",
            r"first=raw.trim().replace(/^\[(?:[\d.]+)?\]\s*(?=\S)/,'');")
-    change(" const {mark,masked,tags}=item.comment?{mark:null,masked:item.text,tags:[]}:labelParts(item.text,true);",
-           """ const pending=!item.comment&&(item.text==='[]'||item.text==='['+group.stamp+'.'+(group.seq+1)+']');
- const {mark,masked,tags}=pending?{mark:{from:0,to:item.text.length,num:item.text.slice(1,-1)},masked:'',tags:[]}:
-   item.comment?{mark:null,masked:item.text,tags:[]}:labelParts(item.text,true);""")
-    change(" if(!item.comment&&(!raw.trim()||cmd==='qed'&&",
-           " if(pending)step.waiting=true;\n else if(!item.comment&&(!raw.trim()||cmd==='qed'&&")
     # In explicit Proof / QED blocks there is one command per physical
     # row. Reserve the address while the command word is still incomplete.
     anchor = "   const expected=(frame.stamp||section||1)+'.'+(frame.step+1);"

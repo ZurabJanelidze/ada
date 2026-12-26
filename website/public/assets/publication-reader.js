@@ -291,23 +291,39 @@
       const last=row.steps.at(-1);
       // Only use separated source snippets when the editor's sentence
       // count agrees. Otherwise keep the complete original source line.
-      const fragments=row.line.trim().split(/(?<=\.)\s+/);
+      // A “Step: ….” prefix is part of its deduction, even after “Next,”.
+      // A citation without the colon still ends its sentence normally.
+      const text=row.line.trim(),fragments=[];
+      let start=0,marked=false;
+      for(const stop of text.matchAll(/\.\s+/g)){
+        const sentence=text.slice(start,stop.index+1);
+        if(!marked&&/^(?:Next\s*,\s*)?Step\s*:/i.test(sentence)){marked=true;continue}
+        fragments.push(sentence);
+        start=stop.index+stop[0].length;
+        marked=false
+      }
+      fragments.push(text.slice(start));
       const separated=fragments.length===row.steps.length;
       for(const p of parts){
         const id=p.id||last,cmd=commands.get(id)?.trim()||'';
         const end=!p.id&&/^QED\b/.test(cmd),note=!p.id&&!end;
-        const open=commands.get(id+'.0')==='Proof',sibling=commands.get(id+'.0.0')==='QED';
+        // A named proof owns its address. An ordinary premise may instead
+        // have a generated opener immediately before it. A transition can
+        // discharge several inner scopes before the visible command runs.
+        const named=cmd==='Proof',open=named||commands.get(id+'.0')==='Proof';
+        const exits=[];
+        while(scopes.length&&commands.get(id+'.0.'+exits.length)==='QED')exits.push(scopes.pop());
+        const sibling=open&&exits.length>0;
         const close=p.id&&/^QED\b/.test(cmd);
         const premise=/^(Assume|Let)\b/i.test(cmd);
         const index=row.steps.indexOf(id),number=row.stepLabels?.[index];
         const source=separated?fragments[index]:row.line;
-        const line={...p,number,premise,open,source,note,sibling};
-        if(sibling)scopes.pop();
+        const line={...p,number,premise,open,source,note,sibling,exits};
         if(open)scopes.push(line);
         if(close)line.start=scopes.pop();
         if(end||/^Compute !rest\b/.test(cmd))scopes.length=0;
         line.depth=scopes.length;
-        line.rule=note?'Comment':end?'End of proof':close?'Subproof conclusion':
+        line.rule=note?'Comment':end?'End of proof':close?'Subproof conclusion':named?'Named subproof':
           premise?(/^Let\b/i.test(cmd)?'Arbitrary choice':'Assumption'):
           /^Introduce\b/i.test(cmd)?'Theorem-Definition':/^Notation\b/i.test(cmd)?'Formulators':
           /^(Prove|Compute)\b/i.test(cmd)?'Proof request':'Conclusion';
@@ -582,6 +598,7 @@
         const box=document.createElement('details'),next=lines[i+1];
         box.className='fitchStep';
         if(line.note)box.classList.add('note');
+        if(number&&!/^Step (?:\d+(?:\.\d+)*|\(\d+\))$/.test(number))box.classList.add('titled');
         if(line.premise&&(!next?.premise||next.open))box.classList.add('lastPremise');
         const summary=document.createElement('summary');
         summary.innerHTML=icon('right',16)+'<span class="math fitchSentence">'+proofProse(e,runs,i===lines.length-1)+'</span>'+
@@ -591,7 +608,6 @@
           if(box.open&&!box.querySelector('.fitchDetail')){
             let detail='';
             if(line.start)detail='Closes the subproof begun at <a href="#step-'+esc(line.start.id)+'">'+esc(line.start.number)+'</a>.';
-            else if(line.sibling)detail='Closes the preceding subproof and opens another at the same level.';
             else if(line.open)detail='Opens a subproof.';
             else if(line.premise)detail='Adds a premise to the current scope.';
             else if(line.rule==='End of proof')detail='Ends the proof of '+esc(label(e))+'.';
@@ -605,6 +621,10 @@
                 }
                 detail='Cites '+groups.map(prose).join(', ')+'.'
               }
+            }
+            if(line.exits?.length){
+              const links=line.exits.map(start=>'<a href="#step-'+esc(start.id)+'">'+esc(start.number)+'</a>');
+              detail='Leaves the '+(links.length>1?'subproofs':'subproof')+' begun at '+links.join(', ')+'. '+detail
             }
             const body=document.createElement('div');
             body.className='fitchDetail';

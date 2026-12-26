@@ -11395,6 +11395,39 @@ class _Pattern:
         return ''.join(out)
 
 
+_ARTICLE = re.compile(r'(?<!\S)(?:a|an|the)\s+(?=[^\W\d_])', re.I)
+
+
+def _article_match(pattern, item, surface):
+    """Vary only the fixed words of a declared application, never its inputs."""
+    fragments = [pattern.left, *pattern.seps, pattern.right]
+    spelling = []
+    for i, fragment in enumerate(fragments):
+        if not fragment:
+            spelling.append('')
+            continue
+        words = _ARTICLE.sub('', fragment).split()
+        # A word such as the initial a in “a is a group” is the argument.
+        # Only a prefix or an existing leading article can vary at the
+        # start of a fragment. Inside it, accept articles before words.
+        lead = i == 0 or _ARTICLE.match(fragment)
+        parts = [r'(?:(?i:a|an|the)\s+)?' + re.escape(word)
+                 if (lead or j) and word[0].isalpha() else re.escape(word)
+                 for j, word in enumerate(words)]
+        expr = (r'\A' if i == 0 else '') + r'\s+'.join(parts)
+        if i == len(fragments)-1:
+            expr += r'\Z'
+        match = re.search(expr, surface)
+        if not match:
+            return None
+        spelling.append(match[0])
+    if spelling == fragments:
+        return None
+    # Reuse all the ordinary slot, word boundary and ambiguity checks.
+    # The caller fills the original pattern, preserving its declared token.
+    return _Pattern('[]'.join(spelling)).match(item, surface)
+
+
 def _read_pattern(item, patterns, refs, *, surface=None):
     """Resolve an entire application without manufacturing a new literal name."""
     if not patterns or not item or ada.isValue(item):
@@ -11411,6 +11444,16 @@ def _read_pattern(item, patterns, refs, *, surface=None):
         # A pattern with separators is more specific than a plain unary
         # wrapper. Compound relations take precedence over their fragments.
         choices.append((pattern, args))
+    if not choices and (' ' in item or '[' in item):
+        spoken = _ARTICLE.search(surface)
+        for pattern in patterns:
+            if not spoken and not _ARTICLE.search(pattern.name):
+                continue
+            args = _article_match(pattern, item, surface)
+            if args is not None:
+                choices.append((pattern, args))
+        if len(choices) > 1:
+            raise ValueError('More than one formulator fits. Use the articles in the declared spelling.')
     if not choices:
         return None
     if len(choices) > 1:
@@ -11527,6 +11570,15 @@ def _infix(item, refs):
         return _excluded_middle(refs)
     if not item or ada.isValue(item):
         return item
+    # A leading article can qualify a known constant as well as a
+    # composite term. Never reinterpret a declared literal or a bare a.
+    if ' ' in item:
+        article = _ARTICLE.match(item)
+        if article:
+            names = getattr(refs, 'names', ())
+            atom = item[article.end():]
+            if item not in names and atom in names and '[]' not in atom:
+                return atom
     patterns = getattr(refs, 'patterns', ())
     # Read mathematical infixes directly. These patterns are grammar only,
     # never entries in the theory's vocabulary or in the input list.
@@ -21804,10 +21856,13 @@ function citationOptions(rows,i,query=''){
  const first=here.bases?.at(-1)??here.beforeRoot;
  function include(j){
    const r=rows[j];
-   if(j===here.claim||r?.visibleIn?.some((id,k)=>here.path?.[k]!==id))return;
+   if(j===here.claim)return;
+   if(r?.namedProof){
+     if(r.end<0||r.end>i||r.end===i&&!r.endBefore||r.path.slice(0,-1).some((id,k)=>here.path?.[k]!==id))return
+   }else if(r?.visibleIn?.some((id,k)=>here.path?.[k]!==id))return;
    if(!r||(r.waiting&&!r.renameTail)||!citationLabels[r.cmd]||r.cmd==='notation'||(r.root!==here.beforeRoot&&!here.bases?.includes(r.root)))return;
    if(r.owner!==-1&&!here.n.startsWith(rows[r.owner].n+'.'))return;
-   if(r.cmd==='proof'&&(r.end>=i||rows[r.end]?.cmd!=='qed'||rows[r.end]?.waiting))return;
+   if(r.cmd==='proof'&&!r.namedProof&&(r.end>=i||rows[r.end]?.cmd!=='qed'||rows[r.end]?.waiting))return;
    out.push(citationRecord(r,j))
  }
  if(!query){
@@ -21886,7 +21941,10 @@ function labelMatches(o,label){
 }
 // Hints share the ordinary citation scope. Keep the exact source offsets so
 // renumbering, proof insertion and a later title edit can follow each hint.
-function hintReference(value,entries){
+// Preserve the spelling and offsets of an actual title. A leading
+// article is optional only when a reference follows it.
+const citationArticle=/^(?:a|an|the)\s+/i;
+function hintReference(value,entries,allowArticle=true){
  const raw=value.trim().replace(/#\d+$/,'');
  const prefix=raw.match(/^[A-Za-z_]\w*\.(?=\S)/)?.[0]||'', key=raw.slice(prefix.length);
  const number=key.match(numberedCitation),paren=key.match(/^\(([^()[\]]+)\)$/);
@@ -21906,6 +21964,11 @@ function hintReference(value,entries){
    }
  }
  matches=chooseCitation(matches,prefix);
+ if(!matches.length&&allowArticle&&citationArticle.test(raw)){
+   const article=raw.match(citationArticle)[0].length;
+   const hit=hintReference(value.trim().slice(article),entries,false);
+   if(hit.target)return {...hit,article}
+ }
  const target=matches.length===1?matches[0]:null;
  const error=!raw?'After “by using”, give an earlier result by name or number.':
    !target?matches.length?'“'+raw+'” is ambiguous. Use '+matches.map(o=>o.qualified).join(' or ')+'.':
@@ -21926,11 +21989,16 @@ function hintList(text,entries,offset=0,typing=false){
  let start=0,depth=0,through=0;
  const skip=()=>{
    start+=text.slice(start).match(/^\s*/)[0].length;
-   through=start+popupTitleSpan(text.slice(start),names,typing)
+   through=start+popupTitleSpan(text.slice(start),names,typing);
+   if(through===start){
+     const article=text.slice(start).match(citationArticle)?.[0].length||0;
+     if(article)through=start+article+popupTitleSpan(text.slice(start+article),names,typing)
+   }
  };
  function take(end){
    const input=text.slice(start,end),o=hintReference(input,entries);
-   parts.push({...o,input,from:offset+start,to:offset+start+o.raw.length})
+   const from=offset+start+(o.article||0);
+   parts.push({...o,input,from,to:from+o.raw.length})
  }
  skip();
  for(const m of text.matchAll(/[()[\]{}]|,\s*(?:and\s+)?|(?<!\S)and(?=\s|$)/gi)){
@@ -22033,6 +22101,16 @@ function conclusionColon(body){
 }
 function findReferenceSites(rows,i){
  const r=rows[i],hits=[];
+ if(r.completes){
+   const target=rows[r.completedIndex];
+   if(!target)return hits;
+   const s=r.line.text.replace(/\.$/,'').trimEnd();
+   const from=s.match(completesLead)?.[0].length;
+   if(from==null)return hits;
+   const raw=s.slice(from),kind=raw.startsWith('[')||r.tags?.some(t=>t.custom||t.title)?'mark':
+     /^Step\s+\d/i.test(raw)||numberedCitation.test(raw)?'number':'name';
+   return [{from,to:s.length,kind,raw,target:citationRecord(target,r.completedIndex)}]
+ }
  if(r.cmd==='prooflink')return linkSites(rows,i);
  if(!resultCommand.test(r.cmd))return hits;
  let {s,start}=citationBody(r);
@@ -22041,7 +22119,7 @@ function findReferenceSites(rows,i){
    if(colon>=0)s=s.slice(0,colon).trimEnd()
  }
  if(!s||/^@[\w.]+(?:#\d+)?$/.test(s))return hits;
- let choices,level=0,place=!r.choice,strict=false,formula=!!r.choice;
+ let choices,level=0,place=!r.choice,strict=false,formula=!!r.choice,article=0;
  const options=query=>choices??(query?citationOptions(rows,i,query):(choices=citationOptions(rows,i)));
  for(let at=0;at<s.length;){
    const c=s[at];
@@ -22092,9 +22170,14 @@ function findReferenceSites(rows,i){
        const raw=prefix+token,from=start+at,to=from+raw.length,target=entries.length===1?entries[0]:null;
        const error=target?'':entries.length?'“'+raw+'” is ambiguous. Use '+entries.map(e=>e.qualified).join(' or ')+'.':
          'No earlier result called “'+raw+'” is visible here. Choose a result from the suggestions.';
-       hits.push({target,from,to,raw,kind,error});
-       at+=raw.length;strict=false;continue
+       hits.push({target,from,to,raw,kind,error,article});
+       at+=raw.length;strict=false;article=0;continue
      }
+     const lead=!article&&rest.match(citationArticle);
+     if(lead){
+       article=lead[0].length;at+=article;place=true;continue
+     }
+     article=0
    }
    if('([{'.includes(c))level++;
    else if(')]}'.includes(c))level=Math.max(0,level-1);
@@ -22150,7 +22233,7 @@ function resolvedCommand(rows,i){
  if(!hits.length&&!hits.hint&&!isProofStep(row.cmd))return row.clean;
  const issue=hits.find(h=>h.error);if(issue)return '!citation-error '+issue.error;
  let {s,start}=citationBody(row);
- const edits=hits.map(({from,to,target})=>({from,to,insert:target.ref}));
+ const edits=hits.map(({from,to,target,article})=>({from:from-(article||0),to,insert:target.ref}));
  if(hits.hint)edits.push({...hits.hint,insert:'by using '});
  for(const {from,to,insert} of edits.sort((a,b)=>b.from-a.from))
    s=s.slice(0,from-start)+insert+s.slice(to-start);
@@ -22161,7 +22244,9 @@ function resolvedCommand(rows,i){
 }
 function checkedText(row,i,rows){
  const s=resolvedCommand(rows,i);
- return isComment(s)||s.startsWith('!citation-error ')?s:math.expand(s)
+ if(isComment(s)||s.startsWith('!citation-error '))return s;
+ // Inline Step references have already become margin addresses here.
+ return math.expand(resultCommand.test(row.cmd)?s.replace(/\b(by(?:\s+using)?|as\s+in|from|and|using|of|conclude)\s+(?:a|an|the)\s+(?=@(?:\d|[A-Za-z_]\w*\.))/gi,'$1 '):s)
 }
 function rewordCitation(hit,next){
  const target=hit.target;
@@ -22354,8 +22439,22 @@ function blockCommand(line,part,scope,exact){
 const headingNames={supercluster:'Supercluster',cluster:'Section',subcluster:'Subsection'};
 const headingKeys=Object.fromEntries(Object.entries(headingNames).map(([key,name])=>[name,key]));
 const clusterKinds=Object.keys(headingKeys);
-function clusterMarker(text){
+function clusterMarker(text,inProof=false){
  if(!/^ *#/.test(text))return null;
+ if(inProof){
+   // A proof part shares the display and folding of a local section, but
+   // never opens, closes or renumbers a section of the surrounding theory.
+   const part=/^ *#+[ \t]+(Part|Subpart)(?:[ \t]*:[ \t]*(.+)|[ \t]+\((.+)\)[ \t]*:)[ \t]*$/i.exec(text);
+   const end=!part&&/^ *#+[ \t]+End[ \t]+(Part|Subpart)[.:]?[ \t]*$/i.exec(text);
+   if(part||end){
+     const sub=/^subpart$/i.test((part||end)[1]);
+     const kind=sub?'Subsection':'Section',proofPart=sub?'Subpart':'Part';
+     if(end)return {kind,proofPart,closing:true};
+     const title=(part[2]||part[3]).trim();
+     if(!title)return null;
+     return {kind,proofPart,level:sub?2:1,title,titleFrom:text.indexOf(title,text.indexOf(part[2]?':':'(')+1)}
+   }
+ }
  const head=/^ *(#+)[ \t]+(Supercluster|Section|Subsection|Cluster|Subcluster)[ \t]+\((.+)\)[ \t]*:[ \t]*$/i.exec(text);
  const end=!head&&/^ *#+[ \t]+End[ \t]+(Supercluster|Section|Subsection|Cluster|Subcluster)[.:]?[ \t]*$/i.exec(text);
  if(!end&&!head?.[3].trim())return null;
@@ -22388,7 +22487,7 @@ function closeCluster(rows,frame,end){
 function groupLine(rows,frame,row,i,marker){
  if(marker.closing){
    let match=frame.clusters;
-   while(match&&match.kind!==marker.kind)match=match.parent;
+   while(match&&(match.proofPart||match.kind)!==(marker.proofPart||marker.kind))match=match.parent;
    if(!match)return;
    while(frame.clusters!==match)closeCluster(rows,frame,i-1);
    closeCluster(rows,frame,i);
@@ -22400,7 +22499,7 @@ function groupLine(rows,frame,row,i,marker){
  // Actual ancestry also covers standalone sections and legacy # / ## groups.
  marker.indent=frame.clusters?frame.clusters.indent+1:0;
  row.cluster=marker;
- frame.clusters={index:i,kind:marker.kind,level:marker.level,indent:marker.indent,parent:frame.clusters,
+ frame.clusters={index:i,kind:marker.kind,proofPart:marker.proofPart,level:marker.level,indent:marker.indent,parent:frame.clusters,
    inSuper:marker.kind==='Supercluster'||!!frame.clusters?.inSuper}
 }
 // All offsets are measured from the same folded heading. Titles need not
@@ -22635,11 +22734,21 @@ const intuition=/^\s*This\s+means\s+that\b/i;
 const closeLead=/^\s*(We\s+have\s+shown|This\s+proves)\b(?:\s+that\b)?/i;
 const closePhrases=['We have shown','This proves'];
 const siblingLead=/^\s*Now\s+(?:let|assume)\b/i;
+const namedProofLead=/^\s*We\s+prove\b/i;
+const nextLead=/^\s*Next\s*,\s*/i;
+const completesLead=/^\s*This\s+completes\s+the\s+proof\s+of\b\s*/i;
+const namedProofHelp='Start a subproof. Give it a name to cite its result after it closes.';
+const nextHelp='Leave the innermost subproof and continue with any proof sentence.';
+const completesHelp='Close the named subproof or the one containing a Step, including any subproofs inside it.';
 const siblingHelp='Close only the innermost subproof and start a new one at the same level.';
 const closeHelp='Check the stated result and close the innermost subproof.';
-const proseSignal=/(?:^|\.\s+)(?:We\s+have\s+shown|This\s+proves|We\s+can\s+let|Now\s+(?:let|assume)|Let|Suppose|Assume\s+(?:further|moreover|furthermore))\b/i;
+const proseSignal=/(?:^|\.\s+)(?:We\s+prove|Next\s*,|This\s+completes|We\s+have\s+shown|This\s+proves|We\s+can\s+let|Now\s+(?:let|assume)|Let|Suppose|Assume\s+(?:further|moreover|furthermore))\b/i;
 const proofBoundary=/^(?:(?:Theorem-Definition|Definition\s+\(Theorem\)|Introduce)\s+(?:\([^()]+\)\s+)?\d+\.\d+(?!\d|\.\d)|Theory|Theorem(?!-Definition\b)|Proposition|Lemma|Corollary|Conjecture|Axiom|Definition(?!\s+\(Theorem\)(?=[:.\s]|$))|Argument|Proof|Extension)\b/i;
 const explicitProof=/^(?:Proof\b|Argument\b|(?:Prove|Compute)\b(?!.*\.\s+\S))/i;
+// A custom Step header and its sentence form a single proof line. The
+// literal label is kept in the manuscript. Only its address is checked.
+const customStepHead=/^Step\s*:\s*(\([^)]*\)|[^.\n]+?)\s*\./i;
+const customStepNumber=/^\(([1-9]\d*)\)$/;
 function proofSentences(text,hardBreak){
  const out=[];
  if(isComment(text))return [{from:0,to:text.length,text,complete:true,comment:true}];
@@ -22665,8 +22774,11 @@ function proofSentences(text,hardBreak){
    if(c==='…'&&!level&&text[p+1]!=='.'&&closeLead.test(text.slice(start,p))&&
       (p+1===text.length||/\s/.test(text[p+1]))){add(p+1,true);continue}
    if(c!=='.'||level)continue;
+   const header=text.slice(start,p+1).trim().replace(nextLead,'');
+   if(/^Step\s*:/i.test(header)&&header.match(customStepHead)?.[0]===header)continue;
+   if(header==='Step.'&&nextLead.test(text.slice(start,p+1))&&text.slice(p+1).trim())continue;
    if(p+1<text.length&&!/\s/.test(text[p+1])){
-     if(!/^(?:Assume|Suppose|Now\s+(?:let|assume)|Let|Introduce|Theorem-Definition|Definition\s+\(Theorem\)(?=[:.\s]|$)|Conclude|Then|So|Therefore|Thus|Hence|This|We|Similarly|QED)\b/i.test(text.slice(p+1))||
+     if(!/^(?:Step|Assume|Suppose|Next|Now\s+(?:let|assume)|Let|Introduce|Theorem-Definition|Definition\s+\(Theorem\)(?=[:.\s]|$)|Conclude|Then|So|Therefore|Thus|Hence|This|We|Similarly|QED)\b/i.test(text.slice(p+1))||
         /(?:[$@]|^|\s)[A-Za-z_]\w*$/.test(text.slice(start,p))&&importList().some(x=>text.slice(start,p).endsWith(x.alias)))continue
    }
    // Keep a numbered (possibly titled) step header with its own body.
@@ -22728,14 +22840,14 @@ function paragraphAt(doc,start,claim,ops){
  const parts=[];
  for(let j=start;j<doc.lines;j++){
    const raw=doc.line(j+1).text,first=raw.trim().replace(/^\[(?:[\d.]+)?\]\s*/,'');
-   const marker=clusterMarker(raw);
+   const marker=clusterMarker(raw,true);
    if(marker){
      // A local end marker must not close the theory's identically named section.
      if(marker.kind==='Supercluster')break;
      if(marker.closing){
-       const index=local.findLastIndex(h=>h.kind===marker.kind);
-       if(index<0)break;
-       local.length=index
+       const index=local.findLastIndex(h=>(h.proofPart||h.kind)===(marker.proofPart||marker.kind));
+       if(index<0&&!marker.proofPart)break;
+       if(index>=0)local.length=index
      }else{
        while(local.length&&local.at(-1).level>=marker.level)local.pop();
        if(started&&trailing<0)trailing=j;
@@ -22755,7 +22867,7 @@ function paragraphAt(doc,start,claim,ops){
    end=j;
    if(first)through=j;
    const formal=steps.filter(s=>!s.comment);
-   const last=formal.at(-1),endText=last?.complete?labelParts(last.text,true).masked:'';
+   const last=formal.at(-1),endText=last?.complete?labelParts(last.text.replace(nextLead,''),true).masked:'';
    if(claim>=0&&(restLead.test(endText)||!hasStep&&formal.length===1&&easyLead.test(endText))){
      // An optional typed QED belongs to this paragraph too.
      let at=j+1,lastEnd=j;
@@ -22763,9 +22875,9 @@ function paragraphAt(doc,start,claim,ops){
      while(at<doc.lines){
        const text=doc.line(at+1).text;
        if(!text.trim()){at++;continue}
-       const endMarker=clusterMarker(text);
+       const endMarker=clusterMarker(text,true);
        if(!endMarker?.closing)break;
-       const k=pending.findLastIndex(h=>h.kind===endMarker.kind);
+       const k=pending.findLastIndex(h=>(h.proofPart||h.kind)===(endMarker.proofPart||endMarker.kind));
        if(k<0)break;
        pending.length=k;lastEnd=at++
      }
@@ -22780,7 +22892,7 @@ function paragraphAt(doc,start,claim,ops){
      }
    }
    if(formal.length){hasStep=true;trailing=-1}
-   if(steps.some(step=>!step.comment&&/^QED(?:\s|\.|$)/i.test(step.text)&&step.complete)){
+   if(steps.some(step=>!step.comment&&/^QED(?:\s|\.|$)/i.test(step.text.replace(nextLead,''))&&step.complete)){
      closed=true;break
    }
  }
@@ -22793,9 +22905,109 @@ const choiceHelp='Ask ADA to prove that a fresh witness satisfies the condition 
 function choiceGuide(text){
  return text.replace(choiceLead,m=>'Then'.padEnd(m.length)).replace(/\s+be\s+such\s+that\b/i,m=>','.padEnd(m.length))
 }
+// A named argument is a proof header. Its checker address becomes usable
+// only when the corresponding QED has returned a result to the parent.
+function openProofTargets(rows,i){
+ const step=rows[i];
+ return (step?.path||[]).map(k=>rows[step.owner+k]).filter(s=>s?.namedProof).reverse()
+}
+function customStepParts(group,text){
+ const heading=text.match(customStepHead);
+ if(!heading&&/^Step\.\s+\S/.test(text)){
+   const parsed=labelParts('     '+text.slice(5),true);
+   parsed.mark={from:0,to:5,auto:true,num:group.stamp+'.'+(group.seq+1)};
+   return parsed
+ }
+ const content=heading?.[1].trim(),custom=content?.match(customStepNumber)?.[1];
+ const mark=heading?{from:0,to:heading[0].length,custom,title:custom?'':content}:null;
+ const masked=mark?' '.repeat(mark.to)+text.slice(mark.to):text;
+ const parsed=labelParts(masked,true);
+ let error='';
+ if(mark){
+   if(!content||!custom&&/^[()]|[()]$/.test(content))
+     error='Give a step a name or one positive whole number, as in “Step: (7).” Custom numbers cannot be nested.';
+   else if(parsed.mark)error='Use only one label on a proof step.';
+   else if(group.labels?.has(citationKey(content)))
+     error='Step '+content+' already labels an earlier step of this proof.';
+   parsed.mark=mark
+ }
+ // Ignore literal occurrences in names, raw ADA and formula arguments.
+ if(!/\bStep\s+/i.test(masked)||namedProofLead.test(masked))return {...parsed,error};
+ let depth=0;
+ for(const m of masked.matchAll(/[()[\]{}]|\bStep\s+/gi)){
+   if(m[0].length===1){depth+=('([{'.includes(m[0])?1:-1);continue}
+   if(depth)continue;
+   const before=masked.slice(0,m.index).trimEnd();
+   if(before&&!/(?:\b(?:by|in|of|and|from|using|conclude|conclusion|assume|apply|then|yields|the|a|an)|[:,])$/i.test(before))continue;
+   const at=m.index+m[0].length,rest=masked.slice(at);
+   const number=rest.match(/^\(([\d.]+)\)/);
+   let name=number?.[0];
+   if(!name){
+     // Prefer the longest complete name so “First case” and “First”
+     // remain distinct and an input or component selector can follow.
+     for(const entry of group.labels?.values()||[]){
+       const title=entry.mark.title;
+       if(title&&(!name||title.length>name.length)&&
+          citationKey(rest.slice(0,title.length))===citationKey(title)&&/^(?:$|[\s.,:(#])/.test(rest.slice(title.length)))name=title
+     }
+   }
+   if(!name)continue;
+   const target=group.labels?.get(citationKey(name));
+   if(number&&!customStepNumber.test(name))error='Custom Step numbers must be positive whole numbers without nesting.';
+   else if(!target)error='Step '+name+' is not an earlier labelled step of this proof.';
+   parsed.tags.push({from:m.index,to:at+name.length,num:target?.stamp,custom:number?.[1],title:number?'':name})
+ }
+ parsed.tags.sort((a,b)=>a.from-b.from);
+ return {...parsed,error}
+}
+function completionTarget(group,reference){
+ const key=reference.trim(),label=key.match(/^\[([\d.]+)\]$/);
+ const displayed=key.match(/^Step\s+(\d+(?:\.\d+)*)$/i);
+ const numbered=key.match(numberedCitation);
+ const special=/^Step\s+/i.test(key)&&group.labels?.get(citationKey(key.replace(/^Step\s+/i,'')));
+ let target;
+ if(special||label||displayed||numbered&&numbered[0]===key){
+   target=special|| (displayed?stepNumbers(group).byNumber.get(displayed[1]):
+     group.steps.find(s=>s.stamp===(label?.[1]||numbered[2])&&(label||labelMatches(citationRecord(s,s.index),numbered[1]))));
+   // An opening assumption belongs to the subproof it opens. A checked
+   // closing line, on the other hand, is a result in the parent.
+   const path=target?.close?target.visibleIn:target?.path;
+   if(!path?.length||!path.every((id,i)=>group.levels[i]?.k===id))return null;
+   return {depth:path.length,target}
+ }
+ const matches=group.levels.filter(l=>l.name&&citationKey(l.name)===citationKey(key.replace(/^\((.+)\)$/,'$1')));
+ if(!matches.length&&citationArticle.test(key))return completionTarget(group,key.replace(citationArticle,''));
+ if(matches.length!==1)return null;
+ const level=matches[0];
+ return {depth:group.levels.indexOf(level)+1,target:group.steps[level.k-1]}
+}
 function newStep(group,item,physical,ops){
- const {mark,masked,tags}=item.comment?{mark:null,masked:item.text,tags:[]}:labelParts(item.text,true);
- let raw=masked.trimEnd(),offset=0,malformed='',open=false,close=false;
+ const levels=group.levels,k=group.steps.length+1;
+ // Pop in the source model and in the checker in the same order. A
+ // prefix closes before the current sentence, so that sentence can cite it.
+ function leave(before){
+   const level=levels.pop();
+   if(level.name){
+     const header=group.steps[level.k-1];
+     header.end=group.start+k;
+     header.endBefore=before
+   }
+   group.ops=level.ops;
+   if(before)ops=group.ops
+ }
+ const next=!item.comment&&item.text.match(nextLead)?.[0].length||0;
+ const body=item.text.slice(next);
+ const exitNote=!!next&&intuition.test(body);
+ const pending=!item.comment&&(body==='[]'||body==='['+group.stamp+'.'+(group.seq+1)+']');
+ const {mark,masked,tags,error}=pending?{mark:{from:0,to:body.length,num:body.slice(1,-1)},masked:'',tags:[]}:
+   item.comment?{mark:null,masked:body,tags:[]}:customStepParts(group,body);
+ if(next)for(const tag of [mark,...tags])if(tag){tag.from+=next;tag.to+=next}
+ let exits=0,namedProof='',completes=false,completedIndex=-1,finishDepth=0;
+ let raw=masked.trimEnd(),offset=0,malformed=error||'',open=false,close=false;
+ if(next){
+   if(!levels.length)malformed='There is no open subproof to leave with “Next,”.';
+   else{leave(true);exits++}
+ }
  const original=raw.trim().replace(/\s+\.$/,'.');
  const letText=original.replace(/\.$/,'').trimEnd();
  const combinedLet=letText.match(/^(?:Now\s+)?Let\s+(.+?)\s+be\s+arbitrary\s+and\s+assume\s+(we\s+are\s+given\b.*)$/i);
@@ -22810,7 +23022,27 @@ function newStep(group,item,physical,ops){
  const easy=rest||!item.comment&&raw.match(easyLead);
  let fill=false,sibling=false;
  if(!item.comment){
-   if(easy){
+   if(exitNote){
+     // “Next,” still discharges one scope before an explanatory sentence.
+     raw='QED.';exits=0
+   }else if(namedProofLead.test(raw)){
+     namedProof=letText.replace(namedProofLead,'').trim();
+     if(!namedProof)malformed='Give the subproof a name, as in “We prove Identity.”';
+     else if(levels.some(l=>l.name&&citationKey(l.name)===citationKey(namedProof)))
+       malformed='A subproof named “'+namedProof+'” is already open. Give this one a different name.';
+     raw='Proof.';open=!malformed
+   }else if(completesLead.test(raw)){
+     completes=true;
+     const ref=letText.replace(completesLead,'').trim();
+     const match=ref&&completionTarget(group,ref);
+     if(!match)malformed='After “This completes the proof of”, give the name of an open subproof or a Step inside it.';
+     else{
+       completedIndex=match.target.index;
+       close=true;
+       finishDepth=match.depth;
+       if(item.complete)exits+=levels.length-finishDepth
+     }
+   }else if(easy){
      const tail=raw.slice(easy[0].length).replace(/\.$/,'').trim();
      if(rest&&!group.attached)
        malformed='Use “This rest is easy” after a theorem, lemma, proposition or corollary.';
@@ -22827,7 +23059,7 @@ function newStep(group,item,physical,ops){
      sibling=siblingLead.test(original);
      if(sibling){
        if(!group.levels.length)malformed='There is no open subproof to leave. Start with “Let” here.';
-       else if(item.complete)ops=group.ops=group.levels.pop().ops
+       else if(item.complete){leave(true);exits++}
      }
      const subject=(letter||shortLet)[1];
      raw='Assume '+subject+(letter?.[2]?(combinedLet?' be arbitrary and assume ':', ')+letter[2]:'')+(original.endsWith('.')?'.':'');
@@ -22855,28 +23087,42 @@ function newStep(group,item,physical,ops){
      offset=lead.length;raw=lead+raw
    }
  }
+ // The first premise of a named argument belongs to that argument,
+ // even if comments or a paragraph break separate it from its heading.
+ if(open&&!namedProof&&!sibling&&levels.at(-1)?.first)open=false;
+ if(!item.comment&&item.complete&&levels.length)levels.at(-1).first=false;
+ offset-=next;
  const terminated=item.complete&&raw&&!raw.endsWith('.')&&!item.comment?raw+'.':raw;
  const part=sourceLine(terminated,ops);
- const cmd=item.comment?'':fill?'conclude':commandKey(part.text.trim().match(commandPattern)?.[0]||'');
- const k=group.steps.length+1,stamp=item.comment||cmd==='qed'?'':group.stamp+'.'+(++group.seq);
+ const cmd=item.comment||exitNote?'':fill||completes?'conclude':commandKey(part.text.trim().match(commandPattern)?.[0]||'');
+ const stamp=item.comment||exitNote||cmd==='qed'?'':group.stamp+'.'+(++group.seq);
  const line={text:terminated,from:physical.line.from+item.from-offset,to:physical.line.from+item.to};
- const levels=group.levels;
- if(open&&item.complete)levels.push({k,ops});
+ if(open&&item.complete)levels.push({k,ops,name:namedProof,first:!!namedProof});
  const path=levels.map(l=>l.k);
  if(rest&&item.complete&&!malformed){
-   while(levels.length)group.ops=levels.pop().ops;
+   while(levels.length)leave(false);
    const later=group.parts[physical.line.number-1-group.start].filter(s=>!s.comment&&s.from>item.from);
    if(later.length&&(later.length!==1||!/^QED\.?$/i.test(later[0].text)))
      malformed='Only QED may follow a request to finish the proof.'
  }
- if(close&&(item.complete||fill))group.ops=levels.pop().ops;
- const step={cmd,stamp,index:group.start+k,n:group.number+'.'+k,line,raw:item.text,offset,mark,tags,open,close,sibling,closeLabel,arbitrary:!!letter&&!letter[2],combinedLet:!!combinedLet,choice:!!choice,easy:!!easy,rest:!!rest,fill,malformed,
+ if(close&&(item.complete||fill)){
+   const first=finishDepth||levels.length;
+   while(levels.length>=first)leave(false)
+ }
+ const step={cmd,stamp,index:group.start+k,n:group.number+'.'+k,line,raw:item.text,offset,mark,tags,open,close,sibling,exits,next,namedProof,completes,completedIndex,closeLabel,arbitrary:!!letter&&!letter[2],combinedLet:!!combinedLet,choice:!!choice,easy:!!easy,rest:!!rest,fill,malformed,
    path,visibleIn:levels.map(l=>l.k),unwind:cmd==='qed'?levels.length:0,
    from:physical.line.from+item.from,to:physical.line.from+item.to,physical:physical.line.number-1,
-   clean:part.text,name:part.name,heading:part.heading,waiting:!item.complete&&!fill||!!part.waiting&&!malformed,ops,depth:physical.depth+levels.length,
+   clean:part.text,name:namedProof||part.name,heading:part.heading,waiting:!item.complete&&!fill||!!part.waiting&&!malformed,ops,depth:physical.depth+levels.length,
    owner:group.start,root:physical.root,bases:physical.bases,beforeRoot:physical.beforeRoot,theory:false,closed:false,end:-1,
-   comment:item.comment,claim:group.claim};
- if(!item.comment&&(!raw.trim()||cmd==='qed'&&item!==group.parts[physical.line.number-1-group.start].filter(s=>!s.comment).at(-1)))
+   comment:item.comment||exitNote,exitNote,claim:group.claim};
+ if(mark?.custom||mark?.title){
+   mark.num=stamp;
+   const label=mark.custom?'('+mark.custom+')':mark.title;
+   group.labels??=new Map();
+   if(!step.malformed)group.labels.set(citationKey(label),step)
+ }
+ if(pending||!raw.trim()&&!step.malformed&&(mark||next&&!item.complete))step.waiting=true;
+ else if(!item.comment&&(!raw.trim()||cmd==='qed'&&item!==group.parts[physical.line.number-1-group.start].filter(s=>!s.comment).at(-1)))
    step.malformed='Finish each proof step before QED and put any following declaration on a new line.';
  return step
 }
@@ -22892,7 +23138,7 @@ function addParagraphRow(group,line,frame,root,section,maxDigits,closed,depth,ro
  const r={n,line,cmd:'paragraph',clean:line.text,ops:group.ops,paragraph:group,steps:[],
    root,bases:frame.bases,beforeRoot:root,owner:group.start,depth:depth+1,end:-1,stamp:'',name:'',closed,
    waiting:false,theory:false,afterTheory:after&&depth===0&&rows[root]?.cmd==='theory'};
- const marker=clusterMarker(line.text);
+ const marker=clusterMarker(line.text,true);
  if(marker)groupLine(rows,group,r,i,marker);
  r.proofClusters=group.clusters;
  if(reserveStart.test(line.text))reservePatterns(r,group);
@@ -22952,8 +23198,8 @@ function stepTags(rows){
  for(const r of rows){
    for(const t of r.steps||[r]){
      const base=t.from??t.line.from;
-     if(t.mark&&t.stamp)labels.push({base,step:t,at:base+t.mark.from,end:base+t.mark.to,num:t.mark.num});
-     for(const ref of t.tags||[])uses.push({step:t,at:base+ref.from,end:base+ref.to,num:ref.num})
+     if(t.mark&&!t.mark.custom&&!t.mark.title&&!t.mark.auto&&t.stamp)labels.push({base,step:t,at:base+t.mark.from,end:base+t.mark.to,num:t.mark.num});
+     for(const ref of t.tags||[])if(!ref.custom&&!ref.title)uses.push({step:t,at:base+ref.from,end:base+ref.to,num:ref.num})
    }
  }
  return {labels,uses}
@@ -22996,9 +23242,11 @@ function markedSteps(rows,i){
 }
 function resolveSquareSteps(rows,i){
  const r=rows[i];
+ if(r.exitNote)return r.malformed?'!citation-error '+r.malformed:'QED';
  if(r.comment||r.waiting||intuition.test(r.line.text))return '';
  if(r.malformed)return '!citation-error '+r.malformed;
- if(r.fill)return 'QED';
+ if(r.fill||r.completes)return 'QED';
+ if(r.namedProof)return 'Proof';
  let text=r.masked||r.line.text;
  if(/\[\?[\d.]+\]/.test(text))return '!citation-error A referenced step was removed. Choose an earlier marked step.';
  if(!r.tags?.length&&!r.masked)return checkedText(r,i,rows);
@@ -23081,8 +23329,8 @@ function structure(doc,exact=false,base=null,start=0){
  for(let i=start;i<doc.lines;i++){
    const line=doc.line(i+1),beforeRoot=root;
    if(group&&i>group.end)group=null;
-   if(!group&&!exact&&stack.length===1&&rows[root]?.cmd!=='argument'&&/^\s*(?:Now\s+(?:let|assume)|Let|Assume|Suppose|We\s+can\s+let)\b/i.test(line.text)){
-     if(/^\s*(?:Now\s+(?:let|assume)|Let|Suppose|We\s+can\s+let)\b/i.test(line.text)||proofSentences(line.text,false).length>1||implicitProse(doc,i))
+   if(!group&&!exact&&stack.length===1&&rows[root]?.cmd!=='argument'&&/^\s*(?:Now\s+(?:let|assume)|Let|Assume|Suppose|We\s+prove|We\s+can\s+let)\b/i.test(line.text)){
+     if(/^\s*(?:Now\s+(?:let|assume)|Let|Suppose|We\s+prove|We\s+can\s+let)\b/i.test(line.text)||proofSentences(line.text,false).length>1||implicitProse(doc,i))
        group=paragraphAt(doc,i,-1,stack.at(-1).ops)
    }
    if(group){
@@ -23133,7 +23381,7 @@ function structure(doc,exact=false,base=null,start=0){
      while(frame.clusters)closeCluster(rows,frame,i-1)
    }
    if(renameTail)r.renameTail=renameTail;
-   const marker=clusterMarker(line.text);
+   const marker=clusterMarker(line.text,r.depth>0);
    if(marker)groupLine(rows,frame,r,i,marker);
    maxDigits=Math.max(maxDigits,n.length);rows.push(r);
    r.theory=atTheory();
@@ -24627,7 +24875,7 @@ function argumentParagraphs(doc,source){
    const comment=isComment(raw),opening=!r.waiting&&opensArgument(raw);
    let text=raw;
    if(comment){
-     const marker=clusterMarker(raw);
+     const marker=clusterMarker(raw,r.depth>0);
      if(marker?.closing)continue;
      text=marker?marker.title+':':tabComment.test(raw)?raw.trim():raw.replace(/^\s*(?:#|\/\/)\s*/,'');
      if(!text.trim())continue
@@ -24639,7 +24887,7 @@ function argumentParagraphs(doc,source){
    if(!comment&&!r.waiting)readingMarks(lines,i,(from,len,cls,partTarget)=>{
      if(len)marks.push({from:from-offset,to:from+len-offset,cls,partTarget})
    },text);
-   if(opening||!groups.length)groups.push([]);
+   if(opening||r.paragraph||!groups.length)groups.push([]);
    groups.at(-1).push({text:text.trim(),opening,waiting:r.waiting,comment,heading:!!r.cluster,marks})
  }
  return groups
@@ -25200,6 +25448,8 @@ function fitchReason(panel,group,scope,step,at,results,verdict){
    const outcome=invalid?verdict.message:status==='confirmed'?'The argument proves '+resultLabel(scope[group.claim])+'.':
      last?'The last conclusion is on '+num(last)+'.':'The argument ends here.';
    explain(invalid?'Proof invalid':'End of proof',closure+outcome,invalid?'invalid':'')
+ }else if(step.namedProof){
+   explain('Named subproof','After this argument closes, cite its result as “'+step.namedProof+'”.')
  }else if(step.close){
    const entry=list[step.path.at(-1)-1],range=entry?num(entry)+(last&&last!==entry?' through '+num(last):''):'the preceding steps';
    explain('Subproof conclusion','Closes the subproof from '+range+' and discharges its local assumptions.')
@@ -25265,7 +25515,7 @@ function buildFitch(view,group,pos){
  const scopes=[proof];
  for(const [at,step] of list.entries()){
    const depth=depthOf(step);
-   scopes.length=Math.min(scopes.length,step.sibling&&depth&&!step.waiting?depth:depth+1);
+   scopes.length=Math.min(scopes.length,(step.sibling||step.next&&step.open)&&depth&&!step.waiting?depth:depth+1);
    while(scopes.length<=depth){
      const nested=el('div','fitchScope');
      scopes.at(-1).append(nested);scopes.push(nested)
@@ -25870,9 +26120,13 @@ function sourceMarks(data,i,mark,s=data[i].line.text){
    if(isComment(s)){mark(0,s.length,'comment');return}
    const visible=row.raw!=null&&s===row.raw;
    const shift=visible?row.offset:0;
-   const masked=row.mark?s.slice(0,row.mark.from)+' '.repeat(row.mark.to-row.mark.from)+s.slice(row.mark.to):s;
+   let masked=row.mark?s.slice(0,row.mark.from)+' '.repeat(row.mark.to-row.mark.from)+s.slice(row.mark.to):s;
+   if(visible&&row.next){
+     mark(0,row.next,'proofWord');
+     masked=' '.repeat(row.next)+masked.slice(row.next)
+   }
    const m=masked.match(stepHead);
-   const phrase=masked.match(/^\s*(The\s+proof\s+is\s+easy|(?:This|The)\s+rest\s+is\s+easy|We\s+can\s+let|Now\s+(?:let|assume)|Let|(?:We\s+have\s+shown|This\s+proves)(?:\s+that)?|Assume\s+(?:furthermore|further|moreover)|Suppose(?:\s+that)?)\b/i);
+   const phrase=masked.match(/^\s*(We\s+prove|This\s+completes\s+the\s+proof\s+of|The\s+proof\s+is\s+easy|(?:This|The)\s+rest\s+is\s+easy|We\s+can\s+let|Now\s+(?:let|assume)|Let|(?:We\s+have\s+shown|This\s+proves)(?:\s+that)?|Assume\s+(?:furthermore|further|moreover)|Suppose(?:\s+that)?)\b/i);
    const words=[];
    function wording(from,len,cls='proofWord'){
      words.push([from,from+len]);mark(from,len,cls)
@@ -25907,6 +26161,7 @@ function sourceMarks(data,i,mark,s=data[i].line.text){
      for(const w of s.matchAll(/\b(?:of|by)\b/gi))if(!inCitation(w.index))wording(w.index,w[0].length);
      return
    }
+   if(row.namedProof&&phrase){mark(phrase[0].length,s.length-phrase[0].length,'label');return}
    if(isRoot(cmd)||cmd==='proof'){if(m)mark(m[0].length,s.length-m[0].length,'label');return}
    if(phrase||cmd==='assume'||cmd==='axiom'||cmd==='definition'||cmd==='introduce'||resultCommand.test(cmd)){
      const stop=/\.\s*$/.exec(s);
@@ -26266,8 +26521,14 @@ function guideTokenDetail(raw,role){
 
 // Work only with text before the caret. The checker remains responsible for
 // validating a completed statement and for deciding which facts are in scope.
-function clusterOptions(group,afterHash=false){
+function clusterOptions(group,afterHash=false,inProof=false){
  const options=[];
+ if(inProof){
+   for(const label of ['Part','Subpart']){
+     const prefix=afterHash?'':label==='Part'?'# ':'## ';
+     options.push({label,detail:'Give this proof '+label.toLowerCase()+' a title without adding a deduction.',input:prefix+label+' (name):'})
+   }
+ }
  const details=['Group related sections under one heading.','Group related subsections or statements.','Group statements and preview them by name.'];
  for(const [i,label] of clusterKinds.entries()){
    const hashes=afterHash?'':'#'.repeat(group?.inSuper?i+1:Math.max(1,i))+' ';
@@ -26275,10 +26536,11 @@ function clusterOptions(group,afterHash=false){
  }
  const seen=new Set();
  for(let g=group;g;g=g.parent){
-   if(seen.has(g.kind))continue;
-   seen.add(g.kind);
-   const label='End '+g.kind;
-   options.push({label,detail:'Close this '+g.kind.toLowerCase()+' here.',input:(afterHash?'':'# ')+label})
+   const name=g.proofPart||g.kind;
+   if(seen.has(name))continue;
+   seen.add(name);
+   const label='End '+name;
+   options.push({label,detail:'Close this '+name.toLowerCase()+' here.',input:(afterHash?'':'# ')+label})
  }
  return options
 }
@@ -27010,6 +27272,11 @@ function popupTitleSpan(raw,titles,partial=false){
  return 0
 }
 function citationChoices(entries,fragment,proving,titles){
+ const article=fragment.match(citationArticle)?.[0];
+ if(article&&!entries.some(o=>o.name&&citationKey(o.name).startsWith(citationKey(fragment)))){
+   return citationChoices(entries,fragment.slice(article.length),proving,titles)
+     .map(o=>({...o,apply:article+o.apply}))
+ }
  const query=popupCitationKey(fragment),options=[],nums=currentNums();
  for(const entry of entries){
    const {name,qualified,named,ref,label,kind,origin,text}=entry;
@@ -27386,7 +27653,14 @@ function paragraphMenu(ctx,rows,i){
  const part=inProof(rows,i,ctx.pos),scope=part?.rows||rows,k=part?.i??i;
  const step=scope[k],at=step.from??step.line.from;
  const raw=ctx.state.sliceDoc(at,ctx.pos);
- if(step.comment||intuition.test(raw))return null;
+ if(step.comment||intuition.test(raw)||namedProofLead.test(raw))return null;
+ if(completesLead.test(raw)){
+   const prefix=raw.match(completesLead)[0],query=citationKey(raw.slice(prefix.length));
+   const options=openProofTargets(scope,k).filter(s=>citationKey(s.namedProof).startsWith(query))
+     .map(s=>({label:s.namedProof,apply:s.namedProof,detail:completesHelp}));
+   if('step'.startsWith(query))options.push({label:'Step',apply:'Step ',detail:completesHelp});
+   return options.length?{from:at+prefix.length,filter:false,options}:null
+ }
  const context={theory:false,inTheory:true,nested:true,hasParent:true,canClose:true,imports:importList(),
    boolean:active.boolean,atEnd:ctx.pos===rows[i].line.to,infixEquality:step.ops.includes('='),infixInequality:step.ops.includes('≠'),infixOr:step.ops.includes('or'),infixImplies:step.ops.some(op=>/^implies$/i.test(op))};
  const group=rows[i].paragraph;
@@ -27399,6 +27673,15 @@ function paragraphMenu(ctx,rows,i){
  from+=raw.length-guide.length;
  if(closeLead.test(raw))options=options.filter(o=>!['(name)','->','=>'].includes(o.label));
  const add=(label,detail,input=label+' ')=>({label,detail,apply:input});
+ if(raw.trim()){
+   const starters=[add('We prove',namedProofHelp)];
+   if(step.path?.length)starters.push(add('Next,',nextHelp),add('This completes the proof of',completesHelp));
+   const extra=starters.filter(o=>citationKey(o.label).startsWith(citationKey(raw)));
+   if(extra.length&&(!from||!options.length||/^\s*This\s+c/i.test(raw))){
+     if(from)options=[];
+     from=0;options.push(...extra)
+   }
+ }
  if(easy){
    const prefix='Then @'+group.targetNumber+raw.slice(easy[0].length);
    const hints=wordGuidance(prefix,scope,k);
@@ -27421,9 +27704,9 @@ function paragraphMenu(ctx,rows,i){
    from=raw.length;options.unshift(add('...', 'Insert the statement proved by this subproof and close it.','...'))
  }else if(/^\s*(?:We(?:\s+can)?|This)\s+$/i.test(raw)){
    const prefix=commandKey(raw.trim())+' ';
-   const phrases=[add('We can let',choiceHelp),add('This means that','Add intuition without a proof step.')];
+   const phrases=[add('We prove',namedProofHelp),add('We can let',choiceHelp),add('This means that','Add intuition without a proof step.')];
    if(group?.attached)phrases.push(add('This rest is easy',restHelp));
-   if(step.path?.length)phrases.unshift(...closePhrases.map(p=>add(p,closeHelp)));
+   if(step.path?.length)phrases.unshift(add('This completes the proof of',completesHelp),...closePhrases.map(p=>add(p,closeHelp)));
    const matches=[...phrases,...options].filter(o=>commandKey(o.label).startsWith(prefix));
    return {from:at,filter:false,options:matches.map(o=>({...o,input:o.label+' ',apply:applyHint}))}
  }
@@ -27442,10 +27725,12 @@ function paragraphMenu(ctx,rows,i){
      if(first)options.unshift(add('The proof is easy',easyHelp,'The proof is easy'));
      else if(group?.attached)options.unshift(add('This rest is easy',restHelp,'This rest is easy'));
      if(!rows[i].line.text.trim()){
-       for(const opt of clusterOptions(rows[i].proofClusters))
+       for(const opt of clusterOptions(rows[i].proofClusters,false,true))
          if(opt.label!=='Supercluster')options.push(add(opt.label,opt.detail,opt.input))
      }
      if(step.path?.length)options.unshift(add('Now let',siblingHelp),add('Now assume we are given',siblingHelp),...closePhrases.map(p=>add(p,closeHelp)));
+     options.push(add('We prove',namedProofHelp));
+     if(step.path?.length)options.push(add('Next,',nextHelp),add('This completes the proof of',completesHelp));
      options.push(add('This means that','Add intuition without introducing a proof step.'),add('QED','Check the proof against the statement.','QED.'))
    }else if(/^Assume/i.test(raw)&&step.path?.length)options.unshift(...more);
    else if(/^(?:Now\s+)?Let/i.test(raw)){from=raw.length;options=[add('x be arbitrary','Start a subproof with an arbitrary x.','x be arbitrary.'),add('F(x) be arbitrary','If both are new, declare x and F() together.','F(x) be arbitrary.'),add('P(x)','Assume P(x). A declared P() introduces x if needed.','P(x).'),add('x be such that','Introduce x with a condition.'),add('z be such that we are given','List extra inputs here, then give the premises separated by commas.')]}
@@ -27472,11 +27757,11 @@ function paragraphMenu(ctx,rows,i){
 // sentences outside the range that Insert expression is allowed to wrap.
 function proseBounds(line,pos){
  const s=line.text;
- const open=/^ *#+[ \t]+(?:Supercluster|Section|Subsection|Cluster|Subcluster)[ \t]+\(/i.exec(s);
+ const open=/^ *#+[ \t]+(?:Supercluster|Section|Subsection|Cluster|Subcluster|Part|Subpart)[ \t]+\(/i.exec(s);
  if(open)return {from:line.from+open[0].length,to:line.from+(s.match(/\)[ \t]*:[ \t]*$/)?.index??s.length)};
  const prefix=tabComment.exec(s)||/^\s*(?:#+|\/\/)/.exec(s);
  if(prefix){
-   if(reserveStart.test(s)||clusterMarker(s)?.closing||!tabComment.test(s)&&/^\s*(?:#|\/\/)\s*@(?:rule|use|imports|displays|cover)\b/i.test(s))return;
+   if(reserveStart.test(s)||clusterMarker(s,true)?.closing||!tabComment.test(s)&&/^\s*(?:#|\/\/)\s*@(?:rule|use|imports|displays|cover)\b/i.test(s))return;
    return {from:line.from+prefix[0].length,to:line.to,comment:true}
  }
  if(!/\bThis\s+means\s+that\b/i.test(s))return;
@@ -27786,7 +28071,7 @@ function grammarPopup(ctx){
  const place=headingCursor(line,ctx.pos);
  if(/^ *#+ +$/.test(raw)&&ctx.pos===line.to){
    const local=here.paragraph||paragraphPreamble(rows,i);
-   const options=clusterOptions(here.paragraph?here.proofClusters:local?null:here.cursor.top.clusters,true)
+   const options=clusterOptions(here.paragraph?here.proofClusters:local?null:here.cursor.top.clusters,true,local||here.depth>0)
      .filter(o=>!local||o.label!=='Supercluster').map(o=>({...o,apply:applyHint}));
    const preferred=Math.min(options.length-1,Math.min(local?2:3,raw.trim().length)-1);
    if(preferred>0)options.unshift(...options.splice(preferred,1));
@@ -28039,8 +28324,8 @@ function metadataOnly(tr){
      same=/^\s*Theory\b/i.test(left.text)&&renamedTheory(structure(tr.startState.doc).rows,changedStructure(tr).rows,left.number-1);
      return
    }
-   const l=clusterMarker(left.text),r=clusterMarker(right.text);
-   if(l?.kind!==r?.kind||l?.closing!==r?.closing||l?.level!==r?.level)same=false
+   const l=clusterMarker(left.text,true),r=clusterMarker(right.text,true);
+   if(l?.kind!==r?.kind||l?.proofPart!==r?.proofPart||l?.closing!==r?.closing||l?.level!==r?.level)same=false
  });
  return same
 }
@@ -28273,7 +28558,7 @@ function keepFolds(tr){
  }
  if(!tr.isUserEvent('input.type')&&tr.annotation(Transaction.userEvent)!=='input')return tr;
  const pos=sel.head,line=s.doc.lineAt(pos);
- if(pos!==line.to&&!(/^\)?:$/.test(s.sliceDoc(pos,line.to))&&clusterMarker(line.text)?.title))return tr;
+ if(pos!==line.to&&!(/^\)?:$/.test(s.sliceDoc(pos,line.to))&&clusterMarker(line.text,true)?.title))return tr;
  const fold=folded(s,line.to);
  if(!fold)return tr;
  let newline=null;
@@ -32245,7 +32530,7 @@ function extensions(){return [EditorState.transactionFilter.of(typeVisibleParts)
    if(sel.empty&&inHeading(v.state.doc,sel.head))return finishMacro(v,'enter')||finishHeadingExpression(v);
    // In the Section template the title is selected inside the delimiters.
    // Enter after replacing it starts the first line below the entire heading.
-   if(sel.empty&&v.state.selection.ranges.length===1&&/^\)?:$/.test(v.state.sliceDoc(sel.head,line.to))&&clusterMarker(line.text)?.title){
+   if(sel.empty&&v.state.selection.ranges.length===1&&/^\)?:$/.test(v.state.sliceDoc(sel.head,line.to))&&clusterMarker(line.text,true)?.title){
      v.dispatch({changes:{from:line.to,insert:'\n'},selection:{anchor:line.to+1},userEvent:'input.type',scrollIntoView:true});
      return true
    }
@@ -32267,7 +32552,7 @@ function paragraphPreamble(rows,i){
    const r=rows[i-1];
    if(r.proofBadge)return true;
    if(r.paragraph||r.line.text.trim()&&!isComment(r.line.text))break;
-   const marker=clusterMarker(r.line.text);
+   const marker=clusterMarker(r.line.text,true);
    if(marker?.closing||marker?.kind==='Supercluster')break;
    i--
  }
@@ -33525,12 +33810,12 @@ function proofPlan(meta){
      }
      if(g.interrupted)text='';
      if(text){
-       if(step.sibling&&step.open){
-         previous=put('QED',step.n+'.0.0');
+       for(let d=0;d<step.exits;d++){
+         previous=put('QED',step.n+'.0.'+d);
          block.checks.push(previous)
        }
-       if(step.open)block.checks.push(put('Proof',step.n+'.0'));
-       if(step.close&&!step.fill){
+       if(step.open&&!step.namedProof)block.checks.push(put('Proof',step.n+'.0'));
+       if(step.close&&!step.fill&&!step.completes){
          if(text.startsWith('!citation-error '))block.checks.push(put('QED',step.n+'.0'));
          else text='QED !shown '+text.replace(/^Conclude\s+/i,'')
        }
@@ -33777,6 +34062,8 @@ function paragraphOutput(i,r,line,slot){
      if(existing){box.append(existing);continue}
    }
    const node=proofStep(i,result,step,null);
+   if(step.namedProof)node.querySelector('.steptitle').textContent='We prove '+step.namedProof;
+   if(step.completes)node.querySelector('.steptitle').textContent='This completes the proof';
    if(step.closeLabel)node.querySelector('.steptitle').textContent=step.closeLabel;
    if(step.fill&&result.status==='ok'&&!result.language)node.querySelector('.desc').append(el('p','diagnostic',result.message));
    if(step.choice)node.querySelector('.steptitle').textContent='We can let';
@@ -34350,6 +34637,7 @@ function theoryParagraph(steps,r,i,meta){
 // A line comment must never hide the next deduction when read back.
 function proofSeparator(parts,i){
  if(!i)return '';
+ if(parts[i].newParagraph)return '\n';
  if(parts[i].explicit&&opensArgument(parts[i].text))return '\n';
  const ownLine=p=>p.comment||isComment(p.text)||!p.text.trim();
  return ownLine(parts[i-1])||ownLine(parts[i])?'\n':' '
@@ -37287,6 +37575,9 @@ function proofTargets(meta,rows,mode){
  return groups
 }
 function polishedParagraph(doc,meta,g){
+ // The generated derivation has no prose names or explicit transitions.
+ // Replacing a named argument would discard the author's citation targets.
+ if(g.steps.some(s=>s.namedProof||s.next||s.completes))return null;
  const claim=lastResult.rows[g.claim];
  const simple=lastResult.rows.slice(g.start,g.end+1).flatMap(r=>r.steps||[]).find(o=>o.step.easy&&!o.step.rest);
  const proof=simple?.result||claim.polished;
@@ -37296,11 +37587,22 @@ function polishedParagraph(doc,meta,g){
  const parts=writtenProofRows(steps,proof,step.physical??g.start,step,meta);
  if(!parts.length)return null;
  if(!/^QED\b/i.test(parts.at(-1).text))parts.push({text:'QED.',depth:0});
- // Preserve prose comments without turning any of them into a deduction.
+ // Keep blank rows, headings and paragraph starts between deductions.
+ // A shorter derivation can run out of steps, so keep trailing notes
+ // before its QED. A QED on its own line stays on its own line.
  let k=0;
- for(const s of g.steps){
-   if(s.comment)parts.splice(Math.min(k,parts.length-1),0,{text:s.raw,depth:0,comment:true});
-   k++
+ for(let i=g.start;i<=g.end;i++){
+   const {steps:old,line}=meta[i];
+   if(!old.length){
+     parts.splice(Math.min(k++,parts.length-1),0,{text:line.text,depth:0,comment:true});
+     continue
+   }
+   for(const s of old){
+     const at=s.cmd==='qed'?parts.length-1:Math.min(k,parts.length-1);
+     if(s.comment)parts.splice(at,0,{text:s.raw,depth:0,comment:true});
+     if(i>g.start&&s===old[0])parts[at].newParagraph=true;
+     k++
+   }
  }
  const from=meta[g.start].line.from,to=meta[g.end].line.to;
  const insert=paragraphText(parts);
@@ -41150,7 +41452,7 @@ function latexDocument(notify=()=>{},forPDF=false){
      for(const hit of referenceSites(scope,k)){
        if(hit.target)add(hit.from-shift,hit.to-shift,targetOf(scope,hit.target))
      }
-     if(r.mark?.num&&r.stamp&&raw.slice(r.mark.from,r.mark.to)==='['+r.mark.num+']'){
+     if(r.mark?.num&&r.stamp&&(r.mark.auto||r.mark.custom||r.mark.title||raw.slice(r.mark.from,r.mark.to)==='['+r.mark.num+']')){
        const {from,to}=r.mark,source=raw.slice(from,to),shown=nums.citation(r,source);
        if(source!==shown)out.push({from,to,ref:plain(shown)})
      }
@@ -41158,7 +41460,7 @@ function latexDocument(notify=()=>{},forPDF=false){
        const marked=markedSteps(scope,k);
        for(const tag of r.tags){
          const hit=marked.find(e=>e.stamp===tag.num);
-         if(raw.slice(tag.from,tag.to)==='['+tag.num+']')add(tag.from,tag.to,targetOf(scope,hit))
+         if(tag.custom||tag.title||raw.slice(tag.from,tag.to)==='['+tag.num+']')add(tag.from,tag.to,targetOf(scope,hit))
        }
      }
      if(raw.includes('@'))for(const m of raw.matchAll(/(?<![\p{L}\p{N}_@\\])@(?:[A-Za-z_]\w*\.)?\d+(?:\.\d+)*(?![\p{L}\p{N}_]|\.[\p{L}\p{N}_])/gu)){
@@ -41722,7 +42024,7 @@ function latexDocument(notify=()=>{},forPDF=false){
      else lines.push('\\'+heading+'{'+title+'}');
      return
    }
-   if(clusterMarker(row.line.text)?.closing)return;
+   if(clusterMarker(row.line.text,row.depth>0)?.closing)return;
    if(/^\s*\/\//.test(row.line.text)){
      // Unmarked // notes and editor directives remain source-only.
      const note=row.line.text.replace(/^\s*\/\/\s*/,'');

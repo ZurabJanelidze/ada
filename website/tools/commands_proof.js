@@ -3,6 +3,22 @@
 // refer to earlier entries. Keep the inline search openings in sync with stepWords.
 const commandProof = [
   {title:'Arguments',items:[
+    ['Step: (n).',
+      'Give this step a custom whole number, for example “Step: (7).” Custom numbers stay flat inside subproofs. Inserting a step shifts later numbers and their references together.',
+      'Step: (7). Conclude P(a).','custom step number label'],
+    ['Step (n)',
+      'Refer to a custom step number. Keep the parentheses, even in a subproof.',
+      'Conclude as in Step (7).','custom reference numbered deduction'],
+    ['Step: name.',
+      'Give a proof line a name. The full stop separates the name from the command on the same line.',
+      'Step: First case. Conclude P(a).','named label proof line'],
+    ['Step name',
+      'Write Step and the name to cite a named proof line.',
+      'Conclude as in Step First case.','named step reference'],
+    ['We prove …',
+      'Start a named subproof. The first Assume or Let supplies its premises. When the subproof closes, its name denotes the result with those premises discharged.',
+      'We prove Identity. Assume P(a). Conclude P(a). Next, Conclude as in Identity.',
+      'argument local proof name reference cite'],
     ['Assume …',
       'In a paragraph proof, open a subproof with the stated premises. “Assume P(a) holds.” means the same as “Assume P(a).” Another ordinary Assume goes one level deeper. In an explicit Argument, Assume adds premises to that block.',
       'Assume P(a).',
@@ -57,6 +73,14 @@ const commandProof = [
       'additional assumption current scope']
   ]},
   {title:'Closing and switching subproofs',items:[
+    ['Next, …',
+      'Leave the innermost subproof and write the next sentence at the enclosing level. Type “Next, Step.” to number that next sentence.',
+      'Next, Conclude as in Identity.',
+      'close subproof leave step parent'],
+    ['This completes the proof of …',
+      'Give an open subproof name or a Step number. This closes the named subproof or the subproof containing the Step, including all subproofs inside it.',
+      'This completes the proof of Identity.',
+      'close several nested subproofs step reference'],
     ['We have shown …',
       'Close the innermost subproof and check the stated result. That result becomes available in the enclosing proof. The word “that” and a following colon are optional.',
       'Assume P(a). Conclude P(a). We have shown that if P(a) then P(a).',

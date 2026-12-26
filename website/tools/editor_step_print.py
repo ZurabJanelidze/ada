@@ -21,7 +21,7 @@ def step_print(html, once):
        if(source!==shown)out.push({from,to,ref:plain(shown)})''',
                 '''       const {from,to}=r.mark,source=raw.slice(from,to),label=stepTagLabel(rows,r,r.mark);
        const shown=label||nums.citation(r,source);
-       if(source!==shown)out.push({from,to,ref:label?printedStepMark(label):plain(shown)})''')
+       if(source!==shown||r.mark.custom||r.mark.title)out.push({from,to,ref:label?printedStepMark(label):plain(shown)})''')
     # Older manuscripts with explicit Proof / QED have headings in addition
     # to local step numbers. Preserve the role and any author-supplied name.
     html = once(html, "   const heading=label+(stamp?' '+stamp:'')+(name?' ('+manuscript(name)+')':'')+'.';",

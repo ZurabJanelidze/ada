@@ -14,8 +14,9 @@ function stepNumbers(group){
    counts.set(parent,count);
    const number=(numbers[parent]?numbers[parent]+'.':'')+count;
    numbers[i+1]=number;
-   byStamp.set(step.stamp,number);
-   byNumber.set(number,step)
+   const display=step.mark?.custom?'('+step.mark.custom+')':step.mark?.title||number;
+   byStamp.set(step.stamp,display);
+   byNumber.set(display,step)
  }
  const result={byStamp,byNumber,size:group.steps.length};
  stepNumberCache.set(group,result);
@@ -46,7 +47,11 @@ function stepDisplay(rows,step,stamp=step?.stamp){
 function stepTagLabel(rows,step,tag){
  if(!tag)return '';
  const mark=tag===step.mark;
+ if(tag.custom||tag.title){
+   const name=tag.custom?'('+tag.custom+')':tag.title;
+   return mark?'Step: '+name+'.':'Step '+name
+ }
  const label=stepDisplay(rows,step,mark?step.stamp:tag.num);
  const raw=step.raw??step.line.text;
- return label&&mark&&!raw.slice(0,tag.from).trim()&&raw.slice(tag.to).trim()!=='.'?label+'.':label
+ return label&&mark&&!raw.slice(step.next||0,tag.from).trim()&&raw.slice(tag.to).trim()!=='.'?label+'.':label
 }

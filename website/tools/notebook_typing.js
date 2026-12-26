@@ -70,6 +70,12 @@ function notebookHeading(text){
  return {kind,title,prefix:m[0]}
 }
 
+// A custom label's stop belongs to the prefix of its command. A citation
+// such as “Step (7)” or “Step Identity argument” has no colon.
+const nbCustomLabel=/Step\s*:\s*(?:\(\d+\)|[^\s.(][^.\n]*)\./;
+const nbRegularLabel=/\[(?:(?:\d+\.)+\d+)?\]|Step\s+\d+(?:\.\d+)*[.:]?/;
+const nbStepPrefix=new RegExp('^\\s*(?:(?:'+nbRegularLabel.source+'|'+nbCustomLabel.source+')\\s*)?','i');
+const nbPendingCustom=new RegExp('(?:^|\\.\\s+)((?:Next\\s*,\\s*)?'+nbCustomLabel.source+')\\s*$','i');
 // Check a complete command word, including the editor's own compound step
 // vocabulary. E.g. "The" and "Theorems" are prose, "Theorem" starts a claim.
 function notebookLead(text){
@@ -77,13 +83,14 @@ function notebookLead(text){
  if(heading)return {kind:heading.kind==='Subsection'?'subsection':'section',prefix:heading.prefix,heading};
  if(/^ *Reserve\s*:/i.test(text))return {kind:'statement',prefix:text.match(reserveStart)[0],cmd:'reserve'};
  if(isComment(text)||!text.trim())return null;
- const before=text.match(/^ *(?:(?:\[(?:(?:\d+\.)+\d+)?\]|Step\s+\d+(?:\.\d+)*[.:]?)\s*)?/i)[0],body=text.slice(before.length);
+ const before=text.match(nbStepPrefix)[0],body=text.slice(before.length);
  if(intuition.test(body))return {kind:'comment',prefix:'',cmd:'intuition'};
  const create=body.match(/^Create\s+a\s+theorem(?=[.\s]|$)/i);
  if(create)return {kind:'statement',prefix:before+create[0],cmd:'create'};
  const equivalence=body.match(/^We\s+(?:always\s+have|define)\s*:/i);
  if(equivalence)return {kind:'proof',prefix:before+equivalence[0]};
- const phrase=body.match(/^(?:Now\s+(?:let|assume)|Let|Suppose(?:\s+that)?|Assume\s+(?:furthermore|further|moreover|we\s+are\s+given))(?=[:.\s,]|$)/i)
+ const phrase=body.match(namedProofLead)||body.match(nextLead)||body.match(completesLead)||
+   body.match(/^(?:Now\s+(?:let|assume)|Let|Suppose(?:\s+that)?|Assume\s+(?:furthermore|further|moreover|we\s+are\s+given))(?=[:.\s,]|$)/i)
    ||body.match(closeLead)||body.match(choiceLead)||body.match(easyLead)||body.match(restLead);
  if(phrase)return {kind:'proof',prefix:before+phrase[0]};
  // A heading with a final stop may already have a number and/or title.
@@ -142,17 +149,33 @@ const nbOpener=/^\s*Proof\.\s*/i;
 function nbContext(doc,i){
  const rows=structure(doc).rows,row=rows[i],prior=rows[i-1];
  const group=row?.paragraph;
- const first=group?.steps.find(s=>!s.comment)?.physical;
- const opening=group?.attached&&first===i;
- const previous=prior?.paragraph;
- const ongoing=group&&first!=null&&first<i||
-   previous&&previous.end===i-1&&!previous.closed&&previous.steps.some(s=>!s.comment);
+ // A leading part title already carries the printed "Proof.". A following
+ // paragraph resumes the argument without another opener in its text.
+ const first=group?.steps.find(s=>!s.comment||s.sectionMarker&&!s.sectionMarker.closing)?.physical;
+ const opening=group?.attached&&first===i&&!row.cluster;
+ let ongoing=group&&first!=null&&first<=i;
+ // A trailing part heading or blank before the next theorem can still be
+ // outside the parser's range while typing its first deduction.
+ if(!ongoing){
+   let part=false;
+   for(let j=i-1;j>=0;j--){
+     const p=rows[j],line=p.line.text;
+     if(p.paragraph){
+       ongoing=!p.paragraph.closed&&p.paragraph.steps.some(s=>!s.comment);
+       break
+     }
+     if(line.trim()&&!isComment(line)){ongoing=part&&proofClaim(p);break}
+     const marker=clusterMarker(line,true);
+     if(marker?.kind==='Supercluster'||marker?.closing&&!marker.proofPart)break;
+     part||=!!marker?.proofPart&&!marker.closing
+   }
+ }
  const explicit=row&&!group&&row.depth>0||prior?.cmd==='proof'||rows[row?.root]?.cmd==='argument';
  // Keep the vocabulary for this position while its line changes. Avoid
  // rebuilding the catalogue for every character or for an ordinary heading.
  let names,macros;
  return {
-   explicitComment:nbEmptyComment.test(row.line.text)||
+   explicitComment:!!row.cluster?.proofPart||nbEmptyComment.test(row.line.text)||
      /^ *#[ \t]*#/.test(row.line.text)&&nbProseLine(row.line.text),
    afterClaim:!!prior&&proofClaim(prior),opening,inside:!!(ongoing||explicit),argument:!!(row?.depth&&!group||rows[row?.root]?.cmd==='argument'),
    theory:rows[row?.root]?.stamp,
@@ -176,10 +199,13 @@ function nbCommentInput(edit){
    if(!nbEmptyComment.test(edit.raw)||!/^[ \t]/.test(text))return;
    body=text.trimStart()
  }else{
-   if(!/^ *#/.test(text))return;
+   const opening=text.match(nbOpener);
+   const source=opening?text.slice(opening[0].length):text;
+   if(!/^ *#/.test(source))return;
+   if(opening)context.inside=true;
    context.explicitComment=true;
    if(nbProseLine(edit.raw))return;
-   body=nbCommentBody(text)
+   body=nbCommentBody(source)
  }
  const removed=text.length-body.length;
  const [a,b]=nbSelection(node);
@@ -286,13 +312,15 @@ function nbEntry(text,context={},original='',mode='auto'){
  // never convert the surrounding command to a comment or a new assertion.
  const preference=protectedLead||first?.labelled||context.opening||first?.cmd==='qed'?'auto':mode;
  const inside=!!(context.inside||opener);
- const stepLead=inside&&/^\s*Step(?:\.|[ \t]+\d+(?:\.\d+)*\.)/.test(plain);
+ const stepLead=inside&&/^\s*Step(?:\.|\s*:|[ \t]+\d+(?:\.\d+)*\.)/i.test(plain);
  const bare=!first&&plain.trim()&&!isComment(plain);
  const raw=mode==='raw'&&bare;
  if(opener){
    // Keep a quoted example intact. A tab-prefixed draft may still be
    // an unfinished proof opener or first deduction.
    if(/^ *#/.test(original)&&nbOpener.test(prior))return prose();
+   if(/^ *#/.test(plain))return result(plain,'comment','comment');
+   if(clusterMarker('# '+plain,true)?.proofPart)return result('# '+plain,'comment','comment');
    if(display&&mode==='auto')return result(nbDisplayLine(text),'expression','expressions');
    const formal=stepLead||first?.kind==='proof'||/^Introduce\b/i.test(plain)||
      (raw||mode==='deductions'||existingBare)&&bare;
@@ -345,7 +373,7 @@ function nbEntry(text,context={},original='',mode='auto'){
  }
  return prose()
 }
-function nbPaste(text,edit){
+function nbPaste(text,edit,splitProof=false){
  const rows=nbTeXParagraphs(text);
  for(let j=rows.length-2;j>=0;j--)if(/^[ \t]*Proof\.[ \t]*$/i.test(rows[j])&&rows[j+1]&&!nbTeXBlock(rows[j+1]))
    rows.splice(j,2,'Proof. '+rows[j+1]);
@@ -353,8 +381,14 @@ function nbPaste(text,edit){
  let context=edit.context,number=context.theory;
  let pins;
  const vocabulary=()=>pins??=new Set(edit.context.pins);
- for(const [i,s] of rows.entries()){
-   const entry=nbEntry(s,context,i?'':edit.original,edit.paragraphMode);
+ for(let i=0;i<rows.length;i++){
+   let s=rows[i];
+   if(!context.explicitComment&&(context.inside||nbOpener.test(s))&&!isComment(s)&&
+      nbPendingCustom.test(s)&&rows[i+1]?.trim()&&!isComment(rows[i+1])&&!nbTeXBlock(rows[i+1]))
+     s=s.trimEnd()+' '+rows.splice(i+1,1)[0].trimStart();
+   // When Enter separates two existing deductions, keep a bare assertion
+   // in the second paragraph a deduction, even in automatic writing mode.
+   const entry=nbEntry(s,context,i?'':edit.original,splitProof?'deductions':edit.paragraphMode);
    out.push(nbQuoteEntry(entry)?nbProseQuotes(entry.line):entry.line);
    if(i===rows.length-1)break;
    const formal=!isComment(entry.line);
@@ -362,7 +396,8 @@ function nbPaste(text,edit){
    const end=implicit&&(/(?:^|\s)QED\.\s*$/i.test(s)||easyLead.test(s.replace(nbOpener,''))||restLead.test(s));
    const root=formal&&/^\s*(?:Theory|Argument)\b/i.test(s);
    const argument=!end&&(root?/^\s*Argument\b/i.test(s):context.argument);
-   const inside=!end&&(argument||implicit||context.inside&&(!formal||!entry.line.trim()));
+   const inside=!end&&(argument||implicit||nbOpener.test(s)&&!context.explicitComment||
+     context.inside&&(!formal||!entry.line.trim()));
    // Later paragraphs of a paste should see earlier declarations, but
    // only descendants of their theory should inherit those declarations.
    if(root){

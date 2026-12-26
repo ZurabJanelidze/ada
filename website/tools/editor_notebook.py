@@ -27,7 +27,7 @@ def notebook_editor(html, once, online=False):
     # Use the same proof-local destinations on paper and while typing.
     anchor = 'const hit=marked.find(e=>e.stamp===tag.num);'
     html = once(html, anchor, 'const hit=marked.find(e=>e.stamp===tag.num)||(notebook&&localStepEntry(scope,k,tag.num));')
-    anchor = '     if(r.mark?.num&&r.stamp&&raw.slice(r.mark.from,r.mark.to)'
+    anchor = '     if(r.mark?.num&&r.stamp&&'
     html = once(html, anchor, """     if(notebook)for(const site of visibleStepSites(scope,k,raw))
        if(!out.some(p=>p.from<site.to&&site.from<p.to))add(site.from,site.to,targetOf(scope,site.target));
 """ + anchor)
