@@ -1,0 +1,174 @@
+// Structure is advisory, independent of proof verdicts, certificates and
+// undo history. Invalidation is synchronous with the CodeMirror transaction.
+const structureEffect=StateEffect.define();
+const structureState=StateField.define({
+ create:()=>null,
+ update(old,tr){
+   const effect=tr.effects.find(e=>e.is(structureEffect));
+   return effect?effect.value:tr.docChanged||old?.imports!==importSet?null:old
+ }
+});
+function liveStructure(state=editor?.state){
+ const record=state?.field(structureState,false);
+ return record?.imports===importSet?record:null
+}
+window.adaCurrentStructure=()=>{
+ const data=liveStructure();
+ return data?{...data.report,source:editor.state.doc.toString()}:null
+};
+function editorStructureBadge(value,scope){
+ const mark=window.ADAStructure?.badge(value,scope);
+ if(!mark)return null;
+ mark.contentEditable='false';
+ mark.onmousedown=e=>e.stopPropagation();
+ mark.onclick=e=>e.stopPropagation();
+ mark.onkeydown=e=>{if(e.key==='Enter'||e.key===' ')e.stopPropagation()};
+ return mark
+}
+function setStructureBadge(node,value,scope){
+ const prior=node.querySelector(':scope > .structureBadge');
+ if(prior&&prior.dataset.structure===value)return;
+ prior?.remove();
+ const mark=editorStructureBadge(value,scope);
+ if(mark)node.append(mark)
+}
+class StructureMark extends WidgetType{
+ constructor(value,scope){super();this.value=value;this.scope=scope}
+ eq(other){return this.value===other.value&&this.scope===other.scope}
+ toDOM(){return editorStructureBadge(this.value,this.scope)||el('span')}
+}
+function manuscriptStructureMarks(state,row,i,visible,ranges){
+ const snapshot=liveStructure(state);
+ if(!snapshot||!window.ADAStructure)return;
+ const line=snapshot.report.structureLines[i];
+ if(!line)return;
+ const put=(pos,value,scope)=>{
+   if(value&&visibleProofMark(state,visible,pos))
+     ranges.push(Decoration.widget({widget:new StructureMark(value,scope),side:folded(state,pos)?-3:2}).range(pos))
+ };
+ // Single sentences already have the line seal in the margin. On a
+ // multi-sentence line show the individual readings beside the sentences.
+ if(line.steps?.filter(Boolean).length>1)
+   row.steps.forEach((step,k)=>put(step.to,line.steps[k],'Step'));
+ if(snapshot.theorems.has(i))put(row.line.to,snapshot.theorems.get(i),'Theorem')
+}
+function refreshStructureMarks(state){
+ const snapshot=liveStructure(state);
+ setStructureBadge($('#manuscriptStructure'),snapshot?.report.structure,'Theory');
+ for(const page of editor.dom.querySelectorAll('.fitchPage'))page.refreshStructure?.();
+ for(const bar of document.querySelectorAll('#steps .stepbar[data-structure-line]')){
+   const line=snapshot?.report.structureLines[+bar.dataset.structureLine];
+   const k=bar.dataset.structureStep;
+   setStructureBadge(bar,k==null?line?.value:line?.steps?.[+k],k==null?'Line':'Step')
+ }
+}
+function showStructureReport(report,layout,notify=true){
+ const lines=report.structureLines,theorems=new Map();
+ for(const u of layout.units){
+   if(!u.body.length||!proofClaim(layout.meta[u.claim]))continue;
+   const values=u.rows.map(j=>lines[j]?.value);
+   if(layout.meta[u.claim].proofGroup?.closed===false)values.push('?');
+   theorems.set(u.claim,structureJoin(values))
+ }
+ clearTimeout(structureTimer);
+ editor.dispatch({effects:structureEffect.of({report,imports:importSet,theorems})});
+ if(notify)window.dispatchEvent(new Event('ada-structure-ready'))
+}
+// The workspace passes only metadata bound to the exact saved source.
+// Reject stale shapes after legacy normalisation or changes in parsing.
+window.adaRestoreStructure=record=>{
+ const lines=record?.structureLines;
+ if(!editor||!Array.isArray(lines)||lines.length!==editor.state.doc.lines)return false;
+ if(record.source!=null&&record.source!==editor.state.doc.toString())return false;
+ const meta=structure(editor.state.doc).rows;
+ const layout=localLayout(meta,checkingPlan({meta})),shape=structureLayout(meta,layout.plan);
+ const known=v=>['S','U','N','?'].includes(v);
+ const values=[];
+ for(const [i,entry] of shape.lines.entries()){
+   const line=lines[i];
+   if(!entry){if(line!=null)return false;continue}
+   if(!known(line?.value))return false;
+   if(entry.steps){
+     if(!Array.isArray(line.steps)||entry.steps.length!==line.steps.length||
+        entry.steps.some((step,k)=>step?!known(line.steps[k]):line.steps[k]!=null)||
+        structureJoin(line.steps)!==line.value)return false
+   }else if(line.steps?.length)return false;
+   values.push(line.value)
+ }
+ if(!shape.content||shape.incomplete)values.push('?');
+ const summary=structureJoin(values);
+ if(!known(record.structure)||record.structure!==summary&&record.structure!=='?')return false;
+ showStructureReport({structure:record.structure,structureLines:lines},layout,false);
+ return true
+};
+
+// Use a complete ordinary check when one is already available. A reduced
+// check may contain placeholders, which must never certify a proof.
+function captureStructure(m){
+ const {localLayout:layout,localRaw:raw}=m;
+ if(!layout||!raw?.rows||m.importError||m.pendingEdits||m.blocked?.size||
+    raw.rows.length!==layout.plan.lines.length||
+    raw.rows.some(r=>!r||r.deferred||r.restored||r.searchDeferred))return;
+ const doc=editor.state.doc,owner=active,imports=importSet;
+ const meta=structure(doc).rows;
+ if(layout.meta.length!==meta.length||layout.meta.some((r,i)=>r.line.text!==meta[i].line.text))return;
+ const report=structureReport(structureLayout(layout.meta,layout.plan),raw.rows);
+ // localSave can run during a transaction. Dispatch after its commit.
+ queueMicrotask(()=>{
+   if(owner===active&&doc===editor.state.doc&&imports===importSet)
+     showStructureReport(report,layout)
+ })
+}
+
+// With automatic proof checking off, or only a partial check, use a
+// separate read-only worker. It cannot insert steps, publish facts or
+// change the search worker's cache. Reuse its prefix across nearby edits.
+let structureTimer,structureWorker;
+function stopStructureWorker(){
+ const session=structureWorker;
+ if(session){clearTimeout(session.timer);session.engine.terminate();structureWorker=null}
+}
+function scheduleStructure(delay=650){
+ clearTimeout(structureTimer);
+ structureTimer=setTimeout(scanStructure,delay)
+}
+function scanStructure(){
+ if(!editor||liveStructure()||!editor.state.doc.length)return;
+ if(running||queued||structureWorker?.busy){scheduleStructure();return}
+ const doc=editor.state.doc,owner=active,imports=importSet;
+ const meta=structure(doc).rows,plan=checkingPlan({meta}),shape=structureLayout(meta,plan);
+ const layout=localLayout(meta,plan);
+ if(!shape.lines.some(Boolean)){
+   showStructureReport(structureReport(shape,[]),layout);return
+ }
+ const current=()=>owner===active&&doc===editor.state.doc&&imports===importSet&&!liveStructure();
+ if(structureWorker?.imports!==imports)stopStructureWorker();
+ const reuse=!!structureWorker;
+ if(!reuse){
+   let engine;
+   try{engine=workerEngine()}catch{engine=pageEngine()}
+   structureWorker={engine,imports}
+ }
+ const session=structureWorker,{engine}=session;
+ clearTimeout(session.timer);session.busy=true;
+ function fail(){
+   if(session!==structureWorker)return;
+   stopStructureWorker();
+   if(current())showStructureReport(structureReport(shape,[]),layout)
+ }
+ function send(){
+   engine.postMessage({id:'structure',boolean:active.boolean,seconds:0,searchLines:[],
+     lines:plan.lines,numbers:plan.numbers,...(reuse?{previous:'structure'}:{imports:importPayload})})
+ }
+ engine.onerror=engine.onmessageerror=fail;
+ engine.onmessage=({data:m})=>{
+   if(session!==structureWorker)return;
+   if(m.kind==='ready'){send();return}
+   if(m.kind==='failed'||m.importError){fail();return}
+   if(m.kind!=='result')return;
+   session.busy=false;
+   if(current())showStructureReport(structureReport(shape,m.rows||[]),layout);
+   session.timer=setTimeout(()=>{if(session===structureWorker)stopStructureWorker()},30000)
+ };
+ if(reuse)send();else engine.postMessage({packed,sources})
+}

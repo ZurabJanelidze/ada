@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#fff8fb">
+<meta name="description" content="What if the proof you write for a fellow mathematician were also the proof a computer checks?">
+<title>Why [ADA]? · Mathematical Theory Lab [ADA]</title>
+<link rel="stylesheet" href="assets/site.css?v=15">
+<link rel="stylesheet" href="assets/wordmark.css">
+<link rel="stylesheet" href="assets/ada-theme.css?v=27">
+<link rel="stylesheet" href="assets/katex.css">
+<link rel="stylesheet" href="assets/why.css?v=21">
+<link rel="stylesheet" href="assets/ada-help/chat.css?v=3">
+<script defer src="assets/ada-help/voice.js?v=1"></script>
+<script defer src="assets/ada-help/chat.js?v=5"></script>
+</head>
+<body data-page="why">
+<a href="#content" class="skip">Skip to content</a>
+<header id="header"></header>
+<main id="content" tabindex="-1">
+  <article class="wrap why">
+    <header>
+      <p class="why-title">Why <span class="wordmark"><span>[</span>ADA<span>]</span></span>?</p>
+      <h1>What if the proof you write for a fellow mathematician were also the proof <em>a computer checks?</em></h1>
+    </header>
+    <div class="why-text">
+      <p>The formalisation of mathematics has made remarkable progress through systems such as Lean, Rocq (formerly Coq), Isabelle and Mizar. Lean, in particular, has demonstrated the extraordinary potential of computer-assisted mathematics through the development of its extensive mathematical library, Mathlib. Mizar and Isabelle's Isar language have also made important contributions towards bringing formal proofs closer to the language of ordinary mathematics.</p>
+      <p><span class="wordmark"><span>[</span>ADA<span>]</span></span> shares these ambitions while pursuing a distinctive approach to both the foundations and the presentation of mathematics.</p>
+      <h2>A different mathematical foundation</h2>
+      <p>Lean is founded on dependent type theory, a powerful framework in which mathematical objects carry types and proofs are themselves mathematical objects. <span class="wordmark"><span>[</span>ADA<span>]</span></span> takes a different starting point. Its foundation is a small collection of rules governing the construction and application of deductive arguments. Much of what is ordinarily regarded as the underlying logical machinery of mathematics can itself be developed as a mathematical theory within <span class="wordmark"><span>[</span>ADA<span>]</span></span>.</p>
+      <p>This gives the mathematician considerable freedom in choosing how to conceptualise and organise mathematical knowledge.</p>
+      <p>Consider, for instance, an elementary observation from category theory. If two objects <span data-tex="X">X</span> and <span data-tex="Y">Y</span> are equal, then their identity morphisms are equal:</p>
+      <div class="identity" data-tex="X=Y\quad\Longrightarrow\quad 1_X=1_Y.">X = Y ⟹ 1<sub>X</sub> = 1<sub>Y</sub>.</div>
+      <p>In Lean's standard formalisation of category theory, the two identity morphisms belong to potentially different types. Expressing their equality therefore requires additional machinery associated with dependent types. In <span class="wordmark"><span>[</span>ADA<span>]</span></span>, the displayed implication can be stated directly and established by an ordinary application of the congruence of equality.</p>
+      <p>There is a trade-off. Dependent typing allows Lean to enforce automatically many conditions that must be established explicitly in <span class="wordmark"><span>[</span>ADA<span>]</span></span>. The advantage of <span class="wordmark"><span>[</span>ADA<span>]</span></span> is that such conditions can be treated as mathematical assertions, subject to the same deductive principles as any other assertion.</p>
+      <h2>Mathematics written for mathematicians</h2>
+      <p>A central ambition of <span class="wordmark"><span>[</span>ADA<span>]</span></span> is to make the distinction between writing mathematics and formalising mathematics gradually disappear.</p>
+      <p>An author introduces notation, formulates axioms, makes definitions, states theorems and constructs proofs in a language deliberately close to conventional mathematical writing. The author can determine how mathematical expressions appear in print, independently of their underlying formal representation.</p>
+      <p>Readers can follow a proof in paragraphs, examine its logical structure in Fitch style, inspect individual deductions and their dependencies, or obtain a typeset mathematical document. All these presentations arise from the same formal manuscript.</p>
+      <p>This also makes <span class="wordmark"><span>[</span>ADA<span>]</span></span> particularly attractive for teaching mathematics. A deduction that an experienced mathematician regards as immediate can be examined in detail by a student wishing to understand precisely why it holds.</p>
+      <h2>Mathematics as an evolving body of theories</h2>
+      <p>In Mathematical Theory Lab <span class="wordmark"><span>[</span>ADA<span>]</span></span>, the theory is the principal unit of mathematical publication. Each theory can introduce its own vocabulary, inherit previously established results, and become the foundation for further theories. The relationships between theories can be explored visually, allowing readers to trace the development of mathematical ideas back to their assumptions.</p>
+      <p>Lean and other established proof assistants enjoy substantial advantages in maturity, automation, mathematical coverage and experience accumulated through large-scale formalisation projects. <span class="wordmark"><span>[</span>ADA<span>]</span></span> is at a considerably earlier stage of development.</p>
+      <p>Its ambition, however, extends beyond the computer verification of existing mathematics. It is to provide an environment in which mathematicians can develop, communicate, explore and publish new mathematics, with formal verification forming a natural part of the creative process.</p>
+      <p class="closing"><strong>Ultimately, the aim of <span class="wordmark"><span>[</span>ADA<span>]</span></span> is to make formally verified mathematics as natural to write, read and share as mathematics itself.</strong></p>
+    </div>
+  </article>
+</main>
+<footer id="footer"></footer>
+<script src="data/catalogue.js"></script>
+<script src="assets/katex.js"></script>
+<script src="assets/app.js?v=40"></script>
+</body>
+</html>

@@ -1,0 +1,105 @@
+"""Add an SVG output device to the editor's existing PDF compositor."""
+from pathlib import Path
+
+
+def paper_patch(html, once):
+    # Keep the reader model, the editor's manuscript and all export options
+    # independent of live drawing. Only the compositor accepts a second device.
+    begin = html.index('async function pdfFormulaImages(')
+    end = html.index('async function exportPDF()', begin)
+    code = html[begin:end]
+
+    def change(old, new):
+        nonlocal code
+        code = once(code, old, new)
+
+    change('async function pdfFormulaImages(requests,tick=async()=>{})',
+           'async function pdfFormulaImages(requests,tick=async()=>{},forPaper=false)')
+    change('   const levels=mask(placed);', '''   const levels=mask(placed);
+   if(forPaper)return {...metrics,cuts,ink:levels.some(k=>k!==255)?canvas.toDataURL():null};''')
+    change('async function pdfBook(model,tick){', '''async function pdfBook(model,tick,paper=null){
+ const measureImages=paper?paper.measure:pdfFormulaImages;
+ const romanFace=key=>paper?(pdfRomanFonts[key]||pdfRomanSupplement[key]):pdfRomanFace(ctx,key);''')
+    change('const face=fonts[font]??=pdfRomanFace(ctx,font);', 'const face=fonts[font]??=romanFace(font);')
+    change('const f=fonts[k]??=pdfRomanFace(ctx,k);','const f=fonts[k]??=romanFace(k);')
+    change('const imgs=await pdfFormulaImages(requests,','const imgs=await measureImages(requests,')
+    change('const extra=await pdfFormulaImages(requests.slice(imgs.length),',
+           'const extra=await measureImages(requests.slice(imgs.length),')
+    change('   group.push(pg);y=top', '''   group.push(pg);y=top;
+   if(paper)paper.begin(pg,W,H)''')
+    change('   for(const run of wordRuns(font,s)){', '''   if(paper)return paper.text(pg,s,x,base,size,font,ink);
+   for(const run of wordRuns(font,s)){''')
+    change(' function lineAt(x,y1,x2,y2,w=.42){',''' function lineAt(x,y1,x2,y2,w=.42){
+   if(paper)return paper.rule(pg,x,y1,x2,y2,w);''')
+    change(' function drawFormula(p,x,baseline){',''' function drawFormula(p,x,baseline){
+   if(paper)return paper.formula(pg,imgs[p.img],p,x,baseline);''')
+    change('function reset(){line={a:size*.81', 'function reset(){line={size,a:size*.81')
+    change('     drawLine(row,x,ww,link)', '''     if(paper)paper.line(pg,x,y,ww,row.ht,row.size||bodySize,y+row.base);
+     drawLine(row,x,ww,link)''')
+    change('   const left=L+(C-w)/2,top=y+47;', '''   const left=L+(C-w)/2,top=y+47;
+   if(paper)paper.graph(pg,plate,left,top);''')
+    # The graph label renderer uses a local coordinate system whose baseline
+    # origin in the PDF is H. Compensate for the scale before translating.
+    change('       y=H-hh/2;', '''       y=H-hh/2;
+       if(paper)paper.label(pg,x,H-base-zoom*H,zoom);''')
+    change('       y=startY;pg.ops.push', '''       if(paper)paper.label(null);
+       y=startY;pg.ops.push''')
+
+    # Use the same painted portrait, wordmark, running matter and leader dots.
+    change('const artwork=await publicationArtwork().catch(()=>null);',
+           '''const artwork=paper?await notebookArtwork(publicationArtwork):await publicationArtwork().catch(()=>null);''')
+    change("    const image=await doc.embedPng(node.toDataURL('image/png'));", """    if(paper){
+      art[name]={href:node.toDataURL('image/png'),w:node.width/em,h:node.height/em};return
+    }
+    const image=await doc.embedPng(node.toDataURL('image/png'));""")
+    change('  const object=artwork[key];','''  const object=artwork[key];
+  if(paper)return paper.art(pg,object,x,top,w,h);''')
+    change('  pg.images.add(image.id);','''  if(paper)return paper.art(pg,image,x+offset*size,top+offset*size,image.w*size,image.h*size,true);
+  pg.images.add(image.id);''')
+    change('    showArt(key,x,base-.94*size,w,size*artwork[key].h);',
+           '    showArt(key,x,base-.94*size,w,size*artwork[key].h);\n    if(paper)return w;')
+    change('function hairline(at){',"""function hairline(at){
+  if(paper)return paper.rule(pg,L,at,R,at,.45,'#b9b6c7');""")
+    change('     const begin=x+last.w+6;',"""     const begin=x+last.w+6;
+     if(paper&&to>begin+10)paper.rule(pg,begin,base-1,to-6,base-1,.68,'#adadad',true);""")
+
+    # Keep literal [ADA] runs in the compositor, with the same fixed
+    # advance for line wrapping, painting and caret hit testing.
+    change('     if(!run.text){out.push(run);continue}',
+           '     if(!run.text||paper&&run.nbRaw){out.push(run);continue}')
+    change(' function width(font,size,s){', ''' function width(font,size,s){
+   if(paper&&font==='NbRaw')return nbRawAdvance(size)*Array.from(s).length;''')
+    change("     const font='R'+(r.bold||head||style.bold?",
+           "     const font=paper&&r.nbRaw?'NbRaw':'R'+(r.bold||head||style.bold?")
+
+    # Measure and draw an individual paragraph between complete layouts.
+    # Use the exact same line breaking and math promotion rules as the book.
+    change(" await tick(.71,'Laying out the manuscript',true);", """ if(paper&&model.nbLine){
+   const b=blocks[0],{pad,style}=bodyLayout(b);
+   page(main,'normal',model.nbLine.y);paper.scope(b);
+   put(linesFor(b.runs,style,C-pad),L+pad);
+   return paper.finish(main,targets)
+ }
+ await tick(.71,'Laying out the manuscript',true);""")
+    # Tag only actual manuscript rows for editing. The automatically generated
+    # index, references, running heads, graphs and contents remain print matter.
+    change(' for(const [i,b] of blocks.entries()){',''' for(const [i,b] of blocks.entries()){
+   if(paper)paper.scope(Number.isInteger(b.nbFrom)&&!b.plate?b:null);''')
+    change('     mark(b.id,0);mark(headings.get(b),0);','''     mark(b.id,0);mark(headings.get(b),0);
+     if(paper&&b.label)paper.line(pg,L,y-10,C,15,b.label.startsWith('Theory')?20:bodySize,y);''')
+    change(' if(!main.length)throw Error("Add some text to the document before exporting.");',''' if(paper){
+   paper.scope(null);
+   if(!main.length)next()
+ }
+ if(!main.length)throw Error("Add some text to the document before exporting.");''')
+    change('  put(frontRows(runs,style),L,C,extra)',"""  if(paper)paper.scope(null,runs===coverTitle?'title':runs===authors?'author':
+      runs===address?'address':runs===abstract?'abstract':'msc');
+  put(frontRows(runs,style),L,C,extra);
+  if(paper)paper.scope(null)""")
+    change("    pageInk='.11 .098 .153 rg';put(rows,L,C,extra)", """    if(paper)paper.scope(null,'acknowledgements');
+    pageInk='.11 .098 .153 rg';put(rows,L,C,extra);
+    if(paper)paper.scope(null)""")
+    change(' const sheets=[...front,...main];', ''' const sheets=[...front,...main];
+ if(paper)return paper.finish(sheets,targets);''')
+    device = Path(__file__).with_suffix('.js').read_text(encoding='utf-8')
+    return html[:begin] + code + device + '\n' + html[end:]

@@ -1,0 +1,19 @@
+/* One wordmark at all sizes. Surrounding text sets the size and baseline. */
+:root{
+  --ada-serif:Georgia,"Times New Roman",serif;
+  --ada-navy:#0a0733;
+  --ada-pink:#d51a5c;
+}
+.wordmark{
+  font-family:var(--ada-serif);
+  font-style:normal;
+  font-weight:400;
+  letter-spacing:-.022em;
+  color:var(--ada-navy);
+  white-space:nowrap;
+}
+.wordmark>span{
+  font:inherit;
+  letter-spacing:inherit;
+  color:var(--ada-pink);
+}

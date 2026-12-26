@@ -1,0 +1,57 @@
+#editorHeader #viewMenuPanel .languageOption[aria-pressed=true]{background:var(--mint);color:var(--green)}
+#editorHeader #viewMenuPanel .languageOption[aria-pressed=true]::after{content:"✓";margin-left:auto}
+#editorHeader #viewMenuPanel{width:min(272px,calc(100vw - 12px))}
+#editorHeader #viewMenuPanel :is(#hideCertificates,#hideStructureBadges){justify-content:space-between;padding-left:36px}
+/* Include the edition portraits in the editor's inheritance and publication dialogs. */
+body.hideCertificates .adaProofBadge{display:none!important}
+#viewMenuPanel .languageOption[data-language=python]{margin-bottom:5px}
+#languageMode{font:600 13px system-ui;color:var(--green);cursor:pointer;background:var(--bg);height:30px;border:1px solid var(--line);border-radius:7px;padding:0 5px}
+#languageMode:focus-visible{outline:2px solid var(--teal)}
+#source:not([data-language]) :is(#editLanguage,#copyLanguage,.languageReadOnly),
+#source[data-language] :is(#editor,#commands,#imports,#symbolBar),
+#source[data-language] .toolbar>:is(#formulators,#tokens,#expression,#showSymbols,#renderAll,.ic,.sep){display:none!important}
+#source[data-language] .toolbar h1{display:flex}
+#source .languageReadOnly{color:var(--sub);padding:0 10px;font-size:12px}
+#source #editLanguage{color:var(--green);border:1px solid var(--line);margin-right:6px}
+#languageView{flex:1;min-height:0;overflow:auto;padding:14px clamp(10px,2vw,30px) 6em;font:var(--size,16px)/1.6 var(--mono);outline-offset:-3px;user-select:text;-webkit-user-select:text}
+#languageView *:not(button){user-select:text;-webkit-user-select:text}
+#languageView .languageStatus{padding:9px 13px;margin:0 0 14px;border-left:3px solid #eea93f;font:500 14px/1.6 system-ui}
+#source[data-language=python] #languageView{background:#f1f2f4;color:#17213c}
+#languageView .pythonProofCode{font:inherit;overflow:visible;white-space:pre-wrap;overflow-wrap:anywhere;color:inherit;background:none;border:none;margin:0;padding:0;max-height:none}
+#source[data-language=ada] #languageView{background:#000;color:#f4f6ff;color-scheme:dark}
+#languageView .languageStatus+button{background:white;color:var(--green)}
+#languageView .explicitImport{border-bottom:1px solid #364156;margin-bottom:8px;padding:8px 0;background:none}
+.explicitImport>summary{color:#b6d1f7;cursor:pointer;font:600 14px/1.6 system-ui}
+.explicitScope{margin-left:calc(.45 * var(--scopeWidth));padding-left:calc(.55 * var(--scopeWidth));border-left:2px solid #82afda}
+.explicitRow{display:grid;grid-template-columns:6.8em minmax(0,1fr);align-items:baseline;padding:5px 0;content-visibility:auto;contain-intrinsic-size:auto 42px}
+.explicitRow:hover{background-color:#0d1220}
+.explicitRow .explicitRef{font:500 .81em/1.55 var(--mono);color:#b3c6e9;padding:2px 5px;display:inline-block;overflow-wrap:anywhere;white-space:normal;width:fit-content;height:auto;text-align:left}
+.explicitRow button.explicitRef:hover{background:#243656;color:white}
+.explicitBody{overflow-wrap:anywhere;white-space:pre-wrap;min-width:0}
+.explicitKind{font:600 .85em/1.5 system-ui;display:inline-block;color:#76f7b3;margin-right:1.1em}
+.explicitRow:is([data-kind=proof],[data-kind=qed]) .explicitKind{color:#ff9ace}
+.explicitRow:is([data-kind=axiom],[data-kind=assume],[data-kind=definition]) .explicitKind{color:#ffc16d}
+.explicitRow[data-kind=notation] .explicitKind{color:#c7a8ff}
+.explicitRow[data-kind=prooflink]{font-size:.88em;margin:0 0 9px;border-bottom:1px solid #293044}
+.explicitTitle .explicitBody{font:600 1.15em/1.6 system-ui;color:white}
+.explicitPremises .explicitBody:after{content:"";display:block;border-bottom:1.5px solid #82afda;margin:7px 0 0 calc(-6.8em - .55 * var(--scopeWidth));width:min(100%,23em)}
+.explicitNote,.explicitReason{color:#bac9e0}
+.explicitReason{font-size:.87em;margin-top:3px}
+.explicitRow.explicitGap{background:#2a1911}
+.explicitWarning{font:500 14px/1.6 system-ui;color:#ffbd8c}
+.explicitExpression{font:inherit;color:#fff}
+.adaBracket.level0,.adaPattern.tone0{color:#7ce4ff}
+.adaBracket.level1{color:#d4deff}
+.adaBracket.level2,.adaPattern.tone1{color:#ff9de4}
+.adaBracket.level3,.adaPattern.tone2{color:#97f9c5}
+.adaPattern.tone3{color:#ceaeff}
+.adaPattern.tone4{color:#ffb981}
+.adaSlot{color:#ffe566;font-weight:bold}
+.adaColon{color:#ff808d;font-weight:bold}
+@container(max-width:570px){
+ #source[data-language] .languageReadOnly{display:none}
+ #source[data-language] .toolbar button:is(#editLanguage,#copyLanguage){padding:0 5px}
+ .explicitRow{grid-template-columns:4.9em minmax(0,1fr)}
+ .explicitPremises .explicitBody:after{margin-left:calc(-4.9em - .55 * var(--scopeWidth))}
+ #languageView{font-size:14px}
+}

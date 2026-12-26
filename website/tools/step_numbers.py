@@ -1,0 +1,135 @@
+"""Install the common proof-local labels in the interactive and print models."""
+from pathlib import Path
+
+
+def install_step_numbers(html, once):
+    point = 'function displayNumbering(rows){'
+    code = Path(__file__).with_suffix('.js').read_text(encoding='utf-8')
+    return once(html, point, code + '\n' + point)
+
+
+def proof_steps(html, once):
+    from editor_step_numbers import step_renumber
+    from editor_step_print import step_print
+    from editor_step_ui import apply_step_ui
+
+    html = install_step_numbers(html, once)
+    html = step_renumber(html, once)
+    html = step_print(html, once)
+    html = apply_step_ui(html, once)
+
+    def change(old, new):
+        nonlocal html
+        html = once(html, old, new)
+
+    point = 'function typeVisibleParts(tr){'
+    change(point, Path(__file__).with_name('step_input.js').read_text(encoding='utf-8') + '\n' + point)
+    # Every inline search opener, including “This yields”, participates in
+    # the same incremental proof recognition and citation menus as “Then”.
+    change("if(!['','assume','introduce','conclude','then'].includes(base.rows[j].cmd))break;",
+           "if(!isProofStep(base.rows[j].cmd)&&!['','assume','introduce','conclude'].includes(base.rows[j].cmd))break;")
+    change("['introduce','conclude','proof','compute','prove','then'].includes(kind)",
+           "isSearch(kind)||['introduce','conclude','proof'].includes(kind)")
+    change("const step=scope[k],at=step.from??step.line.from;",
+           "const step=scope[k],at=stepCommandFrom(step,ctx.pos);")
+    change("wordGuidance(s.sliceDoc(sentence.step.from,p),sentence.rows,sentence.i)",
+           "wordGuidance(s.sliceDoc(stepCommandFrom(sentence.step,p),p),sentence.rows,sentence.i)")
+    change("const also={label:'and',apply:'and ',detail:",
+           "const also={label:'and',apply:'and ',continuation:true,detail:")
+    change("choice?.continuation||/(?:^|",
+           "choice?.continuation||choice?.detail===useHintsDetail||isProofStep(commandKey(text.toString()))||/(?:^|")
+    # Guidance sees the stored bracket address before the checker replaces
+    # it by a margin reference. Treat a selected step as a complete hint.
+    change("if(raw.startsWith('@')){\n   kind='margin';matches=entries.filter(o=>o.ref===raw)",
+           """if(raw.startsWith('[')){
+   kind='number';matches=entries.filter(o=>o.localStep&&o.stepInput===raw)
+ }else if(raw.startsWith('@')){
+   kind='margin';matches=entries.filter(o=>o.ref===raw)""")
+    # A marker can be the entire first line while the user is still typing.
+    # Only its own address qualifies. A standalone earlier address is a use.
+    change(r"first=raw.trim().replace(/^\[(?:[\d.]+)?\]\s*/,'');",
+           r"first=raw.trim().replace(/^\[(?:[\d.]+)?\]\s*(?=\S)/,'');")
+    change(" const {mark,masked,tags}=item.comment?{mark:null,masked:item.text,tags:[]}:labelParts(item.text,true);",
+           """ const pending=!item.comment&&(item.text==='[]'||item.text==='['+group.stamp+'.'+(group.seq+1)+']');
+ const {mark,masked,tags}=pending?{mark:{from:0,to:item.text.length,num:item.text.slice(1,-1)},masked:'',tags:[]}:
+   item.comment?{mark:null,masked:item.text,tags:[]}:labelParts(item.text,true);""")
+    change(" if(!item.comment&&(!raw.trim()||cmd==='qed'&&",
+           " if(pending)step.waiting=true;\n else if(!item.comment&&(!raw.trim()||cmd==='qed'&&")
+    # In explicit Proof / QED blocks there is one command per physical
+    # row. Reserve the address while the command word is still incomplete.
+    anchor = "   const expected=(frame.stamp||section||1)+'.'+(frame.step+1);"
+    change(anchor, anchor + """
+   if(!typed&&stack.length>1&&tagged&&line.text.trim()==='['+expected+']'){
+     tagged.mark=tagged.tags.shift();
+     tagged.masked=''
+   }
+   const pendingMark=!typed&&stack.length>1&&tagged?.mark&&
+     !line.text.slice(0,tagged.mark.from).trim()&&!tagged.masked.trimEnd().endsWith('.');
+   if(pendingMark)part.waiting=true;""")
+    change("}else if(typed&&typed!=='qed'&&typed!=='prooflink'&&typed!=='inherit'){",
+           "}else if(pendingMark||typed&&typed!=='qed'&&typed!=='prooflink'&&typed!=='inherit'){")
+    # A pasted Step citation carries the displayed selector, even when a
+    # complete sentence was copied. Plain .ada pastes keep stored selectors.
+    change(r"if(paste&&!/^(?:\[[\d.]+\])?#?\d+$/.test(text))return;",
+           r"if(paste&&!tr.effects.some(e=>e.is(visibleStepPaste))&&!/^(?:\[[\d.]+\])?#?\d+$/.test(text))return;")
+    change("if(!found)return '!citation-error ['+t.num+'] is not an earlier marked step in this scope.';",
+           "if(!found)return '!citation-error '+(stepDisplay(rows,r,t.num)||'['+t.num+']')+' is not an earlier marked step in this scope.';")
+    change('EditorState.transactionFilter.of(formatHeadings),',
+           'EditorState.transactionFilter.of(formatHeadings),EditorState.transactionFilter.of(typeStepReferences),')
+    change('EditorView.clipboardInputFilter.of(pasteText),',
+           'EditorView.clipboardInputFilter.of(pasteText),EditorView.clipboardOutputFilter.of(copyStepReferences),EditorView.atomicRanges.of(stepAtomicRanges),')
+    # Keep proof numbers visible while editing, including on a line that
+    # also has a hidden assumption or renumbered component selector.
+    change(' if(!nums.changed&&!showParts&&!view.hasFocus)return;', '')
+    change("     if(!nums.changed&&!line.text.includes('#'))continue;",
+           "     if(!nums.changed&&!/[#\\[]/.test(line.text)&&!numericStepSyntax.test(line.text))continue;")
+    change("     if((showParts||editing.has(n))&&line.text.includes('#')){",
+           """     if(line.text.includes('[')||numericStepSyntax.test(line.text))for(const {from,to,value} of stepLineEdits(doc,i))
+       replace(line.from+from,line.from+to,value,true);
+     if((showParts||editing.has(n))&&line.text.includes('#')){""")
+    change("if(tag?.num)replace(base+tag.from+1,base+tag.to-1,nums.number(tag.num))",
+           "if(tag?.num&&!stepTagLabel(rows,r,tag))replace(base+tag.from+1,base+tag.to-1,nums.number(tag.num))")
+    change("function numberSteps(rows,tr,edits){",
+           "function numberSteps(rows,tr,edits){\n if(tr)followParagraphNumbers(rows,tr,edits);")
+    change("         if(!hit.target||hit.kind!=='number')continue;",
+           """         if(!hit.target||hit.kind!=='number')continue;
+         if(!hit.target.prefix&&stepDisplay(rows,r,hit.target.stamp))continue;""")
+    # The ordinary "by" menu includes both local sentences and public
+    # statements. Keep a stored address for insertion, including unmarked
+    # targets in old manuscripts that cite an Assumption or Conclusion.
+    change(" const entries=citationOptions(rows,i);\n const checked=equalPrefix(vocabulary,rows,i)?vocabulary.rows:null;",
+           r""" const entries=citationOptions(rows,i);
+ for(const entry of entries){
+   if(entry.prefix)continue;
+   const target=rows[entry.index],label=stepDisplay(rows,target);
+   if(!label)continue;
+   entry.localStep=label;
+   entry.stepInput=stepCitation(target,target.stamp);
+   entry.text=proofStepText(rows,target).replace(/^Step [\d.]+\s*/,'')
+ }
+ const checked=equalPrefix(vocabulary,rows,i)?vocabulary.rows:null;""")
+    change("   const caption=nums.citation(entry,printed),short=nums.citation(entry,label);",
+           "   const caption=entry.localStep||nums.citation(entry,printed),short=entry.localStep||nums.citation(entry,label);")
+    change("   const insert=byName?named:printed;", "   const insert=byName?named:entry.stepInput||printed;")
+    change("   const detail=[other,ref,!labelMatch", "   const detail=[other,entry.localStep?'':ref,!labelMatch")
+    # Selecting a menu item inserts its stored identity, not its caption.
+    change(" const options=markedSteps(scope,k).filter(c=>nums.number(c.stamp).startsWith(match[1])||c.stamp.startsWith(match[1])).map(c=>{\n   const label='['+nums.number(c.stamp)+']',row=scope[c.index];",
+           """ const options=markedSteps(scope,k).filter(c=>
+   stepDisplay(rows,scope[c.index]).slice(5).startsWith(match[1])||
+   nums.number(c.stamp).startsWith(match[1])||c.stamp.startsWith(match[1])).map(c=>{
+   const row=scope[c.index],label=stepDisplay(rows,row)||'['+nums.number(c.stamp)+']';""")
+    change(r"detail:nums.text((row.raw||row.line.text).replace(/\s*\[[\d.]+\]/,'').trim())",
+           r"detail:nums.text(proofStepText(scope,row).replace(/^Step [\d.]+\s*/,'').trim())")
+    change(" const brackets=bracketMenu(ctx,rows,i);",
+           r""" const typedStep=stepQuery(raw);
+ if(typedStep){
+   const needle=typedStep.toLowerCase().replace(/\s+/g,' ');
+   const options=proofStepOptions(ctx.state.doc,ctx.pos).filter(o=>o.label.toLowerCase().startsWith(needle))
+     .map(o=>({label:o.label,detail:o.detail,apply:o.input}));
+   return options.length?{from:ctx.pos-typedStep.length,options,filter:false}:null
+ }
+ if(/\bStep[ \t]*$/i.test(raw))return null;
+ const brackets=bracketMenu(ctx,rows,i);""")
+    change(r"if(/(?:^|[\s)}])\[[\d.]*$/.test(raw)||sentence&&",
+           r"if(/\bSte?p?(?:\s+[\d.]*)?$/i.test(raw)||/(?:^|[\s)}])\[[\d.]*$/.test(raw)||sentence&&")
+    return html

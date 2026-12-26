@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#fff8fb">
+<meta name="description" content="Explore the places of a formulator and how ADA classifies expressions, deductions, theorems and theories.">
+<title>Saturation and uniformity · Mathematical Theory Lab [ADA]</title>
+<link rel="stylesheet" href="assets/site.css?v=15">
+<link rel="stylesheet" href="assets/wordmark.css">
+<link rel="stylesheet" href="assets/ada-theme.css?v=30">
+<link rel="stylesheet" href="assets/structure-badge.css?v=1">
+<link rel="stylesheet" href="assets/structure-guide.css?v=1">
+<link rel="stylesheet" href="assets/ada-help/chat.css?v=3">
+<script defer src="assets/ada-help/voice.js?v=1"></script>
+<script defer src="assets/ada-help/chat.js?v=5"></script>
+</head>
+<body data-page="structure">
+<a href="#content" class="skip">Skip to content</a>
+<header id="header"></header>
+<main id="content" tabindex="-1">
+<article class="structureGuide wrap">
+  <header>
+    <p class="guideKicker">Reading the badges</p>
+    <h1>Saturation <em>and</em> uniformity</h1>
+    <p class="guideLead">A formulator has places for inputs. Saturation asks whether every place is filled. Uniformity asks whether the same places are filled at every use.</p>
+  </header>
+  <figure class="slotDemo" aria-labelledby="demoLabel">
+    <div class="slotStage">
+      <div id="demoLabel">Suppose <i>M</i>(,) and <i>P</i>() are already declared.</div>
+      <div class="slotFormula" role="group" aria-label="Two uses of the unary formulator P inside M">
+        <i>M</i>(<i>P</i>(<button data-slot="a" aria-pressed="true" aria-label="First place, a">a</button>),&thinsp;<i>P</i>(<button data-slot="b" aria-pressed="true" aria-label="Second place, b">b</button>))
+      </div>
+      <p>Select either input to empty or fill its place.</p>
+    </div>
+    <figcaption aria-live="polite" aria-atomic="true">
+      <span class="structureBadge" aria-hidden="true" data-structure="S"></span>
+      <div><strong>Saturated</strong><p>Both uses of P fill their only place. The inputs may differ.</p></div>
+    </figcaption>
+  </figure>
+  <div class="guideText">
+    <section>
+      <h2>Reading an expression</h2>
+      <p>For each use of an <i>n</i>-place formulator, record the subset of positions 1 through <i>n</i> that are filled. Compare uses of the same binding within the expression. A new declaration starts a fresh binding, even if its name has appeared before.</p>
+      <dl class="guideLegend">
+        <dt><span class="structureBadge" data-structure="S" aria-hidden="true"></span>Saturated</dt>
+        <dd>Every use fills all its places, and no structural cell is empty. In <code>M(P(a),P(b))</code> both uses of <i>P</i> fill position 1. Every saturated expression is uniform.</dd>
+        <dt><span class="structureBadge" data-structure="U" aria-hidden="true"></span>Uniform only</dt>
+        <dd>The filled positions agree for each binding, but saturation fails. In <code>M(P(),P())</code> both uses of <i>P</i> leave position 1 open. ADA displays only the strongest applicable badge.</dd>
+        <dt><span class="structureBadge" data-structure="N" aria-hidden="true"></span>Non-uniform</dt>
+        <dd>Two uses disagree. In <code>M(P(),P(b))</code> the first use leaves position 1 open and the second fills it. The expression has neither property.</dd>
+        <dt><span class="structureBadge" data-structure="?" aria-hidden="true"></span>Undetermined</dt>
+        <dd>ADA could not inspect the whole line or deduction. You might see this while a proof is unfinished.</dd>
+      </dl>
+      <aside><strong>Why can a declaration be saturated?</strong> Declaring <code>P()</code> reserves a place. It contributes no use. Once <i>P</i> is fixed, writing <code>P()</code> again counts as a use with no places filled.</aside>
+    </section>
+    <section>
+      <h2>From a line to a theory</h2>
+      <p><strong>Statements.</strong> ADA reads each axiom, definition or theorem statement with the names already in scope. For an inference, the premises and conclusions form one expression. A formulator may fill different places in two separate expressions while each remains uniform.</p>
+      <p><strong>Deductions.</strong> ADA inspects the rule, the specialisation inputs, the full instance before discharging premises and the statements produced. One written sentence can stand for several deductions. Its badge includes them all.</p>
+      <details>
+        <summary>How do specialisation templates count?</summary>
+        <p>A positional template may leave a place consistently open for a formal input. In <code>V() implies V(d)</code> the two uses disagree. The named template <code>(u) ↦ (V(u) implies V(d))</code> makes the parameter explicit and fills both places. ADA checks the body with <i>u</i> in scope.</p>
+      </details>
+      <p><strong>Proofs and theorems.</strong> A proof includes every step, closed subargument and nested subproof, even when folded. The theorem badge combines its statement and proof. A saturated statement can have a uniform but unsaturated proof. Such a theorem receives <span class="structureBadge" data-structure="U" aria-label="U"></span>.</p>
+      <p><strong>Theories and drafts.</strong> The theory receives <span class="structureBadge" data-structure="S" aria-label="S"></span> if all its own formal lines are saturated. It receives <span class="structureBadge" data-structure="U" aria-label="U"></span> if all are uniform and at least one is unsaturated. A non-uniform line or an incomplete scan leaves the theory without a badge.</p>
+      <p>Inherited declarations supply the context for local expressions. The lines of each inherited theory count towards its own badge. Comments, headings and blank lines do not enter the calculation.</p>
+    </section>
+    <section class="guideEnd">
+      <h2>Find a line in the editor</h2>
+      <p>Choose <strong>Proof → Check saturation &amp; uniformity</strong>. Select either count to jump to an affected line. Use <strong>Show [ADA] expression</strong> to inspect the expression itself.</p>
+      <p>These badges describe the structure of the mathematics. Proof confirmation and the [ADA] proof-generation badge are recorded separately.</p>
+      <div><a class="btn dark" href="editor/index.html" target="_blank" rel="noopener">Open editor ↗</a><a href="map.html">Explore the theory map →</a></div>
+    </section>
+  </div>
+</article>
+</main>
+<footer id="footer"></footer>
+<script src="data/catalogue.js"></script>
+<script src="assets/app.js?v=40"></script>
+<script src="assets/structure-guide.js?v=1"></script>
+</body>
+</html>

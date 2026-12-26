@@ -1,0 +1,341 @@
+<section id="editor">
+<h2>Editing a mathematical manuscript</h2>
+<p>Choose <a href="editor/">The Lab → Create</a> to open the editor. You can start with an empty document, use <strong>Help → Examples</strong> for complete manuscripts or open an existing file. <strong>Help → Guide</strong> includes a translation dictionary. Go from a sentence to its brackets and then reverse the direction to see what information the surrounding argument supplies.</p>
+
+<h3>A manuscript to explore</h3>
+<p>Read <code>R(x,y)</code> as “there is a route from x to y”. We assume three connections and a rule for joining two routes. Verify the example, save it as an .ada file and open it with <strong>File → Open file</strong> to try the editor controls below.</p>
+<pre data-example><code>Theory 1 (Routes).
+# Section (Connections):
+Formulators 1.1. a, b, c, d, R(,).
+Axiom 1.2. R(a,b).
+Axiom 1.3. R(b,c).
+Axiom 1.4. R(c,d).
+Axiom 1.5 (Join). For any x, y, z, if R(x,y), R(y,z) then R(x,z).
+# Section (Journeys):
+## Subsection (Two legs):
+Lemma 1.6 (Short route). R(a,c).
+Conclude by Axiom 1.5 with a, b, c: R(a,c). QED.
+## Subsection (Three legs):
+Theorem 1.7 (Long route). R(a,d).
+Conclude as in Lemma 1.6. Conclude by Axiom 1.5 with a, c, d: R(a,d). QED.</code></pre>
+<p>Run <strong>Recheck all</strong>. Both proofs should pass. In the last paragraph the first sentence repeats the lemma to make the dependency visible. Delete that sentence and check again. The lemma is still available when the checker looks for the premise <code>R(a,c)</code>. An explicit citation and an available premise can play different roles in the same deduction.</p>
+
+<h3>Finding a command, a name or a line</h3>
+<table>
+<thead><tr><th>To do this</th><th>Use this control</th></tr></thead>
+<tbody>
+<tr><td>Choose a command</td><td>Place the cursor on a fresh line or in a proof. The command choices follow the current context. Start typing to narrow the suggestions. Accept with Tab or a click and dismiss with Escape.</td></tr>
+<tr><td>Insert an available formulator</td><td>Choose <strong>$ Tokens</strong> or type <code>$</code> and press Space. Try <code>$R</code> followed by Space in Routes. Selecting the binary pattern places the cursor at its first input. The list includes inherited vocabulary and follows the local proof scope.</td></tr>
+<tr><td>Find earlier lines</td><td>Type <code>@</code> and press Space. Compare the margin address with the printed statement number. Comments occupy source lines. They take no statement numbers. Type <code>[</code> within a proof to find marked local steps. Use the title or label for a citation that a reader can follow.</td></tr>
+<tr><td>Insert a reference</td><td>Press Space after <code>by</code>, <code>from</code>, <code>Conclude</code> or <code>Prove</code>. In Routes, look up <code>Join</code> and compare it with <code>Axiom 1.5</code>. A colon after a complete rule application can fill in its conclusion. Type the full stop to check it.</td></tr>
+<tr><td>Type symbols</td><td>Open <strong>Symbols</strong>, choose a category or search the full palette via the ellipsis. Alternatively type <code>\in</code>, <code>\forall</code>, <code>\alpha</code> or <code>\mathbb{R}</code> and press Space. Inserting a glyph alone gives it no new deduction rule.</td></tr>
+<tr><td>Find text or undo an edit</td><td>Use Ctrl+F and Ctrl+Z, or ⌘F and ⌘Z on a Mac. The toolbar also offers Undo and Redo.</td></tr>
+<tr><td>Check edits or the entire document</td><td>Ctrl+Enter checks pending edits. Ctrl+Shift+Enter rechecks everything. Use ⌘ in place of Ctrl on a Mac.</td></tr>
+<tr><td>Save locally</td><td>Ctrl+S or ⌘S saves an .ada file. Add Shift for <strong>Save as</strong>. <a href="#workspace">Workspace saving</a> has its own button.</td></tr>
+</tbody>
+</table>
+<p>Use the <strong>Editor settings</strong> gear to adjust the text size, enable or disable typing suggestions, polish proofs or add missing full stops in an older file. Review the result of a bulk punctuation change before saving. A missing full stop may have been marking a sentence still under construction.</p>
+
+<h3>Notes, sections and folded material</h3>
+<p>Notebook recognises prose and adds <code># </code> automatically. In Source you can type this marker or press Tab at the beginning of a line to write a comment. Press Enter to return to commands and Shift+Tab to remove the leading tab. In comments, use <code>$x\in A$</code> for inline LaTeX or <code>$$x\in A$$</code> for a separate display. For a formula that follows the manuscript’s formulator settings, select the expression and choose <strong>Insert expression</strong>, then <strong>Finish expression</strong>. For example, <code>Compare {{R(a,b)}} with {{R(b,a)}}.</code> mentions two assertions without assuming either one. Move off the line to see the result. A comment can still be part of the published file.</p>
+<p>A heading can contain these same double braces. Keep its final colon. Headings organise the exposition and leave mathematical scope unchanged. For example, group the two directions of an equivalence under two subsections inside the proof. Each direction still needs its own assumptions and closure.</p>
+<pre><code># Supercluster (Transport):
+## Section (Paths):
+### Subsection (From {{R(a,b)}} to {{R(a,c)}}):
+# End Subsection
+# End Section
+# End Supercluster</code></pre>
+<p>A heading at the same or higher level closes the previous group. The explicit end markers finish a group early. Use the margin signs to collapse a block and reopen one level. Shift-click the toolbar’s expand control to open every level. A folded overview lets you follow headings to named statements. The outward arrow jumps to the source. Pressing Enter at the end of a collapsed heading inserts a line <em>after</em> the hidden block. Folded proofs still participate in checking, saving and export.</p>
+<p><strong>View → Axioms first</strong> gathers this theory’s axioms and axiom-definitions at the beginning. Use an arrow there to reveal the original line. In Routes, expect four axioms and no lemma in this list. Switching the overview off leaves the manuscript and its numbering intact.</p>
+
+<h3>Formulators, templates and explanations</h3>
+<p>Open <strong>Formulators</strong>, choose the theory and search by a name or a word in an explanation. <strong>Pinned formulators</strong> contains names fixed for subsequent use, including inherited ones. <strong>Unpinned formulators</strong> includes local names and patterns prepared by a <code>Reserve:</code> comment. A reserved pattern can move to the pinned group with its explanation and displays when its theorem-definition is confirmed. The patterns <code>R</code>, <code>R()</code> and <code>R(,)</code> have separate entries. An unpinned display applies to matching local patterns within the selected theory.</p>
+<ol>
+<li>In Routes, select <code>R(,)</code> or double-click an occurrence. Add the explanation “A route from the first stop to the second”. Look for it later in the token menu.</li>
+<li>Choose <strong>Add display</strong>. Name the template “Route” and enter <code>$#1 \longrightarrow #2$</code>. Use <strong>Save and apply</strong>. The first fact should now read <em>a → b</em>.</li>
+<li>Add a second display, <code>$#2$ is reachable from $#1$</code>. <strong>Save only</strong> keeps it available. Select it and choose <strong>Apply display</strong>. Check which endpoint appears first. Click the formula to see the unchanged argument order in the source.</li>
+<li>Select <strong>Source</strong> to restore one spelling. <strong>Show displays</strong> controls the use of templates. <strong>LaTeX for unpinned</strong> affects local names in this theory. The toolbar’s <strong>LaTeX</strong> switch typesets the remaining mathematics across the document after applying the selected displays.</li>
+</ol>
+<p>Each positive placeholder number refers to the corresponding input. Repetition and omission are allowed in the display. A template such as <code>$\{x\in #2\mid #3(x)\}$</code> can fill a place in an input property. The renderer can choose a fresh bound letter to avoid a clash. Test a template with distinct sample inputs before applying it to many similar expressions. Edit its name or text with <strong>Save changes</strong>. Deleting the active template restores the source spelling. A local override can be reset with <strong>Use inherited displays</strong>.</p>
+<details><summary>Exercise · Change the relation’s wording throughout Routes</summary>
+<p>Work on a copy. Under <strong>Rename or reorder</strong>, replace the binary pattern by <code>() is reachable from ()</code> and swap the inputs. The preview for <code>R(a,b)</code> should say <code>b is reachable from a</code>. Check the affected line count, then choose <strong>Apply throughout file</strong> and recheck. This changes the declaration and uses, including those inside proofs and local descendants. The template’s input numbers follow the original inputs. Undo restores the wording and displays together.</p>
+<p>Editing a use directly changes only that occurrence. Editing an introduction can propagate a rename through its scope. If another binding would capture the new name, choose a fresh name. To change a declaration belonging to an external parent, open that parent separately.</p></details>
+
+<h3>Diagrams with implicit context</h3>
+<p>In this tiny example <code>C</code> is the context, <code>f</code> the arrow, <code>A</code> its domain and <code>B</code> its codomain. The input positions are part of the definition of the display.</p>
+<pre data-example><code>Theory 1 (Arrows).
+Formulators 1.1. Arr(,,,), C, f, A, B.
+Axiom 1.2. Arr(C,f,A,B).
+Theorem 1.3. Arr(C,f,A,B).
+Conclude Arr(C,f,A,B). QED.</code></pre>
+<p>Apply <code>$#3 \xrightarrow{#2} #4$</code> to <code>Arr(,,,)</code>. Then try this centred TikZ-cd template in the display editor.</p>
+<pre><code>$$\begin{tikzcd}
+#3 \arrow[r,"#2"] &amp; #4
+\end{tikzcd}$$</code></pre>
+<p>Both displays show <em>f</em> from <em>A</em> to <em>B</em>. The application still has four inputs. Make the context visible by adding <code>In $#1$</code> before the diagram. Under <strong>Insert a diagram</strong>, try parallel arrows or a square. The editor supports common categorical diagrams using TikZ-cd, Xy-pic and named TikZ nodes and arrows. An arbitrary TikZ drawing, special package or custom macro may exceed the browser renderer’s capabilities. Review the preview and both export formats.</p>
+
+<h3>Typography, references and numbering</h3>
+<p><strong>View → Display</strong> has a searchable list of roles. Change the style of a theorem label, a logical phrase, a proof command, a heading or a reference. Preview colour, weight, emphasis and typeface. <strong>Copy style</strong> applies an appearance to the group. <strong>LaTeX for all text</strong> controls ordinary words separately from <strong>LaTeX for expressions</strong>. Use <strong>View → Headings</strong> for size, weight and spacing by level. Apply the changes and save the .ada document to keep them.</p>
+<ul>
+<li>Turn off <strong>Show specialisations</strong> to conceal the inputs following <code>with</code>. Turn off <strong>Show part numbers (#n)</strong> to shorten <code>Step 1#3</code> to <code>Step 1</code>. Both choices affect the printed version. The complete inputs and part numbers remain available to the checker.</li>
+<li>In the catalogue, <strong>Omit repeated inputs</strong> can shorten introductions when another premise supplies the same input. An input used only in the conclusion stays explicit. Override the theory’s preference for individual unpinned formulators. In the displayed proof, count the parts of an assumption as you see them. When <code>Step 1. Let x, y, F() be such that x = y, F(x).</code> reads <code>Step 1. Assume we are given x = y, F(x).</code>, the reference to the equality reads <code>Step 1#1</code>. Type <code>Step 1#1</code> in Source or Notebook. When saving and checking the proof, [ADA] counts the three declarations as well and uses <code>[1.4.1]#4</code>.</li>
+<li>Try <strong>Show theory numbers</strong>, <strong>Number sections</strong> and <strong>Number subsections</strong>. With <strong>Nest item numbers</strong>, items restart under numbered headings. Proof headings stay unnumbered. The numbering preview shows the resulting prefix. The source keeps its reference scheme, while the displayed numbers also appear in graphs, the reader and exports. Changing existing published numbers can require a new edition.</li>
+</ul>
+
+<h3>Tracing dependencies in the manuscript</h3>
+<p>In the original Routes example open <strong>Theory → Dependence graph</strong>. In <strong>Statements</strong>, find the arrow from Lemma 1.6 to Theorem 1.7. Each arrow starts at a cited result and points to its user. Repeated citations give one arrow. After rechecking, the graph also uses dependencies recorded by the checker. Expect six statements and six arrows in this example. Use <strong>Find by name or number</strong> to locate a statement and <strong>Linked only</strong> to hide isolated vertices. Click a vertex to read its statement, follow a link or jump to source. <strong>Focus connections</strong> isolates its direct neighbours.</p>
+<p>Switch to <strong>Sections</strong> to see Connections feeding Journeys. Switch to <strong>Subsections</strong> to see Two legs feeding Three legs. Only statements within headings of the chosen kind contribute to the grouping. Expand the citation count under <strong>Uses</strong> or <strong>Used by</strong> to see which statements connect the groups.</p>
+<p>Drag a vertex to move it. In 2D drag the background to pan. In 3D drag the background to rotate, Shift-drag it to pan and Shift-drag a vertex vertically to change its depth. A focused vertex also responds to Page Up and Page Down. Zoom with the wheel, a pinch or the zoom controls. <strong>Reset layout</strong> recomputes positions. The two views keep separate layouts.</p>
+<p>Under <strong>Include in LaTeX and PDF</strong>, choose graphs for <strong>After the contents</strong>, <strong>At each section</strong> and <strong>At each subsection</strong>. Local graphs include only items in that group and use automatic layouts. Select <strong>Save views</strong>, save the document and export a PDF. Follow a graph node back to the corresponding result.</p>
+</section>
+
+<section id="search">
+<h2>Writing, finding and checking proofs</h2>
+<p>There are two different questions to ask. <em>Can I find a derivation?</em> selects a search policy and gives it a time allowance. <em>Do these written steps establish the claim?</em> asks the checker to replay them in context. An unsuccessful search leaves the mathematical question open. A successful check establishes the claim relative to the assumptions and rules used.</p>
+
+<h3>Try a two-step proof three ways</h3>
+<pre data-example><code>Theory 1 (Signals).
+Formulators 1.1. a, Ready(), Green(), Cross().
+Axiom 1.2. Ready(a).
+Axiom 1.3. For any x, if Ready(x) then Green(x).
+Axiom 1.4. For any x, if Green(x) then Cross(x).
+Theorem 1.5. Cross(a).
+Conclude by Axiom 1.3 with a: Green(a).
+Conclude by Axiom 1.4 with a: Cross(a). QED.</code></pre>
+<ol>
+<li><strong>Check the written proof.</strong> Open a copy in the editor. Set <strong>Proof search time</strong> to zero and run <strong>Recheck all</strong>. The first application supplies exactly the premise required by the second. Delete the first conclusion and check again. The missing evidence is <code>Green(a)</code>. Undo the deletion.</li>
+<li><strong>Finish a partial proof.</strong> Give the engine a positive time. Replace the final line with <code>The rest is easy by Axiom 1.4.</code> Inspect the computed remainder. The first step that you wrote is already available. Use <strong>Insert proof</strong> where offered to retain the actual deductions.</li>
+<li><strong>Search from scratch.</strong> Remove both proof lines from a fresh copy. Choose <strong>Find proof</strong> next to Theorem 1.5. Inspect the inserted paragraph and its record. With all steps explicit, repeat the zero-time check. You can now compare both written proofs step by step.</li>
+</ol>
+
+<h3>What the controls do</h3>
+<table>
+<thead><tr><th>Control</th><th>Effect</th></tr></thead>
+<tbody>
+<tr><td><strong>+</strong> and the proof arrow</td><td>Start a handwritten proof on a new line, or fold and reopen an existing one. <code>QED.</code> ends the proof. A verified intermediate step alone leaves the theorem open.</td></tr>
+<tr><td><strong>Auto recheck</strong></td><td>Checks complete sentences as you edit. Changing a statement can invalidate the proofs that depend on it. Comments and blank lines need no new proof. With a positive allowance, finishing a new theorem can trigger a search. Turn this off to enter a batch of statements or write uninterrupted.</td></tr>
+<tr><td><strong>Check edit</strong> and <strong>Recheck all</strong></td><td>Check affected results or the entire document, respectively. Unresolved search commands can run during a recheck if the time allowance is positive. Use zero to test what the written manuscript alone supplies.</td></tr>
+<tr><td><strong>Find proof</strong> and <strong>Compute all proofs</strong></td><td>Search for a selected missing proof or work through the gaps in order. Both insert editable paragraphs. A batch keeps existing written proofs and skips conjectures. Repair or remove a failed written proof if you want to replace it.</td></tr>
+<tr><td><strong>Check after search</strong></td><td>Controls the separate replay of generated prose after the engine has tested its deductions. With this off, choose <strong>Confirm</strong> to check the inserted text. <strong>Auto recheck</strong> controls later edits independently.</td></tr>
+<tr><td><strong>Insert proof steps</strong></td><td>Controls automatic expansion of successful <code>Prove</code> requests. With this off, inspect the preview and choose individual proofs to insert. The dedicated Find and Compute buttons still insert their results.</td></tr>
+<tr><td><strong>Stop</strong></td><td>Interrupts the run. Paragraphs already inserted stay in the manuscript. Undo reverses the insertions of a batch together.</td></tr>
+</tbody>
+</table>
+<p>Use <strong>Proof output</strong> to read statuses in order, jump to a statement and expand the checked steps. Where available, compare the proof wording, the [ADA] source and the recorded Python proof. Copy the output for analysis. The progress counter distinguishes proofs checked from proofs confirmed. Inherited preparation may have a separate counter. <strong>Find</strong> reports the accumulated search time, which can exceed elapsed time across workers. <strong>Check</strong> times the additional verification of the written steps.</p>
+
+<h3>Search commands and explicit directions</h3>
+<p>Try this proof with its commands written out. The assumptions of the subproof supply the evidence needed by <em>First</em>. The result of <em>First</em> supplies the premise of <em>Second</em>.</p>
+<pre data-example><code>Theory 1 (Requests).
+Formulators 1.1. P(), Q(), R().
+Axiom 1.2 (First). For any x, if P(x) then Q(x).
+Axiom 1.3 (Second). For any x, if Q(x) then R(x).
+Theorem 1.4. For any x, if P(x) then R(x).
+Let x be such that P(x). Conclude by First with x: Q(x).
+Conclude by Second with x: R(x).
+We have shown that for any x, if P(x) then R(x). QED.</code></pre>
+<p>For each experiment below use a fresh copy in the full editor with time available. The manual’s inline checker only verifies completed derivations.</p>
+<ul>
+<li>Replace <code>Conclude by First with x: Q(x).</code> with <code>Then Q(x) by First.</code> A search for one intermediate goal can use supporting facts as well as the hint. Inspect its derivation in Proof output. The original <code>Then</code> sentence can remain in the argument.</li>
+<li>Keep <code>Let x be such that P(x).</code> and replace the rest by <code>The rest is easy.</code> This requests completion from the open assumptions, including closure of the subproof.</li>
+<li>Replace the whole paragraph with <code>The proof is easy by First and Second.</code> No further QED is needed for the request. Alternatively, after the claim use <code>Prove Theorem 1.4 by using First and Second.</code> A suggestion prioritises rules. A written <code>Conclude by</code> commits to a particular application.</li>
+<li>To reuse a pattern inside an argument, start from <code>P(a)</code>, <code>P(b)</code> and the first rule. Try <code>Then Q(a) by First. Similarly, Q(b).</code> The second request tries the preceding pattern with new inputs. If it fails, the selected engine can use the remaining time to prove this step from the available premises. Iris uses the preceding pattern to rank rules during its compressed search. [ADA] checks each proposed derivation. Open the step in <strong>Proof output</strong> to see how it was obtained.</li>
+</ul>
+<p>For a finished independent argument, open <strong>Help → Examples → State a completed proof</strong>. Start a theorem or lemma, press Space after its heading and choose a completed argument. Finishing the suggested statement adds a link such as <code>Proof of Lemma 1.4 by Argument 1.2.</code> You can also write that link yourself. <strong>Matches</strong> requires agreement of inputs, ordered hypotheses, conclusions and bindings, allowing renaming of bound letters. <strong>Summary</strong> shows the argument in prose.</p>
+<p>To revise the wording of existing proofs, try <strong>Editor settings → Polish current proof</strong> or <strong>Polish all proofs</strong>. Compare the proposed paragraphs. <strong>Check and apply</strong> verifies them before replacing text. During a save you may also choose <strong>Save as written</strong>. Undo restores the previous wording.</p>
+
+<h3>Diagnosing a gap or a pending result</h3>
+<p>The up and down arrows beside <strong>Proof output</strong> go to the previous or next unchecked or unproved result, unfolding enclosing sections. They skip confirmed results and conjectures and wrap at the ends. Use <strong>No badge</strong> to find a different set of items, namely written proofs without recorded [ADA] generation, including unchecked paragraphs.</p>
+<table>
+<thead><tr><th>What you see</th><th>What to inspect</th></tr></thead>
+<tbody>
+<tr><td>Find proof or a missing proof</td><td>The statement lacks a finished derivation. Supply one, search, or deliberately mark an open problem as a conjecture.</td></tr>
+<tr><td>Confirm or unchecked</td><td>The manuscript contains steps awaiting a current verdict. Check this paragraph, especially after importing an older file.</td></tr>
+<tr><td>Invalid</td><td>Open the earliest failing step. Compare the cited rule’s input order, each premise in the current scope and the claimed output after the colon. Check the closures and the final assertion against the theorem.</td></tr>
+<tr><td>Pending or provisional</td><td>Some required evidence remains open. Follow a provisional dependency in Proof output. Complete the prerequisite, then recheck the waiting paragraph. It cannot count as a verified premise for publication.</td></tr>
+<tr><td>Confirmed</td><td>The checker accepted the proof of this statement. Inspect the assumptions and inherited results on which it depends if you need to know the strength of the result.</td></tr>
+</tbody>
+</table>
+<p>In the following experiment a statement used during search can be present before it has a proof.</p>
+<pre data-example><code>Theory 1 (A delayed premise).
+Formulators 1.1. a, P(), Q(), W().
+Axiom 1.2. For any x, P(x).
+Axiom 1.3. For any x, if P(x) then Q(x).
+Lemma 1.4. P(a).
+Conclude by Axiom 1.2 with a: P(a). QED.
+Theorem 1.5. Q(a).
+Conclude by Axiom 1.3 with a: Q(a). QED.</code></pre>
+<details><summary>Exercise · Make one proof depend on an open lemma</summary>
+<ol>
+<li>In the editor turn off Auto recheck, remove both proof paragraphs and change <code>P(x)</code> to <code>W(x)</code> in Axiom 1.2 only. Recheck all. Both results should now be missing.</li>
+<li>Use Leo with a positive time and choose <strong>Find proof</strong> on 1.5 alone. The argument via 1.3 needs <code>P(a)</code>. It can be inserted as <strong>Pending</strong> because Lemma 1.4 states exactly that. The universal assertion about <code>W</code> supplies no evidence for <code>P</code>.</li>
+<li>Restore Axiom 1.2 and put back the written proof of Lemma 1.4. Choose <strong>Recheck all</strong>. Both proofs should now pass, with no need to search again for 1.5.</li>
+</ol>
+<p>The dedicated searches can provisionally use earlier local theorems, lemmas, propositions and corollaries alongside established evidence. They exclude the target, later claims, conjectures and unproved naming declarations. Only genuine dependencies keep a proof pending. An unrelated gap can coexist with a confirmed result.</p></details>
+
+<h3>Choosing a search engine</h3>
+<p>The engines share a <a href="strategies/index.html">catalogue of proof strategies</a> and submit their work to the same checker. An ordinary unhinted search works with anonymised expressions, arities and bindings. A suggestive formulator name alone gives it no mathematical information. A short group of lemmas immediately before a theorem or proposition can receive early attention. A corollary can benefit from the preceding result.</p>
+<table>
+<thead><tr><th>Engine</th><th>Early priorities</th><th>Experiment</th></tr></thead>
+<tbody>
+<tr><td>Leo</td><td>The standard search order across the common methods.</td><td>Start with Leo on Signals to establish a comparison.</td></tr>
+<tr><td>Anna</td><td>Relevant rules and definitions, joining local premises, higher-order rules, equations and stronger induction predicates.</td><td>Add many unrelated rules and see which are used.</td></tr>
+<tr><td>Cole</td><td>Available facts and short derivations, with early targets of one, two and four deductions.</td><td>Compare the number of applications in Routes with and without the short lemma.</td></tr>
+<tr><td>Lisa</td><td>Anna’s approach with an earlier opportunity for scoped rule chaining.</td><td>Try the universal implication in Requests with the conclusion several rules away.</td></tr>
+<tr><td>Iris v2</td><td>Iris recognises the binding patterns of equality and disjunction. She searches with compressed expressions throughout, including when she uses a shared strategy. She requires saturated proofs and expands her deductions for checking.</td><td>Try proving <code>For any a, b, x, P(), if (a = x or b = x), P(a), P(b) then P(x).</code> Inspect the proof certificate and the ordinary [ADA] steps.</td></tr>
+<tr><td>Jake</td><td>Fully applied expressions and saturated derivations, even if Uniform search is off.</td><td>Compare a goal using only filled argument positions with one containing a partially applied formulator.</td></tr>
+</tbody>
+</table>
+<p><strong>Proof → Uniform search</strong> is on by default. Turning it off relaxes the requirement for Leo, Anna, Cole and Lisa. The ordinary checker still verifies existing paragraphs. Run <strong>Check saturation &amp; uniformity</strong> to inspect the manuscript, including folded proof steps. The <strong>Unsaturated</strong> and <strong>Non-uniform</strong> counters jump to the next affected line. A line can count in both. Inspect a marked margin number for details. A repeated-declaration warning can also point to an earlier occurrence in scope. These diagnostics are independent of the proof verdict.</p>
+
+<h3>Parallel searches and time limits</h3>
+<p>The default allowance is 60 seconds. <strong>Find proof</strong> can use up to 10 hours for the chosen theorem. <strong>Compute all proofs</strong> shares up to 10 hours across the whole batch, including local insertion and checking, after preparing the inherited context. Automatic searches and individual step requests have a 10-minute ceiling. Changing the slider restarts an individual search. During a batch it revises the total allowance including elapsed time. Zero stops searching and leaves ordinary checks available.</p>
+<ol>
+<li>Open <strong>Proof</strong>. Set <strong>Parallel searches</strong> to four and <strong>On the same proof</strong> to two. Assign Anna and Cole to the first two streams under <strong>Engines by stream</strong>. <strong>Default</strong> follows the main engine selector. The browser remembers these choices.</li>
+<li>On a fresh Routes copy with both paragraphs removed, start <strong>Compute all proofs</strong>. Two streams can cooperate on the earliest gap while up to two search ahead. The lead attempt has the remaining batch allowance. Searches ahead can receive smaller budgets. With <strong>Find proof</strong> all four streams tackle the selected statement.</li>
+<li>For a longer search, click the glowing portrait. Read the stream status and elapsed seconds. Hover over an expression to slow it. Drag the dials or use the keyboard arrows to change the allocation between one and eight total searches. Increasing parallelism consumes more browser memory and may make small tasks slower.</li>
+<li>Click an engine’s name to restart that stream under another policy with the remaining time. <strong>Skip</strong> ends just that attempt. Other streams on the same claim can continue. Dismissing the visualiser with Escape or a click outside lets the operation continue. Use <strong>Stop</strong> to end the run.</li>
+</ol>
+<p>Iris v2 always searches the whole goal independently, including in a team. Other engines can split obligations and exchange proposed deductions. A recipient checks a step in its own scope before using it. A flash can signal a conditional discovery. Check the final status of the paragraph. Pending paragraphs and their records survive saving and reopening.</p>
+
+<h3>Certificates, proof size and strategy history</h3>
+<p>When visible, the portrait by QED identifies an [ADA]-generated proof. Open its <strong>Proof certificate</strong> for the recorded engine and version, search time, contributing searches when applicable, deduction count, Fitch depth sum and strategy tree. The tree can describe a successful search before simplification. The counts describe the chosen proof. A direct naming step needs no search, and an older record can lack detailed methods. Consult the separate <strong>Proof check</strong> verdict for validity.</p>
+<p>The proof in Signals has two applications at depth one, hence count 2 and depth sum 2. Moving one application one level deeper would increase the sum to 3. Restatements and closures add no applications. The first assumption block counts at depth one. For comparable unhinted candidates the engine prefers fewer applications, then a smaller depth sum, then the direct proof. These measures compare the proofs found within the budget. A shorter derivation may exist.</p>
+<p>Use <strong>Proof → Proof strategies</strong> to filter by engine or method and visit a proof. Changing the selected engine leaves past records intact. Checking a handwritten proof does not confer a generation badge. Replacing the deductions can remove one. Comments and display changes leave the deductions intact. Subsections and published theories qualify when they contain at least one proof obligation and all their own required proofs have badges. Inherited proofs are assessed in their own theories.</p>
+<p>To run a new comparison, save a separate copy. <strong>Delete unbadged proofs</strong> targets the paragraphs counted by No badge. <strong>Delete all proofs</strong> also removes generated ones. Both include folded material and headings inside the selected proofs, preserve theory headings and declarations, and report inseparable commands that were skipped. Review the count before confirming. Undo reverses the bulk change in one step.</p>
+
+<h3>Milo and theorem discovery</h3>
+<p>On <a href="milo.html">Train Milo</a>, train a model from eligible generated proofs in the latest public editions. It uses aggregate counts of goal features and recorded strategies. The model stays in this browser. The page compares predictions on held-out theories with frequent strategies. A match predicts a recorded method. To test whether it actually saves time, compare fresh searches on the same claims with identical settings and <strong>Proof → Milo suggestions</strong> off and on. Suggestions can reorder eligible strategies. The engine still has to produce a replayable derivation. <strong>Remove model</strong> clears the local model.</p>
+<p>To ask for a new result, keep the axioms of Routes, omit the lemma and theorem, and type <code>Create a theorem.</code> on its own line outside a proof. Earlier evidence is available. A later statement can rule out a duplicate. The editor chat uses the end of the manuscript for the same command. Use <strong>View proof</strong>, ask for <strong>Another theorem</strong> when available, or choose <strong>Insert theorem and proof</strong>. Undo removes the pair. The search favours short claims with multi-step proofs. It can find no candidate, and a successful proposal carries no claim of novelty in the literature.</p>
+</section>
+
+<section id="workspace">
+<h2>Saving work and inheriting theories</h2>
+<p>Before a long search, decide where the next copy of the manuscript should be. A browser draft, a file on your computer, a private workspace revision and a public edition can all have the same title and different contents.</p>
+<table>
+<thead><tr><th>Copy</th><th>How to make or recover it</th><th>What to check</th></tr></thead>
+<tbody>
+<tr><td>Browser draft</td><td>Use the draft control below the editor or <strong>File → Local drafts</strong>. Search the text, inspect the first and last lines, open an earlier version separately or download a copy.</td><td>Draft recovery depends on this browser, profile and available storage. A new theory opened from the Lab or a manual example uses storage local to that tab. Save it as a file or in the private workspace before closing the tab. Clearing browser data can remove local copies.</td></tr>
+<tr><td>Local .ada file</td><td><strong>Save .ada</strong> writes the source, cover, display settings, templates, import snapshots and available proof records. Use <strong>Save as</strong> for a new destination or <strong>File → Download source</strong> for a separate download including unfinished lines.</td><td>Where supported the editor can update a linked file. Otherwise check Downloads for a new copy. Read the filename, line count and end of the saved text. Reopen it with <strong>File → Open file</strong>.</td></tr>
+<tr><td>Private workspace revision</td><td>Choose <strong>Save to workspace</strong>. To reopen it, sign in to the same account and choose the manuscript under <a href="workspace.html">Workspace → Private drafts</a>.</td><td>Look for the saved revision number. The workspace limit is 1,800,000 bytes for the full file including its headers. Preserve an .ada copy if the manuscript exceeds that size.</td></tr>
+<tr><td>Published edition</td><td>Use <strong>Review publication</strong> and then confirm the applicable public action. Reopen it from <strong>Published editions</strong> or the public catalogue.</td><td>Check the version and link. Editing or saving the private manuscript leaves the public edition in place.</td></tr>
+</tbody>
+</table>
+<p>Use <strong>New theory</strong> in the workspace or sign in from the editor when prompted. You can use Google when offered, or create an account with a username and password. A public username starts with a letter and has 3–32 letters, digits, underscores or hyphens. Password accounts require at least 12 characters. The sign-up form warns that account recovery is unavailable. The username on an edition and the author text on its cover are separate fields. See <a href="privacy.html">Privacy</a> and <a href="terms.html">Terms of Service</a>.</p>
+
+<h3>Automatic saves and conflicting copies</h3>
+<p>Once the open manuscript is linked to a private workspace draft, each newly generated proof queues a save of the <em>whole</em> current manuscript. This can include other edits, pending paragraphs, badges and strategy records. Several quick results may share one revision. Look at the dot on <strong>Save to workspace</strong>. Amber means a save is waiting and green means the server has confirmed it. Use the button yourself for subsequent hand edits and before closing the tab.</p>
+<p>If another tab saved a later revision, automatic saves pause. Keep a local .ada copy first. Use <strong>Save to workspace</strong> to review the difference. Cancel to keep the current tab unchanged, open the workspace copy to compare, or save a separate copy to preserve both. If the connection drops, keep the tab open until you have saved a copy. Compare the final proof as well as the title after reconnecting. Opening a saved document can restore statuses without starting a check. Choose <strong>Recheck all</strong> for a fresh verdict.</p>
+<details><summary>Exercise · Verify a private round trip</summary>
+<p>Save Signals privately with Theorem 1.5 missing its proof. Use Find proof and wait for the workspace confirmation. Add a final comment, save to the workspace manually and note the revision. In a fresh tab open the private draft by title and compare both the proof and the final comment. Both should be present. Opening a previously downloaded file or an earlier public edition would test a different copy.</p></details>
+
+<h3>Inheritance inside one file</h3>
+<p>Place <code>Inherit Theory 1.</code> immediately after the child’s heading. Close any open proofs of the parent before starting a child. Here two children inherit the same initial context. Compare the scope in each child.</p>
+<pre data-example><code>Theory 1 (Base).
+Formulators 1.1. P(), Q(), a.
+Axiom 1.2 (Start). P(a).
+Axiom 1.3 (Change). For any x, if P(x) then Q(x).
+Theory 2 (Extension).
+Inherit Theory 1.
+Theorem 2.1. Q(a).
+Conclude by Change with a: Q(a). QED.
+Theory 3 (Sibling).
+Inherit Theory 1.
+Theorem 3.1. P(a).
+Conclude as in Start. QED.</code></pre>
+<details><summary>Exercise · Can Sibling cite Theorem 2.1?</summary>
+<p>Replace the final two lines with <code>Theorem 3.1. Q(a).</code> and <code>Conclude as in Theorem 2.1. QED.</code> The proposed citation lies outside Sibling’s ancestry. Sibling can prove the same statement independently by applying <code>Change</code> to <code>a</code>. Alternatively, change its inheritance to Theory 2 and try the citation again.</p></details>
+
+<h3>Inheriting a Lab edition</h3>
+<ol>
+<li>In a new manuscript choose <strong>Theory → Inherit theory</strong>. Search by title, author or version. Check the public username and edition before choosing <strong>Inherit</strong>. The normal picker offers current editions. A saved document can retain a previously selected older edition.</li>
+<li>Once loaded, the menu shows <strong>Inherited</strong> and a count. Open it to inspect the dependencies, add another theory, download a parent with its prerequisites, change an edition or remove a copy. A prerequisite required by another inherited item may have its controls disabled.</li>
+<li>Use the alias shown by the editor to qualify a citation. If a parent has prefix <code>sets</code>, examples are <code>sets.pairing</code> and <code>sets.Axiom 1.5</code>, provided those entries exist. Use the suggestions to get the actual prefix, title and number. Only public results and vocabulary are shared. Local proof steps and open conjectures cannot become inherited evidence.</li>
+<li>Inspect an inherited formulator’s templates and explanations. Override a display locally if needed. A saved dependency snapshot travels with the .ada file. The checker may reuse an already verified context when the edition, ordered ancestry, source and checker agree. A mismatch can require inherited checking before the local proof run.</li>
+</ol>
+<p>Suppose two proposed parents use different editions of a common prerequisite. Read the comparison before choosing <strong>Check and inherit</strong>. This tries the new parent with the edition already present in your draft. <strong>Change edition</strong> preserves the citation prefix. Recheck all affected proofs. For an old file without a publication identifier, explicitly choose the correct public edition. If publication review detects conflicting prerequisites, follow <strong>Review inherited theories</strong> and inspect the versions it names. A single unambiguous conflict may offer a direct restoration of the required base.</p>
+
+<h3>Local files and extensions</h3>
+<p><strong>File → Import files</strong> or <strong>Import folder</strong> adds material to the current context. <strong>Open file</strong> opens a manuscript for editing. For an .ada or .txt file containing several theories, choose the desired one and its ancestors will accompany it. Expand the imported title above the source to inspect the lines. The arrows change the load order where permitted. Remove an import with the cross. Import again to refresh the saved copy.</p>
+<p>For a local experiment, save only the first four lines of Base as <code>base.ada</code>. Import it into a fresh theory, check the alias and try the Extension proof with <code>Conclude by base.Change with a: Q(a).</code> Substitute the actual alias if it differs. A loaded copy has its own lifetime. Editing the original file on disk does not revise that copy.</p>
+<p>A selected Python extension runs in a worker when you approve the import. Use only trusted files. The importer accepts a public argument such as <code>theory</code> or <code>T</code>, or declarations such as <code>FORMULATORS</code> and <code>RULES</code>. It takes the resulting public statements as premises and saves their [ADA] text. It does not independently verify the Python derivation. For publication replace local imports and extensions with verified Lab inheritance or develop the needed results in the manuscript itself.</p>
+</section>
+
+<section id="publishing">
+<h2>Preparing, exporting and publishing an edition</h2>
+<p>Start with <strong>Theory → Edit cover</strong>. Set the title, author, address, abstract, Mathematics Subject Classification and acknowledgements. Separate abstract paragraphs with a blank line and mark inline mathematics with dollar signs. Give sources, contributions and any relevant assistance in the acknowledgements. Choose <strong>Apply cover</strong> and save the draft. Review the entire file for material meant to remain private, including comments and folded paragraphs.</p>
+
+<h3>Choose an output</h3>
+<table>
+<thead><tr><th>Output</th><th>What the recipient can do</th></tr></thead>
+<tbody>
+<tr><td><strong>Save .ada</strong></td><td>Reopen the editable manuscript with its notation, imported copies and available proof records. Use it to continue a project or preserve a specific revision.</td></tr>
+<tr><td><strong>Export → Export PDF</strong></td><td>Read a browser-typeset paper with its cover, contents, acknowledgements when present, linked references and diagrams. The index combines pinned formulators and named results. Folded material is included.</td></tr>
+<tr><td><strong>Export → Export LaTeX</strong></td><td>Edit the .tex source, including supported diagrams. For a cover portrait, place the accompanying <code>ada-logo.png</code> beside the .tex file. Compile with LuaLaTeX or XeLaTeX until references and page numbers stabilise. The index needs no separate indexing tool.</td></tr>
+<tr><td><strong>File → Export proof</strong></td><td>Save the available proof output as plain text for discussion or diagnosis. Use the manuscript for further editing and checking.</td></tr>
+<tr><td><strong>File → Export Python theory</strong></td><td>Replay checked calls in a self-contained Python file with the runtime included. Finish incomplete lines and resolve proof gaps first.</td></tr>
+<tr><td><strong>Download → Python sources</strong> in the reader</td><td>Retrieve the edition’s saved ZIP when available. Extract it into a new folder and run the Python 3 command from <code>README.txt</code> there. Keep <code>ada.py</code> and the modules for the inherited editions together with the main module.</td></tr>
+</tbody>
+</table>
+<p>For a print rehearsal, export Routes with the graph after the contents. Check that the citation of the lemma leads back to it, that the index contains the named rule and that any deliberately hidden specialisations or part numbers are acceptable. Editor colours and generation portraits stay out of the printed mathematics. PDF and LaTeX use different layout engines, so compare the breaks around long displays. Check warnings about unsupported templates or unresolved references. Expand computed shortcuts into their written steps before exporting a full proof.</p>
+
+<h3>Review and release</h3>
+<ol>
+<li>Begin the formal manuscript with a Theory heading. Ensure any external dependencies correspond to published editions. Finish declarations and explicit proofs. Check with the search time at zero. Theorem-definitions, lemmas, propositions and corollaries all carry proof obligations. A labelled conjecture remains open.</li>
+<li>Choose <strong>Review publication</strong>. Check the account, title, cover, history, proposed version and proof kernel. To change the kernel, return to <strong>Proof → Proof kernel</strong> and open the review again. The comparison can run before you commit. Opening an edition you own can select its history even after a rename. An uploaded file with a matching title can suggest a history. If several match, choose deliberately. Use <strong>Start a separate theory (v1)</strong> for independent work.</li>
+<li>Read the proposed action. Confirm only when the entire manuscript, comments, cover and inherited copies are ready for others to read, download and inherit. The first public action is <strong>Publish v1</strong>.</li>
+<li>The editor saves a private revision, checks the required proofs with search disabled and prepares the Python sources with the selected kernel. If a parent was checked with a different kernel, the editor checks its source for this replay. The parent’s own certificate and ZIP stay unchanged. The server checks that the proof report covers the saved manuscript. Missing or failed proofs block release. Return to the editor to fix the first problem. A failure during verification leaves the saved draft private.</li>
+<li>After confirmation, follow <strong>View published edition</strong>. Check the version, proof counts, links to parents and downloads. If a network interruption leaves publication unconfirmed, check <strong>Published editions</strong> before another attempt.</li>
+</ol>
+
+<h3>Update, publish anew or correct a cover?</h3>
+<table>
+<thead><tr><th>Change</th><th>Action to expect</th></tr></thead>
+<tbody>
+<tr><td>Fix the address or add an acknowledgement to one public edition.</td><td>As publisher, select <strong>Edit cover</strong> in the workspace or reader, check the version and choose <strong>Save cover</strong>. That edition’s cover changes publicly. The private draft and proof report stay as they were.</td></tr>
+<tr><td>Shorten a proof, add explanatory notes or revise a template while retaining existing statements and numbers.</td><td><strong>Update</strong> revises the latest edition at the same link with its version and publication date preserved. Its proof report and Python archive follow the revised manuscript.</td></tr>
+<tr><td>Add a primitive, axiom, definition or result.</td><td><strong>Update</strong> can apply if existing statements and numbers remain intact. Placing a new declaration in the middle may change later numbers. Review the comparison.</td></tr>
+<tr><td>Switch an inherited edition.</td><td>The comparison can allow an update within the same parent history if the prefix and relative position are preserved, existing statements and numbers match, and the proofs check with the revised inheritance.</td></tr>
+<tr><td>Remove, renumber or change an existing declaration.</td><td><strong>Publish</strong> creates the next edition. The previous edition retains its link. Existing descendants continue to reference their selected versions.</td></tr>
+</tbody>
+</table>
+<p>If comparison fails, use <strong>Try comparison again</strong>. The comparison alone does not publish. If a new edition appears during review, verify the history again. Drafts may refresh compatible additions to an inherited edition. A possible alias clash or redirected citation requires closer inspection.</p>
+<details><summary>Exercise · Predict the publication action without making anything public</summary>
+<p>Suppose Routes is already v1. First change the final proof by removing the restatement of Lemma 1.6. Next append a new theorem at the end. Finally move the new theorem before the lemma so that the old numbers shift. Which edit first needs a new edition?</p>
+<p>After successful checking, the first two changes can update v1. The third changes existing numbers and requires a new edition. To practise on a private copy, use display previews and proof checks. Cancel any publication review before the public action.</p></details>
+
+<h3>Removing a published version</h3>
+<p>Only the publisher can use <strong>Delete</strong> beside an edition in the workspace or reader. Review the selected version or <strong>All versions</strong>. A surviving publication inheriting any selected edition, directly or indirectly, blocks the selection. This includes older publications. Confirming removes those public links, downloads, covers and proof reports. The highest surviving version becomes current. Deletion leaves private drafts and copies that people already downloaded. Keep a local copy of any edition you need to preserve.</p>
+</section>
+
+<section id="reading">
+<h2>Reading, comparing and exploring the Lab</h2>
+<p>Use <a href="index.html#search">The Lab → Browse</a> to search by title, public username or keyword. Switch between grid and list. The catalogue shows current editions. Use the reader’s <strong>Version history</strong> for earlier editions and <strong>Inherits</strong> for the exact publications on which that edition relies. The totals on the landing page still refer to all current theories when a search narrows the list.</p>
+
+<h3>What the numbers and badges count</h3>
+<ul>
+<li><strong>Authors</strong> counts publishing accounts. <strong>Formulators</strong> shows two counts separated by a plus sign. The first counts newly introduced names outside theorem-definitions. The second counts names introduced by theorem-definitions. Spelling and arity distinguish names. Bound variables, private proof names and inherited names add nothing.</li>
+<li><strong>Axioms</strong> includes axiom-definitions. <strong>Theorems/Proofs</strong> counts local proof obligations and confirmed proofs. A single figure represents equal counts. <strong>Deductions</strong> counts rule applications, excluding inherited proofs, restatements and closures. A dash indicates unavailable information.</li>
+<li>For the original Routes example, expect <strong>5+0</strong> formulators, four axioms and two local proof obligations. The repeated statement of the lemma in the final proof adds no deduction. Both applications of Join together count as two.</li>
+<li><strong>S</strong> denotes saturation and thus uniformity. <strong>U</strong> denotes uniformity with some unfilled places. Individual lines can show <strong>N</strong> for non-uniformity and <strong>?</strong> when undetermined. A positive whole-theory badge includes all local formal lines and nested proof steps. Each inherited theory is assessed separately. Hover over a badge or open the <a href="structure.html">interactive guide</a>. The [ADA] portrait records the origin of proofs separately.</li>
+</ul>
+
+<h3>Read a proof in context</h3>
+<ol>
+<li>Open a theory and search within it. Use the entry-type filter to separate definitions, axioms and results. Choose <strong>Axioms first</strong> to inspect the local assumptions and follow a heading to its occurrence.</li>
+<li>Open a theorem’s <strong>Proof</strong> for paragraphs, then choose <strong>Fitch</strong>. The left bar marks the proof. Each additional bar begins a local scope, with a rule under its last premise. Expand one line to see its role, sources and references, or choose <strong>Expand all</strong>. Confirmation belongs to the entire proof and comes from the saved report.</li>
+<li>Follow a citation backwards to the rule. Where available, open <strong>Cited by</strong> to follow uses in the opposite direction, or <strong>Notation guide</strong> to read explanations. <strong>Next unbadged proof</strong> visits confirmed local proofs lacking a generation badge.</li>
+<li>Use the statement’s <strong>Copy link</strong> for a precise reference, <strong>Show ADA source</strong> for the manuscript text and <strong>Open in editor</strong> for a working copy positioned at the statement. <strong>View full source</strong> reveals the whole manuscript. Editing a copy leaves the reading page unchanged.</li>
+</ol>
+
+<h3>Compare theories on the map</h3>
+<p>The <a href="map.html">Theory map</a> groups editions by manuscript. <strong>Focus on</strong> keeps a theory together with its ancestors and descendants. Use 2D for the hierarchy, or list view to compare <strong>Inherits</strong> with <strong>Inherited by</strong>. The manuscript’s own dependence graph addresses individual results inside a document.</p>
+<p>In 3D, select a theory to expand its sections, then a second theory to compare them. The small outward arrow opens a publication. Select a section to isolate its neighbours. Read each arrow from prerequisite to user. Blue indicates a citation within a theory, pink a direct citation across theories and dashed purple a route through an intermediate theory. Toggle a legend entry to isolate those links. The map can show the pinned version when it differs from the current one. Common notation or an implicit premise alone does not establish a displayed citation.</p>
+<p>Drag the background to rotate, Shift-drag or use two fingers to pan, and scroll or pinch to zoom. Drag a theory to move it together with its sections. Alt-drag changes depth. With the map focused, use arrow keys to rotate, + or − to zoom and Home to fit. Shift and the arrow keys move a focused node. Reset restores positions and camera. Collapse all closes the section expansions.</p>
+<details><summary>Exercise · Trace one dependency across editions</summary>
+<p>Choose a theory with an inherited parent. Record the parent version from the reader, then expand both theories in the map. Follow a pink citation if one is available and inspect the cited statement in the parent. If the map shows only an inheritance arrow, check whether the child uses inherited notation or implicit premises. An inheritance link alone does not identify a particular proof step. Finish by comparing the parent version you recorded with its current catalogue entry.</p></details>
+
+<h3>Practice and help</h3>
+<p>The <a href="tutorial.html">Tutorial</a> provides short exercises, a greenhouse manuscript and a sequence of ferry problems. <strong>See steps</strong> reveals the parser’s grouping. <strong>Check proof</strong> checks the supplied work without searching. <strong>Reset</strong> restores the starter for the current exercise. Download the current theory to continue in the editor. Practice drafts and progress live in this browser.</p>
+<p>The <a href="masterclass.html">Masterclass</a> develops proof economy, naming, witnesses, abstraction and classical reasoning, and reaches a closure operator from a Galois connection. The opening exercises also set targets for proof size and depth. The returning ferry exercises can use checked tutorial answers or supplied proofs. For search policies and worked comparisons see <a href="team.html">Meet the team</a>.</p>
+<p>Click Ada’s portrait beside the Lab wordmark to ask a question. Choose a suggested reply or start a different query. Matching is local and the confidence describes the wording match. Test technical answers in the editor. For an unresolved issue choose <strong>Ask for a follow-up</strong>, review the text and choose <strong>Send question</strong> if you want to submit it. Support receives that text and your username. Include a small reproducible example if useful. Replies appear by the portrait and under <a href="workspace.html">Workspace → Messages</a>. Clearing the local conversation leaves correspondence saved in the account.</p>
+</section>

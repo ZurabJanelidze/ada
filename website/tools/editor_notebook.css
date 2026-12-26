@@ -1,0 +1,115 @@
+#source:not([data-language=notebook]) #nbTools,
+#source[data-language=notebook] .toolbar>:is(.languageReadOnly,#copyLanguage,#editLanguage,.linecount,#manuscriptStructure){display:none!important}
+#nbTools{display:flex;align-items:center;gap:3px;margin-left:8px;color:var(--sub)}
+#nbTools #nbWrite{color:var(--green);font-weight:600}
+#nbTools #nbProgress{font:12px system-ui;margin-left:7px;color:var(--sub)}
+#source[data-language=notebook] #languageView{position:relative;overflow:auto;overscroll-behavior:contain;overflow-anchor:none;padding:0;background:#e6e5e9;color:#000;scroll-padding:32px 0;scrollbar-gutter:stable both-edges;outline:none}
+.nbBook{width:max-content;min-width:100%;padding:22px 0 65px;display:flex;flex-direction:column;align-items:center;gap:20px}
+.nbPageHost{position:relative;flex:none;background:white;box-shadow:0 1px 4px #22172c21,0 7px 18px #22172c0c}
+.nbPaper{isolation:isolate;transform-origin:0 0;color:black;cursor:default;line-height:normal;font-family:KaTeX_Main,serif;font-kerning:none;font-variant-ligatures:none}
+.nbPaper>svg{color:black;pointer-events:none}
+.nbPaper>.nbHit,.nbPaper>.nbLink{position:absolute;cursor:text;outline:none}
+.nbPaper>.nbLink{cursor:pointer}
+.nbPaper>.nbLink:focus-visible{outline:1px dotted currentColor}
+/* The native input accepts composition and accessibility events. The page
+   and its caret use the printed glyphs at every zoom level. */
+#languageView .nbType{position:fixed;left:0;top:0;width:1px;height:1px;overflow:hidden;opacity:0;white-space:pre;pointer-events:none;outline:none;font:16px/1 serif}
+#languageView .nbBook,#languageView .nbBook *{user-select:none;-webkit-user-select:none}
+.nbPaper :is(.nbCaret,.nbSelection){position:absolute;pointer-events:none;z-index:3}
+.nbCaret{background:black;animation:nbBlink 1.1s steps(1,end) infinite}
+.nbSelection{background:#689ff55e}
+@keyframes nbBlink{0%,54%{opacity:1}55%,100%{opacity:0}}
+@media(prefers-reduced-motion:reduce){.nbCaret{animation:none}}
+#nbModes{display:flex;flex:none;align-items:center;margin-left:7px;gap:1px;padding:2px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+#source #nbModes button{height:24px;padding:0 9px;border-radius:5px;font:550 12px/1 system-ui;color:var(--sub)}
+#source #nbModes button:hover{background:white;color:var(--green)}
+#source #nbModes button[aria-pressed=true]{background:white;color:var(--green);box-shadow:0 1px 4px #20184d24;font-weight:650}
+#source #nbModes:has([data-mode=auto][aria-pressed=true])[data-detected=latex] [data-mode=latex],
+#source #nbModes:has([data-mode=auto][aria-pressed=true])[data-detected=raw] [data-mode=raw],
+#source #nbModes:has([data-mode=auto][aria-pressed=true])[data-detected=sections] [data-mode=sections],
+#source #nbModes:has([data-mode=auto][aria-pressed=true])[data-detected=expressions] [data-mode=expressions],
+#source #nbModes:has([data-mode=auto][aria-pressed=true])[data-detected=deductions] [data-mode=deductions]{color:var(--green);background:var(--mint)}
+#nbMode{display:none;border-radius:7px;border:1px solid var(--line);background:var(--bg);font:600 12px system-ui;color:var(--green);height:29px;width:153px;max-width:calc(100cqi - 174px);margin-left:4px}
+@container(max-width:940px){
+ #source #nbModes{display:none}
+ #source #nbMode{display:block}
+ #source #nbProgress{display:none}
+}
+@container(max-width:585px){
+ #source #nbTools>button:not(#nbWrite):not(#nbSuggest):not(#nbLivePdf){display:none}
+}
+.nbPaper .nbCommentMark{font:600 9px/1.2 system-ui;color:#62606b}
+.nbPaper .nbSide[data-current] .nbCommentMark{color:var(--green)}
+.nbPaper .nbSide{position:absolute;display:flex;align-items:center;z-index:2;font:500 8px/1 system-ui;gap:2px;top:0;color:#5f5f69}
+.nbPaper .nbLeft{left:2px;width:61px;justify-content:flex-end}
+.nbPaper .nbRight{right:3px;width:60px;justify-content:flex-start}
+#languageView .nbSide button:not(.adaQedBadge),#languageView .nbCoverTools button,#languageView .nbAdd{display:inline-flex;align-items:center;justify-content:center;font:inherit;line-height:1.2;color:inherit;white-space:nowrap;padding:2px 3px;height:auto;width:auto;min-width:0;min-height:0;background:none;border:none;border-radius:3px;gap:0;cursor:pointer}
+#languageView .nbSide button:not(.adaQedBadge):is(:hover,:focus-visible),#languageView .nbCoverTools button:is(:hover,:focus-visible),#languageView .nbAdd:is(:hover,:focus-visible){color:var(--green);background:var(--mint)}
+.nbPaper .nbSide .structureBadge,.nbPaper .nbSide .adaQedBadge{height:12px;width:12px;min-width:12px;flex:none;font-size:7px;vertical-align:middle}
+#languageView .nbSide .nbNumber{font:8px/1.2 system-ui;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums;max-width:35px}
+#languageView .nbSide[data-current] .nbNumber{font-weight:750;color:var(--green)}
+#languageView .nbSide .nbInsert{opacity:0;font-size:11px;line-height:10px;padding:0 2px}
+#languageView .nbSide:is(:hover,:focus-within,[data-current],[data-hover]) .nbInsert{opacity:1}
+.nbCoverTools{position:absolute;top:0;left:4px;width:60px;font:500 8px/1.35 system-ui;color:#565462}
+#languageView .nbCoverTools button[data-current]{color:var(--green);font-weight:750}
+#languageView .nbAdd{position:absolute;left:9px;width:54px;justify-content:end;padding:3px 4px;font:600 8px/1.3 system-ui;color:var(--green)}
+#languageView .nbNotice{display:block;font:13px/1.4 system-ui;color:#772e41;background:#fff1e5;padding:10px 24px}
+@container(max-width:760px){
+ #source #nbTools{margin-left:3px;gap:0}
+ #source .toolbar #nbTools button{padding:0 5px;font-size:12px}
+ #source #nbProgress{display:none}
+}
+@container(max-width:470px){
+ #source #nbTools #nbWrite span{display:none}
+ #source #nbTools #nbWrite:before{content:'+';font-size:18px}
+ #source #nbTools button{font-size:11px;padding:0 4px}
+ #source[data-language=notebook] #languageMode{max-width:103px;font-size:12px;padding:0 2px}
+ .nbBook{padding-top:10px;gap:10px}
+ .nbPaper .nbSide,.nbPaper .nbCoverTools{font-size:10px}
+}
+@media(hover:none){#languageView .nbSide .nbInsert{opacity:1}}
+#languageView .nbSide button.nbWarning{color:#ae6500;padding:0 1px}
+#languageView .nbSide button.nbWarning[data-severity=error]{color:#bc1745}
+#languageView .nbSide button.nbWarning svg{display:block;width:11px;height:11px;stroke-width:2.3}
+#languageView .nbSide button.nbVerdict{font:600 7.5px/1.28 system-ui;min-height:13px;padding:1.5px 3px;border-radius:4px}
+#languageView .nbSide button.nbVerdict[data-state=confirmed],.nbVerified{color:#08704e;background:#ebf6f1}
+#languageView .nbSide button.nbVerdict[data-state=invalid]{color:#9e1737;background:#fff1f5}
+#languageView .nbSide button.nbVerdict:not([data-state=confirmed],[data-state=invalid]){color:#785321;background:#faf4e8}
+.nbPhase{font-size:7px;color:#8e1e4f}
+#languageView .nbCoverTools button{position:absolute;right:0}
+body:has(#source[data-language=notebook])>#toast{position:fixed;bottom:0;max-width:70vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:6px 12px;box-shadow:none;border-radius:6px 6px 0 0}
+/* Keep the list outside page transforms. Zooming changes the anchor only. */
+#source #nbSuggest{height:27px;margin-left:6px;gap:6px;padding:0 5px;color:var(--sub);font:550 12px system-ui}
+#source #nbSuggest[aria-checked=true]{color:var(--green)}
+#source #nbSuggest svg{display:none}
+#source #nbSuggest .switch{display:block;position:relative;width:26px;height:15px;border-radius:12px;background:#acb8c3;flex:none}
+#source #nbSuggest .switch:before{content:'';position:absolute;inset:2px auto auto 2px;width:11px;height:11px;border-radius:50%;background:white;transform:none}
+#source #nbSuggest .switch:after{display:none}
+#source #nbSuggest[aria-checked=true] .switch{background:var(--green)}
+#source #nbSuggest[aria-checked=true] .switch:before{left:13px}
+#nbSuggestions{position:fixed;z-index:1500;background:white;border:1px solid var(--line);border-radius:10px;overflow:hidden;box-shadow:0 6px 26px #17123326;color:var(--ink);width:min(336px,calc(100vw - 22px));font:13px/1.35 system-ui}
+#nbSuggestions[hidden]{display:none}
+#nbOptions{position:relative;overflow:auto;overscroll-behavior:contain;padding:4px}
+.nbChoice,.nbSuggestHelp{display:flex;gap:10px;align-items:center;justify-content:space-between}
+.nbChoice{cursor:pointer;padding:6px 9px;border-radius:6px;min-height:31px}
+.nbChoice span,.nbSuggestHelp span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nbChoice small{color:var(--sub);font-size:11px}
+.nbStepChoice span{flex-shrink:0}
+.nbStepChoice small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nbChoice[aria-selected=true]{color:var(--green);background:var(--mint);font-weight:650}
+.nbChoice[aria-selected=true] small{color:inherit}
+.nbSuggestHelp{background:var(--bg);padding:5px 12px;font-size:11px;color:var(--sub);border-top:1px solid var(--line)}
+.nbSuggestHelp kbd{border:1px solid var(--line);border-radius:4px;background:white;padding:1px 6px;font:550 11px system-ui;color:var(--ink)}
+@container(max-width:1150px){
+ #source #nbModes{display:none}
+ #source #nbMode{display:block}
+ #source #nbProgress{display:none}
+}
+@container(max-width:755px){
+ #source #nbSuggest>span:first-of-type{display:none}
+ #source #nbSuggest svg{display:block;width:15px}
+ #source #nbSuggest{padding:0;gap:3px;margin-left:4px}
+ #source #nbMode{max-width:calc(100cqi - 218px)}
+}
+@container(max-width:620px){#source #nbTools>button:is(:first-child,:nth-child(2)){display:none}}
+@container(max-width:370px){#source #nbSuggest svg{display:none}#source #nbMode{max-width:calc(100cqi - 194px)}}

@@ -1,0 +1,62 @@
+.milo{max-width:1060px;padding-block:clamp(40px,5vw,74px) 64px}
+.miloGrid{display:grid;grid-template-columns:minmax(0,1.12fr) minmax(0,1fr);gap:clamp(36px,7vw,98px)}
+.miloTop{align-items:center}
+.milo p{line-height:1.6;color:var(--muted);text-wrap:pretty}
+.milo .miloKicker{display:flex;align-items:center;gap:12px;color:var(--berry);font-weight:600;font-size:14px}
+.miloKicker::before{content:"";width:35px;border-top:2px solid var(--pink)}
+.milo h1{margin:10px 0 16px;font-size:clamp(54px,5.8vw,80px);line-height:1.05}
+.milo h1 em{color:var(--berry)}
+.milo h2{font-size:clamp(27px,2.45vw,34px);margin-bottom:12px;text-wrap:balance}
+.milo h3{font-size:23px;margin-bottom:4px}
+.milo strong{color:var(--ink);font-weight:600}
+.milo .miloIntro{font:clamp(20px,1.75vw,24px)/1.48 var(--serif);color:var(--ink)}
+.miloUsage{margin-top:22px;font-size:15px}
+.milo a,.miloLink{color:var(--berry);text-decoration:underline;text-underline-offset:3px}
+.milo a:hover,.miloLink:hover{color:var(--ink)}
+.miloGuide{display:inline-block;margin-top:18px;font-size:14px}
+.miloPanel,#miloRemove{padding:clamp(22px,2.6vw,36px);background:var(--paper);border:1px solid var(--line);border-radius:13px;color:var(--ink);font-size:15px}
+.miloStats{display:flex;flex-wrap:wrap;gap:12px 26px;margin:18px 0 0}
+.miloStats div{display:flex;flex-direction:column-reverse}
+.miloStats dt,#miloSaved,#miloCounts,#miloNotice,#miloScores p{font-size:14px;color:var(--muted)}
+.miloStats dd{margin:0;font:32px/1.15 var(--serif);font-variant-numeric:tabular-nums;color:var(--berry)}
+.miloControls{display:flex;gap:10px 20px;align-items:center;flex-wrap:wrap;margin-top:22px}
+.miloControls button{min-height:44px}
+.miloControls button:disabled{opacity:.65;cursor:default}
+.miloLink{font-size:14px}
+#miloProgress{display:block;width:100%;height:9px;margin:18px 0 9px;accent-color:var(--pink)}
+#miloCounts{font-variant-numeric:tabular-nums}
+#miloNotice{overflow-wrap:anywhere;margin-top:14px;color:var(--ink)}
+#miloNotice:empty{margin:0}
+#miloNotice[data-error]{color:#a10d3d}
+#miloRemove{max-width:min(430px,92vw)}
+#miloRemove::backdrop{background:#0a073365}
+.miloLower{border-top:1px solid var(--line);margin-top:clamp(36px,4vw,58px);padding-top:38px}
+.miloLower p{font-size:15px}
+.miloMath{font:1.22em var(--serif);white-space:nowrap;color:var(--ink)}
+.miloSteps{list-style:none;padding:0;margin:0;counter-reset:step}
+.miloSteps li{position:relative;padding-left:45px;counter-increment:step}
+.miloSteps li::before{content:counter(step);display:grid;place-items:center;position:absolute;left:0;top:-1px;width:30px;height:30px;border-radius:50%;background:var(--faint);color:var(--berry);font:18px var(--serif)}
+.miloSteps li+li{margin-top:20px}
+.miloSteps li:first-child::after{content:"";position:absolute;left:15px;top:30px;bottom:-19px;border-left:1px solid #e5a5bd}
+#miloPairs{width:100%;border-collapse:collapse;margin-top:14px;font-size:14px;line-height:1.4}
+#miloPairs :is(td,th){border-bottom:1px solid var(--line);padding:9px 0;text-align:left;overflow-wrap:anywhere}
+#miloPairs th{font-weight:600}
+#miloPairs :is(td,th):last-child{padding-left:18px;text-align:right;font-variant-numeric:tabular-nums}
+#miloPairs td span{display:block}
+#miloPairs td span+span{color:var(--muted)}
+#miloPairs td span+span::before{content:"+ ";color:var(--berry)}
+#miloScores{margin-top:22px;font-size:14px}
+#miloScores div{display:grid;grid-template-columns:1fr auto;gap:7px 12px;margin-bottom:18px;font-variant-numeric:tabular-nums}
+#miloScores meter{display:block;grid-column:1/-1;width:100%;height:9px;appearance:none;background:var(--faint);border:0;border-radius:5px;--fill:var(--pink)}
+#miloScores div+div meter{--fill:var(--muted)}
+#miloScores meter::-webkit-meter-bar{background:var(--faint);border:0;height:9px;border-radius:5px}
+#miloScores meter::-webkit-meter-optimum-value{background:var(--fill)}
+#miloScores meter::-moz-meter-bar{background:var(--fill)}
+@media(max-width:790px){
+  .milo{max-width:580px;padding-block:32px 48px}
+  .miloGrid{grid-template-columns:minmax(0,1fr);gap:28px}
+  .milo h1{margin:8px 0 12px}
+  .miloUsage{margin-top:14px}
+  .miloLower{padding-top:28px;margin-top:28px}
+  .miloStats{gap:10px 20px}
+}

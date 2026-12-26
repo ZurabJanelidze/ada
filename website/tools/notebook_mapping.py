@@ -1,0 +1,111 @@
+"""Map the printable manuscript back to its editable lines.
+
+The PDF builder lays out the same blocks used by Notebook. Attach source
+coordinates while each row is being exported, before automatic numbering,
+reference expansion or line wrapping could make it ambiguous.
+"""
+
+
+def mapping_patch(html, once):
+    html = once(html, 'function pdfModel(notify=()=>{}){',
+                'function pdfModel(notify=()=>{},notebook=false){')
+    html = once(html, 'function latexDocument(notify=()=>{},forPDF=false){',
+                'function latexDocument(notify=()=>{},forPDF=false,notebook=false){')
+    html = once(html, 'headingLabels}=latexDocument(notify,true);',
+                'headingLabels,nbRows}=latexDocument(notify,true,notebook);')
+    html = once(html, 'generated,plates,localPlates,headingLabels};',
+                'generated,plates,localPlates,headingLabels,nbRows};')
+
+    # Retain the exact resolved target for each live Notebook link. A part
+    # selector can differ between two references to the very same item.
+    html = once(html, ' function link(r,text){', """ function link(r,text,part=''){
+   let id=r.n;
+   if(notebook?.references){
+     id='nbref'+notebook.references.size;
+     notebook.references.set(id,{target:r,part})
+   }""")
+    html = once(html, r"return '\\adaref{'+r.n+'}{'+text", r"return '\\adaref{'+id+'}{'+text")
+    html = once(html, 'displayedPart(target,part))))})', 'displayedPart(target,part))),part)})')
+    # Mark literal bracket notation only for the editable page. The normal
+    # PDF, TeX, proof source and checker keep their existing representations.
+    html = once(html, ' function renderPart(part,raw){', r''' function renderPart(part,raw){
+   if(notebook&&part.nbRaw!==undefined)return '\\nbraw{'+escape(part.nbRaw)+'}';''')
+    for builder in ('commentSpans', 'headingSpans'):
+        original = 'publicationProseSpans(text,' + builder + '(text,visualEnv(i)))'
+        html = once(html, original,
+                    'notebook?nbRawSpans(text,' + original + ',true):' + original)
+    html = once(html, '   for(const part of publicationSpans(raw,parts.concat(spans)',
+                '''   if(notebook)spans=nbRawSpans(raw,spans);
+   for(const part of publicationSpans(raw,parts.concat(spans)''')
+    html = once(html, '   if(!env&&unit){',
+                '   if(!env&&unit&&!(notebook&&nbRawRanges(text).length)){')
+    html = once(html, '   if(result&&showSourceReading(result,row)&&!result.provisional){',
+                '   if(result&&showSourceReading(result,row)&&!result.provisional&&!(notebook&&nbRawRanges(body).length)){')
+    html = once(html, "       else if(cmd==='textit')scan(group(),{...style,italic:true});",
+                '''       else if(cmd==='nbraw'&&notebook)scan(group(),{...style,nbRaw:true});
+       else if(cmd==='textit')scan(group(),{...style,italic:true});''')
+
+    # Keep check state in the margin, leaving literal references intact
+    # while they are being typed. The download still reports unfinished work.
+    html = once(html, 'const manuscript=s=>s.replace(', 'const manuscript=s=>notebook?s:s.replace(')
+    # An ordinary comment and a comment within a proof share the same
+    # one-character margin marker. Structural headings are handled separately.
+    for name in ('source', 'text'):
+        stripped = name + r".replace(/^\s*#+\s*/,'')"
+        html = once(html, stripped, f'notebook?nbCommentBody({name}):{stripped}')
+    # Use one word space before an inline proof ending, even for ".QED.".
+    # The original offsets still identify the two editable sentences.
+    html = once(html, '     value+=plain(manuscript(raw.slice(at,offset)));',
+                """     value+=notebook&&step.cmd==='qed'&&at&&raw[at-1]==='.'?' ':plain(manuscript(raw.slice(at,offset)));""")
+    html = once(html, "const state=waiting?' [incomplete]'",
+                "const state=notebook?'':waiting?' [incomplete]'")
+    html = once(html, r"if(waiting)step+=' \\textit{[incomplete]}';",
+                r"if(waiting&&!notebook)step+=' \\textit{[incomplete]}';")
+
+    html = once(html, ''' rows.forEach((row,i)=>{
+   if(!row.line.text.trim()||row.reservation)return;''', ''' const nbRows=notebook?new Map():null;
+ let nbMacros;
+ function writeManuscriptRow(row,i){
+   const native=nbTeXSource(row.line.text);
+   if(native!==null){
+     const rendered=nbTeXPreview(native,nbMacros??=nbPreviewMacros(rows));
+     if(rendered)commentLine(rendered,i);
+     return
+   }
+   if(!row.line.text.trim()||row.reservation)return;''')
+    html = once(html, '''   if(step)writeStep(i,indent,step);
+ });''', r'''   if(step)writeStep(i,indent,step);
+   else if(notebook&&waiting)commentLine(source,i)
+ }
+ rows.forEach((row,i)=>{
+   if(!nbRows)return writeManuscriptRow(row,i);
+   if(notebook.line!=null&&i!==notebook.line)return;
+   const first=lines.length;
+   try{writeManuscriptRow(row,i)}
+   catch{
+     // A partially typed expression may have no printable form yet.
+     // Keep that row editable without dropping the surrounding document.
+     lines.length=first;
+     lines.push('\\adacomment{'+escape(row.line.text.trim())+'}')
+   }
+   // A chapter also emits counters and may append a generated inheritance
+   // summary in a separate group. Only commands can own source blocks.
+   for(let at=first;at<lines.length;at++){
+     if(lines[at].startsWith('\\'))nbRows.set(at,i)
+   }
+ });''')
+    html = once(html, '   function add(kind,runs,extra={}){blocks.push({kind,runs,indent:0,...extra})}',
+                '''   function add(kind,runs,extra={}){
+     const block={kind,runs,indent:0,...extra};
+     const source=nbRows?.get(at);
+     if(source!=null&&!extra.plate)block.nbFrom=block.nbTo=source;
+     blocks.push(block)
+   }''')
+    # Typing in a long book first composes only the changed paragraph.
+    # Numbering, proof scope and the vocabulary still use the complete rows.
+    html = once(html, ' const options=active.displays.localGraphs;', """ if(notebook?.line!=null){
+   for(const at of nbRows.keys())lines[at]=publicationLists(lines[at],true);
+   return {lines,cover,title,pdfEquations,needed,generated,plates:[],localPlates:new Map(),headingLabels,nbRows}
+ }
+ const options=active.displays.localGraphs;""")
+    return html

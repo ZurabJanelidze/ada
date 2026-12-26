@@ -1,0 +1,70 @@
+// Run with tools/preview_test.py against the editor. Add ?wikiExport=1 to
+// exercise the wiki download sandbox with the same manuscript.
+const find=s=>document.querySelector(s),click=id=>find('#'+id).click();
+const assert=(ok,msg)=>{if(!ok)throw Error(msg)};
+const idle=()=>find('#stopCompute').disabled;
+const publication=new URLSearchParams(location.search).has('wikiExport');
+await until(()=>find('.cm-content')&&idle());
+if(publication){
+  const script=document.createElement('script');
+  script.src='../assets/publication-export.js';
+  document.head.append(script);
+  await until(()=>window.adaExportEdition)
+}else if(find('#autoRecheck').getAttribute('aria-checked')==='true')click('autoRecheck');
+const settings={enabled:true,entries:[],numberSections:publication,numberSubsections:publication,
+  nestItemNumbers:publication,showTheoryNumbers:!publication};
+const text=[
+  'Theory 12 (Sample).','# Section (Basic laws):','## Subsection (Equality):',
+  'Formulators 12.1. P(), a.','Axiom 12.2. P(a).','Theorem 12.3. P(a).',
+  'Proof 12.4.','## Subsection (Inside proof):','Conclude 12.4.1. P(a).','QED.',
+  '## Subsection ((One {{P(a)}})):','Theorem-Definition 12.5. Test(x) = P(x).','Introduce Test(x) = P(x). QED.',
+  '## End Subsection.','Axiom 12.6. P(a).','## Subsection (Notes):','# Only comments.',
+  '# Section (More laws):','## Subsection (Equality):',
+  'Axiom-Definition 12.7. Test2(x) = P(x).','Conjecture 12.8. Test2(a).'
+].join('\n');
+const raw='// @displays v1 '+JSON.stringify(settings)+'\n'+text;
+const expected=publication?['1.1 Equality, 1.1.1–1.1.3','1.2 (One P(a), 1.2.1)','1.3 Notes','2.1 Equality, 2.1.1–2.1.2']:
+  ['Equality, 12.1–12.3','(One P(a), 12.5)','Notes','Equality, 12.7–12.8'];
+async function download(format){
+  if(publication)return window.adaExportEdition(raw,format);
+  let file;
+  const original=HTMLAnchorElement.prototype.click;
+  HTMLAnchorElement.prototype.click=function(){file=fetch(this.href).then(r=>r.blob())};
+  try{
+    click(format==='tex'?'exportLatex':'exportPDF');
+    await until(()=>file||find('.importError'),60000);
+    assert(file,find('.importError')?.textContent||'Missing '+format);
+    return await file
+  }finally{HTMLAnchorElement.prototype.click=original}
+}
+if(!publication){
+  const input=find('#upload'),transfer=new DataTransfer();
+  transfer.items.add(new File([raw],'Sample.ada',{type:'text/plain'}));
+  input.files=transfer.files;
+  await input.onchange({target:input});await until(idle)
+}
+const tex=await (await download('tex')).text();
+const headings=tex.split('\n').filter(s=>s.startsWith('\\subsection'));
+assert(headings.length===4,'Unexpected TeX subsections '+headings);
+for(const index of [0,2,3])assert(headings[index]==='\\subsection{'+expected[index]+'}',headings[index]);
+const suffix=expected[1].slice(expected[1].lastIndexOf(','));
+assert(headings[1].includes('\\adaexpr{')&&headings[1].split(suffix).length===3,'Print and PDF titles '+headings[1]);
+assert(tex.includes('\\textit{Inside proof.}'),'Changed proof heading');
+const {PDFDocument,PDFName}=window.PDFLib;
+const pdf=await PDFDocument.load(await (await download('pdf')).arrayBuffer());
+const entry=(node,key)=>node.lookup(PDFName.of(key));
+const bookmarks=[];
+function walk(root){
+  for(let node=entry(root,'First');node;node=entry(node,'Next')){
+    bookmarks.push(entry(node,'Title').decodeText());
+    walk(node)
+  }
+}
+walk(entry(pdf.catalog,'Outlines'));
+const actual=bookmarks.filter(s=>/Equality|One |Notes|Inside proof/.test(s));
+assert(JSON.stringify(actual)===JSON.stringify(expected),'PDF bookmarks '+JSON.stringify(bookmarks));
+if(!publication){
+  const node=find('.cm-content'),editor=node.cmView?.view||node.cmView?.rootView?.view||node.cmTile?.root?.view;
+  assert(editor.state.doc.toString()===text,'Export edited the manuscript')
+}
+return {publication,actual}

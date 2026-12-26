@@ -1,0 +1,52 @@
+/* Account and publication controls shared by editor and Library. */
+.cloud-dialog,.cloud-panel{
+  color:var(--ink);background:#fff;border:1px solid var(--line);border-radius:17px;
+  box-shadow:0 16px 60px #22002a09,0 1px 4px #22002a06;padding:clamp(22px,3vw,38px);
+  font:16px/1.55 -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;
+}
+.cloud-dialog{width:min(94vw,470px);max-height:92dvh;margin:auto;box-shadow:0 22px 72px #1606262b}
+.cloud-dialog::backdrop{background:#0a07334d;backdrop-filter:blur(3px)}
+.cloud-dialog .cloud-close{position:absolute;right:13px;top:13px;font-size:24px;font-weight:400;line-height:1;color:var(--sub,#55526a)}
+.cloud-form{display:flex;flex-direction:column;gap:17px;text-align:left}
+.cloud-form h2{font:400 34px/1.12 var(--ada-serif);letter-spacing:-.035em;margin:0 22px 5px 0;color:var(--ink)}
+.cloud-form label{display:block;font-size:14px;line-height:1.45;font-weight:600}
+.cloud-form :is(input,textarea,select){box-sizing:border-box;display:block;background:white;border:1px solid #d9cddd;color:var(--ink);border-radius:8px;font:16px/1.4 -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;padding:11px 13px;width:100%;margin:7px 0 0;resize:vertical}
+.cloud-form :is(input,textarea,select):focus{outline:0;border-color:var(--ada-pink);box-shadow:0 0 0 3px #d51a5c17}
+.cloud-form .cloud-next-version,.cloud-form .cloud-previous{color:#b1114c}
+.cloud-form .cloud-previous{font-weight:600;text-underline-offset:2px}
+.cloud-error,.cloud-help{font-size:14px;line-height:1.45;color:#575473;margin:-7px 0 0}
+.cloud-error{color:#a20f3a}
+.cloud-form p{overflow-wrap:anywhere}
+.cloud-error:empty{display:none}
+.cloud-form .cloud-submit,.cloud-form .cloud-text{display:flex;align-items:center;justify-content:center;border-radius:8px;text-align:center;text-decoration:none;font-size:15px;height:auto;padding:11px 15px;min-height:45px;border:0;font-weight:600;background:var(--ada-navy);color:white}
+.cloud-form .cloud-submit:enabled:hover{background:#b1114c;color:white}
+.cloud-form .cloud-submit:disabled{opacity:.55}
+.cloud-form .cloud-text{background:transparent;color:#b1114c;min-height:28px;font-size:14px;padding:3px 5px}
+.cloud-form .cloud-text:enabled:hover,.cloud-form a.cloud-text:hover{background:#fff8fb;text-decoration:underline;color:#a00d43}
+.cloud-optional{font-size:13px;color:#635e78;font-weight:400;margin-left:4px}
+.cloud-form :focus-visible{outline-color:var(--ada-pink)}
+
+
+/* A shared sign-in surface for the workspace and the editor dialog. */
+.account-grid .cloud-panel,.cloud-form,.cloud-google {min-width:0}
+.cloud-form [hidden] {display:none!important}
+.cloud-google {display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}
+.cloud-google[inert] {opacity:.6}
+.cloud-google-button {display:flex;justify-content:center;align-items:center;min-height:32px;max-width:100%}
+.cloud-google-note {margin:0;text-align:center;font:400 13px/1.45 -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;color:#605878;text-wrap:pretty}
+.cloud-google-note a,.cloud-google-note .cloud-retry {
+  background:none;border:0;border-radius:0;display:inline;height:auto;padding:0;font:inherit;
+  color:#a91046;text-decoration:underline;text-underline-offset:2px;cursor:pointer
+}
+.cloud-divider {display:flex;align-items:center;gap:12px;font-size:13px;color:#6b6282}
+.cloud-divider::before,.cloud-divider::after {content:"";height:1px;flex:1;background:#eae2ea}
+@media(max-width:400px){
+  .cloud-dialog,.account-grid .cloud-panel {padding:20px}
+  .cloud-form {gap:14px}
+  .cloud-form h2 {font-size:30px}
+}
+
+.cloud-form .cloud-cover{min-width:0;background:#fff8fb;border:1px solid #f0dce7;border-radius:12px;padding:12px 17px 16px;overflow-wrap:anywhere}
+.cloud-cover-header{display:flex;align-items:center;justify-content:space-between;color:#665b78;font-size:13px;font-weight:600}
+.cloud-form .cloud-cover-title{font:400 25px/1.15 var(--ada-serif);margin:8px 0}
+.cloud-form .cloud-cover-abstract{white-space:pre-wrap;color:#4a4260;font-size:15px;line-height:1.5;max-height:28dvh;overflow:auto;margin:0}

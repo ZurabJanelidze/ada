@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#fff8fb">
+<meta name="description" content="Meet ADA, the proof checker, the six proof search engines and Milo, their strategy adviser. Follow them through one theorem.">
+<title>Meet the team · Mathematical Theory Lab [ADA]</title>
+<link rel="stylesheet" href="assets/site.css?v=15">
+<link rel="stylesheet" href="assets/wordmark.css">
+<link rel="stylesheet" href="assets/ada-theme.css?v=30">
+<link rel="stylesheet" href="assets/team.css?v=2">
+<link rel="stylesheet" href="assets/ada-help/chat.css?v=3">
+<script defer src="assets/ada-help/voice.js?v=1"></script>
+<script defer src="assets/ada-help/chat.js?v=5"></script>
+</head>
+<body data-page="team">
+<a href="#content" class="skip">Skip to content</a>
+<header id="header"></header>
+<main id="content" tabindex="-1">
+ <div class="wrap team">
+  <header class="teamIntro">
+   <h1>Meet the <span class="wordmark"><span>[</span>ADA<span>]</span></span> team</h1>
+   <p>Six engines search for proofs. Milo suggests strategies. ADA checks every step.</p>
+  </header>
+  <div class="teamPicker" hidden role="tablist" aria-label="Team members"></div>
+  <div class="teamStage">
+   <div class="teamControls" hidden>
+    <button type="button" class="teamPrev" aria-label="Previous profile"></button>
+    <button type="button" class="teamNext" aria-label="Next profile"></button>
+    <button type="button" data-team-motion hidden>
+     <svg aria-hidden="true" viewBox="0 0 18 18" width="16" height="16" fill="currentColor">
+      <path class="pause" d="M4 3h3.5v12H4zM10.5 3H14v12h-3.5z"/>
+      <path class="play" d="M4 2l11 7-11 7z"/>
+     </svg>
+     <span data-team-motion-label>Pause animations</span>
+    </button>
+   </div>
+   <div class="teamProfiles">
+    <article id="profile-ada" class="teamProfile" data-member="ada">
+     <span data-team-portrait="ada"><img src="assets/portraits/ada.webp" width="712" height="712" alt="ADA holds a glowing pink diamond."></span>
+     <div class="teamStory">
+      <h2><b>ADA</b> <em>The Proof Checker</em></h2>
+      <blockquote>“How did you get from here to there?”</blockquote>
+      <p>The word <i>clearly</i> makes ADA curious. She gives the same careful reading to a proof you write yourself and one an engine finds for you.</p>
+      <p>She checks each deduction against the rules and the facts available at that line. When a subproof closes, its temporary assumptions stay inside it. If a step is missing, ADA leaves it for you or a search engine to supply.</p>
+      <a href="tutorial.html#first-proof">Check your first proof</a>
+     </div>
+    </article>
+    <article id="profile-leo" class="teamProfile" data-member="leo">
+     <span data-team-portrait="leo"><img src="assets/portraits/leo.webp" width="768" height="768" alt="Leo cradles a blue celestial sphere with a golden orbit."></span>
+     <div class="teamStory">
+      <h2><b>Leo</b> <em>The Professor</em></h2>
+      <blockquote>“What can we prove with just the assumptions?”</blockquote>
+      <p>Leo is the one who takes a moment at the blackboard before picking up the chalk. Patient and methodical, he likes an argument that stands on its own.</p>
+      <p>As the default engine, Leo follows the Lab’s usual order of strategies. When he can compare a direct proof with one that uses earlier results, he favours fewer deductions, then less nesting. On a tie, he chooses the direct proof.</p>
+      <a href="strategies/index.html">Explore the proof strategies</a>
+     </div>
+    </article>
+    <article id="profile-anna" class="teamProfile" data-member="anna">
+     <span data-team-portrait="anna"><img src="assets/portraits/anna.webp" width="768" height="768" alt="Anna connects two clusters of emerald stars."></span>
+     <div class="teamStory">
+      <h2><b>Anna</b> <em>The Detective</em></h2>
+      <blockquote>“That symbol hardly ever turns up. Where else have we seen it?”</blockquote>
+      <p>Anna likes to put two seemingly unrelated lemmas side by side. Her favourite discovery is that a detail in one supplies a missing premise of the other.</p>
+      <p>She ranks rules by the symbols their conclusions share with the goal, giving rarer symbols more weight. She follows definitions and looks for facts that fit together, saving time to widen the search if her first clues lead nowhere.</p>
+      <a href="strategies/index.html#s223">See how premises fit together</a>
+     </div>
+    </article>
+    <article id="profile-cole" class="teamProfile" data-member="cole">
+     <span data-team-portrait="cole"><img src="assets/portraits/cole-closed.webp" width="768" height="768" alt="Cole holds a lightning bolt drawn in orange light."></span>
+     <div class="teamStory">
+      <h2><b>Cole</b> <em>The Minimalist</em></h2>
+      <blockquote>“Four steps? Give me a moment. I think I can do it in two.”</blockquote>
+      <p>Cole’s favourite tool is the blackboard eraser. He’s competitive, especially with himself. As soon as he finds a proof, he wonders how much of it he can do without.</p>
+      <p>He tries several methods with a target of one deduction, then two, then four. He can keep a longer proof in reserve while looking for a shorter one. Then he widens the search if necessary. He can’t promise the shortest proof.</p>
+      <a href="strategies/index.html#s26">Follow a chain of equalities</a>
+     </div>
+    </article>
+    <article id="profile-lisa" class="teamProfile" data-member="lisa">
+     <span data-team-portrait="lisa"><img src="assets/portraits/lisa-closed.webp" width="768" height="768" alt="Lisa weaves turquoise strands into a figure of eight."></span>
+     <div class="teamStory">
+      <h2><b>Lisa</b> <em>The Weaver</em></h2>
+      <blockquote>“Wait! What you just proved is exactly what I need.”</blockquote>
+      <p>Lisa listens to an argument with one finger marking an earlier line. She loves the moment when a new assumption gives that line a second use.</p>
+      <p>She shares Anna’s eye for relevant rules and gives priority to chaining them through subproofs. One conclusion supplies the next premise. Lisa keeps track of which facts both branches can use and which depend on a temporary assumption in just one branch.</p>
+      <a href="strategies/index.html#s23">Follow a proof into two branches</a>
+     </div>
+    </article>
+    <article id="profile-jake" class="teamProfile" data-member="jake">
+     <span data-team-portrait="jake"><img src="assets/portraits/jake.webp" width="768" height="768" alt="Jake holds a violet cube with luminous vertices."></span>
+     <div class="teamStory">
+      <h2><b>Jake</b> <em>The Architect</em></h2>
+      <blockquote>“Same pieces, different positions. Look again.”</blockquote>
+      <p>Jake thinks in shapes. Quiet and precise, he notices when two expressions have the same parts but fit together differently. Moving a single input can change the entire argument.</p>
+      <p>He searches for <i>saturated</i> proofs, where each use of a formulator fills all its places. Jake tries the local premises, then looks for rules with matching structure and input positions. He widens the search while keeping that requirement throughout.</p>
+      <a href="structure.html">Try filling the places of a formulator</a>
+     </div>
+    </article>
+    <article id="profile-iris" class="teamProfile" data-member="iris">
+     <span data-team-portrait="iris"><img src="assets/portraits/iris-sm.svg" width="768" height="768" alt="An equality sign in the centre of a six-petalled iris."></span>
+     <div class="teamStory">
+      <h2><b>Iris</b> <em>The Editor</em></h2>
+      <blockquote>“I can fit that whole argument into one sign.”</blockquote>
+      <p>Iris likes writing in shorthand. She recognises equality even when the arbitrary property in its definition has a different name. A long list of alternatives becomes a single instruction to reason by cases.</p>
+      <p>When the same expression appears again, she keeps one copy and reuses it. She works in shorthand throughout the search, then writes out every step for ADA to check. Like Jake, she looks for saturated proofs.</p>
+      <a href="manual.html#choosing-a-search-engine">Explore proof search</a>
+     </div>
+    </article>
+    <article id="profile-milo" class="teamProfile" data-member="milo">
+     <span data-team-portrait="milo"><img src="assets/portraits/milo-closed.webp" width="768" height="768" alt="Milo holds a golden network of connected points."></span>
+     <div class="teamStory">
+      <h2><b>Milo</b> <em>The Apprentice</em></h2>
+      <blockquote>“I’ve seen those two moves work together before.”</blockquote>
+      <p>Milo is the team’s enthusiastic strategy adviser. He loves comparing how different mathematicians solved similar problems, especially when the same pair of ideas keeps turning up.</p>
+      <p>He trains in your browser on strategies recorded in confirmed public proofs. Turn on <i>Milo suggestions</i> and he uses the shape of a new theorem to recommend a starting point. The engine finds the proof and ADA checks it.</p>
+      <a href="milo.html">Train Milo</a>
+     </div>
+    </article>
+   </div>
+   <span class="teamAnnouncement" role="status"></span>
+  </div>
+
+  <details class="teamExample">
+   <summary>One theorem, eight perspectives</summary>
+   <div class="teamProblem">
+    <p>Suppose <i>f</i> is an order-preserving map between two posets. Given <i>a</i> ≤ <i>b</i> and <i>b</i> ≤ <i>c</i>, how can we prove <i>f</i>(<i>a</i>) ≤ <i>f</i>(<i>c</i>)?</p>
+    <p>Here’s how the team might discuss it at the blackboard.</p>
+   </div>
+   <dl>
+    <dt>Leo</dt><dd>Let’s start with the two inequalities we have. By transitivity, <i>a</i> ≤ <i>c</i>.</dd>
+    <dt>Anna</dt><dd>Where does <i>f</i> occur in the goal? On both sides of ≤. I’d look for the rule that says <i>f</i> preserves order.</dd>
+    <dt>Lisa</dt><dd>We could also apply that rule to each assumption. The two new inequalities meet at <i>f</i>(<i>b</i>), so we can chain them.</dd>
+    <dt>Cole</dt><dd>That takes three deductions. Leo’s way takes two. Apply the rule just once to <i>a</i> ≤ <i>c</i> and we’re done.</dd>
+    <dt>Jake</dt><dd>Watch the input positions. The left input <i>a</i> gives <i>f</i>(<i>a</i>) on the left, and the right input <i>c</i> gives <i>f</i>(<i>c</i>) on the right.</dd>
+    <dt>Iris</dt><dd>I’d write down just the three places in the chain, <i>a</i>, <i>b</i> and <i>c</i>. The middle one tells me where the two applications meet.</dd>
+    <dt>Milo</dt><dd>I’d suggest trying rule matching together with chaining. You can use that combination in either order here.</dd>
+    <dt>ADA</dt><dd>Both proofs work. Leo needs transitivity in the domain. Lisa needs it in the codomain. Have we established it in both? Yes, both are posets.</dd>
+   </dl>
+  </details>
+  <p class="teamTip">All six engines draw on the same <a href="strategies/index.html">proof strategies</a>. They differ in which ones they try first and how much time they give each. In the <a href="editor/index.html" target="_blank" rel="noopener">editor</a>, open <strong>Proof</strong> and increase <strong>Parallel searches</strong>. Choose an engine for each channel under <strong>Engines by stream</strong>. Select ADA during a search to watch them work.</p>
+ </div>
+</main>
+<footer id="footer"></footer>
+<script src="data/catalogue.js"></script>
+<script src="assets/app.js?v=40"></script>
+<script src="assets/team.js?v=3"></script>
+<script src="assets/ada-streams.js?v=2"></script>
+<script src="assets/ada-face.js"></script>
+<script src="assets/ada-hands.js"></script>
+<script src="assets/ada-gem.js"></script>
+<script src="assets/team-smiles.js?v=2"></script>
+<script src="assets/team-hands.js?v=2"></script>
+<script src="assets/team-backdrop.js?v=1"></script>
+<script src="assets/team-emblems.js?v=1"></script>
+<script src="assets/team-portraits.js?v=3"></script>
+</body>
+</html>

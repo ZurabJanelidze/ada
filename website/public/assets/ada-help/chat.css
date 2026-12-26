@@ -1,0 +1,131 @@
+/* The portrait is a separate control. The adjacent wordmark remains Home. */
+header .brand.adaChatBrand{display:flex;align-items:center;flex:none}
+header .brand.adaChatBrand::before{display:none}
+.adaChatHome{display:inline-flex}
+#adaChatToggle{
+  display:block;position:relative;flex:none;background:transparent;color:#b70953;cursor:pointer;overflow:visible;
+  padding:0;border:0;border-radius:50%;height:auto;min-width:0;line-height:1;box-shadow:none;margin:0;
+}
+#adaChatToggle:focus-visible{outline:2px solid #c11058;outline-offset:4px}
+.adaChatFace,#adaChat .adaFace{
+  display:block;aspect-ratio:1;width:36px;border-radius:50%;
+  background:#211144 url("../ada-logo.png") 4.076% 58.11%/294.66% auto no-repeat;
+}
+#adaChatToggle>:first-child{transition:filter .25s,box-shadow .25s,transform .25s}
+#adaChatToggle:is(:hover,:focus-visible,[aria-expanded=true],.adaWaiting)>:first-child{
+  box-shadow:0 0 0 2px #fff,0 0 0 3px #ec80ae,0 0 19px #e6348470;
+  filter:brightness(1.28) saturate(1.14);transform:scale(1.04);
+}
+#adaChatToggle .adaChatDots,#adaChatToggle .adaChatBadge{
+  position:absolute;display:flex;align-items:center;justify-content:center;right:-4px;bottom:-1px;
+  border-radius:20px;background:white;color:#bf1053;border:1px solid #e588b0;gap:2px;
+  width:21px;height:14px;pointer-events:none;opacity:0;transform:translateY(3px);transition:.2s;
+}
+#adaChatToggle .adaChatDots i{width:3px;height:3px;background:currentColor;border-radius:50%}
+#adaChatToggle:is(:hover,:focus-visible):not(.adaWaiting) .adaChatDots{opacity:1;transform:translateY(0)}
+#adaChatToggle:is(:hover,:focus-visible) .adaChatDots i{animation:adaChatBounce 1s ease-in-out infinite}
+#adaChatToggle .adaChatDots i:nth-child(2){animation-delay:.13s}
+#adaChatToggle .adaChatDots i:nth-child(3){animation-delay:.26s}
+#adaChatToggle .adaChatBadge{
+  opacity:1;bottom:auto;right:-6px;top:-6px;transform:none;background:#c10e51;color:white;border:2px solid white;
+  font:700 11px/1 -apple-system,BlinkMacSystemFont,Arial,sans-serif;width:auto;min-width:21px;height:21px;
+  padding:0 4px;box-shadow:0 1px 5px #40002534;animation:adaChatPulse 2.2s infinite;
+}
+#adaChatToggle [hidden],#adaChat[hidden],#adaChat [hidden]{display:none!important}
+@keyframes adaChatPulse{0%,100%{box-shadow:0 0 0 0 #d51a5c65}65%{box-shadow:0 0 0 7px #d51a5c00}}
+@keyframes adaChatBounce{0%,55%,100%{transform:translateY(1px)}25%{transform:translateY(-2px)}}
+@keyframes adaChatIn{from{opacity:.3;transform:translateY(-6px) scale(.985)}to{opacity:1;transform:none}}
+#adaChat{
+  --navy:#100c35;--berry:#ad104b;--line:#e5d7e2;--sub:#58526e;
+  position:fixed;z-index:2000;isolation:isolate;display:flex;flex-direction:column;
+  padding:0;margin:0;max-width:none;min-width:0;overflow:visible;color:var(--navy);
+  background:linear-gradient(155deg,rgba(255,249,252,.74) 20%,rgba(249,244,251,.78) 85%);
+  box-shadow:0 18px 54px #16072b29,0 3px 12px #310d2612,inset 0 0 0 1px #fffe;
+  border:1px solid #d6c6d7;border-radius:21px;
+  font:400 14px/1.48 -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;
+  text-align:left;letter-spacing:normal;white-space:normal;
+  transform-origin:var(--pointer) 0;animation:adaChatIn .2s ease-out;
+}
+@media(prefers-reduced-transparency:reduce){
+  #adaChat{background:#fff9fc}
+}
+#adaChat::before{
+  content:"";position:absolute;left:var(--pointer);top:-7px;width:13px;height:13px;
+  background:#fffafdb3;border:solid #d6c6d7;border-width:1px 0 0 1px;transform:translateX(-50%) rotate(45deg);
+}
+#adaChat *{box-sizing:border-box}
+#adaChat :is(button,a,textarea){font:inherit;color:inherit;margin:0;border:none;padding:0;letter-spacing:normal;white-space:normal;background:none;text-decoration:none}
+#adaChat :is(a,button){display:inline-flex;align-items:center;justify-content:center;gap:6px;cursor:pointer;height:auto}
+#adaChat :focus-visible{outline:2px solid #bf1054;outline-offset:1px}
+#adaChat :is(.adaInvite,.adaHint,.adaPrivacy,.adaHeading,.adaStatus,.adaPreview strong){text-shadow:0 1px 4px #fff,0 0 12px #fff}
+#adaChat .adaHeading{display:flex;align-items:center;gap:4px;flex:none;padding:11px 13px 11px 19px;border-bottom:1px solid var(--line)}
+#adaChat .adaGem{color:#c0135e;font-size:22px;margin-right:4px;line-height:1}
+#adaChatTitle{font:400 23px/1.2 Georgia,serif;letter-spacing:-.6px;flex:1}
+#adaChat .adaHeading :is(button,a){height:32px;min-width:32px;color:#4d4868;border-radius:9px}
+#adaChat .adaHeading .adaInbox{font-size:12px;font-weight:560;padding:0 7px}
+#adaChat .adaHeading :is(a,button):hover{background:#f8dfec;color:var(--berry)}
+#adaChat .adaJump{background:#fae3f0;color:#831544;padding:7px 12px;font-size:13px;font-weight:600}
+#adaChat .adaScroll{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:14px 17px;scrollbar-width:thin;scrollbar-color:#c6afc4 transparent}
+#adaChat .adaScroll:focus-visible{outline-offset:-3px}
+#adaChat .adaWelcome{min-height:100%;display:flex;flex-direction:column;justify-content:center;text-align:center;align-items:center}
+#adaChat .adaFace{width:68px;flex:none;box-shadow:0 0 0 3px #fff,0 0 0 4px #e9b9d1,0 6px 27px #9b256832;margin:5px auto 15px}
+#adaChat .adaInvite{font:400 27px/1.15 Georgia,serif;letter-spacing:-.6px}
+#adaChat .adaHint{max-width:270px;line-height:1.45;color:var(--sub);margin:7px 0 17px}
+#adaChat .adaStarters{display:grid;width:100%;gap:6px;max-width:328px}
+#adaChat .adaStarter{
+  background:#ffffffb8;border:1px solid #e5d6e4;justify-content:space-between;text-align:left;
+  border-radius:11px;font-weight:500;padding:9px 13px;transition:background .15s,border-color .15s;
+}
+#adaChat .adaStarter svg{color:var(--berry)}
+#adaChat .adaStarter:hover,#adaChat .adaChip:hover{background:#fff;border-color:#cf6995}
+#adaChat .adaLog{display:flex;flex-direction:column;align-items:flex-start;gap:13px}
+#adaChat .adaTurn{
+  min-width:0;max-width:96%;overflow-wrap:anywhere;padding:12px 15px;border:1px solid #ebdfe9;
+  background:#ffffffcf;border-radius:15px 15px 15px 3px;box-shadow:0 2px 4px #34072a05;
+}
+#adaChat .mine{align-self:flex-end;color:#fff;background:#201843;max-width:88%;border:0;border-radius:15px 15px 3px 15px;padding:10px 14px}
+#adaChat .adaCaption{font-size:12px;line-height:1.42;font-weight:600;color:var(--berry)}
+#adaChat .mine .adaCaption{color:#fcc6df}
+#adaChat .adaMatch{font-weight:620;line-height:1.38;margin:3px 0 9px}
+#adaChat .adaText{white-space:pre-wrap}
+#adaChat .adaText code{font:13px/1.52 Menlo,Consolas,monospace;background:#f8edf5;color:#612452;padding:.1em .18em;border-radius:4px;white-space:pre-wrap}
+#adaChat .adaText .adaBlock{display:block;margin:.65em 0;padding:10px;background:#f6f3fa;color:#241745;border-left:2px solid #d14684}
+#adaChat .adaOptions{display:flex;gap:6px;flex-wrap:wrap}
+#adaChat .adaOptions:not(:empty),#adaChat .adaStatus:not(:empty){margin-top:11px}
+#adaChat .adaStatus{font-size:13px;color:var(--sub)}
+#adaChat .adaChip{font-size:13px;border-radius:16px;padding:7px 12px;color:#931345;background:#fff9fd;border:1px solid #e5b9cf;text-align:left}
+#adaChat .adaChip.adaSendPrivate{background:var(--berry);border-color:var(--berry);color:white}
+#adaChat .adaChip.adaSendPrivate:hover{background:#830b3b}
+#adaChat .adaThread,#adaChat .adaFollow{font-size:12px;text-decoration:underline;text-underline-offset:3px;margin-top:9px;color:var(--berry)}
+#adaChat .adaFollow{color:var(--sub)}
+#adaChat .adaCompose{flex:none;background:#ffffff40;margin:0;padding:12px 14px 10px;border:0;border-top:1px solid var(--line);border-radius:0 0 21px 21px}
+#adaChat .adaInputWrap{display:flex;align-items:flex-end;gap:6px;background:#fff;border:1px solid #d9c9d9;border-radius:15px;padding:6px}
+#adaChat .adaInputWrap:focus-within{border-color:#c4447b;box-shadow:0 0 0 3px #bf337215}
+#adaChat .adaInputWrap textarea,#adaChat .adaInputWrap textarea:focus-visible{width:100%;flex:1;min-width:0;min-height:34px;resize:none;line-height:20px;padding:7px 6px;outline:0!important;white-space:pre-wrap;box-shadow:none}
+#adaChat .adaPreview{display:block;width:100%;font-size:13px;color:var(--sub)}
+#adaChat .adaPreview textarea{display:block;width:100%;resize:vertical;min-height:54px;max-height:115px;font-size:14px;line-height:1.4;padding:7px 10px;background:#fff;border:1px solid #d9c9d9;border-radius:12px;white-space:pre-wrap;overflow-wrap:anywhere;margin-top:4px}
+#adaChat .adaChip:disabled{opacity:.5;cursor:default}
+#adaChat .adaPreview strong{display:block;color:var(--berry)}
+#adaChat .adaInputWrap button{flex:none;border-radius:10px;width:34px;height:34px;background:var(--berry);color:#fff}
+#adaChat .adaInputWrap button:disabled{cursor:default;background:#f0e6ef;color:#877990}
+#adaChat .adaPrivacy{text-align:center;font-size:11.5px;line-height:1.3;color:var(--sub);margin-top:8px}
+@media(max-width:1330px){#adaChatToggle .adaChatFace{width:30px}}
+@media(max-width:560px){
+  #adaChat .adaInputWrap textarea,#adaChat .adaPreview textarea{font-size:16px}
+  #adaChat .adaScroll{padding:12px}
+  #adaChat .adaHeading{padding:10px 9px 10px 12px}
+  #adaChat .adaHeading .adaInbox span{display:none}
+  #adaChat .adaInvite{font-size:25px}
+  #adaChatToggle .adaChatFace{width:26px}
+  header .brand.adaChatBrand b{display:none}
+}
+@media(max-height:560px){
+  #adaChat .adaFace{display:none}
+  #adaChat .adaInvite{font-size:21px}
+  #adaChat .adaHeading{padding-block:5px}
+  #adaChat .adaCompose{padding:6px 9px}
+  #adaChat .adaPrivacy{display:none}
+}
+@media(prefers-reduced-motion:reduce){
+  #adaChat,#adaChatToggle *,#adaChatToggle .adaChatDots i,#adaChatToggle .adaChatBadge{transition:none!important;animation:none!important}
+}

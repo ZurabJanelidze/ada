@@ -1,0 +1,117 @@
+// Run with tools/preview_test.py on public/editor/index.html in a fresh profile.
+// Stop a batch after both a definition and an ordinary proof were inserted.
+const find=s=>document.querySelector(s);
+const assert=(ok,message)=>{if(!ok)throw Error(message)};
+const idle=()=>find('#stopCompute').disabled;
+const click=id=>find('#'+id).click();
+const badges=()=>[...document.querySelectorAll('#editor .proofBadge')].map(b=>b.dataset.state).join();
+await until(()=>find('.cm-content')&&idle());
+for(const id of ['autoRecheck','insertSteps']){
+  if(find('#'+id).getAttribute('aria-checked')==='true')click(id);
+}
+const limit=find('#limit');
+limit.value='2';
+for(const type of ['input','change'])limit.dispatchEvent(new Event(type,{bubbles:true}));
+
+const lines=[
+  'Theory 1 (Interrupted).',
+  'Formulators 1.1. P(), Q(), R(), S(), M(,), a.',
+  'Axiom 1.2. P(a).',
+  'Axiom 1.3. For any x, if P(x) then Q(x).',
+  'Axiom 1.4. For any x, if Q(x) then R(x).',
+  'Lemma 1.5 (first). Q(a).',
+  'Conclude by Axiom 1.3 with a: Q(a). QED.',
+  'Theorem-Definition 1.6 (square). Square(x) = M(x,x).',
+  'Theorem 1.7 (second). R(a).',
+  'Theorem 1.8 (open). S(a).',
+  'Theorem 1.9 (identity). For any x, if R(x) then R(x).',
+  'Let x be such that R(x). Conclude R(x). QED.'
+];
+// Older compact files automatically expand definitions when loaded. Here
+// the naming proof must be missing until the first batch insertion.
+const raw='// @displays v1 {"enabled":false,"entries":[],"definitionParagraphs":true}\n'+lines.join('\n');
+const transfer=new DataTransfer(),input=find('#upload');
+transfer.items.add(new File([raw],'Interrupted.ada',{type:'text/plain'}));
+input.files=transfer.files;
+await input.onchange({target:input});
+await until(idle);
+const content=find('.cm-content');
+const view=content.cmView?.view||content.cmView?.rootView?.view||content.cmTile?.root?.view;
+const source=()=>view.state.doc.toString();
+
+const expected='confirmed,confirmed,confirmed,missing,confirmed';
+const claims=['Lemma 1.5','Theorem-Definition 1.6','Theorem 1.7','Theorem 1.8','Theorem 1.9'];
+function detailed(){
+  const steps=[...document.querySelectorAll('#steps .step.theorem,#steps .step.introduce')].filter(n=>n.id.startsWith('step-'));
+  assert(steps.length===claims.length&&steps.every((s,i)=>
+    s.querySelector('.steptitle').textContent.startsWith(claims[i])&&s.matches(i===3?'.needsProof':'.ok')),
+    'Stale or incomplete statement transcript: '+find('#steps').innerText);
+  for(const n of [7,9,11,14])assert(find('#step-'+n+' .qed.ok'),'Missing proof on line '+n);
+}
+function checkOutput(){
+  const list=find('#steps .savedProofs');
+  if(!list){detailed();return 'details'}
+  const entries=[...list.querySelectorAll('button')];
+  assert(/status|proofs/i.test(list.innerText)&&entries.length===claims.length&&entries.every((b,i)=>
+    b.textContent.includes(claims[i])&&b.textContent.includes(i===3?'Proof Missing':'Confirmed')),
+    'Wrong status list after Stop: '+list.innerText);
+  return 'status';
+}
+const post=Worker.prototype.postMessage;
+let held=false,afterDefinition=false;
+Worker.prototype.postMessage=function(packet,...args){
+  if(packet.batchPartial&&packet.lines.some(s=>/^Prove\b/i.test(s))){
+    if(packet.lines.includes('Theorem R(a)'))afterDefinition=source().includes('Introduce Square(x) = M(x,x). QED.');
+    if(packet.lines.includes('Theorem S(a)')){held=true;return}
+  }
+  return post.call(this,packet,...args);
+};
+try{
+  click('run');
+  await until(idle,30000);
+  assert(badges()==='confirmed,missing,missing,missing,confirmed'&&find('#step-8.introduce.error'),
+    'Expected a detailed transcript with a missing definition and two checked proofs');
+  click('computeAllProofs');
+  await until(()=>held||idle(),30000);
+  assert(afterDefinition&&held&&!idle(),'Expected the third attempt after two accepted proofs');
+  const kept=source();
+  assert(badges()===expected&&kept.includes('Conclude by Axiom 1.4 with a: R(a). QED.')&&
+    kept.endsWith(lines.slice(9).join('\n')),'Unexpected manuscript during the third search: '+kept);
+  click('nextUnproved');
+  const onMissing=()=>view.state.doc.lineAt(view.state.selection.main.head).text.includes('Theorem 1.8');
+  assert(onMissing()&&!idle()&&source()===kept,'Jumping during a search lost its position or interrupted it');
+  click('stopCompute');
+  await until(idle);
+  view.dispatch({selection:{anchor:0}});
+  click('prevUnproved');
+  assert(onMissing()&&idle(),'Jumping after Stop missed the remaining gap or restarted a check');
+  click('openOutput');
+  await until(()=>find('#output').open);
+  assert(badges()===expected&&source()===kept,'Stop changed a completed proof or its badge');
+  assert(!find('#steps').innerText.includes('Give a proof of the defining equality.'),
+    'Proof output still asks for the verified definition: '+find('#steps').innerText);
+  const origins=()=>[...document.querySelectorAll('#editor .proofBadge')].map(b=>
+    b.title.includes('Proof generated by [ADA]')?'1':'0').join('');
+  assert(origins()==='01100','Stop attributed the wrong proofs: '+origins());
+  const stopped=checkOutput();
+  const details=find('#steps .stoppedProofs #step-8 + details');
+  assert(details&&find('#step-8').textContent.includes('(square)'),'Missing checked definition');
+  details.querySelector('summary').click();
+  await until(()=>details.querySelector('.qed.ok'));
+  assert(details.querySelector('.introduce.ok')&&!find('#steps .stoppedProofs #step-12 + details'),
+    'Unexpected steps for the definition or unfinished search');
+  assert(source()===kept&&idle(),'Opening checked steps changed the manuscript or restarted the worker');
+  click('closeOutput');
+  // A status list can replace the old output. A later full check must
+  // rebuild all rows, including those present before the first insertion.
+  limit.value='0';limit.dispatchEvent(new Event('input'));
+  click('run');
+  await until(idle,30000);
+  click('openOutput');
+  assert(badges()===expected&&source()===kept,'Full check disagrees with Stop');
+  detailed();
+  assert(origins()==='01100','Rechecking changed authorship: '+origins());
+  return {stopped,verdicts:badges(),rechecked:true};
+}finally{
+  Worker.prototype.postMessage=post;
+}

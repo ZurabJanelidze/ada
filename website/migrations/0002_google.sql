@@ -1,0 +1,4 @@
+CREATE TABLE IF NOT EXISTS google_accounts (
+  subject_hash TEXT PRIMARY KEY NOT NULL,
+  owner TEXT NOT NULL UNIQUE REFERENCES accounts(id) ON DELETE CASCADE
+);

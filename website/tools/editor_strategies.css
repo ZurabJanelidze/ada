@@ -1,0 +1,15 @@
+.strategyControls{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:14px 0}
+#strategyFilter,#strategyEngineFilter{font:inherit;padding:7px 10px;max-width:100%;border-radius:6px;color:var(--ink);background:white;border:1px solid var(--line)}
+#body .strategyEntry{display:grid;width:100%;height:auto;text-align:left;grid-template-columns:1fr 1fr auto;gap:10px;padding:12px 8px;align-items:center;border-top:1px solid var(--light);white-space:normal;overflow-wrap:anywhere}
+#body .strategyEntry:hover{background:var(--hover)}
+.strategyEntry strong{color:var(--green);font-weight:550}
+.strategyEntry small{color:var(--sub);font-variant-numeric:tabular-nums}
+@media(max-width:720px){#body .strategyEntry{grid-template-columns:1fr;gap:2px}}
+#body details.strategyTrace{padding:0 8px 12px;border-top:none;overflow-x:auto}
+.strategyTrace summary{cursor:pointer;color:var(--green);font-size:13px;width:fit-content}
+.strategyTrace ul{list-style:none;margin:4px 0 0 7px;padding:0 0 0 18px}
+.strategyTrace li{position:relative;padding:3px 0;line-height:1.4;min-width:10em}
+.strategyTrace li::before,.strategyTrace li::after{content:"";position:absolute;left:-14px;border-left:1px solid var(--line)}
+.strategyTrace li::before{width:10px;top:-4px;height:calc(.7em + 7px);border-bottom:1px solid var(--line);border-radius:0 0 0 4px}
+.strategyTrace li:not(:last-child)::after{top:calc(.7em + 3px);bottom:-1px}
+#body .strategyMatch{font-weight:600;color:var(--green);background:var(--mint);border-radius:4px}

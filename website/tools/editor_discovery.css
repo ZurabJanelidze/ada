@@ -1,0 +1,12 @@
+#dialog .theoremProposal{display:grid;gap:15px;line-height:1.55;overflow-wrap:anywhere}
+#dialog .theoremProposal p{margin:0}
+#dialog .theoremProposal .proposalClaim{font-family:Georgia,serif;font-size:1.28em;line-height:1.58}
+#dialog .theoremProposal .proposalScore{display:flex;align-items:center;gap:7px;color:var(--green);font-weight:600}
+#dialog .theoremProposal .proposalScore svg{flex:none;width:17px;height:17px}
+#dialog .theoremProposal details{border-block:1px solid var(--line);padding:12px 0}
+#dialog .theoremProposal summary{color:var(--green);cursor:pointer;font-weight:600}
+#dialog .theoremProposal .proposalProof{margin-top:10px;white-space:pre-wrap;line-height:1.7;font-family:Georgia,serif}
+#dialog .theoremProposal .proposalActions{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:8px}
+#dialog .proposalActions button{min-height:36px;white-space:normal}
+#dialog #insertCreatedTheorem{color:white;background:var(--green);font-weight:600}
+#dialog #insertCreatedTheorem:hover{background:var(--teal)}

@@ -1,0 +1,25 @@
+/* Small enamel seals. Keep letters out of the manuscript and copied text. */
+.structureBadge{--seal:#06756d;--edge:#00534e;--glint:#39b5a3}
+a.structureBadge,.structureBadge[data-structure],#outline a.structureBadge{
+  display:inline-flex;flex:none;align-items:center;justify-content:center;box-sizing:border-box;
+  width:1.45rem;height:1.45rem;padding:0;vertical-align:middle;border-radius:50%;
+  font:700 .89rem/1 Georgia,"Times New Roman",serif;letter-spacing:0;
+  text-indent:0;text-decoration:none;color:white;user-select:none;white-space:nowrap;cursor:pointer;
+  border:1px solid var(--edge);
+  background:radial-gradient(ellipse at 32% -15%,var(--glint),var(--seal) 55%,var(--edge));
+  box-shadow:inset 0 0 0 1px #ffffff54,0 1px 2px #140c3c26;
+  text-shadow:0 1px 1px #08052d45;
+  transition:box-shadow .16s,filter .16s;
+}
+.structureBadge[data-structure]::before{content:attr(data-structure);font:inherit;color:inherit}
+.structureBadge[data-structure="U"]{--seal:#5744a6;--edge:#392872;--glint:#a493ef}
+.structureBadge[data-structure="N"],.structureBadge[data-structure="?"]{
+  color:#8a3e10;background:#fff3e1;border-color:#db9e67;box-shadow:none;text-shadow:none;
+}
+.structureBadge[data-structure="?"]{color:#595771;background:#f7f6fb;border-color:#918ca4;border-style:dashed}
+a.structureBadge:hover,a.structureBadge:focus-visible{
+  text-decoration:none;filter:brightness(1.1);
+  box-shadow:inset 0 0 0 1px #ffffff80,0 0 0 3px #7e62bb33;
+}
+a.structureBadge:focus-visible{outline:2px solid #bd1556;outline-offset:2px}
+@media print{.structureBadge[data-structure]{display:none}}

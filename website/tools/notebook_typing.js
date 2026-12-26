@@ -1,0 +1,385 @@
+// Notebook edits one logical manuscript line at a time. The saved file still
+// uses the source editor's own comments, structural headings and commands.
+const nbEmptyComment=/^ *#[ \t]*$/;
+function nbCommentBody(line){
+ return line.replace(/^ *#[ \t]*/,'')
+}
+function notebookRead(line){
+ const native=nbTeXSource(line);
+ if(native!==null)return native;
+ const marker=clusterMarker(line);
+ if(marker)return marker.closing?'End '+marker.kind:marker.kind+' '+marker.title;
+ if(tabComment.test(line)){
+   const text=line.replace(tabComment,'');
+   return nbDisplayBody(text)??text
+ }
+ return nbCommentBody(line)
+}
+
+// Tab-prefixed prose in older manuscripts keeps its original storage until
+// edited. Displayed formulas, reservations and proof openers have separate roles.
+function nbProseLine(line){
+ if(!line||reserveStart.test(line))return false;
+ if(/^ *#/.test(line))return !clusterMarker(line)&&!/^ *#+\s*@(?:use|imports|displays|cover|rule|proofs)\b/i.test(line);
+ if(!tabComment.test(line))return false;
+ const text=line.trim();
+ if(!text||nbOpener.test(text)||nbDisplayBody(text)!==null)return false;
+ return !/^(?:\$\$[\s\S]*\$\$|\$[^$]*\$|\\\[[\s\S]*\\\]|\\\([\s\S]*\\\))[.,;]?$/.test(text)
+}
+// Only prose can acquire quotation marks. In particular quoted Xy-pic
+// node references, unfinished math and marked ADA expressions stay literal.
+function nbProseQuotes(text){
+ if(!text.includes('"'))return text;
+ const chars=text.split('');
+ for(const part of headingPieces(text)){
+   if(part.latex!==undefined||part.ada!==undefined||part.literal)continue;
+   for(let i=part.from;i<part.to;i++){
+     if(chars[i]==='\\'){
+       if(chars[i+1]==='['||chars[i+1]==='(')break;
+       i++;continue
+     }
+     if(chars[i]==='$')break;
+     if(chars[i]!=='"')continue;
+     chars[i]=!i||/[\s([{—–“‘:]/.test(chars[i-1])?'“':'”'
+   }
+ }
+ return chars.join('')
+}
+function nbQuoteEntry(entry){
+ return entry.category==='comment'&&nbProseLine(entry.line)||entry.kind==='section'||entry.kind==='subsection'
+}
+
+function notebookHeading(text){
+ const m=/^ *(?:End +)?(Section|Subsection|Supercluster|Cluster|Subcluster)(?=[:\s]|\.$|$)[:.]?/i.exec(text);
+ if(!m)return null;
+ const kind=headingNames[m[1].toLowerCase()]||clusterKinds.find(k=>k.toLowerCase()===m[1].toLowerCase());
+ const tail=text.slice(m[0].length).trim();
+ if(/^ *End /i.test(m[0]))return !tail?{kind,closing:true,prefix:m[0]}:null;
+ let title=tail.replace(/:$/,'').trimEnd();
+ // Strip a single optional wrapper, retaining parentheses inside the title.
+ if(title.startsWith('(')&&title.endsWith(')')){
+   let depth=0;
+   for(let i=0;i<title.length;i++){
+     if(title[i]==='(')depth++;
+     if(title[i]===')'&&--depth===0){
+       if(i===title.length-1)title=title.slice(1,-1).trim();
+       break
+     }
+   }
+ }
+ return {kind,title,prefix:m[0]}
+}
+
+// Check a complete command word, including the editor's own compound step
+// vocabulary. E.g. "The" and "Theorems" are prose, "Theorem" starts a claim.
+function notebookLead(text){
+ const heading=notebookHeading(text);
+ if(heading)return {kind:heading.kind==='Subsection'?'subsection':'section',prefix:heading.prefix,heading};
+ if(/^ *Reserve\s*:/i.test(text))return {kind:'statement',prefix:text.match(reserveStart)[0],cmd:'reserve'};
+ if(isComment(text)||!text.trim())return null;
+ const before=text.match(/^ *(?:(?:\[(?:(?:\d+\.)+\d+)?\]|Step\s+\d+(?:\.\d+)*[.:]?)\s*)?/i)[0],body=text.slice(before.length);
+ if(intuition.test(body))return {kind:'comment',prefix:'',cmd:'intuition'};
+ const create=body.match(/^Create\s+a\s+theorem(?=[.\s]|$)/i);
+ if(create)return {kind:'statement',prefix:before+create[0],cmd:'create'};
+ const equivalence=body.match(/^We\s+(?:always\s+have|define)\s*:/i);
+ if(equivalence)return {kind:'proof',prefix:before+equivalence[0]};
+ const phrase=body.match(/^(?:Now\s+(?:let|assume)|Let|Suppose(?:\s+that)?|Assume\s+(?:furthermore|further|moreover|we\s+are\s+given))(?=[:.\s,]|$)/i)
+   ||body.match(closeLead)||body.match(choiceLead)||body.match(easyLead)||body.match(restLead);
+ if(phrase)return {kind:'proof',prefix:before+phrase[0]};
+ // A heading with a final stop may already have a number and/or title.
+ // Keep the same distinction between titles and parenthesised operands
+ // that the editor makes when parsing a manuscript.
+ const labelledHead=sourceHeading(body);
+ const word=labelledHead?.command||normalizeSimilarly(body.replace(/\.(?=\s|$)/,' ')).match(commandPattern)?.[0];
+ if(!word)return null;
+ const cmd=commandKey(word),name=labelledHead?null:unnumbered(body.replace(/\.$/,''));
+ const end=labelledHead?.end||name?.to||definitionPrefix(body)?.end||word.length;
+ const kind=isRoot(cmd)?'chapter':
+   ['notation','theorem','proposition','lemma','corollary','axiom','definition','introduce','goal','conjecture','conclusion','inherit'].includes(cmd)?'statement':'proof';
+ return {kind,prefix:before+body.slice(0,end),cmd,labelled:!!labelledHead}
+}
+function notebookKind(text){
+ return notebookLead(text)?.kind||(text.trim()?'comment':'other')
+}
+function notebookPrefix(text){
+ return notebookLead(text)?.prefix||''
+}
+
+function notebookWrite(text,originalLine=''){
+ const prior=notebookRead(originalLine);
+ if(text===prior)return originalLine;
+ if(!text.trim())return '';
+ // Users may still paste native source or explicitly force prose with #.
+ if(isComment(text))return text;
+ const lead=notebookLead(text),old=clusterMarker(originalLine);
+ const marker=originalLine.match(/^(?: *\t| *#[ \t]*| *\/\/[ \t]*)/);
+ // Editing a comment that quotes a command should not turn its example
+ // into an assumption merely because its hidden marker has disappeared.
+ if(marker&&!old&&(!lead||!lead.heading&&notebookLead(prior)?.kind===lead.kind))return marker[0]+text;
+ if(lead?.heading){
+   const {kind,closing}=lead.heading;
+   let {title}=lead.heading;
+   if(closing)return '# End '+kind;
+   const hashes=old?.kind===kind?originalLine.match(/^ *#+/)[0]:kind==='Subsection'?'##':'#';
+   // In a printed subsection title the author may keep the visible
+   // parentheses around a caption, e.g. ## Subsection ((Diagonals)):.
+   if(old?.title?.startsWith('(')&&old.title.endsWith(')')){
+     const visible=text.slice(lead.prefix.length).trim();
+     if(visible==='('+title+')')title=visible
+   }
+   return title?hashes+' '+kind+' ('+title+'):':hashes+' '+text.trim()
+ }
+ if(lead)return text;
+ // Preserve the role of an existing bare expression or shorthand step.
+ if(originalLine.trim()&&!isComment(originalLine)&&!notebookLead(prior))return text;
+ return '# '+text
+}
+
+// A paragraph proof already has a printed "Proof." in the PDF. Require that
+// same opener when writing in Notebook. Store only the deduction sentences so
+// the source parser, citations, checker and PDF keep their ordinary meanings.
+const nbOpener=/^\s*Proof\.\s*/i;
+function nbContext(doc,i){
+ const rows=structure(doc).rows,row=rows[i],prior=rows[i-1];
+ const group=row?.paragraph;
+ const first=group?.steps.find(s=>!s.comment)?.physical;
+ const opening=group?.attached&&first===i;
+ const previous=prior?.paragraph;
+ const ongoing=group&&first!=null&&first<i||
+   previous&&previous.end===i-1&&!previous.closed&&previous.steps.some(s=>!s.comment);
+ const explicit=row&&!group&&row.depth>0||prior?.cmd==='proof'||rows[row?.root]?.cmd==='argument';
+ // Keep the vocabulary for this position while its line changes. Avoid
+ // rebuilding the catalogue for every character or for an ordinary heading.
+ let names,macros;
+ return {
+   explicitComment:nbEmptyComment.test(row.line.text)||
+     /^ *#[ \t]*#/.test(row.line.text)&&nbProseLine(row.line.text),
+   afterClaim:!!prior&&proofClaim(prior),opening,inside:!!(ongoing||explicit),argument:!!(row?.depth&&!group||rows[row?.root]?.cmd==='argument'),
+   theory:rows[row?.root]?.stamp,
+   get pins(){return names??=nbPins(doc,i)},
+   get macros(){return macros??=nbPreviewMacros(rows)},
+   parentPins:number=>nbPins(doc,i,number)
+ }
+}
+function nbEditingText(line,context){
+ return (context.opening?'Proof. ':'')+notebookRead(line)
+}
+// Keep a typed marker out of the selection, just as on reopening the line.
+// If a marker is already in the margin, the new hash belongs to the body.
+function nbCommentInput(edit){
+ const {context,node}=edit;
+ if(!context||edit.composing||edit.paragraphMode==='latex'||nbTeXSource(edit.original)!==null)return;
+ const text=node.textContent;
+ let body;
+ if(context.explicitComment){
+   // The optional space after the marker is a source separator.
+   if(!nbEmptyComment.test(edit.raw)||!/^[ \t]/.test(text))return;
+   body=text.trimStart()
+ }else{
+   if(!/^ *#/.test(text))return;
+   context.explicitComment=true;
+   if(nbProseLine(edit.raw))return;
+   body=nbCommentBody(text)
+ }
+ const removed=text.length-body.length;
+ const [a,b]=nbSelection(node);
+ node.textContent=body;
+ nbSelect(node,Math.max(0,a-removed),Math.max(0,b-removed))
+}
+// A displayed expression is ordinary published prose with one marked ADA
+// formula. Keep the punctuation outside the formula. Never infer an
+// assumption, a conclusion or a proof by recognising mathematical notation.
+function nbFormulaParts(text){
+ const trimmed=text.trimStart(),start=text.slice(0,text.length-trimmed.length);
+ const body=trimmed.trimEnd().replace(/[.,;]$/,'');
+ return {start,body,stop:trimmed.slice(body.length)}
+}
+function nbDisplayBody(text){
+ if(!text.trimStart().startsWith('{{'))return null;
+ const {start,body,stop}=nbFormulaParts(text);
+ const piece=headingPieces(body).next().value;
+ if(!piece?.ada||piece.to!==body.length)return null;
+ return start+body.slice(2,-2)+stop
+}
+function nbDisplayLine(text){
+ const {start,body,stop}=nbFormulaParts(text);
+ // Explicit typesetting and mixed prose already carry their own markup.
+ if(!body||/[$]|\{\{|\\[([]/.test(body))return '\t'+text;
+ return '\t'+start+'{{'+body+'}}'+stop
+}
+function nbPins(doc,i,parent){
+ const index=visualCatalogue(doc),scope=index.at(i),pins=new Set();
+ const ancestor=parent&&index.groups.get(parent);
+ const g=ancestor&&ancestor.root<i?ancestor:scope;
+ if(g)for(const [token,d] of referencePins(index,g)){
+   // A fresh root sees imports, plus any explicitly inherited local root.
+   if(parent!==undefined&&g===scope&&!d.group.prefix)continue;
+   if(d.group!==g||d.i<=i)pins.add(token)
+ }
+ return pins
+}
+function nbIsExpression(text,context={}){
+ const {body}=nbFormulaParts(text);
+ if(!body||body.length>4096||isComment(text))return false;
+ if(/[$]|\{\{|\\[([]/.test(body)){
+   const item=headingPieces(body).next().value;
+   return !!(item?.ada||item?.latex)&&item.to===body.length
+ }
+ const pins=context.pins||new Set();
+ if(pins.has(body))return true;
+ // Use the editor's matcher for applications including infix patterns and
+ // inherited names. Only erase the fixed words. The arguments must still
+ // look mathematical, so "This discussion is a set" remains prose.
+ const chars=body.split('');
+ for(const hit of displayApplications(body,pins,pins)){
+   let at=hit.from;
+   for(const arg of hit.args){
+     chars.fill(' ',at,arg.from);at=arg.to
+   }
+   chars.fill(' ',at,hit.to)
+ }
+ const operands=chars.join('');
+ const rest=operands
+   .replace(/(?<=\s)holds(?=[\s,.)]|$)/gi,' ')
+   .replace(/\b(?:for\s+(?:any|all|some)|if\s+we\s+are\s+given|there\s+(?:exists|is\s+some|does\s+not\s+exist)|such\s+that|it\s+is\s+(?:false|not\s+true)\s+that|law\s+of\s+excluded\s+middle|we\s+have|is\s+false|contradiction|true|false|if|then|and|or|iff|implies)\b/gi,' ')
+   .replace(/[\p{L}_][\p{L}\p{M}\p{N}_'′]*(?=[(\[])/gu,'');
+ // Avoid treating a sentence containing an isolated application or a
+ // connective in ordinary English as an expression.
+ for(const m of rest.matchAll(/[\p{L}\p{M}\p{N}_'′]+/gu))
+   if(!/^(?:\p{L}\p{M}*[\p{N}_'′]*|[\p{N}_]+)$/u.test(m[0])&&!pins.has(m[0]))return false;
+ return /[=≠≤≥∈∉⊂⊆∪∩¬∧∨⇒⇔∀∃→↦←↔⟨⟩∅⊤⊥+\-−×·⋅÷*/^<>()[\]{}]|^[\p{L}\p{N}][\p{N}_'′]*$|\b(?:iff|implies|true|false|contradiction|then|and|or|such\s+that|excluded\s+middle|for\s+(?:any|all))\b/iu.test(body)
+   ||operands!==body
+}
+function nbClassify(text,context={},original='',mode='auto'){
+ return nbEntry(text,context,original,mode).category
+}
+function nbEntry(text,context={},original='',mode='auto'){
+ if(context.explicitComment){
+   // Separate a literal leading # from the marker in the saved manuscript.
+   // This also prevents a quoted command from becoming a statement on Enter.
+   const line=nbProseLine(original)&&text===notebookRead(original)?original:text?'# '+text:'#';
+   return {line,kind:'comment',category:'comment',prefix:''}
+ }
+ if(mode==='latex'&&original.trim()&&!isComment(original))mode='auto';
+ if(mode==='latex'||nbTeXSource(original)!==null||mode!=='raw'&&(nbTeXBlock(text)||text.includes('\n'))){
+   return {line:nbTeXLine(text),kind:'expression',category:'latex',prefix:''}
+ }
+ const opener=text.match(nbOpener);
+ const plain=opener?text.slice(opener[0].length):text;
+ const first=notebookLead(plain);
+ const prior=notebookRead(original),previous=notebookLead(prior);
+ const display=tabComment.test(original)&&nbDisplayBody(original.replace(tabComment,''))!=null;
+ const unchanged=text===(context.opening?'Proof. ':'')+prior;
+ function result(line,kind,category,prefix=''){
+   return {line:unchanged?original:line,kind,category,prefix}
+ }
+ function prose(){
+   const mark=original.match(/^ *\/\/[ \t]*/)?.[0]||'# ';
+   return result(mark+text,'comment','comment')
+ }
+ if(!text.trim())return result('','comment','comment');
+ if(isComment(text)&&first?.cmd!=='reserve')return result(text,'comment','comment');
+ const existingBare=original.trim()&&!isComment(original)&&!previous;
+ const protectedLead=previous&&first&&!display&&!tabComment.test(original)&&(
+   first.cmd&&previous.cmd===first.cmd||previous.prefix===first.prefix||previous.heading&&first.heading);
+ // A preference changed while filling a statement or a deduction must
+ // never convert the surrounding command to a comment or a new assertion.
+ const preference=protectedLead||first?.labelled||context.opening||first?.cmd==='qed'?'auto':mode;
+ const inside=!!(context.inside||opener);
+ const stepLead=inside&&/^\s*Step(?:\.|[ \t]+\d+(?:\.\d+)*\.)/.test(plain);
+ const bare=!first&&plain.trim()&&!isComment(plain);
+ const raw=mode==='raw'&&bare;
+ if(opener){
+   // Keep a quoted example intact. A tab-prefixed draft may still be
+   // an unfinished proof opener or first deduction.
+   if(/^ *#/.test(original)&&nbOpener.test(prior))return prose();
+   if(display&&mode==='auto')return result(nbDisplayLine(text),'expression','expressions');
+   const formal=stepLead||first?.kind==='proof'||/^Introduce\b/i.test(plain)||
+     (raw||mode==='deductions'||existingBare)&&bare;
+   return result(formal?plain:'\t'+text,'proof',raw?'raw':plain.trim()?'deductions':'sections',opener[0].trimEnd())
+ }
+ if(stepLead&&!first)return result(text,'proof','deductions');
+ // In Raw [ADA], keep native brackets and the exact order of the
+ // components. A proof step goes directly to the ordinary checker. An
+ // isolated expression cannot start a paragraph proof on its own.
+ if(raw){
+   const step=inside&&!isComment(original);
+   return result(step?text:nbDisplayLine(text),step?'proof':'expression','raw')
+ }
+ if(preference==='expressions'||preference==='auto'&&(display||
+    /^\s*(?:\$|\\[([])/.test(text)&&nbIsExpression(text,context)))
+   return result(nbDisplayLine(text),'expression','expressions');
+ // Retain prose that quotes a keyword. A newly typed keyword or an
+ // explicit choice of Sections/Deductions may still introduce a command.
+ if(preference==='auto'&&!clusterMarker(original)&&isComment(original)&&!reserveStart.test(original)&&
+    (!first||previous?.kind===first.kind))return prose();
+ if(first){
+   const {kind,prefix,cmd}=first;
+   if(cmd==='reserve')return result('\t'+text,kind,'sections',prefix);
+   if(cmd==='intuition')return result(text,kind,'sections',prefix);
+   // A link to an existing argument is a citation, not a new proof.
+   if(cmd==='proof'&&linkStart.test(text)&&/\sby\s+Argument\s+\S/i.test(text))
+     return result(text,'statement','sections',prefix);
+   const closing=cmd==='qed';
+   const deduction=kind==='proof'||inside&&/^(?:Introduce|Conclusion)\b/i.test(plain);
+   if(deduction){
+     if(!inside&&!protectedLead){
+       // Explicit searches are complete commands. They add no handwritten step.
+       if((cmd==='prove'||cmd==='compute')&&preference!=='sections')
+         return result(text,'proof','deductions',prefix);
+       if(preference==='auto'&&/^(?:Then|We have)\b/i.test(plain)&&nbIsExpression(text,context))
+         return result(nbDisplayLine(text),'expression','expressions');
+       return prose()
+     }
+     if(preference==='sections'&&!closing)return prose();
+     return result(text,'proof',closing?'sections':'deductions',prefix)
+   }
+   return result(notebookWrite(text,preference==='auto'?original:''),kind,'sections',prefix)
+ }
+ // Bare assertions are meaningful only with the explicit Deductions
+ // choice in a proof or argument. In Auto a formula is just a display.
+ if(preference==='deductions'&&inside)return result(text,'proof','deductions');
+ if(preference==='auto'){
+   if(existingBare)return inside?result(text,'proof','deductions'):result(text,'expression','expressions');
+   if(nbIsExpression(text,context))return result(nbDisplayLine(text),'expression','expressions')
+ }
+ return prose()
+}
+function nbPaste(text,edit){
+ const rows=nbTeXParagraphs(text);
+ for(let j=rows.length-2;j>=0;j--)if(/^[ \t]*Proof\.[ \t]*$/i.test(rows[j])&&rows[j+1]&&!nbTeXBlock(rows[j+1]))
+   rows.splice(j,2,'Proof. '+rows[j+1]);
+ const out=[],theories=new Map();
+ let context=edit.context,number=context.theory;
+ let pins;
+ const vocabulary=()=>pins??=new Set(edit.context.pins);
+ for(const [i,s] of rows.entries()){
+   const entry=nbEntry(s,context,i?'':edit.original,edit.paragraphMode);
+   out.push(nbQuoteEntry(entry)?nbProseQuotes(entry.line):entry.line);
+   if(i===rows.length-1)break;
+   const formal=!isComment(entry.line);
+   const implicit=formal&&entry.kind==='proof'&&!/^\s*(?:Prove|Compute)\b/i.test(entry.line);
+   const end=implicit&&(/(?:^|\s)QED\.\s*$/i.test(s)||easyLead.test(s.replace(nbOpener,''))||restLead.test(s));
+   const root=formal&&/^\s*(?:Theory|Argument)\b/i.test(s);
+   const argument=!end&&(root?/^\s*Argument\b/i.test(s):context.argument);
+   const inside=!end&&(argument||implicit||context.inside&&(!formal||!entry.line.trim()));
+   // Later paragraphs of a paste should see earlier declarations, but
+   // only descendants of their theory should inherit those declarations.
+   if(root){
+     const id=sourceHeading(s.trim())?.number;
+     if(!id?.includes('.')){
+       if(number)theories.set(number,vocabulary());
+       number=id;
+       pins=edit.context.parentPins?.('')||new Set()
+     }
+   }
+   const inherit=formal&&/^\s*Inherit\s+Theory\s+([1-9]\d*)\.\s*$/i.exec(s);
+   if(inherit)pins=new Set(theories.get(inherit[1])||edit.context.parentPins?.(inherit[1]));
+   if(formal&&/^\s*(?:Formulators|Notation)\b/i.test(s)){
+     const body=labelled(s.replace(/\.\s*$/,'')).text.replace(/^\s*(?:Formulators|Notation)\s*:?\s*/i,'');
+     for(const {token} of renameNotation(body))vocabulary().add(token)
+   }
+   context={inside,argument,get pins(){return vocabulary()}}
+ }
+ return out
+}

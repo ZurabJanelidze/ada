@@ -1,0 +1,1201 @@
+// The CodeMirror document and the project's cover are the only editable data.
+// The book is a layout of those data. Only the paragraph under the caret needs
+// a browser editing surface. No mathematical text is reconstructed from SVG.
+let notebook=null;
+const nbFields={title:'Title',author:'Author',address:'Address',abstract:'Abstract',msc:'MSC',acknowledgements:'Acknowledgements'};
+const nbLimit={title:140,author:500,address:2000,abstract:12000,msc:1000,acknowledgements:12000};
+function nbButton(label,title,click,cls=''){
+ const b=button(label,null,click,cls);
+ b.type='button';b.title=title;b.setAttribute('aria-label',title);
+ return b
+}
+const nbModes={
+ auto:['Auto','Recognise the writing at the caret. Resume prose after an inline expression.',''],
+ sections:['Sections','Write a heading, statement, declaration or comment. Start or end a proof.','Sections'],
+ expressions:['Expressions','Insert an expression here using the formulators of this theory and its ancestors.','Expressions'],
+ raw:['Raw [ADA]','Type a bracket expression here in a fixed-width font. Keep symbols and backslashes literal.','Expressions'],
+ latex:['LaTeX','Insert inline LaTeX here or start a native LaTeX block on an empty line.','Expressions'],
+ deductions:['Deductions','Write steps in an argument or an open proof. See Arguments in Commands.','Arguments']
+};
+function notebookTools(){
+ const tools=el('div');tools.id='nbTools';
+ const cover=nbButton('Cover','Go to title and cover fields',()=>notebook?.goCover());
+ const body=nbButton('Manuscript','Go to the first editable page',()=>notebookGo(0));
+ const add=nbButton('+ Paragraph','Write at the end of the manuscript',()=>notebook?.append());add.id='nbWrite';
+ const modes=el('div');modes.id='nbModes';
+ modes.setAttribute('role','group');modes.setAttribute('aria-label','Interpret typing as');
+ const compact=el('select');compact.id='nbMode';compact.setAttribute('aria-label','Interpret typing as');
+ for(const [id,[name,detail]] of Object.entries(nbModes)){
+   const b=nbButton(name,detail,()=>notebook?.setMode(id));
+   b.dataset.mode=id;b.setAttribute('aria-label',name);b.setAttribute('aria-pressed',String(id==='auto'));
+   b.onmousedown=e=>e.preventDefault();
+   modes.append(b);compact.add(new Option(name,id))
+ }
+ compact.onchange=()=>notebook?.setMode(compact.value);
+ const info=el('span');info.id='nbProgress';info.setAttribute('role','status');
+ tools.append(cover,body,add,modes,compact,nbSuggestControl(),info);
+ if(typeof nbOnlineTeX==='function'&&nbOnlineTeX())info.before(nbLiveButton());
+ return tools
+}
+function openNotebook(pane){
+ notebook=new Notebook(pane);
+ notebook.refresh()
+}
+function closeNotebook(){
+ const book=notebook;notebook=null;
+ book?.dispose()
+}
+function notebookGo(i){
+ if(notebook)notebook.go(i)
+}
+function notebookUpdate(update){
+ if(!notebook)return;
+ if(update.docChanged)notebook.changed(update);
+ else if(update.startState.field(theoremBadges)!==update.state.field(theoremBadges)||
+    update.startState.field(structureState)!==update.state.field(structureState)||
+    update.startState.field(statuses)!==update.state.field(statuses)||
+    update.startState.field(verification)!==update.state.field(verification))notebook.updateMargins()
+}
+function nbPosition(node,r){
+ Object.assign(node.style,{left:r.x+'px',top:r.y+'px',width:r.w+'px',height:r.h+'px'})
+}
+function nbSelection(node){
+ const sel=getSelection();
+ if(!sel.rangeCount||!node.contains(sel.anchorNode)||!node.contains(sel.focusNode))return [node.textContent.length,node.textContent.length];
+ function offset(n,pos){
+   const r=document.createRange();r.selectNodeContents(node);r.setEnd(n,pos);
+   return r.toString().length
+ }
+ return [offset(sel.anchorNode,sel.anchorOffset),offset(sel.focusNode,sel.focusOffset)]
+}
+function nbSelect(node,a,b=a){
+ function place(pos){
+   const tree=document.createTreeWalker(node,NodeFilter.SHOW_TEXT);
+   for(let p=tree.nextNode();p;p=tree.nextNode()){
+     if(pos<=p.length)return [p,Math.max(0,pos)];
+     pos-=p.length
+   }
+   return [node,node.childNodes.length]
+ }
+ getSelection().setBaseAndExtent(...place(a),...place(b))
+}
+// The editable paragraph and the printed ink use the same part numbers.
+// Keep selection positions aligned when a selector gains or loses digits.
+function nbPartLine(doc,i,inverse=false){
+ const raw=doc.line(i+1).text;
+ const edits=/#\d/.test(raw)?partNumberEdits(doc,i,inverse):[];
+ if(!inverse&&(raw.includes('[')||numericStepSyntax.test(raw)))edits.push(...stepLineEdits(doc,i));
+ return stepProjection(raw,edits.sort((a,b)=>a.from-b.from))
+}
+// A printed proof may have a synthetic “Proof.” prefix and shorter
+// selectors before a later assumption. Locate each change in the editable
+// buffer, then apply only complete substitutions inside the selection.
+function nbCopySelection(doc,edit,from,to){
+ const text=edit.node.textContent;
+ let selected=text.slice(from,to);
+ if(edit.field||!active.displays.implicitPremises?.length||!/\b(?:Let|Assume|For\s+(?:any|all))\s/i.test(selected))return selected;
+ const i=edit.key,{rows}=structure(doc),row=rows[i];
+ if(row.cluster||row.cmd==='notation'||isComment(row.line.text))return selected;
+ const reading=nbPartLine(doc,i),prefix=text.lastIndexOf(reading.text);
+ if(prefix<0)return selected;
+ const env=visualEnv(i,'',doc),ctx=row.paragraph&&stepContext(rows,row.paragraph);
+ // Use the same protected spans and premise wording as the page, including
+ // nested conditions, parallel subproofs and both directions of an iff.
+ for(const step of row.steps?.slice().reverse()||[null]){
+   const unit=readerUnit(rows,i,step,ctx);
+   if(!unit)continue;
+   const offset=pos=>prefix+reading.offset(unit.base-row.line.from+pos);
+   for(const e of premiseEdits(unit.raw,unit.marks,env).reverse()){
+     const a=offset(e.from),b=offset(e.to);
+     if(a>=from&&b<=to)selected=selected.slice(0,a-from)+e.words+selected.slice(b-from)
+   }
+ }
+ return selected
+}
+// When printed text comes from another application there is no saved
+// spelling. Recover omitted inputs only in a formal sentence. Verification
+// still checks the resulting source in its own scope.
+function nbIffInputs(clause,pins){
+ let depth=0,split;
+ for(const m of clause.matchAll(/[()[\]{}⟨⟩]|\biff\b/gi)){
+   if('([{⟨'.includes(m[0]))depth++;
+   else if(')]}⟩'.includes(m[0]))depth--;
+   else if(!split||depth<split.depth)split={depth,at:m.index}
+ }
+ if(!split)return [];
+ function free(text){
+   const names=[],bound=renameBinders(text);
+   readFormulatorPatterns(text,pins,new Set(),{discover:(token,at)=>{
+     if(!pins.has(token)&&renameHead(token)&&!bound.some(d=>d.token===token&&d.lead<=at&&at<d.limit))
+       names.push({token,at})
+   }});
+   return new Set(names.sort((a,b)=>a.at-b.at).map(d=>d.token))
+ }
+ const left=free(clause.slice(0,split.at)),right=free(clause.slice(split.at+3));
+ return [...left].filter(t=>right.has(t)).sort((a,b)=>displayArgs(a)-displayArgs(b))
+}
+function nbPastedSource(doc,first,text,range){
+ if(!range)return text;
+ // Only interpret the pasted part, even if the editor replaced a whole
+ // paragraph containing other, already checked, proof steps.
+ const start=text.startsWith(range.before)?range.before.length:0;
+ const end=text.length-(text.endsWith(range.after)?range.after.length:0);
+ if(!/\b(?:we\s+are\s+given\b|we\s+(?:always\s+have|define)\s*:|(?:for|and)\s+arbitrary\b|for\s+(?:any|all)\b.*?\biff\b)/i.test(text.slice(start,end)))return text;
+ const line=doc.line(first+1);
+ const draft=editor.state.changes({from:line.from,to:line.to,insert:text}).apply(doc);
+ const {rows}=structure(draft,false,structure(doc),first),lines=text.split('\n');
+ const differentDisplay=new Map();
+ function declarations(claim){
+   const s=claim-first;
+   const title=(s>=0?lines[s]:rows[claim].line.text);
+   const body=title.slice(notebookPrefix(title).length).trimStart();
+   return renameBinders(body).filter(d=>d.lead===0).map(d=>spelling(d.token))
+ }
+ function printed(full,env){
+   for(const e of premiseEdits(full,[],env).reverse())
+     full=full.slice(0,e.from)+e.words+full.slice(e.to);
+   return full
+ }
+ function recover(raw,row,step,i){
+   const at=(step?.from??row.line.from)-line.from;
+   if(at>=end||at+raw.length<=start)return raw;
+   if(step?.comment||isComment(raw)||intuition.test(raw))return raw;
+   const lead=step?raw.match(/^\s*(?:\[\d+(?:\.\d+)*\]\s*)?/)[0]:notebookPrefix(raw);
+   let body=raw.slice(lead.length);
+   // A theorem can declare x, F() even though F(x) mentions F first.
+   // Use its order only if the expansion displays exactly as pasted.
+   if(step?.open&&step.path.length===1&&step.claim>=0&&/\bwe\s+are\s+given\b/i.test(body)){
+     const m=/^\s*(Now\s+)?(?:assume|let\s+(.+?)\s+be\s+(?:such\s+that|arbitrary\s+and\s+assume))\s+we\s+are\s+given\s+(.+)$/i.exec(body);
+     const names=m&&declarations(step.claim);
+     if(names?.length){
+       const full=lead+(m[1]?'Now let ':'Let ')+names.join(', ')+' be such that '+m[3];
+       if(printed(full,visualEnv(i,'',draft))===raw)return full;
+       // The receiving theory may show more inputs than the original.
+       // Check the same wording using only the names explicit on paste.
+       const exceptTokens=m[2]?renameNotation(m[2]).map(d=>d.token):[];
+       if(printed(full,{pins:nbPins(draft,i),implicit:{enabled:true,exceptTokens}})===raw){
+         differentDisplay.set(step.stamp,{total:names.length,shown:exceptTokens.length});
+         return full
+       }
+     }
+   }
+   if(/\b(?:for|and)\s+arbitrary\b/i.test(body)&&/\bfor\s+(?:arbitrary|any|all)\b/i.test(body))
+     body=body.replace(/\b(for)\s+arbitrary\b/gi,'$1 any').replace(/\s+and\s+(?:arbitrary|any)\s+/gi,', ');
+   const iff=/^\s*We\s+(always\s+have|define)\s*:\s*(.+\biff\b.+)$/i.exec(body);
+   // A qualification such as “For arbitrary u” can survive when the
+   // shared inputs of an equivalence have all been left implicit.
+   const kept=!step&&!iff&&/^\s*for\s+(?:any|all)\b.*\biff\b/i.test(body)
+     ?renameBinders(body.trimStart()).filter(d=>d.lead===0):[];
+   if(iff||kept.length){
+     const pins=nbPins(draft,i);
+     if(step)for(const token of renameScope(rows,{row,i,step}).before)pins.add(token);
+     for(const d of kept)pins.add(d.token);
+     const clause=iff?iff[2]:body.trimStart().slice(kept.at(-1).to).replace(/^\s*,\s*(?:we\s+have\s+)?/i,'');
+     const inputs=nbIffInputs(clause,pins);
+     if(inputs.length){
+       if(iff){
+         const cmd=step?(/^define$/i.test(iff[1])?'Assume for':'Conclude for'):'For';
+         body=(step?'':' ')+cmd+' any '+inputs.map(spelling).join(', ')+', '+clause
+       }else{
+         const pos=body.length-body.trimStart().length+kept.at(-1).to;
+         const full=lead+body.slice(0,pos)+', '+inputs.map(spelling).join(', ')+body.slice(pos);
+         if(printed(full,visualEnv(i,'',draft))===raw)return full
+       }
+     }
+   }
+   return lead+body
+ }
+ for(let j=0;j<lines.length;j++){
+   const i=first+j,row=rows[i];
+   if(!row.cmd||row.cluster||row.cmd==='notation'||isRoot(row.cmd)||isComment(lines[j]))continue;
+   if(row.steps){
+     for(const step of row.steps.slice().reverse()){
+       const a=step.from-row.line.from;
+       lines[j]=lines[j].slice(0,a)+recover(step.raw,row,step,i)+lines[j].slice(a+step.raw.length)
+     }
+   }else lines[j]=recover(lines[j],row,null,i)
+ }
+ // Convert a pasted part through its original position to the receiving
+ // theory's numbering. Other citations in the paragraph are untouched.
+ if(differentDisplay.size&&/#\d/.test(text)){
+   const expanded=editor.state.changes({from:line.from,to:line.to,insert:lines.join('\n')}).apply(doc);
+   structure(expanded,false,structure(doc),first);
+   for(let j=0;j<lines.length;j++){
+     const i=first+j;
+     for(const {from,to,target} of linePartSites(expanded,i).reverse()){
+       const counts=differentDisplay.get(target?.stamp);
+       if(!counts)continue;
+       const n=Number(lines[j].slice(from+1,to));
+       if(n<=counts.shown)continue;
+       const part=displayedPart(target,'#'+(n+counts.total-counts.shown),expanded,'',i);
+       lines[j]=lines[j].slice(0,from)+part+lines[j].slice(to)
+     }
+   }
+ }
+ return lines.join('\n')
+}
+class Notebook{
+ constructor(pane){
+   this.pane=pane;
+   const shortcut=$('#shortcut');
+   this.hints=Array.from(shortcut.childNodes);
+   shortcut.textContent='Proof. starts a proof  ·  Tab accepts a suggestion  ·  Esc dismisses it';
+   this.mode=$('#nbMode').value;
+   this.book=el('div','nbBook');
+   this.pages=[];this.places=new Map();this.version=0;this.scale=1;
+   this.owner=active;this.writing=false;
+   pane.replaceChildren(this.book);
+   pane.setAttribute('aria-label','Notebook · editable manuscript');
+   pane.focus({preventScroll:true});
+   this.observer=new ResizeObserver(()=>this.resize());
+   this.observer.observe(pane);
+   this.listeners=new AbortController();
+   const options={signal:this.listeners.signal};
+   this.suggestions=new NotebookSuggestions(this,options);
+   dialog.addEventListener('close',()=>this.refresh(),options);
+   pane.addEventListener('keydown',event=>this.keys(event),options);
+   document.addEventListener('selectionchange',()=>{
+     if(this.edit&&document.activeElement===this.edit.node&&!this.moving)this.paint()
+   },options);
+   this.info=$('#nbProgress');
+   this.info.textContent='Preparing pages…'
+ }
+ get doc(){return editor.state.doc}
+ // Inference recovers free names in order of first use. An exact paste
+ // back into the same paragraph can also preserve the author's original
+ // declaration order. Only the displayed wording goes on the clipboard.
+ rememberCopy(key,plain,editable){
+   this.lastCopy=plain===editable?null:{manuscript:active,key,plain,editable};
+   return plain
+ }
+ dispose(){
+   this.live?.close();
+   this.version++;
+   this.observer.disconnect();this.listeners.abort();
+   clearTimeout(this.timer);cancelAnimationFrame(this.marginTick);
+   this.finish(false);this.info.textContent='';
+   $('#shortcut').replaceChildren(...this.hints)
+ }
+ resize(){
+   if(this!==notebook)return;
+   const zoom=$('#nbZoom').value,fit=Math.max(.4,(this.pane.clientWidth-12)/595.28);
+   const scale=zoom==='auto'?Math.min(fit,1.42):zoom==='fit'?fit:Number(zoom);
+   // Keep the same point on the sheet under the centre while zooming.
+   // The gaps between pages have a fixed height in screen pixels.
+   const pane=this.pane,mid=pane.clientHeight/2,old=this.scale;
+   const at=Math.max(0,pane.scrollTop+mid-22),page=Math.floor(at/(841.89*old+20));
+   const y=(at-page*20)/old;
+   const x=(pane.scrollLeft+pane.clientWidth/2-Math.max(0,(pane.clientWidth-595.28*old)/2))/old;
+   this.scale=scale;
+   manuscriptZoom?.limits(scale);
+   for(const p of this.pages){
+     p.host.style.width=595.28*scale+'px';p.host.style.height=841.89*scale+'px';
+     p.element.style.transform='scale('+scale+')'
+   }
+   if(old!==scale&&this.pages.length){
+     if(pane.scrollTop>0)pane.scrollTop=y*scale+page*20+22-mid;
+     pane.scrollLeft=Math.max(0,x*scale-pane.clientWidth/2);
+     if(this.edit)this.paint(true)
+   }
+ }
+ refresh(delay=0,paragraph=false){
+   if(this!==notebook)return;
+   this.live?.schedule();
+   clearTimeout(this.timer);
+   const v=++this.version;
+   this.timer=setTimeout(()=>{this.timer=null;this.render(v,paragraph)},delay)
+ }
+ async render(v,paragraph){
+   if(this!==notebook||v!==this.version||active!==this.owner)return;
+   const doc=this.doc;
+   const current=()=>this===notebook&&v===this.version&&doc===this.doc&&active===this.owner;
+   let last=performance.now();
+   const tick=async()=>{
+     if(!current())throw Error('Newer layout requested');
+     if(performance.now()-last>40){
+       await new Promise(resolve=>setTimeout(resolve,0));
+       last=performance.now()
+     }
+   };
+   try{
+     const region=paragraph&&this.edit?.region;
+     const single=region&&Number.isInteger(region.key)&&region.hit&&
+       this.places.get(region.key)?.length===1&&this.mapped?.lines===doc.lines&&
+       ['comment','proof','paragraph'].includes(region.block?.kind);
+     const references=new Map();
+     const model=pdfModel(()=>{},{references,line:single?region.key:null});
+     model.nbReferences=references;
+     // A lone # has a margin mark but no ink. Give it a real line for
+     // hit testing and the caret, even after leaving the paragraph.
+     for(const block of model.blocks){
+       if(!block.runs.length&&block.nbFrom!=null&&nbEmptyComment.test(doc.line(block.nbFrom+1).text))
+         block.runs.push({break:true})
+     }
+     // Reserve a writing line for the caret. All other blank lines keep
+     // their usual PDF treatment and do not shift the contents or index.
+     const i=this.edit?.key;
+     // Reserve the proper space when an empty cover field is first opened.
+     if(typeof i==='string'&&!active.cover?.[i]&&i!=='title'){
+       if(i==='author')model.author='·';
+       else model[i]=[{text:'·'}]
+     }
+     if(Number.isInteger(i)&&!model.blocks.some(b=>b.nbFrom===i)){
+       const after=model.blocks.findIndex(b=>b.nbFrom>i);
+       let at=after;
+       if(at<0)at=model.blocks.findLastIndex(b=>b.nbFrom!=null)+1;
+       const text=this.edit.node.textContent;
+       model.blocks.splice(at,0,{kind:'comment',temporary:!text,nbFrom:i,nbTo:i,indent:0,runs:[{text:text||'·'}]})
+     }
+     if(single){
+       const block=model.blocks.find(b=>b.nbFrom===region.key);
+       if(!['comment','proof','paragraph'].includes(block?.kind))return this.refresh();
+       model.blocks=[block];model.nbLine=region
+     }
+     const pages=await notebookPaper(model,tick);
+     if(!current())return;
+
+     if(single){
+       if(pages.length!==1||!pages[0].regions.length||this.edit?.region!==region)return this.refresh();
+       this.updateLine(region,pages[0].regions[0]);
+       this.refresh(480)
+     }else this.mount(pages);
+     this.info.textContent=''
+   }catch(err){
+     if(!current())return;
+     if(paragraph)return this.refresh();
+     this.info.textContent='Layout unavailable';
+     this.pane.querySelector('.nbNotice')?.remove();
+     const error=el('div','nbNotice','Could not lay out this draft. '+err.message+' ');
+     error.append(nbButton('Edit source','Return to source',()=>setLanguage('source')));
+     this.pane.prepend(error);
+     console.error('Notebook layout',err)
+   }
+ }
+ updateLine(r,next){
+   if(next.block.temporary){
+     next.element.replaceChildren();
+     for(const line of next.lines)line.ink=[]
+   }
+   // Preserve the rest of the page and move its following lines only when
+   // the paragraph grows or shrinks. Repaginate after the typing pause.
+   r.baseHeight??=r.h;
+   r.element.replaceWith(next.element);
+   Object.assign(r,next);
+   nbPosition(r.hit,r);
+   const dy=r.h-r.baseHeight;
+   for(const item of r.page.regions){
+     if(item===r||item.y<=r.y)continue;
+     for(const el of [item.element,item.hit,item.left,item.right])
+       if(el)el.style.translate=dy?'0 '+dy+'px':''
+   }
+   for(const el of r.page.element.querySelectorAll('.nbAdd,.nbLink')){
+     if(parseFloat(el.style.top)>r.y)el.style.translate=dy?'0 '+dy+'px':''
+   }
+   this.attach(this.edit);
+   this.updateMargins()
+ }
+ mount(pages){
+   const edit=this.edit,scroll=this.pane.scrollTop;
+   this.moving=true;
+   this.pages=pages;this.mapped=this.doc;this.places=new Map();
+   const fragment=document.createDocumentFragment();
+   for(const [index,page] of pages.entries()){
+     const host=page.host=el('div','nbPageHost');
+     host.setAttribute('aria-label','Page '+(index+1));
+     host.append(page.element);fragment.append(host);
+     for(const r of page.regions){
+       const key=r.field??r.block?.nbFrom;
+       if(key==null)continue;
+       r.page=page;r.key=key;
+       if(r.block?.temporary||r.field&&r.field!=='title'&&!active.cover?.[r.field]){
+         r.temporary=true;r.element.replaceChildren();for(const line of r.lines)line.ink=[]
+       }
+       if(!this.places.has(key))this.places.set(key,[]);
+       this.places.get(key).push(r);
+       this.hit(r)
+     }
+     for(const link of page.links){
+       const a=el('div','nbLink');nbPosition(a,link);
+       a.title='Go to page '+(link.page+1);a.setAttribute('role','link');a.setAttribute('aria-label',a.title);
+       a.tabIndex=0;
+       // A citation is editable like the surrounding text. Keep navigation
+       // on a modified click, leaving the contents and index as normal links.
+       const owner=page.regions.find(r=>r.hit&&link.y>=r.y-.5&&link.y<r.y+r.h-.5);
+       if(link.reference){
+         a.dataset.reference=link.reference.target.n;
+         a.title='Preview reference'+(link.page!=null?' · Ctrl or ⌘ + click to follow':'');
+         a.setAttribute('aria-label',a.title);
+         a.onpointerdown=e=>{
+           if(owner&&this.mapped!==this.doc&&!e.ctrlKey&&!e.metaKey)owner.hit.onpointerdown(e);
+           else if(plainReferenceClick(e))e.preventDefault()
+         }
+       }else if(owner){
+         a.style.cursor='text';a.title='Ctrl or ⌘ + click to follow the reference';
+         a.onpointerdown=e=>{if(!e.ctrlKey&&!e.metaKey)owner.hit.onpointerdown(e)}
+       }
+       a.onclick=e=>{
+         if(link.reference&&plainReferenceClick(e)&&this.mapped===this.doc)showReferencePreview(e,link.reference);
+         else if(owner&&e.detail&&!e.ctrlKey&&!e.metaKey)owner.hit.onclick(e);
+         else this.scroll(pages[link.page],link.top)
+       };
+       a.onkeydown=e=>{if(e.key==='Enter')a.click()};
+       page.element.append(a)
+     }
+     page.element.onclick=e=>{
+       if(e.target!==page.element)return;
+       const entries=page.regions.filter(r=>typeof r.key==='number');
+       const y=(e.clientY-page.element.getBoundingClientRect().top)/this.scale;
+       if(entries.length&&y>entries.at(-1).y+entries.at(-1).h&&y<795)this.insertAfter(entries.at(-1).key);
+       else if(page.kind==='normal'&&!page.regions.length&&!this.doc.toString().trim())this.start(0)
+     }
+   }
+   this.bodyPage=pages.find(p=>p.regions.some(r=>Number.isInteger(r.key)))||pages.find(p=>p.kind==='normal')||pages.at(-1);
+   const fields=el('div','nbCoverTools');
+   let fieldTop=94;
+   for(const [key,name] of Object.entries(nbFields)){
+     const b=nbButton(key==='acknowledgements'?'Credits':name,'Edit '+name,()=>this.start(key));
+     const r=this.places.get(key)?.[0];
+     if(r&&r.page===pages[0])fieldTop=Math.max(fieldTop,r.y+2);
+     b.style.top=Math.min(780,fieldTop)+'px';
+     fieldTop+=19;
+     b.dataset.field=key;fields.append(b)
+   }
+   pages[0].element.append(fields);
+   const end=pages.flatMap(p=>p.regions).findLast(r=>Number.isInteger(r.key));
+   const add=nbButton('+ Write','Continue writing here',()=>this.append(),'nbAdd');
+   add.style.top=(end?Math.min(780,end.y+end.h+6):87)+'px';
+   (end?.page||this.bodyPage).element.append(add);
+   this.pane.querySelector('.nbNotice')?.remove();
+   this.book.replaceChildren(fragment);
+   this.resize();this.pane.scrollTop=scroll;
+   if(edit)this.attach(edit);
+   this.moving=false;
+   this.margins();
+   if(this.pending){const action=this.pending;this.pending=null;action()}
+ }
+ hit(r){
+   const hit=r.hit=el('div','nbHit');
+   nbPosition(hit,r);
+   const label=r.field?'Edit '+nbFields[r.field]:'Edit line '+(r.key+1);
+   hit.setAttribute('aria-label',label);hit.setAttribute('role','button');hit.tabIndex=0;
+   if(r.field)hit.dataset.field=r.field;
+   else hit.dataset.line=r.key+1;
+   hit.onpointerenter=()=>r.left?.setAttribute('data-hover','');
+   hit.onpointerleave=()=>r.left?.removeAttribute('data-hover');
+   hit.onpointerdown=e=>{
+     if(e.button!==0||e.pointerType==='touch')return;
+     e.preventDefault();
+     this.point(r,e);
+     const edit=this.edit;if(!edit)return;
+     const anchor=nbSelection(edit.node)[0];
+     const drag=ev=>{
+       if(!ev.buttons||this.edit!==edit)return release();
+       if(Math.abs(ev.clientX-e.clientX)+Math.abs(ev.clientY-e.clientY)<3)return;
+       const pos=edit.map.hit(ev.clientX,ev.clientY);
+       nbSelect(edit.node,anchor,pos);this.paint(true)
+     };
+     const release=()=>{
+       document.removeEventListener('pointermove',drag);
+       document.removeEventListener('pointerup',release);
+       document.removeEventListener('pointercancel',release)
+     };
+     for(const name of ['pointerup','pointercancel'])document.addEventListener(name,release);
+     document.addEventListener('pointermove',drag)
+   };
+   hit.onclick=e=>{
+     if(!e.detail&&!e.clientX&&!e.clientY)this.start(r.key);
+     else{
+       if(e.pointerType==='touch'||this.edit?.key!==r.key||e.detail>1)this.point(r,e);
+       if(this.edit?.key===r.key)notebookReference(e,this.doc,this.edit)
+     }
+   };
+   hit.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();this.start(r.key)}};
+   r.page.element.append(hit)
+ }
+ scroll(page,top=0){
+   if(!page)return;
+   const delta=page.host.getBoundingClientRect().top-this.pane.getBoundingClientRect().top;
+   this.pane.scrollTop+=delta+top*this.scale-24
+ }
+ goCover(){
+   this.finish();this.pane.scrollTop=0;this.pane.scrollLeft=0
+ }
+ go(i){
+   if(!this.pages.length){this.pending=()=>this.go(i);return}
+   const r=this.places.get(i)?.[0];
+   if(r)this.scroll(r.page,Math.max(0,r.y-55));
+   this.start(i)
+ }
+ append(){
+   if(!this.pages.length){this.pending=()=>this.append();return}
+   const doc=this.doc;
+   if(!doc.line(doc.lines).text.trim())this.start(doc.lines-1);
+   else this.insertAfter(doc.lines-1)
+ }
+ insertAfter(i){
+   if(i>=this.doc.lines)return;
+   this.finish(false);
+   const line=this.doc.line(i+1);
+   this.change(line.to,line.to,'\n',line.to+1);
+   this.start(i+1,0);
+   this.refresh()
+ }
+ updateMargins(){
+   if(this.marginTick)return;
+   this.marginTick=requestAnimationFrame(()=>{
+     this.marginTick=0;
+     if(notebook===this)this.margins()
+   })
+ }
+ margins(){
+   const state=editor.state,rows=structure(state.doc).rows;
+   const view=proofRecord?.doc===state.doc?proofRecord.view:null;
+   const units=new Map(view?.layout.units.map(u=>[u.claim,u]));
+   const endings=generatedEndings(state.doc);
+   const verdicts=state.field(theoremBadges).verdicts,checks=state.field(statuses);
+   const report=liveStructure(state)?.report,activity=state.field(verification);
+   // Some lines (e.g. Reserve directives) generate no printed paragraph.
+   // Attach their diagnostics to the nearest margin without changing layout.
+   if(this.pages.length&&this.mapped===this.doc){
+     let previous=null;
+     for(let i=0;i<rows.length;i++){
+       const pos=this.places.get(i)?.at(-1);
+       if(pos){previous=pos;continue}
+       const c=checks[i];
+       if(nbTeXSource(rows[i].line.text)===null&&!rows[i].reserveWarning&&!c?.warning&&!c?.uniformity&&!/^(?:error|miss|open|preview|dependent)/.test(c?.status||c||''))continue;
+       const page=previous?.page||this.bodyPage;
+       const r={key:i,page,x:71,y:previous?previous.y+previous.h:75,w:453.28,h:0,
+         element:el('span'),temporary:true};
+       page.regions.push(r);
+       page.regions.sort((a,b)=>a.y-b.y);
+       this.places.set(i,[r]);previous=r
+     }
+   }
+   for(const page of this.pages){
+     let bottom=0;
+     for(const r of page.regions){
+       const i=r.key;
+       if(!Number.isInteger(i)||!rows[i]||this.places.get(i)?.[0]!==r)continue;
+       const row=rows[i],unit=units.get(i),claim=proofClaim(row);
+       const check=checks[i]||'',status=check.status||check;
+       const phase=activity?.index===i?activity.phase:null;
+       const verdict=verdicts[i],step=report?.structureLines[i],structureValue=step?.value||step?.structure;
+       const code=claim?(verdict?.state||view?.states[unit?.index]||'missing'):'';
+       const raw=row.line.text,missingStop=unfinishedLine(row);
+       const unfinishedProof=/^\s*Proof\.\s*$/i.test(raw)&&tabComment.test(raw);
+       const problem=/^(?:error|miss|open|preview|dependent)/.test(status)||code==='invalid'||code==='dependent';
+       const issue=check.uniformity;
+       const result=outputView.steps[i]?.data;
+       const failed=result?.steps?.find(s=>s.result?.status==='error');
+       const detail=failed?.result?.message||result?.message||verdict?.message;
+       const prefix=failed&&result.steps.length>1?'Sentence '+(result.steps.indexOf(failed)+1)+' · ':'';
+       const message=/^Available provisionally\./.test(detail||'')&&problem?
+         (code==='invalid'?'The proof does not establish this claim. Inspect the flagged deduction.':
+          'This step needs a justification. Check the available premises and the cited result.'):detail;
+       const reason=[
+         missingStop?'Unfinished sentence. Check the final full stop and closing brackets.':'',
+         unfinishedProof?'Write the first step after Proof. and end the proof with QED.':'',
+         row.reserveWarning||'',
+         check.warning,
+         problem?prefix+(message||'Check the justification of this line.'):'',
+         issue?((issue.uniformity!=null?'Non-uniform':'Unsaturated')+' expression. '+issue.text):''
+       ].filter(Boolean).join('\n');
+       const cert=endings?.get(i)?.index;
+       if(!r.left){
+         r.left=el('div','nbSide nbLeft');r.right=el('div','nbSide nbRight');
+         r.page.element.append(r.left,r.right)
+       }
+       const top=Math.max(bottom,r.y+1);
+       r.left.style.top=r.right.style.top=top+'px';bottom=top+13;
+       r.left.toggleAttribute('data-current',i===this.edit?.key);
+       const tex=nbTeXSource(raw)!==null;
+       const comment=!!row.cluster?.title||nbProseLine(raw);
+       const sig=JSON.stringify([i,row.n,tex,comment,structureValue,code,verdict?.message,reason,phase,cert]);
+       if(r.signature===sig)continue;
+       r.signature=sig;
+       r.left.replaceChildren();r.right.replaceChildren();
+       const n=nbButton(String(row.n||i+1),'Edit manuscript line '+(i+1),()=>this.start(r.key),'nbNumber');
+       r.left.append(nbButton('+','Insert a paragraph after this line',()=>this.insertAfter(r.key),'nbInsert'),n);
+       if(comment){
+         const mark=el('span','nbCommentMark','#');
+         mark.title='Comment';mark.setAttribute('aria-label','Comment');
+         r.left.insertBefore(mark,n)
+       }
+       r.left.dataset.line=r.right.dataset.line=i+1;
+       const badge=structureValue&&editorStructureBadge(structureValue,'Line');
+       if(badge)r.left.prepend(badge);
+       if(reason){
+         const warn=nbButton(null,'Line '+row.n+' · '+reason,()=>{
+           if(issue&&!problem)showUniformity([issue],null,check.warning);
+           else if(missingStop||unfinishedProof||row.reserveWarning)this.start(r.key);
+           else inspectCheck(r.key+1)
+         },'nbWarning');
+         warn.append(icon('triangle-alert'));
+         warn.dataset.severity=problem&&!status.includes('unproved')?'error':'warning';
+         r.left.prepend(warn)
+       }
+       if(tex)r.right.append(nbButton('TeX','Edit LaTeX block on line '+(i+1),()=>nbEditTeXBlock(this,r.key),'nbEditTex'));
+       if(phase&&phase!=='confirmed'){
+         const label=phase==='searching'?'Searching':'Checking';
+         r.right.append(el('span','nbPhase',label+'…'))
+       }else if(code){
+         const written=!!row.proofGroup||unit?.body.length&&!wholeRequest(view.layout,unit)||inlineProofStart(rows,i)>=0;
+         const short={confirmed:'✓',dependent:'Pending'}[code]||(written?'Confirm':'Find proof');
+         const title=[short,proofBadgeLabels[code],verdict?.message].filter(Boolean).join(' · ');
+         const b=nbButton(short,title,()=>{
+           if(code==='confirmed')inspectCheck(r.key+1);
+           else requestOneProof(r.key)
+         },'nbVerdict');
+         b.dataset.state=code;r.right.append(b)
+       }else if(phase==='confirmed'){
+         const mark=el('span','nbVerified','✓');mark.title='Verified line '+row.n;r.right.append(mark)
+       }
+       if(cert!=null)r.right.append(proofUnitBadge(cert))
+     }
+   }
+ }
+ changed(update){
+   if(this.writing)return;
+   // Proof search, undo, and edits made via the menu can move a paragraph.
+   // Rebase on the editor transaction, never replay stale input over its result.
+   const edit=this.edit;
+   if(edit&&!edit.field){
+     const before=update.startState.doc;
+     if(edit.key>=before.lines)this.finish(false);
+     else{
+       const pos=update.changes.mapPos(before.line(edit.key+1).from,1);
+       const line=update.state.doc.lineAt(pos);
+       if(line.text===edit.raw)edit.key=line.number-1;
+       else this.finish(false)
+     }
+   }
+   this.refresh()
+ }
+ change(from,to,insert,anchor,paste=false){
+   this.writing=true;
+   try{
+     const prior=this.doc.sliceString(from,to);
+     let left=0,end=insert.length;
+     while(left<prior.length&&left<end&&prior[left]===insert[left])left++;
+     while(to>from+left&&end>left&&prior[to-from-1]===insert[end-1]){to--;end--}
+     if(to>from+left||end>left){
+       editor.dispatch({changes:{from:from+left,to,insert:insert.slice(left,end)},
+         selection:{anchor},userEvent:paste?'input.notebook.paste':'input.notebook'})
+     }
+   }finally{this.writing=false}
+ }
+ // Resolve visible references against the draft itself. Its assumption
+ // and citation may have been entered together, even across an Enter.
+ writeParagraph(line,text,pos,paste=false){
+   if(/#\d/.test(text)){
+     const first=line.number-1,lines=text.split('\n');
+     const draft=editor.state.changes({from:line.from,to:line.to,insert:text}).apply(this.doc);
+     structure(draft,false,structure(this.doc),first);
+     for(let j=0;j<lines.length;j++){
+       const part=nbPartLine(draft,first+j,true);
+       if(lines.length===1)pos=part.offset(pos);
+       lines[j]=part.text
+     }
+     text=lines.join('\n');
+     if(lines.length>1)pos=text.length
+   }
+   this.change(line.from,line.to,text,line.from+Math.max(0,Math.min(text.length,pos)),paste)
+ }
+ locate(key){
+   const known=this.places.get(key)?.[0];if(known)return known;
+   if(typeof key==='string'){
+     const title=this.places.get('title')?.[0];
+     const y=title?title.y+title.h+12:158;
+     return {page:this.pages[0],x:71,y,w:453.28,h:0,field:key}
+   }
+   for(let i=key-1;i>=0;i--){
+     const prev=this.places.get(i)?.at(-1);
+     if(prev)return {page:prev.page,x:71,y:prev.y+prev.h+6,w:453.28,h:0}
+   }
+   return {page:this.bodyPage,x:71,y:87,w:453.28,h:0}
+ }
+ reveal(node){
+   const box=node.getBoundingClientRect(),outer=this.pane.getBoundingClientRect();
+   if(box.top<outer.top+8||box.top>outer.bottom-32)
+     this.pane.scrollTop+=box.top-outer.top-Math.min(120,outer.height*.24);
+   else if(box.bottom>outer.bottom-16&&box.height<outer.height-32)
+     this.pane.scrollTop+=box.bottom-outer.bottom+24
+ }
+ get referenceCategory(){
+   const mode=this.mode==='auto'?this.edit?.node.dataset.atCaret:this.mode;
+   return nbModes[mode]?.[2]||''
+ }
+ showMode(mode,detected='',name='',filter=true){
+   const modes=$('#nbModes'),compact=$('#nbMode');
+   const prior=this.mode;
+   this.mode=mode;
+   if(compact.value!==mode)compact.value=mode;
+   if(mode!==prior)for(const b of modes.children)b.setAttribute('aria-pressed',String(b.dataset.mode===mode));
+   const hint=name?'Auto · '+name:'Auto';
+   if(modes.dataset.detected!==detected||mode!==prior){
+     modes.dataset.detected=detected;
+     compact.options[0].text=this.pane.clientWidth<330?'Auto':hint;
+     modes.firstChild.title=hint+' — '+nbModes.auto[1];
+     if(filter)commandReference?.filterCategory(this.referenceCategory)
+   }
+ }
+ writingPlace(edit,a,b){
+   const {node}=edit,text=node.textContent;
+   if(edit.local&&(Math.min(a,b)<edit.local.from||Math.max(a,b)>edit.local.to))edit.local=null;
+   const place=nbWritingPlace(edit,text,b);
+   const manual=edit.local?.mode||edit.paragraphMode;
+   const nested=place.marked||place.mode==='raw'||place.mode==='latex';
+   const selected=!edit.local&&nested&&place.mode!==manual?'auto':manual;
+   const detected=edit.local?.mode||place.mode;
+   edit.mode=selected==='auto'&&['latex','raw'].includes(detected)?detected:selected;
+   edit.inputFrom=edit.local?.from??place.from??0;
+   node.dataset.atCaret=detected;
+   const name=edit.field?nbFields[edit.field]:!text?'':nbModes[detected]?.[0]||'Comment';
+   this.showMode(selected,name?detected:'',name)
+ }
+ setMode(mode){
+   this.suggestions.close();
+   const edit=this.edit;
+   if(!edit||edit.field){this.showMode(mode);return}
+   if(edit.local?.mode===mode&&document.activeElement===edit.node&&
+     nbSelection(edit.node).every(at=>at>=edit.local.from&&at<=edit.local.to))return;
+   const {node}=edit;
+   if(document.activeElement!==node){
+     node.focus({preventScroll:true});
+     if(edit.savedSelection)nbSelect(node,...edit.savedSelection)
+   }
+   if(edit.local&&edit.local.mode!==mode)nbLeaveFragment(edit);
+   const text=node.textContent,[a,b]=nbSelection(node),from=Math.min(a,b),to=Math.max(a,b);
+   const all=from===0&&to===text.length;
+   const standalone=!edit.original&&edit.dirty&&a===b&&b===text.length&&
+     (mode==='expressions'||mode==='sections')&&nbIsExpression(text,edit.context);
+   if(mode==='auto'||mode==='sections'||!text.trim()||all||standalone){
+     edit.local=null;
+     edit.paragraphMode=mode;
+     // A whole selection, an empty line or a standalone display is its
+     // own writing context. Never reclassify a mixed paragraph on a click.
+     if(text.trim()&&(all||standalone||mode==='auto'&&edit.dirty&&edit.wholeMode)){
+       edit.wholeMode=mode!=='auto';
+       this.input(edit,true)
+     }else this.describe(edit)
+   }else{
+     const place=nbWritingPlace(edit,text,b);
+     const marked=place.marked||place.mode==='raw'||place.mode==='latex';
+     const wrap=mode!=='deductions'&&!marked&&nbInProse(edit,from);
+     edit.local={mode,from,to,wrap};
+     if(wrap&&from!==to){
+       nbWrapFragment(edit,from,to);
+       edit.previous=node.textContent;
+       this.input(edit,true)
+     }
+   }
+   this.paint()
+ }
+ describe(edit){
+   const text=edit.node.textContent;
+   // A bare assertion directly after “Proof.” can be the first step.
+   // Preserve that decision after moving on to the following sentence.
+   if(edit.local&&['deductions','raw'].includes(edit.local.mode)&&
+       /^\s*Proof\.\s*$/i.test(text.slice(0,edit.local.from))&&text.slice(edit.local.from).trim())
+     edit.bareProof=true;
+   if(!nbOpener.test(text))edit.bareProof=false;
+   const role=edit.bareProof?'deductions':edit.paragraphMode;
+   const entry=edit.field?null:nbEntry(text,edit.context,edit.original,role);
+   edit.node.dataset.kind=entry?.kind||edit.field;
+   edit.node.dataset.category=entry?.category||'comment';
+   edit.prefixLength=entry?.prefix?.length||0;
+   this.writingPlace(edit,...nbSelection(edit.node));
+   return entry
+ }
+ point(r,event){
+   const old=this.edit?.key===r.key?this.edit:null;
+   const anchor=old&&nbSelection(old.node)[0];
+   this.start(r.key,null,true);
+   const edit=this.edit;
+   if(!edit||edit.field==='title'&&/^Untitled (document|theory)$/i.test(edit.original))return;
+   const at=edit.map.hit(event.clientX,event.clientY);
+   const text=edit.node.textContent;
+   if(event.detail>=3)nbSelect(edit.node,0,text.length);
+   else if(event.detail===2){
+     const word=Array.from(text.matchAll(/[\p{L}\p{M}\p{N}_'′]+/gu)).find(m=>m.index<=at&&at<=m.index+m[0].length);
+     if(word)nbSelect(edit.node,word.index,word.index+word[0].length)
+   }else nbSelect(edit.node,event.shiftKey&&old?anchor:at,at);
+   if(edit.pendingMode){this.setMode(edit.pendingMode);edit.pendingMode=null}
+   this.paint()
+ }
+ attach(edit){
+   const r=this.locate(edit.key);
+   edit.region=r;
+   for(const b of this.book.querySelectorAll('.nbCoverTools button'))b.toggleAttribute('data-current',b.dataset.field===edit.field);
+   edit.map=nbCaretMap(this.places.get(edit.key)||[r],edit.node.textContent);
+   this.paint(true)
+ }
+ paint(scroll=false){
+   const edit=this.edit;
+   if(!edit?.map||document.activeElement!==edit.node)return;
+   const [a,b]=nbSelection(edit.node);
+   edit.savedSelection=[a,b];
+   this.writingPlace(edit,a,b);
+   const mark=nbPaintSelection(edit,a,b,this.scale);
+   if(!mark)return;
+   if(scroll)this.reveal(mark);
+   const box=mark.getBoundingClientRect();
+   // Keep the native IME/keyboard anchor at the visible insertion point.
+   edit.node.style.left=Math.max(0,Math.min(innerWidth-2,box.left))+'px';
+   edit.node.style.top=Math.max(0,Math.min(innerHeight-2,box.top))+'px';
+   this.suggestions.position()
+ }
+ start(key,offset=null,fromPoint=false){
+   if(!this.pages.length){this.pending=()=>this.start(key,offset);return}
+   if(this.edit?.key===key){this.edit.node.focus({preventScroll:true});if(!fromPoint)this.paint(true);return}
+   this.finish();
+   const field=typeof key==='string'?key:null;
+   if(!field&&(key<0||key>=this.doc.lines))return;
+   const line=field?null:this.doc.line(key+1);
+   const original=line?nbPartLine(this.doc,key).text:(field==='title'?active.title:active.cover?.[field]||'');
+   const context=line?nbContext(this.doc,key):null;
+   const value=line?nbEditingText(original,context):original;
+   const node=el('div','nbType',value);
+   try{node.contentEditable='plaintext-only'}catch{node.contentEditable='true'}
+   node.setAttribute('role','combobox');node.setAttribute('aria-autocomplete','list');
+   node.setAttribute('aria-controls','nbOptions');node.setAttribute('aria-expanded','false');
+   node.setAttribute('aria-multiline',String(!['title','author','msc'].includes(field)));
+   node.setAttribute('aria-label',field?nbFields[field]:'Manuscript line '+(key+1));
+   node.spellcheck=false;node.setAttribute('autocorrect','off');node.setAttribute('autocapitalize','off');
+   if(field)node.dataset.field=field;else node.dataset.line=key+1;
+   const pending=this.mode;
+   const local=line&&value.trim()&&pending!=='sections'&&pending!=='auto';
+   const paragraphMode=local?'auto':pending;
+   const edit=this.edit={key,field,original,context,raw:line?.text??original,node,mode:paragraphMode,
+     paragraphMode,previous:value,initial:value};
+   this.pane.append(node);
+   if(line)editor.dispatch({selection:{anchor:line.to}});
+   node.oncompositionstart=()=>{edit.composing=true;this.suggestions.close()};
+   node.oninput=event=>{
+     edit.typing=!edit.composing&&(!event?.inputType||event.inputType==='insertText'||event.inputType==='insertCompositionText');
+     try{this.input(edit)}finally{edit.typing=false}
+     this.suggestions.update(edit)
+   };
+   node.oncompositionend=()=>{edit.composing=false;node.oninput()};
+   node.onblur=e=>{
+     if(e.relatedTarget===$('#nbMode')||$('#nbModes').contains(e.relatedTarget)){
+       // The compact selector takes focus before a queued selectionchange
+       // can paint the new caret. Snapshot both ends while still available.
+       const sel=getSelection();
+       if(node.contains(sel.anchorNode)&&node.contains(sel.focusNode))edit.savedSelection=nbSelection(node);
+       return
+     }
+     if(!this.moving&&this.edit===edit)this.finish()
+   };
+   // The selection is in the editable reading, which already has the
+   // visible premise numbers. Never copy internal selectors or SVG labels.
+   node.oncopy=node.oncut=e=>{
+     if(!e.clipboardData||edit.composing)return;
+     const [a,b]=nbSelection(node);
+     if(a===b)return;
+     const from=Math.min(a,b),to=Math.max(a,b);
+     const plain=nbCopySelection(this.doc,edit,from,to);
+     e.clipboardData.setData('text/plain',this.rememberCopy(key,plain,node.textContent.slice(from,to)));
+     e.preventDefault();
+     if(e.type==='cut')this.insertText(edit,'')
+   };
+   node.onpaste=e=>{
+     e.preventDefault();this.insertText(edit,e.clipboardData.getData('text/plain'),true)
+   };
+   node.ondrop=e=>{e.preventDefault();this.insertText(edit,e.dataTransfer.getData('text/plain'),true)};
+   node.onbeforeinput=e=>{
+     if(edit.composing)return;
+     if(e.inputType==='insertParagraph'||e.inputType==='insertLineBreak'){
+       e.preventDefault();this.enter(edit)
+     }else if(e.inputType==='deleteContentBackward'&&nbSelection(node).every(n=>n===0)&&!field){
+       e.preventDefault();this.join(edit,-1)
+     }
+   };
+   this.describe(edit);
+   this.attach(edit);
+   node.focus({preventScroll:true});
+   if(field==='title'&&/^Untitled (document|theory)$/i.test(value))nbSelect(node,0,value.length);
+   else nbSelect(node,offset??value.length);
+   if(local){
+     if(fromPoint)edit.pendingMode=pending;
+     else this.setMode(pending)
+   }
+   this.paint(!fromPoint);
+   this.updateMargins();
+   if(!this.places.has(key)||edit.region.temporary)this.refresh()
+ }
+ finish(print=true){
+   const edit=this.edit;if(!edit)return;
+   this.suggestions.close();
+   if(print&&edit.dirty)this.complete(edit);
+   this.edit=null;
+   if(edit.field&&edit.dirty&&active===this.owner){
+     this.writing=true;
+     try{
+       active.title=active.title.trim()||'Untitled document';
+       if($('#title').value!==active.title)setTitle(active.title);
+       active.cover=copyCover(active.cover);
+       save()
+     }finally{this.writing=false}
+   }
+   for(const mark of edit.marks||[])mark.remove();
+   // The Commands search field can receive focus here. Leave its
+   // current category and search intact while clearing the old caret.
+   this.showMode(this.mode==='sections'?'sections':'auto','','',false);
+   edit.node.remove();
+   for(const b of this.book.querySelectorAll('[data-current]'))b.removeAttribute('data-current');
+   if(print&&(edit.dirty||edit.region.temporary||!this.places.has(edit.key)))this.refresh()
+ }
+ convert(edit,text,final){
+   const {field,context,original,mode,key}=edit;
+   if(!field&&(mode==='raw'||mode==='latex'||nbTeXSource(original)!==null||nbTeXBlock(text)))return text;
+   if(edit.local&&text.length>=edit.local.from){
+     const start=edit.local.from;
+     return text.slice(0,start)+nbLatex(text.slice(start),final,false,key)
+   }
+   const category=field?'comment':nbClassify(text,context,original,edit.paragraphMode);
+   const heading=!field&&notebookHeading(text);
+   const prose=field?['title','abstract','acknowledgements'].includes(field):
+     !!heading||category==='comment'||category==='expressions'&&/^\s*(?:\$|\\[([])/.test(text);
+   return nbLatex(text,final,prose,field?-1:key,edit.initial)
+ }
+ complete(edit){
+   const value=edit.node.textContent;
+   if(!value.includes('\\'))return false;
+   const [a,b]=nbSelection(edit.node);
+   if(a!==b)return false;
+   const prefix=value.slice(0,b),converted=this.convert(edit,prefix,true);
+   if(prefix===converted)return false;
+   edit.node.textContent=converted+value.slice(b);
+   nbSelect(edit.node,converted.length);
+   this.input(edit,true);return true
+ }
+ input(edit,converted=false,paste=false,range=null){
+   if(this.edit!==edit||active!==this.owner)return;
+   const {node,field}=edit;
+   nbTrackFragment(edit);
+   nbCommentInput(edit);
+   let text=node.textContent;
+   if(!converted&&!edit.composing&&/[\\^_$]/.test(text)){
+     const [a,b]=nbSelection(node);
+     if(a===b){
+       const prefix=text.slice(0,b),replacement=this.convert(edit,prefix,false);
+       if(prefix!==replacement){
+         if(edit.local)edit.local.to+=replacement.length-b;
+         text=replacement+text.slice(b);node.textContent=text;nbSelect(node,replacement.length)
+       }
+     }
+   }
+   let entry=this.describe(edit);
+   if(!edit.composing&&text.includes('"')&&(field?['title','abstract','acknowledgements'].includes(field):nbQuoteEntry(entry))){
+     const quoted=nbProseQuotes(text);
+     if(quoted!==text){
+       const selection=nbSelection(node);
+       node.textContent=text=quoted;nbSelect(node,...selection);
+       entry=this.describe(edit)
+     }
+   }
+   if(field){
+     if(['title','author','msc'].includes(field))text=text.replace(/[\r\n]+/g,' ');
+     if(text.length>nbLimit[field]){
+       text=text.slice(0,nbLimit[field]);blink(nbFields[field]+' is limited to '+nbLimit[field]+' characters.')
+     }
+     if(text!==node.textContent){node.textContent=text;nbSelect(node,text.length)}
+     this.writing=true;
+     try{
+       active.cover??=copyCover({});
+       if(field==='title'){active.title=text;setTitle(text)}else active.cover[field]=text;
+       checkpoint(this.doc);later()
+     }finally{this.writing=false}
+   }else{
+     const line=this.doc.line(edit.key+1);
+     if(line.text!==edit.raw){this.finish(false);this.refresh();return}
+     const entered=entry.line,storage=nbStoredSteps(this.doc,edit,entered);
+     let visible=storage.text;
+     if(range&&text.endsWith(entered)){
+       const restored=nbPastedSource(this.doc,edit.key,visible,range);
+       if(restored!==visible){
+         const tail=text.length-nbSelection(node)[1];
+         text=node.textContent=text.slice(0,text.length-entered.length)+restored;
+         visible=restored;nbSelect(node,text.length-tail);this.describe(edit)
+       }
+     }
+     const input=visible===storage.text?entered:visible;
+     let pos=nbSelection(node)[1]+(edit.context.explicitComment?input.length-text.length:
+       Math.max(0,input.indexOf(text))-Math.max(0,text.indexOf(input)));
+     if(visible===storage.text)pos=storage.offset(pos);
+     this.writeParagraph(line,visible,pos,paste);
+     edit.raw=this.doc.line(edit.key+1).text;
+     nbSyncSteps(this.doc,edit,input);
+   }
+   edit.previous=node.textContent;
+   edit.dirty=true;
+   this.updateMargins();
+   this.refresh(0,this.doc.lines>40&&!field)
+ }
+ insertText(edit,s,paste=false){
+   if(this.edit!==edit)return;
+   const {node,field,key}=edit,caret=nbSelection(node);
+   const before=node.textContent.slice(0,Math.min(...caret)),after=node.textContent.slice(Math.max(...caret));
+   let pasted=s.replace(/\r\n?/g,'\n');
+   const copy=this.lastCopy,original=pasted;
+   if(paste&&!field&&(!before.trim()||nbOpener.test(before)||edit.context.inside||['proof','statement'].includes(edit.node.dataset.kind))){
+     if(copy?.manuscript===active&&copy.key===key&&copy.plain===pasted)pasted=copy.editable;
+     else if(caret[0]!==caret[1]&&pasted===nbCopySelection(this.doc,edit,Math.min(...caret),Math.max(...caret)))
+       pasted=node.textContent.slice(Math.min(...caret),Math.max(...caret))
+   }
+   const range=paste&&!field&&pasted===original?{before:before.replace(nbOpener,''),after}:null;
+   // A copied proof can replace the steps after an existing Proof. opener.
+   if(paste&&!field&&/^\s*Proof\.\s*$/i.test(before)&&nbOpener.test(pasted))pasted=pasted.replace(nbOpener,'');
+   if(paste&&!field&&(edit.paragraphMode==='latex'&&(!edit.original.trim()||isComment(edit.original))||nbTeXSource(edit.original)!==null||
+       nbTeXOpen(before)||/^\s*(?:%[^\n]*\n\s*)*\\documentclass\b/.test(pasted)||
+       pasted.includes('\n')&&nbTeXParagraphs(before+pasted+after).length===1)){
+     node.textContent=before+pasted+after;nbSelect(node,before.length+pasted.length);
+     this.input(edit,true);return
+   }
+   if(paste&&/[\\^_$]/.test(pasted)){
+     const lines=nbTeXParagraphs(pasted);
+     pasted=lines.map((line,i)=>{
+       const lead=i?'':before;
+       const replaced=this.convert(i?{...edit,initial:'',original:''}:edit,lead+line,true);
+       return replaced.startsWith(lead)?replaced.slice(lead.length):line
+     }).join('\n')
+   }
+   if(field||!pasted.includes('\n')){
+     node.textContent=before+pasted+after;nbSelect(node,before.length+pasted.length);
+     this.input(edit,false,paste,range);return
+   }
+   const parts=nbPaste(before+pasted+after,edit);
+   const stored=nbStoredSteps(this.doc,edit,parts.join('\n'));
+   const line=this.doc.line(key+1),insert=nbPastedSource(this.doc,key,stored.text,range);
+   const at=key+parts.length-1;
+   this.finish(false);
+   this.writeParagraph(line,insert,insert.length,paste);
+   this.start(at,Math.max(0,nbEditingText(nbPartLine(this.doc,at).text,nbContext(this.doc,at)).length-after.length));
+   this.refresh()
+ }
+ enter(edit,soft=false){
+   const value=edit.node.textContent;
+   if(!edit.field&&(nbTeXOpen(value)||soft&&(edit.mode==='latex'||nbTeXBlock(value)||nbTeXSource(edit.original)!==null))){
+     const sel=nbSelection(edit.node),a=Math.min(...sel);
+     edit.node.textContent=value.slice(0,a)+'\n'+value.slice(Math.max(...sel));
+     nbSelect(edit.node,a+1);this.input(edit,true);return
+   }
+   this.complete(edit);
+   if(edit.field){
+     if(['abstract','address','acknowledgements'].includes(edit.field))this.insertText(edit,'\n');
+     else this.nextField(edit,1);
+     return
+   }
+   if(nbTeXSource(edit.raw)!==null&&nbSelection(edit.node).every(at=>at===value.length)){
+     this.insertAfter(edit.key);return
+   }
+   if(!edit.context.explicitComment&&/^\s*Proof\.\s*$/i.test(edit.node.textContent)){
+     // Enter after the heading leaves the caret ready for the first step.
+     edit.node.textContent='Proof. ';nbSelect(edit.node,7);this.input(edit);return
+   }
+   this.insertText(edit,'\n')
+ }
+ nextField(edit,direction){
+   const fields=Object.keys(nbFields),next=fields[fields.indexOf(edit.field)+direction];
+   if(next)this.start(next);
+   else if(direction===1)this.go(0)
+ }
+ join(edit,direction){
+   if(direction<0&&edit.context.explicitComment&&!edit.node.textContent){
+     // Backspace removes the margin marker before joining adjacent lines.
+     edit.context.explicitComment=false;
+     edit.original='';
+     this.input(edit);
+     return
+   }
+   const first=edit.key+(direction<0?-1:0);
+   if(first<0||first+1>=this.doc.lines)return;
+   const a=this.doc.line(first+1),b=this.doc.line(first+2);
+   const context=nbContext(this.doc,first);
+   const x=nbEditingText(a.text,context),y=nbEditingText(b.text,nbContext(this.doc,first+1));
+   if(x&&y&&(nbTeXSource(a.text)!==null||nbTeXSource(b.text)!==null)){
+     this.start(direction<0?first:first+1,direction<0?x.length:0);return
+   }
+   const boundary=nbEditingText(nbPartLine(this.doc,first).text,context).length;
+   const raw=x&&y?nbEntry(x+y,context,a.text).line:x?a.text:b.text;
+   this.finish(false);this.change(a.from,b.to,raw,a.from+Math.min(a.length,raw.length));
+   this.start(first,boundary);this.refresh()
+ }
+ keys(e){
+   if(e.defaultPrevented||e.isComposing||this.edit?.composing)return;
+   if(this.suggestions.keys(e))return;
+   const edit=this.edit,mod=e.ctrlKey||e.metaKey;
+   if(mod&&e.key==='Enter'){e.preventDefault();requestCheck(true,e.shiftKey);return}
+   if(mod&&(!edit||!edit.field)&&['z','y'].includes(e.key.toLowerCase())){
+     e.preventDefault();this.finish(false);
+     const changed=(e.shiftKey||e.key.toLowerCase()==='y'?redo:undo)(editor);
+     if(changed){
+       const pos=editor.state.selection.main.head,line=this.doc.lineAt(pos);
+       const i=line.number-1,part=nbPartLine(this.doc,i);
+       const prefix=nbEditingText(part.text,nbContext(this.doc,i)).length-part.text.length;
+       this.start(i,Math.max(0,part.offset(pos-line.from)+prefix))
+     }
+     this.refresh();return
+   }
+   if(!edit){
+     if(e.target===this.pane&&!mod&&!e.altKey&&(e.key==='Enter'||e.key.length===1)){
+       e.preventDefault();
+       const key=e.key;
+       const write=()=>{this.append();if(key!=='Enter')this.insertText(this.edit,key)};
+       if(this.pages.length)write();else this.pending=write
+     }
+     return
+   }
+   const {key,field,node}=edit;
+   if(e.key==='Escape'){e.preventDefault();this.finish();this.pane.focus({preventScroll:true});return}
+   if(e.key==='Enter'){
+     e.preventDefault();this.enter(edit,e.shiftKey);return
+   }
+   if(e.key==='Tab'){
+     e.preventDefault();
+     if(!e.shiftKey&&this.complete(edit))return;
+     if(!e.shiftKey&&edit.local?.close){this.setMode('auto');return}
+     if(field)this.nextField(edit,e.shiftKey?-1:1);
+     else if(e.shiftKey&&key===0)this.start('title');
+     else if(e.shiftKey||key+1<this.doc.lines)this.start(key+(e.shiftKey?-1:1));
+     else this.append();
+     return
+   }
+   if(mod||e.altKey)return;
+   const [a,b]=nbSelection(node),end=node.textContent.length;
+   if(!field&&a===b&&((e.key==='Backspace'&&a===0)||(e.key==='Delete'&&a===end))){
+     e.preventDefault();this.join(edit,e.key==='Delete'?1:-1);return
+   }
+   const up=e.key==='ArrowUp',down=e.key==='ArrowDown';
+   const {map}=edit;
+   if(!map)return;
+   // Cross a rendered control sequence as one symbol, so deleting α in a
+   // printed $…$ fragment cannot leave a half-spelled LaTeX command.
+   const p=map.point(b);
+   const left=e.key==='ArrowLeft'||e.key==='Backspace',right=e.key==='ArrowRight'||e.key==='Delete';
+   if((left||right)&&(a===b||e.shiftKey)){
+     const glyph=p.row.glyphs.find(g=>(left?g.to:g.from)===b&&g.to-g.from>1);
+     if(glyph&&/^\\[A-Za-z]+$/.test(node.textContent.slice(glyph.from,glyph.to))){
+       e.preventDefault();
+       const to=left?glyph.from:glyph.to;
+       if(e.key.startsWith('Arrow')){nbSelect(node,e.shiftKey?a:to,to);this.paint(true)}
+       else{nbSelect(node,glyph.from,glyph.to);this.insertText(edit,'')}
+       return
+     }
+   }
+   if(up||down||e.key==='Home'||e.key==='End'){
+     const row=map.rows[map.rows.indexOf(p.row)+(up?-1:down?1:0)];
+     if(row){
+       e.preventDefault();
+       const at=up||down?map.onRow(row,p.x):row.points.at(e.key==='Home'?0:-1).at;
+       nbSelect(node,e.shiftKey?a:at,at);this.paint(true);return
+     }
+   }
+   if(e.shiftKey||field||a!==b)return;
+   const prev=up||e.key==='ArrowLeft'&&!a,next=down||e.key==='ArrowRight'&&a===end;
+   if(prev&&key>0||next&&key+1<this.doc.lines){
+     e.preventDefault();this.start(key+(prev?-1:1),up||down?a:prev?null:0)
+   }
+ }
+}

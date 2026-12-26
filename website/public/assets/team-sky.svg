@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 660 460" fill="none">
+ <defs>
+  <pattern id="stars" width="223" height="194" patternUnits="userSpaceOnUse">
+   <path d="M12 60h1m10 88h.8M34 26h1m28 68h.4M45 131h1m95 31h1M125 47h.7M175 87h1m18 45h.5M80 67h.5m22 33h1M96 172h.6M160 22h1M210 99h1" stroke="#d3caed" stroke-linecap="round" opacity=".56"/>
+   <path d="M15 169h1M71 17h1M139 114h.8M202 50h1" stroke="#fff" stroke-linecap="round" stroke-width="1.8"/>
+  </pattern>
+  <radialGradient id="flare"><stop stop-color="white"/><stop offset=".25" stop-color="#fff" stop-opacity=".4"/><stop offset="1" stop-color="#b6b1ff" stop-opacity="0"/></radialGradient>
+  <g id="point">
+   <circle r="10" fill="url(#flare)"/><path fill="white" d="M-6 0-1-1 0-8 1-1 6 0 1 1 0 8-1 1Z"/>
+  </g>
+ </defs>
+ <path fill="url(#stars)" d="M0 0h660v460H0z"/>
+ <g stroke="#dfd2ff" stroke-width=".8" opacity=".4">
+  <ellipse cx="300" cy="233" rx="321" ry="132" transform="rotate(-26 300 233)"/>
+  <ellipse cx="300" cy="233" rx="284" ry="148" transform="rotate(41 300 233)" stroke-dasharray="2 5"/>
+  <circle cx="300" cy="233" r="193" opacity=".5"/>
+  <path d="M0 145 49 112 85 147 128 143 49 112 71 63M472 337l46 57 65-2-30-57 64 18m-99 41 35-59-81 2"/>
+ </g>
+ <g fill="#e4e2fe">
+  <circle cx="71" cy="63" r="2"/><circle cx="85" cy="147" r="2"/><circle cx="128" cy="143" r="2"/>
+  <circle cx="472" cy="337" r="2"/><circle cx="518" cy="394" r="2.7"/><circle cx="583" cy="392" r="2"/>
+  <circle cx="617" cy="353" r="2"/>
+ </g>
+ <use href="#point" x="49" y="112"/><use href="#point" x="553" y="335"/>
+ <use href="#point" x="133" y="330"/><use href="#point" x="470" y="78"/>
+</svg>

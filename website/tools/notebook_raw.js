@@ -1,0 +1,59 @@
+// Offsets are in the editable text, including any TeX and {{…}} delimiters.
+// Keep arrays of slots and the two halves of a raw implication together.
+// A printed reference, an empty proof label, and the [ADA] wordmark are
+// different uses of square brackets. None changes the writing mode.
+function nbRawRanges(text){
+ const ranges=[];
+ if(!text.includes('['))return ranges;
+ for(const piece of headingPieces(text)){
+   if(piece.latex!==undefined)continue;
+   const marked=piece.ada!==undefined||piece.literal;
+   const start=piece.from+(marked?2:0),end=piece.to-(piece.ada!==undefined?2:0);
+   const scan=/\\[\[(]|(?<!\\)\$|\[/g;
+   scan.lastIndex=start;
+   for(let hit;(hit=scan.exec(text))&&hit.index<end;){
+     // headingPieces has already skipped finished TeX. Don't colour
+     // brackets in an unfinished TeX expression either.
+     if(hit[0]!=='[')break;
+     let from=hit.index;
+     while(from>start&&/[\p{L}\p{M}\p{N}_'′]/u.test(text[from-1]))from--;
+     const bare=from===hit.index;
+     let to=hit.index,level=0;
+     do{
+       const c=text[to++];
+       if(c==='[')level++;
+       if(c===']')level--
+     }while(to<end&&level>0);
+     scan.lastIndex=to;
+     const atom=text.slice(from,to);
+     if(bare&&(/^\[(?:ADA|unresolved reference)\]$/i.test(atom)||
+       /^\[\d+(?:\.\d*)+\]?$/.test(atom)||atom==='[]'&&ranges.at(-1)?.to!==from&&!/^\s*[:\[]/.test(text.slice(to,end))))continue;
+     const previous=ranges.at(-1);
+     if(previous&&previous.to>=start&&/^(?:\s*:\s*)?$/.test(text.slice(previous.to,from)))previous.to=to;
+     else ranges.push({from,to})
+   }
+ }
+ return ranges
+}
+
+// Raw text owns its bracket glyphs, even if a display template would
+// otherwise replace them. Its containing comment keeps its normal font.
+function nbRawSpans(text,spans,prose=false){
+ const raw=nbRawRanges(text);
+ if(!raw.length)return spans;
+ const literal=[];
+ let i=0;
+ for(const piece of headingPieces(text)){
+   if(i===raw.length)break;
+   if(raw[i].from>=piece.to)continue;
+   if(prose&&piece.ada!==undefined){
+     literal.push({from:piece.from,to:piece.to,nbRaw:piece.ada});
+     while(i<raw.length&&raw[i].from<piece.to)i++
+   }else while(i<raw.length&&raw[i].from<piece.to){
+     const {from,to}=raw[i++];
+     literal.push({from,to,nbRaw:text.slice(from,to)})
+   }
+ }
+ return spans.filter(p=>!literal.some(r=>r.from<p.to&&p.from<r.to))
+   .concat(literal).sort((a,b)=>a.from-b.from)
+}

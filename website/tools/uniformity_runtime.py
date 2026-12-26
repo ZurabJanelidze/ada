@@ -1,0 +1,337 @@
+# Editor-only inspection and search preferences. Neither changes the rules
+# for checking a manuscript, a published result or a Python export.
+from functools import lru_cache as _uniform_cache
+
+
+@_uniform_cache(maxsize=4096)
+def _slot_patterns(text):
+    """Make both tests from one scope-independent walk of the parsed tree.
+
+    A slot is empty exactly when its child node has zero width. For each
+    ordinary token retain two readings. An ambient binding connects all its
+    occurrences, even bare repetitions. Otherwise compare actual local pins
+    and omit only declarations at their own statement or inference boundary.
+    Unpinned occurrences are independent. Structural slots must be filled,
+    but are never ordinary formulator uses.
+    """
+    nodes = ada._expressionStructure(text)
+    if not nodes:
+        raise ValueError('Expected an ADA expression.')
+    pins = ada._pinBindings(text)
+    statement = ada.isSta(text)
+    groups, open_places, declarations = {}, {}, {}
+    for i, node in enumerate(nodes):
+        if not node.children:
+            continue
+        mask = ''.join('0' if nodes[j].start == nodes[j].end else '1' for j in node.children)
+        empty = tuple(k for k, bit in enumerate(mask, 1) if bit == '0') if '0' in mask else ()
+        token = node.token
+        if ada._fixedSemanticToken(token):
+            if empty:
+                open_places.setdefault(token, set()).update(empty)
+            continue
+        ambient, local = groups.setdefault(token, (set(), {}))
+        ambient.add(mask)
+        owner = pins[i]
+        if (owner is not None and node.parent == owner and node.bare and
+                (owner == 0 and statement or ada._premise_count(nodes[owner].token) is not None)):
+            declarations[token] = empty
+            continue
+        if empty:
+            open_places.setdefault(token, set()).update(empty)
+        if owner is not None:
+            local.setdefault(owner, set()).add(mask)
+    mixed = tuple((token, tuple(sorted(ambient)),
+                   tuple(tuple(sorted(g)) for g in local.values() if len(g) > 1))
+                  for token, (ambient, local) in groups.items() if len(ambient) > 1)
+    return (mixed, tuple((t, tuple(sorted(p))) for t, p in open_places.items()),
+            tuple(declarations.items()))
+
+
+def _uniform_issues(value, fixed=()):
+    if not value or '[]' not in value:
+        return ()
+    issues = []
+    for token, ambient, groups in _slot_patterns(str(value))[0]:
+        if token in fixed:
+            issues.append((token, ambient))
+        else:
+            issues.extend((token, local) for local in groups)
+    return issues
+
+
+def _saturation_issues(value, fixed=()):
+    if not value or '[]' not in value:
+        return ()
+    _, opened, declarations = _slot_patterns(str(value))
+    if not declarations:
+        return opened
+    # A repeated declaration is an actual use if the token was already fixed.
+    out = dict(opened)
+    for token, places in declarations:
+        if token in fixed:
+            out[token] = places
+    return tuple(out.items())
+
+
+def _uniform_expression(expr, fixed=(), *, template=False):
+    if template:
+        expr = ada._input_body(expr)
+    return not _uniform_issues(expr, fixed)
+
+
+def _saturated_expression(expr, fixed=()):
+    """Fast predicate for already parsed expressions in the interactive engine."""
+    if '[]' not in expr:
+        return True
+    _, opened, declarations = _slot_patterns(str(expr))
+    return not opened and not any(token in fixed for token, _ in declarations)
+
+
+def _expression_structure(expr, fixed=()):
+    """Classify one expression in the vocabulary immediately before its use."""
+    if not ada.isExp(expr):
+        raise ValueError('Expected an ADA expression.')
+    return dict(saturated=_saturated_expression(expr, fixed), uniform=_uniform_expression(expr, fixed))
+
+
+def _slot_name(token):
+    return re.sub(r'(?:\[\])+$', lambda m: '(' + ',' * (len(m[0]) // 2 - 1) + ')', str(token))
+
+
+def _slot_label(places):
+    return ('Place ' if len(places) == 1 else 'Places ') + ', '.join(map(str, places))
+
+
+def _uniform_message(where, issue):
+    token, masks = issue
+    places = [k + 1 for k, values in enumerate(zip(*masks)) if len(set(values)) > 1]
+    verb = 'appears' if len(places) == 1 else 'appear'
+    return f'Non-uniform {where}. {_slot_label(places)} of {_slot_name(token)} {verb} both empty and filled.'
+
+
+def _saturation_message(where, issue):
+    token, places = issue
+    if ada._fixedSemanticToken(token):
+        name = 'the inference' if ada._premise_count(token) is not None else 'the expression'
+    else:
+        name = _slot_name(token)
+    verb = 'is' if len(places) == 1 else 'are'
+    return f'Unsaturated {where}. {_slot_label(places)} of {name} {verb} empty.'
+
+
+def _uniform_diagnostics(row, argument, start, fixed, body, ending, rows):
+    """Inspect only recorded deductions, using each step's incoming scope."""
+    kind = row.get('kind')
+    if kind in ('proof', 'prooflink', 'blank', 'comment'):
+        return
+    seen = {'saturation': set(), 'uniformity': set()}
+
+    def report(key, issue, where, message):
+        if issue in seen[key]:
+            return
+        token, detail = issue
+        if where == 'specialisation' and (_short_stem(token), detail) in seen[key]:
+            return
+        seen[key].add(issue)
+        messages = row.setdefault(key, [])
+        if message not in messages:
+            messages.append(message)
+
+    def check(value, names, where, positional=False):
+        if not value or '[]' not in value:
+            return
+        for issue in _uniform_issues(value, names):
+            report('uniformity', issue, where, _uniform_message(where, issue))
+            if positional:
+                # A validated template supplies one formal per hole. Only a
+                # consistently formal position is exempt in the written form.
+                token, masks = issue
+                places = tuple(k for k, col in enumerate(zip(*masks), 1) if len(set(col)) > 1)
+                report('saturation', (token, places), where,
+                       f'Unsaturated template. {_slot_label(places)} of {_slot_name(token)} '
+                       'cannot be treated as consistently formal. Use explicit parameters.')
+        if not positional:
+            for issue in _saturation_issues(value, names):
+                report('saturation', issue, where, _saturation_message(where, issue))
+
+    def inspect(steps, notes, begin, incoming):
+        names = set(incoming)
+        for i in range(begin, len(steps)):
+            statement = steps[i][1]
+            note, child = notes.get(i, (None, None))
+            if child:
+                inspect(child[1], child[0], 0, names)
+            if isinstance(note, ada._ApplicationNote) and not note.citation:
+                scope = set(note.fixed)
+                rule = ada.exp(note.rule)
+                inputs = tuple(_recorded_input(v) for v in note.values)
+                for value in inputs:
+                    if isinstance(value, ada.Abstraction):
+                        check(value.body, scope.union(value.parameters), 'named template')
+                    else:
+                        check(value, scope, 'template', positional=True)
+                check(rule, scope, 'cited rule')
+                if inputs and ('[]' in rule or any('[]' in ada._input_body(v) for v in inputs)):
+                    # Reconstitute the full instance before discharging any
+                    # premises. Checking just the recorded output can miss a use.
+                    try:
+                        instance = _normal_instance(rule, inputs, scope, set(scope))
+                        check(instance, scope, 'specialisation')
+                    except (ValueError, TypeError, KeyError, IndexError, RecursionError):
+                        row['structureIncomplete'] = True
+            check(statement, names, 'statement')
+            if i + 1 < len(steps):
+                names.update(ada.contextTokens(statement))
+
+    try:
+        if row.get('restored'):
+            row['structureIncomplete'] = True
+        if argument is not None and row.get('status') == 'ok' and start < len(argument._steps):
+            inspect(argument._steps, argument._display_notes, start, fixed)
+        if kind == 'qed':
+            if not ending or row.get('status') != 'ok':
+                return
+            # Closed parameters cease to be ambient. Use the vocabulary
+            # inherited by this block, before its result enters its parent.
+            fixed = {t for t in ada.reservedTokens(row['value']) if ending.arg._fixed_tokens.inherited(t)}
+        displayed = None
+        for key in ('value', 'targetValue', 'preview', 'requestedExpression'):
+            expr = row.get(key)
+            if not isinstance(expr, str) or not expr or expr == displayed:
+                continue
+            if displayed is None:
+                displayed = expr
+                row['expressionStructure'] = _expression_structure(expr, fixed)
+                if kind == 'qed' and ending.header is not None:
+                    header = rows[ending.header]
+                    if header.get('value') == expr:
+                        header['expressionStructure'] = row['expressionStructure']
+            if (kind == 'qed' and not body and ending.parent and ending.proving != ending.parent.proving):
+                # An implicit close repeating a named target already inspected.
+                continue
+            # The transfer to the parent can freshen a local spelling.
+            # The original closing statement gives the author's names.
+            value = ending.arg._conclusion if kind == 'qed' and key == 'value' else expr
+            check(value, fixed, 'statement')
+    except (ValueError, KeyError, TypeError, AttributeError, IndexError, RecursionError):
+        # Incomplete inspection must never certify a clean document or
+        # interfere with the ordinary proof checker.
+        row['structureIncomplete'] = True
+
+
+class _NonUniform(ValueError):
+    """A declined search branch, not an invalid written proof."""
+
+
+def _require_uniform(expr, fixed, where):
+    issues = _uniform_issues(expr, fixed)
+    if issues:
+        raise _NonUniform(_uniform_message(where, issues[0]))
+
+
+def _search_policy(memory):
+    engine = getattr(memory, 'search_engine', None)
+    if engine in ('jake', 'iris'):
+        return engine
+    return getattr(memory, 'uniform_search', True)
+
+
+def _proposal_scope(policy):
+    if policy in ('jake', 'iris'):
+        from ada_saturation import scope
+        return scope()
+    return _uniform_scope(policy)
+
+
+def _uniform_target(goal, fixed, row, report=None):
+    policy = _search_policy(getattr(report, 'memory', None))
+    if policy in ('jake', 'iris'):
+        from ada_saturation import saturated
+        if not saturated(goal, fixed):
+            raise _TimedOut(f'{policy.title()} requires a saturated goal. Fill every place outside declarations '
+                            'or choose another engine.')
+        return
+    issues = _uniform_issues(goal, fixed)
+    if issues:
+        message = _uniform_message('goal', issues[0])
+        row['uniformity'] = [message]
+        raise _TimedOut(message + ' Revise the goal or turn off Uniform search.')
+
+
+def _uniform_enabled(report, seconds, row):
+    memory = getattr(report, 'memory', None)
+    return (_search_policy(memory) and
+            (seconds > 0 or row.get('checkedSteps')) and not getattr(memory, 'inspect_expression', False))
+
+
+def _uniform_active():
+    return ada._instantiate_inference is _uniform_instance
+
+
+# A search runs synchronously inside its own editor worker. Install the
+# additional gates only for its duration, including candidate replays.
+# The kernel in exports, publication verification and normal checks is unchanged.
+def _uniform_instance(rule, inputs, fixed, occupied, **kwargs):
+    _require_uniform(rule, fixed, 'cited rule')
+    result = _normal_instance(rule, inputs, fixed, occupied, **kwargs)
+    _require_uniform(result, fixed, 'specialisation')
+    return result
+
+
+def _uniform_input(token, supplied, fixed):
+    value = _normal_input(token, supplied, fixed)
+    if _uniform_issues(ada._input_body(value), fixed):
+        from ada_search import uniform_input
+        revised = uniform_input(value, fixed)
+        if revised is not value:
+            value = _normal_input(token, revised, fixed)
+        _require_uniform(ada._input_body(value), fixed, 'template')
+    return value
+
+
+def _uniform_record(self, kind, statement, *args, **kwargs):
+    _require_uniform(statement, self._fixed_tokens, 'proof step')
+    return _normal_record(self, kind, statement, *args, **kwargs)
+
+
+_normal_instance = ada._instantiate_inference
+_normal_input = ada._prepare_specialisation
+_normal_record = ada.argument._record
+ada.expression_structure = _expression_structure
+ada.saturated_expression = _saturated_expression
+ada.uniform_expression = _uniform_expression
+ada.uniform_search_active = _uniform_active
+
+
+@contextmanager
+def _uniform_scope(enabled):
+    if not enabled or _uniform_active():
+        yield
+        return
+    previous = ada._instantiate_inference, ada._prepare_specialisation, ada.argument._record
+    try:
+        ada._instantiate_inference = _uniform_instance
+        ada._prepare_specialisation = _uniform_input
+        ada.argument._record = _uniform_record
+        yield
+    finally:
+        ada._instantiate_inference, ada._prepare_specialisation, ada.argument._record = previous
+
+
+def _search_goal(A, request, hints, row, seconds, number, report, similar, pattern, strict,
+                 choice_refs=None, *, nearby=None):
+    enabled = _uniform_enabled(report, seconds, row)
+    if enabled:
+        _uniform_target(request, A._fixed_tokens, row, report)
+    start = len(A._steps)
+    with _proposal_scope(enabled and _search_policy(getattr(report, 'memory', None))):
+        try:
+            result = _search_goal_body(A, request, hints, row, seconds, number, report,
+                                       similar, pattern, strict, choice_refs, nearby=nearby)
+        except _NonUniform as exc:
+            raise _TimedOut(str(exc) + ' Search skipped this proposal.') from exc
+        if enabled and result and row.get('checkedSteps'):
+            # A replay may have converted positional inputs to named ones.
+            row['checkedSteps'] = _proof_recipe(A, start)
+        return result

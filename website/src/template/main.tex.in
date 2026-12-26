@@ -1,0 +1,20 @@
+% !TeX program = xelatex
+% Compile until links and page references settle.
+$documentclass
+\input{ada-export.tex}
+\usepackage{ada-library}
+\title{$title}
+\author{$author}
+\date{$date}
+\ADAseries{Theory $theory}
+\ADAversion{Version $version}
+\ADAaffiliations{$affiliations}
+$contents\hypersetup{pdfcreator={Mathematical Theory Lab [ADA]},pdfsubject={Theory $theory, version $version},bookmarksopen=false,pdfstartview=Fit}
+\begin{document}
+\frontmatter
+\renewcommand{\ADAaftercontents}{%
+$acknowledgements}
+\ADAcover{%
+$abstract$frontmatter}
+\input{$bodyfile}
+\end{document}

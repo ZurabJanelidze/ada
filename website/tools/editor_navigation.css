@@ -1,0 +1,36 @@
+#proofNavigation{
+ display:flex;align-items:center;flex:none;margin-left:2px;
+ border:1px solid var(--line);border-radius:7px;background:#fff
+}
+#proofNavigation button{width:30px;height:28px;padding:0;color:var(--green);border-radius:6px}
+#proofNavigation button:enabled:hover{background:var(--mint)}
+#proofNavigation button:disabled{color:var(--sub);opacity:.42}
+#proofNavigation button:focus-visible{z-index:1}
+#proofNavigation button svg{width:17px;height:17px;stroke-width:2.2}
+#proofNavigation::before{content:"";height:16px;width:1px;background:var(--line);order:1}
+#prevUnproved svg{transform:rotate(180deg)}
+#nextUnproved{order:2}
+#source .toolbar .linecount{flex:none;max-width:14em}
+@container(max-width:1160px){
+ #exportPDF .verb,#exportLatex .verb{display:none}
+ #source .toolbar .linecount{max-width:7em}
+}
+@container(max-width:1010px){
+ #source .toolbar .linecount{display:none}
+}
+@container(max-width:900px){
+ #tokens span,#expression span{display:none}
+}
+@container(max-width:710px){
+ #source .toolbar h1,#source .toolbar .sep{display:none}
+}
+@container(max-width:575px){
+ #source .toolbar{padding-inline:6px;gap:1px}
+ #proofNavigation button{width:27px}
+}
+@container(max-width:355px){
+ #source .toolbar .ic{width:26px}
+ #proofNavigation{margin-left:0}
+ #expression,#tokens{padding-inline:4px}
+ #tokens{min-width:24px}
+}

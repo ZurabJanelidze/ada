@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#fff8fb">
+<title>Train Milo · Mathematical Theory Lab [ADA]</title>
+<meta name="description" content="Train Milo in your browser to suggest proof strategies to Leo, Anna, Cole, Lisa, Jake and Iris using confirmed proofs from the Lab.">
+<link rel="stylesheet" href="assets/site.css?v=15">
+<link rel="stylesheet" href="assets/wordmark.css">
+<link rel="stylesheet" href="assets/ada-theme.css?v=30">
+<link rel="stylesheet" href="assets/milo.css?v=1">
+<link rel="stylesheet" href="assets/ada-help/chat.css?v=3">
+<script defer src="assets/ada-help/voice.js?v=1"></script>
+<script defer src="assets/ada-help/chat.js?v=5"></script>
+</head>
+<body data-page="milo">
+<a href="#content" class="skip">Skip to content</a>
+<header id="header"></header>
+<main id="content" tabindex="-1">
+  <div class="wrap milo">
+    <div class="miloGrid miloTop">
+      <div>
+        <p class="miloKicker">Proof search</p>
+        <h1>Train <em>Milo</em></h1>
+        <p class="miloIntro"><a href="team.html#milo">Milo</a> learns which strategies appear together in published proofs. He uses the structure of a new theorem to suggest combinations to Leo, Anna, Cole, Lisa, Jake or Iris.</p>
+        <p class="miloUsage">After training, open <strong>Proof</strong> in the <a href="editor/index.html" target="_blank" rel="noopener">editor</a> and select <strong>Milo suggestions</strong>. <span class="wordmark"><span>[</span>ADA<span>]</span></span> checks each proof as usual.</p>
+      </div>
+      <section class="miloPanel" aria-labelledby="miloLocal">
+        <h2 id="miloLocal">Your model</h2>
+        <p id="miloSaved" hidden></p>
+        <dl class="miloStats" id="miloStats" hidden>
+          <div><dt>Proofs</dt><dd id="miloProofs"></dd></div>
+          <div><dt>Theories</dt><dd id="miloEditions"></dd></div>
+          <div><dt>Main strategies</dt><dd id="miloStrategies"></dd></div>
+        </dl>
+        <p id="miloSource">Milo trains and saves the model in this browser. Training uses only confirmed proofs with recorded strategies from each theory’s latest public edition. Private drafts are excluded.</p>
+        <div id="miloTraining" hidden>
+          <progress id="miloProgress" aria-label="Theories processed"></progress>
+          <p id="miloCounts"></p>
+        </div>
+        <p id="miloNotice" role="status" aria-atomic="true"></p>
+        <div class="miloControls">
+          <button id="miloTrain" class="btn dark" type="button" disabled>Train Milo</button>
+          <button id="miloCancel" class="btn" type="button" hidden>Cancel</button>
+          <button id="miloClear" class="miloLink" type="button" hidden>Remove model</button>
+        </div>
+        <noscript>Enable JavaScript to train Milo.</noscript>
+      </section>
+    </div>
+    <section id="miloExample" class="miloGrid miloLower" aria-labelledby="miloExampleTitle">
+      <div>
+        <h2 id="miloExampleTitle">How strategies work together</h2>
+        <p>Suppose <span class="miloMath"><i>x</i> ∈ <i>A</i> ∩ <i>B</i></span> and <span class="miloMath"><i>x</i> = <i>y</i></span>. How could we prove that <span class="miloMath"><i>y</i> ∈ <i>A</i></span>?</p>
+        <a href="strategies/index.html" class="miloGuide">Explore proof strategies</a>
+      </div>
+      <ol class="miloSteps">
+        <li><h3>Unfold the definition</h3>
+          <p>By the definition of intersection, <span class="miloMath"><i>x</i> ∈ <i>A</i></span> and <span class="miloMath"><i>x</i> ∈ <i>B</i></span>.</p></li>
+        <li><h3>Substitute equals</h3>
+          <p>Replacing <span class="miloMath"><i>x</i></span> by <span class="miloMath"><i>y</i></span> in <span class="miloMath"><i>x</i> ∈ <i>A</i></span> gives <span class="miloMath"><i>y</i> ∈ <i>A</i></span>.</p></li>
+      </ol>
+    </section>
+    <section id="miloReport" class="miloGrid miloLower" aria-labelledby="miloResults" hidden>
+      <div>
+        <h2 id="miloResults">What Milo learned</h2>
+        <p id="miloPaired"></p>
+        <table id="miloPairs" hidden>
+          <thead><tr><th scope="col">Main strategy + supporting strategy</th><th scope="col">Proofs</th></tr></thead>
+          <tbody></tbody>
+        </table>
+        <a href="strategies/index.html" class="miloGuide">Explore proof strategies</a>
+      </div>
+      <div>
+        <h2>Testing the suggestions</h2>
+        <p id="miloValidation"></p>
+        <div id="miloScores" hidden>
+          <div><span>Milo’s top three</span><strong></strong><meter min="0" aria-label="Milo’s top three"></meter></div>
+          <div><span>Three most common strategies</span><strong></strong><meter min="0" aria-label="Three most common strategies"></meter></div>
+          <p>The comparison uses the three most common main strategies in the other theories. Finding a proof is a separate test.</p>
+        </div>
+      </div>
+    </section>
+    <dialog id="miloRemove" aria-labelledby="miloRemoveTitle">
+      <h2 id="miloRemoveTitle">Remove this model?</h2>
+      <p>This clears Milo’s training from this browser. Your theories and proofs will stay intact.</p>
+      <form method="dialog" class="miloControls">
+        <button class="btn" value="keep" autofocus>Keep model</button>
+        <button class="btn dark" value="remove">Remove model</button>
+      </form>
+    </dialog>
+  </div>
+</main>
+<footer id="footer"></footer>
+<script src="data/catalogue.js"></script>
+<script src="assets/app.js?v=40"></script>
+<script src="assets/checker-version.js?v=3"></script>
+<script src="assets/reader-model.js?v=19"></script>
+<script src="assets/milo.js?v=2"></script>
+<script src="assets/milo-train.js?v=3"></script>
+<script src="assets/milo-page.js?v=1"></script>
+</body>
+</html>

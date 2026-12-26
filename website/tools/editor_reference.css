@@ -1,0 +1,105 @@
+/* Zoom the four reading surfaces independently of publication typography. */
+#source{--view-zoom:1}
+#editor .cm-scroller,#editor .computedPanel .writtenProof{font-size:calc(var(--size,16px) * var(--view-zoom))}
+#editor .fitchPage{font-size:calc(14px * var(--view-zoom))}
+#imports .importText,#imports summary{font-size:calc(13px * var(--view-zoom))}
+#source:is([data-language=ada],[data-language=python]) #languageView{font-size:calc(var(--translation-size,16px) * var(--view-zoom))}
+#languageView .languageStatus,#languageView .explicitImport>summary,#languageView .explicitWarning{font-size:.9em}
+@container(max-width:570px){#languageView{--translation-size:14px}}
+
+/* Keep view controls in a fixed spot when the source toolbar changes. */
+body>footer{display:flex;padding-inline:14px;gap:7px;white-space:nowrap}
+footer :is(#saveStatus,#location,#shortcut,#engine){min-width:0;text-overflow:ellipsis;overflow:hidden}
+#viewZoom,#showCommands{
+ display:flex;align-items:center;flex:none;height:29px;color:var(--ink);background:white;
+ border:1px solid var(--line);border-radius:8px;font:550 12px/1.2 system-ui
+}
+#viewZoom{margin-left:6px}
+#viewZoom button{color:var(--green);width:29px;height:27px;padding:0;border-radius:7px}
+#viewZoom svg,#showCommands svg{width:15px;height:15px;stroke-width:2}
+#viewZoom select{color:var(--ink);font:inherit;font-variant-numeric:tabular-nums;width:68px;padding:1px 3px;text-align:center;
+ background:white;border:0;border-inline:1px solid var(--line);border-radius:0;cursor:pointer}
+#viewZoom select:focus-visible,:is(#commandCategory,#commandTopic):focus-visible{outline:2px solid var(--teal);outline-offset:1px}
+#showCommands{color:var(--green);gap:6px;padding:0 10px}
+#showCommands:hover,#showCommands[aria-expanded=true],#editorHeader .editorMenu [aria-controls=commandReference][aria-expanded=true]{
+ color:var(--green);background:var(--mint)}
+#showCommands[aria-expanded=true]{border-color:var(--green)}
+@media(max-width:1280px){footer #shortcut{display:none}}
+@media(max-width:900px){body>footer{padding-inline:7px;gap:4px}footer #about,footer #engine+.sep{display:none}}
+@media(max-width:650px){footer #engine,footer .sep{display:none}#draftList{padding-inline:3px}#viewZoom{margin-left:auto}}
+@media(max-width:500px){footer #location{display:none}#showCommands{padding-inline:6px}#viewZoom button{width:25px}}
+@media(max-width:360px){#showCommands svg{display:none}}
+@media(max-height:520px){body>footer{min-height:33px}}
+
+/* The paper, CodeMirror and the two translations keep independent scrolling. */
+#workspace{position:relative}
+#commandReference{flex:0 0 clamp(330px,28vw,420px);margin-left:10px;font:14px/1.5 system-ui;color:var(--ink)}
+#commandReference :is(.crHead,.crSearch,.crSelection,.crSection h3,.crEntry summary,.crExample){display:flex;align-items:center;gap:9px}
+#commandReference .crHead{flex:none;padding:5px 8px 5px 16px;border-bottom:1px solid var(--line);height:41px}
+.crHead>svg{color:var(--green);width:17px}
+#commandReference h2{font:650 15px system-ui;letter-spacing:-.22px;flex:1}
+.crFilters{padding:13px 14px 11px;border-bottom:1px solid var(--line);flex:none}
+.crSearch{height:37px;border:1px solid var(--line);border-radius:8px;background:white;padding:0 4px 0 10px;color:var(--sub)}
+.crSearch:focus-within{border-color:var(--green);box-shadow:0 0 0 2px var(--mint)}
+.crSearch svg{width:16px}
+#commandQuery{width:100%;padding:0;outline:none;color:var(--ink);font-size:13px}
+#commandQuery::-webkit-search-cancel-button{display:none}
+#commandQuery::placeholder{color:var(--sub);opacity:.9}
+#commandReference #clearCommandQuery{width:25px;height:26px}
+.crSelection{justify-content:space-between;margin-top:10px}
+#commandCategory,#commandTopic{max-width:74%;border:1px solid var(--line);background:var(--bg);font:560 12.5px system-ui;border-radius:7px;height:30px;
+ padding-inline:6px;cursor:pointer;text-overflow:ellipsis;color:var(--ink)}
+#commandTopic{margin-top:7px;max-width:100%;width:100%;background:white}
+.crCount,.crTotal{font:520 12px system-ui;color:var(--sub);font-variant-numeric:tabular-nums;white-space:nowrap}
+#commandResults{flex:1;overflow-x:hidden;padding-bottom:15px;scroll-padding-block:70px 10px}
+.crSection h3{justify-content:space-between;position:sticky;top:0;z-index:2;height:33px;background:var(--mint);color:var(--green);
+ font:650 12px system-ui;padding:7px 16px;border-bottom:1px solid var(--line)}
+.crSection:not(:first-child) h3{border-top:1px solid var(--line)}
+.crTopic h4{position:sticky;top:33px;z-index:1;margin:0;padding:7px 16px;border-bottom:1px solid var(--line);
+ background:var(--bg);font:600 12px/1.4 system-ui;color:var(--sub)}
+/* A selected filter already names the group above the results. */
+#commandResults.crFiltered{scroll-padding-top:38px}
+#commandResults.crFocused{scroll-padding-top:6px}
+#commandReference .crFiltered h3,#commandReference .crFocused h4{display:none}
+.crFiltered .crTopic h4{top:0}
+.crEntry{margin:0;padding:0;border:0;border-radius:0}
+.crEntry+.crEntry{border-top:1px solid var(--light)}
+#commandReference .crEntry summary{padding:8px 16px;min-height:37px;font:550 13px/1.5 var(--mono);list-style:none;
+ cursor:pointer;color:var(--ink);justify-content:space-between;white-space:pre-wrap;overflow-wrap:anywhere;outline-offset:-2px}
+.crEntry summary::-webkit-details-marker{display:none}
+.crEntry summary svg{width:14px;height:14px;color:var(--sub)}
+#commandReference .crEntry summary:hover{background:var(--bg)}
+#commandReference .crEntry[open] summary{background:var(--mint);color:var(--green);font-weight:650}
+.crEntry[open] summary svg{transform:rotate(180deg);color:var(--green)}
+.crBody{padding:10px 15px 14px;user-select:text;-webkit-user-select:text}
+.crBody p{font:400 13.5px/1.55 system-ui;white-space:pre-line;overflow-wrap:anywhere}
+#commandReference .crExample{position:relative;align-items:flex-start;border:1px solid var(--line);border-radius:7px;
+ padding:8px 6px 8px 10px;margin-top:10px;gap:3px;background:var(--bg)}
+.crExample code{flex:1;min-width:0;white-space:pre-wrap;overflow-wrap:anywhere;tab-size:2;font:12.5px/1.6 var(--mono);color:var(--expression)}
+.crExample button.ic{width:25px;height:25px;padding:4px;margin-top:-2px;color:var(--green)}
+.crExample button svg{width:15px}
+.crEmpty{margin:25px 16px;text-align:center;color:var(--sub)}
+.crEmpty strong{color:var(--ink)}
+.crEmpty p{margin:4px 0 12px}
+.crEmpty button{color:var(--green);background:var(--mint)}
+@media(max-width:900px){
+ #commandReference{position:absolute;inset:0 0 0 auto;z-index:90;box-shadow:var(--shadow);margin:0;width:min(380px,100%)}
+}
+@container(max-width:980px){
+ #source .toolbar :is(#formulators,#tokens,#expression,#showSymbols) span:not(.wordmark),
+ #source .toolbar .linecount{display:none}
+}
+@container(max-width:720px){
+ #source .toolbar #exportMenu span{display:none}
+ #source .toolbar :is(#formulators,#showSymbols,#tokens,#expression,#renderAll,#exportMenu){padding-inline:4px}
+ #source .toolbar .ic{width:26px}
+}
+@container(max-width:510px){
+ #source .toolbar #renderAll .switch,#source .toolbar .sep{display:none}
+ #source .toolbar #exportMenu svg:last-child{display:none}
+ #source .toolbar #renderAll[aria-checked=true]{background:var(--mint)}
+}
+@container(max-width:395px){
+ #source .toolbar #renderAll{padding-inline:2px}
+ #source .toolbar .ic{width:23px}
+}

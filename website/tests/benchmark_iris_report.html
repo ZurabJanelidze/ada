@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{IRIS}} · Ordinals and Cardinals | [ADA] proof search</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f8f7f3;color:#201b33;font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
+main,header>div{max-width:1160px;margin:auto;padding:28px 36px}
+header{background:#201936;color:white;border-bottom:4px solid #ee856e}
+header>div{display:flex;align-items:center;gap:24px;padding-block:32px}
+header svg{width:84px;height:84px;flex:none}
+small,.meta{font:600 11px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;letter-spacing:.13em;text-transform:uppercase;color:#776785}
+header .meta{color:#ffb399}h1,h2,h3,p{margin:0}
+h1,h2,h3,strong.name{font-family:Georgia,serif;font-weight:400}
+h1{font-size:clamp(30px,4vw,46px);letter-spacing:-.035em;line-height:1.15;margin:5px 0 8px}
+h2{font-size:28px;line-height:1.2;letter-spacing:-.02em}
+h3{font-size:23px;margin-bottom:8px}header p{color:#dad4ea}
+button,input,select{color:inherit;font:inherit;font-size:14px;border:1px solid #d4d0d9;background:white;border-radius:7px;padding:8px 12px}
+button,select,summary{cursor:pointer}button:hover{border-color:#805872}button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid #de8c5b;outline-offset:2px}
+button[aria-pressed=true]{background:#33284f;color:white;border-color:#33284f}
+.hrow,.tools,.tabs{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.hrow{justify-content:space-between;gap:16px;margin:0 0 16px}
+.hrow p{color:#6b6376;margin-top:5px}
+#lead{max-width:920px;font:21px/1.5 Georgia,serif;margin:17px 0 21px}
+#lead b{font-weight:normal;color:#a73b34}
+.layout{display:grid;grid-template-columns:1.45fr 1fr;gap:24px}
+.panel,details{border:1px solid #ddd8dc;background:white;border-radius:12px;padding:21px 23px;min-width:0}
+.chart{display:grid;gap:15px;padding:11px 0}
+.bar{display:grid;align-items:center;grid-template-columns:92px 1fr 61px;gap:9px;font-size:14px}
+.bar b{font-weight:550;white-space:nowrap}.bar b:last-child{text-align:right}
+.track{height:14px;border-radius:2px;background:#eceaf1;overflow:hidden}
+.track i{height:100%;display:block;background:#72658d;border-radius:2px}
+.accent .track i{background:#d65b4c}.accent{color:#a8322c}
+label{font-size:14px}label select{padding:5px 10px;margin-left:6px}
+.fine,.more{color:#625a70;font-size:13px}.fine{margin-top:10px}.more{margin-top:5px}.note{margin-top:18px}
+.comparison{display:grid;grid-template-columns:1fr auto auto;align-items:baseline;gap:12px 20px;margin:20px 0 12px;font-size:14px}
+.comparison b{text-align:right;font-weight:600}.comparison div{font-size:13px}
+.comparison strong{font-weight:500;font-size:16px}.comparison span{grid-column:1/-1;border-top:1px solid #ece7ee;padding-top:10px;color:#746b82;font-size:13px}
+section{margin:32px 0}.tablebox{overflow:auto;background:white;border:1px solid #ddd8dc;border-radius:10px}
+table{border-collapse:collapse;width:100%;text-align:right;white-space:nowrap;font-size:14px}
+th,td{border-bottom:1px solid #eeebf0;padding:11px 15px}tr:last-child td{border-bottom:0}
+th{font-size:12px;background:#f0eef3;color:#5e5570;font-weight:600}
+th:first-child,td:first-child{text-align:left}td:first-child{font-weight:550}
+tr.highlight{background:#fff1e9;color:#983729}
+#matrix th:first-child,#matrix td:first-child{position:sticky;left:0;background:#faf9fc;z-index:1}
+#matrix td{padding-block:9px}#matrix button{padding:0;background:none;border:0;color:#543777;text-decoration:underline;text-underline-offset:3px}
+#matrix tr[row-selected] td{background:#ffefe5!important}
+.best{color:#12624f;background:#e5f7f0;font-weight:650}
+.miss{color:#83788d}.warn{color:#9a2025;background:#ffecec}.mark{color:#aa3627}
+#detail{margin:14px 0;background:#252039;color:white;border-radius:10px;padding:19px 22px;overflow-wrap:anywhere}
+#detail p{font:18px/1.55 Georgia,serif;margin:.4em 0}
+#detail .meta{color:#ffb399}#detail .fine{color:#ddd6ed}
+#detail ul{list-style:none;margin:10px 0 0;padding:0;font-size:13px;display:grid;grid-template-columns:1fr 1fr;gap:5px 20px}
+#detail li{border-top:1px solid #ffffff26;padding-top:7px}
+summary{font-weight:600}details p{max-width:930px;font-size:14px;margin:10px 0}
+details code{word-break:break-all;color:#635970;font-size:11px}
+a{color:#60366b}.tools input{min-width:210px;flex:1}
+.pager{display:flex;align-items:center;gap:8px;justify-content:flex-end;margin-top:12px;font-size:13px}
+button:disabled{opacity:.45;cursor:default}
+@media(max-width:830px){main,header>div{padding:20px 16px}.layout{grid-template-columns:1fr;gap:12px}.panel{padding:16px}.tabs{gap:4px}.tabs button{padding:7px 9px}.bar{grid-template-columns:72px 1fr 56px}header svg{width:52px;height:52px}header>div{gap:12px}#detail ul{grid-template-columns:1fr}#lead{font-size:19px}th,td{padding-inline:11px}header p{font-size:13px}}
+@media(max-width:830px){.bar{grid-template-columns:78px 1fr 68px}}
+@media print{body{background:white;font-size:12px}*{print-color-adjust:exact}header>div,main{padding:16px}.tools,.tabs,button,#browse{display:none}.layout{grid-template-columns:1.3fr 1fr;gap:10px}th,td{padding:6px}h1{font-size:30px}.panel{padding:12px}section{break-inside:avoid}details{break-before:page}}
+</style>
+<header><div><!-- emblem --><div><div class="meta">[ADA] &nbsp; / &nbsp; Proof search &nbsp; / &nbsp; {{IRIS}}</div><h1>Ordinals and Cardinals</h1><p id="meta"></p></div></div></header>
+<main>
+<div class="hrow"><div class="tabs" id="tabs"></div><button id="csv">Export trial data ↓</button></div>
+<p id="lead"></p>
+<div class="layout">
+<div class="panel"><h2>Proofs confirmed</h2><div class="more" id="chartnote"></div><div id="chart" class="chart"></div><p class="fine" id="reach"></p></div>
+<div class="panel"><div class="hrow"><h2>Head to head</h2><label>Iris vs<select id="rival"></select></label></div>
+<div class="comparison" id="pairs"></div><p class="fine" id="paired"></p></div>
+</div>
+<section><div class="hrow"><div><h2>Speed and proof length</h2><p id="shared"></p></div></div>
+<div class="tablebox"><table><thead><tr><th>Engine</th><th>Confirmed</th><th>Coverage</th><th>All calls</th><th>Median search</th><th>Total search</th><th>Deductions</th><th>Median replay</th></tr></thead><tbody id="scores"></tbody></table></div>
+<p class="fine">Coverage and “All calls” use all selected goals. “All calls” sums elapsed time including misses and internal validation. The last four columns compare only goals proved by all six engines. Search and independent replay are timed separately.</p>
+</section>
+<section id="browse">
+<div class="hrow"><div><h2>Explore the theorems</h2><p>Select a theorem number to see its statement and the strategies used.</p></div><span id="status" class="meta" aria-live="polite"></span></div>
+<div class="tools"><input type="search" id="q" placeholder="Theorem number or text" aria-label="Search by theorem number or text"><select id="filter" aria-label="Filter theorems">
+<option value="all">All results</option><option value="compact">Iris used compression</option><option value="fallback">Iris used fallback</option><option value="iris">Only Iris succeeded</option><option value="beat">Iris succeeded, rival missed</option><option value="lost">Rival succeeded, Iris missed</option><option value="common">All six succeeded</option><option value="none">No engine succeeded</option></select>
+<select id="measure" aria-label="Measurement"><option value="ms">Search time (ms)</option><option value="deductions">Deductions</option><option value="check_ms">Replay time (ms)</option><option value="elapsed_ms">Elapsed time (ms)</option></select></div>
+<div id="detail" aria-live="polite"></div>
+<div class="tablebox"><table id="matrix"><thead></thead><tbody></tbody></table></div>
+<div class="pager"><span id="pages"></span><button id="previous">Previous</button><button id="next">Next</button></div>
+<p class="fine">Green marks the lowest value in each row among confirmed proofs. A dash means no checked proof was returned. Elapsed time includes the search call and its internal validation, including unsuccessful attempts. <span id="methodNote"></span></p>
+</section>
+<details><summary>Method, versions and limitations</summary><div id="method"></div></details>
+<p class="fine note">Mathematical Theory Lab [ADA] &nbsp; · &nbsp; This report works offline. The CSV export includes every trial for the selected theory or theories.</p>
+</main>
+<script type="application/json" id="data">/*DATA*/</script>
+<script>
+"use strict";
+const $=id=>document.getElementById(id), data=JSON.parse($("data").textContent);
+const E=data.engines, T=Object.keys(data.editions), name=e=>e[0].toUpperCase()+e.slice(1);
+const ver={iris:data.irisVersion,leo:22,anna:4,jake:1,lisa:1,cole:1};
+const legacy=ver.iris===1;
+const good=(c,e)=>c.results[e].outcome==="checked";
+const all=c=>E.every(e=>good(c,e)), none=c=>!E.some(e=>good(c,e));
+const compact=c=>good(c,"iris")&&c.results.iris.strategy==="Compressed logical expressions";
+const solo=c=>good(c,"iris")&&E.every(e=>e==="iris"||!good(c,e));
+const total=(cases,e,k="ms")=>cases.reduce((sum,c)=>sum+c.results[e][k],0);
+function med(cases,e,k){
+ const v=cases.map(c=>c.results[e][k]).sort((a,b)=>a-b),n=v.length;
+ return n?(v[Math.floor(n/2)]+v[Math.ceil(n/2)-1])/2:null;
+}
+const ms=n=>n==null?"—":n.toFixed(1)+" ms", sec=n=>(n/1000).toFixed(2)+" s";
+const esc=v=>String(v).replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;");
+const fmt=n=>n.toLocaleString("en-GB");
+const version=t=>t+" "+data.editions[t].version;
+const text=(el,v)=>$(el).textContent=v;
+let scope="Both", cases=data.cases, rival="jake", subset=[], page=0, current=null;
+const pageSize=18;
+if(!legacy){
+ $("filter").options[1].textContent="Iris used her logical method";
+ $("filter").options[2].value="shared";
+ $("filter").options[2].textContent="Iris used a shared strategy";
+}
+text("methodNote",legacy?"An asterisk identifies Iris’s compressed search.":"An asterisk identifies the strategy named Compressed logical expressions.");
+text("meta",T.map(version).join(" and ")+" · "+data.cases.length+" theorems · "+fmt(data.cases.length*E.length)+" trials · "+data.seconds+" s search budget");
+for(const t of ["Both",...T]){
+ const b=document.createElement("button");
+ b.textContent=t==="Both"?"Both theories":version(t);b.dataset.scope=t;
+ b.onclick=()=>{scope=t;change()};$("tabs").append(b);
+}
+for(const e of E)if(e!=="iris")$("rival").add(new Option(name(e),e));
+$("rival").value=rival;
+$("rival").onchange=()=>{rival=$("rival").value;pair();filter()};
+function change(){
+ for(const b of $("tabs").children)b.setAttribute("aria-pressed",String(b.dataset.scope===scope));
+ cases=data.cases.filter(c=>scope==="Both"||scope===c.theory);
+ const n=cases.length, shared=cases.filter(all), own=cases.filter(c=>good(c,"iris"));
+ const hit=cases.filter(compact).length, single=cases.filter(solo).length;
+ $("lead").innerHTML="Iris proved <b>"+own.length+" of "+n+"</b> theorems."+(legacy?
+   " Its compressed search found <b>"+hit+"</b> proofs directly. Jake’s fallback methods found the remaining "+(own.length-hit)+".":
+   ver.iris===2?" She used compressed expressions throughout. Her logical method found <b>"+hit+"</b> proofs and shared strategies found "+(own.length-hit)+".":"");
+ const summary=E.map(e=>[e,cases.filter(c=>good(c,e)).length]).sort((a,b)=>b[1]-a[1]);
+ text("chartnote","Each bar spans the full set of "+n+" theorems.");
+ $("chart").innerHTML=summary.map(([e,k])=>'<div class="bar '+(e==="iris"?"accent":"")+'"><b>'+name(e)+(ver[e]?' v'+ver[e]:'')+'</b><div class="track"><i style="width:'+(100*k/n)+'%"></i></div><b>'+k+' / '+n+'</b></div>').join("");
+ text("reach","At least one engine succeeded on "+(n-cases.filter(none).length)+" goals. Iris was the only engine to succeed on "+single+".");
+ text("shared",shared.length+" goals were confirmed by all six engines.");
+ $("scores").innerHTML=summary.map(([e,k])=>'<tr class="'+(e==="iris"?"highlight":"")+'"><td>'+name(e)+'</td><td>'+k+' / '+n+'</td><td>'+(100*k/n).toFixed(1)+'%</td><td>'+sec(total(cases,e,"elapsed_ms"))+'</td><td>'+ms(med(shared,e,"ms"))+'</td><td>'+(shared.length?sec(total(shared,e)):"—")+'</td><td>'+(shared.length?total(shared,e,"deductions"):"—")+'</td><td>'+ms(med(shared,e,"check_ms"))+'</td></tr>').join("");
+ pair();filter();
+}
+function pair(){
+ const both=cases.filter(c=>good(c,"iris")&&good(c,rival));
+ const a="iris",b=rival;
+ const count=(x,y)=>cases.filter(c=>good(c,x)&&!good(c,y)).length;
+ const first=(x,y)=>both.filter(c=>c.results[x].ms<c.results[y].ms).length;
+ const row=(label,x,y)=>"<div>"+label+"</div><b>"+x+"</b><b>"+y+"</b>";
+ $("pairs").innerHTML=row("",'<strong class="accent">Iris</strong>',"<strong>"+name(b)+"</strong>")+row("Only this engine in the pair",count(a,b),count(b,a))+
+ '<span>'+both.length+' proofs in common</span>'+row("Faster searches",first(a,b),first(b,a))+
+ row("Total search",...([a,b].map(e=>both.length?sec(total(both,e)):"—")))+row("Total deductions",...[a,b].map(e=>both.length?total(both,e,"deductions"):"—"));
+ const delta=both.length&&total(both,b)?100*(total(both,a)/total(both,b)-1):null;
+ const direct=both.filter(compact);
+ const route=direct.length?" On the "+direct.length+" shared goals solved by "+(legacy?"the compressed pass":"Iris’s own logical method")+", the times were "+sec(total(direct,a))+" for Iris and "+sec(total(direct,b))+" for "+name(b)+".":"";
+ text("paired",delta==null?"There are no paired timings.":"On the shared goals, Iris used "+Math.abs(delta).toFixed(1)+"% "+(delta>0?"more":"less")+" search time than "+name(b)+"."+route);
+ $("filter").options[4].textContent="Iris succeeded, "+name(b)+" missed";
+ $("filter").options[5].textContent=name(b)+" succeeded, Iris missed";
+}
+function filter(){
+ const q=$("q").value.toLowerCase().trim(), f=$("filter").value;
+ const test={all:()=>true,compact,[legacy?"fallback":"shared"]:c=>good(c,"iris")&&!compact(c),iris:solo,beat:c=>good(c,"iris")&&!good(c,rival),lost:c=>good(c,rival)&&!good(c,"iris"),common:all,none};
+ subset=cases.filter(c=>test[f](c)&&(!q||(/^\d+\.\d+$/.test(q)?c.label===q:(c.theory+" "+c.label+" "+c.text).toLowerCase().includes(q))));
+ text("status",subset.length+" / "+cases.length+" goals");
+ page=0;show();
+}
+function detail(c){
+ current=c;
+ $("detail").hidden=!c;
+ if(!c)return;
+ $("detail").innerHTML='<div class="meta">'+esc(c.theory)+' &nbsp; / &nbsp; Theorem '+esc(c.label)+'</div><p>'+esc(c.text)+'</p><ul>'+E.map(e=>{
+  const r=c.results[e];
+  return '<li><b>'+name(e)+'</b> &nbsp; '+(good(c,e)?ms(r.ms)+' · '+r.deductions+' deduction'+(r.deductions===1?"":"s")+'<br>'+esc(r.strategy||"Checked"):(r.outcome==="miss"?"No proof returned":esc(r.outcome)))+'</li>'
+ }).join("")+'</ul>';
+ for(const row of $("matrix").tBodies[0].rows)row.toggleAttribute("row-selected",row.dataset.key===c.theory+c.number);
+}
+function show(){
+ const metric=$("measure").value, start=page*pageSize, part=subset.slice(start,start+pageSize);
+ const table=$("matrix");
+ table.tHead.innerHTML="<tr><th>Theorem</th>"+E.map(e=>"<th>"+name(e)+"</th>").join("")+"</tr>";
+ const body=table.tBodies[0];body.innerHTML="";
+ for(const c of part){
+   const tr=body.insertRow();tr.dataset.key=c.theory+c.number;
+   const btn=document.createElement("button");btn.textContent=c.theory+" "+c.label;btn.onclick=()=>detail(c);tr.insertCell().append(btn);
+   const best=Math.min(...E.filter(e=>good(c,e)).map(e=>c.results[e][metric]));
+   for(const e of E){
+    const td=tr.insertCell(),r=c.results[e],ok=good(c,e);
+    td.className=ok?(best===r[metric]?"best":""):(r.outcome==="miss"?"miss":"warn");
+    td.textContent=ok||metric==="elapsed_ms"?r[metric].toFixed(metric==="deductions"?0:1)+(ok?"":" ×"):(r.outcome==="miss"?"—":r.outcome);
+    if(e==="iris"&&compact(c))td.append("*");
+    td.title=ok?r.strategy+" · "+r.ms+" ms · "+r.deductions+" deductions":(r.message||"No proof returned");
+   }
+ }
+ text("pages",part.length?(start+1)+"–"+(start+part.length)+" of "+subset.length:"No matches");
+ $("previous").disabled=page===0;$("next").disabled=start+part.length>=subset.length;
+ detail(part.includes(current)?current:part[0]);
+}
+$("previous").onclick=()=>{--page;show()};$("next").onclick=()=>{++page;show()};
+$("measure").onchange=show;$("filter").onchange=filter;$("q").oninput=filter;
+$("csv").onclick=()=>{
+ const quote=v=>'"'+String(v??"").replaceAll('"','""')+'"';
+ const lines=[["theory","version","theorem","claim","engine","engine_version","budget_s","outcome","search_ms","elapsed_ms","replay_ms","deductions","strategy","kernel","build","context"]];
+ for(const c of cases)for(const e of E){
+  const r=c.results[e],d=data.editions[c.theory];
+  lines.push([c.theory,d.version,c.label,c.text,name(e),ver[e],data.seconds,r.outcome,r.ms,r.elapsed_ms,r.check_ms,r.deductions,r.strategy,data.kernel,data.build,d.context]);
+ }
+ const a=document.createElement("a");
+ a.href=URL.createObjectURL(new Blob(["\ufeff",lines.map(r=>r.map(quote).join(",")).join("\r\n")],{type:"text/csv;charset=utf-8"}));
+ a.download="Iris_"+scope+"_trials.csv";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+};
+const trials=data.cases.flatMap(c=>Object.values(c.results)), confirmed=trials.filter(r=>r.outcome==="checked").length;
+const misses=trials.filter(r=>r.outcome==="miss").length,errors=trials.filter(r=>r.outcome==="error").length;
+const bad=trials.filter(r=>r.outcome==="invalid").length;
+$("method").innerHTML="<p>The benchmark covers every ordinary theorem in these two local editions. It excludes theorem-definitions as targets. Both manuscripts and their imports were checked before the comparison. For each goal, every engine saw the same earlier established results. The target proof, later claims, search history and Milo suggestions were withheld.</p>"+
+"<p>One run per engine per theorem, with a "+data.seconds+" s cooperative budget. The order of the six engines rotated across goals. "+data.workers+" local Python processes handled separate groups of theorems. Each process ran one engine at a time. Execution time varies with machine load and cache state. Deadline checks occur between operations, so a call can take longer than its nominal budget.</p>"+
+"<p>The search column uses the editor’s internal timer on successful proposals. Each proposed recipe had to replay and close the same claim on a fresh branch of ADA kernel v"+data.kernel+" with search disabled. Replay times include closure. Deductions count rule applications in the selected proof. All engines used uniform search. Jake and Iris also required saturation.</p>"+
+(legacy?"<p>Iris first considers up to 36 structurally relevant items of evidence. It compresses the binding patterns for equality, disjunction, negation and contradiction. It searches with this representation, then expands any candidate into ordinary ADA operations. Jake’s methods can use the remaining budget. The asterisk marks the approach credited in the proof record. This comparison does not isolate compression from rule selection or scheduling.</p>":
+ ver.iris===2?"<p>Iris v2 uses compressed expressions for every automatic search. She can use her dedicated logical method or shared strategies without calling Jake. The asterisk denotes the dedicated method. Timings include the engine’s choice and order of strategies.</p>":"")+
+
+"<p><b>Trial checks</b> &nbsp; "+fmt(confirmed)+" confirmed · "+fmt(misses)+" misses · "+bad+" failed replays · "+errors+" runtime errors. A miss says only that this run returned no checked proof.</p>"+
+"<p><b>Tested editor build</b><br><code>"+esc(data.build)+"</code></p>"+T.map(t=>"<p><b>"+esc(data.editions[t].file)+"</b><br><code>"+esc(data.editions[t].sha256)+"</code></p>").join("");
+change();
+</script></html>

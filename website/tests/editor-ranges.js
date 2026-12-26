@@ -1,0 +1,111 @@
+// Run with tools/preview_test.py against a freshly built editor.
+const find=s=>document.querySelector(s),all=s=>Array.from(document.querySelectorAll(s)),click=id=>find('#'+id).click();
+const idle=()=>find('#stopCompute').disabled;
+const assert=(ok,message)=>{if(!ok)throw Error(message)};
+function editor(){
+  const node=find('.cm-content');
+  return node.cmView?.view||node.cmView?.rootView?.view||node.cmTile?.root?.view
+}
+const source=()=>editor().state.doc.toString();
+const config={enabled:false,entries:[],definitionParagraphs:true};
+async function open(body,cfg=config){
+  const raw='// @displays v1 '+JSON.stringify(cfg)+'\n'+body;
+  const input=find('#upload'),transfer=new DataTransfer();
+  transfer.items.add(new File([raw],'Subsections.ada',{type:'text/plain'}));
+  input.files=transfer.files;
+  await input.onchange({target:input});
+  await until(idle);await wait(300);
+  assert(body===source(),'Source changed on open: '+source().slice(0,180))
+}
+await until(()=>find('.cm-content')&&idle());
+for(const id of ['autoRecheck','insertSteps']){
+  if(find('#'+id).getAttribute('aria-checked')==='true')click(id)
+}
+const body=[
+  'Theory 12 (Subsections).',
+  '# Section (Basic):',
+  '## Subsection ((Premises)):',
+  'Formulators 12.1. P(), Q(), R(), S(), M(,), a.',
+  'Axiom 12.2. P(a).',
+  'Axiom 12.3. For any x, if P(x) then Q(x).',
+  'Axiom 12.4. For any x, if Q(x) then R(x).',
+  'Axiom 12.5. For any x, if P(x) then S(x).',
+  '## Subsection (Equality):',
+  'Theorem-Definition 12.6 (square). Square(x) = M(x,x).',
+  'Theorem 12.7 (two steps). R(a).',
+  'Theorem 12.8 (independent). S(a).',
+  '## Subsection (In progress):',
+  'Lemma 12.9 (manual). For any x, if P(x) then P(x).',
+  'Let x be such that P(x). Conclude P(x). QED.',
+  '## Subsection (Empty):',
+  '## Subsection (Future):',
+  'Conjecture 12.10. S(a).'
+].join('\n');
+await open(body);
+const labels=()=>all('#editor .cm-line.clusterHeader').map(node=>node.textContent);
+const badges=()=>all('#editor .adaSubsectionBadge'),qeds=()=>all('#editor .adaQedBadge');
+const equality=()=>labels().includes('## Subsection (Equality, 12.6–12.8):');
+const earned=()=>badges().length===1&&!!badges()[0].closest('.cm-line')?.textContent.includes('Equality');
+const fold=verb=>find('button.collapse[aria-label="'+verb+' subsection Equality"]').click();
+function replace(before,insert){
+  const from=source().indexOf(before);
+  assert(from>=0,'Missing text '+before);
+  editor().dispatch({changes:{from,to:from+before.length,insert},userEvent:'input.type'})
+}
+assert(equality()&&labels().includes('## Subsection ((Premises, 12.1–12.5)):')&&
+  labels().includes('## Subsection (In progress, 12.9):')&&labels().includes('## Subsection (Future, 12.10):')&&
+  labels().includes('## Subsection (Empty):'),'Incorrect source labels '+labels());
+assert(!badges().length,'Unproved results must not have a subsection badge');
+click('computeAllProofs');await until(idle,45000);await until(earned);
+const computed=source();
+assert(computed.includes('Introduce Square(x) = M(x,x). QED.')&&!qeds().length,'Expected a naming proof and raw source');
+click('renderAll');await until(()=>qeds().length===3);
+assert(equality()&&earned(),'Switching to preview changed subsection labels');
+fold('Collapse');await until(()=>!qeds().length);
+assert(earned()&&badges()[0].closest('.cm-line').textContent.startsWith('## Subsection (Equality, 12.6–12.8):'),
+  'Collapsed subsection lost its badge or range');
+fold('Expand');await until(()=>qeds().length===3);
+assert(source()===computed,'Display changed the manuscript');
+// Last proof of a subsection ends on the right boundary of its fold.
+const origin='Conclude by Axiom 12.5 with a: S(a). QED.';
+replace(origin,'Conclude S(a). QED.');
+await until(()=>!badges().length&&qeds().length===2);
+replace('Conclude S(a). QED.',origin);
+await until(()=>earned()&&qeds().length===3);
+replace(origin,'');
+await until(()=>!badges().length&&qeds().length===2);
+replace('\n\n## Subsection (In progress)','\n'+origin+'\n## Subsection (In progress)');
+await until(()=>earned()&&qeds().length===3);
+// A heading in the proof does not interrupt the outer subsection.
+const deduction='Conclude by Axiom 12.4 with a: R(a).';
+replace(' '+deduction+' QED.',['','# Section (Deduction):','## Subsection (Application):',
+  deduction,'# End Subsection','# End Section','QED.'].join('\n'));
+await until(()=>earned()&&qeds().length===3);
+assert(equality()&&labels().includes('## Subsection (Application):'),'Nested proof received a range');
+click('fold');await until(()=>find('.clusterItem.branch'));
+const branch=all('.clusterItem.branch').find(b=>b.textContent==='Equality, 12.6–12.8');
+assert(branch?.querySelector('.adaSubsectionBadge')&&badges().length===1&&!qeds().length,
+  'Folded contents must preserve its range and show only the subsection badge');
+branch.click();
+await until(()=>find('.clusterTitle .adaSubsectionBadge'));
+const numbered=[
+  'Theory 12 (Subsections).','# Section (Basic):','## Subsection (Equality):',
+  'Formulators 12.1. P(), a.','Axiom 12.2. P(a).','Theorem 12.3. P(a).',
+  'Proof 12.4.','## Subsection (Inside proof):','Conclude 12.4.1. P(a).','QED.',
+  '## Subsection (Single):','Axiom 12.5. P(a).','## End Subsection.','Axiom 12.6. P(a).',
+  '## Subsection (Notes):','# Only comments.'
+].join('\n');
+await open(numbered,{...config,showTheoryNumbers:false,numberSections:true,numberSubsections:true,nestItemNumbers:true});
+assert(labels().includes('## Subsection 1.1 (Equality, 1.1.1–1.1.3):')&&
+  labels().includes('## Subsection (Inside proof):')&&labels().includes('## Subsection 1.2 (Single, 1.2.1):')&&
+  labels().includes('## Subsection 1.3 (Notes):'),'Display numbering mixed proof and subsection rows '+labels());
+assert(!badges().length&&source()===numbered,'Leaked badges or altered source on document switch');
+const ranges=all('.subsectionRange').map(node=>node.textContent);
+// The fold stays in place when a preceding line changes kind. Its
+// captions must still use the new automatic numbering.
+await open(['Theory 12 (Subsections).','# Comment.','# Section (Basics):',
+  '## Subsection (Simple):','Axiom P(a).'].join('\n'));
+click('fold');await until(()=>find('.clusterItem.branch')?.textContent==='Simple, 12.1');
+replace('# Comment.','Formulators P(), a.');
+await until(()=>find('.clusterItem.branch')?.textContent==='Simple, 12.2');
+return {ranges,generated:3,restored:true,folded:find('.clusterItem.branch').textContent};

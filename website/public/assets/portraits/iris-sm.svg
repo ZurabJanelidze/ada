@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="768" height="768" viewBox="0 0 100 100" role="img" aria-label="Iris">
+ <defs>
+  <radialGradient id="sky"><stop stop-color="#402569"/><stop offset="1" stop-color="#100f2d"/></radialGradient>
+  <linearGradient id="ink" x2=".7" y2="1"><stop stop-color="#ffde92"/><stop offset=".56" stop-color="#ff837f"/><stop offset="1" stop-color="#da406e"/></linearGradient>
+  <path id="leaf" d="M50 48Q26 34 50 9Q74 34 50 48Z" fill="url(#ink)" stroke="#ffcfb0" stroke-width="1.4"/>
+ </defs>
+ <circle cx="50" cy="50" r="49" fill="url(#sky)" stroke="#ffb5ab" stroke-width="1.6"/>
+ <g><use href="#leaf"/><use href="#leaf" transform="rotate(60 50 50)"/><use href="#leaf" transform="rotate(120 50 50)"/><use href="#leaf" transform="rotate(180 50 50)"/><use href="#leaf" transform="rotate(240 50 50)"/><use href="#leaf" transform="rotate(300 50 50)"/></g>
+ <circle cx="50" cy="50" r="19" fill="#1e133b" stroke="#ffdeb2" stroke-width="2"/><path stroke="#ffedd7" stroke-width="5" stroke-linecap="round" d="M41 45H59M41 55H59"/>
+</svg>

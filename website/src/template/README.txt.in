@@ -1,0 +1,26 @@
+Mathematical Theory Lab [ADA]
+$title, Theory $theory, version $version
+$author, $date
+
+Extract the whole archive, then open main.tex in a LaTeX editor and
+select XeLaTeX. The publisher's typeface is Georgia. Install Georgia to
+match the PDF. If Georgia is unavailable the document serif is used.
+
+From this folder, with TeX Live, XeLaTeX and latexmk installed, run
+
+    latexmk -xelatex main.tex
+
+Alternatively, run xelatex main.tex until references and page numbers
+settle. Tectonic also works with tectonic main.tex. No separate indexing
+step is needed.
+
+The publication details, abstract and acknowledgements are in main.tex. The manuscript
+and index are in $bodyfile. Mathematical layout, links and
+proof commands are in ada-export.tex. The running heads, cover and
+publisher's imprint are in ada-library.sty. Keep ada-logo.png next to
+the source. Use \ADA{} and \ADALab{} in running text.
+
+The cover lists the sections of the theory and the back matter.
+Subsections are available through the PDF bookmarks. Click the running
+mark in the top right of a page to return to the cover. If the cover
+grows past one page, reduce \ADAcontentsleading in main.tex.

@@ -1,0 +1,191 @@
+/* The portrait and the selected name share a colour throughout the gallery. */
+.team {padding:clamp(25px,3.4vw,50px) 0 52px;max-width:1120px}
+.team [data-member="ada"]  {--ink-tone:#b00e57;--light:#ff95ce;--glow:#f42c9c}
+.team [data-member="leo"]  {--ink-tone:#225ab2;--light:#9ec6ff;--glow:#4084ff}
+.team [data-member="anna"] {--ink-tone:#007154;--light:#72f7c1;--glow:#0adfa1}
+.team [data-member="cole"] {--ink-tone:#a84104;--light:#ffb673;--glow:#ff760e}
+.team [data-member="lisa"] {--ink-tone:#006b7b;--light:#75eff6;--glow:#00cee8}
+.team [data-member="jake"] {--ink-tone:#793cb1;--light:#d8aaff;--glow:#ac66ff}
+.team [data-member="iris"] {--ink-tone:#b43a46;--light:#ffccad;--glow:#ff746e}
+.team [data-member="milo"] {--ink-tone:#895700;--light:#ffdb69;--glow:#ffc217}
+.teamIntro{text-align:center}
+.teamIntro h1{font:400 clamp(35px,4.45vw,64px)/1.1 var(--serif);letter-spacing:-.043em;text-wrap:balance}
+.teamIntro p{color:var(--muted);font-size:clamp(16px,1.35vw,18px);text-wrap:balance;margin:10px auto 0;line-height:1.5}
+.teamPicker{display:grid;grid-template-columns:repeat(8,1fr);margin:28px auto 20px;max-width:854px}
+.teamPicker button{
+ display:grid;justify-items:center;align-items:center;gap:10px;padding:5px 0;
+ border-radius:8px;position:relative;font:500 16px/1.25 var(--ui);min-width:0
+}
+.teamPicker img{
+ width:clamp(48px,6vw,75px);height:auto;aspect-ratio:1;display:block;
+ border-radius:50%;box-shadow:0 2px 6px #0c092221;transition:transform .2s,box-shadow .2s;
+}
+.teamPicker button:hover img{transform:translateY(-3px)}
+.teamPicker button[aria-selected=true]{color:var(--ink-tone);font-weight:700}
+.teamPicker button[aria-selected=true] img{
+ box-shadow:0 0 0 3px var(--blush),0 0 0 5px var(--ink-tone),0 4px 18px color-mix(in srgb,var(--glow) 40%,transparent)
+}
+.teamStage{--gutter:clamp(64px,6.6vw,84px);position:relative}
+.teamControls{position:absolute;inset:0;z-index:2;pointer-events:none}
+.teamControls button{
+ pointer-events:auto;display:flex;align-items:center;justify-content:center;
+ color:#fff;position:absolute;transition:background .18s,color .18s
+}
+.teamPrev,.teamNext{
+ top:50%;transform:translateY(-50%);width:42px;height:42px;
+ border-radius:50%;background:#ffffff08;border:1px solid #ffffff40
+}
+.teamPrev{left:calc((var(--gutter) - 42px)/2)}
+.teamNext{right:calc((var(--gutter) - 42px)/2)}
+.teamControls button:hover{background:#ffffff25}
+.team [data-team-motion]{
+ bottom:13px;right:18px;color:#e3e0f7;gap:6px;
+ height:34px;min-width:34px;padding:0 10px;border-radius:20px;font:500 13px/1 var(--ui)
+}
+.team [data-paused=true] .pause,.team [data-paused=false] .play{display:none}
+.teamStage :focus-visible{outline:2px solid white;outline-offset:3px}
+.teamAnnouncement{
+ position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap
+}
+.teamProfiles{background:#0b0a28;border-radius:24px;overflow:hidden;color:white}
+.teamProfile{
+ --size:clamp(240px,26vw,336px);
+ position:relative;isolation:isolate;overflow:hidden;
+ padding:40px var(--gutter) 52px;display:grid;
+ grid-template-columns:42% minmax(0,1fr);align-items:center;gap:clamp(22px,3.5vw,54px);
+ min-height:calc(var(--size) + 102px);
+ background:
+   radial-gradient(ellipse at 25% 50%,color-mix(in srgb,var(--glow) 23%,transparent),transparent 48%),
+   linear-gradient(108deg,#090721 3%,#141033 53%,#0b0926 100%)
+}
+/* Stack the stories in a single grid cell so the arrows stay under the
+   pointer across changes. Only the current portrait stays visible to the renderer. */
+@media screen and (min-width:761px) {
+ .teamPicker:not([hidden]) ~ .teamStage .teamProfiles{display:grid;grid-template-columns:minmax(0,1fr)}
+ .teamProfile{grid-area:1 / 1}
+ .teamStory{grid-column:2}
+ .teamProfile[inert]{visibility:hidden}
+ .teamProfile[inert] [data-team-portrait]{display:none}
+}
+.teamProfile:focus-visible{outline-offset:-5px}
+.teamProfile::before{
+ content:"";position:absolute;inset:0 50% 0 0;z-index:-1;opacity:.62;pointer-events:none;
+ background:url("team-sky.svg") 49% 50%/cover no-repeat;
+ mask-image:linear-gradient(to right,#000 59%,transparent 96%)
+}
+.team [data-team-portrait]{
+ position:relative;display:block;width:min(100%,var(--size));aspect-ratio:1;
+ justify-self:center;overflow:hidden;border-radius:50%;touch-action:pan-y;
+ box-shadow:0 0 0 1px color-mix(in srgb,var(--light) 55%,transparent),
+    0 0 38px color-mix(in srgb,var(--glow) 30%,transparent),0 10px 36px #0603186b;
+}
+.team [data-team-portrait] img{display:block;user-select:none;width:100%;height:100%;pointer-events:none}
+.teamStory{max-width:32rem}
+.teamStory h2{display:flex;align-items:baseline;gap:.33em;flex-wrap:wrap;font-size:clamp(45px,4.7vw,67px)}
+.teamStory h2 b{font:inherit;line-height:1}
+.teamStory h2 em{font:italic 400 .47em/1.25 var(--serif);letter-spacing:-.022em;color:var(--light)}
+.teamStory blockquote{
+ margin:16px 0 17px;font:italic clamp(21px,1.8vw,25px)/1.26 var(--serif);letter-spacing:-.017em;
+ color:#fff;text-wrap:balance
+}
+.teamStory p{font-size:clamp(15px,1.19vw,17px);line-height:1.58;color:#e5e3f4;text-wrap:pretty}
+.teamStory p+p{margin-top:10px}
+.teamStory a{
+ font-size:15px;font-weight:600;color:var(--light);display:inline-flex;
+ align-items:center;gap:8px;margin-top:20px;min-height:28px
+}
+.teamStory a:hover{text-decoration:underline;text-underline-offset:4px}
+.teamExample,.teamTip{max-width:880px;margin-inline:auto}
+.teamExample{margin-top:30px;border-block:1px solid var(--line)}
+.teamExample summary{
+ display:flex;align-items:center;justify-content:space-between;gap:20px;
+ padding:19px 0;list-style:none;font:clamp(22px,2.1vw,29px)/1.2 var(--serif);letter-spacing:-.025em
+}
+.teamExample summary::-webkit-details-marker{display:none}
+.teamExample summary:hover{color:var(--berry)}
+.teamExample summary::after{content:"+";color:var(--berry);font:300 26px/1 var(--ui)}
+.teamExample[open] summary::after{content:"−"}
+.teamProblem p:first-child{font:clamp(20px,1.8vw,24px)/1.5 var(--serif);text-wrap:pretty}
+.teamProblem p+p{font-size:16px;color:var(--muted);margin:10px 0 20px}
+.teamExample dl{
+ margin:0 0 24px;display:grid;grid-template-columns:max-content 1fr;align-items:start;
+ column-gap:28px;row-gap:16px
+}
+.teamExample dt{display:flex;align-items:center;gap:12px;font-weight:600}
+.teamExample dd{margin:4px 0 0;color:var(--muted);font-size:17px;line-height:1.6}
+.teamTip{font-size:15px;margin-top:18px;line-height:1.6;color:var(--muted)}
+.teamTip a{color:var(--berry);text-decoration:underline;text-underline-offset:3px}
+.teamTip strong{font-weight:600}
+@media(max-width:1000px){
+ .team{width:92%}
+ .teamProfile{grid-template-columns:36% minmax(0,1fr);gap:3.6vw}
+ .teamStory h2{font-size:42px}
+ .teamStory blockquote{font-size:20px;margin:13px 0}
+ .teamStory a{margin-top:14px}
+ .teamStory p{line-height:1.5}
+}
+@media(max-width:760px){
+ .team{padding-top:26px;max-width:580px}
+ .teamIntro p{font-size:16px;max-width:30em}
+ .teamPicker{margin:19px auto 13px}
+ .teamPicker button{font-size:14px;gap:8px}
+ .teamPicker img{width:clamp(31px,9.4vw,55px)}
+ .teamPicker button[aria-selected=true] img{box-shadow:0 0 0 2px var(--blush),0 0 0 4px var(--ink-tone)}
+ .teamProfiles{border-radius:19px}
+ .teamProfile[inert]{display:none}
+ .teamStage{--small-size:min(54vw,251px);--top:25px}
+ .teamProfile{
+   display:flex;flex-direction:column;gap:22px;padding:var(--top) clamp(20px,5vw,36px) 25px;
+   background:radial-gradient(circle at 50% calc(var(--top) + var(--small-size)/2),color-mix(in srgb,var(--glow) 30%,transparent),transparent 56%),#100d2d
+ }
+ .teamProfile::before{inset:0 0 auto;height:calc(var(--small-size) + 78px);background-position:center;mask-image:linear-gradient(#000 69%,transparent)}
+ .team [data-team-portrait]{width:var(--small-size);align-self:center}
+ .teamPrev,.teamNext{top:calc(var(--top) + var(--small-size)/2)}
+ .teamPrev{left:4%}.teamNext{right:4%}
+ .team [data-team-motion]{right:8px;top:9px;bottom:auto;width:38px;height:38px;background:#ffffff0b}
+ .team [data-team-motion-label]{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+ .teamStory h2{justify-content:center;font-size:clamp(36px,9vw,43px)}
+ .teamStory blockquote{text-align:center;margin:11px auto 17px;text-wrap:balance}
+ .teamStory p{font-size:16px;line-height:1.53}
+ .teamStory a{margin-top:16px}
+ .teamExample{margin-top:22px}
+ .teamExample dl{display:block}
+ .teamExample dd{margin:6px 0 18px;font-size:16px}
+}
+@media(max-width:400px){
+ .teamIntro h1{font-size:9vw}
+ .teamIntro p{font-size:15px}
+ .teamPicker button{font-size:13px}
+ .teamStory h2{font-size:34px}
+ .teamStory h2 em{font-size:18px}
+}
+@media(prefers-reduced-motion:no-preference){
+ @keyframes irisOpen{50%{transform:scale(.88) rotate(30deg);filter:brightness(1.22)}}
+ .teamStage:has([data-team-motion][data-paused="false"]) [data-team-portrait="iris"] img{animation:irisOpen 6s ease-in-out infinite}
+ @keyframes teamAppear{from{opacity:.45;transform:translateY(4px)}}
+ .teamProfile:not([inert]) .teamStory{animation:teamAppear .22s ease-out}
+}
+@media print{
+ #header,#footer,.teamControls,.teamPicker,.teamTip,.teamExample:not([open]){display:none!important}
+ .teamProfile{display:block!important;padding:1em 0;min-height:0;break-inside:avoid}
+ .team .teamProfiles,.team .teamProfile{background:white}
+ .team [data-team-portrait]{float:left;width:29%;margin:0 3% 1em 0;box-shadow:none}
+ .team .teamStory{max-width:none}
+ .team .teamStory *{color:black}
+ .teamProfile::before,.teamStory a,.teamProfile canvas{display:none}
+}
+@media(min-width:1001px) and (max-height:890px){
+ .team{padding-top:23px}
+ .teamIntro h1{font-size:clamp(42px,5.9vh,54px)}
+ .teamIntro p{font-size:16px;margin-top:6px}
+ .teamPicker{margin-top:19px;margin-bottom:12px;max-width:795px}
+ .teamPicker button{gap:8px;font-size:15px}
+ .teamPicker img{width:clamp(50px,7.9vh,68px)}
+ .teamProfile{--size:clamp(254px,38vh,327px);padding-block:30px 44px;min-height:calc(var(--size) + 87px)}
+ .teamStory h2{font-size:52px}
+ .teamStory blockquote{font-size:22px;margin:12px 0 15px}
+ .teamStory p{font-size:16px;line-height:1.5}
+ .teamStory a{margin-top:13px}
+ .team [data-team-motion]{bottom:7px}
+ .teamExample{margin-top:22px}
+}

@@ -1,0 +1,164 @@
+<section id="views">
+<h2>Writing and reading the same proof in four views</h2>
+<p>Choose a language from the selector at the left of the source toolbar. On narrow screens, open <strong>View</strong> at the top of the editor. Switching between [ADA] and Python uses the same translation of the current document. Edit a sentence in <strong>Source</strong> or directly on the printed page in <strong>Notebook</strong>. The original manuscript, the saved file and the proof status all survive a change of view.</p>
+<table><thead><tr><th>View</th><th>What to look for</th><th>Use it to answer</th></tr></thead>
+<tbody>
+<tr><td><strong>Source</strong></td><td>The editable manuscript. Use the LaTeX switch and formulator catalogue for printed notation.</td><td>What will another mathematician read? How did I phrase the proof?</td></tr>
+<tr><td><strong>Notebook</strong></td><td>Editable pages with the PDF’s layout. Type ordinary paragraphs and mathematical declarations. See the cover, contents, headers, references and index as they will print.</td><td>How will a reader encounter my argument on the page?</td></tr>
+<tr><td><strong>Explicit [ADA] · Fitch</strong></td><td>Exact bracket expressions on black, with template colours, nested scope lines and a bar below the premises. Select a local address to edit that step.</td><td>Which name is fixed? Which condition did I discharge? Did I put the output at the intended colon?</td></tr>
+<tr><td><strong>Python commands</strong></td><td>Syntax-highlighted commands on light grey. Every proof has a parent and every successful application has the actual rule and inputs.</td><td>Which calls replay this proof, including its intermediate choices?</td></tr>
+</tbody></table>
+<h3>Finding a command while you write</h3>
+<p>Choose <strong>Commands</strong> at the bottom right, or <strong>Command reference</strong> under <strong>View</strong> or <strong>Help</strong>. The pane stays open when you switch views. On a narrow screen it opens over the manuscript. Close it with the × in its heading.</p>
+<p>Choose a category, narrow it to a topic or search across categories by wording, meaning or symbol. <strong>Sections</strong> covers document structure, declarations, targets, names, headings and the beginning and end of proofs. <strong>Expressions</strong> covers the current theory’s pinned formulators, logical notation, symbols and LaTeX. <strong>Arguments</strong> covers parameters, assumptions, subproofs, conclusions, witnesses, searches, applications and references. Select an entry to expand its explanation. The copy button copies just the example. Many examples are fragments that use names or assumptions from an earlier line. Read the explanation to see where to use each one.</p>
+<ol>
+<li>Search for <code>Let ... be arbitrary</code> and compare it with <code>Let … be such that …</code>. Which one assumes a condition? Try writing <code>Let x be arbitrary.</code> in a proof, then change the line to <code>Let x be such that P(x).</code> with <code>P()</code> already declared.</li>
+<li>Search for <code>#</code>. Compare a comment at the start of a line, the selected component in <code>Step 2#3</code> and an input such as <code>#1</code> in a display template.</li>
+<li>Choose <strong>Expressions → Symbol shortcuts</strong>. Search for <code>α</code> or <code>\alpha</code>. In Source, type <code>\alpha</code> in an expression and press Space. The capitalisation of the command matters when typing it.</li>
+<li>Clear the search and choose <strong>Expressions → Pinned formulators</strong>. Place the caret inside a theory. Find a local pattern and one inherited from a parent. A reservation alone does not pin a formulator. Open it to see the declaration, the number of inputs and any explanation supplied by the author. For names available at the current cursor position, use <strong>$ Tokens</strong> in Source.</li>
+</ol>
+<p><strong>Legacy syntax</strong> comes last, including when a search finds both current and older entries. Use it to read earlier manuscripts. For example, the file importer reads <code>Extension: Arrows.</code> as <code>Theory: Arrows.</code> To build on an earlier theory, use <code>Inherit Theory 1.</code> under the new heading. The old Source heading <code>Proof (Identity).</code> names an argument. The current <code>Proof.</code> in Notebook starts a handwritten proof.</p>
+<p>Press Enter in the search field to open the first result. Escape clears a search. Press Escape again in the pane to close it.</p>
+
+<h3>Zooming in and out</h3>
+<p>Use the <strong>−</strong> and <strong>+</strong> buttons beside <strong>Commands</strong> or choose a percentage from 40% to 300%. Each of the four views remembers its own zoom in this browser. Choose <strong>100%</strong> to return to the usual size. In Notebook, <strong>Fit width</strong> follows the width of the space left for the page, and <strong>Auto</strong> limits the enlargement on a wide screen. Try opening the command pane while Fit width is active.</p>
+<p>Zoom changes how the manuscript appears on screen. The saved typography, statement numbers, verification results and PDF stay the same.</p>
+
+<h3>Writing in Notebook</h3>
+<p>Choose <strong>View → Notebook</strong>. Scroll the pages, use a contents entry to jump to its heading or choose <strong>Manuscript</strong> to begin editing. Choose <strong>Cover</strong> to return to the first page. Use the zoom controls at the bottom to enlarge the page or fit it to the available width.</p>
+<p>Click where you want to type on the printed page. The caret sits among the printed letters and symbols. The paragraph keeps its mathematical typography, numbering and references while you edit. Drag across text in the paragraph to replace it, double-click a word to select it or use the arrow keys. Press Enter for a new paragraph and Esc to leave the current one. The cover, the page view and Source share one document.</p>
+<p>Type an ordinary sentence. Notebook adds <code># </code> at the beginning of the saved line and shows <code>#</code> in the left margin. Section and subsection titles have the same margin mark. Switch to explicit <strong>[ADA]</strong> to see it before your words. The printed page and PDF contain only the sentence. A paragraph that becomes a recognised statement as you type loses the marker.</p>
+<p>To quote a command as prose, type <code># Theorem is the name of this heading.</code> The first <code>#</code> moves to the margin and the cursor stays on the line. Type <code>##1</code> to begin the sentence with a visible <code>#1</code>.</p>
+<p>Type <code>"...."</code> to get <code>“....”</code>. The first double quote opens immediately. Quotation marks inside marked expressions, native LaTeX and Xy-pic commands keep their original spelling.</p>
+<h3>Choosing what you are writing</h3>
+<p>Use the switch beside <strong>+ Paragraph</strong>. On a narrow screen, choose the same options from the menu. In <strong>Auto</strong>, the highlight follows the caret. Move from the word <code>Conclude</code> into <code>R(a,b)</code> in the same proof step. The highlight moves from <strong>Deductions</strong> to <strong>Expressions</strong>. Opening <strong>Commands</strong> shows the relevant vocabulary.</p>
+<p>To add a formula in the middle of a sentence, put the caret where it belongs, choose <strong>Expressions</strong> and type <code>R(a,b)</code>. Choose <strong>Auto</strong> or press Tab to continue the sentence after the formula. You can also select a few words and choose a mode for that selection. In prose, Notebook supplies the delimiters <code>{{…}}</code> for an [ADA] expression and <code>\(…\)</code> for inline LaTeX. Moving outside the passage resumes automatic recognition.</p>
+<table><thead><tr><th>Mode</th><th>What to try</th></tr></thead><tbody>
+<tr><td><strong>Auto</strong></td><td>Write <code>Section Reversal</code>, <code>R(a,b).</code> and <code>Compare R(a,b) and R(b,a).</code> in separate paragraphs. With <code>R(,)</code> declared, these give a heading, a formula and a sentence. Ordinary prose needs no initial <code>#</code>.</td></tr>
+<tr><td><strong>Sections</strong></td><td>Write <code>Theory 1 (Arrows).</code>, <code>Formulators 1.1. a, b, R(,).</code>, a statement, a heading or a comment. Choose this mode to keep a standalone <code>R(a,b).</code> as prose. Find <code>Reserve:</code> under <strong>Formulator declarations and reservations</strong>.</td></tr>
+<tr><td><strong>Expressions</strong></td><td>Type a formula in prose or on a line of its own. Try <code>For any x, if R(a,x) then R(x,a).</code> You can use the pinned vocabulary of this theory and its ancestors. Displaying a formula supplies no premise and starts no proof.</td></tr>
+<tr><td><strong>Raw [ADA]</strong></td><td>Enter exact brackets, colons and literal symbols. Notebook keeps the bracket notation in a fixed-width font. LaTeX shortcuts stay off in the raw expression. Try <code>[R[a][b]]:[R[b][a]]</code>. In an open proof a bare statement can be a deduction. Both expression modes use <strong>Expressions</strong> in the reference.</td></tr>
+<tr><td><strong>LaTeX</strong></td><td>Use LaTeX within a sentence, or start on an empty line for a native block with macros, packages or diagrams. A block can contain several lines. It contributes to the exposition and supplies no premise to the checker.</td></tr>
+<tr><td><strong>Deductions</strong></td><td>Use the <strong>Arguments</strong> vocabulary. Try <code>Let x be arbitrary.</code>, <code>Assume R(a,x).</code> and <code>Conclude R(a,x).</code> in an open proof. Choose this mode when a bare expression there is intended as a step. A deduction quoted within a comment remains a comment.</td></tr>
+</tbody></table>
+<h3>Suggestions at the caret</h3>
+<p>Turn <strong>Suggestions</strong> on or off beside the writing modes. It starts on and the browser remembers your choice. In Auto, type the beginning of a word to narrow the list. In a proof you see argument steps. Inside a statement you can complete the current theory’s pinned formulators, including inherited ones. Older spellings remain under <strong>Legacy syntax</strong> in Commands.</p>
+<p>Use ↑ and ↓ to move through the list. Press <strong>Tab</strong> or click an entry to accept it. <strong>Esc</strong> dismisses the list and keeps the caret in place. Press Esc again to leave the paragraph. Turn off Suggestions to type without the dropdown. The ordinary LaTeX input shortcuts still work.</p>
+<ol>
+<li>Start a theory and declare <code>Formulators 1.1. a, b, R(,).</code> In the next paragraph, type <code>Theo</code>, highlight <strong>Theorem</strong> and press Tab. Add <code>1.2. R</code> and accept <code>R(,)</code>. Fill in the first and second input positions.</li>
+<li>After a statement, start a paragraph with <code>Proof.</code> and type <code>Le</code>. Accept <code>Let … be arbitrary</code>. Replace the selected <code>x</code> with your parameter. Compare the list after <code>Conc</code> with the one after <code>Q</code>.</li>
+<li>In an empty paragraph select <strong>Raw [ADA]</strong>. Accept the same formulator to get <code>R[][]</code>. Change back to Auto before writing prose.</li>
+</ol>
+<h3>Typing LaTeX on the page</h3>
+<p>In Auto, type <code>\alpha</code> followed by a space, punctuation or Tab to enter α. Try <code>\in</code>, <code>\Rightarrow</code>, <code>\mathbb{R}</code> and <code>x_{12}</code>. The backslash commands are case-sensitive. <strong>Expressions → LaTeX input in Notebook</strong> gives more examples. In a formal statement the editor looks for a matching available formulator and can also expand commands to symbols. Check the resulting spelling in Source. Declaring the symbol and providing the mathematical rules for it are still up to the author.</p>
+<p>For typeset mathematics in prose use <code>$…$</code> or <code>\(…\)</code>. Use <code>$$…$$</code> or <code>\[…\]</code> for a display. Try typing these lines in Auto, then changing the numerator in the first sentence.</p>
+<pre><code>Compare $\frac{1}{2}$ and $\sqrt{2}$.
+The letters $\alpha$ and $\beta$ denote angles.
+$$\sum_{i=1}^{n} i = \frac{n(n+1)}{2}$$</code></pre>
+<p>The editable page uses a fast preview for common LaTeX commands. Open <strong>Live PDF</strong> to see the result of running LaTeX on the manuscript. A typeset fraction in prose is an illustration. To reason about division, declare the relevant formulator and use its spelling or a uniquely matching display template in the statement.</p>
+<h3>Commutative diagrams with Xy-pic</h3>
+<p>In a fresh paragraph, type <code>\xym</code> and accept <code>\xymatrix</code> with Tab. The example between the braces is selected. Replace it with the objects and arrows of your diagram. For a first square, paste this entire block into an empty paragraph in Auto or LaTeX.</p>
+<pre><code>\xymatrix@C=3em@R=2em{
+  A \ar[r]^f \ar[d]_g &amp; B \ar[d]^h \\
+  C \ar[r]_k           &amp; D
+}</code></pre>
+<p>The columns are separated by <code>&amp;</code> and the rows by <code>\\</code>. Read <code>\ar[r]^f</code> as an arrow labelled <em>f</em> going right. The label <em>g</em> sits to the left of the downward arrow. Compare the paths <em>h ∘ f</em> and <em>k ∘ g</em>. Drawing the square does not prove that these composites agree.</p>
+<p>Try changing the column spacing to <code>@C=5em</code>. Add <code>\ar[dr]^{p}</code> after <em>A</em> for a diagonal. In a second diagram, separate two parallel arrows and put their labels on opposite sides.</p>
+<pre><code>\xymatrix{X \ar@&lt;.6ex&gt;[r]^f \ar@&lt;-.6ex&gt;[r]_g &amp; Y}</code></pre>
+<p>Keep typing directly on the page. Choose <strong>TeX</strong> in the margin to edit a whole block, including invisible spacing instructions, then choose <strong>Apply</strong>. Enter stays inside an open environment or unfinished diagram. In LaTeX mode, Shift+Enter inserts a line break even after a complete command. Enter after a closed block starts another paragraph.</p>
+<h3>Native LaTeX and package support</h3>
+<p>Choose <strong>LaTeX</strong> beside <strong>+ Paragraph</strong> when exact TeX spelling matters. Paste each of the following two blocks in its own paragraph. The first defines a macro. The second uses it twice. Try changing <code>\mathbf</code> to <code>\mathcal</code> using the margin control.</p>
+<pre><code>\newcommand{\catname}[1]{\mathbf{#1}}</code></pre>
+<pre><code>\begin{align*}
+ F &amp;\colon \catname{C} \longrightarrow \catname{D} \\
+ G &amp;\colon \catname{D} \longrightarrow \catname{C}
+\end{align*}</code></pre>
+<p>Notebook saves each block as a single <code>// @latex</code> comment in the <code>.ada</code> manuscript. The block keeps its backslashes and line breaks. Commands such as <code>\usepackage</code> and <code>\newcommand</code> belong in the preamble. Use <code>$…$</code> around inline mathematics. Auto recognises common environments and diagrams. Choose LaTeX for arbitrary package commands, custom environments and complete documents.</p>
+<h3>Live PDF in the online Notebook</h3>
+<p>Choose <strong>Live PDF</strong> on the Notebook toolbar. The first time, the Lab supplies a browser version of Tectonic, fonts and packages, about 28 MB in total. Nothing needs to be installed or started on your computer. The browser compiles the manuscript in a separate worker. Compilation sends no manuscript or attached file to a server. Workspace saving and publishing are separate actions.</p>
+<p>Try the square above. Change <code>@C=3em</code> to <code>@C=6em</code> and pause briefly. The PDF updates alongside your manuscript, or underneath it on small screens. Use the arrows to move between pages, <strong>−</strong> and <strong>+</strong> to zoom and <strong>Fit</strong> to return to page width. Choose <strong>Save PDF</strong> to keep the compiled document. <strong>Stop</strong> cancels a run. <strong>Refresh</strong> starts it again.</p>
+<p>For a second example, paste this as a LaTeX block and compare its output with the Xy-pic square.</p>
+<pre><code>\begin{tikzcd}
+ A \arrow[r, "f"] \arrow[d, "g"'] &amp; B \arrow[d, "h"] \\
+ C \arrow[r, "k"'] &amp; D
+\end{tikzcd}</code></pre>
+<p>The editor supplies Xy-pic for a bare <code>\xymatrix</code> and TikZ-cd for <code>tikzcd</code>. Try writing <code>\unknownarrow</code> in place of the first <code>\arrow</code>. The error appears under the preview. The last good page stays visible and you can save again once you have corrected the error. LaTeX line numbers refer to the generated document. Open <strong>Export → Full LaTeX</strong> to inspect it.</p>
+<p><strong>Add files</strong> lets the compiler use a style, class, image, font, included chapter or bibliography from your device. For example, add <code>myarrows.sty</code> and type <code>\usepackage{myarrows}</code> as its own block. Use plain filenames. The main document is named <code>main.tex</code>. You can attach up to 32 MiB in total. Adding the same filename replaces it. <strong>Clear</strong> removes all attachments. They stay with this open draft in this tab and are omitted from saved and published manuscripts. Add them again after reopening a draft.</p>
+<p>The compiler runs XeLaTeX with a bundled collection of packages. If a file is missing, add it and any dependencies. External programs, shell commands and network package installation are unavailable. Each typesetting run has a one-minute limit. The editable page and ordinary <strong>Export → PDF</strong> use the fast renderer, so more advanced diagrams or macros may appear only in the compiled PDF. TeX blocks are illustrations and do not change what [ADA] checks.</p>
+<p><strong>Export → Full LaTeX</strong> opens an editable copy of the complete source. The editor keeps declarations in order and moves packages and macros before <code>\begin{document}</code>. Choose <strong>Compile PDF</strong> and then <strong>View PDF</strong> or <strong>Save PDF</strong>. Use <strong>Download .tex</strong> for the source. Edits in this dialog apply only to this export. A complete document pasted by itself, from <code>\documentclass</code> to <code>\end{document}</code>, keeps its own preamble and styling.</p>
+<p><strong>Optional offline compilation for the standalone editor.</strong> With the standalone editor and local launcher, run <code>python3 -B tools/notebook_server.py</code> in the website project. Open your saved <code>.ada</code> file in the window it creates. Choose <strong>Export → Full LaTeX → Compile PDF</strong>, review the source and confirm only if you trust it. Choose <strong>View PDF</strong> or <strong>Save PDF</strong>. The launcher uses Tectonic with cached packages. A missing package is reported in the dialog. The local editor uses a new address each session. Save your manuscript before closing it and press Ctrl+C in Terminal to stop the launcher.</p>
+<h3>Working in raw [ADA]</h3>
+<p>In a fresh document choose <strong>Raw [ADA]</strong> and paste the following example. Each input of <code>R</code> has its own brackets. The outer pair makes the formula a component of a statement.</p>
+<pre><code>Theory 1 (Arrows).
+Formulators 1.1. a, b, R(,).
+Axiom 1.2. [R[a][b]].
+Theorem 1.3. [R[a][b]].
+Proof. [R[a][b]]. QED.</code></pre>
+<p>Choose <strong>Confirm</strong> beside the theorem. Now interchange the two inputs in the proof only and confirm again. Restore the order and compare the proof in <strong>Explicit [ADA] · Fitch</strong>. Raw [ADA] controls how you type on the page. The separate Fitch view shows the entire translation.</p>
+<h3>Writing a proof on the page</h3>
+<p>Suppose the theorem reads <code>If we are given x = y, F(x) then F(y).</code> Select the statement to copy just these words, or include the heading to copy the name and number as well. When you paste the statement back, [ADA] understands that <code>x</code>, <code>y</code> and <code>F()</code> are the inputs.</p>
+<p><strong>Giving proof search a hint.</strong> Write <code>Then Q(a) by Implication.</code> or <code>This yields Q(a) by Implication.</code> Both ask [ADA] to search for a proof of <code>Q(a)</code>, giving priority to the earlier result named <code>Implication</code>. You can also cite a numbered statement or a step in scope. For example, write <code>This yields Q(a) by Step 1 and Axiom 1.3.</code> The search may still use other available results.</p>
+<p><strong>Reading a citation.</strong> Click a reference such as <code>Theorem 1.7</code> or <code>Step 1#1</code> to see the statement or proof step beside the pointer. Press <strong>Esc</strong> or click outside the preview to close it. In Notebook, Ctrl-click or ⌘-click follows the link. In a published theory, choose <strong>Open</strong> in the preview to visit the cited item.</p>
+<p><strong>Referring to a proof step.</strong> Type <code>Step.</code> before a deduction to insert its number. The existing <code>[]</code> shortcut also works. Type <code>by Step</code> followed by a space to see earlier steps available here. Click a reference to read the cited step without leaving the proof. Each proof starts at <code>Step 1</code>. Every deduction counts, including unmarked ones. Comments and <code>QED.</code> do not count. Inside a subproof opened at <code>Step 3</code>, the fourth deduction is <code>Step 3.4</code>. Write <code>Conclude as in Step 3.4.</code> while it is in scope. Inserting a deduction just before it changes both the label and the reference to <code>Step 3.5</code>. The result returned to the parent by <code>We have shown</code> is <code>Step 4</code>.</p>
+<p>When the first step reads <code>Step 1. Assume we are given x = y, F(x).</code>, type <code>Step 1#1</code> to refer to the equality. Whether you select the proof and copy it or choose <strong>Copy proof steps</strong>, Notebook copies <code>Step 1. Assume we are given x = y, F(x).</code> and the reference <code>Step 1#1</code> as they appear on the page. When you paste the proof back, <code>#1</code> still refers to <code>x = y</code>. The saved file counts the three omitted declarations as well, giving <code>#4</code>.</p>
+<p>In proving an equivalence, we may begin the proof of the converse with <code>Now assume we are given F(x).</code> The word <code>Now</code> closes the preceding subproof. The new assumption opens a subproof at the same level. You can copy and paste either direction of the proof as it reads on the page.</p>
+<p><strong>Start a handwritten proof with <code>Proof.</code></strong> Include the full stop. Type the first deduction after it, or press Enter after the heading and continue at the caret. Close the proof with <code>QED.</code> Before the opening, a new paragraph beginning with <code>Let</code>, <code>Assume</code> or <code>Conclude</code> is prose in a theory. Once the proof has started you can write several sentences on one line or use several paragraphs. Source stores the usual attached proof steps. The page supplies the single italic heading when it lays them out. This also lets you edit an existing paragraph proof in Notebook.</p>
+<p><strong>Try this in a new Notebook manuscript.</strong> Choose <strong>Auto</strong>. If the first page of text already contains a theory title, edit that line first. You can paste the entire example over the selected text in that paragraph. This specimen uses Notebook input conventions.</p>
+<pre><code>Theory 1 (Arrows).
+Section Reversal
+An arrow can be reversed. We need an arrow to start with.
+Formulators 1.1. a, b, R(,).
+Axiom 1.2 (reverse). For any x, y, if R(x,y) then R(y,x).
+Axiom 1.3. R(a,b).
+Theorem 1.4. R(b,a).
+Proof. Conclude by reverse with a, b: R(b,a). QED.</code></pre>
+<ol>
+<li>Type <code>Subsection The return trip</code> in a new paragraph. Use <strong>Cover</strong> to inspect the contents. The PDF’s overview includes sections and omits subsections. Select <strong>Reversal</strong> to go back.</li>
+<li>Click the proof and replace its conclusion by <code>R(b,b)</code>. Choose <strong>Confirm</strong>. Inspect the warning triangle, then restore the correct endpoint and confirm again.</li>
+<li>Add <code>Theorem 1.5. R(a,b).</code> without a proof. Try <strong>Find proof</strong> with a positive search time. Compare the generated justification with a direct citation of Axiom 1.3.</li>
+<li>Switch to Source. Find the leading <code># </code> on the explanatory sentence, the section marker and the attached proof. In Notebook, a leading <code>#</code> can still force prose when a sentence begins with a reserved word.</li>
+</ol>
+<h3>Cover, margins and page controls</h3>
+<p>Click the title, author or other printed field to edit it. For an empty field use its label in the cover margin. <strong>Credits</strong> edits the acknowledgements printed after the contents. Tab moves between cover fields. Use <code>$…$</code> for inline mathematics in the title or abstract. The title belongs to the project. A theory’s own heading can have a different name.</p>
+<table><thead><tr><th>Where</th><th>What you can do</th></tr></thead><tbody>
+<tr><td>Left margin</td><td>Choose a line number to edit the corresponding paragraph. A small + beside the active number inserts a paragraph below it. Structure badges report saturation and uniformity. A triangle flags a line needing attention. Hover for the reason and select it for details or to finish the text.</td></tr>
+<tr><td>Right margin</td><td><strong>Find proof</strong> asks an engine to fill a gap. <strong>Confirm</strong> checks written steps. The check mark, pending status and generation certificate stay beside the text. Proof records can be hidden using the certificate switch.</td></tr>
+<tr><td>End of the text</td><td>Choose <strong>+ Paragraph</strong> or <strong>+ Write</strong> for a new paragraph at the end. Backspace at the start of a paragraph joins it to the preceding one. Undo and redo in the manuscript use the same history as Source.</td></tr>
+</tbody></table>
+<p>The page uses the PDF compositor for line breaks, mathematical displays, page numbers, the Lab imprint and generated material. To change the contents or index, edit the corresponding source headings, statements or formulators. The margin controls stay out of the exported PDF. Save an <strong>.ada</strong> file or save to the workspace to keep the editable version.</p>
+<h3>Follow the scope lines</h3>
+<p>In this example, mark the last line on which both <code>Bright(x)</code> and <code>Near(x)</code> are available as local facts. Try to answer before switching to [ADA].</p>
+<pre data-example><code>Theory 1 (A star chart).
+Formulators 1.1. Bright(), Near(), Listed().
+Axiom 1.2. For any x, if Bright(x), Near(x) then Listed(x).
+Theorem 1.3. For any x, if Bright(x) then (Near(x) implies Listed(x)).
+Let x be such that Bright(x).
+Assume Near(x).
+Conclude by Axiom 1.2 with x: Listed(x).
+We have shown that if Near(x) then Listed(x).
+We have shown that for any x, if Bright(x) then (Near(x) implies Listed(x)). QED.</code></pre>
+<figure class="scopeDemo">
+<figcaption>Inside the proof of 1.3 · local names shortened</figcaption>
+<div class="scopeLine"><div class="scopeAssume"><b>Assume</b> [x][<i>Bright</i>[x]]</div>
+<div class="scopeLine"><div class="scopeAssume"><b>Assume</b> [<em>Near</em>[x]]</div>
+<div><b>Conclude</b> [<strong>Listed</strong>[x]]</div></div>
+<div><b>QED</b> [[<em>Near</em>[x]]:[<strong>Listed</strong>[x]]]</div></div>
+<div><b>QED</b> [[x][<i>Bright</i>[x]]:[[<em>Near</em>[x]]:[<strong>Listed</strong>[x]]]]</div>
+</figure>
+<p>The two facts are available together at the application yielding <code>[Listed[x]]</code>. Move left by one bar and you retain the implication conditional on nearness. Move left again and the result is a rule for every bright star. The editor also shows the enclosing proof and the link to the target.</p>
+<h3>How to read the annotations</h3>
+<ul>
+<li><strong>Addresses.</strong> The printed numbers identify declarations and labelled steps. An <code>@</code> address identifies an internal line. A single paragraph expands to several commands. Implicit openings and closures can have their own dotted addresses. The reference beside a local row takes you to the source sentence responsible for it.</li>
+<li><strong>Expressions.</strong> Matching brackets have the same depth colour. A bright empty <code>[]</code> is a slot. The colon separates the two sides of an inference. A pattern's literal pieces keep a consistent tint when you fill the slots. Typeset substitutions give way to the actual arguments, including any that a display template suppressed.</li>
+<li><strong>Justification.</strong> Read <code>Apply</code> with the rule below the result. In <code>F[] ← P[Q[]]</code>, the right-hand template supplies the left-hand parameter. <code>Restate</code> records evidence that was already present. A proof heading may also display the complete returned statement.</li>
+<li><strong>Names.</strong> Choose <strong>Proof → Proof kernel</strong>. In v55, if an application introduces a witness and <code>x</code> is taken, the kernel can record <code>[x₁][P[x₁]]</code>. The [ADA] view shows this actual step. In a specialisation such as <code>x ← x₁</code>, the left side names the rule’s input and the right side supplies its value. Version 54 shortens a copy for the [ADA] view while keeping the original names in Python. Version 53 retains the original spellings in both views.</li>
+<li><strong>Inherited material.</strong> Expand an inherited argument above the local Fitch rows. Python shows inherited arguments before the local one. Opening either view can take longer in a large chain because the editor reconstructs its written deductions.</li>
+</ul>
+<p><strong>Draft preview.</strong> Opening a view does not run a new proof search. Unfinished text, missing proofs and failed applications can leave gaps. Review the highlighted lines and the comments in Python. A partial listing cannot certify a theorem. Insert any compact search results as written steps and recheck the source for a complete replay. If new proof text arrives while you are reading, the editor returns to the changed source.</p>
+<p><strong>Copy</strong> takes the local Fitch text with its annotations, or the Python commands including their parent arguments. The Fitch copy is for inspection. Use <strong>Save .ada</strong> to preserve an editable manuscript.</p>
+<h3>Hiding saturation badges</h3>
+<p>Choose <strong>View → Hide saturation badges</strong> to hide the saturation and uniformity marks (S, U, N and ?) throughout the editor, including the manuscript heading, line margins and proof output. The checks continue. You can still find the next unsaturated or non-uniform line, see warnings and confirm proofs. This preference applies only to the editor.</p>
+<h3>Hiding proof certificates</h3>
+<p>Choose <strong>View → Hide [ADA] proof badges</strong> to hide the portraits beside QED and subsection titles. The published reader shares this setting under <strong>Hide certificates</strong>. Switch it off to inspect the certificates again. The editor keeps the generation records. A hidden badge still counts when you navigate to an unbadged proof or remove unbadged proofs.</p>
+<p>The browser remembers the two switches independently. Try hiding both, then showing just the saturation badges. Your manuscript, proof verdicts and search history stay the same.</p>
+</section>

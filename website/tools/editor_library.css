@@ -1,0 +1,72 @@
+/* Keep workspace actions distinct from the adjacent file controls. */
+#workspaceSave,#workspacePublish{flex:none;gap:6px;font-size:13px;font-weight:560}
+#workspaceSave{color:var(--green)}
+#workspacePublish{border:1px solid var(--line);background:var(--bg)}
+#workspacePublish:enabled:hover{border-color:var(--teal);background:var(--mint)}
+#saveTheory{flex:none}
+@media(max-width:1680px){
+ header{padding-inline:14px;gap:3px}
+ header .nav{padding-inline:7px}
+ header .sep{margin-inline:6px}
+ header #run kbd{display:none}
+}
+@media(max-width:1510px){
+ #workspaceSave span{display:none}
+ #workspaceSave{padding-inline:7px}
+}
+@media(max-width:1385px){
+ header #headings span{display:none}
+ header .nav{padding-inline:6px}
+}
+@media(max-width:1220px){
+ header #displaySettings span,header #editCover span{display:none}
+}
+@media(max-width:1070px){
+ header #examples span,header #guide span{display:none}
+}
+@media(max-width:955px){
+ header #formulators span{display:none}
+}
+@media(max-width:765px){
+ /* These commands are also available from File. */
+ #workspaceSave,#workspacePublish{display:none}
+}
+@media(max-width:560px){
+ header{padding-inline:6px;gap:1px}
+}
+@media(max-width:440px){
+ header #displaySettings,header #formulators,header #headings{display:none}
+}
+@media(max-width:350px){
+ header #docname #title{padding-inline:0}
+}
+
+.publishedCoverLinks{display:grid;gap:8px;justify-items:start;font-size:13px;line-height:1.55}
+.publishedCoverLinks a{color:#aa174e;text-decoration:underline;text-underline-offset:3px}
+.publishedCoverLinks button{height:auto;white-space:normal;padding:6px 10px}
+
+.editionChoice,.editionChoice label{display:flex;align-items:center;gap:12px;min-width:0}
+.editionChoice{padding:10px 5px;border-bottom:1px solid var(--line)}
+.editionChoice label,.editionText{flex:1}
+.editionChoice label{cursor:pointer}
+.editionText{min-width:0;overflow-wrap:anywhere}
+.editionText small{display:block;color:var(--sub);margin-top:3px}
+.editionChoice .adaProofBadge,#docname .adaProofBadge{--ada-badge-size:24px}
+#docname .adaProofBadge{margin:0 6px}
+.inheritLine .adaProofBadge,.publishedCoverLinks .adaProofBadge,.cloud-help .adaProofBadge,
+.cloud-cover .adaProofBadge{--ada-badge-size:23px;margin:3px 9px}
+.cloud-form .publicationCredit{display:flex;align-items:center;gap:13px;padding:12px 14px;
+ border-radius:10px;background:#fff4f8;color:var(--ink);font-size:14px;font-weight:600}
+.cloud-form .cloud-change{padding:10px 14px;border-left:3px solid #c02460;background:#fff4f8;
+ border-radius:0 8px 8px 0;font-size:14px;line-height:1.45}
+.cloud-form .cloud-change:empty{display:none}
+
+/* Preserve the action's width while proofs stream into a private draft. */
+#workspaceSave[data-proof-save]{position:relative}
+#workspaceSave:is([data-proof-save=saving],[data-proof-save=saved],[data-proof-save=error])::after{
+ content:"";position:absolute;top:3px;right:3px;width:6px;height:6px;border-radius:50%;
+ background:var(--green)
+}
+#workspaceSave[data-proof-save=saving]::after{background:#c08418}
+#workspaceSave[data-proof-save=error]::after{background:#b02347}
+#editorHeader #workspaceSave[data-proof-save=error]{color:#a41f40;border-color:currentColor}

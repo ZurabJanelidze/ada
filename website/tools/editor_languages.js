@@ -1,0 +1,327 @@
+// The two read-only translations run separately and never post verdicts
+// to the editor and never runs a proof search.
+const languageChoices=[
+ ['source','Source','Source','square-pen'],
+ ['notebook','Notebook','Notebook','book-open'],
+ ['ada','[ADA]','Explicit [ADA] · Fitch','braces'],
+ ['python','Python','Python commands','file']
+];
+let languageMode='source',languageJob=null,languageCache=null;
+function badgeControls(){
+ function toggle(id,label,detail){
+   const b=button(label,null,null);
+   b.type='button';b.id=id;b.setAttribute('role','switch');
+   b.title=detail;b.append(el('span','switch'));
+   return b
+ }
+ // The editor can suppress the marks without changing the structure report,
+ // proof status, or the independent checks and warnings in the margin.
+ const structure=toggle('hideStructureBadges','Hide saturation badges',
+   'Hide saturation and uniformity badges in the editor. Checks and warnings stay active.');
+ const key='ada-editor-hide-structure-badges';
+ function showPreference(hidden){
+   document.body.classList.toggle('hideStructureBadges',hidden);
+   structure.setAttribute('aria-checked',String(hidden));
+   editor?.requestMeasure()
+ }
+ let hidden=false;
+ try{hidden=localStorage.getItem(key)==='true'}catch{}
+ showPreference(hidden);
+ structure.onclick=()=>{
+   const value=structure.getAttribute('aria-checked')!=='true';
+   showPreference(value);
+   try{localStorage.setItem(key,String(value))}catch{}
+ };
+ window.addEventListener('storage',event=>{
+   if(event.key===key||event.key===null)showPreference(event.newValue==='true')
+ });
+ const proof=toggle('hideCertificates','Hide [ADA] proof badges',
+   'Hide [ADA]-generated proof badges in the editor and reader. Saved certificates are kept.');
+ window.ADAProofBadge.visibility(proof,()=>editor?.requestMeasure());
+ return [structure,proof]
+}
+function languageControls(toolbar){
+ const title=toolbar.querySelector('h1'),select=el('select');
+ select.id='languageMode';select.setAttribute('aria-label','Manuscript language');
+ select.title='Choose Source, Notebook, explicit [ADA] or Python commands';
+ const pane=el('section');pane.id='languageView';pane.hidden=true;pane.tabIndex=0;
+ if(typeof nbOnlineTeX==='function'&&nbOnlineTeX()){
+   const split=el('div');split.id='nbSplit';split.append(pane);$('#editor').after(split)
+ }else $('#editor').after(pane);
+ const copy=button('Copy','copy',()=>copySourceProof(languageCache?.copy||'',
+   languageMode==='python'?'Copy Python proof':'Copy statement'));
+ copy.id='copyLanguage';copy.disabled=true;
+ const back=button('Edit source','square-pen',()=>setLanguage('source'));
+ back.id='editLanguage';back.title='Return to editable source';
+ title.replaceChildren(select);
+ title.after(notebookTools());
+ title.after(el('span','languageReadOnly','Read only'),copy,back);
+ select.onchange=()=>setLanguage(select.value);
+ return languageChoices.map(([mode,short,long,glyph])=>{
+   select.add(new Option(short,mode));
+   const b=button(long,glyph,()=>setLanguage(mode),'languageOption');
+   b.dataset.language=mode;b.setAttribute('aria-pressed',String(mode==='source'));
+   return b
+ })
+}
+function setLanguage(mode,refresh=false){
+ const pane=$('#languageView');
+ if(!pane||!editor||mode===languageMode&&!refresh)return;
+ if(languageMode==='notebook')closeNotebook();
+ resetLanguagePaint();
+ languageMode=mode;
+ manuscriptZoom?.sync();
+ $('#languageMode').value=mode;
+ for(const b of $$('.languageOption'))b.setAttribute('aria-pressed',String(b.dataset.language===mode));
+ const source=$('#source');
+ if(mode==='source'){
+   languageJob?.terminate();languageJob=null;
+   delete source.dataset.language;
+   pane.hidden=true;pane.replaceChildren();
+   editor.requestMeasure();
+   if(!dialog.open&&!output.open)editor.focus();
+   return
+ }
+ source.dataset.language=mode;
+ pane.hidden=false;pane.scrollTop=0;
+ if(mode==='notebook'){
+   languageJob?.terminate();languageJob=null;
+   openNotebook(pane);return
+ }
+ pane.setAttribute('aria-label',mode==='ada'?'Explicit [ADA] Fitch proof':'Python commands');
+ $('#copyLanguage').disabled=true;
+ const doc=editor.state.doc,owner=active,imports=importSet;
+ const current=()=>editor.state.doc===doc&&owner===active&&imports===importSet;
+ if(languageCache?.doc===doc&&languageCache.imports===imports&&languageCache.owner===owner){
+   paintLanguage(languageCache);return
+ }
+ languageCache=null;
+ pane.replaceChildren(el('p','languageStatus','Translating the manuscript and checking its written steps…'));
+ if(languageJob)return;
+ if(!doc.length){pane.firstChild.textContent='Write a theory or argument in Source first.';return}
+ let task;
+ function stop(){
+   task?.terminate();
+   if(languageJob===task)languageJob=null
+ }
+ function fail(reason){
+   if(task&&task!==languageJob)return;
+   stop();
+   if(!current()||languageMode==='source')return;
+   const again=button('Return to source','square-pen',()=>setLanguage('source'));
+   pane.replaceChildren(el('p','languageStatus',reason||'Unable to translate this draft. Check the source and try again.'),again)
+ }
+ try{
+   const meta=structure(doc).rows,plan=checkingPlan({meta});
+   try{task=inPage?pageEngine():workerEngine()}catch{task=pageEngine()}
+   languageJob=task;
+   task.onerror=task.onmessageerror=()=>fail();
+   task.onmessage=({data:m})=>{
+     if(task!==languageJob)return;
+     if(!current()){stop();setLanguage('source');return}
+     if(m.kind==='ready'){
+       task.postMessage({id:'languages',pythonReplay:true,boolean:active.boolean,seconds:0,
+         searchLines:[],remembered:Array.from(proofMemory().recipes,([key,item])=>[key,item.value]),
+         uniformSearch,searchEngine:selectedSearchEngine(),lines:plan.lines,numbers:plan.numbers,imports:importPayload});return
+     }
+     if(m.kind==='failed'||m.importError){fail(m.importError||m.message);return}
+     if(m.kind!=='result')return;
+     if(m.rows?.length!==plan.lines.length){fail();return}
+     stop();
+     languageCache={doc,owner,imports,meta,plan,m};
+     paintLanguage(languageCache)
+   };
+   task.postMessage({packed,sources})
+ }catch(error){fail(error.message)}
+}
+
+// Map implicit openings and closings to the sentence that produced them.
+function manuscriptCommands(meta,plan){
+ const locations=[];
+ for(const [i,row] of meta.entries()){
+   const cell=plan.map[i];
+   const place={i,at:row.line.from,text:row.line.text,label:row.stamp,name:row.name,cmd:row.cmd};
+   if(!cell.block){locations[cell.at]=place;continue}
+   for(const {step,at,structureStart,finish} of cell.steps){
+     for(let k=structureStart;k<=(finish?.at(-1)??at);k++)locations[k]={
+       i,at:step.from,text:step.raw,label:k===at&&step.stamp?'['+step.stamp+']':''
+     }
+   }
+   if(cell.implicitClose!=null)locations[cell.implicitClose]={...place,label:''};
+   if(i===cell.block.g.end&&cell.block.link!=null)locations[cell.block.link]={...place,label:''}
+ }
+ return locations
+}
+function editCommand(place){
+ setLanguage('source');
+ const {state}=editor,line=state.doc.line(place.i+1),effects=[];
+ foldedRanges(state).between(line.from,line.from,(from,to)=>{
+   if(from<line.from&&line.from<=to)effects.push(unfoldEffect.of({from,to}))
+ });
+ const anchor=place.at??line.from;
+ effects.push(EditorView.scrollIntoView(anchor,{y:'center'}));
+ editor.dispatch({selection:{anchor},effects});editor.focus()
+}
+
+// Pattern fragments share one tint. Brackets never change order or disappear
+// behind a typesetting template.
+function colourExpression(value,templates){
+ const code=el('code','explicitExpression'),stack=[{token:'',parts:[]}];
+ function finish(frame){
+   if(!frame.parts.length)return;
+   const template=templates?.get(frame.token);
+   const fixed=template?.match(/\\(?:textcolor|color)\{(#[A-Fa-f0-9]{6}|[A-Za-z]+)\}/)?.[1];
+   let hash=0;
+   for(const c of frame.token)hash=(hash*31+c.codePointAt(0))|0;
+   const cls=frame.token.includes('[]')?'adaPattern tone'+(Math.abs(hash)%5):'adaAtom';
+   for(const part of frame.parts){
+     part.className=cls;
+     if(fixed&&CSS.supports('color',fixed))part.style.color='color-mix(in srgb, '+fixed+' 40%, white)'
+   }
+ }
+ for(const [piece] of value.matchAll(/\[\]|\[|\]|:|[^\[\]:]+/g)){
+   const current=stack.at(-1);
+   if(piece==='[]'){current.token+='[]';code.append(el('span','adaSlot',piece))}
+   else if(piece==='['){
+     current.token+='[]';code.append(el('span','adaBracket level'+(stack.length%4),piece));
+     stack.push({token:'',parts:[]})
+   }else if(piece===']'){
+     if(stack.length>1)finish(stack.pop());
+     code.append(el('span','adaBracket level'+(stack.length%4),piece))
+   }else if(piece===':'){code.append(el('span','adaColon',piece))}
+   else{
+     const leaf=el('span','',piece);current.token+=piece;current.parts.push(leaf);code.append(leaf)
+   }
+ }
+ for(const frame of stack)finish(frame);
+ return code
+}
+// Keep the entire proof searchable and selectable even in a book-length
+// theory. Only split expressions into coloured spans as they approach the
+// viewport. The plain text remains identical.
+let languageObserver;
+function resetLanguagePaint(){
+ languageObserver?.disconnect();
+ languageObserver=null
+}
+function fitchCommands(host,rows,lines,numbers,locations,copy){
+ const lazy=rows.length>240&&typeof IntersectionObserver==='function';
+ if(lazy&&!languageObserver){
+   languageObserver=new IntersectionObserver((entries,observer)=>{
+     for(const {target,isIntersecting} of entries){
+       if(!isIntersecting||!target.isConnected)continue;
+       observer.unobserve(target);
+       const i=target.closest('[data-source-line]')?.dataset.sourceLine;
+       target.replaceWith(colourExpression(target.textContent,i?visualEnv(i-1)?.templates:null))
+     }
+   },{root:$('#languageView'),rootMargin:'700px 0px'})
+ }
+ function expression(value,templates){
+   if(!lazy)return colourExpression(value,templates);
+   const code=el('code','explicitExpression',value);
+   languageObserver.observe(code);
+   return code
+ }
+ const labels=new Map(numbers.map((n,i)=>[String(n),locations?.[i]?.label||'@'+n]));
+ const cite=n=>labels.get(String(n))||'@'+n;
+ const scopes=[host],maxDepth=rows.reduce((n,r)=>Math.max(n,r.depth),1);
+ host.style.setProperty('--scopeWidth','min(23px,'+(32/maxDepth).toFixed(2)+'cqw)');
+ const names={proof:'Proof',argument:'Argument',notation:'Formulators',axiom:'Axiom',assume:'Assume',
+   definition:'Axiom-Definition',introduce:'Introduce',conclude:'Conclude',prooflink:'Proof link',qed:'QED'};
+ for(const [k,r] of rows.entries()){
+   const place=locations?.[k],line=lines[k],raw=place?.text?.trim()||line;
+   if(line==='!end-draft'||!raw)continue;
+   const isHeading=r.kind==='theory'||r.kind==='argument';
+   const comment=isComment(raw)||r.kind==='comment';
+   const depth=r.depth||0;
+   scopes.length=Math.min(scopes.length,depth+1);
+   while(scopes.length<=depth){
+     const child=el('div','explicitScope');
+     scopes.at(-1).append(child);scopes.push(child)
+   }
+   const row=el('div','explicitRow'),body=el('div','explicitBody');
+   const address=place?.label||'@'+numbers[k];
+   const ref=place?button(address,null,()=>editCommand(place),'explicitRef'):el('span','explicitRef',address);
+   if(place){
+     ref.title='Edit source line '+(place.i+1);
+     ref.setAttribute('aria-label',ref.title+' · '+address);
+     row.dataset.sourceLine=place.i+1
+   }
+   row.dataset.depth=depth;row.dataset.kind=r.kind;
+   const claim=/^(notation|definition|introduce|lemma|theorem|corollary|proposition|conjecture|axiom)$/.test(place?.cmd);
+   const kind=(claim?place.cmd:r.resultKind)||r.kind;
+   const label=claim&&kind==='introduce'?'Theorem-Definition':
+     names[kind]||kind.charAt(0).toUpperCase()+kind.slice(1);
+   const missing=!line.trim()&&!comment;
+   if(isHeading||comment||missing){
+     row.classList.add(comment?'explicitNote':isHeading?'explicitTitle':'explicitGap');
+     body.textContent=place&&tabComment.test(place.text)&&nbProseLine(place.text)?'# '+raw:raw
+   }else{
+     const short=el('span','explicitKind',label+(place?.name?' ('+place.name+')':''));
+     body.append(short);
+     const templates=place&&!lazy?visualEnv(place.i)?.templates:null;
+     if(r.value)body.append(expression(r.value,templates));
+     else if(r.kind==='prooflink')body.append(el('span','explicitNote',line.replace(/^Proof of /,'of ').replace(/@([\d.]+)/g,(_,n)=>cite(n))));
+     else if(!['proof','qed'].includes(kind))body.append(el('span','explicitNote',raw));
+     if(r.rule||r.citation||r.uses?.length){
+       const why=el('div','explicitReason');
+       if(r.rule)why.append('Apply ',expression(r.rule,templates));
+       else if(r.citation)why.append('Restate');
+       if(r.inputs?.length)why.append('   ',expression(r.inputs.join('   '),templates));
+       if(r.uses?.length)why.append((why.textContent?'  ·  ':'')+'Uses '+r.uses.map(cite).join(', '));
+       body.append(why)
+     }
+   }
+   if(r.gap||missing){
+     row.classList.add('explicitGap');
+     body.append(el('div','explicitWarning',r.message||'Unfinished source'))
+   }
+   if(['assume','notation','axiom','definition'].includes(r.kind)&&
+      !['assume','notation','axiom','definition'].includes(rows[k+1]?.kind))row.classList.add('explicitPremises');
+   row.append(ref,body);scopes.at(-1).append(row);
+   copy?.push('  '.repeat(depth)+address+'  '+Array.from(body.childNodes,n=>n.textContent).join('  '))
+ }
+}
+function paintLanguage(cache){
+ const {meta,plan,m}=cache,locations=manuscriptCommands(meta,plan);
+ const pane=$('#languageView'),copy=$('#copyLanguage');
+ pane.replaceChildren();pane.scrollTop=0;
+ const draft=meta.some(r=>unfinishedLine(r)||r.proofGroup?.closed===false)||m.rows.some(r=>r.gap);
+ if(draft||m.pythonTheoryError&&languageMode==='python'){
+   pane.append(el('p','languageStatus','Draft preview · '+(m.pythonTheoryError||'Some sentences are unfinished. Review the source before using this translation.')))
+ }
+ if(languageMode==='python'){
+   const before=new Map();let notes=[];
+   for(const [i,loc] of locations.entries()){
+     if(!loc||plan.lines[i]==='!end-draft')continue;
+     const r=m.rows[i],text=loc.text.trim();
+     if(r.status==='idle'||r.kind==='comment'){
+       if(text)notes.push((text.startsWith('#')?'':'# ')+(!plan.lines[i]&&!isComment(text)?'Unfinished · ':'')+text.replace(/[\r\n]/g,' '));
+     }else if(notes.length){before.set(String(plan.numbers[i]),notes.join('\n'));notes=[]}
+   }
+   const code=(m.pythonTheory||'').replace(/^# @([\d.]+)$/gm,(s,n)=>before.has(n)?before.get(n)+'\n'+s:s)+notes.join('\n');
+   cache.copy=code;
+   if(code){
+     const view=pythonProofView(code);
+     view.setAttribute('aria-label','Python commands for the manuscript');pane.append(view)
+   }else pane.append(el('p','languageStatus','No Python commands available for this draft.'))
+ }else{
+   const parts=[];
+   for(const item of m.languageImports||[]){
+     const section=el('details','explicitImport'),head=el('summary','','Inherited · '+item.title);
+     section.append(head);pane.append(section);
+     const content=el('div');
+     section.ontoggle=()=>{
+       if(section.open&&!content.childNodes.length){
+         fitchCommands(content,item.rows,item.lines,item.numbers);
+         section.append(content)
+       }
+     }
+   }
+   const local=el('div','explicitLocal');pane.append(local);
+   fitchCommands(local,m.rows,plan.lines,plan.numbers,locations,parts);
+   cache.copy=parts.join('\n');copy.title='Copy local [ADA] lines including justifications'
+ }
+ if(languageMode==='python')copy.title='Copy all Python commands';
+ copy.disabled=!cache.copy
+}

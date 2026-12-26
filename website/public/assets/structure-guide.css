@@ -1,0 +1,42 @@
+.structureGuide{padding:clamp(35px,5vw,74px) 0 84px;max-width:870px}
+.structureGuide>header{text-align:center}
+.guideKicker{display:flex;align-items:center;justify-content:center;gap:1em;font:600 13px/1.4 var(--ui);letter-spacing:.1em;text-transform:uppercase;color:var(--berry)}
+.guideKicker::before,.guideKicker::after{content:"";width:34px;height:1px;background:#e4a6c0}
+.structureGuide h1{margin:16px auto 18px;font:400 clamp(36px,5.6vw,72px)/1.04 var(--serif);letter-spacing:-.045em;text-wrap:balance}
+.structureGuide h1 em{color:var(--berry)}
+.guideLead{font:clamp(18px,1.6vw,22px)/1.5 var(--serif);max-width:32em;color:var(--muted);margin:auto;text-wrap:pretty}
+.slotDemo{border:1px solid #e3dae8;background:white;border-radius:20px;overflow:hidden;margin:36px auto 44px;box-shadow:0 14px 30px #1d10360a}
+.slotStage{color:#f6f3ff;background:radial-gradient(ellipse at 0 100%,#16405480,transparent 57%),radial-gradient(ellipse at 100% 0,#5141857d,transparent 53%),#100e38;text-align:center;padding:30px 8px 26px;font:18px/1.5 var(--serif)}
+.slotStage p{font:14px/1.5 var(--ui);color:#d7d3ef;text-wrap:balance}
+.slotFormula{display:flex;align-items:center;justify-content:center;margin:16px auto 22px;font:clamp(32px,6vw,60px)/1.15 var(--serif)}
+.slotFormula i{padding-right:.04em}
+.slotFormula button{background:#b0f4e5;border:1px solid #b0f4e5;color:#0a353b;border-radius:.22em;font:italic .8em/1 var(--serif);width:1.16em;min-width:34px;height:1.12em;min-height:36px;padding-bottom:.08em;margin:.08em .1em 0;transition:background .2s}
+.slotFormula button[aria-pressed="false"]{background:#ffffff09;border:1.5px dashed #cbc2f4}
+.slotFormula button:focus-visible,.slotFormula button:hover{outline:2px solid #fff;outline-offset:3px}
+.slotDemo figcaption{display:flex;gap:18px;align-items:center;min-height:101px;padding:18px 6%}
+.slotDemo figcaption strong{font:600 21px/1.25 var(--serif)}
+.slotDemo figcaption p{color:var(--muted);font:15px/1.5 var(--ui);margin:3px 0 0}
+.structureGuide .structureBadge{cursor:default}
+.slotDemo .structureBadge{width:46px;height:46px;font-size:27px}
+.guideText{max-width:35em;margin:auto;font:clamp(18px,1.6vw,20px)/1.65 var(--serif);color:#272343}
+.guideText section+section{margin-top:2.35em}
+.guideText h2{font-size:clamp(28px,3.2vw,39px);letter-spacing:-.03em;margin:0 0 .45em}
+.guideText p+p{margin-top:1em}
+.guideText code{font: .83em var(--mono);color:var(--ink);white-space:normal;overflow-wrap:anywhere}
+.guideLegend{margin:1.4em 0;display:grid;grid-template-columns:10.5em 1fr;font:16px/1.6 var(--ui)}
+.guideLegend dt,.guideLegend dd{border-top:1px solid var(--line);padding:16px 0;margin:0}
+.guideLegend dt{font-weight:600;display:flex;gap:9px;align-items:flex-start}
+.guideLegend dd{color:var(--muted)}
+.guideText aside{margin:1.2em 0;padding:0 0 0 1.1em;border-left:3px solid var(--pink)}
+.guideText details{margin:1.2em 0;padding:16px 22px;border:1px solid var(--line);border-radius:12px;background:white}
+.guideText summary{font:600 16px/1.5 var(--ui);color:var(--berry);cursor:pointer}
+.guideText details p{margin:1em 0 0}
+.guideEnd{border-top:1px solid var(--line);padding-top:2em}
+.guideEnd div{margin-top:24px;display:flex;align-items:center;gap:24px;flex-wrap:wrap;font:500 15px/1.5 var(--ui)}
+.guideEnd a:not(.btn){color:var(--berry)}
+@media(max-width:620px){
+  .guideLegend{display:block}.guideLegend dt{padding-bottom:6px}.guideLegend dd{border-top:none;padding-top:0}
+  .slotStage{font-size:16px}.slotDemo figcaption{min-height:124px;gap:12px}.slotDemo figcaption strong{font-size:18px}
+  .slotDemo .structureBadge{width:36px;height:36px;font-size:22px}
+  .slotDemo{margin:27px auto 32px}
+}

@@ -1,0 +1,229 @@
+/* Document actions, proof controls and the writing tools each get a row.
+   An optional fourth strip contains the full symbol palette. */
+#editorHeader{height:49px;gap:8px;padding-inline:16px}
+#editorHeader .brand{gap:6px;font-size:19px}
+#editorHeader .sep{height:20px;margin:0 4px}
+#editorHeader #docname{flex:0 1 auto;max-width:36vw}
+#editorHeader #title{font-size:15px}
+#editorHeader #rename{width:24px;flex:none}
+.documentMenus,.documentActions,#computeBar .proofActions,#computeBar .proofStatus{display:flex;align-items:center;flex:none;gap:4px}
+.documentMenus{margin-left:5px;border-left:1px solid var(--line);padding-left:10px}
+#editorHeader .documentMenus{gap:0}
+/* The rotating proof ring follows the portrait's own square button. */
+#editorHeader button:where(:not(#adaChatToggle)),#source .toolbar button,#computeBar button{height:30px;padding-inline:8px;gap:6px;font-size:13px;white-space:nowrap}
+#editorHeader .documentActions button{height:32px;padding-inline:11px}
+#editorHeader .documentActions button span{display:inline}
+#editorHeader #workspacePublish{background:var(--ink);color:#fff;border:1px solid var(--ink);font-weight:600}
+#editorHeader #workspacePublish:enabled:hover{background:var(--green);border-color:var(--green)}
+#editorHeader #workspaceSave{border:1px solid var(--line)}
+#editorHeader #saveTheory{color:var(--sub);background:none;border:0;box-shadow:none}
+#editorHeader #saveTheory:hover{background:var(--mint);color:var(--green)}
+#editorHeader .documentMenus>button{display:inline-flex;color:var(--ink);font-weight:520}
+#editorHeader .documentMenus>button>span{display:inline}
+#editorHeader .documentMenus>button>svg:first-child{display:none}
+body .toolsTrigger>svg:last-child,#editorHeader #file svg:last-child{width:13px;height:13px;color:var(--sub)}
+body .toolsTrigger[aria-expanded=true],#source .symbolToggle[aria-expanded=true]{color:var(--green);background:var(--mint)}
+body #workspace{margin:0 14px}
+#source .toolbar{height:41px;padding-inline:10px;gap:3px}
+#source .toolbar h1{font-size:13px;gap:6px}
+#source .toolbar .linecount{margin:0 8px 0 4px;font-variant-numeric:tabular-nums}
+#source .toolbar .ic{width:29px;padding:0}
+#source .toolbar .sep{margin-inline:3px;height:16px}
+#source .toolbar #renderAll{gap:6px}
+#source .symbolToggle b{font:600 17px Georgia,serif}
+#source .toolbar :is(#formulators,#expression,#tokens,#showSymbols){color:var(--ink)}
+#source .toolbar :is(#formulators,#expression,#tokens,#showSymbols)>:is(svg,b){color:var(--green)}
+#source #symbolBar{padding-inline:10px;height:40px;background:var(--bg)}
+#source #symbolBar button{height:30px}
+#source #exportMenu{border:1px solid var(--line);margin-left:6px;color:var(--green);flex:none}
+body #computeBar{margin:0;padding:6px 16px;gap:7px;flex-wrap:nowrap;min-height:46px}
+#computeBar>.grow,#computeBar>.sep{display:none}
+#computeBar #proofTime{grid-template-columns:113px;grid-template-rows:1fr;align-content:center;height:32px;margin-left:6px}
+#computeBar #proofTime:has(#timing:not(:empty)){grid-template-rows:1fr 1fr}
+#computeBar #proofTimes:not([hidden]){flex:0 0 93px;padding:0 3px 0 7px;border-left:1px solid var(--line);row-gap:1px}
+body #computeBar #limit{flex:1 1 110px;min-width:44px;max-width:190px}
+#computeBar #duration{width:6ch;flex:none;padding-right:4px}
+#computeBar .proofActions{gap:5px}
+#computeBar .proofActions>button{display:inline-flex;margin:0;padding-inline:9px}
+#computeBar .proofActions #computeAllProofs span{display:inline}
+#computeBar #computeAllProofs{color:white;background:var(--green);border-color:var(--green)}
+#computeBar #computeAllProofs:enabled:hover{filter:brightness(.9)}
+#computeBar #run,#computeBar #checkEdit{border:1px solid var(--line);color:var(--ink);background:white;box-shadow:none}
+#computeBar #run:hover,#computeBar #checkEdit:hover{color:var(--green);background:var(--mint)}
+#computeBar #run{width:117px}
+#computeBar #run svg,#computeBar #checkEdit svg{display:block;fill:none;flex:none}
+#computeBar #run.running{color:#ac2141}
+#computeBar #combo,#computeBar #stopCompute span{display:none}
+#computeBar #stopCompute{width:30px;padding:0;justify-content:center}
+#computeBar .proofStatus{margin-left:auto;min-width:0;flex:1 0 315px;justify-content:flex-end;gap:6px}
+#computeBar #openOutput{container-type:inline-size;flex:1 1 auto;max-width:405px;min-width:34px;overflow:hidden;margin-left:0}
+#computeBar #openOutput>span:first-of-type{display:inline}
+#computeBar #openOutput #checkStatus{display:block}
+#computeBar #openOutput:has(.proofProgress:not([hidden]))>:is(#checkStatus,span:first-of-type){display:none}
+#computeBar #openOutput .proofProgress{width:100%;flex-direction:column;align-items:stretch;gap:2px;
+ padding:0;border:0;text-align:left;font-size:11px}
+#computeBar #openOutput .proofProgress>span{overflow:hidden;text-overflow:ellipsis}
+#computeBar #openOutput .proofProgress progress{flex:none;height:4px;min-width:0}
+@container(max-width:248px){
+ #computeBar #openOutput>span:first-of-type{display:none}
+ #computeBar #openOutput #checkStatus{padding-left:0;margin-left:0;border:0}
+}
+@container(max-width:65px){
+ #computeBar #openOutput #checkStatus{display:none}
+}
+#computeBar #proofNavigation{margin:0}
+#computeBar #proofNavigation button{height:28px;padding:0;width:27px}
+#computeBar #nextUnbadged{order:3;border-left:1px solid var(--line);border-radius:0 6px 6px 0;gap:5px;
+  width:auto!important;padding-inline:8px!important;font-size:12px}
+#computeBar #nextUnbadged:disabled{opacity:1;color:var(--quiet)}
+#nextUnbadged .badgeCount{font-weight:650;font-variant-numeric:tabular-nums;min-width:17px;
+  line-height:18px;border-radius:5px;padding:0 4px;background:var(--mint)}
+#nextUnbadged:disabled .badgeCount{background:var(--bg)}
+#computeBar #nextUnbadged svg{height:14px;width:14px}
+body .editorMenu{position:fixed;z-index:2000;background:white;border-radius:11px;border:1px solid var(--line);
+  box-shadow:var(--shadow);padding:5px;width:min(227px,calc(100vw - 12px));max-height:calc(100dvh - 16px);
+  overflow:auto;display:flex;flex-direction:column;gap:1px;align-items:stretch}
+:is(#editorHeader,#computeBar,#source) .editorMenu>button{
+ display:flex;flex:none;justify-content:flex-start;align-items:center;text-align:left;
+ color:var(--ink);background:white;box-shadow:none;border:0;border-radius:6px;
+ width:100%;height:36px;gap:10px;padding:0 10px;margin:0;font-size:13px;font-weight:500}
+:is(#editorHeader,#computeBar,#source) .editorMenu>button:enabled:hover{background:var(--mint);color:var(--green)}
+:is(#editorHeader,#computeBar,#source) .editorMenu>button svg{width:16px;height:16px;color:var(--sub)}
+:is(#editorHeader,#computeBar,#source) .editorMenu>button span:not(.switch){display:inline;width:auto;white-space:nowrap;font-size:inherit}
+#proofOptionsPanel{width:min(278px,calc(100vw - 12px))}
+#proofOptionsPanel .kernelControl{display:flex;flex:none;align-items:center;justify-content:space-between;
+ padding:5px 10px 9px;border-bottom:1px solid var(--line);margin-bottom:3px;color:var(--ink);font:500 13px system-ui}
+#proofOptionsPanel #proofKernel{min-width:0;height:30px;padding:0 5px;border:1px solid var(--line);
+ border-radius:6px;background:var(--mint);color:var(--green);font:inherit;font-size:12px;cursor:pointer}
+#proofKernel:focus-visible{outline:2px solid var(--teal);outline-offset:1px}
+#proofOptionsPanel #proofKernel:disabled{cursor:default;opacity:.7}
+#editorHeader #viewMenuPanel #axiomsFirst{justify-content:space-between;padding-left:36px}
+/* CodeMirror measures block widgets without margins when aligning the gutter. */
+#editor .axiomOverview{padding:0 var(--pad) 16px;letter-spacing:normal;cursor:default;white-space:normal;overflow-wrap:anywhere}
+#editor .axiomList{border:1px solid var(--line);border-radius:9px;background:white}
+#editor .axiomOverview,#editor .axiomOverview *{-webkit-user-select:text;user-select:text}
+#editor .axiomHeading{display:flex;align-items:center;gap:9px;padding:10px 14px;border-radius:9px 9px 0 0;
+ color:var(--green);background:var(--bg);font:600 14px/1.4 system-ui,sans-serif}
+#editor .axiomHeading span{background:var(--mint);padding:1px 7px;border-radius:12px;font-size:12px}
+#editor .axiomOverview .clusterPeek{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;
+ padding:9px 12px 9px 14px;border-top:1px solid var(--line);align-items:start}
+#editor .axiomOverview .visualWords{min-width:0;overflow-x:auto;scrollbar-width:thin}
+#editor .axiomJump{display:flex;align-items:center;justify-content:center;width:26px;height:26px;
+ color:var(--green);background:transparent;border:0;border-radius:5px;cursor:pointer;padding:0}
+#editor .axiomJump:is(:hover,:focus-visible){background:var(--mint)}
+#editor .axiomJump svg{width:16px;height:16px}
+#proofOptionsPanel .parallelSearchControl{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;
+ flex:none;padding:9px 10px;margin-block:3px;border-block:1px solid var(--line);color:var(--ink);font-weight:500}
+#proofOptionsPanel .sameProofControl{grid-column:1/-1;display:grid;grid-template-columns:1fr auto;
+ align-items:center;border-left:2px solid var(--line);padding-left:10px;margin:2px 0 4px}
+.parallelSearchControl output{min-width:24px;text-align:center;line-height:20px;border-radius:6px;
+ background:var(--mint);color:var(--green);font-weight:650;font-variant-numeric:tabular-nums}
+.parallelSearchControl input{grid-column:1/-1;width:100%;min-width:0;height:26px;margin:0;cursor:pointer;accent-color:var(--teal)}
+.parallelSearchControl input:disabled{cursor:default}
+#searchAllocation{grid-column:1/-1;white-space:normal;color:var(--green);font-size:12px;line-height:1.4;margin-bottom:3px}
+#parallelSearchHelp{grid-column:1/-1;white-space:normal;color:var(--sub);font-size:12px;line-height:1.35;font-weight:400}
+#streamEngines{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 10px;
+ margin-top:9px;padding-top:8px;border-top:1px solid var(--line)}
+#streamEngineTitle,#streamEngineHelp{grid-column:1/-1}
+#streamEngineHelp{color:var(--sub);white-space:normal;font-size:12px;font-weight:400;line-height:1.35;margin-top:-3px}
+#streamEngines label{display:flex;align-items:center;gap:5px}
+#streamEngines b{font-size:12px;color:var(--sub);font-weight:600;font-variant-numeric:tabular-nums}
+#streamEngines select{min-width:0;width:100%;height:29px;cursor:pointer;font:inherit;font-size:12px;
+ color:var(--green);background:white;border:1px solid var(--line);border-radius:6px;padding-inline:4px}
+#streamEngines select:enabled:hover,#streamEngines select:has(option:checked:not([value=""])){
+ background-color:var(--mint);border-color:var(--teal)}
+#streamEngines select:focus-visible{outline:2px solid var(--teal);outline-offset:1px}
+#streamEngines select:disabled{opacity:.8;cursor:default}
+#editorHeader #proofOptionsPanel :is(#deleteUnbadgedProofs,#deleteAllProofs){color:#b52344;border:0}
+#editorHeader #proofOptionsPanel #deleteUnbadgedProofs{border-top:1px solid var(--line);margin-top:4px;height:39px}
+#editorHeader #proofOptionsPanel :is(#deleteUnbadgedProofs,#deleteAllProofs):enabled:hover{color:#a5193e;background:#fff0f4}
+#editorHeader #proofOptionsPanel [role=switch]{flex-direction:row-reverse;justify-content:space-between;gap:12px}
+#editorHeader #proofOptionsPanel .switch{display:inline-block;flex:none}
+#editorHeader #proofOptionsPanel :is(#autoRecheck,#checkAfterSearch,#insertSteps,#deleteUnbadgedProofs,#deleteAllProofs)>span:not(.switch),
+#editorHeader #proofOptionsPanel [role=switch] span span{display:inline;white-space:nowrap;width:auto;font-size:13px}
+#editorHeader #proofOptionsPanel #insertSteps>span:last-child:after{content:none}
+#editorHeader #proofOptionsPanel [role=switch]{padding:0 10px}
+@media(max-width:1350px){
+ #computeBar label[for=searchEngine]{display:none}
+}
+@media(max-width:1230px){
+ #computeBar .proofActions>button{padding-inline:6px}
+ #editorHeader .documentActions #workspaceSave span{display:none}
+ #computeBar #checkEdit{width:30px;overflow:hidden;font-size:0;gap:0}
+}
+@media(max-width:1090px){
+ #computeBar #proofTime{grid-template-columns:105px}
+ #computeBar #proofTime label{font-size:12px}
+ #editorHeader .documentActions #saveTheory span{display:none}
+ #computeBar #run{width:33px}
+ #computeBar #run span{display:none}
+}
+@media(max-width:990px){
+ #computeBar .proofActions>button#computeAllProofs>span{display:none}
+ #computeBar .proofActions>button#computeAllProofs{width:33px}
+ #source .toolbar #formulators span{display:none}
+}
+@media(max-width:860px){
+ #computeBar #nextUnbadged .badgeLabel{display:none}
+ #computeBar .proofStatus{flex-basis:250px}
+}
+@media(max-width:920px){
+ #editorHeader{gap:3px;padding-inline:6px}
+ #editorHeader .documentMenus{margin-left:0;padding-left:2px}
+ #editorHeader .documentMenus>button{padding-inline:5px}
+ #editorHeader .documentMenus>button svg:last-child{display:none}
+ #editorHeader .documentActions button{padding-inline:6px}
+}
+@media(max-width:790px){
+ #editorHeader .documentActions #saveTheory{display:none}
+ body #computeBar{padding-inline:8px;gap:4px}
+ body #workspace{margin-inline:6px}
+ #source .toolbar{padding-inline:5px;gap:1px}
+}
+@media(max-width:780px){
+ body #computeBar{position:relative;flex-wrap:wrap;gap:4px;padding-block:4px}
+ #computeBar #proofTime{margin-left:0;grid-template-columns:102px}
+ body #computeBar #limit{flex:1 1 24px;min-width:0;max-width:none}
+ #computeBar #duration{margin-right:96px}
+ #computeBar #proofTimes:not([hidden]){position:absolute;width:90px;right:8px;top:7px}
+ #computeBar .proofActions{order:1;gap:3px}
+ #computeBar .proofStatus{order:2;flex-basis:0}
+ #computeBar::after{content:"";order:0;flex:0 0 100%;height:0;margin-top:-4px}
+ #source .toolbar #showSymbols span,#source .toolbar #exportMenu span{display:none}
+}
+@media(max-width:550px){
+ #editorHeader .documentActions{display:none}
+ #editorHeader .documentMenus{border:0}
+ #editorHeader .documentMenus>button:not(#file){padding-inline:6px}
+ #editorHeader .documentMenus>button:not(#file) span{display:none}
+ #editorHeader .documentMenus>button:not(#file) svg:first-child{display:block;width:17px}
+ #source .toolbar #renderAll>span:first-child{font-size:11px}
+ #source .toolbar #renderAll .switch{display:none}
+ #source .toolbar #renderAll[aria-checked=true]{background:var(--mint);box-shadow:inset 0 0 0 1px var(--line)}
+ #source .toolbar #exportMenu{margin-left:0;padding:0 5px}
+ #source .toolbar #exportMenu svg:last-child{display:none}
+ #source .toolbar #renderAll{padding-inline:4px}
+}
+@media(max-width:480px){
+ #computeBar #proofTime{width:auto;grid-template-columns:70px}
+ #computeBar #proofTime label[for=limit]{font-size:0}
+ #computeBar #duration{margin-right:80px}
+ #computeBar #proofTimes:not([hidden]){width:78px;padding-left:4px}
+}
+@media(min-width:370px) and (max-width:780px){
+ #computeBar #nextUnbadged .badgeLabel{display:inline}
+}
+@media(max-width:445px){
+ #editorHeader .documentMenus>button#file>span{display:none}
+ #editorHeader .documentMenus>button#file svg:first-child{display:block}
+ #computeBar .proofActions>button:is(#computeAllProofs,#run,#stopCompute,#checkEdit){width:26px;min-width:26px;padding:0}
+ #computeBar #nextUnbadged{gap:3px;padding-inline:3px!important}
+ #computeBar #proofNavigation button{width:23px}
+ #source .toolbar .ic{width:24px;flex:none}
+ #source .toolbar .sep{display:none}
+ #source .toolbar :is(#formulators,#showSymbols,#tokens,#expression,#renderAll,#exportMenu){padding-inline:3px}
+}
+@media(max-width:365px){
+ #editorHeader .documentMenus>button:not(#file){padding-inline:4px}
+ #editorHeader #docname .adaProofBadge{margin-inline:2px}
+}

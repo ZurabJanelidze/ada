@@ -1,0 +1,70 @@
+"""Add the editable page view to the interactive editors, after PDF styling."""
+from pathlib import Path
+from notebook_mapping import mapping_patch
+from notebook_paper import paper_patch
+from notebook_native import native_patch
+from editor_xy import apply_xy
+from editor_infer_with import infer_with
+
+
+def notebook_editor(html, once, online=False):
+    html = paper_patch(mapping_patch(html, once), once)
+    html = native_patch(html, once)
+    # The first double quote in a comment should open immediately, even
+    # when what comes next is punctuation or the rest of a pasted ellipsis.
+    html = once(html, 'if(!after&&!before)continue;', """if(!after&&!before&&hit[0]!=='"')continue;""")
+    path = Path(__file__)
+    anchor = 'const exportMathCommands=new Set(['
+    html = once(html, anchor, path.with_name('notebook_tex.js').read_text(encoding='utf-8') + '\n' + anchor)
+    css = path.with_suffix('.css').read_text(encoding='utf-8')
+    js = '\n'.join(p.read_text(encoding='utf-8') for p in
+                   (path.with_name('notebook_raw.js'), path.with_name('notebook_typing.js'),
+                    path.with_name('notebook_modes.js'), path.with_name('notebook_latex.js'),
+                    path.with_name('notebook_caret.js'), path.with_name('notebook_completions.js'),
+                    path.with_name('notebook_suggestions.js'), path.with_suffix('.js')))
+    anchor = " const node=el('span','fitchSentence'),raw=step.raw,marks=[];"
+    html = once(html, anchor, anchor + '\n node.onclick=e=>fitchReference(e,node,scope,step);')
+    # Use the same proof-local destinations on paper and while typing.
+    anchor = 'const hit=marked.find(e=>e.stamp===tag.num);'
+    html = once(html, anchor, 'const hit=marked.find(e=>e.stamp===tag.num)||(notebook&&localStepEntry(scope,k,tag.num));')
+    anchor = '     if(r.mark?.num&&r.stamp&&raw.slice(r.mark.from,r.mark.to)'
+    html = once(html, anchor, """     if(notebook)for(const site of visibleStepSites(scope,k,raw))
+       if(!out.some(p=>p.from<site.to&&site.from<p.to))add(site.from,site.to,targetOf(scope,site.target));
+""" + anchor)
+    # An excerpt uses the same equation expansion and paragraph renderer as
+    # the printed book, but can draw from the rows of an imported theory.
+    anchor = 'const displays=latexDisplays(pdfEquations),rows='
+    html = once(html, anchor, anchor + 'notebook?.previewRows??')
+    anchor = "function statement(row,i,text,stop='.'){\n   const env=visualEnv(i);"
+    html = once(html, anchor, anchor.replace('visualEnv(i)', "visualEnv(i,notebook?.prefix||'')"))
+    anchor = 'function writeManuscriptRow(row,i){'
+    html = once(html, anchor, anchor + r"""
+   if(notebook?.previewRows){
+     const step=notebook.previewStep;
+     let text;
+     if(step){
+       const ctx=stepContext(rows,row.paragraph),unit=readerUnit(rows,i,step,ctx);
+       const refs=links(ctx,step.index,step.raw);
+       const from=step.mark&&!step.raw.slice(0,step.mark.from).trim()?step.mark.to:0;
+       text=unit?visible(unit,visualEnv(i,notebook.prefix),false,from,refs):plainLinked(step.raw,refs)
+     }else{
+       const body=citationBody(row).s;
+       text=statement(row,i,body||row.line.text,body&&!row.waiting?'.':'')
+     }
+     lines.push('\\adastep{0}{'+text.trim()+'}');
+     return
+   }""")
+    js += '\n' + path.with_name('reference_preview.js').read_text(encoding='utf-8')
+    css += '\n' + path.with_name('reference_preview.css').read_text(encoding='utf-8')
+    if online:
+        js += '\n' + path.with_name('notebook_online.js').read_text(encoding='utf-8')
+        css += '\n' + path.with_name('notebook_online.css').read_text(encoding='utf-8')
+    html = once(html, '</head>', '<style data-editor-only>\n' + css + '</style>\n</head>')
+    html = once(html, 'const languageChoices=[', js + '\nconst languageChoices=[')
+    html = once(html, "function setTitle(title){", """function setTitle(title){
+ if(notebook&&!notebook.writing)notebook.refresh(300);""")
+    html = once(html, " updateProofNavigation(view);", """ updateProofNavigation(view);
+ if(languageMode==='notebook')notebook?.updateMargins();""")
+    html = once(html, "$('#closeOutput').onclick=()=>chooseView('source');",
+                "$('#closeOutput').onclick=()=>languageMode==='notebook'?output.close():chooseView('source');")
+    return infer_with(apply_xy(html, once), once)

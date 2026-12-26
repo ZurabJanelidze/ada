@@ -1,0 +1,20 @@
+.why{padding-block:clamp(38px,5vw,76px) clamp(55px,7vw,108px)}
+.why>header{max-width:900px;text-align:center;margin:0 auto}
+.why-title{display:flex;align-items:center;justify-content:center;font:500 17px/1.4 var(--ui);color:var(--berry)}
+.why-title .wordmark{margin-left:.25em;font-size:1.16em}
+.why-title::before,.why-title::after{content:"";width:44px;height:1px;background:#dc93b0;margin-inline:16px}
+.why h1{font-size:clamp(36px,4.2vw,61px);letter-spacing:-.038em;line-height:1.1;text-wrap:balance;margin:20px auto 0}
+.why h1 em{color:var(--berry);white-space:nowrap}
+.why-text{max-width:36em;margin:clamp(32px,4vw,58px) auto 0;color:#272343;font:clamp(18px,1.5vw,20px)/1.68 var(--serif);text-wrap:pretty}
+.why-text p+p{margin-top:1em}
+.why-text h2{color:var(--ink);margin:1.55em 0 .55em;font-size:clamp(29px,2.65vw,37px);text-wrap:balance}
+.why-text .katex{font-size:1.05em}
+.why-text .identity{color:var(--ink);font-size:1.22em;text-align:center;margin:1.15em auto}
+.why-text .katex-display{margin:0}
+.why-text .closing{border-left:3px solid var(--pink);padding-left:1em;color:var(--ink);font-size:1.13em;line-height:1.48}
+.why-text p.closing{margin-top:1.65em}
+@media(max-width:520px){
+ .why h1{font-size:clamp(30px,8.6vw,39px)}
+ .why h1 em{white-space:normal}
+ .why-text .identity{font-size:1.12em}
+}

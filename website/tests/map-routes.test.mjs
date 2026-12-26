@@ -1,0 +1,113 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {runInNewContext} from 'node:vm';
+
+const browser = {};
+runInNewContext(readFileSync(new URL('../public/assets/map-routes.js', import.meta.url), 'utf8'), {window:browser});
+const book = (slug,...parentIds) => ({slug,parentIds});
+const books = [book('a'),book('b','a'),book('c','b')];
+const edge = (from,to,kind,via) => via ? {from,to,kind,via} : {from,to,kind};
+function index(owners, local = [], external = []) {
+  const sections = [...new Set(Object.values(owners))].map(id => ({id}));
+  return {
+    sections, owners:new Map(Object.entries(owners)),
+    local:local.map(([a,b]) => ({from:owners[a],to:owners[b]})),
+    localUses:local.map(([fromStamp,toStamp]) => ({fromStamp,toStamp})),
+    external:external.map(([fromEdition,fromStamp,toStamp]) =>
+      ({fromEdition,fromStamp,toStamp,to:owners[toStamp]}))
+  };
+}
+function example() {
+  return new Map([
+    ['a', index({'1.1':'left','1.2':'right'})],
+    ['b', index({'2.1':'shared','2.2':'shared','2.3':'result'},
+      [['2.1','2.3']], [['a','1.1','2.1'],['a','1.2','2.2']])],
+    ['c', index({'3.1':'end','3.2':'other'}, [], [['b','2.3','3.1'],['b','2.2','3.2']])]
+  ]);
+}
+function graph(expanded, indexes = example(), catalogue = books, aliases) {
+  const edges = structuredClone(browser.adaMapRoutes(catalogue, new Set(expanded), indexes, aliases));
+  return edges.sort((a,b) => a.from.localeCompare(b.from) || a.to.localeCompare(b.to));
+}
+
+test('theory edges stay visible while loading and respect the focus filter', () => {
+  assert.deepEqual(graph([], new Map()), [edge('a','b','inherit'),edge('b','c','inherit')]);
+  assert.deepEqual(graph(['a','b'], new Map(), books.slice(1)), [edge('b','c','inherit')]);
+  assert.deepEqual(graph(['a','b'], example(), books.slice(1)), [
+    edge('b:result','c','cross'),edge('b:shared','b:result','local'),edge('b:shared','c','cross')
+  ]);
+});
+
+test('one expansion shows incoming, internal, and outgoing dependencies once each', () => {
+  assert.deepEqual(graph(['b']), [
+    edge('a','b:shared','cross'), edge('b:result','c','cross'),
+    edge('b:shared','b:result','local'), edge('b:shared','c','cross')
+  ]);
+});
+
+test('adjacent expansions connect their sections directly', () => {
+  const links = graph(['a','b']).filter(e => e.from.startsWith('a:'));
+  assert.deepEqual(links, [
+    edge('a:left','b:shared','cross'),edge('a:right','b:shared','cross')
+  ]);
+});
+
+test('indirect links require an item chain, even for items in the same intermediate section', () => {
+  const paths = graph(['c','a']).filter(e => e.kind === 'route');
+  assert.deepEqual(paths, [
+    edge('a:left','c:end','route',['b']),edge('a:right','c:other','route',['b'])
+  ]);
+});
+
+test('a direct citation overrides an indirect path, and longer paths preserve their edition order', () => {
+  const idx = example();
+  idx.set('c',index({'3.1':'end'},[],[['a','1.1','3.1'],['b','2.3','3.1']]));
+  assert.deepEqual(graph(['c','a'],idx).filter(e => e.to==='c:end' && e.from==='a:left'),
+    [edge('a:left','c:end','cross')]);
+  idx.set('d',index({'4.1':'last'},[],[['c','3.2','4.1']]));
+  idx.set('c',example().get('c'));
+  assert.deepEqual(graph(['d','a'],idx,[...books, book('d','c')]).filter(e => e.kind==='route'),
+    [edge('a:right','d:last','route',['b','c'])]);
+});
+
+test('pinned citations identify a collapsed series but never substitute a newer section', () => {
+  const idx = example(), aliases = new Map([['old','a']]);
+  idx.set('b',index({'2.3':'only'},[],[['old','1.1','2.3']]));
+  idx.set('old',index({'1.1':'different'}));
+  assert.ok(graph(['b'],idx,books,aliases).some(e => e.from==='a' && e.to==='b:only'));
+  assert.equal(graph(['a','b'],idx,books,aliases).some(e => e.from.startsWith('a:')),false);
+  assert.equal(graph(['a','c'],idx,books,aliases).some(e => e.kind==='route'),false);
+});
+
+test('a route can pass through an indexed earlier edition, never its replacement', () => {
+  const idx = example(), aliases = new Map([['old','b']]);
+  idx.set('c',index({'3.1':'only'},[],[['old','2.3','3.1']]));
+  assert.equal(graph(['a','c'],idx,books,aliases).some(e => e.kind==='route'),false);
+  idx.set('old',index({'2.3':'result'},[],[['a','1.2','2.3']]));
+  assert.deepEqual(graph(['a','c'],idx,books,aliases).filter(e => e.kind==='route'),
+    [edge('a:right','c:only','route',['old'])]);
+});
+
+test('an explicitly displayed pinned edition maps its own sections, with or without aliases', () => {
+  const editions = [book('old'),book('b','old'),book('c','b')], idx = example();
+  idx.set('old',index({'1.1':'former'}));
+  idx.set('b',index({'2.3':'result'},[],[['old','1.1','2.3']]));
+  for (const aliases of [new Map(),new Map([['old','a']])]) {
+    assert.deepEqual(graph(['old','c'],idx,editions,aliases).filter(e => e.kind==='route'),
+      [edge('old:former','c:end','route',['b'])]);
+  }
+});
+
+test('cyclic or missing references do not generate additional paths', () => {
+  const idx = example();
+  idx.set('b',index({'2.1':'first','2.3':'second'},[['2.1','2.3'],['2.3','2.1']],
+    [['a','missing','2.1'],['hidden','1.2','2.3']]));
+  assert.equal(graph(['a','c'],idx).some(e => e.kind==='route'),false);
+});
+
+test('inheritance alone leaves a structural arrow without fabricating section links', () => {
+  const idx = example();
+  idx.set('b',index({'2.1':'selfContained'}));
+  assert.deepEqual(graph(['a','b'],idx,books.slice(0,2)),[edge('a','b','inherit')]);
+});

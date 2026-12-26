@@ -1,0 +1,62 @@
+#editorHeader #proofOptionsPanel #uniformSearch>span:not(.switch),
+#editorHeader #proofOptionsPanel #checkUniformity span{display:inline;white-space:nowrap;font-size:13px}
+#computeBar :is(#nextNonuniform,#nextUnsaturated):not([hidden]){
+ order:4;width:auto;height:25px;margin-inline-start:4px;padding:0 6px;
+ display:inline-flex;gap:4px;align-items:center;background:#fff2d5;color:#7a4400;
+ font-size:12px;white-space:nowrap
+}
+#computeBar #nextNonuniform:not([hidden]):hover{background:#ffe1a2}
+#computeBar #nextUnsaturated:not([hidden]),#editor .formulatorAlert.saturationAlert{
+ background:#ebeaff;color:#514498!important;border-color:#cbc7fd
+}
+#computeBar #nextUnsaturated:not([hidden]):hover,#editor .formulatorAlert.saturationAlert:is(:hover,:focus-visible){
+ background:#dcd9ff;outline-color:#6254ab
+}
+#computeBar :is(#nextNonuniform,#nextUnsaturated) svg{width:15px;height:15px}
+#computeBar .uniformCount{font-weight:700;font-variant-numeric:tabular-nums}
+.uniformDetails{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5}
+.structureVerdict{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 8px}
+.structureVerdict span{padding:4px 10px;font-size:13px;font-weight:650;border-radius:6px}
+.structureVerdict .pass{background:var(--mint);color:var(--green)}
+.structureVerdict .unknown{background:var(--bg);color:var(--sub)}
+.structureVerdict .mixed,.structurePartial{background:#fff2d5;color:#754200}
+.structurePartial{padding:10px 12px;border-radius:6px}
+#dialog :is(.uniformCard,.saturationCard){margin:12px 0;background:#fff7e4;border-left:3px solid #d69221;border-radius:0 6px 6px 0;padding:9px 14px;color:#633b09}
+#dialog .saturationCard,.structureVerdict .openSlots,#steps .saturationWarning{color:#514498;background:#f1f0ff;border-color:#867aca}
+#dialog :is(.uniformCard,.saturationCard) button{display:flex;gap:6px;padding:0;margin-bottom:4px;background:none;color:inherit;font-weight:650;text-decoration:underline}
+#dialog :is(.uniformCard,.saturationCard) button:hover{color:var(--ink)}
+#dialog :is(.uniformCard,.saturationCard) .uniformDetails+button{margin-top:10px}
+#dialog .structureHint{font-size:14px;color:var(--sub);margin:14px 0 0}
+#dialog .structureHint summary{cursor:pointer;color:var(--green);font-weight:600}
+@media(max-width:1610px){
+ #computeBar :is(#nextNonuniform,#nextUnsaturated) .uniformLabel{display:none}
+}
+/* Reserve space for both counts alongside the proof timings. */
+#computeBar .proofStatus:has(:is(#nextUnsaturated,#nextNonuniform):not([hidden])){flex:1 0 max-content}
+@media(min-width:781px){
+ #computeBar .proofStatus:has(:is(#nextUnsaturated,#nextNonuniform):not([hidden])) #openOutput{contain-intrinsic-inline-size:72px}
+ #computeBar:has(:is(#nextUnsaturated,#nextNonuniform):not([hidden])){flex-wrap:wrap}
+ #computeBar:has(:is(#nextUnsaturated,#nextNonuniform):not([hidden])) #limit{flex-basis:44px}
+}
+@media(max-width:1480px){
+ #computeBar :is(#nextNonuniform,#nextUnsaturated):not([hidden])~#nextUnbadged .badgeLabel{display:none}
+ #computeBar :is(#nextNonuniform,#nextUnsaturated):not([hidden]){margin:0;gap:2px;padding:0 3px}
+ #computeBar .proofStatus:has(:is(#nextUnsaturated,#nextNonuniform):not([hidden])){gap:3px}
+}
+
+/* The gutter dedicates a lane to the line reading. Place it before the
+   existing marks, so changing a property never shifts the source. */
+#manuscriptStructure:not(:empty){display:inline-flex;align-items:center;margin-inline:6px 2px}
+body.hideStructureBadges :is(.structureBadge,#manuscriptStructure){display:none!important}
+:where(body:not(.hideStructureBadges)) #editor .gutterbox{min-width:calc(88px + var(--digits,2)*.63em);padding-left:24px}
+#editor .gutterbox>.structureBadge{
+ position:absolute;left:3px;top:50%;transform:translateY(-50%);margin:0;
+ width:17px;height:17px;font-size:12px
+}
+:where(body:not(.hideStructureBadges)) #editor .gutterbox .lineVerification{left:25px}
+#editor .fitchMargin .lineVerification{left:auto}
+:where(body:not(.hideStructureBadges)) #editor .fitchSlot{left:24px}
+#editor .cm-line .structureBadge,#editor .fitchPage .structureBadge,#steps .stepbar .structureBadge{
+ width:18px;height:18px;font-size:12px;vertical-align:middle
+}
+#editor .cm-line .structureBadge{margin-inline:.3em .12em}

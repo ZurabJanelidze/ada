@@ -1,0 +1,885 @@
+/* Read an author edition using the editor's publication blocks.
+   Links use source addresses. Numbering and names only affect captions. */
+(() => {
+  'use strict';
+  const plain = runs => runs.map(r=>r.text ?? r.tex ?? (r.quad?' ':'')).join('').trim();
+  const fold = text => text.normalize('NFKC').toLocaleLowerCase().replace(/\s+/g,' ');
+  const authorLink = (id,stamp='') => 'publication.html?id='+encodeURIComponent(id)+(stamp?'#item-'+encodeURIComponent(stamp):'');
+  const label = r => r.kind+(r.visible?' '+r.visible:'');
+  const originsURL=new URL('reader-origins.js?v=8',document.currentScript.src);
+  // Render first. A legacy log can require rebuilding the entire inherited
+  // proof plan. Keep that off the UI thread and outside the public API.
+  function recoverOrigins(item,confirmed,article,update){
+    const credited=Array.isArray(item.adaProofs) ? item.adaProofs : item.adaGenerated===true ? [...confirmed] : [];
+    const recoverProofOrigins=item.recoverProofOrigins===true && !credited.length;
+    const missing=credited.filter(stamp=>confirmed.has(stamp)&&!item.adaStrategies?.[stamp]);
+    if (!confirmed.size || (!recoverProofOrigins&&!missing.length) || typeof item.raw!=='string' ||
+        !item.proofStats?.version || typeof Worker==='undefined') return;
+    const {id,raw,proofStats:report}=item;
+    let worker,timer,live=true,triedPrevious=false;
+    const records={};
+    const stop=()=>{
+      live=false;
+      clearTimeout(timer);
+      window.removeEventListener('pagehide',stop);
+      if(worker){worker.onmessage=null;worker.terminate()}
+    };
+    try{
+      worker=new Worker(originsURL);
+      window.addEventListener('pagehide',stop,{once:true});
+      timer=setTimeout(stop,60000);
+      worker.onerror=worker.onmessageerror=stop;
+      worker.onmessage=async ({data})=>{
+        if(!live)return;
+        if(!article.isConnected || item.id!==id || item.raw!==raw || item.proofStats!==report)return stop();
+        const stamps=recoverProofOrigins && Array.isArray(data.adaProofs)
+          ? data.adaProofs.filter(stamp=>confirmed.has(stamp)) : [];
+        for(const stamp of recoverProofOrigins?stamps:missing){
+          const record=data.adaStrategies?.[stamp];
+          if(record)records[stamp]=record;
+        }
+        update({stamps,records});
+        // Only request a second snapshot if the current sealed log actually
+        // lacks methods. Do not follow the predecessor's own history.
+        const old=item.previousLog;
+        if(!triedPrevious && old && !recoverProofOrigins && /^[a-z0-9_-]{1,64}$/i.test(old.id)){
+          const gaps=missing.filter(stamp=>!records[stamp]);
+          if(gaps.length)try{
+            triedPrevious=true;
+            const {publication:p}=await window.ADACloud.api('publications/'+old.id);
+            if(live && p.id===old.id && p.proofStats?.sourceHash===old.sourceHash &&
+                p.adaGenerated && p.manuscriptHash===item.manuscriptHash){
+              worker.postMessage({raw:p.raw,report:p.proofStats,missing:gaps,sameBodyAs:raw});
+              return
+            }
+          }catch{} // The publication can be opened even if history is unavailable.
+        }
+        stop();
+      };
+      worker.postMessage({raw,report,missing,recoverProofOrigins});
+      return stop;
+    } catch {stop()} // Metadata is optional. Keep all server-supplied badges.
+  }
+  function subsectionLabel(title,{range}){
+    if(!range?.first)return title;
+    const text=range.first===range.last?range.first:range.first+'–'+range.last;
+    // The reader normally omits the source parentheses. If an author kept
+    // a pair in the actual title, put the range inside the closing one.
+    const wrapped=/^(?:\d+(?:\.\d+)*\s+)?\(.*\)$/.test(title);
+    return (wrapped?title.slice(0,-1):title)+', <span class="subsectionTail">'+
+      '<span class="subsectionRange">'+esc(text)+'</span>'+(wrapped?')':'')+'</span>'
+  }
+  // Derive an entry's proof from the same addresses used for checking.
+  // This includes explicit arguments, nested proofs and a separate proof link.
+  // The typesetter can omit an address (in particular the final QED).
+  function structureIndex({rows,verification},lines){
+    const proofs=new Map(),links=new Map();
+    if(!window.ADAStructure || !Array.isArray(lines) || lines.length!==rows.length)return {proofs,links};
+    const positions=new Map();
+    for(const [i,r] of rows.entries()){
+      positions.set(r.num,i);
+      for(const n of r.steps||[])positions.set(n,i)
+    }
+    // A standalone proof link or inheritance line has no typeset
+    // destination of its own. Address it by the references it contains.
+    for(const [k,n] of verification.numbers.entries()){
+      const i=positions.get(n),cmd=rows[i]?.cmd;
+      if(cmd==='prooflink'||cmd==='inherit')links.set(verification.lines[k].toLowerCase(),lines[i]?.value)
+    }
+    for(const {stamp,at} of verification.units||[]){
+      const indices=new Set(at.slice(1).map(k=>positions.get(verification.numbers[k])));
+      const values=[...indices].map(i=>lines[i]?.value).filter(Boolean);
+      if(values.length)proofs.set(stamp,window.ADAStructure.combine(values))
+    }
+    return {proofs,lines,links}
+  }
+  function structureBadge(value,scope){
+    return value?window.ADAStructure?.badge(value,scope)?.outerHTML||'':''
+  }
+  // Leave both copyable text and the underlying .ada file unchanged. Never
+  // shift badges to neighbouring lines if a legacy source was reformatted.
+  function markSource(box,lines){
+    if(!box||!lines)return;
+    const raw=box.textContent.split(/(\r?\n)/);
+    if(raw.length!==2*lines.length-1)return;
+    const fragment=document.createDocumentFragment();
+    for(let i=0;i<lines.length;i++){
+      const row=document.createElement('span'),value=lines[i]?.value;
+      row.className='sourceRow';
+      const badge=value&&window.ADAStructure.badge(value,'Line');
+      if(badge)row.append(badge);
+      row.append(raw[2*i]);
+      fragment.append(row,raw[2*i+1]||'')
+    }
+    box.replaceChildren(fragment);
+    box.classList.add('structureSource')
+  }
+  function indexManuscript({rows,blocks,notes},claims,{proofs,lines,links}) {
+    const sections=[],entries=[],target=new Map(),byNumber=new Map(),steps=new Map(),anchors=new Map();
+    // Closing markers only occur in the source rows. Keep their scope even
+    // when a subsection ends before the next typeset heading.
+    const ranges=[];
+    let range,subsection=0;
+    rows.forEach((r,i)=>{
+      if(!r.depth){
+        if(r.cluster==='Subsection'){range={claims:[]};ranges.push(range)}
+        else if(r.cluster||r.cmd==='theory'||/^ *#+[ \t]+End[ \t]+(?:Supercluster|Section|Subsection)[.:]?[ \t]*$/i.test(r.line))range=null;
+        // Count the claim even when its proof is missing from the book.
+        if(range&&claims.has(r.stamp))range.claims.push(r.stamp)
+      }
+      byNumber.set(r.num,{...r,i,range,structure:lines?.[i]})
+    });
+    const section = (title,runs=[])=>{
+      const id='s'+(sections.length+1);
+      const s={title,id,runs,parts:[],sub:[],index:sections.length};
+      anchors.set(id,s);
+      sections.push(s);
+      return s;
+    };
+    let current,entry,chapter,front=true;
+    for(const block of blocks){
+      const {kind,runs}=block;
+      if(kind==='chapter'){
+        if(!block.label)break; // the PDF name index and bibliography
+        chapter=plain(runs);
+        if(!front)current=section(block.label+' · '+chapter);
+        else front=false;
+        if(block.id)target.set(block.id,current?.id||'overview');
+        entry=null;
+        continue
+      }
+      if(kind==='section'){
+        current=section(block.bookmark||plain(runs),runs);
+        entry=null;
+        continue
+      }
+      if(kind==='page'||kind==='entry'||!runs)continue;
+      if(kind==='paragraph'&&runs[0]?.text==='Inherited theories')continue;
+      if(!current)current=section(sections.length?chapter:'Overview');
+      if(kind==='subsection'){
+        const id=current.id+'-'+(current.sub.length+1);
+        const part={kind,runs,id,title:block.bookmark||plain(runs),range:ranges[subsection++]};
+        current.sub.push(part);current.parts.push(part);anchors.set(id,current);entry=null;
+        continue
+      }
+      if(kind==='proof'||kind==='proofHeading'){
+        if(entry){
+          let row=byNumber.get(runs.find(r=>r.dest)?.dest);
+          // Numbered arguments end in a bare square without a destination.
+          if(!row&&runs.some(r=>r.qed||r.tex==='\\square')){
+            let i=entry.lastRow+1;
+            while(rows[i]&&rows[i].depth&&!rows[i].cmd)i++;
+            if(rows[i]?.cmd==='qed')row=byNumber.get(rows[i].num)
+          }
+          if(row)entry.lastRow=row.i;
+          entry.proof.push({...block,row});
+          for(const run of runs)if(run.dest){
+            const key='step-'+run.dest;
+            target.set(run.dest,key);steps.set(key,entry);anchors.set(key,current);
+          }
+          continue
+        }
+      }
+      const dest=runs.find(r=>r.dest)?.dest;
+      const row=byNumber.get(dest);
+      if(kind==='paragraph'&&row?.stamp&&runs.some(r=>r.heading)){
+        if(!row.depth&&row.range&&row.visible){
+          row.range.first??=row.visible;
+          row.range.last=row.visible
+        }
+        const h=plain(runs.filter(r=>r.heading));
+        const type=h.match(/^(.+?)\s+\d+(?:\.\d+)*/)?.[1]||row.cmd.replace(/^./,s=>s.toUpperCase());
+        const id='item-'+row.stamp;
+        const body=runs.filter(r=>!r.heading&&!r.dest);
+        const title=row.name||h.slice((type+' '+row.visible).length).replace(/\.$/,'').trim().replace(/^\((.*)\)$/,'$1');
+        let end=row.i;
+        if(rows[end+1]?.cmd==='proof'&&/^\s*Proof\b/i.test(rows[end+1].line))end++;
+        while(rows[end+1]?.cmd==='paragraph'||rows[end+1]?.depth>0)end++;
+        const statementValue=row.structure?.value,proofValue=proofs.get(row.stamp);
+        const value=proofValue?window.ADAStructure.combine([statementValue||'?',proofValue]):statementValue;
+        const source=rows.slice(row.i,end+1).map(r=>r.line).join('\n');
+        entry={id,position:entries.length,kind:type,visible:row.visible,stamp:row.stamp,title,body,source,proof:[],cited:new Set(),notes:[],
+          sourceLines:lines?.slice(row.i,end+1),lastRow:row.i,value,statementValue,proofValue,
+          axiom:!row.depth&&(row.cmd==='axiom'||row.cmd==='definition'||row.cmd==='assume'&&type==='Axiom'),
+          search:fold([type,row.visible,title,source,plain(body),current.title,current.sub.at(-1)?.title].join(' '))};
+        entries.push(entry);current.parts.push({entry});
+        target.set(dest,id);anchors.set(id,current);
+        continue
+      }
+      const text=plain(runs);
+      if(text){
+        let value=row?.structure?.value;
+        if(kind==='paragraph'&&!dest&&links.size){
+          const [a,b]=runs.filter(r=>r.link).map(r=>r.link);
+          if(/^Proof of\s/i.test(text))value=links.get('proof of @'+a+' by @'+b);
+          if(/^Inherit\s/i.test(text))value=links.get('inherit @'+a)
+        }
+        current.parts.push({kind,runs,value})
+      }
+    }
+    const byId=new Map(entries.map(e=>[e.id,e]));
+    for (const e of entries) {
+      const cite = run => {
+        const linked=byId.get(target.get(run.link));
+        if(linked&&linked!==e)linked.cited.add(e);
+      };
+      e.body.forEach(cite);
+      for(const p of e.proof)p.runs.forEach(cite);
+    }
+    for(const note of notes||[]){
+      if(!note?.token)continue;
+      const e=entries.find(e=>/Definition|Formulators/.test(e.kind)&&
+        e.source.split('\n')[0].replace(/\(,*\)/g,m=>'[]'.repeat(m.length-1)).includes(note.token));
+      if(e)e.notes.push(note)
+    }
+    return {sections,entries,target,steps,anchors}
+  }
+
+  // The published layout supplies the typeset sentences and references.
+  // Bind them to the editor's step addresses and subproof boundaries.
+  // This is a view of the saved proof, with no checker or search involved.
+  function proofParts(row,runs,commands){
+    if(!row?.steps)return [{runs,value:row?.structure?.value}];
+    // A paragraph has a physical row anchor, then one destination per
+    // numbered sentence. Its terminal QED shares the final text run.
+    const parts=[];
+    let part={runs:[]};
+    for(const run of runs){
+      if(run.dest&&run.dest!==row.num){
+        if(part.id){parts.push(part);part={runs:[]}}
+        part.id=run.dest
+      }
+      part.runs.push(run)
+    }
+    const last=row.steps.at(-1);
+    if(last&&part.id&&part.id!==last&&/^QED\b/.test(commands.get(last))){
+      const tail=part.runs.at(-1);
+      const qed=tail?.text?.match(/\bQED\.?\s*$/i);
+      if(qed){
+        part.runs[part.runs.length-1]={...tail,text:tail.text.slice(0,qed.index)};
+        parts.push(part);
+        part={runs:[{text:qed[0]}]}
+      }
+    }
+    parts.push(part);
+    for(const p of parts){
+      const i=row.steps.indexOf(p.id||last);
+      if(i>=0)p.value=row.structure?.steps?.[i]
+    }
+    return parts
+  }
+  function fitchLines(entry,commands){
+    const lines=[],scopes=[];
+    for(const block of entry.proof){
+      // Only the step's own label moves to the margin. Its citations and
+      // all address anchors stay in the typeset sentence.
+      const runs=block.runs.filter(r=>!r.stepMark&&(!r.italic||r.text!=='Proof.'));
+      const {row}=block;
+      if(block.kind==='proofHeading'){
+        lines.push({heading:true,runs,depth:scopes.length});
+        continue
+      }
+      // Older manuscripts also permit an explicit, numbered Argument.
+      if(!row?.steps){
+        const qed=runs.some(r=>r.qed||r.tex==='\\square');
+        lines.push({runs,depth:row?.depth||0,number:row?.stepLabel,source:row?.line,value:row?.structure?.value,
+          rule:qed?'End of proof':row?.cmd==='proof'?'Argument':row?.cmd==='assume'?'Assumption':'Conclusion',
+          premise:row?.cmd==='assume'});
+        continue
+      }
+      const parts=proofParts(row,runs,commands);
+      const last=row.steps.at(-1);
+      // Only use separated source snippets when the editor's sentence
+      // count agrees. Otherwise keep the complete original source line.
+      const fragments=row.line.trim().split(/(?<=\.)\s+/);
+      const separated=fragments.length===row.steps.length;
+      for(const p of parts){
+        const id=p.id||last,cmd=commands.get(id)?.trim()||'';
+        const end=!p.id&&/^QED\b/.test(cmd),note=!p.id&&!end;
+        const open=commands.get(id+'.0')==='Proof',sibling=commands.get(id+'.0.0')==='QED';
+        const close=p.id&&/^QED\b/.test(cmd);
+        const premise=/^(Assume|Let)\b/i.test(cmd);
+        const index=row.steps.indexOf(id),number=row.stepLabels?.[index];
+        const source=separated?fragments[index]:row.line;
+        const line={...p,number,premise,open,source,note,sibling};
+        if(sibling)scopes.pop();
+        if(open)scopes.push(line);
+        if(close)line.start=scopes.pop();
+        if(end||/^Compute !rest\b/.test(cmd))scopes.length=0;
+        line.depth=scopes.length;
+        line.rule=note?'Comment':end?'End of proof':close?'Subproof conclusion':
+          premise?(/^Let\b/i.test(cmd)?'Arbitrary choice':'Assumption'):
+          /^Introduce\b/i.test(cmd)?'Theorem-Definition':/^Notation\b/i.test(cmd)?'Formulators':
+          /^(Prove|Compute)\b/i.test(cmd)?'Proof request':'Conclusion';
+        lines.push(line)
+      }
+    }
+    return lines
+  }
+
+  // The versioned checker can fall back to literal comment fragments for
+  // newer Xy-pic notation. Rejoin these for the same bounded adaFormula
+  // path used for other displays. Never reinterpret statements or links.
+  function previewBlock(block){
+    if(block.kind!=='comment'||!block.runs?.every(r=>typeof r.text==='string'&&!r.link))return block;
+    const text=plain(block.runs);
+    if(!text.includes('\\xymatrix'))return block;
+    const matches=/(\$\$|\\\[|\\\(|\$)\s*(\\xymatrix\b.*?)\s*(\$\$|\\\]|\\\)|\$)/g;
+    const runs=[];
+    let at=0;
+    for(const match of text.matchAll(matches)){
+      const [,open,tex,close]=match;
+      if(({'\\[':'\\]','\\(':'\\)'})[open]!==close&&open!==close)continue;
+      if(at<match.index)runs.push({text:text.slice(at,match.index)});
+      runs.push({tex,block:open==='$$'||open==='\\[',formula:true});
+      at=match.index+match[0].length
+    }
+    if(!at)return block;
+    if(at<text.length)runs.push({text:text.slice(at)});
+    return {...block,runs}
+  }
+  // Keep the original verification plan, addresses, source and import data.
+  // Only comment layout needs a second pass for notebook TeX paragraphs.
+  window.adaPublicationView = async (raw,ancestors)=>{
+    const model=await window.adaReadingModel(raw,ancestors);
+    let blocks=model.blocks;
+    if(raw.includes('// @latex ')&&window.adaPreviewManuscript)try{
+      const preview=window.adaPreviewManuscript(raw);
+      if(preview!==raw){
+        const display=await window.adaReadingModel(preview,ancestors);
+        if(display.rows.length===model.rows.length&&display.rows.every((r,i)=>{
+          const original=model.rows[i];
+          return r.num===original.num&&r.cmd===original.cmd&&r.stamp===original.stamp&&
+            (r.line===original.line||original.line.startsWith('// @latex ')&&r.line.startsWith('\t'))
+        }))blocks=display.blocks
+      }
+    }catch{/* Keep the verified edition readable even with malformed TeX. */}
+    return {...model,blocks:blocks.map(previewBlock)}
+  };
+
+  window.showPublication = (item,model)=>{
+    const {external={},blocks}=model,cover=item.cover||model.cover;
+    const claims=new Set(model.verification.claims.map(c=>c.stamp));
+    const structure=structureIndex(model,item.structureLines);
+    const {sections,entries,target,steps,anchors}=indexManuscript(model,claims,structure);
+    const source=$('.pub-source');
+    if(source&&structure.lines){
+      const details=source.closest('details');
+      const annotate=()=>{
+        if(details&&!details.open)return;
+        details?.removeEventListener('toggle',annotate);
+        const from=model.rows.findIndex(r=>r.line.trim());
+        let end=model.rows.length;
+        while(end&&!model.rows[end-1].line.trim())end--;
+        if(from>=0)markSource(source,structure.lines.slice(from,end))
+      };
+      if(details&&!details.open)details.addEventListener('toggle',annotate);
+      else annotate()
+    }
+    const article=$('#article'),outline=$('#theory-contents'),status=$('#reading-status');
+    const renderedMath=new Map(),lookup=new Map(entries.map(e=>[e.id,e]));
+    function math(tex,display=false){
+      const key=Number(display)+tex;
+      if(renderedMath.has(key))return renderedMath.get(key);
+      let markup;
+      try{markup='<span class="'+(display?'display':'formula')+'">'+adaFormula(tex).outerHTML+'</span>'}
+      catch{markup='<code class="unrendered">'+esc(tex)+'</code>'}
+      if(renderedMath.size<2000)renderedMath.set(key,markup);
+      return markup
+    }
+    function reference(link){
+      if(target.has(link))return '#'+target.get(link);
+      const other=external[link];
+      if(other?.id)return authorLink(other.id,other.stamp);
+      return ''
+    }
+    function prose(runs){
+      let text='',link='';
+      for (let i=0;i<runs.length;i++){
+        const r=runs[i];
+        const href=r.link?reference(r.link):'';
+        if(link!==href){
+          if(link)text+='</a>';
+          if(href)text+='<a class="localref" href="'+esc(href)+'">';
+          link=href
+        }
+        if(r.dest&&steps.has(target.get(r.dest)))text+='<span class="step" id="'+esc(target.get(r.dest))+'"></span>';
+        if(typeof r.tex==='string'){
+          let tex=r.tex;
+          const tail=r.block&&runs[i+1]?.text?.match(/^[,.:;?!]+$/)?.[0];
+          if(tail){tex+=tail;i++}
+          text+=math(tex,r.block);
+        }else if(r.text)text+=esc(r.text);
+        else if(r.quad)text+=' ';
+        else if(r.qed)text+=' ∎';
+      }
+      return text+(link?'</a>':'')
+    }
+    // Decorate just the outer close, after splitting Fitch sentences. Never
+    // edit the shared typesetting runs or the downloadable manuscript.
+    function proofProse(e,runs,last){
+      if(!last||!generated.has(e.stamp))return prose(runs);
+      const tail=runs.at(-1),qed=tail?.text?.match(/\bQED\.?\s*$/i);
+      let body,mark;
+      if(qed){
+        body=prose([...runs.slice(0,-1),{...tail,text:tail.text.slice(0,qed.index)}]);
+        mark=esc(qed[0].trim())
+      }else if(tail?.qed||tail?.tex==='\\square'){
+        body=prose(runs.slice(0,-1));
+        mark=prose([tail])
+      }else{
+        // A compact automatic proof can have an implicit closing step.
+        body=prose(runs)+' ';
+        mark='QED'
+      }
+      return body+'<span class="adaProofEnd">'+mark+
+        '<button type="button" class="adaBadgePortrait adaQedBadge"></button></span>'
+    }
+    const subhead = runs => prose(runs).replace(/:\s*$/,'');
+    const citation = e => '<a class="citation" href="#'+esc(e.id)+'"><span>'+esc(label(e))+'</span> '+esc(e.title)+'</a>';
+    function statement(e){
+      const id=esc(e.id),title=esc(label(e));
+      const control = (kind,caption,symbol) => {
+        const saved=kind==='proof'&&results.confirmed.has(e.stamp);
+        const detail=saved?'Saved confirmation. '+results.source:'';
+        return '<button data-tool="'+kind+'" aria-controls="extra-'+id+'" aria-expanded="false"'+
+          (symbol?' class="square" title="'+caption+'" aria-label="'+caption+' for '+title+'"':'')+
+          (saved?' class="checked" title="'+esc(detail)+'" aria-description="'+esc(detail)+'"':'')+
+          '>'+icon(symbol||'right',16)+(symbol?'':caption)+(saved?icon('check',15):'')+'</button>'
+      };
+      return '<article id="'+id+'" data-entry="'+esc(e.stamp)+'" class="entry '+esc(e.kind.toLowerCase().replace(/[^a-z-]/g,''))+'">'+
+        '<div class="entryHeader"><span class="entryLabel"><a class="tag" href="#'+id+'">'+title+'</a>'+
+        structureBadge(e.value,e.proofValue?e.kind+' and proof':e.kind)+'</span><div class="entryTools">'+
+        control('code','Show ADA source','code')+
+        '<button data-tool="copy" class="square" title="Copy link" aria-label="Copy link to '+title+'">'+icon('link',17)+'</button>'+
+        '<a class="square" target="_blank" rel="noopener" href="editor/index.html?publication='+encodeURIComponent(item.id)+'&amp;item='+encodeURIComponent(e.stamp)+'" aria-label="Open '+title+' in editor" title="Open in editor">'+icon('out',17)+'</a></div></div>'+
+        (e.title?'<h4>'+esc(e.title[0].toUpperCase()+e.title.slice(1))+'</h4>':'')+
+        '<div class="math readingText">'+(e.statementValue!==e.value?structureBadge(e.statementValue,'Statement'):'')+
+        prose(e.body)+'</div><div class="entryFoot">'+
+        (e.proof.length?'<span class="proofControl">'+control('proof','Proof')+structureBadge(e.proofValue,'Proof')+
+          '</span>'+control('fitch','Fitch'):'')+(e.notes.length?control('notes','Notation guide'):'')+
+        (e.cited.size?control('cites','Cited by '+e.cited.size):'')+
+        (e.kind==='Conjecture'?'<span>'+icon('clock',14)+' Open conjecture</span>':'')+
+        '</div><div id="extra-'+id+'" class="drawer" hidden></div></article>'
+    }
+    let commands;
+    function proofCommands(){
+      if(!commands){
+        const {numbers,lines}=model.verification;
+        commands=new Map();
+        numbers.forEach((n,i)=>commands.set(n,lines[i]))
+      }
+      return commands
+    }
+    // Use the saved addresses, including for a step inside a subproof.
+    // The card must never duplicate an anchor or resolve a parent's local
+    // references against the theory being read.
+    const inheritedPreviews=new Map();
+    function referenceContent(anchor){
+      const key=anchor.hash.slice(1);
+      if(!key)return;
+      const entry=e=>e&&{title:label(e),name:e.title,runs:e.body};
+      if(anchor.getAttribute('href').startsWith('#')){
+        if(lookup.has(key))return entry(lookup.get(key));
+        const owner=steps.get(key);
+        if(!owner)return;
+        const address=key.slice(5);
+        const line=fitchLines(owner,proofCommands()).find(l=>l.id===address||l.runs.some(r=>r.dest===address));
+        if(line)return {title:line.number,runs:line.runs,origin:label(owner)};
+        return
+      }
+      const id=new URL(anchor.href).searchParams.get('id');
+      const parent=model.verification.imports?.find(p=>p.publicationId===id);
+      if(!id||!parent?.source||parent.python||!key.startsWith('item-'))return;
+      // Typeset the embedded edition on first use. Never fetch a newer one.
+      if(!inheritedPreviews.has(id)){
+        const pending=window.adaReadingModel(parent.source,[]).then(book=>{
+          const indexed=indexManuscript(book,new Set(),structureIndex(book));
+          return new Map(indexed.entries.map(e=>[e.id,{...entry(e),origin:parent.title}]))
+        }).catch(()=>null);
+        inheritedPreviews.set(id,pending)
+      }
+      return inheritedPreviews.get(id).then(entries=>entries?.get(key))
+    }
+    let dismissReference;
+    function previewReference(event,anchor){
+      if(event.defaultPrevented||event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return false;
+      const content=referenceContent(anchor);
+      if(!content)return false;
+      event.preventDefault();
+      dismissReference?.();
+      const card=document.createElement('aside'),scope=new AbortController(),{signal}=scope;
+      card.id='referencePreview';
+      card.setAttribute('role','dialog');
+      card.setAttribute('aria-labelledby','referenceTitle');
+      card.innerHTML='<div class="referenceHeading"><span id="referenceTitle"></span>'+
+        '<a>Open '+icon('arrow',15)+'</a><button type="button" aria-label="Close preview">×</button></div>'+
+        '<div class="referenceOrigin"></div><div class="math" aria-live="polite"></div>';
+      const link=card.querySelector('a'),body=card.querySelector('.math');
+      link.href=anchor.href;
+      // Part selectors share the item's destination. Use the displayed
+      // selector, which may differ from the stored part number.
+      const part=anchor.textContent.match(/#\d+$/)?.[0]||'';
+      if(anchor.hash.startsWith('#step-')&&anchor.closest('.fitchProof'))body.classList.add('fitchSentence');
+      document.body.append(card);
+      const close=(restore=false)=>{
+        scope.abort();
+        card.remove();
+        dismissReference=null;
+        if(restore&&anchor.isConnected)anchor.focus({preventScroll:true})
+      };
+      dismissReference=close;
+      const bounds=anchor.getBoundingClientRect(),x=event.detail?event.clientX:bounds.left,
+        below=event.detail?event.clientY:bounds.bottom,above=event.detail?event.clientY:bounds.top;
+      function render(detail){
+        if(signal.aborted)return;
+        const title=detail?.title?detail.title+part:anchor.textContent;
+        card.querySelector('#referenceTitle').textContent=title+(detail?.name?' · '+detail.name:'');
+        card.querySelector('.referenceOrigin').textContent=detail?.origin||'';
+        if(detail?.runs)body.innerHTML=prose(detail.runs.map(({dest,link,...run})=>run));
+        else body.textContent=detail===null?'Opening reference…':'Open the original item to read it in context.';
+        const {width,height}=card.getBoundingClientRect();
+        const top=below+10+height<=innerHeight-10?below+10:above-height-10;
+        card.style.left=Math.max(10,Math.min(innerWidth-width-10,x-14))+'px';
+        card.style.top=Math.max(10,top)+'px'
+      }
+      if(content.then){render(null);content.then(render)}else render(content);
+      if(!event.detail)link.focus({preventScroll:true});
+      card.querySelector('button').onclick=()=>close(true);
+      link.onclick=e=>{
+        if(!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&!e.altKey){
+          close();
+          if(anchor.getAttribute('href')===location.hash){e.preventDefault();navigate()}
+        }
+      };
+      document.addEventListener('pointerdown',e=>{if(!card.contains(e.target))close()},{signal});
+      document.addEventListener('keydown',e=>{if(e.key==='Escape')close(true)},{signal});
+      for(const event of ['resize','scroll','hashchange'])window.addEventListener(event,()=>close(),{signal});
+      return true
+    }
+    function showFitch(panel,e){
+      const lines=fitchLines(e,proofCommands());
+      const depth=lines.reduce((d,l)=>Math.max(d,l.depth),1);
+      panel.innerHTML='<div class="fitchHead"><strong>Fitch proof</strong>'+
+        (results.confirmed.has(e.stamp)?'<span title="'+esc(results.source)+'">'+icon('check',15)+' Confirmed</span>':'')+
+        '<button type="button">Expand all</button></div>'+
+        '<div class="fitchProof" role="group" aria-label="'+esc('Fitch proof of '+label(e))+'"></div>';
+      const tree=panel.querySelector('.fitchProof'),toggle=panel.querySelector('.fitchHead button');
+      tree.style.setProperty('--inset','min(24px,'+(26/depth).toFixed(3)+'cqi)');
+      const stack=[tree],boxes=[];
+      for(const [i,line] of lines.entries()){
+        const {depth,runs,number,source}=line;
+        stack.length=Math.min(stack.length,line.sibling&&depth?depth:depth+1);
+        while(stack.length<=depth){
+          const scope=document.createElement('div');
+          scope.className='fitchScope';stack.at(-1).append(scope);stack.push(scope)
+        }
+        if(line.heading){
+          const heading=document.createElement('h5');
+          heading.className='math';heading.innerHTML=subhead(runs);stack.at(-1).append(heading);
+          continue
+        }
+        const box=document.createElement('details'),next=lines[i+1];
+        box.className='fitchStep';
+        if(line.note)box.classList.add('note');
+        if(line.premise&&(!next?.premise||next.open))box.classList.add('lastPremise');
+        const summary=document.createElement('summary');
+        summary.innerHTML=icon('right',16)+'<span class="math fitchSentence">'+proofProse(e,runs,i===lines.length-1)+'</span>'+
+          '<span class="fitchNumber">'+(number?esc(number):line.note?'Note':'')+structureBadge(line.value,'Step')+'</span>';
+        box.append(summary);stack.at(-1).append(box);boxes.push(box);
+        box.ontoggle=()=>{
+          if(box.open&&!box.querySelector('.fitchDetail')){
+            let detail='';
+            if(line.start)detail='Closes the subproof begun at <a href="#step-'+esc(line.start.id)+'">'+esc(line.start.number)+'</a>.';
+            else if(line.sibling)detail='Closes the preceding subproof and opens another at the same level.';
+            else if(line.open)detail='Opens a subproof.';
+            else if(line.premise)detail='Adds a premise to the current scope.';
+            else if(line.rule==='End of proof')detail='Ends the proof of '+esc(label(e))+'.';
+            else if(!line.note){
+              const refs=runs.filter(r=>r.link&&reference(r.link));
+              if(refs.length){
+                const groups=[];
+                for(const r of refs){
+                  if(groups.at(-1)?.[0].link!==r.link)groups.push([]);
+                  groups.at(-1).push(r)
+                }
+                detail='Cites '+groups.map(prose).join(', ')+'.'
+              }
+            }
+            const body=document.createElement('div');
+            body.className='fitchDetail';
+            body.innerHTML='<strong>'+esc(line.rule)+'</strong> '+detail+
+              (source?'<details class="fitchSource"><summary>'+icon('right',14)+wordmark+' source</summary><pre>'+esc(source)+'</pre></details>':'');
+            box.append(body)
+          }
+          toggle.textContent=boxes.every(b=>b.open)?'Collapse all':'Expand all'
+        }
+      }
+      toggle.hidden=!boxes.length;
+      toggle.onclick=()=>{
+        const expand=boxes.some(b=>!b.open);
+        for(const box of boxes)box.open=expand
+      }
+    }
+    function openDrawer(node,kind,force=false){
+      const e=lookup.get(node.id),panel=node.querySelector('.drawer');
+      const open=force||panel.hidden||panel.dataset.kind!==kind;
+      panel.hidden=!open;panel.dataset.kind=kind;
+      node.querySelectorAll('button[data-tool][aria-expanded]').forEach(b=>b.setAttribute('aria-expanded',String(open&&b.dataset.tool===kind)));
+      panel.replaceChildren();
+      if(!open)return;
+      if(kind==='code'){
+        const pre=document.createElement('pre');pre.textContent=e.source;markSource(pre,e.sourceLines);panel.append(pre)
+      }else if(kind==='fitch'){
+        showFitch(panel,e)
+      }else if(kind==='proof'){
+        panel.innerHTML='<div class="math">'+e.proof.map(({kind,runs,row},i)=>{
+          const body=runs.filter(r=>!r.italic||r.text!=='Proof.');
+          if(kind==='proofHeading')return '<h5>'+prose(body)+'</h5>';
+          const parts=row?.structure?proofParts(row,body,proofCommands()):[{runs:body}];
+          return '<p>'+parts.map(({runs,value},j)=>structureBadge(value,'Step')+
+            proofProse(e,runs,i===e.proof.length-1&&j===parts.length-1)).join('')+'</p>'
+        }).join('')+'</div>';
+      }else if(kind==='cites')panel.innerHTML=Array.from(e.cited,citation).join('');
+      else panel.innerHTML='<dl>'+e.notes.map(n=>'<dt>'+esc(n.token)+'</dt><dd>'+esc(n.text||n.explanation||'')+'</dd>').join('')+'</dl>';
+      const badge=panel.querySelector('.adaQedBadge');
+      if(badge)window.ADAProofBadge.attach(badge,()=>item.adaStrategies?.[e.stamp]??recovered?.records[e.stamp],()=>({
+        label:label(e)+(results.kernel?' · ada.py v'+results.kernel:'')+(e.title?' · '+e.title:''),
+        state:results.confirmed.has(e.stamp)?'confirmed':null,
+        source:results.source
+      }))
+    }
+    $('#chapter-label').textContent=blocks.find(b=>b.kind==='chapter')?.label||'Theory';
+    if(cover?.author){const author=$('#cover-author');author.textContent=cover.author;author.hidden=false}
+    const summary=item.summary||cover?.abstract;
+    if(summary){
+      const abstract=$('.abstract');abstract.hidden=false;
+      abstract.innerHTML=summary.split(/(\$[^$\n]+\$)/g).map((s,i)=>i%2?math(s.slice(1,-1)):brandedText(s)).join('')
+    }
+    status.classList.add('edition-counts');
+    status.dataset.sections=sections.length;
+    const readResults=()=>window.adaEditionStats.reader(status,item.proofStats,model.counts,item.kernel);
+    let results=readResults();
+    // The publication service supplies local source stamps. Older responses
+    // marked only entire editions, so only those can use the full stamp list.
+    // Keep legacy records local to this rendering. Never modify the
+    // publication, exported source, checker verdicts or editor state.
+    let recovered;
+    const credits=()=>new Set(recovered?.stamps.length?recovered.stamps:
+      Array.isArray(item.adaProofs)?item.adaProofs:item.adaGenerated===true?results.confirmed:[]);
+    let generated=credits();
+    if(!sections.length){
+      article.textContent='This edition has no formatted entries yet.';$('#original-file').open=true;return
+    }
+    const counts=new Map();
+    for(const e of entries)counts.set(e.kind,(counts.get(e.kind)||0)+1);
+    const axioms=entries.filter(e=>e.axiom);
+    outline.innerHTML='<div class="sideTitle">Contents</div>'+
+      '<div id="axiom-contents" hidden><a href="#axioms">Axioms and axiom-definitions</a></div>'+sections.map(s=>
+      '<div class="sideGroup"><a href="#'+s.id+'">'+esc(s.title)+'</a><div class="subnav">'+s.sub.map(p=>
+      '<a href="#'+p.id+'">'+subsectionLabel(esc(p.title),p)+'</a>').join('')+'</div></div>').join('');
+    $('#reading-tools').innerHTML='<div class="tools">'+searchbox('Search this theory','inbook')+
+      '<select id="typeFilter" aria-label="Filter entries by type"><option value="">All entries</option>'+
+      [...counts.keys()].sort().map(k=>'<option value="'+esc(k)+'">'+esc(k)+'</option>').join('')+'</select>'+
+      '<button type="button" id="axioms-first" role="switch" aria-checked="false" aria-controls="article" '+
+      'title="Show all axioms and axiom-definitions at the start of this theory"><span></span>Axioms first</button>'+
+      '<button type="button" id="hide-certificates" role="switch" aria-checked="false"><span></span>Hide certificates</button>'+
+      '<button type="button" id="next-unbadged-proof" hidden>Next unbadged proof <span></span>'+icon('arrow',15)+'</button></div>';
+    const input=$('#inbook'),kind=$('#typeFilter'),clear=$('.tools .clear');
+    // A reading aid only. Use the original typeset runs and link to the
+    // canonical entry so source addresses, citations and proof counts stay unique.
+    window.ADAProofBadge.visibility($('#hide-certificates'));
+    const axiomSwitch=$('#axioms-first'),axiomLink=$('#axiom-contents');
+    axiomSwitch.hidden=!axioms.length;
+    let axiomsFirst=false,previousHash='';
+    function axiomOverview(){
+      return '<section id="axioms" aria-labelledby="axioms-title"><div class="secHead">'+
+        '<h2 id="axioms-title">Axioms and axiom-definitions</h2></div>'+
+        axioms.map(e=>'<div data-axiom="'+esc(e.stamp)+'">'+
+          '<a class="axiomRef" href="#'+esc(e.id)+'" title="View in context">'+
+          '<span class="tag">'+esc(label(e))+'</span>'+(e.title?'<span>'+esc(e.title)+'</span>':'')+
+          icon('arrow',15)+'</a>'+structureBadge(e.value,e.kind)+'<div class="math readingText">'+prose(e.body)+'</div></div>').join('')+
+        '</section>'
+    }
+    function setAxioms(on){
+      axiomsFirst=on;
+      axiomSwitch.setAttribute('aria-checked',String(on));
+      axiomLink.hidden=!on;
+      if(!on)document.getElementById('axioms')?.remove();
+      else if(active===sections[0]&&!document.getElementById('axioms'))
+        article.insertAdjacentHTML('afterbegin',axiomOverview())
+    }
+    axiomSwitch.onclick=()=>{
+      if(!axiomsFirst){
+        previousHash=location.hash;
+        history.pushState(history.state,'','#axioms');
+        navigate()
+      }else{
+        setAxioms(false);
+        if(location.hash==='#axioms'){
+          const url=new URL(location.href);url.hash=previousHash;
+          history.replaceState(history.state,'',url.href);
+          navigate(false)
+        }
+      }
+    };
+    // Only confirmed, local proof paragraphs qualify. The manuscript inventory
+    // excludes imports even if their visible numbers happen to match.
+    const nextProof=$('#next-unbadged-proof');
+    const candidates=entries.filter(e=>e.proof.length&&claims.has(e.stamp));
+    let localProofs=candidates.filter(e=>results.confirmed.has(e.stamp));
+    let proved=new Set(localProofs.map(e=>e.stamp));
+    const subsections=sections.flatMap(s=>s.sub),subLinks=outline.querySelectorAll('.subnav a');
+    function updateSubsectionBadges(){
+      subsections.forEach(({id,range},i)=>{
+        const all=range?.claims.length&&range.claims.every(s=>proved.has(s)&&generated.has(s));
+        for(const title of [subLinks[i],document.getElementById(id)?.querySelector('h3')]){
+          if(!title)continue;
+          const old=title.querySelector('.adaSubsectionBadge');
+          if(!all){old?.remove();continue}
+          if(old)continue;
+          const badge=document.createElement('span');
+          badge.className='adaBadgePortrait adaSubsectionBadge';
+          badge.title='[ADA] generated every proof in this subsection.';
+          badge.setAttribute('role','img');
+          badge.setAttribute('aria-label',badge.title);
+          const tail=title.querySelector('.subsectionTail')||title;
+          tail.append(badge)
+        }
+      })
+    }
+    let unbadged;
+    function updateProofCount(){
+      unbadged=localProofs.filter(e=>!generated.has(e.stamp));
+      const n=unbadged.length;
+      nextProof.hidden=!n;
+      nextProof.querySelector('span').textContent=n;
+      nextProof.title=n+' confirmed proof'+(n===1?' has':'s have')+' no [ADA] badge in this theory.';
+      nextProof.setAttribute('aria-label','Next unbadged proof, '+n+' remaining')
+    }
+    updateProofCount();
+    nextProof.onclick=()=>{
+      const hash=location.hash.slice(1),current=lookup.get(hash)||steps.get(hash),section=anchors.get(hash);
+      const next=unbadged.find(e=>current?e.position>current.position:
+        !section||anchors.get(e.id).index>=section.index)||unbadged[0];
+      if(!next)return;
+      if(hash!==next.id)history.pushState(history.state,'','#'+next.id);
+      navigate();
+      openDrawer(document.getElementById(next.id),'proof',true)
+    };
+    let active;
+    function render(s){
+      if(active===s)return;
+      active=s;
+      $$('#theory-contents .sideGroup').forEach((node,i)=>{
+        node.classList.toggle('active',i===s.index);
+        if(i===s.index)node.firstChild.setAttribute('aria-current','location');
+        else node.firstChild.removeAttribute('aria-current')
+      });
+      const turn=(dir)=>{
+        const neighbor=sections[s.index+dir];
+        if(!neighbor)return '<span></span>';
+        return '<a class="turn '+(dir>0?'next':'prev')+'" href="#'+neighbor.id+'"><span>'+
+          (dir>0?'Next section '+icon('arrow',15):icon('back',15)+' Previous section')+'</span><strong>'+esc(neighbor.title)+'</strong></a>'
+      };
+      article.innerHTML=(axiomsFirst&&s===sections[0]?axiomOverview():'')+
+        '<div id="'+s.id+'" class="secHead">'+(s.title!=='Overview'?'<h2>'+(s.runs.length?subhead(s.runs):esc(s.title))+'</h2>':'')+'</div>'+
+        s.parts.map(p=>p.entry?statement(p.entry):p.kind==='subsection'?'<div class="subsection" id="'+p.id+'"><h3>'+subsectionLabel(subhead(p.runs),p)+'</h3></div>':
+          '<div class="math commentary"><p>'+structureBadge(p.value,'Line')+prose(p.runs)+'</p></div>').join('')+
+        (sections.length>1?'<div class="turns">'+turn(-1)+turn(1)+'</div>':'')+
+        '<a href="#overview" class="returnTop">'+icon('up',16)+' Back to overview</a>';
+      updateSubsectionBadges();
+    }
+    function navigate(scroll=true){
+      const hash=location.hash.slice(1),s=anchors.get(hash)||sections[0];
+      if(hash==='axioms'&&axioms.length)setAxioms(true);
+      input.value=kind.value='';clear.hidden=true;$('.tools kbd').hidden=false;
+      render(s);
+      $('.entry.selected')?.classList.remove('selected');
+      if(steps.has(hash)&&!document.getElementById(hash))
+        openDrawer(document.getElementById(steps.get(hash).id),'proof',true);
+      const goal=document.getElementById(hash);
+      goal?.closest('.entry')?.classList.add('selected');
+      if(scroll||goal)requestAnimationFrame(()=>goal&&hash!=='overview'?goal.scrollIntoView({block:'start'}):window.scrollTo(0,0));
+    }
+    function filter(){
+      const query=fold(input.value.trim());
+      clear.hidden=!query;$('.tools kbd').hidden=!!query;
+      if(!query&&!kind.value){navigate(false);return}
+      const hits=entries.filter(e=>(!kind.value||e.kind===kind.value)&&e.search.includes(query));
+      active=null;
+      article.innerHTML='<p class="message" role="status">'+hits.length+(hits.length===1?' entry':' entries')+'</p>'+
+        hits.map(e=>'<a class="hit" href="#'+esc(e.id)+'"><span class="tag">'+esc(label(e))+'</span><strong>'+esc(e.title||plain(e.body).slice(0,145))+'</strong></a>').join('')
+    }
+    input.oninput=kind.onchange=filter;
+    clear.onclick=()=>{navigate(false);input.focus()};
+    hotkeys(input,()=>navigate(false));
+    input.onkeydown=e=>{if(e.key==='Enter')$('#article .hit')?.click()};
+    content.addEventListener('click',async event=>{
+      const citation=event.target.closest('a.localref,.fitchDetail a[href^="#step-"]');
+      if(citation&&previewReference(event,citation))return;
+      const control=event.target.closest('[data-tool]'),a=event.target.closest('a[href^="#"]');
+      if(a&&a.hash===location.hash&&!event.metaKey&&!event.ctrlKey&&!event.shiftKey&&!event.altKey){event.preventDefault();navigate();return}
+      if(!control)return;
+      const node=control.closest('.entry'),op=control.dataset.tool;
+      if(op!=='copy')return openDrawer(node,op);
+      const url=new URL(location.href);url.hash=node.id;
+      try{await navigator.clipboard.writeText(url.href);control.innerHTML=icon('check',17);setTimeout(()=>control.innerHTML=icon('link',17),1500)}
+      catch{window.prompt('Copy this link',url.href)}
+    });
+    window.addEventListener('hashchange',()=>navigate());navigate(false);
+    // A saved proof can earn credit in another tab without changing a single
+    // line. Keep the active section, search and expanded deductions in place.
+    function refreshCredits(rechecked=false){
+      const before=generated;
+      generated=credits();
+      updateProofCount();
+      updateSubsectionBadges();
+      for(const panel of article.querySelectorAll('.drawer:not([hidden])')){
+        const kind=panel.dataset.kind;
+        if(kind!=='proof'&&kind!=='fitch')continue;
+        const node=panel.closest('.entry'),stamp=node.dataset.entry;
+        if(before.has(stamp)===generated.has(stamp)&&!(rechecked&&kind==='fitch'))continue;
+        const expanded=Array.from(panel.querySelectorAll('.fitchStep'),step=>step.open);
+        openDrawer(node,kind,true);
+        panel.querySelectorAll('.fitchStep').forEach((step,i)=>step.open=expanded[i])
+      }
+    }
+    const recover=()=>recoverOrigins(item,results.confirmed,article,records=>{
+      recovered=records;
+      if(records.stamps.length)refreshCredits();
+    });
+    let stopRecovery=recover();
+    return ()=>{
+      stopRecovery?.();
+      recovered=undefined;
+      // An in-place update may have changed the verification certificate
+      // without changing the manuscript or its generation credits.
+      const next=readResults();
+      const changed=next.source!==results.source||next.confirmed.size!==results.confirmed.size||
+        [...next.confirmed].some(stamp=>!results.confirmed.has(stamp));
+      if(changed){
+        results=next;
+        localProofs=candidates.filter(e=>results.confirmed.has(e.stamp));
+        proved=new Set(localProofs.map(e=>e.stamp));
+        document.querySelector('#adaProofDetails .adaProofDismiss')?.click();
+        for(const button of article.querySelectorAll('[data-tool="proof"]')){
+          const saved=results.confirmed.has(button.closest('.entry').dataset.entry);
+          if(saved!==button.classList.contains('checked')){
+            button.classList.toggle('checked',saved);
+            button.innerHTML=icon('right',16)+'Proof'+(saved?icon('check',15):'')
+          }
+          if(saved){
+            button.title='Saved confirmation. '+results.source;
+            button.setAttribute('aria-description',button.title)
+          }else{
+            button.removeAttribute('title');
+            button.removeAttribute('aria-description')
+          }
+        }
+      }
+      refreshCredits(changed);
+      stopRecovery=recover();
+    };
+  };
+})();

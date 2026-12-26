@@ -1,0 +1,25 @@
+@import url("cloud.css?v=20");
+/* Apply the Library palette to the interface. Authored maths retains its own display settings. */
+:root{
+ --ink:var(--ada-navy);--sub:#4e4965;--quiet:#6e6882;--line:#e6dce6;--light:#eee6ef;--bg:#fff8fb;--hover:#fbebf3;
+ --green:#ae0f4a;--teal:var(--ada-pink);--mint:#fce6f0;--shadow:0 12px 40px #170d3219,0 2px 5px #170d3209;
+}
+::selection{background:#ffd3e4;color:var(--ink)}
+header, .strip{border-color:var(--line)}
+header .brand{font-size:27px;color:var(--ink);gap:6px}
+header .brand>svg{display:none}
+header .brand::before{content:"";display:block;background:#211144 url("ada-logo.png") 4.076% 58.11%/294.66% auto no-repeat;width:36px;aspect-ratio:1;border-radius:100%}
+header .nav,.strip .sym{color:var(--ink)}
+header #docname input:hover,header #docname input:focus{background:var(--bg)}
+button:focus-visible,input:focus-visible,summary:focus-visible{outline-color:var(--ada-pink)}
+#run:not(.running),.primary:not(.running){background:var(--ink);color:white}
+#run:not(.running):enabled:hover,.primary:not(.running):enabled:hover{background:#ae0f4a}
+#run kbd{color:white}
+#saveTheory,.toolbar .tab.active{color:var(--green)}
+.linecount{background:var(--hover);color:var(--ink)}
+#dialog::backdrop{background:#0a07334a;backdrop-filter:blur(3px)}
+#dialog .dhead{background:var(--bg)}
+#dialog .dhead h2{font-family:var(--ada-serif);font-size:22px;letter-spacing:-.02em;font-weight:400}
+#toast{background:var(--ink);color:#fff}
+@media(max-width:1330px){header .brand::before{width:30px}}
+

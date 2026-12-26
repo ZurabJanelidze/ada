@@ -1,0 +1,57 @@
+{
+  "files": {
+    "FONTCOPYING.txt": {
+      "sha256": "dba6e10eac9988f29308b5a0a0be146e13a7ddead16761ef39b52e26866e7600",
+      "size": 4171
+    },
+    "GPL-2.0.txt": {
+      "sha256": "8177f97513213526df2cf6184d8ff986c675afb514d4e68a404010521b880643",
+      "size": 18092
+    },
+    "LPPL.txt": {
+      "sha256": "c1ae6e179a6d28bbd5c483fbacc744acc75e922d598281dc3390aab26126e163",
+      "size": 19036
+    },
+    "NOTICE.txt": {
+      "sha256": "98260970acd4c5778f72b22df9ad2fdbcf9a58bb3cbc3a8b860e3a79effdbba7",
+      "size": 18791
+    },
+    "compiler.bin": {
+      "sha256": "3271106e1b458c9fc3b22a87fcd2ad77106b441f867eece62e34fcff0493537c",
+      "size": 1429642
+    },
+    "core.bin": {
+      "sha256": "5dc3aa4e39c735bc6c2d47f4c2b1a5de39eab14d98a9252cf7fba941bde9b460",
+      "size": 16108931
+    },
+    "engine.js": {
+      "sha256": "18d6f9fb9f07613ecf19a940e4b81149e89e48283cb4d70e6f2cbf60f7377877",
+      "size": 12164
+    },
+    "imports.js": {
+      "sha256": "3978562ba49984e12d48cf0099286f503af8d0de5c4aa56f53a20a31ebba3e20",
+      "size": 5513
+    },
+    "index.js": {
+      "sha256": "e594c5f5f15fccbd83d5ca6b2ef7fd78a083888aca27951461eae160ebdbcb8d",
+      "size": 291
+    },
+    "packages.bin": {
+      "sha256": "b18fc53ce4a2eae21a885a54747627012aa8290183986a66cd3a88318719431b",
+      "size": 10610527
+    },
+    "packs.js": {
+      "sha256": "c0e1c0197cdb5b93ef287625d29174a96097b89ca6f45d739857aec6dec97a55",
+      "size": 5059
+    },
+    "sources.zip": {
+      "sha256": "c4285a11c3ef6f08596289a0cb380f1a628ea60c47a32a79627a26672b4c9c2c",
+      "size": 1725860
+    },
+    "tar.js": {
+      "sha256": "67b3956e53d75710d47a87e644892a33da43582e0fc4656a3c299ea09321de35",
+      "size": 4888
+    }
+  },
+  "version": "0.1.7"
+}

@@ -1,0 +1,8 @@
+#referencePreview{position:fixed;z-index:10000;box-sizing:border-box;width:max-content;max-width:min(32rem,100vw - 20px);max-height:min(60vh,28rem);overflow:auto;overscroll-behavior:contain;padding:12px 16px 15px;border:1px solid var(--line);border-radius:11px;background:#fff;color:#222236;box-shadow:0 4px 12px #211a3612,0 14px 38px #211a3624;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text}
+#referencePreview .referenceHeading{display:flex;gap:16px;align-items:center;justify-content:space-between;color:var(--green);font:600 13px/1.35 system-ui}
+#referencePreview .referenceHeading button{flex-shrink:0;margin:-5px -8px -5px 0;color:var(--sub)}
+#referencePreview .referenceOrigin{margin-top:3px;color:var(--sub);font:12px/1.35 system-ui}
+#referencePreview .referenceStatement{margin-top:6px;white-space:pre-wrap;font:17px/1.45 KaTeX_Main,Georgia,serif}
+#editor :is(.cm-line,.fitchSentence) :is(.citation,.ref,.stepNumber,.manuscriptNumber):hover,.nbPaper>.nbLink[data-reference]:hover{cursor:help;background-color:#29906d14;border-radius:3px}
+#referencePreview.referencePrinted{max-width:calc(100vw - 20px)}
+#referencePreview .referencePaper{position:relative;overflow:hidden}

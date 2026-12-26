@@ -1,0 +1,11 @@
+const find=q=>document.querySelector(q),assert=(ok,why)=>{if(!ok)throw Error(why)};
+const badge=find('figcaption .structureBadge'),a=find('[data-slot=a]'),b=find('[data-slot=b]');
+assert(badge.dataset.structure==='S','Expected both places filled');
+for(const [button,value] of [[a,'N'],[b,'U'],[a,'N'],[b,'S']]){
+ button.click();
+ assert(badge.dataset.structure===value,'Expected '+value)
+}
+assert(find('a[href="structure.html"]')?.getAttribute('aria-current')==='page','Missing Learn link');
+assert(document.documentElement.scrollWidth<=innerWidth,'Guide overflow');
+await wait(800);
+return {width:innerWidth,states:true};

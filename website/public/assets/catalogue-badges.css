@@ -1,0 +1,30 @@
+/* Keep the publication and guide links independently focusable. */
+.badgedPublication{position:relative;display:grid;grid-template-columns:minmax(0,1fr)}
+.badgedPublication:nth-child(even)>.community{--wash:#fceaf0}
+.badgedPublication>.adaProofBadge,.badgedPublication>.structureBadge{position:absolute;z-index:1;margin:0}
+#cards .badgedPublication>.structureBadge{top:10px;left:10px}
+#cards .badgedPublication>.adaProofBadge+.structureBadge{top:49px}
+#cards.grid .badgedPublication>.structureBadge{top:10px;left:auto;right:10px}
+#cards .badgedPublication>.adaProofBadge{top:10px;left:10px}
+.list .badgedPublication>.adaProofBadge{--ada-badge-size:26px}
+@media(max-width:680px){
+ .list .badgedPublication .cardbody{padding-left:48px}
+ #cards.list .badgedPublication>.adaProofBadge,#cards.list .badgedPublication>.structureBadge{top:18px;left:12px}
+ #cards.list .badgedPublication>.adaProofBadge+.structureBadge{top:51px}
+}
+
+/* The diagram measures the wrapper so the edges still meet the node. */
+.mapCanvas>.badgedPublication{position:absolute}
+.badgedPublication>.mapnode{position:relative;min-width:0;padding-right:40px}
+.badgedPublication>.mapnode>.ico{display:none}
+.mapCanvas .adaProofBadge{--ada-badge-size:26px;top:9px;right:9px}
+.compact .badgedPublication>.mapnode{padding:7px}
+.compact .adaProofBadge{--ada-badge-size:24px;top:-4px;right:-4px}
+.mapPublication{display:flex;align-items:flex-start;gap:8px}
+.mapRow .adaProofBadge,#mapDescription .adaProofBadge{--ada-badge-size:24px}
+.mapRow div .adaProofBadge,#mapDescription .adaProofBadge{margin-left:5px;vertical-align:middle}
+
+.mapCanvas .structureBadge{top:9px;right:9px}
+.mapCanvas .adaProofBadge+.structureBadge{top:44px}
+.compact .structureBadge,.compact .adaProofBadge+.structureBadge{top:-4px;left:-4px;right:auto}
+.mapRow div .structureBadge,#mapDescription .structureBadge{margin-left:6px;vertical-align:middle}

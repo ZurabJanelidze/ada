@@ -1,0 +1,76 @@
+#computeBar #searchEngine{
+ flex:none;height:32px;padding:0 7px;border:1px solid var(--line);border-radius:7px;
+ background:white;color:var(--green);font:inherit;font-weight:600;cursor:pointer
+}
+#computeBar #searchEngine:enabled:hover{background-color:var(--mint);border-color:var(--teal)}
+#searchEngine:focus-visible{outline:2px solid #148d80;outline-offset:1px}
+#computeBar #searchEngine:disabled{cursor:default;opacity:.8}
+#computeBar #searchEngine.miloActive{background-color:var(--mint);border-color:var(--teal)}
+#proofOptionsPanel #miloAdvice:disabled{opacity:.7}
+#proofOptionsPanel .miloOptions{flex:none;padding:0 10px 8px;border-bottom:1px solid var(--line);margin-bottom:3px}
+#proofOptionsPanel .miloOptions small{display:block;white-space:normal;color:var(--sub);font-size:12px;line-height:1.35;font-weight:400}
+#proofOptionsPanel .miloOptions a{display:inline-block;margin-top:4px;color:var(--green);font-size:12px;font-weight:600}
+#proofOptionsPanel #proofTeam{float:right}
+/* Reserve a stable area for both durations so the slider stays put when
+   the worker starts, returns a proof or switches to the written check. */
+#proofTime{
+ display:grid;flex:none;line-height:1.15;grid-template-columns:112px 94px;grid-template-rows:1fr 1fr;
+ height:32px;align-items:center
+}
+#computeBar #timing{grid-column:1;grid-row:2}
+#proofTimes:not([hidden]){
+ grid-column:2;grid-row:1/3;display:grid;row-gap:2px;
+ font-size:11px;font-weight:550;font-variant-numeric:tabular-nums;
+ border-left:1px solid var(--line);padding-left:8px
+}
+#proofTimes>span{display:flex;justify-content:space-between;white-space:nowrap}
+#findTime,#checkTime{color:var(--green);font-weight:650}
+@media(max-width:1050px){
+ #proofTime{grid-template-columns:108px;grid-template-rows:14px 14px 26px;height:54px}
+ #proofTimes:not([hidden]){grid-column:1;grid-row:3;border:0;padding:0 8px 0 0;row-gap:0}
+}
+#timeLeft,#outputTime,#computeBar #timing{
+ color:var(--green);font-size:12px;font-weight:600;font-variant-numeric:tabular-nums
+}
+#computeBar #timing{display:block;contain:inline-size;white-space:nowrap}
+#computeBar #timing:empty,#outputTime:empty,#timeLeft:empty{display:none}
+#outputTime,#timeLeft{white-space:nowrap}
+#timeLeft{color:var(--sub);overflow:hidden;text-overflow:ellipsis}
+@media(max-width:640px){#timeLeft{display:none}}
+/* Let the slider give up space before moving controls to a second line. */
+#computeBar{flex-wrap:wrap}
+#computeBar #limit{flex:1 1 60px;max-width:clamp(130px,19vw,320px)}
+@media(max-width:1500px){
+ #computeBar #depGraph span,#computeBar #stopCompute span{display:none}
+}
+@media(max-width:1320px){
+ #computeBar #importFolder span{display:none}
+}
+@media(max-width:980px){
+ #computeBar label[for=searchEngine]{display:none}
+}
+@media(max-width:870px){
+ #computeBar #limit{max-width:none}
+}
+@media(max-width:480px){
+ #computeBar #searchEngine{padding:0 3px}
+ #proofTime{grid-template-columns:100%;width:80px}
+ #proofTimes:not([hidden]){font-size:10px;padding:0}
+ #computeBar #timing span{display:none}
+ #computeBar #timing{white-space:normal;font-size:11px}
+ #computeBar label[for=limit]{font-size:0;line-height:1.1}
+ #computeBar label[for=limit]::before{content:"Search time";font-size:11px}
+ #computeBar #limit{min-width:30px;flex-basis:36px}
+}
+@media(max-width:355px){
+ #computeBar{column-gap:2px}
+ #computeBar :is(#importFolder,#stopCompute,#computeAllProofs,#deleteAllProofs){padding-inline:4px}
+ #proofTime{width:72px}
+ #computeBar #searchEngine{font-size:11px}
+ #computeBar label[for=limit]::before{font-size:10px}
+ #computeBar #limit{flex-basis:30px}
+}
+@media(max-height:520px){
+ #computeBar #searchEngine{height:27px}
+ #proofTime{line-height:1.05}
+}

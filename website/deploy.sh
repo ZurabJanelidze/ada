@@ -1,0 +1,12 @@
+#!/bin/bash
+# Ordinary runs upload to Cloudflare Pages and GitHub. Migrations are explicit.
+set -euo pipefail
+if [[ ${1-} = --pages-zip && ${2-} != /* && $# = 2 ]]; then
+  set -- --pages-zip "$PWD/$2"
+fi
+cd "$(dirname "$0")"
+case "${1-}" in
+  ""|--check|--pages-zip|--github-only|--cloudflare-only|--migrate|--structure-badges) ;;
+  *) echo "Usage: bash deploy.sh [--check | --pages-zip FILE.zip | --github-only | --cloudflare-only | --migrate | --structure-badges]" >&2; exit 2 ;;
+esac
+exec node tools/deploy.mjs "$@"

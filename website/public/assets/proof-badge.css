@@ -1,0 +1,130 @@
+/* Use the same portrait crop as the circular [ADA] wordmark. */
+a.adaProofBadge,.adaBadgePortrait{
+  display:inline-block;
+  box-sizing:border-box;
+  vertical-align:middle;
+  flex:0 0 var(--ada-badge-size,30px);
+  width:var(--ada-badge-size,30px);
+  height:var(--ada-badge-size,30px);
+  border-radius:50%;
+  background:#211144 url("ada-logo.png") 4.076% 58.11%/294.66% auto no-repeat !important;
+  box-shadow:0 0 0 2px #fff,0 0 0 3px #e98eaf;
+}
+a.adaProofBadge:hover,a.adaProofBadge:focus-visible{
+  outline:2px solid #ca2767;
+  outline-offset:2px;
+}
+.adaProofEnd{white-space:nowrap}
+.adaBadgePortrait.adaQedBadge{
+  --ada-badge-size:1.05em;
+  font:inherit;
+  padding:0;
+  border:0;
+  min-width:0;
+  min-height:0;
+  cursor:pointer;
+  vertical-align:-.16em;
+  margin-inline:.4em .12em;
+  box-shadow:0 0 0 1px #fff,0 0 0 2px #e98eaf;
+}
+.adaBadgePortrait.adaQedBadge:is(:hover,:focus-visible,[aria-expanded=true]){
+  outline:2px solid #c3276d;
+  outline-offset:2px;
+}
+.adaProofDetails{
+  position:fixed;
+  z-index:100000;
+  display:flex;
+  flex-direction:column;
+  box-sizing:border-box;
+  width:min(388px,100vw - 24px);
+  max-height:calc(100vh - 24px);
+  max-height:calc(100dvh - 24px);
+  background:#fff;
+  border:1px solid #e4d5e1;
+  border-radius:16px;
+  box-shadow:0 16px 48px #240c3926,0 3px 8px #2f164410;
+  overflow:hidden;
+  color:#171333;
+  font:400 14px/1.42 system-ui,sans-serif;
+  text-align:left;
+  overflow-wrap:anywhere;
+  white-space:normal;
+}
+.adaProofDetails:focus-visible{outline:2px solid #c3276d;outline-offset:1px}
+.adaCertificateHead{
+  display:flex;align-items:center;gap:12px;flex:none;
+  background:linear-gradient(104deg,#fff0f6,#fffafd);border-bottom:1px solid #f2dfe9;
+  padding:15px 10px 15px 20px
+}
+.adaCertificateCaption{min-width:0;flex:1}
+.adaCertificateTitle{font:600 21px/1.15 Georgia,serif;letter-spacing:-.025em}
+.adaCertificateClaim{
+  margin-top:3px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:#6e425b;font-size:13px
+}
+.adaProofDetails .adaProofDismiss{
+  flex:none;padding:0;width:34px;height:34px;border:0;border-radius:50%;
+  font:400 22px/1 system-ui,sans-serif;color:#675779;background:transparent;cursor:pointer
+}
+.adaProofDetails .adaProofDismiss:is(:hover,:focus-visible){color:#ac1053;background:#fbe2ee}
+.adaCertificateBody{
+  padding:15px 19px;overflow:auto;overscroll-behavior:contain;min-height:0;
+  scrollbar-width:thin;scrollbar-color:#cdb9ca transparent
+}
+.adaProofDetails .adaProofMetrics{
+  display:grid;grid-template-columns:1fr 1fr;gap:12px 16px;
+  margin:0 0 13px;padding:0 0 13px;border-bottom:1px solid #efe7ee
+}
+.adaProofMetrics dt,.adaProofCaption{
+  color:#844361;font-size:11px;font-weight:650;letter-spacing:.065em;text-transform:uppercase
+}
+.adaProofMetrics dd,.adaEngineName{
+  display:block;margin:2px 0 0;font:600 16px/1.3 system-ui,sans-serif;font-variant-numeric:tabular-nums
+}
+.adaStrategyList{padding:0 0 0 17px;margin:4px 0 0;list-style:disc}
+.adaStrategyList li{margin:3px 0 0}
+.adaStrategyList li:first-child{font-weight:600}
+.adaStrategyList li::marker{color:#c52a6a}
+.adaStrategyTree{margin-top:8px;font-size:13px}
+.adaStrategyTree summary{
+  display:flex;align-items:center;gap:8px;padding:4px 2px;
+  list-style:none;color:#a40c4d;font-weight:600;cursor:pointer
+}
+.adaStrategyTree summary::-webkit-details-marker{display:none}
+.adaStrategyTree summary::before{
+  content:"";display:inline-block;width:6px;height:6px;
+  border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(-45deg)
+}
+.adaStrategyTree[open] summary::before{transform:rotate(45deg) translateY(-2px)}
+.adaStrategyTree summary:hover{text-decoration:underline}
+.adaStrategyTree summary:focus-visible{outline:2px solid #c3276d;outline-offset:1px}
+.adaStrategyTree>.adaTraceGroup{
+  margin-top:5px;padding:7px 10px;background:#fcf7fa;
+  border-radius:8px;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin
+}
+.adaTraceRow{position:relative;padding-block:3px;min-width:120px}
+.adaTraceRow>.adaTraceGroup{padding-left:15px;margin-left:4px;border-left:1px solid #d9b3c8}
+.adaTraceRow .adaTraceRow::before{
+  content:"";position:absolute;left:-15px;top:12px;width:11px;height:1px;background:#d9b3c8
+}
+.adaMiloSuggestions{margin-top:12px;border-top:1px solid #efe7ee;padding-top:11px}
+.adaMiloPair{font-size:13px;color:#534962;margin-top:5px}
+.adaStrategyMissing{margin-top:6px;color:#675779}
+.adaCertificateCheck{
+  display:flex;align-items:baseline;justify-content:space-between;gap:8px;
+  flex:none;padding:11px 19px;background:#faf9fb;border-top:1px solid #eee8ef;color:#534962;font-size:13px
+}
+.adaCertificateCheck span{flex:none}
+.adaCertificateCheck strong{text-align:right;font-weight:600}
+.adaCertificateCheck[data-state=confirmed] strong{color:#08684e}
+.adaCertificateCheck[data-state=invalid] strong{color:#a82038}
+@media(max-height:360px){
+  .adaCertificateHead{padding-block:6px}
+  .adaCertificateCheck{padding-block:6px}
+}
+@media print{
+  .adaBadgePortrait.adaQedBadge,.adaProofDetails{display:none}
+}
+
+body.hideCertificates :is(.adaQedBadge,.adaSubsectionBadge,.adaProofDetails),
+body.hideCertificates #docname .adaProofBadge{display:none!important}

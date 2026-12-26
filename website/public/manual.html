@@ -1,0 +1,1206 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#fff8fb">
+<meta name="description" content="The [ADA] manual, from the syntax and interpretation of an expression to checking arguments, searching for proofs and publishing a theory. Edit and verify the examples.">
+<title>[ADA] documentation · Mathematical Theory Lab</title>
+<link rel="stylesheet" href="assets/site.css?v=15">
+<link rel="stylesheet" href="assets/wordmark.css">
+<link rel="stylesheet" href="assets/ada-theme.css?v=30">
+<link rel="stylesheet" href="assets/manual.css?v=1">
+<link rel="stylesheet" href="assets/ada-help/chat.css?v=3">
+<script defer src="assets/ada-help/voice.js?v=1"></script>
+<script defer src="assets/ada-help/chat.js?v=9"></script>
+</head>
+<body data-page="manual">
+<a href="#start" class="skip">Skip to first chapter</a>
+<header id="header"></header>
+<main id="content" class="manualLayout wrap" tabindex="-1">
+<aside id="manualRail" aria-label="Documentation">
+<button id="manualToggle" type="button" aria-controls="manualNav" aria-expanded="false">Contents and search</button>
+<div id="manualNav">
+<label for="manualQuery">Find in the manual</label>
+<input type="search" id="manualQuery" placeholder="Search topics or commands" autocomplete="off">
+<div id="manualMatches" hidden></div>
+<div id="manualContents"><p>Getting started</p>
+<a href="#start"><span>01</span>Your first theory</a>
+<a href="#language"><span>02</span>The manuscript language</a>
+<a href="#views"><span>03</span>Writing and reading the same proof in four views</a>
+<p>Foundations</p>
+<a href="#syntax"><span>04</span>The explicit language</a>
+<a href="#semantics"><span>05</span>Meaning, scope and evidence</a>
+<a href="#arguments"><span>06</span>Theories and proofs as arguments</a>
+<a href="#logic"><span>07</span>Deduction and specialisation</a>
+<p>Using the Lab</p>
+<a href="#editor"><span>08</span>Editing a mathematical manuscript</a>
+<a href="#search"><span>09</span>Writing, finding and checking proofs</a>
+<a href="#workspace"><span>10</span>Saving work and inheriting theories</a>
+<a href="#publishing"><span>11</span>Preparing, exporting and publishing an edition</a>
+<a href="#reading"><span>12</span>Reading, comparing and exploring the Lab</a>
+<p>Replay and practice</p>
+<a href="#python"><span>13</span>Python commands and replay</a>
+<a href="#practice"><span>14</span>Problems to work through</a></div>
+<button id="manualPrint" type="button">Print or save as PDF</button>
+</div>
+</aside>
+<article id="manual">
+<div class="manualIntro">
+<p class="manualEyebrow">Mathematical Theory Lab</p>
+<h1><span class="wordmark"><span>[</span>ADA<span>]</span></span> documentation</h1>
+<p>Write a mathematical argument, inspect its formal meaning and check every step. Work through 21 editable examples, or look up a rule as you build and publish your own theory.</p>
+<div class="manualMeta"><a href="#start">Start with a proof</a><a href="#syntax">Formal reference</a><a href="#practice">Practice problems</a></div>
+</div>
+<section id="start">
+<h2><span class="chapterNo">01</span>Your first theory</h2>
+<p>Suppose every arrow from <i>a</i> to <i>b</i> has a reverse. Can we go from <i>b</i> to <i>a</i>? The rule about reversals alone tells us nothing about whether there is an arrow to reverse. The following manuscript makes that distinction visible.</p>
+<pre data-example><code>Theory 1 (Reversing an arrow).
+Formulators 1.1. a, b, R(,).
+Axiom 1.2 (reverse). For any x, y, if R(x,y) then R(y,x).
+Axiom 1.3. R(a,b).
+Theorem 1.4. R(b,a).
+Conclude by reverse with a, b: R(b,a). QED.</code></pre>
+<p>Choose <strong>Check</strong>. You should see one confirmed proof. Swap <code>a, b</code> after <code>with</code> and check again. The rule would now require exactly the fact we are trying to prove. Restore the original with <strong>Reset</strong>. Changes to this example stay on this page until you download them or open a copy in the editor.</p>
+<p><strong>Working with the examples.</strong> Use Ctrl+Enter or ⌘+Enter in a numbered example to check the steps you wrote. The checker will not search for missing steps. In the online manual, choose <strong>Open in editor</strong> to try a proof search or inspect the [ADA] and Python views in a new tab. Use <strong>Save .ada</strong> to keep a file. An example you edit here is lost when you reload the page.</p>
+<h3 id="let-the-editor-fill-in-the-inputs">Let the editor fill in the inputs</h3>
+<p>In the first example we can write <code>Conclude R(b,a) by reverse.</code> Why can we omit <code>with a, b</code>? The rule declares <i>x</i> and then <i>y</i>. Its conclusion is <code>R(y,x)</code>. To obtain <code>R(b,a)</code> we must therefore put <i>a</i> in the place of <i>x</i> and <i>b</i> in the place of <i>y</i>. The premise <code>R(a,b)</code> is available by Axiom 1.3.</p>
+<p>Try typing <code>Conclude R(b,a) by reverse:</code> in Source or Notebook. Notice the colon in place of the full stop. This time we are asking [ADA] to supply the inputs in the text of the proof.</p>
+<pre><code>Conclude R(b,a) by reverse with a, b.</code></pre>
+<p>We can also write <code>Conclude by reverse: R(b,a).</code> Here [ADA] first applies the rule as written and compares the entire result with the one after the colon. If this fails, [ADA] looks for a substitution and checks the deduction again. When you type the full stop, the editor inserts the inputs only if this second check was needed. In v57, [ADA] tries dropping trailing arguments before filling them. It stops at the first application that satisfies the deduction, including any premises you specified with <code>from</code>.</p>
+<p>Place the cursor in a completed deduction and choose <strong>Show inferred inputs</strong> in <strong>Proof</strong> to see the inputs without changing your proof. Opening, pasting and rechecking a proof leave its wording intact. To select a different application, supply the inputs after <code>with</code>. [ADA] checks the inputs you supply.</p>
+<h3 id="read-the-six-lines">Read the six lines</h3>
+<ol>
+<li><code>Theory</code> starts the argument in which we build our mathematics. A theory can grow one declaration at a time.</li>
+<li>A <strong>formulator</strong> is a pattern with a specified number of places. The declarations fix two names and a two-place pattern. They give no evidence that any two names are related, or that the names denote distinct things.</li>
+<li>An <strong>axiom</strong> is an assumption of this theory. Here it gives a rule. The optional title <code>reverse</code> makes the rule easy to cite.</li>
+<li>A second assumption supplies an instance of the premise.</li>
+<li>A <strong>theorem</strong> announces a claim for which a justification is needed. In its own proof we cannot appeal to it as a fact.</li>
+<li>The proof uses the ordered pair of inputs <code>a, b</code>, checks the premise against the available evidence and returns <code>R(b,a)</code>. The colon after the inputs introduces the expected result. The full stop ends the sentence. <code>QED.</code> ends the proof.</li>
+</ol>
+<p><strong>Try a second proof.</strong> Append the following two lines. First predict which assumption the checker will need. Can you shorten the proof by choosing a different justification?</p>
+<pre><code>Corollary 1.5. R(a,b).
+Conclude by Axiom 1.2 with b, a: R(a,b). QED.</code></pre>
+<details><summary>Show a shorter proof</summary><p>The displayed proof uses Theorem 1.4 to supply the premise. The conclusion is also Axiom 1.3, so <code>Conclude as in Axiom 1.3. QED.</code> suffices. This difference between <em>using</em> a rule and <em>citing</em> a fact recurs throughout [ADA].</p></details>
+<h3 id="read-the-same-deduction-three-ways">Read the same deduction three ways</h3>
+<p>In the editor, select <strong>View → Explicit [ADA] · Fitch</strong>, then <strong>View → Python commands</strong>. The same six lines support all three readings. Here are the central parts with the names of intermediate objects shortened.</p>
+<table>
+<thead><tr><th>In the manuscript</th><th>In the explicit statement</th><th>In Python</th></tr></thead>
+<tbody>
+<tr><td><code>R(a,b)</code></td><td><code>[R[a][b]]</code></td><td><code>T.assume('[R[a][b]]')</code></td></tr>
+<tr><td><code>For any x, y, if R(x,y) then R(y,x)</code></td><td><code>[[x][y][R[x][y]]:[R[y][x]]]</code></td><td><code>T.assume(reverse)</code> with the inference stored in <code>reverse</code></td></tr>
+<tr><td><code>Conclude by reverse with a, b: R(b,a).</code></td><td><code>[R[b][a]]</code></td><td><code>p.conclude(reverse, 'a', 'b')</code></td></tr>
+</tbody></table>
+<p>For a first visit, continue with <a href="#language">the manuscript language</a> and <a href="#search">proof search</a>. To understand what the machine actually compares, start with <a href="#syntax">explicit syntax</a>, then study <a href="#semantics">binding and interpretation</a>. The <a href="#python">Python chapter</a> runs this first example independently.</p>
+</section>
+<section id="language">
+<h2><span class="chapterNo">02</span>The manuscript language</h2>
+<p>The source language mixes mathematical notation, short English clauses and instructions to the checker. An author can introduce new infix symbols and phrases. As a result the reading of an expression depends on earlier declarations. The tables below use the default logical readings. See <a href="#syntax">the explicit grammar</a> for the language after that ambiguity has been resolved.</p>
+<h3 id="where-a-sentence-ends">Where a sentence ends</h3>
+<p>Start each theory heading, declaration and theorem on its own line. Write the proof below its claim. It may be one paragraph or several lines of complete sentences. Put a full stop after a number and another at the end of the statement. Within a proof, put a full stop after each step, including <code>QED.</code> A dot in <code>1.12</code> separates address components. The next dot ends the heading.</p>
+<pre><code>Theory 1 (Title).
+# Section (Title):
+## Subsection (Title):
+Formulators 1.1. a, b, P(), R(,).
+Axiom 1.2 (name for a fact). P(a).
+Lemma 1.3 (name for a result). P(a).
+Conclude as in Axiom 1.2. QED.</code></pre>
+<p>Theory numbers distinguish roots. Within a root, the two parts of <code>1.3</code> identify the theory and the item. Section headings have their own hierarchy. They do not open a proof scope. A label such as <code>Step 1</code> identifies a deduction within one proof. In an expression, square brackets instead belong to the explicit syntax.</p>
+<table>
+<thead><tr><th>Declaration</th><th>Effect</th></tr></thead><tbody>
+<tr><td><code>Formulators</code></td><td>Fix patterns. The arity and literal parts together identify each one.</td></tr>
+<tr><td><code>Axiom</code></td><td>Add a premise. Give the vocabulary explicitly to avoid accidentally introducing a new symbol in an assumption.</td></tr>
+<tr><td><code>Axiom-Definition</code></td><td>Add a defining assumption, for example an equivalence. Include its mathematical cost when listing the axioms of the theory.</td></tr>
+<tr><td><code>Theorem-Definition</code></td><td>Introduce fresh notation with a proved defining equation. The editor can supply the introduction proof. A binary operation may define a unary one, as in <code>Square(x) = M(x,x)</code>.</td></tr>
+<tr><td><code>Lemma</code>, <code>Theorem</code>, <code>Proposition</code>, <code>Corollary</code></td><td>State a proof obligation. These differ in exposition. They have the same force once proved.</td></tr>
+<tr><td><code>Conjecture</code> or an argument's <code>Goal</code></td><td>Record a target. A target can guide search. It supplies no evidence.</td></tr>
+<tr><td><code>Argument</code>, <code>Proof</code>, <code>QED</code></td><td>Open a block or close it. A proof paragraph also creates an argument, even when the opening word is implicit.</td></tr>
+<tr><td><code>Inherit</code></td><td>Carry an earlier theory's vocabulary and results into a later one. See <a href="#workspace">inheritance</a> for separate files and published editions.</td></tr>
+</tbody></table>
+<h3 id="declaring-a-vocabulary">Declaring a vocabulary</h3>
+<p>Read an empty pair of parentheses as one place. Commas inside the pair separate places. A name with no places is nullary. In the last column below we display just the formula, before enclosing it as a one-component statement.</p>
+<table>
+<thead><tr><th>Pattern</th><th>Use</th><th>Formula</th></tr></thead><tbody>
+<tr><td><code>a</code></td><td><code>a</code></td><td><code>a</code></td></tr>
+<tr><td><code>f()</code></td><td><code>f(a)</code></td><td><code>f[a]</code></td></tr>
+<tr><td><code>M(,)</code></td><td><code>M(a,f(b))</code></td><td><code>M[a][f[b]]</code></td></tr>
+<tr><td><code>T(,,)</code></td><td><code>T(a,b,c)</code></td><td><code>T[a][b][c]</code></td></tr>
+<tr><td><code>() precedes ()</code></td><td><code>a precedes b</code></td><td><code>[a] precedes [b]</code></td></tr>
+<tr><td><code>() is admissible</code></td><td><code>f(a) is admissible</code></td><td><code>[f[a]] is admissible</code></td></tr>
+<tr><td><code>⟨(,)⟩</code></td><td><code>⟨a,b⟩</code></td><td><code>⟨[a][b]⟩</code></td></tr>
+</tbody></table>
+<p>In a declaration <code>T()()()</code> gives three consecutive places too. Older manuscripts use underscores for places, as in <code>_ precedes _</code>. An underscore inside a name such as <code>x_1</code> can belong to the literal name. Prefer empty parentheses for new declarations. An open place inside a substitution, as in <code>M(,c)</code>, is intentional. It leaves only the first input to be supplied.</p>
+<pre data-example><code>Theory 1 (Strict order).
+Formulators 1.1. () precedes ().
+Axiom 1.2 (transitivity). For any x, y, z, if x precedes y, y precedes z then x precedes z.
+Theorem 1.3. For any x, y, z, if x precedes y then (y precedes z implies x precedes z).
+Let x, y, z be such that x precedes y.
+Assume y precedes z.
+Conclude by transitivity with x, y, z: x precedes z.
+We have shown that if y precedes z then x precedes z.
+We have shown that for any x, y, z, if x precedes y then (y precedes z implies x precedes z). QED.</code></pre>
+<p>The title is a mnemonic. Transitivity alone does not impose irreflexivity. Replace <code>precedes</code> throughout by <code>can reach</code>. Which part of the argument changes?</p>
+<details><summary>Inspect the two levels of implication</summary><p>The literal pattern changes and the argument keeps its shape. The axiom has two conditions at one colon. The theorem assumes the first condition and returns a whole implication. The proof obtains it by temporarily assuming the second condition. In the Fitch view, trace the two successive discharges.</p></details>
+<h3 id="write-a-rule-and-control-its-scope">Write a rule and control its scope</h3>
+<p>A common rule has four lists. Capital letters below stand for whole lists. An assertion may itself be a parenthesised clause.</p>
+<table><thead><tr><th>Source pattern</th><th>Reading</th></tr></thead><tbody>
+<tr><td><code>For any X, if A then for some Y we have B</code></td><td>Inputs X, hypotheses A, outputs Y and results B, all at one colon.</td></tr>
+<tr><td><code>For any X, if A then B</code></td><td>No outputs. Separate multiple inputs or hypotheses by commas.</td></tr>
+<tr><td><code>For any X, we have B</code></td><td>No conditions. The shorter <code>For any X, B</code> works when the end of the input list is clear.</td></tr>
+<tr><td><code>There exists Y such that B</code></td><td>Fresh outputs together with their facts. <code>There is some Y such that B</code> is another spelling.</td></tr>
+<tr><td><code>For any X, there exists Y such that B</code></td><td>One joint choice for Y for each assignment to X. The choice may depend on X.</td></tr>
+<tr><td><code>If A then B</code> or <code>A implies B</code></td><td>A rule without new inputs. To make the result a separate rule, write <code>If A then (if B then C)</code>.</td></tr>
+<tr><td><code>For any X, A iff B</code></td><td>Two directions with the same parameters. In <code>There exists x such that P(x) iff Q(x)</code> both directions concern one witness.</td></tr>
+</tbody></table>
+<p>You can add <code>holds</code> after an assertion. For example, <code>If P(a) holds then Q(a).</code> means the same as <code>If P(a) then Q(a).</code> The same applies in proofs, as in <code>Assume P(a) holds.</code>, <code>Suppose Q(a) holds.</code> and <code>Conclude Q(a) holds.</code> A declared formulator such as <code>() holds</code> keeps its own meaning.</p>
+<p>Use <code>if</code> for hypotheses and <code>then</code> to separate them from results. With <code>if</code>, the canonical output wording is <code>then for some y we have …</code>. For an existential statement that is itself the conclusion, write <code>then (there exists y such that …)</code>. Compare these readings with <code>P()</code> and <code>R(,)</code> fixed.</p>
+<pre><code>For any x, if P(x) then for some y we have R(x,y)
+[[x][P[x]]:[y][R[x][y]]]
+
+For any x, if P(x) then (there exists y such that R(x,y))
+[[x][P[x]]:[:[y][R[x][y]]]]</code></pre>
+<p>One application of the first rule yields the witness and its fact. One application of the second gives an existential rule that you can apply in a further step. The distinction matters when you count deductions or need a fresh name.</p>
+<h3 id="parentheses-commas-and-logical-words">Parentheses, commas and logical words</h3>
+<p>Commas inside an application separate its arguments. Outside it they can concatenate statements. <code>and</code> also joins assertions, but interacts differently with <code>or</code>. A declared formulator using a logical word can change its reading. To inspect a particular sentence, place the cursor there and choose <strong>[ADA] Expression</strong>.</p>
+<table><thead><tr><th>Write</th><th>Read</th></tr></thead><tbody>
+<tr><td><code>P(a) and Q(a) or S(a)</code></td><td><code>(P(a) and Q(a)) or S(a)</code></td></tr>
+<tr><td><code>P(a), Q(a) or S(a)</code></td><td><code>P(a) and (Q(a) or S(a))</code></td></tr>
+<tr><td><code>P(a) and: Q(a) or S(a)</code></td><td>The grouping colon in a proof takes the remainder together, as in the preceding reading.</td></tr>
+<tr><td><code>P(a) or Q(a) is false</code></td><td>Only the second alternative is negated.</td></tr>
+<tr><td><code>It is false that P(a) and Q(a)</code></td><td>Negate the conjunction. The wording <code>(P(a) and Q(a)) is false</code> makes the boundary visible.</td></tr>
+<tr><td><code>If P(a) then Q(a) iff S(a)</code></td><td>The result is the equivalence. Compare <code>(If P(a) then Q(a)) iff S(a)</code>.</td></tr>
+</tbody></table>
+<p>Inspect <a href="#logic">the default expansions</a> of <code>true</code>, <code>false</code>, <code>contradiction</code>, disjunction and equality. In particular, if your theory declares <code>() = ()</code> then equality can be its own binary formulator. The rules for transporting properties must come from your theory in that case.</p>
+<h3 id="opening-and-closing-a-paragraph-proof">Opening and closing a paragraph proof</h3>
+<table><thead><tr><th>Sentence</th><th>Effect on the current argument</th></tr></thead><tbody>
+<tr><td><code>Let R(), u be arbitrary.</code></td><td>Open a child with a unary parameter and a nullary parameter. No fact about them is assumed.</td></tr>
+<tr><td><code>Let x, y, z be such that x = y, y = z.</code></td><td>Open a child with three parameters followed by two hypotheses.</td></tr>
+<tr><td><code>Assume P(a).</code></td><td>Open a child with this premise. Each further ordinary <code>Assume</code> opens another level.</td></tr>
+<tr><td><code>Assume moreover P(a).</code> or <code>Suppose P(a).</code></td><td>Add a premise at the current level. The premise will belong to the result of that block.</td></tr>
+<tr><td><code>Assume we are given R(x,y).</code></td><td>Make the needed local inputs explicit through the given expression. Check which names were already fixed before relying on the inferred list.</td></tr>
+<tr><td><code>Now let x be arbitrary.</code></td><td>Close the preceding local argument and start another at its level.</td></tr>
+<tr><td><code>Conclude P(a).</code></td><td>Ask for a justified conclusion. State the evidence explicitly with <code>as in</code>, <code>from</code> or <code>by</code> when necessary.</td></tr>
+<tr><td><code>We can let w be such that P(w).</code></td><td>Justify the choice of a fresh witness. This is a conclusion.</td></tr>
+<tr><td><code>We have shown that if P(a) then Q(a).</code></td><td>Close the innermost child and check its result against the sentence. <code>This proves …</code> is another spelling.</td></tr>
+<tr><td><code>QED.</code></td><td>Finish the proof. A final chain of unclosed subarguments can be closed here. Write out intermediate closures while learning or whenever the scope is hard to see.</td></tr>
+</tbody></table>
+<h3 id="labels-components-and-substitutions">Labels, components and substitutions</h3>
+<p>In the next proof, count the four components of the first step before reading the application. Which one can move a property from <i>a</i> to <i>b</i>?</p>
+<pre data-example><code>Theory 1 (Transport).
+Lemma 1.1. For any a, b, F(), if a = b then F(a) = F(b).
+[1.1.1] Let a, b, F() be such that a = b.
+Let P() be such that P(F(a)).
+Conclude by [1.1.1]#4 with P(F()): P(F(b)).
+We have shown F(a) = F(b).
+We have shown that for any a, b, F(), if a = b then F(a) = F(b). QED.</code></pre>
+<p>The declarations <code>a</code>, <code>b</code> and <code>F()</code> occupy the first three places. Component 4 is the equality. Its input is a unary test. Substituting <code>P(F())</code> makes its premise exactly the fact in the second line of the proof. Try using <code>P()</code> alone. Which premise is missing now?</p>
+<details><summary>Work it out</summary><p>The shorter test requires <code>P(a)</code> and gives <code>P(b)</code>. The available premise is <code>P(F(a))</code>. You can also try <code>(z) ↦ (P(F(z)))</code> as an explicit one-parameter abstraction. Compare the input recorded in the two Python views.</p></details>
+<p>Type <code>[]</code> before a deduction to mark it. In this example, cite the first deduction as <code>Step 1</code>. The source file above uses its stored address <code>[1.1.1]</code>. With all three declarations shown here, append <code>#4</code> to select the equality. If the three declarations are hidden, append <code>#1</code>. For a named equivalence, try <code>the forward direction of</code> and <code>the reverse direction of</code>. An address such as <code>@4</code> refers to the editor's line numbering, which can differ from a theorem number.</p>
+<pre data-example><code>Theory 1 (Two ways to test a point).
+Formulators 1.1. P(), Q(), a, b.
+Axiom-Definition 1.2 (comparison). For any x, P(x) iff Q(x).
+Axiom 1.3. P(a).
+Axiom 1.4. Q(b).
+Theorem 1.5. Q(a).
+Conclude by the forward direction of comparison with a: Q(a). QED.
+Theorem 1.6. P(b).
+Conclude by comparison#2 with b: P(b). QED.</code></pre>
+<p>Replace <code>comparison#2</code> by <code>the reverse direction of comparison</code>. In a rule with several inputs, list them in declaration order, or name them with <code>with b for y and a for x</code>. <code>Conclude as in</code> repeats evidence. <code>Conclude by</code> asks to use it. <code>Conclude by specialising</code> can preserve the conditions of a rule. The checker can infer omitted inputs from the result and available evidence.</p>
+<h3 id="witnesses-that-can-be-used-again">Witnesses that can be used again</h3>
+<p>Each point has a successor. Use that assertion twice, starting the second application at the output of the first. No uniqueness assumption is needed.</p>
+<pre data-example><code>Theory 1 (Two successive links).
+Formulators 1.1. R(,).
+Axiom 1.2 (successor). For any x, there exists y such that R(x,y).
+Theorem 1.3. For any x, there exists y, z such that R(x,y) and R(y,z).
+Let x be arbitrary.
+Conclude by successor with x, calling the witness p: p and R(x,p).
+Conclude by successor with p, calling the witness q: q and R(p,q).
+Conclude R(x,p) and R(p,q).
+We have shown that for any x, there exists y, z such that R(x,y) and R(y,z). QED.</code></pre>
+<p>Choose <code>x</code> instead of <code>p</code> as the second input. What is the strongest conclusion these two applications now support? Try writing a theorem about two arrows out of <i>x</i>. Can you demand distinct endpoints?</p>
+<details><summary>Check the conclusion with a model</summary><p>The two facts now have the form <code>R(x,p)</code> and <code>R(x,q)</code>. Alter the final conjunction and statement accordingly. Distinctness does not follow. The one-point relation with one loop satisfies the axiom, yet every output is the same point. Fresh spelling prevents accidental capture and carries no inequality assertion.</p></details>
+<h3 id="a-separate-argument-as-a-proof">A separate argument as a proof</h3>
+<pre data-example><code>Theory 1 (A reusable argument).
+Formulators 1.1. P(), Q().
+Argument 1.2 (First argument).
+Assume x, P(x).
+Conclude P(x).
+QED.
+Argument 1.3 (Second argument).
+Assume y, Q(y).
+Conclude Q(y).
+QED.
+Theorem 1.4. For any z, if P(z) then P(z).
+Proof of Theorem 1.4 by Argument 1.2.</code></pre>
+<p>Try linking 1.4 to 1.3. Both arguments follow the same pattern, but the unary names were fixed separately in 1.1. A change in the local spelling of <code>x</code> to <code>z</code> is permissible. Changing the fixed <code>P()</code> into <code>Q()</code> is not. In an attached paragraph the editor normally creates the link for you.</p>
+<p>For additional spellings and translations in either direction, use the <strong>Translation dictionary</strong> in the editor's Help menu. Its examples distinguish the expression, the action that uses it and the manuscript line that records the action.</p>
+</section>
+
+<section id="views">
+<h2><span class="chapterNo">03</span>Writing and reading the same proof in four views</h2>
+<p>Choose a language from the selector at the left of the source toolbar. On narrow screens, open <strong>View</strong> at the top of the editor. Switching between [ADA] and Python uses the same translation of the current document. Edit a sentence in <strong>Source</strong> or directly on the printed page in <strong>Notebook</strong>. The original manuscript, the saved file and the proof status all survive a change of view.</p>
+<table><thead><tr><th>View</th><th>What to look for</th><th>Use it to answer</th></tr></thead>
+<tbody>
+<tr><td><strong>Source</strong></td><td>The editable manuscript. Use the LaTeX switch and formulator catalogue for printed notation.</td><td>What will another mathematician read? How did I phrase the proof?</td></tr>
+<tr><td><strong>Notebook</strong></td><td>Editable pages with the PDF’s layout. Type ordinary paragraphs and mathematical declarations. See the cover, contents, headers, references and index as they will print.</td><td>How will a reader encounter my argument on the page?</td></tr>
+<tr><td><strong>Explicit [ADA] · Fitch</strong></td><td>Exact bracket expressions on black, with template colours, nested scope lines and a bar below the premises. Select a local address to edit that step.</td><td>Which name is fixed? Which condition did I discharge? Did I put the output at the intended colon?</td></tr>
+<tr><td><strong>Python commands</strong></td><td>Syntax-highlighted commands on light grey. Every proof has a parent and every successful application has the actual rule and inputs.</td><td>Which calls replay this proof, including its intermediate choices?</td></tr>
+</tbody></table>
+<h3 id="finding-a-command-while-you-write">Finding a command while you write</h3>
+<p>Choose <strong>Commands</strong> at the bottom right, or <strong>Command reference</strong> under <strong>View</strong> or <strong>Help</strong>. The pane stays open when you switch views. On a narrow screen it opens over the manuscript. Close it with the × in its heading.</p>
+<p>Choose a category, narrow it to a topic or search across categories by wording, meaning or symbol. <strong>Sections</strong> covers document structure, declarations, targets, names, headings and the beginning and end of proofs. <strong>Expressions</strong> covers the current theory’s pinned formulators, logical notation, symbols and LaTeX. <strong>Arguments</strong> covers parameters, assumptions, subproofs, conclusions, witnesses, searches, applications and references. Select an entry to expand its explanation. The copy button copies just the example. Many examples are fragments that use names or assumptions from an earlier line. Read the explanation to see where to use each one.</p>
+<ol>
+<li>Search for <code>Let ... be arbitrary</code> and compare it with <code>Let … be such that …</code>. Which one assumes a condition? Try writing <code>Let x be arbitrary.</code> in a proof, then change the line to <code>Let x be such that P(x).</code> with <code>P()</code> already declared.</li>
+<li>Search for <code>#</code>. Compare a comment at the start of a line, the selected component in <code>Step 2#3</code> and an input such as <code>#1</code> in a display template.</li>
+<li>Choose <strong>Expressions → Symbol shortcuts</strong>. Search for <code>α</code> or <code>\alpha</code>. In Source, type <code>\alpha</code> in an expression and press Space. The capitalisation of the command matters when typing it.</li>
+<li>Clear the search and choose <strong>Expressions → Pinned formulators</strong>. Place the caret inside a theory. Find a local pattern and one inherited from a parent. A reservation alone does not pin a formulator. Open it to see the declaration, the number of inputs and any explanation supplied by the author. For names available at the current cursor position, use <strong>$ Tokens</strong> in Source.</li>
+</ol>
+<p><strong>Legacy syntax</strong> comes last, including when a search finds both current and older entries. Use it to read earlier manuscripts. For example, the file importer reads <code>Extension: Arrows.</code> as <code>Theory: Arrows.</code> To build on an earlier theory, use <code>Inherit Theory 1.</code> under the new heading. The old Source heading <code>Proof (Identity).</code> names an argument. The current <code>Proof.</code> in Notebook starts a handwritten proof.</p>
+<p>Press Enter in the search field to open the first result. Escape clears a search. Press Escape again in the pane to close it.</p>
+
+<h3 id="zooming-in-and-out">Zooming in and out</h3>
+<p>Use the <strong>−</strong> and <strong>+</strong> buttons beside <strong>Commands</strong> or choose a percentage from 40% to 300%. Each of the four views remembers its own zoom in this browser. Choose <strong>100%</strong> to return to the usual size. In Notebook, <strong>Fit width</strong> follows the width of the space left for the page, and <strong>Auto</strong> limits the enlargement on a wide screen. Try opening the command pane while Fit width is active.</p>
+<p>Zoom changes how the manuscript appears on screen. The saved typography, statement numbers, verification results and PDF stay the same.</p>
+
+<h3 id="writing-in-notebook">Writing in Notebook</h3>
+<p>Choose <strong>View → Notebook</strong>. Scroll the pages, use a contents entry to jump to its heading or choose <strong>Manuscript</strong> to begin editing. Choose <strong>Cover</strong> to return to the first page. Use the zoom controls at the bottom to enlarge the page or fit it to the available width.</p>
+<p>Click where you want to type on the printed page. The caret sits among the printed letters and symbols. The paragraph keeps its mathematical typography, numbering and references while you edit. Drag across text in the paragraph to replace it, double-click a word to select it or use the arrow keys. Press Enter for a new paragraph and Esc to leave the current one. The cover, the page view and Source share one document.</p>
+<p>Type an ordinary sentence. Notebook adds <code># </code> at the beginning of the saved line and shows <code>#</code> in the left margin. Section and subsection titles have the same margin mark. Switch to explicit <strong>[ADA]</strong> to see it before your words. The printed page and PDF contain only the sentence. A paragraph that becomes a recognised statement as you type loses the marker.</p>
+<p>To quote a command as prose, type <code># Theorem is the name of this heading.</code> The first <code>#</code> moves to the margin and the cursor stays on the line. Type <code>##1</code> to begin the sentence with a visible <code>#1</code>.</p>
+<p>Type <code>"...."</code> to get <code>“....”</code>. The first double quote opens immediately. Quotation marks inside marked expressions, native LaTeX and Xy-pic commands keep their original spelling.</p>
+<h3 id="choosing-what-you-are-writing">Choosing what you are writing</h3>
+<p>Use the switch beside <strong>+ Paragraph</strong>. On a narrow screen, choose the same options from the menu. In <strong>Auto</strong>, the highlight follows the caret. Move from the word <code>Conclude</code> into <code>R(a,b)</code> in the same proof step. The highlight moves from <strong>Deductions</strong> to <strong>Expressions</strong>. Opening <strong>Commands</strong> shows the relevant vocabulary.</p>
+<p>To add a formula in the middle of a sentence, put the caret where it belongs, choose <strong>Expressions</strong> and type <code>R(a,b)</code>. Choose <strong>Auto</strong> or press Tab to continue the sentence after the formula. You can also select a few words and choose a mode for that selection. In prose, Notebook supplies the delimiters <code>{{…}}</code> for an [ADA] expression and <code>\(…\)</code> for inline LaTeX. Moving outside the passage resumes automatic recognition.</p>
+<table><thead><tr><th>Mode</th><th>What to try</th></tr></thead><tbody>
+<tr><td><strong>Auto</strong></td><td>Write <code>Section Reversal</code>, <code>R(a,b).</code> and <code>Compare R(a,b) and R(b,a).</code> in separate paragraphs. With <code>R(,)</code> declared, these give a heading, a formula and a sentence. Ordinary prose needs no initial <code>#</code>.</td></tr>
+<tr><td><strong>Sections</strong></td><td>Write <code>Theory 1 (Arrows).</code>, <code>Formulators 1.1. a, b, R(,).</code>, a statement, a heading or a comment. Choose this mode to keep a standalone <code>R(a,b).</code> as prose. Find <code>Reserve:</code> under <strong>Formulator declarations and reservations</strong>.</td></tr>
+<tr><td><strong>Expressions</strong></td><td>Type a formula in prose or on a line of its own. Try <code>For any x, if R(a,x) then R(x,a).</code> You can use the pinned vocabulary of this theory and its ancestors. Displaying a formula supplies no premise and starts no proof.</td></tr>
+<tr><td><strong>Raw [ADA]</strong></td><td>Enter exact brackets, colons and literal symbols. Notebook keeps the bracket notation in a fixed-width font. LaTeX shortcuts stay off in the raw expression. Try <code>[R[a][b]]:[R[b][a]]</code>. In an open proof a bare statement can be a deduction. Both expression modes use <strong>Expressions</strong> in the reference.</td></tr>
+<tr><td><strong>LaTeX</strong></td><td>Use LaTeX within a sentence, or start on an empty line for a native block with macros, packages or diagrams. A block can contain several lines. It contributes to the exposition and supplies no premise to the checker.</td></tr>
+<tr><td><strong>Deductions</strong></td><td>Use the <strong>Arguments</strong> vocabulary. Try <code>Let x be arbitrary.</code>, <code>Assume R(a,x).</code> and <code>Conclude R(a,x).</code> in an open proof. Choose this mode when a bare expression there is intended as a step. A deduction quoted within a comment remains a comment.</td></tr>
+</tbody></table>
+<h3 id="suggestions-at-the-caret">Suggestions at the caret</h3>
+<p>Turn <strong>Suggestions</strong> on or off beside the writing modes. It starts on and the browser remembers your choice. In Auto, type the beginning of a word to narrow the list. In a proof you see argument steps. Inside a statement you can complete the current theory’s pinned formulators, including inherited ones. Older spellings remain under <strong>Legacy syntax</strong> in Commands.</p>
+<p>Use ↑ and ↓ to move through the list. Press <strong>Tab</strong> or click an entry to accept it. <strong>Esc</strong> dismisses the list and keeps the caret in place. Press Esc again to leave the paragraph. Turn off Suggestions to type without the dropdown. The ordinary LaTeX input shortcuts still work.</p>
+<ol>
+<li>Start a theory and declare <code>Formulators 1.1. a, b, R(,).</code> In the next paragraph, type <code>Theo</code>, highlight <strong>Theorem</strong> and press Tab. Add <code>1.2. R</code> and accept <code>R(,)</code>. Fill in the first and second input positions.</li>
+<li>After a statement, start a paragraph with <code>Proof.</code> and type <code>Le</code>. Accept <code>Let … be arbitrary</code>. Replace the selected <code>x</code> with your parameter. Compare the list after <code>Conc</code> with the one after <code>Q</code>.</li>
+<li>In an empty paragraph select <strong>Raw [ADA]</strong>. Accept the same formulator to get <code>R[][]</code>. Change back to Auto before writing prose.</li>
+</ol>
+<h3 id="typing-latex-on-the-page">Typing LaTeX on the page</h3>
+<p>In Auto, type <code>\alpha</code> followed by a space, punctuation or Tab to enter α. Try <code>\in</code>, <code>\Rightarrow</code>, <code>\mathbb{R}</code> and <code>x_{12}</code>. The backslash commands are case-sensitive. <strong>Expressions → LaTeX input in Notebook</strong> gives more examples. In a formal statement the editor looks for a matching available formulator and can also expand commands to symbols. Check the resulting spelling in Source. Declaring the symbol and providing the mathematical rules for it are still up to the author.</p>
+<p>For typeset mathematics in prose use <code>$…$</code> or <code>\(…\)</code>. Use <code>$$…$$</code> or <code>\[…\]</code> for a display. Try typing these lines in Auto, then changing the numerator in the first sentence.</p>
+<pre><code>Compare $\frac{1}{2}$ and $\sqrt{2}$.
+The letters $\alpha$ and $\beta$ denote angles.
+$$\sum_{i=1}^{n} i = \frac{n(n+1)}{2}$$</code></pre>
+<p>The editable page uses a fast preview for common LaTeX commands. Open <strong>Live PDF</strong> to see the result of running LaTeX on the manuscript. A typeset fraction in prose is an illustration. To reason about division, declare the relevant formulator and use its spelling or a uniquely matching display template in the statement.</p>
+<h3 id="commutative-diagrams-with-xy-pic">Commutative diagrams with Xy-pic</h3>
+<p>In a fresh paragraph, type <code>\xym</code> and accept <code>\xymatrix</code> with Tab. The example between the braces is selected. Replace it with the objects and arrows of your diagram. For a first square, paste this entire block into an empty paragraph in Auto or LaTeX.</p>
+<pre><code>\xymatrix@C=3em@R=2em{
+  A \ar[r]^f \ar[d]_g &amp; B \ar[d]^h \\
+  C \ar[r]_k           &amp; D
+}</code></pre>
+<p>The columns are separated by <code>&amp;</code> and the rows by <code>\\</code>. Read <code>\ar[r]^f</code> as an arrow labelled <em>f</em> going right. The label <em>g</em> sits to the left of the downward arrow. Compare the paths <em>h ∘ f</em> and <em>k ∘ g</em>. Drawing the square does not prove that these composites agree.</p>
+<p>Try changing the column spacing to <code>@C=5em</code>. Add <code>\ar[dr]^{p}</code> after <em>A</em> for a diagonal. In a second diagram, separate two parallel arrows and put their labels on opposite sides.</p>
+<pre><code>\xymatrix{X \ar@&lt;.6ex&gt;[r]^f \ar@&lt;-.6ex&gt;[r]_g &amp; Y}</code></pre>
+<p>Keep typing directly on the page. Choose <strong>TeX</strong> in the margin to edit a whole block, including invisible spacing instructions, then choose <strong>Apply</strong>. Enter stays inside an open environment or unfinished diagram. In LaTeX mode, Shift+Enter inserts a line break even after a complete command. Enter after a closed block starts another paragraph.</p>
+<h3 id="native-latex-and-package-support">Native LaTeX and package support</h3>
+<p>Choose <strong>LaTeX</strong> beside <strong>+ Paragraph</strong> when exact TeX spelling matters. Paste each of the following two blocks in its own paragraph. The first defines a macro. The second uses it twice. Try changing <code>\mathbf</code> to <code>\mathcal</code> using the margin control.</p>
+<pre><code>\newcommand{\catname}[1]{\mathbf{#1}}</code></pre>
+<pre><code>\begin{align*}
+ F &amp;\colon \catname{C} \longrightarrow \catname{D} \\
+ G &amp;\colon \catname{D} \longrightarrow \catname{C}
+\end{align*}</code></pre>
+<p>Notebook saves each block as a single <code>// @latex</code> comment in the <code>.ada</code> manuscript. The block keeps its backslashes and line breaks. Commands such as <code>\usepackage</code> and <code>\newcommand</code> belong in the preamble. Use <code>$…$</code> around inline mathematics. Auto recognises common environments and diagrams. Choose LaTeX for arbitrary package commands, custom environments and complete documents.</p>
+<h3 id="live-pdf-in-the-online-notebook">Live PDF in the online Notebook</h3>
+<p>Choose <strong>Live PDF</strong> on the Notebook toolbar. The first time, the Lab supplies a browser version of Tectonic, fonts and packages, about 28 MB in total. Nothing needs to be installed or started on your computer. The browser compiles the manuscript in a separate worker. Compilation sends no manuscript or attached file to a server. Workspace saving and publishing are separate actions.</p>
+<p>Try the square above. Change <code>@C=3em</code> to <code>@C=6em</code> and pause briefly. The PDF updates alongside your manuscript, or underneath it on small screens. Use the arrows to move between pages, <strong>−</strong> and <strong>+</strong> to zoom and <strong>Fit</strong> to return to page width. Choose <strong>Save PDF</strong> to keep the compiled document. <strong>Stop</strong> cancels a run. <strong>Refresh</strong> starts it again.</p>
+<p>For a second example, paste this as a LaTeX block and compare its output with the Xy-pic square.</p>
+<pre><code>\begin{tikzcd}
+ A \arrow[r, "f"] \arrow[d, "g"'] &amp; B \arrow[d, "h"] \\
+ C \arrow[r, "k"'] &amp; D
+\end{tikzcd}</code></pre>
+<p>The editor supplies Xy-pic for a bare <code>\xymatrix</code> and TikZ-cd for <code>tikzcd</code>. Try writing <code>\unknownarrow</code> in place of the first <code>\arrow</code>. The error appears under the preview. The last good page stays visible and you can save again once you have corrected the error. LaTeX line numbers refer to the generated document. Open <strong>Export → Full LaTeX</strong> to inspect it.</p>
+<p><strong>Add files</strong> lets the compiler use a style, class, image, font, included chapter or bibliography from your device. For example, add <code>myarrows.sty</code> and type <code>\usepackage{myarrows}</code> as its own block. Use plain filenames. The main document is named <code>main.tex</code>. You can attach up to 32 MiB in total. Adding the same filename replaces it. <strong>Clear</strong> removes all attachments. They stay with this open draft in this tab and are omitted from saved and published manuscripts. Add them again after reopening a draft.</p>
+<p>The compiler runs XeLaTeX with a bundled collection of packages. If a file is missing, add it and any dependencies. External programs, shell commands and network package installation are unavailable. Each typesetting run has a one-minute limit. The editable page and ordinary <strong>Export → PDF</strong> use the fast renderer, so more advanced diagrams or macros may appear only in the compiled PDF. TeX blocks are illustrations and do not change what [ADA] checks.</p>
+<p><strong>Export → Full LaTeX</strong> opens an editable copy of the complete source. The editor keeps declarations in order and moves packages and macros before <code>\begin{document}</code>. Choose <strong>Compile PDF</strong> and then <strong>View PDF</strong> or <strong>Save PDF</strong>. Use <strong>Download .tex</strong> for the source. Edits in this dialog apply only to this export. A complete document pasted by itself, from <code>\documentclass</code> to <code>\end{document}</code>, keeps its own preamble and styling.</p>
+<p><strong>Optional offline compilation for the standalone editor.</strong> With the standalone editor and local launcher, run <code>python3 -B tools/notebook_server.py</code> in the website project. Open your saved <code>.ada</code> file in the window it creates. Choose <strong>Export → Full LaTeX → Compile PDF</strong>, review the source and confirm only if you trust it. Choose <strong>View PDF</strong> or <strong>Save PDF</strong>. The launcher uses Tectonic with cached packages. A missing package is reported in the dialog. The local editor uses a new address each session. Save your manuscript before closing it and press Ctrl+C in Terminal to stop the launcher.</p>
+<h3 id="working-in-raw-ada">Working in raw [ADA]</h3>
+<p>In a fresh document choose <strong>Raw [ADA]</strong> and paste the following example. Each input of <code>R</code> has its own brackets. The outer pair makes the formula a component of a statement.</p>
+<pre><code>Theory 1 (Arrows).
+Formulators 1.1. a, b, R(,).
+Axiom 1.2. [R[a][b]].
+Theorem 1.3. [R[a][b]].
+Proof. [R[a][b]]. QED.</code></pre>
+<p>Choose <strong>Confirm</strong> beside the theorem. Now interchange the two inputs in the proof only and confirm again. Restore the order and compare the proof in <strong>Explicit [ADA] · Fitch</strong>. Raw [ADA] controls how you type on the page. The separate Fitch view shows the entire translation.</p>
+<h3 id="writing-a-proof-on-the-page">Writing a proof on the page</h3>
+<p>Suppose the theorem reads <code>If we are given x = y, F(x) then F(y).</code> Select the statement to copy just these words, or include the heading to copy the name and number as well. When you paste the statement back, [ADA] understands that <code>x</code>, <code>y</code> and <code>F()</code> are the inputs.</p>
+<p><strong>Giving proof search a hint.</strong> Write <code>Then Q(a) by Implication.</code> or <code>This yields Q(a) by Implication.</code> Both ask [ADA] to search for a proof of <code>Q(a)</code>, giving priority to the earlier result named <code>Implication</code>. You can also cite a numbered statement or a step in scope. For example, write <code>This yields Q(a) by Step 1 and Axiom 1.3.</code> The search may still use other available results.</p>
+<p><strong>Reading a citation.</strong> Click a reference such as <code>Theorem 1.7</code> or <code>Step 1#1</code> to see the statement or proof step beside the pointer. Press <strong>Esc</strong> or click outside the preview to close it. In Notebook, Ctrl-click or ⌘-click follows the link. In a published theory, choose <strong>Open</strong> in the preview to visit the cited item.</p>
+<p><strong>Referring to a proof step.</strong> Type <code>Step.</code> before a deduction to insert its number. The existing <code>[]</code> shortcut also works. Type <code>by Step</code> followed by a space to see earlier steps available here. Click a reference to read the cited step without leaving the proof. Each proof starts at <code>Step 1</code>. Every deduction counts, including unmarked ones. Comments and <code>QED.</code> do not count. Inside a subproof opened at <code>Step 3</code>, the fourth deduction is <code>Step 3.4</code>. Write <code>Conclude as in Step 3.4.</code> while it is in scope. Inserting a deduction just before it changes both the label and the reference to <code>Step 3.5</code>. The result returned to the parent by <code>We have shown</code> is <code>Step 4</code>.</p>
+<p>When the first step reads <code>Step 1. Assume we are given x = y, F(x).</code>, type <code>Step 1#1</code> to refer to the equality. Whether you select the proof and copy it or choose <strong>Copy proof steps</strong>, Notebook copies <code>Step 1. Assume we are given x = y, F(x).</code> and the reference <code>Step 1#1</code> as they appear on the page. When you paste the proof back, <code>#1</code> still refers to <code>x = y</code>. The saved file counts the three omitted declarations as well, giving <code>#4</code>.</p>
+<p>In proving an equivalence, we may begin the proof of the converse with <code>Now assume we are given F(x).</code> The word <code>Now</code> closes the preceding subproof. The new assumption opens a subproof at the same level. You can copy and paste either direction of the proof as it reads on the page.</p>
+<p><strong>Start a handwritten proof with <code>Proof.</code></strong> Include the full stop. Type the first deduction after it, or press Enter after the heading and continue at the caret. Close the proof with <code>QED.</code> Before the opening, a new paragraph beginning with <code>Let</code>, <code>Assume</code> or <code>Conclude</code> is prose in a theory. Once the proof has started you can write several sentences on one line or use several paragraphs. Source stores the usual attached proof steps. The page supplies the single italic heading when it lays them out. This also lets you edit an existing paragraph proof in Notebook.</p>
+<p><strong>Try this in a new Notebook manuscript.</strong> Choose <strong>Auto</strong>. If the first page of text already contains a theory title, edit that line first. You can paste the entire example over the selected text in that paragraph. This specimen uses Notebook input conventions.</p>
+<pre><code>Theory 1 (Arrows).
+Section Reversal
+An arrow can be reversed. We need an arrow to start with.
+Formulators 1.1. a, b, R(,).
+Axiom 1.2 (reverse). For any x, y, if R(x,y) then R(y,x).
+Axiom 1.3. R(a,b).
+Theorem 1.4. R(b,a).
+Proof. Conclude by reverse with a, b: R(b,a). QED.</code></pre>
+<ol>
+<li>Type <code>Subsection The return trip</code> in a new paragraph. Use <strong>Cover</strong> to inspect the contents. The PDF’s overview includes sections and omits subsections. Select <strong>Reversal</strong> to go back.</li>
+<li>Click the proof and replace its conclusion by <code>R(b,b)</code>. Choose <strong>Confirm</strong>. Inspect the warning triangle, then restore the correct endpoint and confirm again.</li>
+<li>Add <code>Theorem 1.5. R(a,b).</code> without a proof. Try <strong>Find proof</strong> with a positive search time. Compare the generated justification with a direct citation of Axiom 1.3.</li>
+<li>Switch to Source. Find the leading <code># </code> on the explanatory sentence, the section marker and the attached proof. In Notebook, a leading <code>#</code> can still force prose when a sentence begins with a reserved word.</li>
+</ol>
+<h3 id="cover-margins-and-page-controls">Cover, margins and page controls</h3>
+<p>Click the title, author or other printed field to edit it. For an empty field use its label in the cover margin. <strong>Credits</strong> edits the acknowledgements printed after the contents. Tab moves between cover fields. Use <code>$…$</code> for inline mathematics in the title or abstract. The title belongs to the project. A theory’s own heading can have a different name.</p>
+<table><thead><tr><th>Where</th><th>What you can do</th></tr></thead><tbody>
+<tr><td>Left margin</td><td>Choose a line number to edit the corresponding paragraph. A small + beside the active number inserts a paragraph below it. Structure badges report saturation and uniformity. A triangle flags a line needing attention. Hover for the reason and select it for details or to finish the text.</td></tr>
+<tr><td>Right margin</td><td><strong>Find proof</strong> asks an engine to fill a gap. <strong>Confirm</strong> checks written steps. The check mark, pending status and generation certificate stay beside the text. Proof records can be hidden using the certificate switch.</td></tr>
+<tr><td>End of the text</td><td>Choose <strong>+ Paragraph</strong> or <strong>+ Write</strong> for a new paragraph at the end. Backspace at the start of a paragraph joins it to the preceding one. Undo and redo in the manuscript use the same history as Source.</td></tr>
+</tbody></table>
+<p>The page uses the PDF compositor for line breaks, mathematical displays, page numbers, the Lab imprint and generated material. To change the contents or index, edit the corresponding source headings, statements or formulators. The margin controls stay out of the exported PDF. Save an <strong>.ada</strong> file or save to the workspace to keep the editable version.</p>
+<h3 id="follow-the-scope-lines">Follow the scope lines</h3>
+<p>In this example, mark the last line on which both <code>Bright(x)</code> and <code>Near(x)</code> are available as local facts. Try to answer before switching to [ADA].</p>
+<pre data-example><code>Theory 1 (A star chart).
+Formulators 1.1. Bright(), Near(), Listed().
+Axiom 1.2. For any x, if Bright(x), Near(x) then Listed(x).
+Theorem 1.3. For any x, if Bright(x) then (Near(x) implies Listed(x)).
+Let x be such that Bright(x).
+Assume Near(x).
+Conclude by Axiom 1.2 with x: Listed(x).
+We have shown that if Near(x) then Listed(x).
+We have shown that for any x, if Bright(x) then (Near(x) implies Listed(x)). QED.</code></pre>
+<figure class="scopeDemo">
+<figcaption>Inside the proof of 1.3 · local names shortened</figcaption>
+<div class="scopeLine"><div class="scopeAssume"><b>Assume</b> [x][<i>Bright</i>[x]]</div>
+<div class="scopeLine"><div class="scopeAssume"><b>Assume</b> [<em>Near</em>[x]]</div>
+<div><b>Conclude</b> [<strong>Listed</strong>[x]]</div></div>
+<div><b>QED</b> [[<em>Near</em>[x]]:[<strong>Listed</strong>[x]]]</div></div>
+<div><b>QED</b> [[x][<i>Bright</i>[x]]:[[<em>Near</em>[x]]:[<strong>Listed</strong>[x]]]]</div>
+</figure>
+<p>The two facts are available together at the application yielding <code>[Listed[x]]</code>. Move left by one bar and you retain the implication conditional on nearness. Move left again and the result is a rule for every bright star. The editor also shows the enclosing proof and the link to the target.</p>
+<h3 id="how-to-read-the-annotations">How to read the annotations</h3>
+<ul>
+<li><strong>Addresses.</strong> The printed numbers identify declarations and labelled steps. An <code>@</code> address identifies an internal line. A single paragraph expands to several commands. Implicit openings and closures can have their own dotted addresses. The reference beside a local row takes you to the source sentence responsible for it.</li>
+<li><strong>Expressions.</strong> Matching brackets have the same depth colour. A bright empty <code>[]</code> is a slot. The colon separates the two sides of an inference. A pattern's literal pieces keep a consistent tint when you fill the slots. Typeset substitutions give way to the actual arguments, including any that a display template suppressed.</li>
+<li><strong>Justification.</strong> Read <code>Apply</code> with the rule below the result. In <code>F[] ← P[Q[]]</code>, the right-hand template supplies the left-hand parameter. <code>Restate</code> records evidence that was already present. A proof heading may also display the complete returned statement.</li>
+<li><strong>Names.</strong> Choose <strong>Proof → Proof kernel</strong>. In v55, if an application introduces a witness and <code>x</code> is taken, the kernel can record <code>[x₁][P[x₁]]</code>. The [ADA] view shows this actual step. In a specialisation such as <code>x ← x₁</code>, the left side names the rule’s input and the right side supplies its value. Version 54 shortens a copy for the [ADA] view while keeping the original names in Python. Version 53 retains the original spellings in both views.</li>
+<li><strong>Inherited material.</strong> Expand an inherited argument above the local Fitch rows. Python shows inherited arguments before the local one. Opening either view can take longer in a large chain because the editor reconstructs its written deductions.</li>
+</ul>
+<p><strong>Draft preview.</strong> Opening a view does not run a new proof search. Unfinished text, missing proofs and failed applications can leave gaps. Review the highlighted lines and the comments in Python. A partial listing cannot certify a theorem. Insert any compact search results as written steps and recheck the source for a complete replay. If new proof text arrives while you are reading, the editor returns to the changed source.</p>
+<p><strong>Copy</strong> takes the local Fitch text with its annotations, or the Python commands including their parent arguments. The Fitch copy is for inspection. Use <strong>Save .ada</strong> to preserve an editable manuscript.</p>
+<h3 id="hiding-saturation-badges">Hiding saturation badges</h3>
+<p>Choose <strong>View → Hide saturation badges</strong> to hide the saturation and uniformity marks (S, U, N and ?) throughout the editor, including the manuscript heading, line margins and proof output. The checks continue. You can still find the next unsaturated or non-uniform line, see warnings and confirm proofs. This preference applies only to the editor.</p>
+<h3 id="hiding-proof-certificates">Hiding proof certificates</h3>
+<p>Choose <strong>View → Hide [ADA] proof badges</strong> to hide the portraits beside QED and subsection titles. The published reader shares this setting under <strong>Hide certificates</strong>. Switch it off to inspect the certificates again. The editor keeps the generation records. A hidden badge still counts when you navigate to an unbadged proof or remove unbadged proofs.</p>
+<p>The browser remembers the two switches independently. Try hiding both, then showing just the saturation badges. Your manuscript, proof verdicts and search history stay the same.</p>
+</section>
+
+<section id="syntax">
+<h2><span class="chapterNo">04</span>The explicit language</h2>
+<p>Read <code>[x][P[x]]:[y][R[x][y]]</code> with <code>P[]</code> and <code>R[][]</code> already declared. Choose an input <i>x</i> and supply evidence for <i>P</i>(<i>x</i>). You may then introduce a fresh <i>y</i> with <i>R</i>(<i>x</i>, <i>y</i>). How can a bracketed letter ask for notation in one place and offer a new name in another? The answer depends on the whole expression and its context.</p>
+
+<h3 id="reading-a-word-as-a-tree">Reading a word as a tree</h3>
+<p>A <strong>literal</strong> is any character except <code>[</code> and <code>]</code>. In explicit [ADA], spaces, punctuation, case and Unicode characters are significant. Write <i>ε</i> for the empty word in this discussion. Typing the Greek letter itself would give a one-character word.</p>
+<p>The <strong>expressions</strong> form the least class containing every word of the following shape, where <i>n</i> ≥ 0, each <i>u</i><sub>i</sub> is a finite string of literals, possibly empty, and each <i>E</i><sub>i</sub> is an expression.</p>
+<p><code>u₀[E₁]u₁ … [Eₙ]uₙ</code></p>
+<p>For <i>n</i> = 0 this gives every literal word, including <i>ε</i>. Equivalently, count an opening bracket as +1 and a closing bracket as −1. Every prefix must have nonnegative count and the final count must be zero. Thus <code>][</code> fails even though its final count is zero.</p>
+<p>The outermost bracket pairs determine the decomposition uniquely. Their contents, in order, are the immediate <strong>children</strong> or components. Recursing gives a finite rooted ordered tree. Emptying the immediate children gives the root <strong>head</strong>, also called its <strong>token</strong>. Its <strong>arity</strong> is the number of these children. A <strong>slot</strong> is a child equal to <i>ε</i>, at any depth. Count literal pairs <code>[]</code> throughout the word to find the number of written slots. In v57, the <strong>order</strong> used in specialisation counts only the free slots.</p>
+<table>
+<thead><tr><th>Word</th><th>Root head</th><th>Children</th><th>Arity</th><th>Written slots</th></tr></thead>
+<tbody>
+<tr><td><i>ε</i></td><td><i>ε</i></td><td>None</td><td>0</td><td>0</td></tr>
+<tr><td><code>[]</code></td><td><code>[]</code></td><td><i>ε</i></td><td>1</td><td>1</td></tr>
+<tr><td><code>[a]in[f[b]]</code></td><td><code>[]in[]</code></td><td><code>a</code>, <code>f[b]</code></td><td>2</td><td>0</td></tr>
+<tr><td><code>P[Q[][]]</code></td><td><code>P[]</code></td><td><code>Q[][]</code></td><td>1</td><td>2</td></tr>
+<tr><td><code>[[a][b]]</code></td><td><code>[]</code></td><td><code>[a][b]</code></td><td>1</td><td>0</td></tr>
+</tbody>
+</table>
+<p>A pair enclosing a child is sometimes called a <strong>cell</strong>. To locate an occurrence unambiguously, give the sequence of child numbers from the root, starting at 1. In the third example the path (2, 1) leads to <code>b</code>.</p>
+
+<h3 id="statements-formulas-and-formulators">Statements, formulas and formulators</h3>
+<p>Classify a node by its complete head in the order below. A run of boxes means a sequence of adjacent <code>[]</code> pairs.</p>
+<ol>
+<li>A <strong>list head</strong> or <strong>conjunctor</strong> consists of zero or more boxes and nothing else. Its expression is a <strong>statement</strong>, written <code>[E₁]…[Eₙ]</code>. One enclosing pair around a whole expression gives a single <strong>value</strong>. A statement occurring as one component of another statement is a group.</li>
+<li>An <strong>inference head</strong> consists of zero or more boxes, a single literal <code>:</code>, and one or more boxes. An inference must also meet the scope conditions below.</li>
+<li>A <strong>transcript head</strong> consists of one or more runs of boxes, each preceded by exactly one of <code>@</code>, <code>!</code> or <code>:</code>. Each run is nonempty. The preceding case takes priority for a lone initial colon.</li>
+<li>Every remaining head is an <strong>ordinary formulator</strong>. Its complete pattern is its name. The three names <code>f</code>, <code>f[]</code> and <code>[]f</code> are distinct. A formulator is <strong>bare</strong> when every immediate child is empty. At arity zero it is a variable. A variable can serve as a fixed name or a parameter depending on scope.</li>
+</ol>
+<p>Every expression other than a statement is a <strong>formula</strong>. In the specialisation interface, a <strong>proposition</strong> is a formula other than a bare ordinary formulator. Such a formula may contain slots. The word <code>P[a]</code> is a formula, <code>[P[a]]</code> states it, and <code>[[P[a]]]</code> states a group. Adding one bracket pair can therefore change what you can cite.</p>
+<details><summary>Exercise · Classify four similar words</summary>
+<p>Compare <code>[x]:[y]</code>, <code>[x] : [y]</code>, <code>[[x]:[y]]</code> and <code>[x]:</code>. Their heads are respectively <code>[]:[]</code>, <code>[] : []</code>, <code>[]</code> and <code>[]:</code>. Only the first has inference shape at the root. The spaces in the second create an ordinary formulator. The third states the inference. The last has an ordinary head because an inference requires a right side.</p>
+</details>
+
+<h3 id="what-each-side-of-a-colon-can-contain">What each side of a colon can contain</h3>
+<p>Write an inference as <code>L:R</code> where <i>L</i> and <i>R</i> are statements and <i>R</i> has at least one component. A declaration is <em>owned here</em> when its binding starts at this very colon. The <a href="#semantics">binding rule</a> below determines ownership.</p>
+<table>
+<thead><tr><th>Direct component</th><th>Left side</th><th>Right side</th></tr></thead>
+<tbody>
+<tr><td>New bare ordinary formulator</td><td>Input parameter</td><td>Fresh output or witness</td></tr>
+<tr><td>Bare ordinary formulator fixed outside</td><td>Outstanding condition</td><td>Forbidden</td></tr>
+<tr><td>Empty component</td><td>Open position</td><td>Open position</td></tr>
+<tr><td>Other nonempty component</td><td>Hypothesis</td><td>Resulting fact</td></tr>
+</tbody>
+</table>
+<p><strong>Freshness.</strong> At every inference, including those inside other formulas, a direct bare ordinary output must belong to that inference's own pin. Its complete head must occur nowhere on the premise side, even inside another component. Test this on the original tree with the surrounding names fixed. Repeating a declaration of one new output still introduces only one name.</p>
+<ul>
+<li><code>:[x][P[x]]</code> has no premise. With <code>P[]</code> fixed and <code>x</code> fresh it offers a witness and a fact about that witness.</li>
+<li><code>[]:[x][P[x]]</code> has one open premise position. It cannot yet be applied. An empty word and one empty box give different rules.</li>
+<li><code>[x]:[x]</code> and <code>[P[x]]:[x]</code> both violate freshness. The familiar identity inference on an assertion is of the form <code>[P[a]]:[P[a]]</code>.</li>
+<li><code>:[[x][P[x]]]</code> gives one group. Its local <code>x</code> stays inside that group.</li>
+</ul>
+<p>An <strong>assertion</strong> is a well-scoped nonempty component other than a bare ordinary formulator. This includes an entire nonempty group. Being an assertion only tells you what can be presented as evidence. You still need a justification.</p>
+<details><summary>Exercise · Where does a second application become necessary?</summary>
+<p>Compare <code>:[y][P[y]]</code> with <code>:[:[y][P[y]]]</code>. Applying the former produces a fresh name and the corresponding fact. Applying the latter produces the <em>first inference itself</em>. Apply that inference to obtain the witness. The extra brackets cost one application.</p>
+</details>
+</section>
+
+<section id="semantics">
+<h2><span class="chapterNo">05</span>Meaning, scope and evidence</h2>
+<p>There are three different questions to ask of two expressions. Do the same occurrences refer to one another? Can an established expression be cited in place of the other? Do they have the same value in a chosen interpretation? The first two questions have finite comparison procedures in [ADA]. The third depends on the mathematical model.</p>
+
+<h3 id="pins-and-the-scope-of-a-name">Pins and the scope of a name</h3>
+<p>Let <i>Σ</i> be the <strong>ambient vocabulary</strong>, the set of ordinary formulators fixed in the surrounding context. For a node <i>u</i>, let <i>D</i>(<i>u</i>) consist of the heads of its immediate bare ordinary children. The node <i>u</i> is a <strong>pin</strong> for every member of <i>D</i>(<i>u</i>). To identify an ordinary occurrence of head <i>h</i> at a node <i>v</i>, use the first applicable case.</p>
+<ol>
+<li>If <i>h</i> belongs to <i>Σ</i>, use that fixed reference.</li>
+<li>Otherwise look along the path from the root to the parent of <i>v</i>. Use the <em>first</em> node <i>u</i> for which <i>h</i> belongs to <i>D</i>(<i>u</i>). The pair (<i>u</i>, <i>h</i>) identifies a local binding shared by all occurrences that receive this pair.</li>
+<li>With no such node, the occurrence is <strong>unpinned</strong>. Each such occurrence is independent.</li>
+</ol>
+<p>The outermost pin wins. All siblings contribute declarations simultaneously. A later child can therefore bind a name used earlier. A node cannot bind its own head. When inspecting a subtree, preserve the identities of all references to pins outside it.</p>
+<table>
+<thead><tr><th>Expression with empty ambient vocabulary</th><th>Where to look</th></tr></thead>
+<tbody>
+<tr><td><code>[P[x]][x]</code></td><td>The second child makes the root a pin for <i>x</i>. Both occurrences refer to the same name.</td></tr>
+<tr><td><code>[f[x]][f[y]]</code></td><td>Neither child is bare. The two occurrences of <code>f[]</code> are independent.</td></tr>
+<tr><td><code>[f[]][f[x]][f[y]]</code></td><td>The bare first child connects all three occurrences of <code>f[]</code>.</td></tr>
+<tr><td><code>F[F[]]</code></td><td>The bare child contributes a declaration below the root. The root occurrence of <code>F[]</code> remains unpinned.</td></tr>
+</tbody>
+</table>
+<p>For a nested example fix <code>P[]</code>, <code>Q[]</code>, <code>a</code> and <code>b</code>. In <code>[x][[x]:[P[a]]]:[Q[x]]</code> the outer colon owns <i>x</i>. Supply <code>Q[b]</code> for that parameter. The instance is <code>[[Q[b]]:[P[a]]]:[Q[Q[b]]]</code>. To get <code>Q[Q[b]]</code> you need the whole inner inference <code>[Q[b]]:[P[a]]</code> as evidence. You cannot independently choose a second value for its <i>x</i>.</p>
+
+<h3 id="two-comparisons-used-by-the-checker">Two comparisons used by the checker</h3>
+<p><strong>Structural semantic equivalence.</strong> Visit the root before its children, taking children left to right. At each node record its arity and one of four labels. Record the exact structural head, the exact fixed reference, an independent unpinned mark, or the number of a local binding. Number bindings in order of first encounter and reuse the number on every subsequent encounter with the same binding. Compare the two records produced with separate numberings. This preserves sharing while allowing a consistent change of local names.</p>
+<p><strong>Evidence equivalence.</strong> First resolve the pins on each complete expression. At every inference, even inside another term, perform the following comparison adjustments.</p>
+<ol>
+<li>Keep the first declaration of each locally owned input and output. Omit an input entirely if it has no occurrences beyond its direct declarations. An inner bare condition counts as a use. Keep unused outputs.</li>
+<li>On each side visit the retained declarations first, then the remaining components, preserving order within each list. Adjust the counts on the colon head. Keep repetitions of facts, grouping and open positions.</li>
+<li>Compare the resulting records as above with one numbering across the entire tree.</li>
+</ol>
+<p>The adjustments apply to comparison. The written rule still determines positional supply. For example, <code>[x][y]:[P[y]]</code> and <code>[y]:[P[y]]</code> match as evidence for local <i>x</i> and <i>y</i>. A single argument supplied to the longer rule goes to <i>x</i>. Cite the shorter representative first to give that argument to <i>y</i>.</p>
+<p>Try these checks in Python with the Lab's <code>ada.py</code>.</p>
+<pre><code>import ada
+
+a = "K[[x][P[x]]:[Q[x]]]"
+b = "K[[P[x]][x]:[Q[x]]]"
+scope = ("K[]", "P[]", "Q[]")
+assert not ada.semanticEquivalence(a, b, scope)
+assert ada.evidenceEquivalence(a, b, scope)
+assert not ada.evidenceEquivalence(a, b, scope + ("x",))</code></pre>
+<details><summary>Exercise · Why does the last comparison fail?</summary>
+<p>With <i>x</i> fixed, the inner <code>[x]</code> is a condition. The two conditions change order. With <i>x</i> local it is an input declaration, which the comparison visits before the hypothesis whichever way they were written.</p>
+</details>
+<details><summary>Exercise · Does an unused input stay unused after insertion?</summary>
+<p>Compare <code>[x]:[P[a]]</code> with <code>:[P[a]]</code>, fixing only <code>P[]</code> and <code>a</code>. They match as evidence. Now put each into the second place of a fixed <code>K[][]</code> whose first child is <code>x</code>. In <code>K[x][[x]:[P[a]]]</code> the outer pin has turned the inner <i>x</i> into a condition. Deleting it changes the evidence. Always compare at the intended scope.</p>
+</details>
+
+<h3 id="a-set-interpretation-with-simultaneous-values">A set interpretation with simultaneous values</h3>
+<p>Here is one mathematical interpretation of the calculus. It makes the quantifiers and the role of shared pins precise. The checker works with expressions and deductions. It does not enumerate these sets or test validity in every model.</p>
+<p>Take a set <i>D</i> with distinct elements 0 and 1. A value counts as true exactly when it equals 1. A nullary name ranges over <i>D</i>. For <i>n</i> &gt; 0 an <i>n</i>-ary name ranges over <em>all</em> functions from the power set of <i>D</i><sup>n</sup> to <i>D</i>. Denote the value of such a function <i>f</i> on a singleton tuple set by <i>f</i>⟨<i>d</i>₁, …, <i>d</i>ₙ⟩. Start with an assignment to the ambient names, resolve pins, and evaluate recursively.</p>
+<ul>
+<li>The empty expression, a group taken as one item, a transcript and an unpinned ordinary occurrence each receive 1 in this interpretation. A fixed or bound nullary occurrence has its assigned value.</li>
+<li>For a positive-arity head with operation <i>f</i>, vary the assignments to its own local bindings together. For each assignment form a tuple of child values. Use 1 at an empty child or a declaration owned here. Evaluate every other child under that same assignment, including bare children fixed from outside. Apply <i>f</i> to the set of all resulting tuples. With no local bindings there is a single tuple.</li>
+<li>At an inference remove the direct declarations owned here. Let <i>X</i> be its distinct inputs, <i>Y</i> its distinct outputs, <i>A</i> the remaining left components and <i>B</i> the remaining right components. Give it value 1 precisely when the following condition holds, and 0 otherwise.</li>
+</ul>
+<blockquote>For every assignment to <i>X</i> making all of <i>A</i> true, there exists one assignment to <i>Y</i> making all of <i>B</i> true simultaneously.</blockquote>
+<p>An empty family of names has one assignment. An empty family of conditions imposes no restriction. A statement serving as a proof line extends the context by its declarations and requires all its facts to hold with the same values for those declarations. A group cited as a single item stays opaque. This explains why its constant value above does not make the components of a proof line automatically true.</p>
+<p><strong>Why tuples matter.</strong> Let <i>D</i> = {0, 1} and let both <i>P</i> and <i>Q</i> return <i>d</i> on the singleton containing <i>d</i>. Fix <code>K[][][]</code>, <code>P[]</code> and <code>Q[]</code> in <code>K[x][P[x]][Q[x]]</code>. The input to <i>K</i> is {(1, 0, 0), (1, 1, 1)}. Independent choices for the last two coordinates would also admit (1, 0, 1). The single pin for <i>x</i> rules that out.</p>
+<p><strong>Truth and deduction.</strong> A model of a context assigns the fixed names values and makes every given fact true. The soundness argument for this interpretation tracks one joint assignment to the witnesses of a block. Citation preserves values. Admissible specialisation fixes particular values for input operations. Full application then supplies simultaneous output values. Naming gives a new operation the defining body's value on each singleton tuple. Closing a child quantifies over its local inputs and retains the required output coordinates. A consequence must therefore be true in every such model of the assumptions. No converse for the full language is needed here. A successful check alone gives no guarantee that a chosen axiom system has a model.</p>
+<details><summary>Exercise · Can two existential conclusions use different witnesses?</summary>
+<p>Let <i>P</i> hold only at 0 and <i>Q</i> only at 1 on the two-element set. Both <code>:[x][P[x]]</code> and <code>:[y][Q[y]]</code> have value 1. The single inference <code>:[z][P[z]][Q[z]]</code> has value 0. This model prevents the latter from following from those two assumptions alone.</p>
+</details>
+</section>
+
+<section id="arguments">
+<h2><span class="chapterNo">06</span>Theories and proofs as arguments</h2>
+<p>An <strong>argument</strong> is a finite history of assumptions and justified conclusions in a starting context. It can contain smaller arguments. Closing one of them computes a statement that its parent may receive. The same construction organises a whole theory, a proof within it and a temporary calculation inside that proof.</p>
+<h3 id="what-is-available-at-a-line">What is available at a line?</h3>
+<p>A context (<i>Σ</i>, <i>Γ</i>) contains the fixed vocabulary and the available assertions. A line contributes its direct ordinary declarations to <i>Σ</i> and its direct assertions to <i>Γ</i>. The declarations take effect together on that line. An empty statement changes nothing. An empty position supplies no evidence. Keep track of how each name entered the context.</p>
+<table>
+<thead><tr><th>Origin</th><th>Example</th><th>Role when the block closes</th></tr></thead>
+<tbody>
+<tr><td>Inherited from the parent</td><td>A previously declared <code>R[][]</code></td><td>Remains fixed in the result.</td></tr>
+<tr><td>First declared on a local assumption</td><td>Arbitrary <code>u</code></td><td>Becomes a parameter on the left.</td></tr>
+<tr><td>Generated by a local deduction</td><td>A witness <code>v</code> with <code>R[u][v]</code></td><td>Becomes an output if selected or needed by a selected fact.</td></tr>
+</tbody>
+</table>
+<p>A child opens with a snapshot of its parent's context. A later fact in the parent cannot justify an earlier child. During the proof, the parent cannot cite a private line of the child. After successful closure, only the direct parent can receive the result. Internal names may acquire primes or suffixes to keep their bindings separate.</p>
+
+<h3 id="one-theory-one-proof-two-applications">One theory, one proof, two applications</h3>
+<p>In this theory, try removing the first conclusion of the proof. The second application needs evidence for <code>Q(a)</code>. Declaring <code>Q()</code> and having a rule that could produce the fact are insufficient to supply it.</p>
+<pre data-example><code>Theory 1 (Two steps).
+Formulators 1.1. P(), Q(), R().
+Axiom 1.2. For any x, if P(x) then Q(x).
+Axiom 1.3. For any y, if Q(y) then R(y).
+Theorem 1.4. For any a, if P(a) then R(a).
+Let a be such that P(a). Conclude by Axiom 1.2 with a: Q(a). Conclude by Axiom 1.3 with a: R(a). QED.</code></pre>
+<p>The theory argument takes the three formulators and two axioms as assumptions. The child proof inherits all five. The following table suppresses changes of local spelling and the surrounding proof block that checks the target. In the editor, <code>Let</code> opens the inner block shown here. Its result passes through the enclosing proof to the theory.</p>
+<table>
+<thead><tr><th>Block</th><th>Statement</th><th>Reason</th></tr></thead>
+<tbody>
+<tr><td>Child</td><td><code>[a][P[a]]</code></td><td>Introduce a parameter and assume a fact.</td></tr>
+<tr><td>Child</td><td><code>[Q[a]]</code></td><td>Apply 1.2 at <i>a</i>.</td></tr>
+<tr><td>Child</td><td><code>[R[a]]</code></td><td>Apply 1.3 at the same <i>a</i>.</td></tr>
+<tr><td>Theory</td><td><code>[[a][P[a]]:[R[a]]]</code></td><td>Receive the result of closing the child.</td></tr>
+</tbody>
+</table>
+<p>Only the child's own assumptions move to the left of the returned colon. The two axioms are still dependencies through the context. If you generalise the whole calculation once more, treating the three formulators and both rules as local assumptions in an outer proof, you obtain a composition theorem with no inherited axioms.</p>
+<details><summary>Exercise · Write that composition theorem as a single explicit formula</summary>
+<pre><code>[P[]][Q[]][R[]][[x][P[x]]:[Q[x]]][[y][Q[y]]:[R[y]]]:[[a][P[a]]:[R[a]]]</code></pre>
+<p>The outer colon now owns the three unary parameters. The same <code>Q[]</code> appears in the result of the first assumed inference and the condition of the second. It disappears from the final inner inference.</p>
+</details>
+
+<h3 id="reading-a-transcript">Reading a transcript</h3>
+<p>The inner block above has the following transcript, up to local names.</p>
+<pre><code>@[![a][P[a]]:[Q[a]]:[R[a]]]</code></pre>
+<p>The outer <code>@[…]</code> encloses an argument. Inside it, <code>!</code> precedes an assumption statement and <code>:</code> precedes a conclusion statement. A returned subargument appears before the colon that records its result. A terminal <code>@</code> followed by a selection can record the chosen output for replay. The kernel may leave an implicit final selection out of the transcript. A number in an editor citation such as <code>@3</code> belongs to the editor's input language.</p>
+<p>Read the transcript and its result separately. The transcript contains the intermediate <code>Q[a]</code>. The result <code>[[a][P[a]]:[R[a]]]</code> omits that calculation. A word with the right transcript shape passes a syntax test only. Checking also needs the starting context, the justifications for conclusions, the supplied inputs and any child derivations.</p>
+
+<h3 id="closure-and-the-restoration-of-witnesses">Closure and the restoration of witnesses</h3>
+<ol>
+<li>Build the premise <i>L</i> by concatenating local assumptions in time order. Keep each local parameter's first declaration. Drop repeated, inherited and already generated declarations. Retain all other components, including repeated facts, late assumptions and direct slots.</li>
+<li>Select available facts and any locally generated names to export. Keep repeated facts and the first explicit declaration of each output. The default selection is the last local conclusion, or the empty statement if there is none. An explicit selection may also cite an assumption.</li>
+<li>For a nonempty selection, no generated name may occur anywhere in <i>L</i>, even if omitted from the selection. Otherwise a new output would already be needed to state the premise.</li>
+<li>Restore any missing declarations of generated names used by the selected facts. Scan facts in order and heads in preorder. Insert missing names in first-use order at the front, advancing the insertion point past each explicitly selected declaration needed so far. Never move the insertion point backwards. Call the completed selection <i>R</i>.</li>
+</ol>
+<p>An empty selection returns <i>ε</i>. For a nonempty selection and empty <i>L</i>, return <i>R</i> directly. Otherwise return the one-component statement <code>[L:R]</code>. Check the result in the opening vocabulary. On return, freshen local names against the parent's current history and preserve inherited references.</p>
+<p><strong>Worked example.</strong> Fix <code>R[][]</code> and assume <code>[x]:[y][R[x][y]]</code>. Choose an arbitrary <i>u</i>. Apply the rule at <i>u</i> to obtain <i>v</i> and <i>R</i>(<i>u</i>, <i>v</i>). Apply it again at <i>v</i> to obtain <i>w</i> and <i>R</i>(<i>v</i>, <i>w</i>). Selecting just the two facts restores both witness declarations. The output from the first application is also the input to the second.</p>
+<pre><code>import ada
+ada.notebook(printing=False)
+theory = ada.argument()
+theory.assume("R[][]")
+rule = "[x]:[y][R[x][y]]"
+theory.assume(rule)
+proof = ada.argument(theory)
+u = proof.assume("u")
+v, first = ada.components(proof.conclude(rule, u))
+w, second = ada.components(proof.conclude(rule, v))
+print(proof.end(first, second))
+result = theory.conclude(proof)
+expected = "[[u]:[v][w][R[u][v]][R[v][w]]]"
+assert ada.semanticEquivalence(result, expected, ("R[][]",))</code></pre>
+<details><summary>Exercise · Select only the second fact, then try an illegal assumption</summary>
+<p>On a fresh run use <code>proof.end(second)</code> and change the expected result to <code>[[u]:[v][w][R[v][w]]]</code>. Both names are still required. On a third run insert <code>proof.assume(f"R[{v}][{u}]")</code> before closure. Now even <code>proof.end(first)</code> fails because a premise mentions a generated name. Selecting nothing with <code>proof.end(ada.N)</code> closes the block without exporting anything.</p>
+</details>
+<h3 id="what-it-means-to-prove-a-theorem">What it means to prove a theorem</h3>
+<p>Write <i>Σ</i> | <i>Γ</i> ⊢ <i>A</i> when a finite checked argument over that context can return the single assertion <code>[A]</code>, up to structural equivalence, without adding any assumptions at the root. Child blocks can assume and discharge local premises. The sign ⊢ describes derivability from outside the language. The colon constructs an expression <em>inside</em> [ADA] that you can itself assume or prove.</p>
+<p>A theory as a mathematical specification gives a vocabulary and axioms. As a manuscript it is an argument developing that specification, often left open for further results. Earlier confirmed results become available for later proofs. A theorem heading announces a target. The checked proof must deliver it. If one closes a theory argument, the usual selection rules apply. Its result is not automatically a list of every theorem written in it.</p>
+</section>
+
+<section id="logic">
+<h2><span class="chapterNo">07</span>Deduction and specialisation</h2>
+<p>For the four primitive rules in mathematical notation, see <a href="deduction.html">Deduction rules of [ADA] v57</a>. The <a href="deduction.html#witness">worked proof</a> uses all four to introduce a fresh witness.</p>
+<p>Start with the empty history of a block. You can add an assumption, cite evidence, apply an inference, introduce notation by equality or receive a closed child argument. Valid histories are generated by finitely many such steps, each with its justification. This excludes a circular proof in which the only support for a theorem is the theorem itself.</p>
+
+<h3 id="citation-and-full-application">Citation and full application</h3>
+<p><strong>Citation</strong> selects facts already available, using <a href="#semantics">evidence equivalence</a> in the current vocabulary. You may repeat facts or cite them in another order. Citation keeps a group intact. Citing a rule gives the rule itself. To obtain its consequences use <strong>full application</strong>.</p>
+<ol>
+<li>Choose a well-scoped inference matching available evidence. List its distinct locally owned inputs in order of first direct declaration.</li>
+<li>Supply replacements in declaration order, or name individual inputs. Check every supplied input, even an unused one. Compute the simultaneous instance and check scope again. In v57 an omitted input may occur anywhere in the list if no use of its pin survives. For example, replacing <code>Z()</code> by <code>false</code> removes the argument of <code>Z(z)</code>. If this was the only use of <code>z</code>, no value for <code>z</code> is needed.</li>
+<li>At the root only, remove repeated local declarations and unused input declarations. Choose fresh spellings for distinct output bindings, avoiding the context, prior history and supplied expressions.</li>
+<li>Every remaining left component must be supported by a fact. A used unsupplied input, a fixed bare condition or a direct open position blocks the application. There must also be no direct empty output.</li>
+<li>Add the entire right side together. Its output declarations and facts enter the context in one step.</li>
+</ol>
+<p>Try changing the supplied <code>P()</code> to <code>Q()</code> below. The arity is right in both cases. With <code>Q()</code> the missing condition is precisely the desired conclusion, so that application cannot prove it.</p>
+<pre data-example><code>Theory 1 (A predicate as input).
+Formulators 1.1. P(), Q(), a.
+Axiom 1.2. P(a).
+Axiom 1.3. For any F(), if F(a) then Q(a).
+Theorem 1.4. Q(a).
+Conclude by Axiom 1.3 with P(): Q(a). QED.</code></pre>
+<details><summary>Exercise · What can you prove with only one of two hypotheses?</summary>
+<p>Given <code>P[a]</code> and <code>[x][P[x]][Q[x]]:[R[x]]</code>, open a child and assume <code>Q[a]</code>. Apply the rule at <i>a</i>, then close on <code>R[a]</code>. The result is <code>[[Q[a]]:[R[a]]]</code>. The Python method <code>argument.conclude</code> can perform this conditional deduction by constructing a temporary child. The expression method <code>exp.apply</code> requires full application. Replacing the missing hypothesis by an empty box would leave a slot that supplies no evidence.</p>
+</details>
+
+<h3 id="supplying-positional-templates">Supplying positional templates</h3>
+<p>In v57, a standard replacement for a formulator of arity <i>n</i> is a well-scoped formula with at most <i>n</i> free slots. A bare ordinary name must already be declared. A bare transcript pattern such as <code>@[]</code> is reserved.</p>
+<p>The first declaration of each local pin reserves all its slots. Count the remaining slots from left to right, including those in later occurrences of that pin. A name already fixed in the surrounding context is a reference, so its slots are available. In Python, <code>ada.order(expression, context)</code> gives the free count and <code>ada.writtenOrder(expression)</code> gives the literal count.</p>
+<p>If the replacement has <i>m</i> free slots, fill them from the first <i>m</i> arguments in order. Drop the remaining arguments. For example, substituting <code>S[][]</code> for <code>R[][][]</code> changes <code>R[a][b][c]</code> into <code>S[a][b]</code>. Substituting <code>false</code> for <code>Z()</code> discards every argument of <code>Z()</code>.</p>
+<ul>
+<li>All free slots must have the same immediate parent. This keeps any pin shared among incoming arguments intact.</li>
+<li>No free slot may be a direct output of an inference. Filling such a slot could turn a fixed name into an apparent fresh witness.</li>
+</ul>
+<p>Transform the original children first. At a supplied head, insert the retained children into a fresh copy of the replacement, keeping the brackets around every slot. Remove the direct declarations of the supplied parameters. Do not run the substitution over a newly inserted head. Keep shared outside references together and freshen private bindings separately in each copy.</p>
+<table>
+<thead><tr><th>Replacement</th><th>Test</th></tr></thead>
+<tbody>
+<tr><td><code>R[H[][]]</code></td><td>Admissible for a binary input with these names fixed. Both slots have parent <code>H[][]</code>.</td></tr>
+<tr><td><code>H[P[]][Q[]]</code></td><td>Two slots under different parents. A binary positional supply fails.</td></tr>
+<tr><td><code>K[G[]][G[a]]</code></td><td>With <code>K[][]</code> and <i>a</i> fixed, the first child declares <code>G[]</code>. Its slot is protected, so the order is zero. Fixing <code>G[]</code> outside instead gives order one.</td></tr>
+<tr><td><code>Q[]</code> filled with <code>[x][P[x]]</code></td><td>The result is <code>Q[[x][P[x]]]</code>. The group keeps its own binding.</td></tr>
+</tbody>
+</table>
+<p>Earlier kernels v53, v54 and v55 count all written slots, require an exact arity match and reject a filling that would lose a common pin.</p>
+<p>Compare two applications of the same unary parameter, one at an empty child and one at <i>b</i>. The first leaves the innermost slot open. A slot <em>inside</em> an assertion is allowed here.</p>
+<pre><code>import ada
+rule = "[F[]]:[H[F[]]][F[b]]"
+context = ada.exp("[H[]][P[]][R[]][b][" + rule + "]")
+assert context.apply(rule, "P[R[]]") == "[H[P[R[]]]][P[R[b]]]"</code></pre>
+<p>Python's <code>ada.construct</code> and calling an <code>exp</code> as a function perform <strong>raw synapsis</strong>, a way of building words. A supplied statement can be absorbed and extra material can extend the word. Logical specialisation preserves the slot wrappers and enforces the tests above. Constructing a word proves nothing.</p>
+<details><summary>Exercise · Substitute two inputs at once</summary>
+<p>In <code>[F[]][G[]]:[F[G[]]]</code> supply <code>P[Q[]]</code> and <code>Q[R[]]</code> respectively, with <i>P</i>, <i>Q</i> and <i>R</i> fixed unary. The transformed inner expression is <code>Q[R[]]</code>. The outer replacement takes that whole expression, giving the instance <code>:[P[Q[Q[R[]]]]]</code>.</p>
+</details>
+
+<h3 id="supplying-a-named-abstraction">Supplying a named abstraction</h3>
+<p>To repeat, permute or ignore arguments, use an abstraction such as <code>(u) ↦ (G(u,u))</code>. The list must have exactly one distinct nullary parameter per place and be nonempty. Its parameters are local to the body and may shadow ambient names there. The body must be a single nonbare formula other than a transcript. Every ordinary head in it must be fixed, a parameter or locally pinned.</p>
+<p>Inspect every original use of the input, apart from consumed declarations, even a use that another substitution will erase. Each immediate child must be nonempty, and the use must own no pin for its own arguments. Replace the formal leaves simultaneously by the transformed children, with a fresh copy of private bindings for each repetition.</p>
+<pre><code>import ada
+rule = "[F[]]:[F[a]]"
+context = ada.exp("[G[][]][a][" + rule + "]")
+diagonal = ada.abstract(("u",), "G[u][u]")
+assert context.apply(rule, diagonal) == "[G[a][a]]"</code></pre>
+<details><summary>Exercise · Why can a positional supply succeed when an abstraction fails?</summary>
+<p>With <code>P[]</code> fixed and <i>x</i> local, the occurrence <code>F[x]</code> in <code>[F[]]:[F[x]]</code> pins its own argument. The positional replacement <code>P[]</code> keeps this arrangement. The abstraction <code>(u) ↦ (P(u))</code> fails the use test even though the intended picture looks identical. With an externally fixed <i>a</i> in place of <i>x</i>, both give <code>P[a]</code>.</p>
+</details>
+
+<h3 id="equality-and-the-introduction-of-notation">Equality and the introduction of notation</h3>
+<p>In the default reading, equality of <i>a</i> and <i>b</i> is <strong>Leibniz equality</strong>, expressed as <code>[H[]][H[a]]:[H[b]]</code> with fresh unary <i>H</i>. Whatever test succeeds on <i>a</i> must succeed on <i>b</i>. For reflexivity, open a block for <i>x</i>, then one for a test <i>H</i> with <i>H</i>(<i>x</i>). Cite that very fact. The inner closure gives equality and the outer one makes <i>x</i> arbitrary.</p>
+<pre data-example><code>Theory 1 (Every test repeats).
+Theorem 1.1. For any x, x = x.
+Let x be arbitrary. Let H() be such that H(x). Conclude H(x). We have shown x = x. QED.</code></pre>
+<p><strong>Introducing a name.</strong> Choose a fresh ordinary formulator of arity <i>n</i> and <i>n</i> distinct nullary parameters. Give one well-scoped defining formula whose ordinary names are ambient, formal or locally bound. It may be a bare name. The new formulator must be absent from the body. Its parameters can occur more than once, in any order, or not at all. The rule supplies the new name together with its pointwise Leibniz equation. With no parameters it supplies the equation directly.</p>
+<p>With <code>G[][]</code> fixed, introducing <i>d</i>(<i>x</i>) = <i>G</i>(<i>x</i>, <i>x</i>) produces the following statement.</p>
+<pre><code>[d[]][[x]:[[H[]][H[d[x]]]:[H[G[x][x]]]]]</code></pre>
+<p>Apply the law at <i>a</i>, then give the equality the test <code>P[]</code>. From <code>P[d[a]]</code> you can obtain <code>P[G[a][a]]</code>. The equation justifies a deduction. The checker does not silently replace every occurrence of the new name by the defining expression.</p>
+<details><summary>Exercise · Use equality to produce a fresh copy of a witness</summary>
+<p>Assume <code>F[]</code>, <code>x</code> and <code>F[x]</code>. Introduce <i>b</i> = <i>x</i>. The equation transfers tests from <i>b</i> to <i>x</i>. To go the other way, choose the test that sends <i>z</i> to “<i>F</i>(<i>z</i>) implies <i>F</i>(<i>b</i>)”. At <i>b</i> this is an identity inference. At <i>x</i> it gives exactly what is needed.</p>
+<pre><code>import ada
+ada.notebook(printing=False)
+A = ada.argument()
+A.assume("F[]", "x", "F[x]")
+b, law = ada.components(A.introduce("b", (), "x"))
+B = ada.argument(A)
+B.assume("F[b]")
+B.restate("F[b]")
+B.end()
+A.conclude(B)
+transfer = A.conclude(law, "[F[]]:[F[b]]")
+A.conclude(transfer)
+assert A.end() == "[[F[]][x][F[x]]:[b][F[b]]]"</code></pre>
+</details>
+
+<h3 id="how-the-logical-shortcuts-work">How the logical shortcuts work</h3>
+<p>The following are default expansions with <code>P[]</code>, <code>Q[]</code> and <code>a</code> fixed. Each right-hand entry is a complete statement. Fresh names may vary. Declared operators and recognised definitions in a theory can supply their own spelling. Inspect the explicit view to see the actual reading in scope.</p>
+<table>
+<thead><tr><th>Editor text</th><th>Explicit statement</th></tr></thead>
+<tbody>
+<tr><td><code>P(a) and Q(a)</code></td><td><code>[P[a]][Q[a]]</code></td></tr>
+<tr><td><code>P(a) implies Q(a)</code></td><td><code>[[P[a]]:[Q[a]]]</code></td></tr>
+<tr><td><code>P(a) iff Q(a)</code></td><td><code>[[P[a]]:[Q[a]]][[Q[a]]:[P[a]]]</code></td></tr>
+<tr><td><code>For any x, P(x)</code></td><td><code>[[x]:[P[x]]]</code></td></tr>
+<tr><td><code>There exists x such that P(x)</code></td><td><code>[:[x][P[x]]]</code></td></tr>
+<tr><td><code>true</code></td><td><code>[[R[]][u][R[u]]:[R[u]]]</code></td></tr>
+<tr><td><code>contradiction</code> or <code>false</code></td><td><code>[[R[]][u]:[R[u]]]</code></td></tr>
+<tr><td><code>P(a) is false</code></td><td><code>[[P[a]]:[[R[]][u]:[R[u]]]]</code></td></tr>
+<tr><td><code>P(a) or Q(a)</code></td><td><code>[[R[]][u][[P[a]]:[R[u]]][[Q[a]]:[R[u]]]:[R[u]]]</code></td></tr>
+</tbody>
+</table>
+<p>The disjunction accepts a common target and two ways to reach it. For instance, specialise <code>R[]</code> to a fixed <code>S[]</code> and <i>u</i> to <i>a</i>. Evidence that each alternative implies <code>S[a]</code> now gives <code>S[a]</code>. Contradiction offers the same arbitrary target without either case. Negation takes an assertion to contradiction.</p>
+<p>If <code>Step 1</code> states <code>P(a) or Q(a)</code> and you have shown that each alternative leads to contradiction, write</p>
+<pre><code>Conclude by Step 1 with contradiction: contradiction.</code></pre>
+<p>Here <code>with contradiction</code> supplies the constant unary formulator <code>(t) ↦ (contradiction)</code>. Since the argument <i>u</i> occurs only in <i>R</i>(<i>u</i>), it disappears on substitution. [ADA] still checks both cases. The longer spelling <code>with (t) ↦ (contradiction), a</code> also works.</p>
+<p>The phrase <code>Law of Excluded Middle</code> expands to double-negation elimination for arbitrary <i>x</i> and unary <i>X</i>. In words, if “<i>X</i>(<i>x</i>) is false” is false, conclude <i>X</i>(<i>x</i>). Recognising the phrase adds no evidence. To use that principle, supply an assumption or an established result with the required force.</p>
+
+<h3 id="saturation-and-uniformity">Saturation and uniformity</h3>
+<p>For each ordinary use of arity <i>n</i>, record which of the positions 1 through <i>n</i> have nonempty children. A new declaration on a statement line or at an inference boundary reserves places and contributes no use. A bare occurrence of an already fixed formulator counts as a use. Compare uses of the same binding within one expression.</p>
+<ul>
+<li><strong>Saturated.</strong> Every use fills every place and no structural position is empty.</li>
+<li><strong>Uniform.</strong> For each binding, all its uses fill the same subset of places. Every saturated expression is uniform.</li>
+</ul>
+<p>With <code>M[][]</code>, <code>P[]</code>, <i>a</i> and <i>b</i> fixed, compare <code>M[P[a]][P[b]]</code>, <code>M[P[]][P[]]</code> and <code>M[P[]][P[b]]</code>. They are respectively saturated, uniform only, and non-uniform. <a href="structure.html">Try the interactive slot diagram</a>.</p>
+<p>The Lab inspects a deduction's rule, inputs, specialised instance and resulting statements. A consistently open position in a positional template can stand for a formal parameter. In a named abstraction, the body is checked with the formals in scope. The theorem badge covers the statement and its entire proof. A theory badge covers its own formal lines, including nested proofs. Inherited vocabulary affects scope, while each parent's lines count towards its own badge. An incomplete scan can leave a badge undetermined. These properties are separate from proof confirmation and from who generated a proof.</p>
+</section>
+
+<section id="editor">
+<h2><span class="chapterNo">08</span>Editing a mathematical manuscript</h2>
+<p>Choose <a href="editor/">The Lab → Create</a> to open the editor. You can start with an empty document, use <strong>Help → Examples</strong> for complete manuscripts or open an existing file. <strong>Help → Guide</strong> includes a translation dictionary. Go from a sentence to its brackets and then reverse the direction to see what information the surrounding argument supplies.</p>
+
+<h3 id="a-manuscript-to-explore">A manuscript to explore</h3>
+<p>Read <code>R(x,y)</code> as “there is a route from x to y”. We assume three connections and a rule for joining two routes. Verify the example, save it as an .ada file and open it with <strong>File → Open file</strong> to try the editor controls below.</p>
+<pre data-example><code>Theory 1 (Routes).
+# Section (Connections):
+Formulators 1.1. a, b, c, d, R(,).
+Axiom 1.2. R(a,b).
+Axiom 1.3. R(b,c).
+Axiom 1.4. R(c,d).
+Axiom 1.5 (Join). For any x, y, z, if R(x,y), R(y,z) then R(x,z).
+# Section (Journeys):
+## Subsection (Two legs):
+Lemma 1.6 (Short route). R(a,c).
+Conclude by Axiom 1.5 with a, b, c: R(a,c). QED.
+## Subsection (Three legs):
+Theorem 1.7 (Long route). R(a,d).
+Conclude as in Lemma 1.6. Conclude by Axiom 1.5 with a, c, d: R(a,d). QED.</code></pre>
+<p>Run <strong>Recheck all</strong>. Both proofs should pass. In the last paragraph the first sentence repeats the lemma to make the dependency visible. Delete that sentence and check again. The lemma is still available when the checker looks for the premise <code>R(a,c)</code>. An explicit citation and an available premise can play different roles in the same deduction.</p>
+
+<h3 id="finding-a-command-a-name-or-a-line">Finding a command, a name or a line</h3>
+<table>
+<thead><tr><th>To do this</th><th>Use this control</th></tr></thead>
+<tbody>
+<tr><td>Choose a command</td><td>Place the cursor on a fresh line or in a proof. The command choices follow the current context. Start typing to narrow the suggestions. Accept with Tab or a click and dismiss with Escape.</td></tr>
+<tr><td>Insert an available formulator</td><td>Choose <strong>$ Tokens</strong> or type <code>$</code> and press Space. Try <code>$R</code> followed by Space in Routes. Selecting the binary pattern places the cursor at its first input. The list includes inherited vocabulary and follows the local proof scope.</td></tr>
+<tr><td>Find earlier lines</td><td>Type <code>@</code> and press Space. Compare the margin address with the printed statement number. Comments occupy source lines. They take no statement numbers. Type <code>[</code> within a proof to find marked local steps. Use the title or label for a citation that a reader can follow.</td></tr>
+<tr><td>Insert a reference</td><td>Press Space after <code>by</code>, <code>from</code>, <code>Conclude</code> or <code>Prove</code>. In Routes, look up <code>Join</code> and compare it with <code>Axiom 1.5</code>. A colon after a complete rule application can fill in its conclusion. Type the full stop to check it.</td></tr>
+<tr><td>Type symbols</td><td>Open <strong>Symbols</strong>, choose a category or search the full palette via the ellipsis. Alternatively type <code>\in</code>, <code>\forall</code>, <code>\alpha</code> or <code>\mathbb{R}</code> and press Space. Inserting a glyph alone gives it no new deduction rule.</td></tr>
+<tr><td>Find text or undo an edit</td><td>Use Ctrl+F and Ctrl+Z, or ⌘F and ⌘Z on a Mac. The toolbar also offers Undo and Redo.</td></tr>
+<tr><td>Check edits or the entire document</td><td>Ctrl+Enter checks pending edits. Ctrl+Shift+Enter rechecks everything. Use ⌘ in place of Ctrl on a Mac.</td></tr>
+<tr><td>Save locally</td><td>Ctrl+S or ⌘S saves an .ada file. Add Shift for <strong>Save as</strong>. <a href="#workspace">Workspace saving</a> has its own button.</td></tr>
+</tbody>
+</table>
+<p>Use the <strong>Editor settings</strong> gear to adjust the text size, enable or disable typing suggestions, polish proofs or add missing full stops in an older file. Review the result of a bulk punctuation change before saving. A missing full stop may have been marking a sentence still under construction.</p>
+
+<h3 id="notes-sections-and-folded-material">Notes, sections and folded material</h3>
+<p>Notebook recognises prose and adds <code># </code> automatically. In Source you can type this marker or press Tab at the beginning of a line to write a comment. Press Enter to return to commands and Shift+Tab to remove the leading tab. In comments, use <code>$x\in A$</code> for inline LaTeX or <code>$$x\in A$$</code> for a separate display. For a formula that follows the manuscript’s formulator settings, select the expression and choose <strong>Insert expression</strong>, then <strong>Finish expression</strong>. For example, <code>Compare {{R(a,b)}} with {{R(b,a)}}.</code> mentions two assertions without assuming either one. Move off the line to see the result. A comment can still be part of the published file.</p>
+<p>A heading can contain these same double braces. Keep its final colon. Headings organise the exposition and leave mathematical scope unchanged. For example, group the two directions of an equivalence under two subsections inside the proof. Each direction still needs its own assumptions and closure.</p>
+<pre><code># Supercluster (Transport):
+## Section (Paths):
+### Subsection (From {{R(a,b)}} to {{R(a,c)}}):
+# End Subsection
+# End Section
+# End Supercluster</code></pre>
+<p>A heading at the same or higher level closes the previous group. The explicit end markers finish a group early. Use the margin signs to collapse a block and reopen one level. Shift-click the toolbar’s expand control to open every level. A folded overview lets you follow headings to named statements. The outward arrow jumps to the source. Pressing Enter at the end of a collapsed heading inserts a line <em>after</em> the hidden block. Folded proofs still participate in checking, saving and export.</p>
+<p><strong>View → Axioms first</strong> gathers this theory’s axioms and axiom-definitions at the beginning. Use an arrow there to reveal the original line. In Routes, expect four axioms and no lemma in this list. Switching the overview off leaves the manuscript and its numbering intact.</p>
+
+<h3 id="formulators-templates-and-explanations">Formulators, templates and explanations</h3>
+<p>Open <strong>Formulators</strong>, choose the theory and search by a name or a word in an explanation. <strong>Pinned formulators</strong> contains names fixed for subsequent use, including inherited ones. <strong>Unpinned formulators</strong> includes local names and patterns prepared by a <code>Reserve:</code> comment. A reserved pattern can move to the pinned group with its explanation and displays when its theorem-definition is confirmed. The patterns <code>R</code>, <code>R()</code> and <code>R(,)</code> have separate entries. An unpinned display applies to matching local patterns within the selected theory.</p>
+<ol>
+<li>In Routes, select <code>R(,)</code> or double-click an occurrence. Add the explanation “A route from the first stop to the second”. Look for it later in the token menu.</li>
+<li>Choose <strong>Add display</strong>. Name the template “Route” and enter <code>$#1 \longrightarrow #2$</code>. Use <strong>Save and apply</strong>. The first fact should now read <em>a → b</em>.</li>
+<li>Add a second display, <code>$#2$ is reachable from $#1$</code>. <strong>Save only</strong> keeps it available. Select it and choose <strong>Apply display</strong>. Check which endpoint appears first. Click the formula to see the unchanged argument order in the source.</li>
+<li>Select <strong>Source</strong> to restore one spelling. <strong>Show displays</strong> controls the use of templates. <strong>LaTeX for unpinned</strong> affects local names in this theory. The toolbar’s <strong>LaTeX</strong> switch typesets the remaining mathematics across the document after applying the selected displays.</li>
+</ol>
+<p>Each positive placeholder number refers to the corresponding input. Repetition and omission are allowed in the display. A template such as <code>$\{x\in #2\mid #3(x)\}$</code> can fill a place in an input property. The renderer can choose a fresh bound letter to avoid a clash. Test a template with distinct sample inputs before applying it to many similar expressions. Edit its name or text with <strong>Save changes</strong>. Deleting the active template restores the source spelling. A local override can be reset with <strong>Use inherited displays</strong>.</p>
+<details><summary>Exercise · Change the relation’s wording throughout Routes</summary>
+<p>Work on a copy. Under <strong>Rename or reorder</strong>, replace the binary pattern by <code>() is reachable from ()</code> and swap the inputs. The preview for <code>R(a,b)</code> should say <code>b is reachable from a</code>. Check the affected line count, then choose <strong>Apply throughout file</strong> and recheck. This changes the declaration and uses, including those inside proofs and local descendants. The template’s input numbers follow the original inputs. Undo restores the wording and displays together.</p>
+<p>Editing a use directly changes only that occurrence. Editing an introduction can propagate a rename through its scope. If another binding would capture the new name, choose a fresh name. To change a declaration belonging to an external parent, open that parent separately.</p></details>
+
+<h3 id="diagrams-with-implicit-context">Diagrams with implicit context</h3>
+<p>In this tiny example <code>C</code> is the context, <code>f</code> the arrow, <code>A</code> its domain and <code>B</code> its codomain. The input positions are part of the definition of the display.</p>
+<pre data-example><code>Theory 1 (Arrows).
+Formulators 1.1. Arr(,,,), C, f, A, B.
+Axiom 1.2. Arr(C,f,A,B).
+Theorem 1.3. Arr(C,f,A,B).
+Conclude Arr(C,f,A,B). QED.</code></pre>
+<p>Apply <code>$#3 \xrightarrow{#2} #4$</code> to <code>Arr(,,,)</code>. Then try this centred TikZ-cd template in the display editor.</p>
+<pre><code>$$\begin{tikzcd}
+#3 \arrow[r,"#2"] &amp; #4
+\end{tikzcd}$$</code></pre>
+<p>Both displays show <em>f</em> from <em>A</em> to <em>B</em>. The application still has four inputs. Make the context visible by adding <code>In $#1$</code> before the diagram. Under <strong>Insert a diagram</strong>, try parallel arrows or a square. The editor supports common categorical diagrams using TikZ-cd, Xy-pic and named TikZ nodes and arrows. An arbitrary TikZ drawing, special package or custom macro may exceed the browser renderer’s capabilities. Review the preview and both export formats.</p>
+
+<h3 id="typography-references-and-numbering">Typography, references and numbering</h3>
+<p><strong>View → Display</strong> has a searchable list of roles. Change the style of a theorem label, a logical phrase, a proof command, a heading or a reference. Preview colour, weight, emphasis and typeface. <strong>Copy style</strong> applies an appearance to the group. <strong>LaTeX for all text</strong> controls ordinary words separately from <strong>LaTeX for expressions</strong>. Use <strong>View → Headings</strong> for size, weight and spacing by level. Apply the changes and save the .ada document to keep them.</p>
+<ul>
+<li>Turn off <strong>Show specialisations</strong> to conceal the inputs following <code>with</code>. Turn off <strong>Show part numbers (#n)</strong> to shorten <code>Step 1#3</code> to <code>Step 1</code>. Both choices affect the printed version. The complete inputs and part numbers remain available to the checker.</li>
+<li>In the catalogue, <strong>Omit repeated inputs</strong> can shorten introductions when another premise supplies the same input. An input used only in the conclusion stays explicit. Override the theory’s preference for individual unpinned formulators. In the displayed proof, count the parts of an assumption as you see them. When <code>Step 1. Let x, y, F() be such that x = y, F(x).</code> reads <code>Step 1. Assume we are given x = y, F(x).</code>, the reference to the equality reads <code>Step 1#1</code>. Type <code>Step 1#1</code> in Source or Notebook. When saving and checking the proof, [ADA] counts the three declarations as well and uses <code>[1.4.1]#4</code>.</li>
+<li>Try <strong>Show theory numbers</strong>, <strong>Number sections</strong> and <strong>Number subsections</strong>. With <strong>Nest item numbers</strong>, items restart under numbered headings. Proof headings stay unnumbered. The numbering preview shows the resulting prefix. The source keeps its reference scheme, while the displayed numbers also appear in graphs, the reader and exports. Changing existing published numbers can require a new edition.</li>
+</ul>
+
+<h3 id="tracing-dependencies-in-the-manuscript">Tracing dependencies in the manuscript</h3>
+<p>In the original Routes example open <strong>Theory → Dependence graph</strong>. In <strong>Statements</strong>, find the arrow from Lemma 1.6 to Theorem 1.7. Each arrow starts at a cited result and points to its user. Repeated citations give one arrow. After rechecking, the graph also uses dependencies recorded by the checker. Expect six statements and six arrows in this example. Use <strong>Find by name or number</strong> to locate a statement and <strong>Linked only</strong> to hide isolated vertices. Click a vertex to read its statement, follow a link or jump to source. <strong>Focus connections</strong> isolates its direct neighbours.</p>
+<p>Switch to <strong>Sections</strong> to see Connections feeding Journeys. Switch to <strong>Subsections</strong> to see Two legs feeding Three legs. Only statements within headings of the chosen kind contribute to the grouping. Expand the citation count under <strong>Uses</strong> or <strong>Used by</strong> to see which statements connect the groups.</p>
+<p>Drag a vertex to move it. In 2D drag the background to pan. In 3D drag the background to rotate, Shift-drag it to pan and Shift-drag a vertex vertically to change its depth. A focused vertex also responds to Page Up and Page Down. Zoom with the wheel, a pinch or the zoom controls. <strong>Reset layout</strong> recomputes positions. The two views keep separate layouts.</p>
+<p>Under <strong>Include in LaTeX and PDF</strong>, choose graphs for <strong>After the contents</strong>, <strong>At each section</strong> and <strong>At each subsection</strong>. Local graphs include only items in that group and use automatic layouts. Select <strong>Save views</strong>, save the document and export a PDF. Follow a graph node back to the corresponding result.</p>
+</section>
+
+<section id="search">
+<h2><span class="chapterNo">09</span>Writing, finding and checking proofs</h2>
+<p>There are two different questions to ask. <em>Can I find a derivation?</em> selects a search policy and gives it a time allowance. <em>Do these written steps establish the claim?</em> asks the checker to replay them in context. An unsuccessful search leaves the mathematical question open. A successful check establishes the claim relative to the assumptions and rules used.</p>
+
+<h3 id="try-a-two-step-proof-three-ways">Try a two-step proof three ways</h3>
+<pre data-example><code>Theory 1 (Signals).
+Formulators 1.1. a, Ready(), Green(), Cross().
+Axiom 1.2. Ready(a).
+Axiom 1.3. For any x, if Ready(x) then Green(x).
+Axiom 1.4. For any x, if Green(x) then Cross(x).
+Theorem 1.5. Cross(a).
+Conclude by Axiom 1.3 with a: Green(a).
+Conclude by Axiom 1.4 with a: Cross(a). QED.</code></pre>
+<ol>
+<li><strong>Check the written proof.</strong> Open a copy in the editor. Set <strong>Proof search time</strong> to zero and run <strong>Recheck all</strong>. The first application supplies exactly the premise required by the second. Delete the first conclusion and check again. The missing evidence is <code>Green(a)</code>. Undo the deletion.</li>
+<li><strong>Finish a partial proof.</strong> Give the engine a positive time. Replace the final line with <code>The rest is easy by Axiom 1.4.</code> Inspect the computed remainder. The first step that you wrote is already available. Use <strong>Insert proof</strong> where offered to retain the actual deductions.</li>
+<li><strong>Search from scratch.</strong> Remove both proof lines from a fresh copy. Choose <strong>Find proof</strong> next to Theorem 1.5. Inspect the inserted paragraph and its record. With all steps explicit, repeat the zero-time check. You can now compare both written proofs step by step.</li>
+</ol>
+
+<h3 id="what-the-controls-do">What the controls do</h3>
+<table>
+<thead><tr><th>Control</th><th>Effect</th></tr></thead>
+<tbody>
+<tr><td><strong>+</strong> and the proof arrow</td><td>Start a handwritten proof on a new line, or fold and reopen an existing one. <code>QED.</code> ends the proof. A verified intermediate step alone leaves the theorem open.</td></tr>
+<tr><td><strong>Auto recheck</strong></td><td>Checks complete sentences as you edit. Changing a statement can invalidate the proofs that depend on it. Comments and blank lines need no new proof. With a positive allowance, finishing a new theorem can trigger a search. Turn this off to enter a batch of statements or write uninterrupted.</td></tr>
+<tr><td><strong>Check edit</strong> and <strong>Recheck all</strong></td><td>Check affected results or the entire document, respectively. Unresolved search commands can run during a recheck if the time allowance is positive. Use zero to test what the written manuscript alone supplies.</td></tr>
+<tr><td><strong>Find proof</strong> and <strong>Compute all proofs</strong></td><td>Search for a selected missing proof or work through the gaps in order. Both insert editable paragraphs. A batch keeps existing written proofs and skips conjectures. Repair or remove a failed written proof if you want to replace it.</td></tr>
+<tr><td><strong>Check after search</strong></td><td>Controls the separate replay of generated prose after the engine has tested its deductions. With this off, choose <strong>Confirm</strong> to check the inserted text. <strong>Auto recheck</strong> controls later edits independently.</td></tr>
+<tr><td><strong>Insert proof steps</strong></td><td>Controls automatic expansion of successful <code>Prove</code> requests. With this off, inspect the preview and choose individual proofs to insert. The dedicated Find and Compute buttons still insert their results.</td></tr>
+<tr><td><strong>Stop</strong></td><td>Interrupts the run. Paragraphs already inserted stay in the manuscript. Undo reverses the insertions of a batch together.</td></tr>
+</tbody>
+</table>
+<p>Use <strong>Proof output</strong> to read statuses in order, jump to a statement and expand the checked steps. Where available, compare the proof wording, the [ADA] source and the recorded Python proof. Copy the output for analysis. The progress counter distinguishes proofs checked from proofs confirmed. Inherited preparation may have a separate counter. <strong>Find</strong> reports the accumulated search time, which can exceed elapsed time across workers. <strong>Check</strong> times the additional verification of the written steps.</p>
+
+<h3 id="search-commands-and-explicit-directions">Search commands and explicit directions</h3>
+<p>Try this proof with its commands written out. The assumptions of the subproof supply the evidence needed by <em>First</em>. The result of <em>First</em> supplies the premise of <em>Second</em>.</p>
+<pre data-example><code>Theory 1 (Requests).
+Formulators 1.1. P(), Q(), R().
+Axiom 1.2 (First). For any x, if P(x) then Q(x).
+Axiom 1.3 (Second). For any x, if Q(x) then R(x).
+Theorem 1.4. For any x, if P(x) then R(x).
+Let x be such that P(x). Conclude by First with x: Q(x).
+Conclude by Second with x: R(x).
+We have shown that for any x, if P(x) then R(x). QED.</code></pre>
+<p>For each experiment below use a fresh copy in the full editor with time available. The manual’s inline checker only verifies completed derivations.</p>
+<ul>
+<li>Replace <code>Conclude by First with x: Q(x).</code> with <code>Then Q(x) by First.</code> A search for one intermediate goal can use supporting facts as well as the hint. Inspect its derivation in Proof output. The original <code>Then</code> sentence can remain in the argument.</li>
+<li>Keep <code>Let x be such that P(x).</code> and replace the rest by <code>The rest is easy.</code> This requests completion from the open assumptions, including closure of the subproof.</li>
+<li>Replace the whole paragraph with <code>The proof is easy by First and Second.</code> No further QED is needed for the request. Alternatively, after the claim use <code>Prove Theorem 1.4 by using First and Second.</code> A suggestion prioritises rules. A written <code>Conclude by</code> commits to a particular application.</li>
+<li>To reuse a pattern inside an argument, start from <code>P(a)</code>, <code>P(b)</code> and the first rule. Try <code>Then Q(a) by First. Similarly, Q(b).</code> The second request tries the preceding pattern with new inputs. If it fails, the selected engine can use the remaining time to prove this step from the available premises. Iris uses the preceding pattern to rank rules during its compressed search. [ADA] checks each proposed derivation. Open the step in <strong>Proof output</strong> to see how it was obtained.</li>
+</ul>
+<p>For a finished independent argument, open <strong>Help → Examples → State a completed proof</strong>. Start a theorem or lemma, press Space after its heading and choose a completed argument. Finishing the suggested statement adds a link such as <code>Proof of Lemma 1.4 by Argument 1.2.</code> You can also write that link yourself. <strong>Matches</strong> requires agreement of inputs, ordered hypotheses, conclusions and bindings, allowing renaming of bound letters. <strong>Summary</strong> shows the argument in prose.</p>
+<p>To revise the wording of existing proofs, try <strong>Editor settings → Polish current proof</strong> or <strong>Polish all proofs</strong>. Compare the proposed paragraphs. <strong>Check and apply</strong> verifies them before replacing text. During a save you may also choose <strong>Save as written</strong>. Undo restores the previous wording.</p>
+
+<h3 id="diagnosing-a-gap-or-a-pending-result">Diagnosing a gap or a pending result</h3>
+<p>The up and down arrows beside <strong>Proof output</strong> go to the previous or next unchecked or unproved result, unfolding enclosing sections. They skip confirmed results and conjectures and wrap at the ends. Use <strong>No badge</strong> to find a different set of items, namely written proofs without recorded [ADA] generation, including unchecked paragraphs.</p>
+<table>
+<thead><tr><th>What you see</th><th>What to inspect</th></tr></thead>
+<tbody>
+<tr><td>Find proof or a missing proof</td><td>The statement lacks a finished derivation. Supply one, search, or deliberately mark an open problem as a conjecture.</td></tr>
+<tr><td>Confirm or unchecked</td><td>The manuscript contains steps awaiting a current verdict. Check this paragraph, especially after importing an older file.</td></tr>
+<tr><td>Invalid</td><td>Open the earliest failing step. Compare the cited rule’s input order, each premise in the current scope and the claimed output after the colon. Check the closures and the final assertion against the theorem.</td></tr>
+<tr><td>Pending or provisional</td><td>Some required evidence remains open. Follow a provisional dependency in Proof output. Complete the prerequisite, then recheck the waiting paragraph. It cannot count as a verified premise for publication.</td></tr>
+<tr><td>Confirmed</td><td>The checker accepted the proof of this statement. Inspect the assumptions and inherited results on which it depends if you need to know the strength of the result.</td></tr>
+</tbody>
+</table>
+<p>In the following experiment a statement used during search can be present before it has a proof.</p>
+<pre data-example><code>Theory 1 (A delayed premise).
+Formulators 1.1. a, P(), Q(), W().
+Axiom 1.2. For any x, P(x).
+Axiom 1.3. For any x, if P(x) then Q(x).
+Lemma 1.4. P(a).
+Conclude by Axiom 1.2 with a: P(a). QED.
+Theorem 1.5. Q(a).
+Conclude by Axiom 1.3 with a: Q(a). QED.</code></pre>
+<details><summary>Exercise · Make one proof depend on an open lemma</summary>
+<ol>
+<li>In the editor turn off Auto recheck, remove both proof paragraphs and change <code>P(x)</code> to <code>W(x)</code> in Axiom 1.2 only. Recheck all. Both results should now be missing.</li>
+<li>Use Leo with a positive time and choose <strong>Find proof</strong> on 1.5 alone. The argument via 1.3 needs <code>P(a)</code>. It can be inserted as <strong>Pending</strong> because Lemma 1.4 states exactly that. The universal assertion about <code>W</code> supplies no evidence for <code>P</code>.</li>
+<li>Restore Axiom 1.2 and put back the written proof of Lemma 1.4. Choose <strong>Recheck all</strong>. Both proofs should now pass, with no need to search again for 1.5.</li>
+</ol>
+<p>The dedicated searches can provisionally use earlier local theorems, lemmas, propositions and corollaries alongside established evidence. They exclude the target, later claims, conjectures and unproved naming declarations. Only genuine dependencies keep a proof pending. An unrelated gap can coexist with a confirmed result.</p></details>
+
+<h3 id="choosing-a-search-engine">Choosing a search engine</h3>
+<p>The engines share a <a href="strategies/index.html">catalogue of proof strategies</a> and submit their work to the same checker. An ordinary unhinted search works with anonymised expressions, arities and bindings. A suggestive formulator name alone gives it no mathematical information. A short group of lemmas immediately before a theorem or proposition can receive early attention. A corollary can benefit from the preceding result.</p>
+<table>
+<thead><tr><th>Engine</th><th>Early priorities</th><th>Experiment</th></tr></thead>
+<tbody>
+<tr><td>Leo</td><td>The standard search order across the common methods.</td><td>Start with Leo on Signals to establish a comparison.</td></tr>
+<tr><td>Anna</td><td>Relevant rules and definitions, joining local premises, higher-order rules, equations and stronger induction predicates.</td><td>Add many unrelated rules and see which are used.</td></tr>
+<tr><td>Cole</td><td>Available facts and short derivations, with early targets of one, two and four deductions.</td><td>Compare the number of applications in Routes with and without the short lemma.</td></tr>
+<tr><td>Lisa</td><td>Anna’s approach with an earlier opportunity for scoped rule chaining.</td><td>Try the universal implication in Requests with the conclusion several rules away.</td></tr>
+<tr><td>Iris v2</td><td>Iris recognises the binding patterns of equality and disjunction. She searches with compressed expressions throughout, including when she uses a shared strategy. She requires saturated proofs and expands her deductions for checking.</td><td>Try proving <code>For any a, b, x, P(), if (a = x or b = x), P(a), P(b) then P(x).</code> Inspect the proof certificate and the ordinary [ADA] steps.</td></tr>
+<tr><td>Jake</td><td>Fully applied expressions and saturated derivations, even if Uniform search is off.</td><td>Compare a goal using only filled argument positions with one containing a partially applied formulator.</td></tr>
+</tbody>
+</table>
+<p><strong>Proof → Uniform search</strong> is on by default. Turning it off relaxes the requirement for Leo, Anna, Cole and Lisa. The ordinary checker still verifies existing paragraphs. Run <strong>Check saturation &amp; uniformity</strong> to inspect the manuscript, including folded proof steps. The <strong>Unsaturated</strong> and <strong>Non-uniform</strong> counters jump to the next affected line. A line can count in both. Inspect a marked margin number for details. A repeated-declaration warning can also point to an earlier occurrence in scope. These diagnostics are independent of the proof verdict.</p>
+
+<h3 id="parallel-searches-and-time-limits">Parallel searches and time limits</h3>
+<p>The default allowance is 60 seconds. <strong>Find proof</strong> can use up to 10 hours for the chosen theorem. <strong>Compute all proofs</strong> shares up to 10 hours across the whole batch, including local insertion and checking, after preparing the inherited context. Automatic searches and individual step requests have a 10-minute ceiling. Changing the slider restarts an individual search. During a batch it revises the total allowance including elapsed time. Zero stops searching and leaves ordinary checks available.</p>
+<ol>
+<li>Open <strong>Proof</strong>. Set <strong>Parallel searches</strong> to four and <strong>On the same proof</strong> to two. Assign Anna and Cole to the first two streams under <strong>Engines by stream</strong>. <strong>Default</strong> follows the main engine selector. The browser remembers these choices.</li>
+<li>On a fresh Routes copy with both paragraphs removed, start <strong>Compute all proofs</strong>. Two streams can cooperate on the earliest gap while up to two search ahead. The lead attempt has the remaining batch allowance. Searches ahead can receive smaller budgets. With <strong>Find proof</strong> all four streams tackle the selected statement.</li>
+<li>For a longer search, click the glowing portrait. Read the stream status and elapsed seconds. Hover over an expression to slow it. Drag the dials or use the keyboard arrows to change the allocation between one and eight total searches. Increasing parallelism consumes more browser memory and may make small tasks slower.</li>
+<li>Click an engine’s name to restart that stream under another policy with the remaining time. <strong>Skip</strong> ends just that attempt. Other streams on the same claim can continue. Dismissing the visualiser with Escape or a click outside lets the operation continue. Use <strong>Stop</strong> to end the run.</li>
+</ol>
+<p>Iris v2 always searches the whole goal independently, including in a team. Other engines can split obligations and exchange proposed deductions. A recipient checks a step in its own scope before using it. A flash can signal a conditional discovery. Check the final status of the paragraph. Pending paragraphs and their records survive saving and reopening.</p>
+
+<h3 id="certificates-proof-size-and-strategy-history">Certificates, proof size and strategy history</h3>
+<p>When visible, the portrait by QED identifies an [ADA]-generated proof. Open its <strong>Proof certificate</strong> for the recorded engine and version, search time, contributing searches when applicable, deduction count, Fitch depth sum and strategy tree. The tree can describe a successful search before simplification. The counts describe the chosen proof. A direct naming step needs no search, and an older record can lack detailed methods. Consult the separate <strong>Proof check</strong> verdict for validity.</p>
+<p>The proof in Signals has two applications at depth one, hence count 2 and depth sum 2. Moving one application one level deeper would increase the sum to 3. Restatements and closures add no applications. The first assumption block counts at depth one. For comparable unhinted candidates the engine prefers fewer applications, then a smaller depth sum, then the direct proof. These measures compare the proofs found within the budget. A shorter derivation may exist.</p>
+<p>Use <strong>Proof → Proof strategies</strong> to filter by engine or method and visit a proof. Changing the selected engine leaves past records intact. Checking a handwritten proof does not confer a generation badge. Replacing the deductions can remove one. Comments and display changes leave the deductions intact. Subsections and published theories qualify when they contain at least one proof obligation and all their own required proofs have badges. Inherited proofs are assessed in their own theories.</p>
+<p>To run a new comparison, save a separate copy. <strong>Delete unbadged proofs</strong> targets the paragraphs counted by No badge. <strong>Delete all proofs</strong> also removes generated ones. Both include folded material and headings inside the selected proofs, preserve theory headings and declarations, and report inseparable commands that were skipped. Review the count before confirming. Undo reverses the bulk change in one step.</p>
+
+<h3 id="milo-and-theorem-discovery">Milo and theorem discovery</h3>
+<p>On <a href="milo.html">Train Milo</a>, train a model from eligible generated proofs in the latest public editions. It uses aggregate counts of goal features and recorded strategies. The model stays in this browser. The page compares predictions on held-out theories with frequent strategies. A match predicts a recorded method. To test whether it actually saves time, compare fresh searches on the same claims with identical settings and <strong>Proof → Milo suggestions</strong> off and on. Suggestions can reorder eligible strategies. The engine still has to produce a replayable derivation. <strong>Remove model</strong> clears the local model.</p>
+<p>To ask for a new result, keep the axioms of Routes, omit the lemma and theorem, and type <code>Create a theorem.</code> on its own line outside a proof. Earlier evidence is available. A later statement can rule out a duplicate. The editor chat uses the end of the manuscript for the same command. Use <strong>View proof</strong>, ask for <strong>Another theorem</strong> when available, or choose <strong>Insert theorem and proof</strong>. Undo removes the pair. The search favours short claims with multi-step proofs. It can find no candidate, and a successful proposal carries no claim of novelty in the literature.</p>
+</section>
+
+<section id="workspace">
+<h2><span class="chapterNo">10</span>Saving work and inheriting theories</h2>
+<p>Before a long search, decide where the next copy of the manuscript should be. A browser draft, a file on your computer, a private workspace revision and a public edition can all have the same title and different contents.</p>
+<table>
+<thead><tr><th>Copy</th><th>How to make or recover it</th><th>What to check</th></tr></thead>
+<tbody>
+<tr><td>Browser draft</td><td>Use the draft control below the editor or <strong>File → Local drafts</strong>. Search the text, inspect the first and last lines, open an earlier version separately or download a copy.</td><td>Draft recovery depends on this browser, profile and available storage. A new theory opened from the Lab or a manual example uses storage local to that tab. Save it as a file or in the private workspace before closing the tab. Clearing browser data can remove local copies.</td></tr>
+<tr><td>Local .ada file</td><td><strong>Save .ada</strong> writes the source, cover, display settings, templates, import snapshots and available proof records. Use <strong>Save as</strong> for a new destination or <strong>File → Download source</strong> for a separate download including unfinished lines.</td><td>Where supported the editor can update a linked file. Otherwise check Downloads for a new copy. Read the filename, line count and end of the saved text. Reopen it with <strong>File → Open file</strong>.</td></tr>
+<tr><td>Private workspace revision</td><td>Choose <strong>Save to workspace</strong>. To reopen it, sign in to the same account and choose the manuscript under <a href="workspace.html">Workspace → Private drafts</a>.</td><td>Look for the saved revision number. The workspace limit is 1,800,000 bytes for the full file including its headers. Preserve an .ada copy if the manuscript exceeds that size.</td></tr>
+<tr><td>Published edition</td><td>Use <strong>Review publication</strong> and then confirm the applicable public action. Reopen it from <strong>Published editions</strong> or the public catalogue.</td><td>Check the version and link. Editing or saving the private manuscript leaves the public edition in place.</td></tr>
+</tbody>
+</table>
+<p>Use <strong>New theory</strong> in the workspace or sign in from the editor when prompted. You can use Google when offered, or create an account with a username and password. A public username starts with a letter and has 3–32 letters, digits, underscores or hyphens. Password accounts require at least 12 characters. The sign-up form warns that account recovery is unavailable. The username on an edition and the author text on its cover are separate fields. See <a href="privacy.html">Privacy</a> and <a href="terms.html">Terms of Service</a>.</p>
+
+<h3 id="automatic-saves-and-conflicting-copies">Automatic saves and conflicting copies</h3>
+<p>Once the open manuscript is linked to a private workspace draft, each newly generated proof queues a save of the <em>whole</em> current manuscript. This can include other edits, pending paragraphs, badges and strategy records. Several quick results may share one revision. Look at the dot on <strong>Save to workspace</strong>. Amber means a save is waiting and green means the server has confirmed it. Use the button yourself for subsequent hand edits and before closing the tab.</p>
+<p>If another tab saved a later revision, automatic saves pause. Keep a local .ada copy first. Use <strong>Save to workspace</strong> to review the difference. Cancel to keep the current tab unchanged, open the workspace copy to compare, or save a separate copy to preserve both. If the connection drops, keep the tab open until you have saved a copy. Compare the final proof as well as the title after reconnecting. Opening a saved document can restore statuses without starting a check. Choose <strong>Recheck all</strong> for a fresh verdict.</p>
+<details><summary>Exercise · Verify a private round trip</summary>
+<p>Save Signals privately with Theorem 1.5 missing its proof. Use Find proof and wait for the workspace confirmation. Add a final comment, save to the workspace manually and note the revision. In a fresh tab open the private draft by title and compare both the proof and the final comment. Both should be present. Opening a previously downloaded file or an earlier public edition would test a different copy.</p></details>
+
+<h3 id="inheritance-inside-one-file">Inheritance inside one file</h3>
+<p>Place <code>Inherit Theory 1.</code> immediately after the child’s heading. Close any open proofs of the parent before starting a child. Here two children inherit the same initial context. Compare the scope in each child.</p>
+<pre data-example><code>Theory 1 (Base).
+Formulators 1.1. P(), Q(), a.
+Axiom 1.2 (Start). P(a).
+Axiom 1.3 (Change). For any x, if P(x) then Q(x).
+Theory 2 (Extension).
+Inherit Theory 1.
+Theorem 2.1. Q(a).
+Conclude by Change with a: Q(a). QED.
+Theory 3 (Sibling).
+Inherit Theory 1.
+Theorem 3.1. P(a).
+Conclude as in Start. QED.</code></pre>
+<details><summary>Exercise · Can Sibling cite Theorem 2.1?</summary>
+<p>Replace the final two lines with <code>Theorem 3.1. Q(a).</code> and <code>Conclude as in Theorem 2.1. QED.</code> The proposed citation lies outside Sibling’s ancestry. Sibling can prove the same statement independently by applying <code>Change</code> to <code>a</code>. Alternatively, change its inheritance to Theory 2 and try the citation again.</p></details>
+
+<h3 id="inheriting-a-lab-edition">Inheriting a Lab edition</h3>
+<ol>
+<li>In a new manuscript choose <strong>Theory → Inherit theory</strong>. Search by title, author or version. Check the public username and edition before choosing <strong>Inherit</strong>. The normal picker offers current editions. A saved document can retain a previously selected older edition.</li>
+<li>Once loaded, the menu shows <strong>Inherited</strong> and a count. Open it to inspect the dependencies, add another theory, download a parent with its prerequisites, change an edition or remove a copy. A prerequisite required by another inherited item may have its controls disabled.</li>
+<li>Use the alias shown by the editor to qualify a citation. If a parent has prefix <code>sets</code>, examples are <code>sets.pairing</code> and <code>sets.Axiom 1.5</code>, provided those entries exist. Use the suggestions to get the actual prefix, title and number. Only public results and vocabulary are shared. Local proof steps and open conjectures cannot become inherited evidence.</li>
+<li>Inspect an inherited formulator’s templates and explanations. Override a display locally if needed. A saved dependency snapshot travels with the .ada file. The checker may reuse an already verified context when the edition, ordered ancestry, source and checker agree. A mismatch can require inherited checking before the local proof run.</li>
+</ol>
+<p>Suppose two proposed parents use different editions of a common prerequisite. Read the comparison before choosing <strong>Check and inherit</strong>. This tries the new parent with the edition already present in your draft. <strong>Change edition</strong> preserves the citation prefix. Recheck all affected proofs. For an old file without a publication identifier, explicitly choose the correct public edition. If publication review detects conflicting prerequisites, follow <strong>Review inherited theories</strong> and inspect the versions it names. A single unambiguous conflict may offer a direct restoration of the required base.</p>
+
+<h3 id="local-files-and-extensions">Local files and extensions</h3>
+<p><strong>File → Import files</strong> or <strong>Import folder</strong> adds material to the current context. <strong>Open file</strong> opens a manuscript for editing. For an .ada or .txt file containing several theories, choose the desired one and its ancestors will accompany it. Expand the imported title above the source to inspect the lines. The arrows change the load order where permitted. Remove an import with the cross. Import again to refresh the saved copy.</p>
+<p>For a local experiment, save only the first four lines of Base as <code>base.ada</code>. Import it into a fresh theory, check the alias and try the Extension proof with <code>Conclude by base.Change with a: Q(a).</code> Substitute the actual alias if it differs. A loaded copy has its own lifetime. Editing the original file on disk does not revise that copy.</p>
+<p>A selected Python extension runs in a worker when you approve the import. Use only trusted files. The importer accepts a public argument such as <code>theory</code> or <code>T</code>, or declarations such as <code>FORMULATORS</code> and <code>RULES</code>. It takes the resulting public statements as premises and saves their [ADA] text. It does not independently verify the Python derivation. For publication replace local imports and extensions with verified Lab inheritance or develop the needed results in the manuscript itself.</p>
+</section>
+
+<section id="publishing">
+<h2><span class="chapterNo">11</span>Preparing, exporting and publishing an edition</h2>
+<p>Start with <strong>Theory → Edit cover</strong>. Set the title, author, address, abstract, Mathematics Subject Classification and acknowledgements. Separate abstract paragraphs with a blank line and mark inline mathematics with dollar signs. Give sources, contributions and any relevant assistance in the acknowledgements. Choose <strong>Apply cover</strong> and save the draft. Review the entire file for material meant to remain private, including comments and folded paragraphs.</p>
+
+<h3 id="choose-an-output">Choose an output</h3>
+<table>
+<thead><tr><th>Output</th><th>What the recipient can do</th></tr></thead>
+<tbody>
+<tr><td><strong>Save .ada</strong></td><td>Reopen the editable manuscript with its notation, imported copies and available proof records. Use it to continue a project or preserve a specific revision.</td></tr>
+<tr><td><strong>Export → Export PDF</strong></td><td>Read a browser-typeset paper with its cover, contents, acknowledgements when present, linked references and diagrams. The index combines pinned formulators and named results. Folded material is included.</td></tr>
+<tr><td><strong>Export → Export LaTeX</strong></td><td>Edit the .tex source, including supported diagrams. For a cover portrait, place the accompanying <code>ada-logo.png</code> beside the .tex file. Compile with LuaLaTeX or XeLaTeX until references and page numbers stabilise. The index needs no separate indexing tool.</td></tr>
+<tr><td><strong>File → Export proof</strong></td><td>Save the available proof output as plain text for discussion or diagnosis. Use the manuscript for further editing and checking.</td></tr>
+<tr><td><strong>File → Export Python theory</strong></td><td>Replay checked calls in a self-contained Python file with the runtime included. Finish incomplete lines and resolve proof gaps first.</td></tr>
+<tr><td><strong>Download → Python sources</strong> in the reader</td><td>Retrieve the edition’s saved ZIP when available. Extract it into a new folder and run the Python 3 command from <code>README.txt</code> there. Keep <code>ada.py</code> and the modules for the inherited editions together with the main module.</td></tr>
+</tbody>
+</table>
+<p>For a print rehearsal, export Routes with the graph after the contents. Check that the citation of the lemma leads back to it, that the index contains the named rule and that any deliberately hidden specialisations or part numbers are acceptable. Editor colours and generation portraits stay out of the printed mathematics. PDF and LaTeX use different layout engines, so compare the breaks around long displays. Check warnings about unsupported templates or unresolved references. Expand computed shortcuts into their written steps before exporting a full proof.</p>
+
+<h3 id="review-and-release">Review and release</h3>
+<ol>
+<li>Begin the formal manuscript with a Theory heading. Ensure any external dependencies correspond to published editions. Finish declarations and explicit proofs. Check with the search time at zero. Theorem-definitions, lemmas, propositions and corollaries all carry proof obligations. A labelled conjecture remains open.</li>
+<li>Choose <strong>Review publication</strong>. Check the account, title, cover, history, proposed version and proof kernel. To change the kernel, return to <strong>Proof → Proof kernel</strong> and open the review again. The comparison can run before you commit. Opening an edition you own can select its history even after a rename. An uploaded file with a matching title can suggest a history. If several match, choose deliberately. Use <strong>Start a separate theory (v1)</strong> for independent work.</li>
+<li>Read the proposed action. Confirm only when the entire manuscript, comments, cover and inherited copies are ready for others to read, download and inherit. The first public action is <strong>Publish v1</strong>.</li>
+<li>The editor saves a private revision, checks the required proofs with search disabled and prepares the Python sources with the selected kernel. If a parent was checked with a different kernel, the editor checks its source for this replay. The parent’s own certificate and ZIP stay unchanged. The server checks that the proof report covers the saved manuscript. Missing or failed proofs block release. Return to the editor to fix the first problem. A failure during verification leaves the saved draft private.</li>
+<li>After confirmation, follow <strong>View published edition</strong>. Check the version, proof counts, links to parents and downloads. If a network interruption leaves publication unconfirmed, check <strong>Published editions</strong> before another attempt.</li>
+</ol>
+
+<h3 id="update-publish-anew-or-correct-a-cover">Update, publish anew or correct a cover?</h3>
+<table>
+<thead><tr><th>Change</th><th>Action to expect</th></tr></thead>
+<tbody>
+<tr><td>Fix the address or add an acknowledgement to one public edition.</td><td>As publisher, select <strong>Edit cover</strong> in the workspace or reader, check the version and choose <strong>Save cover</strong>. That edition’s cover changes publicly. The private draft and proof report stay as they were.</td></tr>
+<tr><td>Shorten a proof, add explanatory notes or revise a template while retaining existing statements and numbers.</td><td><strong>Update</strong> revises the latest edition at the same link with its version and publication date preserved. Its proof report and Python archive follow the revised manuscript.</td></tr>
+<tr><td>Add a primitive, axiom, definition or result.</td><td><strong>Update</strong> can apply if existing statements and numbers remain intact. Placing a new declaration in the middle may change later numbers. Review the comparison.</td></tr>
+<tr><td>Switch an inherited edition.</td><td>The comparison can allow an update within the same parent history if the prefix and relative position are preserved, existing statements and numbers match, and the proofs check with the revised inheritance.</td></tr>
+<tr><td>Remove, renumber or change an existing declaration.</td><td><strong>Publish</strong> creates the next edition. The previous edition retains its link. Existing descendants continue to reference their selected versions.</td></tr>
+</tbody>
+</table>
+<p>If comparison fails, use <strong>Try comparison again</strong>. The comparison alone does not publish. If a new edition appears during review, verify the history again. Drafts may refresh compatible additions to an inherited edition. A possible alias clash or redirected citation requires closer inspection.</p>
+<details><summary>Exercise · Predict the publication action without making anything public</summary>
+<p>Suppose Routes is already v1. First change the final proof by removing the restatement of Lemma 1.6. Next append a new theorem at the end. Finally move the new theorem before the lemma so that the old numbers shift. Which edit first needs a new edition?</p>
+<p>After successful checking, the first two changes can update v1. The third changes existing numbers and requires a new edition. To practise on a private copy, use display previews and proof checks. Cancel any publication review before the public action.</p></details>
+
+<h3 id="removing-a-published-version">Removing a published version</h3>
+<p>Only the publisher can use <strong>Delete</strong> beside an edition in the workspace or reader. Review the selected version or <strong>All versions</strong>. A surviving publication inheriting any selected edition, directly or indirectly, blocks the selection. This includes older publications. Confirming removes those public links, downloads, covers and proof reports. The highest surviving version becomes current. Deletion leaves private drafts and copies that people already downloaded. Keep a local copy of any edition you need to preserve.</p>
+</section>
+
+<section id="reading">
+<h2><span class="chapterNo">12</span>Reading, comparing and exploring the Lab</h2>
+<p>Use <a href="index.html#search">The Lab → Browse</a> to search by title, public username or keyword. Switch between grid and list. The catalogue shows current editions. Use the reader’s <strong>Version history</strong> for earlier editions and <strong>Inherits</strong> for the exact publications on which that edition relies. The totals on the landing page still refer to all current theories when a search narrows the list.</p>
+
+<h3 id="what-the-numbers-and-badges-count">What the numbers and badges count</h3>
+<ul>
+<li><strong>Authors</strong> counts publishing accounts. <strong>Formulators</strong> shows two counts separated by a plus sign. The first counts newly introduced names outside theorem-definitions. The second counts names introduced by theorem-definitions. Spelling and arity distinguish names. Bound variables, private proof names and inherited names add nothing.</li>
+<li><strong>Axioms</strong> includes axiom-definitions. <strong>Theorems/Proofs</strong> counts local proof obligations and confirmed proofs. A single figure represents equal counts. <strong>Deductions</strong> counts rule applications, excluding inherited proofs, restatements and closures. A dash indicates unavailable information.</li>
+<li>For the original Routes example, expect <strong>5+0</strong> formulators, four axioms and two local proof obligations. The repeated statement of the lemma in the final proof adds no deduction. Both applications of Join together count as two.</li>
+<li><strong>S</strong> denotes saturation and thus uniformity. <strong>U</strong> denotes uniformity with some unfilled places. Individual lines can show <strong>N</strong> for non-uniformity and <strong>?</strong> when undetermined. A positive whole-theory badge includes all local formal lines and nested proof steps. Each inherited theory is assessed separately. Hover over a badge or open the <a href="structure.html">interactive guide</a>. The [ADA] portrait records the origin of proofs separately.</li>
+</ul>
+
+<h3 id="read-a-proof-in-context">Read a proof in context</h3>
+<ol>
+<li>Open a theory and search within it. Use the entry-type filter to separate definitions, axioms and results. Choose <strong>Axioms first</strong> to inspect the local assumptions and follow a heading to its occurrence.</li>
+<li>Open a theorem’s <strong>Proof</strong> for paragraphs, then choose <strong>Fitch</strong>. The left bar marks the proof. Each additional bar begins a local scope, with a rule under its last premise. Expand one line to see its role, sources and references, or choose <strong>Expand all</strong>. Confirmation belongs to the entire proof and comes from the saved report.</li>
+<li>Follow a citation backwards to the rule. Where available, open <strong>Cited by</strong> to follow uses in the opposite direction, or <strong>Notation guide</strong> to read explanations. <strong>Next unbadged proof</strong> visits confirmed local proofs lacking a generation badge.</li>
+<li>Use the statement’s <strong>Copy link</strong> for a precise reference, <strong>Show ADA source</strong> for the manuscript text and <strong>Open in editor</strong> for a working copy positioned at the statement. <strong>View full source</strong> reveals the whole manuscript. Editing a copy leaves the reading page unchanged.</li>
+</ol>
+
+<h3 id="compare-theories-on-the-map">Compare theories on the map</h3>
+<p>The <a href="map.html">Theory map</a> groups editions by manuscript. <strong>Focus on</strong> keeps a theory together with its ancestors and descendants. Use 2D for the hierarchy, or list view to compare <strong>Inherits</strong> with <strong>Inherited by</strong>. The manuscript’s own dependence graph addresses individual results inside a document.</p>
+<p>In 3D, select a theory to expand its sections, then a second theory to compare them. The small outward arrow opens a publication. Select a section to isolate its neighbours. Read each arrow from prerequisite to user. Blue indicates a citation within a theory, pink a direct citation across theories and dashed purple a route through an intermediate theory. Toggle a legend entry to isolate those links. The map can show the pinned version when it differs from the current one. Common notation or an implicit premise alone does not establish a displayed citation.</p>
+<p>Drag the background to rotate, Shift-drag or use two fingers to pan, and scroll or pinch to zoom. Drag a theory to move it together with its sections. Alt-drag changes depth. With the map focused, use arrow keys to rotate, + or − to zoom and Home to fit. Shift and the arrow keys move a focused node. Reset restores positions and camera. Collapse all closes the section expansions.</p>
+<details><summary>Exercise · Trace one dependency across editions</summary>
+<p>Choose a theory with an inherited parent. Record the parent version from the reader, then expand both theories in the map. Follow a pink citation if one is available and inspect the cited statement in the parent. If the map shows only an inheritance arrow, check whether the child uses inherited notation or implicit premises. An inheritance link alone does not identify a particular proof step. Finish by comparing the parent version you recorded with its current catalogue entry.</p></details>
+
+<h3 id="practice-and-help">Practice and help</h3>
+<p>The <a href="tutorial.html">Tutorial</a> provides short exercises, a greenhouse manuscript and a sequence of ferry problems. <strong>See steps</strong> reveals the parser’s grouping. <strong>Check proof</strong> checks the supplied work without searching. <strong>Reset</strong> restores the starter for the current exercise. Download the current theory to continue in the editor. Practice drafts and progress live in this browser.</p>
+<p>The <a href="masterclass.html">Masterclass</a> develops proof economy, naming, witnesses, abstraction and classical reasoning, and reaches a closure operator from a Galois connection. The opening exercises also set targets for proof size and depth. The returning ferry exercises can use checked tutorial answers or supplied proofs. For search policies and worked comparisons see <a href="team.html">Meet the team</a>.</p>
+<p>Click Ada’s portrait beside the Lab wordmark to ask a question. Choose a suggested reply or start a different query. Matching is local and the confidence describes the wording match. Test technical answers in the editor. For an unresolved issue choose <strong>Ask for a follow-up</strong>, review the text and choose <strong>Send question</strong> if you want to submit it. Support receives that text and your username. Include a small reproducible example if useful. Replies appear by the portrait and under <a href="workspace.html">Workspace → Messages</a>. Clearing the local conversation leaves correspondence saved in the account.</p>
+</section>
+
+<section id="python">
+<h2><span class="chapterNo">13</span>Python commands and replay</h2>
+<p>The editor translates a written derivation into a sequence of calls to <code>ada.py</code>. You can read them in <strong>View → Python commands</strong>. For a runnable version of your entire manuscript choose <strong>File → Export Python theory</strong> after checking it. For a published theory use the Python ZIP in the reader. It contains the matching runtime, parent theories and a README with the command to run.</p>
+<p>Open <strong>Proof</strong> after <strong>Theory</strong> in the main menu. Use <strong>Proof kernel</strong> to select <code>ada.py</code> for all search streams, checks, the [ADA] and Python views, and the editor’s Python export. The default is <strong>v57 · Free slots</strong>. You can also select v55, v54 or v53. Both v57 and v55 keep the original name where possible and use subscripts to separate local formulators. In Python, use the name returned by the step. The browser remembers your selection. After changing kernels, use <strong>Recheck all</strong> to refresh proof results. Your manuscript stays intact.</p>
+<p>In v57, standard specialisation fills only free slots. It protects the slots of a local pin’s first declaration. If the replacement has fewer free slots than the original formulator, it takes the first arguments in order and drops the rest. For example, <code>with false for Z()</code> replaces every <code>Z(z)</code> by <code>false</code>, since <code>false</code> has no free slots.</p>
+<p><strong>Publish</strong> and <strong>Update</strong> check the saved revision with the kernel shown in the review. The publication records that version and the Python ZIP includes the same <code>ada.py</code>. For example, if you publish with v55 and later switch to v53, readers still download v55 for that edition. Earlier publications keep their original certificates and downloads.</p>
+<h3 id="reproduce-the-first-theorem">Reproduce the first theorem</h3>
+<p>Extract the Python ZIP and put the following short example in a new file called <code>reverse_example.py</code> beside <code>ada.py</code>. Use the Python 3 interpreter for the downloaded edition. Do not call your example <code>ada.py</code>, which is the name of the module it imports. The code in the grey view uses systematic names and additional checks. This abbreviated script makes the same rule application.</p>
+<pre><code>import ada
+ada.notebook(printing=False)
+T = ada.argument(name="Reversing an arrow", theme="theory", auto_declare=True)
+T.assume("[a][b][R[][]]")
+reverse = "[x][y][R[x][y]]:[R[y][x]]"
+T.assume(reverse)
+T.assume("[R[a][b]]")
+
+p = ada.argument(T, theme="fitch", auto_declare=True)
+step = p.conclude(reverse, "a", "b")
+assert step == "[R[b][a]]"
+p.end()
+result = T.conclude(p)
+assert result == "[R[b][a]]"
+print(result)</code></pre>
+<pre><code>python3 reverse_example.py</code></pre>
+<p>Expect <code>[R[b][a]]</code>. The string assigned to <code>reverse</code> is an inference formula. <code>assume</code> accepts a formula and wraps it as a statement. Passing <code>"[R[a][b]]"</code> supplies a statement directly. The strings are [ADA] expressions. Python's square brackets outside a string have their usual Python meaning.</p>
+<details><summary>Experiment · What if the starting fact is omitted?</summary><p>Remove <code>T.assume("[R[a][b]]")</code> and run again. Look at <code>step</code> before the assertion. An application without all its evidence can give a conditional result. The assertion requiring the unqualified reverse fact will fail. Restore the fact and instead try <code>p.restate(reverse)</code>. That repeats the whole rule.</p></details>
+<h3 id="the-argument-interface">The argument interface</h3>
+<table><thead><tr><th>Python</th><th>Effect</th></tr></thead><tbody>
+<tr><td><code>ada.notebook(printing=False)</code></td><td>Start the working environment for a script, suppressing the printed derivation. Initialise once before constructing the arguments in an example.</td></tr>
+<tr><td><code>A = ada.argument()</code><br><code>B = ada.argument(A)</code></td><td>Open a root and a child. The child receives its parent's current context. <code>theme</code> affects presentation. With <code>auto_declare=True</code>, assumptions can introduce missing vocabulary automatically.</td></tr>
+<tr><td><code>A.assume(s, t)</code></td><td>Record a premise combining the supplied statements. A lone declaration can return the actual token. Keep the return value if any name might be freshened.</td></tr>
+<tr><td><code>B.restate(s)</code></td><td>Record an available assertion again. <code>B.conclude([s])</code> requests a restatement through the list form.</td></tr>
+<tr><td><code>B.conclude(rule, x, y)</code></td><td>Use an inference with positional inputs. Test the returned statement if the distinction between a conditional and an unconditional conclusion matters.</td></tr>
+<tr><td><code>ada.abstract(("u",), "G[u][u]")</code></td><td>Construct a one-parameter abstraction for use as an input. The comma in the Python tuple is significant. See <a href="#logic">specialisation</a>.</td></tr>
+<tr><td><code>B.introduce("d[]", ("x",), "M[x][x]")</code></td><td>Introduce a fresh formulator and its defining equation. To introduce a constant use an empty tuple of parameters.</td></tr>
+<tr><td><code>B.end()</code><br><code>B.end(s, t)</code></td><td>Close on the last conclusion or select available components explicitly. <code>B.end(ada.N)</code> selects the empty statement. A closed block accepts no more deductions.</td></tr>
+<tr><td><code>A.conclude(B)</code></td><td>Receive the completed child in its direct parent. A child cannot be passed to an unrelated argument.</td></tr>
+<tr><td><code>ada.components(s)</code><br><code>ada.select(s, 2)</code></td><td>Separate the immediate contents or select the second enclosed value. Use the actual result to recover a witness spelling.</td></tr>
+<tr><td><code>ada.exp(s)</code></td><td>Construct an expression for inspection or operations such as <code>apply</code>. Computing an expression separately adds no line to an argument.</td></tr>
+</tbody></table>
+<h3 id="why-an-exported-file-is-longer">Why an exported file is longer</h3>
+<p>Match the first theorem to the comment <code># @5</code> in a copy with the original six source lines. A variable such as <code>claim_5</code> stores a target. A child argument receives the explicit deductions. On closure, the parent's evidence is checked against the claim. The exporter can spell out internal operations such as <code>_apply</code> with named outputs, or <code>_missing_components</code> for that final check. They preserve the particular derivation in the file. For new scripts prefer the public operations above.</p>
+<p>An inherited argument can occur as <code>imported_1</code> and become the parent of the local theory. A Python extension can instead supply trusted premises, as indicated by the comment in the listing. The variable <code>theories</code> collects the local roots. The commands in the view assume <code>import ada</code> works. The editor's standalone Python export embeds its runtime.</p>
+<h3 id="read-a-failure-as-a-question-about-scope">Read a failure as a question about scope</h3>
+<pre><code>import ada
+ada.notebook(printing=False)
+A = ada.argument()
+A.assume("P[]")
+B = ada.argument(A)
+B.assume("[x][P[x]]")
+B.restate("P[x]")
+B.end()
+rule = A.conclude(B)
+assert ada.evidenceEquivalence(rule, "[[u][P[u]]:[P[u]]]", ("P[]",))
+print(rule)</code></pre>
+<p>Try replacing <code>A.conclude(B)</code> by <code>A.restate("P[x]")</code>. The parent has no arbitrary <i>x</i> with that fact. Receiving the completed child supplies the conditional result with its own input. In the same example, compare <code>B.end()</code>, <code>B.end("P[x]")</code> and <code>B.end(ada.N)</code> in three separate runs.</p>
+</section>
+<section id="practice">
+<h2><span class="chapterNo">14</span>Problems to work through</h2>
+<p>Each example is a complete theory. Check the supplied proof, then remove the indicated sentences and try to replace them. Use the answers after making a prediction. The checker verifies the manuscript as edited. If you weaken the theorem or add it as an axiom, a successful check answers a different question.</p>
+<h3 id="1-eliminate-a-disjunction">1 · Eliminate a disjunction</h3>
+<p>Suppose two separate rules have a common conclusion. Prove that a choice between their premises suffices. Try removing one case. Can the remaining rule prove the result by itself?</p>
+<pre data-example><code>Theory 1 (Two certificates of entry).
+Formulators 1.1. Member(), Guest(), Admitted().
+Axiom 1.2. For any x, if Member(x) then Admitted(x).
+Axiom 1.3. For any x, if Guest(x) then Admitted(x).
+Theorem 1.4. For any x, if Member(x) or Guest(x) then Admitted(x).
+[1.4.1] Let x be such that Member(x) or Guest(x).
+Assume Member(x). Conclude by Axiom 1.2 with x: Admitted(x).
+We have shown that if Member(x) then Admitted(x).
+Assume Guest(x). Conclude by Axiom 1.3 with x: Admitted(x).
+We have shown that if Guest(x) then Admitted(x).
+Conclude by [1.4.1]#2 with Admitted(), x: Admitted(x).
+We have shown that for any x, if Member(x) or Guest(x) then Admitted(x). QED.</code></pre>
+<details><summary>Why are there two inputs at the end?</summary><p>The disjunction asks for a unary test and an argument to it. Here the test is admission and the input is the particular person. It also requires two implications. The preceding child arguments furnish exactly those two implications. Membership alone would leave a guest who is not a member uncovered.</p></details>
+<h3 id="2-prove-a-negative-statement">2 · Prove a negative statement</h3>
+<p>Prove that no unlisted point can pass both tests. Change the last goal to say that neither test passes. Find a counterexample to the stronger goal.</p>
+<pre data-example><code>Theory 1 (An incomplete register).
+Formulators 1.1. P(), Q(), Listed().
+Axiom 1.2. For any x, if P(x), Q(x) then Listed(x).
+Theorem 1.3. For any x, if Listed(x) is false then (P(x) and Q(x)) is false.
+[1.3.1] Let x be such that Listed(x) is false.
+Assume P(x) and Q(x).
+Conclude by Axiom 1.2 with x: Listed(x).
+Conclude by [1.3.1]#2: contradiction.
+We have shown (P(x) and Q(x)) is false.
+We have shown that for any x, if Listed(x) is false then (P(x) and Q(x)) is false. QED.</code></pre>
+<details><summary>Give a counterexample</summary><p>Take <i>P</i> true everywhere, <i>Q</i> false everywhere and the register empty. The joint condition never holds, so the axiom holds. Every point is unlisted but passes the first test. Failure to find a proof alone would not establish this.</p></details>
+<h3 id="3-compose-equalities">3 · Compose equalities</h3>
+<p>Before running this, count the components of the marked premise and predict the two citations. Can you turn this into a proof of symmetry using just one equality?</p>
+<pre data-example><code>Theory 1 (Transport twice).
+Theorem 1.1. For any x, y, z, if x = y, y = z then x = z.
+[1.1.1] Let x, y, z be such that x = y, y = z.
+Let P() be such that P(x).
+Conclude by [1.1.1]#4 with P(): P(y).
+Conclude by [1.1.1]#5 with P(): P(z).
+We have shown x = z.
+We have shown that for any x, y, z, if x = y and y = z then x = z. QED.</code></pre>
+<p>Now turn on <strong>Omit repeated inputs</strong>. How many parts do you see in the first step? The two equalities are now the first and second visible parts. The citations read <code>Step 1#1</code> and <code>Step 1#2</code>. Try typing these references yourself. Then turn off <strong>Omit repeated inputs</strong> and see what happens to the two numbers.</p>
+<details><summary>Try symmetry with a named template</summary><p>Hold <i>x</i> fixed. First establish <code>x = x</code>. Then the property of <i>z</i> given by <code>z = x</code> can be transported from <i>x</i> to <i>y</i>. The explicit template shows why a test of a test is useful here.</p>
+<pre data-example><code>Theory 1 (Symmetry).
+Theorem 1.1. For any x, y, if x = y then y = x.
+[1.1.1] Let x, y be such that x = y.
+Let V() be such that V(x). Conclude V(x). We have shown x = x.
+Conclude by [1.1.1]#3 with (z) ↦ (for any V(), V(z) implies V(x)): y = x.
+We have shown that for any x, y, if x = y then y = x. QED.</code></pre></details>
+<h3 id="4-name-a-diagonal-and-use-it">4 · Name a diagonal and use it</h3>
+<p>For any binary operation, define its diagonal. Derive one instance of the defining equality. Look for the first component of 1.2 in the explicit view before deciding why the proof cites the second.</p>
+<pre data-example><code>Theory 1 (A diagonal).
+Formulators 1.1. M(,), a.
+Theorem-Definition 1.2 (square). Square(x) = M(x,x).
+Introduce Square(x) = M(x,x). QED.
+Theorem 1.3. Square(a) = M(a,a).
+Conclude by square#2 with a: Square(a) = M(a,a). QED.</code></pre>
+<details><summary>Vary the arity</summary><p>The first component declares the new name. The second supplies the law. Try <code>Opp(x,y) = M(y,x)</code> instead and add a second constant <code>b</code>. You can prove <code>Opp(a,b) = M(b,a)</code>. Equality with <code>M(a,b)</code> would require further information about the operation.</p></details>
+<h3 id="5-make-a-small-publication">5 · Make a small publication</h3>
+<p>Start with <a href="#editor">Routes</a>. Add a section about round trips, assume reversibility and prove that every point with an outgoing route can reach itself. Give the new rule a title, design a display for the relation and compare the graph before and after adding your result. Recheck, save a private draft and inspect a PDF. Stop at the publication review until you intend to make the manuscript public.</p>
+<details><summary>A possible extension</summary>
+<pre><code># Section (Round trips):
+Axiom 1.8 (Return). For any x, y, if R(x,y) then R(y,x).
+Theorem 1.9. For any x, y, if R(x,y) then R(x,x).
+Let x, y be such that R(x,y).
+Conclude by Return with x, y: R(y,x).
+Conclude by Join with x, y, x: R(x,x). QED.</code></pre>
+<p>The proof uses Join and Return. It does not need any of the particular connections between <i>a</i>, <i>b</i>, <i>c</i> and <i>d</i>. In a second draft remove those facts and their dependent results and check whether the general proof survives after renumbering.</p></details>
+</section>
+
+</article>
+</main>
+<footer id="footer"></footer>
+<script src="data/catalogue.js"></script>
+<script src="assets/app.js?v=40"></script>
+<script src="assets/manual.js?v=2"></script>
+</body>
+</html>

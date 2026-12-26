@@ -1,0 +1,126 @@
+<section id="python">
+<h2>Python commands and replay</h2>
+<p>The editor translates a written derivation into a sequence of calls to <code>ada.py</code>. You can read them in <strong>View → Python commands</strong>. For a runnable version of your entire manuscript choose <strong>File → Export Python theory</strong> after checking it. For a published theory use the Python ZIP in the reader. It contains the matching runtime, parent theories and a README with the command to run.</p>
+<p>Open <strong>Proof</strong> after <strong>Theory</strong> in the main menu. Use <strong>Proof kernel</strong> to select <code>ada.py</code> for all search streams, checks, the [ADA] and Python views, and the editor’s Python export. The default is <strong>v57 · Free slots</strong>. You can also select v55, v54 or v53. Both v57 and v55 keep the original name where possible and use subscripts to separate local formulators. In Python, use the name returned by the step. The browser remembers your selection. After changing kernels, use <strong>Recheck all</strong> to refresh proof results. Your manuscript stays intact.</p>
+<p>In v57, standard specialisation fills only free slots. It protects the slots of a local pin’s first declaration. If the replacement has fewer free slots than the original formulator, it takes the first arguments in order and drops the rest. For example, <code>with false for Z()</code> replaces every <code>Z(z)</code> by <code>false</code>, since <code>false</code> has no free slots.</p>
+<p><strong>Publish</strong> and <strong>Update</strong> check the saved revision with the kernel shown in the review. The publication records that version and the Python ZIP includes the same <code>ada.py</code>. For example, if you publish with v55 and later switch to v53, readers still download v55 for that edition. Earlier publications keep their original certificates and downloads.</p>
+<h3>Reproduce the first theorem</h3>
+<p>Extract the Python ZIP and put the following short example in a new file called <code>reverse_example.py</code> beside <code>ada.py</code>. Use the Python 3 interpreter for the downloaded edition. Do not call your example <code>ada.py</code>, which is the name of the module it imports. The code in the grey view uses systematic names and additional checks. This abbreviated script makes the same rule application.</p>
+<pre><code>import ada
+ada.notebook(printing=False)
+T = ada.argument(name="Reversing an arrow", theme="theory", auto_declare=True)
+T.assume("[a][b][R[][]]")
+reverse = "[x][y][R[x][y]]:[R[y][x]]"
+T.assume(reverse)
+T.assume("[R[a][b]]")
+
+p = ada.argument(T, theme="fitch", auto_declare=True)
+step = p.conclude(reverse, "a", "b")
+assert step == "[R[b][a]]"
+p.end()
+result = T.conclude(p)
+assert result == "[R[b][a]]"
+print(result)</code></pre>
+<pre><code>python3 reverse_example.py</code></pre>
+<p>Expect <code>[R[b][a]]</code>. The string assigned to <code>reverse</code> is an inference formula. <code>assume</code> accepts a formula and wraps it as a statement. Passing <code>"[R[a][b]]"</code> supplies a statement directly. The strings are [ADA] expressions. Python's square brackets outside a string have their usual Python meaning.</p>
+<details><summary>Experiment · What if the starting fact is omitted?</summary><p>Remove <code>T.assume("[R[a][b]]")</code> and run again. Look at <code>step</code> before the assertion. An application without all its evidence can give a conditional result. The assertion requiring the unqualified reverse fact will fail. Restore the fact and instead try <code>p.restate(reverse)</code>. That repeats the whole rule.</p></details>
+<h3>The argument interface</h3>
+<table><thead><tr><th>Python</th><th>Effect</th></tr></thead><tbody>
+<tr><td><code>ada.notebook(printing=False)</code></td><td>Start the working environment for a script, suppressing the printed derivation. Initialise once before constructing the arguments in an example.</td></tr>
+<tr><td><code>A = ada.argument()</code><br><code>B = ada.argument(A)</code></td><td>Open a root and a child. The child receives its parent's current context. <code>theme</code> affects presentation. With <code>auto_declare=True</code>, assumptions can introduce missing vocabulary automatically.</td></tr>
+<tr><td><code>A.assume(s, t)</code></td><td>Record a premise combining the supplied statements. A lone declaration can return the actual token. Keep the return value if any name might be freshened.</td></tr>
+<tr><td><code>B.restate(s)</code></td><td>Record an available assertion again. <code>B.conclude([s])</code> requests a restatement through the list form.</td></tr>
+<tr><td><code>B.conclude(rule, x, y)</code></td><td>Use an inference with positional inputs. Test the returned statement if the distinction between a conditional and an unconditional conclusion matters.</td></tr>
+<tr><td><code>ada.abstract(("u",), "G[u][u]")</code></td><td>Construct a one-parameter abstraction for use as an input. The comma in the Python tuple is significant. See <a href="#logic">specialisation</a>.</td></tr>
+<tr><td><code>B.introduce("d[]", ("x",), "M[x][x]")</code></td><td>Introduce a fresh formulator and its defining equation. To introduce a constant use an empty tuple of parameters.</td></tr>
+<tr><td><code>B.end()</code><br><code>B.end(s, t)</code></td><td>Close on the last conclusion or select available components explicitly. <code>B.end(ada.N)</code> selects the empty statement. A closed block accepts no more deductions.</td></tr>
+<tr><td><code>A.conclude(B)</code></td><td>Receive the completed child in its direct parent. A child cannot be passed to an unrelated argument.</td></tr>
+<tr><td><code>ada.components(s)</code><br><code>ada.select(s, 2)</code></td><td>Separate the immediate contents or select the second enclosed value. Use the actual result to recover a witness spelling.</td></tr>
+<tr><td><code>ada.exp(s)</code></td><td>Construct an expression for inspection or operations such as <code>apply</code>. Computing an expression separately adds no line to an argument.</td></tr>
+</tbody></table>
+<h3>Why an exported file is longer</h3>
+<p>Match the first theorem to the comment <code># @5</code> in a copy with the original six source lines. A variable such as <code>claim_5</code> stores a target. A child argument receives the explicit deductions. On closure, the parent's evidence is checked against the claim. The exporter can spell out internal operations such as <code>_apply</code> with named outputs, or <code>_missing_components</code> for that final check. They preserve the particular derivation in the file. For new scripts prefer the public operations above.</p>
+<p>An inherited argument can occur as <code>imported_1</code> and become the parent of the local theory. A Python extension can instead supply trusted premises, as indicated by the comment in the listing. The variable <code>theories</code> collects the local roots. The commands in the view assume <code>import ada</code> works. The editor's standalone Python export embeds its runtime.</p>
+<h3>Read a failure as a question about scope</h3>
+<pre><code>import ada
+ada.notebook(printing=False)
+A = ada.argument()
+A.assume("P[]")
+B = ada.argument(A)
+B.assume("[x][P[x]]")
+B.restate("P[x]")
+B.end()
+rule = A.conclude(B)
+assert ada.evidenceEquivalence(rule, "[[u][P[u]]:[P[u]]]", ("P[]",))
+print(rule)</code></pre>
+<p>Try replacing <code>A.conclude(B)</code> by <code>A.restate("P[x]")</code>. The parent has no arbitrary <i>x</i> with that fact. Receiving the completed child supplies the conditional result with its own input. In the same example, compare <code>B.end()</code>, <code>B.end("P[x]")</code> and <code>B.end(ada.N)</code> in three separate runs.</p>
+</section>
+<section id="practice">
+<h2>Problems to work through</h2>
+<p>Each example is a complete theory. Check the supplied proof, then remove the indicated sentences and try to replace them. Use the answers after making a prediction. The checker verifies the manuscript as edited. If you weaken the theorem or add it as an axiom, a successful check answers a different question.</p>
+<h3>1 · Eliminate a disjunction</h3>
+<p>Suppose two separate rules have a common conclusion. Prove that a choice between their premises suffices. Try removing one case. Can the remaining rule prove the result by itself?</p>
+<pre data-example><code>Theory 1 (Two certificates of entry).
+Formulators 1.1. Member(), Guest(), Admitted().
+Axiom 1.2. For any x, if Member(x) then Admitted(x).
+Axiom 1.3. For any x, if Guest(x) then Admitted(x).
+Theorem 1.4. For any x, if Member(x) or Guest(x) then Admitted(x).
+[1.4.1] Let x be such that Member(x) or Guest(x).
+Assume Member(x). Conclude by Axiom 1.2 with x: Admitted(x).
+We have shown that if Member(x) then Admitted(x).
+Assume Guest(x). Conclude by Axiom 1.3 with x: Admitted(x).
+We have shown that if Guest(x) then Admitted(x).
+Conclude by [1.4.1]#2 with Admitted(), x: Admitted(x).
+We have shown that for any x, if Member(x) or Guest(x) then Admitted(x). QED.</code></pre>
+<details><summary>Why are there two inputs at the end?</summary><p>The disjunction asks for a unary test and an argument to it. Here the test is admission and the input is the particular person. It also requires two implications. The preceding child arguments furnish exactly those two implications. Membership alone would leave a guest who is not a member uncovered.</p></details>
+<h3>2 · Prove a negative statement</h3>
+<p>Prove that no unlisted point can pass both tests. Change the last goal to say that neither test passes. Find a counterexample to the stronger goal.</p>
+<pre data-example><code>Theory 1 (An incomplete register).
+Formulators 1.1. P(), Q(), Listed().
+Axiom 1.2. For any x, if P(x), Q(x) then Listed(x).
+Theorem 1.3. For any x, if Listed(x) is false then (P(x) and Q(x)) is false.
+[1.3.1] Let x be such that Listed(x) is false.
+Assume P(x) and Q(x).
+Conclude by Axiom 1.2 with x: Listed(x).
+Conclude by [1.3.1]#2: contradiction.
+We have shown (P(x) and Q(x)) is false.
+We have shown that for any x, if Listed(x) is false then (P(x) and Q(x)) is false. QED.</code></pre>
+<details><summary>Give a counterexample</summary><p>Take <i>P</i> true everywhere, <i>Q</i> false everywhere and the register empty. The joint condition never holds, so the axiom holds. Every point is unlisted but passes the first test. Failure to find a proof alone would not establish this.</p></details>
+<h3>3 · Compose equalities</h3>
+<p>Before running this, count the components of the marked premise and predict the two citations. Can you turn this into a proof of symmetry using just one equality?</p>
+<pre data-example><code>Theory 1 (Transport twice).
+Theorem 1.1. For any x, y, z, if x = y, y = z then x = z.
+[1.1.1] Let x, y, z be such that x = y, y = z.
+Let P() be such that P(x).
+Conclude by [1.1.1]#4 with P(): P(y).
+Conclude by [1.1.1]#5 with P(): P(z).
+We have shown x = z.
+We have shown that for any x, y, z, if x = y and y = z then x = z. QED.</code></pre>
+<p>Now turn on <strong>Omit repeated inputs</strong>. How many parts do you see in the first step? The two equalities are now the first and second visible parts. The citations read <code>Step 1#1</code> and <code>Step 1#2</code>. Try typing these references yourself. Then turn off <strong>Omit repeated inputs</strong> and see what happens to the two numbers.</p>
+<details><summary>Try symmetry with a named template</summary><p>Hold <i>x</i> fixed. First establish <code>x = x</code>. Then the property of <i>z</i> given by <code>z = x</code> can be transported from <i>x</i> to <i>y</i>. The explicit template shows why a test of a test is useful here.</p>
+<pre data-example><code>Theory 1 (Symmetry).
+Theorem 1.1. For any x, y, if x = y then y = x.
+[1.1.1] Let x, y be such that x = y.
+Let V() be such that V(x). Conclude V(x). We have shown x = x.
+Conclude by [1.1.1]#3 with (z) ↦ (for any V(), V(z) implies V(x)): y = x.
+We have shown that for any x, y, if x = y then y = x. QED.</code></pre></details>
+<h3>4 · Name a diagonal and use it</h3>
+<p>For any binary operation, define its diagonal. Derive one instance of the defining equality. Look for the first component of 1.2 in the explicit view before deciding why the proof cites the second.</p>
+<pre data-example><code>Theory 1 (A diagonal).
+Formulators 1.1. M(,), a.
+Theorem-Definition 1.2 (square). Square(x) = M(x,x).
+Introduce Square(x) = M(x,x). QED.
+Theorem 1.3. Square(a) = M(a,a).
+Conclude by square#2 with a: Square(a) = M(a,a). QED.</code></pre>
+<details><summary>Vary the arity</summary><p>The first component declares the new name. The second supplies the law. Try <code>Opp(x,y) = M(y,x)</code> instead and add a second constant <code>b</code>. You can prove <code>Opp(a,b) = M(b,a)</code>. Equality with <code>M(a,b)</code> would require further information about the operation.</p></details>
+<h3>5 · Make a small publication</h3>
+<p>Start with <a href="#editor">Routes</a>. Add a section about round trips, assume reversibility and prove that every point with an outgoing route can reach itself. Give the new rule a title, design a display for the relation and compare the graph before and after adding your result. Recheck, save a private draft and inspect a PDF. Stop at the publication review until you intend to make the manuscript public.</p>
+<details><summary>A possible extension</summary>
+<pre><code># Section (Round trips):
+Axiom 1.8 (Return). For any x, y, if R(x,y) then R(y,x).
+Theorem 1.9. For any x, y, if R(x,y) then R(x,x).
+Let x, y be such that R(x,y).
+Conclude by Return with x, y: R(y,x).
+Conclude by Join with x, y, x: R(x,x). QED.</code></pre>
+<p>The proof uses Join and Return. It does not need any of the particular connections between <i>a</i>, <i>b</i>, <i>c</i> and <i>d</i>. In a second draft remove those facts and their dependent results and check whether the general proof survives after renumbering.</p></details>
+</section>

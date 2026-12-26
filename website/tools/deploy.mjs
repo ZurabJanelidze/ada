@@ -1,0 +1,451 @@
+// Invoked by deploy.sh. Build one clean snapshot, then publish the same files
+// to both destinations. No deployment uses the user's existing Git checkout.
+import {
+  copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync,
+  readdirSync, readFileSync, rmSync, writeFileSync
+} from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { dirname, join, extname } from 'node:path';
+import { homedir, tmpdir } from 'node:os';
+import {checkAccess, staleSearchModules} from './release-checks.mjs';
+
+const mode = process.argv[2] || '';
+if (mode === '--pages-zip' && (process.argv.length !== 4 || !/\.zip$/i.test(process.argv[3])))
+  throw Error('Usage: bash deploy.sh --pages-zip FILE.zip');
+if (mode !== '--pages-zip' && (process.argv.length > 3 || !['', '--check', '--github-only', '--cloudflare-only', '--migrate', '--structure-badges'].includes(mode)))
+  throw Error('Unexpected deploy option');
+const github = 'https://github.com/ZurabJanelidze/ada.git';
+const tmp = mkdtempSync(join(tmpdir(), 'ada-release-'));
+const release = join(tmp, 'release');
+const repo = join(tmp, 'repo');
+const target = join(tmp, 'cloudflare');
+const pages = join(target, 'public');
+const output = join(tmp, 'wrangler.jsonl');
+const python = process.env.ADA_PYTHON ||
+  (existsSync('/opt/anaconda3/bin/python') ? '/opt/anaconda3/bin/python' : 'python3');
+// Reuse an exact previous npx install without another registry lookup.
+// A clean machine still gets the pinned release through npm.
+function wranglerCommand() {
+  if (process.env.ADA_WRANGLER) return [process.env.ADA_WRANGLER];
+  const version = '4.92.0', spec = 'wrangler@' + version;
+  const cache = join(process.env.npm_config_cache || join(homedir(), '.npm'), '_npx');
+  try {
+    for (const name of readdirSync(cache)) {
+      if (!/^[0-9a-f]{16}$/.test(name)) continue;
+      const path = join(cache, name);
+      try {
+        const packages = JSON.parse(readFileSync(join(path, 'package.json'), 'utf8'))._npx?.packages;
+        if (packages?.length !== 1 || packages[0] !== spec) continue;
+        const dir = join(path, 'node_modules', 'wrangler');
+        const manifest = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'));
+        const entry = join(dir, 'bin', 'wrangler.js');
+        if (manifest.name === 'wrangler' && manifest.version === version && existsSync(entry))
+          return [process.execPath, entry];
+      } catch { /* Ignore incomplete npm cache entries. */ }
+    }
+  } catch { /* No readable npm cache. */ }
+  return ['npx', '--yes', spec];
+}
+const wrangler = wranglerCommand();
+const hash = s => createHash('sha256').update(s).digest('hex').slice(0, 12);
+const read = file => readFileSync(file, 'utf8').trim();
+const config = JSON.parse(read('wrangler.jsonc'));
+const [db] = config.d1_databases;
+const published = JSON.parse(read('src/editions.json')).map(entry => entry.id);
+
+function run(argv, cwd, { capture = false, env = {} } = {}) {
+  const [exe, ...args] = argv;
+  const result = spawnSync(exe, args, {
+    cwd, env: { ...process.env, ...env }, encoding: 'utf8',
+    maxBuffer: 32 * 1024 * 1024,
+    stdio: capture ? ['ignore', 'pipe', 'pipe'] : 'inherit'
+  });
+  if (result.error) throw result.error;
+  if (result.status !== 0) {
+    const detail = [result.stderr, result.stdout].filter(Boolean).join('\n').trim();
+    throw Error(argv.slice(0, 4).join(' ') + ' failed' + (detail ? '\n' + detail : ''));
+  }
+  return result.stdout?.trim();
+}
+function wr(args, capture = false, env = {}) {
+  return run([...wrangler, ...args], target, { capture, env: {
+    WRANGLER_SEND_METRICS: 'false', WRANGLER_OUTPUT_FILE_PATH: output, ...env
+  } });
+}
+const query = args => JSON.parse(wr([...args, '--json'], true));
+
+function snapshot() {
+  // Do not package local copies of earlier releases, accounts or preview state.
+  const allowed = {
+    public: 'html css js png jpg webp svg woff woff2 txt json ada tex pdf zip ico webmanifest',
+    src: 'html css js py png jpg webp svg json ada tex pdf zip in sty cls txt woff woff2 ttf otf',
+    tools: 'py js mjs sh css', tests: 'js mjs py json', worker: 'js mjs json', migrations: 'sql'
+  };
+  function include(path, tree) {
+    const file = lstatSync(path);
+    if (file.isDirectory()) {
+      for (const name of readdirSync(path)) {
+        if (name.startsWith('.') || ['node_modules', '__pycache__'].includes(name)) continue;
+        if (path === 'tools' && name === 'portable.py') continue;
+        include(join(path, name), tree);
+      }
+      return;
+    }
+    if (!file.isFile()) throw Error('Refusing to copy a link or device: ' + path);
+    if (tree && !allowed[tree].split(' ').includes(extname(path).slice(1)) &&
+        !/^public\/assets\/notebook-tex\/v1\/(?:core|compiler|packages)\.bin$/.test(path) &&
+        !['public/_headers', 'public/_redirects'].includes(path) &&
+        !(path === 'tests/benchmark_iris_report.html' && read(path).includes('id="data">/*DATA*/</script>')))
+      throw Error('Unexpected release file. Review it before deploying: ' + path);
+    if (tree === 'public' && file.size > 25 * 1024 * 1024)
+      throw Error('Oversized static file: ' + path);
+    mkdirSync(join(release, dirname(path)), { recursive: true });
+    copyFileSync(path, join(release, path));
+  }
+  for (const tree of Object.keys(allowed)) include(tree, tree);
+  for (const file of ['README.md', 'deploy.sh', 'preview.sh', 'wrangler.jsonc', '.gitignore']) include(file);
+  for (const file of ['public/index.html', 'public/editor/index.html', 'public/workspace.html',
+      'public/milo.html', 'public/assets/milo.css', 'public/assets/milo-page.js', 'public/assets/milo.js', 'public/assets/milo-train.js',
+      'tools/milo.js', 'tools/editor_milo.py', 'tools/editor_milo.js', 'tools/build_milo_catalogue.py',
+      'src/search/ada_milo.py', 'src/search/ada_milo_catalogue.py',
+      'public/masterclass.html', 'public/assets/masterclass.js', 'public/assets/masterclass-ferries.js',
+      'public/assets/masterclass-abstraction.js', 'public/assets/masterclass-witnesses.js',
+      'public/assets/masterclass-naming.js', 'public/assets/masterclass-classical.js', 'public/assets/masterclass-adjunction.js',
+      'public/manual.html','public/assets/manual.js','public/assets/manual.css','tools/build_manual.py',
+      'public/deduction.html','public/assets/deduction.css','public/assets/deduction.js',
+      'src/manual.html','src/manual_start.html','src/manual_views.html','src/manual_core.html',
+      'src/manual_lab.html','src/manual_practice.html',
+      'tools/editor_languages.py','tools/editor_languages.js','tools/editor_languages.css',
+      'tools/editor_reference.js','tools/editor_reference.css','tools/commands_manuscript.js',
+      'tools/commands_proof.js','tools/commands_math.js','tools/commands_legacy.js',
+      'tools/editor_notebook.py','tools/editor_notebook.js','tools/editor_notebook.css',
+      'tools/notebook_paper.py','tools/notebook_paper.js','tools/notebook_mapping.py','tools/notebook_typing.js',
+      'tools/notebook_latex.js','tools/notebook_caret.js','tools/notebook_completions.js',
+      'tools/notebook_suggestions.js','tools/notebook_native.py','tools/notebook_native.js',
+      'tools/notebook_tex.js','tools/editor_xy.py','tools/notebook_server.py',
+      'tools/editor_infer_with.js','tools/editor_infer_with.py',
+      'tools/notebook_online.js','tools/notebook_online.css','tools/build_notebook_tex.py',
+      'public/assets/notebook-tex/compile.js',
+      ...['manifest.json','index.js','engine.js','tar.js','imports.js','packs.js','compiler.bin','core.bin','packages.bin','NOTICE.txt'].map(name=>'public/assets/notebook-tex/v1/'+name),
+      ...['pdf.js','pdf.worker.js','LICENSE.txt'].map(name=>'public/assets/notebook-tex/pdfjs-6.5.438/'+name),
+      'public/tutorial.html', 'public/assets/tutorial.css', 'public/assets/tutorial.js',
+      'public/assets/tutorial-course.js', 'public/assets/tutorial-check.js', 'public/assets/tutorial-logic.js',
+      'public/assets/tutorial-project.js', 'public/why.html', 'public/assets/why.css', 'public/assets/katex.js', 'public/assets/katex.css',
+      'public/publication.html', 'public/privacy.html', 'public/terms.html', 'public/404.html', 'public/assets/workspace.js', 'public/assets/cloud-editor.js',
+      'public/assets/proof-badge.css','public/assets/proof-badge.js','public/assets/catalogue-badges.css',
+      'public/assets/ada-help/chat.js','public/assets/ada-help/chat.css','public/assets/ada-help/voice.js',
+      'public/assets/ada-help/search.js','public/assets/ada-help/worker.js',
+      'public/assets/ada-help/casual.js','public/assets/ada-help/platform.js',
+      'public/assets/ada-help/technical.js','public/assets/ada-help/explain.js',
+      'public/assets/messages.js','public/assets/messages.css','worker/messages.mjs','migrations/0012_ada_messages.sql',
+      'public/structure.html','public/assets/structure-badge.css','public/assets/structure-badge.js',
+      'public/assets/structure-guide.css','public/assets/structure-guide.js',
+      'tools/editor_structure.js','tools/structure-lines.js','tools/structure-scan.mjs','tools/structure_scan.py',
+      'tools/structure-backfill.mjs','worker/structure.mjs','migrations/0014_structure_badges.sql',
+      'public/map.html','public/assets/map-space.css','public/assets/map-space.js',
+      'public/assets/map-sections.js','public/assets/map-routes.js',
+      'public/assets/edition-stats.js', 'public/assets/publication-reader.js', 'public/assets/reader-origins.js', 'public/assets/fitch.css', 'public/assets/contexts.js',
+      'public/assets/publication-checker.js', 'public/assets/reader-model.js', 'public/assets/publication-export.js', 'public/assets/ada-logo.png',
+      'public/assets/python-export-v54.js', 'public/assets/python-export-v55.js', 'public/assets/python-export-v57.js',
+      'public/assets/python-export.js', 'tools/build_python_export.py', 'tools/python_archive.py',
+      'src/search/ada_search.py', 'src/search/ada_anna.py', 'src/search/ada_cole.py', 'src/search/ada_lisa.py',
+      'src/search/ada_jake.py', 'src/search/ada_iris.py', 'public/assets/portraits/iris-sm.svg', 'src/search/ada_saturation.py', 'src/search/ada_cooperate.py', 'tools/editor_cooperate.js', 'tools/build_search.py', 'tools/core_runtime.py',
+      'tools/editor_engines.py', 'tools/editor_engines.css', 'tools/editor_timer.js',
+      'tools/editor_kernels.py', 'tools/editor_kernels.js', 'tools/editor_fresh_names.py', 'src/editor/ada_v54.py', 'src/editor/ada_v55.py', 'src/editor/ada_v57.py',
+      'tools/editor_lens.js', 'tools/editor_lens.css', 'src/editor/proof_lens.html',
+      'tools/editor_discovery.py', 'tools/editor_discovery.js', 'tools/editor_discovery.css',
+      'tools/editor_checks.py', 'tools/editor_checks.js', 'tools/editor_without_boolean.py',
+      'tools/editor_single.js', 'tools/editor_single.css',
+      'tools/editor_ranges.py', 'tools/editor_ranges.js',
+      'tools/editor_navigation.js', 'tools/editor_navigation.css', 'tools/editor_axioms.js', 'tools/editor_toolbar.js', 'tools/editor_toolbar.css',
+      'tools/editor_origins.js','tools/editor_strategies.py','tools/editor_strategies.js','tools/editor_strategies.css','public/strategies/index.html',
+      'worker/checker-versions.mjs', 'worker/kernel-sources.json',
+      'worker/python.mjs','worker/replay.mjs','worker/runtime.json','worker/zip.mjs',
+      'tools/build_strategy_validation.py','worker/strategy-validation.mjs','tools/build_declarations.py',
+      'tools/build_reader_origins.py','tools/reader_origins.js',
+      'worker/edition-changes.mjs','tools/editor_import_updates.js','tools/proof_identity.js',
+      'worker/proof-origins.mjs','migrations/0011_publication_origins.sql',
+      'migrations/0009_publication_deductions.sql','migrations/0010_publication_deletion.sql',
+      'migrations/0008_publication_python.sql','worker/index.mjs', 'worker/declarations.mjs', 'worker/builtins.json', 'worker/google-client.json', 'migrations/0001_library.sql', 'migrations/0002_google.sql', 'migrations/0003_publication_proofs.sql',
+      'migrations/0004_publication_contexts.sql', 'migrations/0005_publication_covers.sql',
+      'migrations/0006_publication_acknowledgements.sql', 'migrations/0007_publication_series.sql', 'public/assets/cover.css',
+      'public/assets/checker-version.js','worker/checker.json','tools/deploy.mjs',
+      'tools/release-checks.mjs','tools/import_context.py']) {
+    if (!existsSync(join(release, file))) throw Error('Missing release file: ' + file);
+  }
+  const reader = read(join(release, 'public/publication.html'));
+  if (!reader.includes('href="assets/fitch.css') || !read(join(release, 'public/assets/fitch.css')).includes('.fitchScope'))
+    throw Error('The publication reader is missing the Fitch layout.');
+  const proofBuild = createHash('sha256');
+  for (const asset of ['reader-model.js','publication-checker.js'])
+    proofBuild.update(readFileSync(join(release,'public/assets',asset)));
+  const checkerVersion = proofBuild.digest('hex');
+  const fingerprints = JSON.parse(read(join(release,'worker/checker.json')));
+  const marker = read(join(release,'public/assets/checker-version.js'));
+  const editorPath = join(release,'public/editor/index.html');
+  let editor = read(editorPath);
+  const versions = JSON.parse(marker.match(/window\.adaCheckerVersions=(\{[^;]+\});/)?.[1] || '{}');
+  if (fingerprints.version !== checkerVersion || fingerprints.kernels?.['53'] !== checkerVersion ||
+      !marker.includes(`window.adaCheckerVersion='${checkerVersion}'`) || !editor.includes(marker))
+    throw Error('Regenerate the publication checker with python3 -B tools/build_editor.py.');
+  const searchSource = file => readFileSync(join(release,'src/search',file),'utf8');
+  const stale = staleSearchModules(editor, searchSource);
+  if (stale.length) {
+    // Build from this snapshot only. Leave the working editor and published
+    // proof checker alone, even if another editor build is in progress.
+    console.log('Refreshing interactive search in the release copy: ' + stale.join(', '));
+    run([python, '-B', 'tools/build_search.py'], release);
+    editor = read(editorPath);
+    const remaining = staleSearchModules(editor, searchSource);
+    if (remaining.length) throw Error('Search rebuild did not update ' + remaining.join(', '));
+  }
+  const picker = editor.match(/<select id="searchEngine"[^>]*>([\s\S]*?)<\/select>/)?.[1] || '';
+  const dispatch = editor.match(/<script id="language-source"[^>]*>([\s\S]*?)<\/script>/)?.[1] || '';
+  if (!['leo', 'anna', 'cole', 'lisa', 'jake', 'iris'].every(id => picker.includes(`<option value="${id}">`) &&
+      dispatch.includes(`from ada_${id === 'leo' ? 'search' : id} import propose`)) ||
+      !editor.includes('function streamEngine('))
+    throw Error('Rebuild the editor with the proof engine selector using python3 -B tools/build_editor.py.');
+  if (!editor.includes('originSeal') || !editor.includes('packOrigins('))
+    throw Error('Rebuild the editor to include automatic proof attribution with python3 -B tools/build_editor.py.');
+  const runtime = JSON.parse(read(join(release,'worker/runtime.json')));
+  if (editor.includes('id="boolean-source"') || editor.includes('id="boolean-package"') || runtime['ADA_Boolean.py'])
+    throw Error('Rebuild the core-only editor with python3 -B tools/build_editor.py.');
+  const core = editor.split('<script id="ada-source" type="text/plain">')[1]?.split('</script>')[0];
+  if (!core || core !== runtime['ada.py']) throw Error('Rebuild the Python runtime with python3 -B tools/build_editor.py.');
+  const extra = JSON.parse(read(join(release,'worker/kernel-sources.json')));
+  const integrity = JSON.parse(editor.match(/window\.adaCheckerIntegrity=(\{[^;]+\});/)?.[1] || '{}');
+  const checkAsset = name=>{
+    const bytes = readFileSync(join(release,'public/assets',name+'.js'));
+    if (integrity[name] !== 'sha256-'+createHash('sha256').update(bytes).digest('base64'))
+      throw Error('Rebuild '+name+' with python3 -B tools/build_editor.py.');
+    return bytes;
+  };
+  const model = checkAsset('reader-model');
+  for (const version of ['53','54','55','57']) {
+    const legacy = version==='53';
+    const tag = '<script id="ada-source-v'+version+'" type="text/plain">';
+    const embedded = legacy ? core : editor.split(tag)[1]?.split('</script>')[0];
+    const source = legacy ? runtime['ada.py'] : extra[version];
+    const bytes = checkAsset(legacy ? 'python-export' : 'python-export-v'+version);
+    // Decode the generated Blob and its JSON runtime as data. Never execute
+    // the export script or infer its kernel from the filename alone.
+    const worker = JSON.parse(bytes.toString().split('const script=new Blob([')[1]?.split("],{type:'text/javascript'});")[0]);
+    const payload = worker.split('    await check({"packed":')[1]?.split(');\n')[0];
+    const bundled = JSON.parse('{"packed":'+payload).sources['ada.py'];
+    const digest = legacy ? checkerVersion : createHash('sha256').update(model).update(bytes).digest('hex');
+    if (!embedded || embedded!==source || bundled!==source ||
+        (!legacy && source!==readFileSync(join(release,'src/editor/ada_v'+version+'.py'),'utf8').replace(/\r\n?/g,'\n')) ||
+        digest!==fingerprints.kernels[version] || digest!==versions[version])
+      throw Error('Rebuild the editor and publishing worker for ada.py v'+version+' with python3 -B tools/build_editor.py.');
+  }
+  const builtins = JSON.parse(read(join(release, 'worker/builtins.json')));
+  if (JSON.stringify(published) !== JSON.stringify(builtins.map(b => b.id)))
+    throw Error('Rebuild the publication catalogue from src/editions.json.');
+  const staticData = read(join(release, 'public/data/catalogue.js'));
+  const catalogue = staticData.match(/^window\.THEORIES=(.*);$/m);
+  if (!catalogue || JSON.stringify(JSON.parse(catalogue[1]).map(b => b.slug)) !== JSON.stringify(published))
+    throw Error('Rebuild the reader and search index with tools/catalogue.py.');
+  for (const entry of builtins) {
+    for (const format of (entry.legacy ? ['ada'] : ['ada', 'pdf', 'zip'])) {
+      const file = entry.path.replace(/\.ada$/, '.' + format);
+      if (!existsSync(join(release, 'public', file))) throw Error('Missing download: ' + file);
+    }
+  }
+  const approvedFiles = {
+    downloads: builtins.flatMap(b => ['ada','pdf','zip'].map(ext => b.path.split('/').pop().replace(/\.ada$/, '.' + ext))),
+    data: ['catalogue.js', ...published.map(id=>id+'.js')],
+    theories: published.map(id=>id+'.html')
+  };
+  for (const [dir, names] of Object.entries(approvedFiles)) {
+    // Account publications live in D1. There may be no bundled files at all.
+    const folder = join(release,'public',dir);
+    const files = existsSync(folder) ? readdirSync(folder) : [];
+    if (names.length !== files.length || !files.every(f=>names.includes(f)))
+      throw Error('Check for missing or retired files in public/'+dir);
+  }
+  const embedded = read(join(release,'public/editor/index.html')).match(/id="library-editions">([^<]+)<\/script>/);
+  if (!embedded || JSON.stringify(Object.keys(JSON.parse(embedded[1]))) !== JSON.stringify(published))
+    throw Error('Rebuild the editor to match the current Lab.');
+  mkdirSync(target);
+  for (const path of ['public', 'worker', 'migrations', 'wrangler.jsonc'])
+    cpSync(join(release, path), join(target, path), { recursive: true });
+}
+
+function pushGitHub() {
+  console.log('Syncing the website/ directory on GitHub…');
+  // No checkout, no execution of remote repository files and no force push.
+  const git = (...args) => run(['git', ...args], repo, { capture: true });
+  run(['git', 'clone', '--quiet', '--depth=1', '--single-branch', '--branch', 'main',
+    '--no-checkout', github, repo], tmp);
+  const marker = 'website/.ada-release';
+  const matches = git('ls-tree', '--name-only', 'HEAD').split('\n').filter(x => /^website$/i.test(x));
+  git('read-tree', 'HEAD');
+  const fingerprint = () => hash(git('ls-files', '--stage', '--', 'website/', ':!website/.ada-release'));
+  if (matches.length) {
+    if (matches.join() !== 'website' ||
+        git('ls-tree', '--name-only', 'HEAD', '--', marker) !== marker ||
+        git('show', 'HEAD:' + marker) !== 'ADA Library ' + fingerprint()) {
+      throw Error('The GitHub website/ directory has independent changes. Review and merge them before syncing.');
+    }
+  }
+  cpSync(release, join(repo, 'website'), { recursive: true });
+  git('add', '-A', '-f', '--', 'website/');
+  writeFileSync(join(repo, marker), 'ADA Library ' + fingerprint() + '\n');
+  git('add', '-f', '--', marker);
+  if (!git('diff', '--cached', '--name-only')) {
+    console.log('GitHub already has this release.');
+    return;
+  }
+  git('-c', 'user.name=Mathematical Theory Lab [ADA]', '-c', 'user.email=release@ada.invalid',
+    'commit', '--quiet', '-m', 'Publish the Mathematical Theory Lab [ADA] website');
+  run(['git', 'push', 'origin', 'HEAD:refs/heads/main'], repo);
+  console.log('GitHub updated at https://github.com/ZurabJanelidze/ada/tree/main/website');
+}
+
+function writePagesConfig() {
+  // This copy lives in the release's private staging directory.
+  writeFileSync(join(target, 'wrangler.jsonc'), JSON.stringify({
+    name: config.name, compatibility_date: config.compatibility_date,
+    pages_build_output_dir: './public', d1_databases: [db], send_metrics: false
+  }, null, 2));
+}
+
+// Use the same module for Wrangler preview and Cloudflare Pages advanced mode.
+// The Worker routes non-API requests to env.ASSETS. Pages can serve these directly.
+function buildPages() {
+  wr(['deploy', '--dry-run', '--outdir', join(tmp, 'bundle')]);
+  const bundle = read(join(tmp, 'bundle/index.js')).replace(/^\/\/# sourceMappingURL=.*$/gm, '');
+  if (!bundle.includes('env.ASSETS.fetch(request)') || !bundle.includes('builtins'))
+    throw Error('The Worker needs the catalogue and a static asset fallback.');
+  writeFileSync(join(pages, '_worker.js'), bundle);
+  writeFileSync(join(pages, '_routes.json'), JSON.stringify({
+    version: 1, include: ['/api/*'], exclude: []
+  }) + '\n');
+  // The hosted editor can reference the identical, same-origin PDF portrait.
+  // Keep the self-contained source intact for standalone use.
+  const editor = join(pages, 'editor/index.html');
+  const logo = readFileSync(join(pages, 'assets/ada-logo.png')).toString('base64');
+  const page = readFileSync(editor, 'utf8');
+  writeFileSync(editor, page.replace(
+    'id="library-portrait">data:image/png;base64,' + logo + '</script>',
+    'id="library-portrait">../assets/ada-logo.png</script>'
+  ));
+  writePagesConfig();
+  if (mode === '--check' || mode === '--pages-zip') {
+    wr(['pages', 'functions', 'build', '--project-directory', target,
+      '--build-output-directory', pages, '--outdir', join(tmp, 'pages-validation')]);
+  }
+}
+
+function pagesZip(file) {
+  const zip = join(tmp, 'pages.zip');
+  run(['zip', '-q', '-9', '-r', zip, '.'], pages);
+  copyFileSync(zip, file);
+  console.log('Pages upload bundle written to ' + file + ' (' + lstatSync(file).size + ' bytes)');
+}
+
+// Pages needs the database UUID for the runtime binding. An upload never
+// reads publication rows, applies migrations or rewrites saved editions.
+function configureCloudflare() {
+  checkAccess({
+    whoami: () => query(['whoami']),
+    login: args => wr(args),
+    interactive: process.stdin.isTTY && !process.env.CI &&
+      !['CLOUDFLARE_API_TOKEN','CLOUDFLARE_API_KEY','CF_API_TOKEN','CF_API_KEY'].some(key => process.env[key])
+  });
+  const project = query(['pages', 'project', 'list']).find(p => p['Project Name'] === config.name);
+  if (!project || project['Git Provider'] !== 'No')
+    throw Error('Expected the existing Direct Upload project ' + config.name + ' in this Cloudflare account.');
+  let id;
+  try { id = query(['d1', 'list']).find(x => x.name === db.database_name)?.uuid; }
+  catch (error) {
+    if (!/authentication error|code:\s*10000|permission denied/i.test(error.message)) throw error;
+    throw Error('Cloudflare refused D1 access. Check that the Cloudflare account or API token has D1 edit access for ADA. No deployment was uploaded.');
+  }
+  if (!id) throw Error('Missing D1 database ' + db.database_name + ' in this Cloudflare account.');
+  // Write a temporary production config only. Never place account data in Git or assets.
+  db.database_id = id;
+  writePagesConfig();
+}
+
+function migrate() {
+  mkdirSync(pages, {recursive: true});
+  cpSync('migrations', join(target, 'migrations'), {recursive: true});
+  writePagesConfig();
+  configureCloudflare();
+  console.log('Applying database migrations…');
+  wr(['d1', 'migrations', 'apply', 'DB', '--remote'], false, { CI: 'true' });
+}
+
+function deployCloudflare(configured=false) {
+  if(!configured)configureCloudflare();
+  console.log('Uploading the website to Cloudflare Pages…');
+  // Run outside any Git checkout. Omitting --branch targets the configured production branch.
+  wr(['pages', 'deploy', 'public', '--project-name', config.name, '--no-bundle']);
+  const entries = read(output).split('\n').map(line => JSON.parse(line));
+  const deployment = entries.findLast(x => x.type === 'pages-deploy-detailed');
+  if (!deployment || deployment.environment !== 'production' || deployment.pages_project !== config.name)
+    throw Error('Cloudflare did not confirm a production deployment. Review the Wrangler output before retrying.');
+  console.log('Cloudflare accepted the production upload at ' + deployment.url);
+}
+
+// Explicit opt-in only. Ordinary deployments never read manuscript rows.
+// Keep Wrangler diagnostics and private results out of output and Git.
+async function deployStructureBadges(){
+  const {backfillStructure,verifyScanner}=await import(join(release,'tools/structure-backfill.mjs'));
+  await verifyScanner(python,tmp);
+  configureCloudflare();
+  // Only the badge migration is in scope. Do not apply unrelated pending
+  // changes from other maintenance sessions.
+  console.log('Applying the structure badge migration…');
+  db.migrations_dir='badge-migration';
+  mkdirSync(join(target,db.migrations_dir));
+  const file='0014_structure_badges.sql';
+  copyFileSync(join(release,'migrations',file),join(target,db.migrations_dir,file));
+  writePagesConfig();
+  wr(['d1','migrations','apply','DB','--remote'],false,{CI:'true'});
+  db.migrations_dir='migrations';
+  writePagesConfig();
+  deployCloudflare(true);
+  function execute(sql){
+    try {
+      const data=JSON.parse(wr(['d1','execute','DB','--remote','--command',sql,'--json'],true,
+        {CI:'true',WRANGLER_LOG:'log',WRANGLER_WRITE_LOGS:'false',WRANGLER_LOG_PATH:join(tmp,'d1-logs')}));
+      if(data.length===1&&data[0].success!==false&&Array.isArray(data[0].results))return data[0].results;
+    }catch{ /* Captured Wrangler errors can contain private manuscript data. */ }
+    throw Error('Could not read or update structure metadata in D1. Check D1 access and rerun --structure-badges.');
+  }
+  await backfillStructure({execute,python,folder:tmp});
+  console.log('Structure scan complete. No edition or draft revision numbers changed.');
+}
+
+async function main() {
+  if (mode === '--migrate') return migrate();
+  snapshot();
+  if (mode !== '--github-only') buildPages();
+  if (mode === '--structure-badges') return deployStructureBadges();
+  if (mode === '--pages-zip') {
+    pagesZip(process.argv[3]);
+  } else if (mode === '--check') {
+    console.log('Release snapshot and Worker compiled. No remote changes.');
+  } else {
+    if (mode !== '--github-only') deployCloudflare();
+    if (mode !== '--cloudflare-only') {
+      try { pushGitHub(); }
+      catch (error) {
+        console.error('GitHub sync incomplete. Check GitHub write access, then run bash deploy.sh --github-only.');
+        throw error;
+      }
+    }
+  }
+}
+
+try {
+  await main();
+} catch (error) {
+  console.error(error.message);
+  process.exitCode = 1;
+} finally {
+  rmSync(tmp, { recursive: true, force: true });
+}

@@ -1,0 +1,151 @@
+\NeedsTeXFormat{LaTeX2e}
+\ProvidesPackage{ada-library}[2026/12/20 v4 Publication design for ADA]
+% Load after fontspec, xcolor and hyperref, using XeLaTeX or LuaLaTeX.
+\RequirePackage{graphicx}
+\RequirePackage{tikz}
+\definecolor{ADAInk}{HTML}{0A0733}
+\definecolor{ADAPink}{HTML}{D51A5C}
+\definecolor{ADABerry}{HTML}{AE144D}
+\definecolor{ADAType}{HTML}{1C1927}
+\definecolor{ADAGray}{HTML}{514F63}
+\definecolor{ADALine}{HTML}{B9B6C7}
+\definecolor{ADALeader}{HTML}{B7B4C3}
+
+% Use the regular Georgia of the landing page. The wordmark stays upright
+% even when it appears in italic text or a bold heading.
+\IfFontExistsTF{Georgia}{\newfontfamily\ADAface{Georgia}\newcommand\ada@tracking[1]{\addfontfeatures{LetterSpace=#1}}}{%
+  \newcommand\ADAface{\normalfont}\newcommand\ada@tracking[1]{}%
+  \PackageWarningNoLine{ada-library}{Georgia unavailable. Using the document serif for headings}}
+\newcommand{\ada@name}{%
+  \textcolor{ADAPink}{[}\kern-.022em A\kern-.022em D\kern-.022em A\kern-.022em\textcolor{ADAPink}{]}}
+\DeclareRobustCommand{\ADA}{\mbox{\normalfont\ADAface\color{ADAInk}\ada@name}}
+\newcommand{\ada@labname}{Theory Lab\kern.213em\ada@name}
+\DeclareRobustCommand{\ADALab}{\mbox{\normalfont\ADAface\color{ADAInk}\textit{Mathematical} \ada@labname}}
+% Keep the original command available to authors of earlier manuscripts.
+\DeclareRobustCommand{\ADALibrary}{\ADALab}
+\pdfstringdefDisableCommands{\def\ADA{[ADA]}\def\ADALab{Mathematical Theory Lab [ADA]}\let\ADALibrary\ADALab}
+
+% The circle matches the 712-pixel view of the original ADA website artwork.
+% Use a clipping path in the document and leave the supplied graphic intact.
+\newsavebox{\ada@medallion}
+\AtBeginDocument{%
+  \sbox{\ada@medallion}{%
+    \begin{tikzpicture}[x=1pt,y=1pt,baseline=0pt]
+      \path[use as bounding box] (0,0) rectangle (100,100);
+      \begin{pgfinterruptboundingbox}
+        \clip (50,50) circle[radius=50pt];
+        \node[inner sep=0pt,anchor=south west] at (-7.9354,-2.1770)
+          {\includegraphics[width=294.66292pt]{ada-logo.png}};
+      \end{pgfinterruptboundingbox}
+    \end{tikzpicture}}}
+\newcommand{\ADAPortrait}[1]{\resizebox{#1}{!}{\usebox{\ada@medallion}}}
+\newcommand{\ada@headname}{{\fontsize{10.5}{13}\selectfont\ADALab}}
+\newcommand{\ada@smallmark}{%
+  \raisebox{-5.2pt}{\ADAPortrait{18pt}}\hspace{5pt}\ada@headname}
+\newcommand{\ada@bar}{\nointerlineskip{\color{ADALine}\hrule height.45pt}}
+\newcommand{\ada@accent}[1]{{\color{ADABerry}\ADAface\ada@tracking{12}%
+  \fontsize{8.8}{11}\selectfont\MakeUppercase{#1}}}
+\newcommand{\ada@size}[2]{\linespread{1}\fontsize{#1}{#2}\selectfont}
+\newcommand{\ada@style}{\normalfont\ADAface\color{ADAInk}}
+
+% Running head on every page, including the cover and chapter openers.
+\newsavebox{\ada@headmark}
+\newlength{\ada@headroom}
+\newcommand{\ada@head}[2]{%
+  \vbox{\hbox to\textwidth{\normalfont\color{ADAGray}\ada@size{9}{11}%
+  \sbox{\ada@headmark}{#2}%
+  \setlength{\ada@headroom}{\dimexpr\textwidth-\wd\ada@headmark-15pt\relax}%
+  #1\hfil\hyperlink{page.i}{\usebox{\ada@headmark}}}\kern 7pt\ada@bar}}
+\newcommand{\ada@folioText}{\hfil{\ada@style\ada@size{10}{12}\thepage}\hfil}
+\newcommand{\ada@context}{%
+  \begingroup\ADAface\setbox\z@=\hbox{\leftmark}\setbox\tw@=\hbox{\rightmark}%
+  \ifdim\wd\z@<\ada@headroom\copy\z@
+    \ifdim\wd\tw@>0pt\ifdim\dimexpr\wd\z@+\wd\tw@+24pt\relax<\ada@headroom
+      \enspace\textcolor{ADAPink}{\textperiodcentered}\enspace\copy\tw@
+    \fi\fi
+  \else\setbox\z@=\hbox{\@title}\ifdim\wd\z@<\ada@headroom\copy\z@\fi
+  \fi\endgroup}
+\def\ps@adabook{%
+  \def\@oddhead{\ada@head{\ada@context}{\ada@smallmark}}\let\@evenhead\@oddhead
+  \let\@oddfoot\ada@folioText\let\@evenfoot\@oddfoot
+  \let\@mkboth\markboth
+  \def\chaptermark##1{\markboth{##1}{}}
+  \def\sectionmark##1{\markright{##1}}}
+\let\ps@plain\ps@adabook
+\def\ps@adacover{%
+  \def\@oddhead{\ada@head{\ada@accent{\ada@series}}{\ada@headname}}\let\@evenhead\@oddhead
+  \let\@oddfoot\@empty\let\@evenfoot\@empty}
+\pagestyle{adabook}
+
+% Publication metadata.
+\newcommand{\ADAseries}[1]{\gdef\ada@series{#1}}
+\newcommand{\ADAversion}[1]{\gdef\ada@version{#1}}
+\newcommand{\ADAaffiliations}[1]{\gdef\ada@affiliations{#1}}
+\ADAseries{}\ADAversion{}\ADAaffiliations{}
+\newcommand{\ada@heading}[1]{\par\noindent{\ada@style\ada@size{17}{20}#1}\par\nobreak}
+\newcommand{\ada@imprint}{%
+  \par\vskip 18pt plus 1fill\ada@bar\vskip 13pt
+  \noindent\hbox to\linewidth{%
+    \raisebox{-.5\height}{\ADAPortrait{42pt}}\hspace{10pt}%
+    \begin{tabular}[c]{@{}l@{}}
+      {\ada@style\color{ADAGray}\ada@size{9}{11}\itshape Published by}\\[2pt]
+      {\ada@style\ada@size{11.5}{13}\itshape Mathematical}\\[1pt]
+      {\ada@style\ada@size{18}{19}\ada@labname}
+    \end{tabular}\hfill
+    \begin{tabular}[c]{@{}r@{}}
+      {\ada@style\ada@size{10}{12}\ada@version}\\[2pt]
+      {\ada@style\color{ADAGray}\ada@size{10}{12}\@date}
+    \end{tabular}}}
+% Compact linked contents. Subsections remain in the PDF navigation pane.
+\newcommand{\ADAcontentsleading}{18.8}
+\newcommand{\ADAintrochapters}{0}
+\newcommand{\ada@entry}[2]{%
+  \par\noindent\begingroup\ada@size{10.9}{\ADAcontentsleading}\ADAface\color{ADAType}%
+  \hangindent=1.3em\rightskip=2em\parfillskip=-2em
+  #1\nobreak\hspace{.7em}%
+  \leaders\hbox to 4.15pt{\hss\textcolor{ADALeader}{\raisebox{2.5pt}{\rule{.7pt}{.7pt}}}\hss}\hfill
+  \nobreak\hspace{.52em}\makebox[1.45em][r]{\color{ADAInk}#2}\par\endgroup}
+\newcommand{\ada@overview}{%
+  \ada@heading{Contents\hfill{\ada@size{9.6}{12}\itshape\color{ADAGray}Page}}\vskip 8pt\begingroup
+  \setlength{\parskip}{0pt}\def\l@subsection##1##2{}%
+  \def\l@section##1##2{\ada@entry{##1}{##2}}%
+  \def\l@chapter##1##2{%
+    % Give introductory graph pages their own entries. The cover title
+    % already identifies the theory chapter immediately following them.
+    \ifnum\value{ada@opened}=\ADAintrochapters\relax
+      \ifnum\value{ada@opened}>0\vskip 6pt\fi
+    \else
+      \ifnum\value{ada@opened}=\numexpr\ADAintrochapters+1\relax\vskip 6pt\fi
+      \ada@entry{{\itshape ##1}}{##2}%
+    \fi\stepcounter{ada@opened}}%
+  \setcounter{ada@opened}{0}%
+  \@starttoc{toc}\endgroup}
+\newcounter{ada@opened}
+
+\newcommand{\adamsc}[1]{\par\vskip 12pt
+  {\ada@style\ada@size{10}{14}\textit{Mathematics Subject Classification.} #1\par}}
+\newenvironment{adaacknowledgements}{%
+  \par\vskip 16pt\ada@heading{Acknowledgements}\nobreak\vskip 5pt
+  \ada@style\color{ADAType}\ada@size{10}{14}\parskip=3pt}{\par}
+
+\newcommand{\ADAaftercontents}{}
+\newcommand{\ADAcover}[1]{%
+  \thispagestyle{adacover}\begingroup\parindent=0pt\parskip=0pt
+  \phantomsection\pdfbookmark[0]{Title and contents}{ada.home}\par
+  \vspace*{16.359pt}%
+  \noindent\begin{minipage}[c]{\linewidth}
+    \raggedright
+    {\ada@style\ada@size{47}{52}\ada@tracking{-2.5}\@title\par}%
+    \vspace{11pt}%
+    {\ada@style\ada@size{16}{20}\@author\par}
+  \end{minipage}\par
+  \nobreak\vskip 20.359pt
+  {\raggedright\ada@style\color{ADAGray}\ada@size{9.4}{14}\ada@affiliations\par}%
+  \vskip 23pt
+  \ada@heading{Abstract}\vskip 6pt
+  {\ada@style\color{ADAType}\ada@size{10.7}{15.5}#1\par}%
+  \vskip 24pt
+  \ada@overview
+  \ADAaftercontents
+  \ada@imprint
+  \par\endgroup\clearpage}

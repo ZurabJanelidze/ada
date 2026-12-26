@@ -1,0 +1,183 @@
+<section id="start">
+<h2>Your first theory</h2>
+<p>Suppose every arrow from <i>a</i> to <i>b</i> has a reverse. Can we go from <i>b</i> to <i>a</i>? The rule about reversals alone tells us nothing about whether there is an arrow to reverse. The following manuscript makes that distinction visible.</p>
+<pre data-example><code>Theory 1 (Reversing an arrow).
+Formulators 1.1. a, b, R(,).
+Axiom 1.2 (reverse). For any x, y, if R(x,y) then R(y,x).
+Axiom 1.3. R(a,b).
+Theorem 1.4. R(b,a).
+Conclude by reverse with a, b: R(b,a). QED.</code></pre>
+<p>Choose <strong>Check</strong>. You should see one confirmed proof. Swap <code>a, b</code> after <code>with</code> and check again. The rule would now require exactly the fact we are trying to prove. Restore the original with <strong>Reset</strong>. Changes to this example stay on this page until you download them or open a copy in the editor.</p>
+<p><strong>Working with the examples.</strong> Use Ctrl+Enter or ⌘+Enter in a numbered example to check the steps you wrote. The checker will not search for missing steps. In the online manual, choose <strong>Open in editor</strong> to try a proof search or inspect the [ADA] and Python views in a new tab. Use <strong>Save .ada</strong> to keep a file. An example you edit here is lost when you reload the page.</p>
+<h3>Let the editor fill in the inputs</h3>
+<p>In the first example we can write <code>Conclude R(b,a) by reverse.</code> Why can we omit <code>with a, b</code>? The rule declares <i>x</i> and then <i>y</i>. Its conclusion is <code>R(y,x)</code>. To obtain <code>R(b,a)</code> we must therefore put <i>a</i> in the place of <i>x</i> and <i>b</i> in the place of <i>y</i>. The premise <code>R(a,b)</code> is available by Axiom 1.3.</p>
+<p>Try typing <code>Conclude R(b,a) by reverse:</code> in Source or Notebook. Notice the colon in place of the full stop. This time we are asking [ADA] to supply the inputs in the text of the proof.</p>
+<pre><code>Conclude R(b,a) by reverse with a, b.</code></pre>
+<p>We can also write <code>Conclude by reverse: R(b,a).</code> Here [ADA] first applies the rule as written and compares the entire result with the one after the colon. If this fails, [ADA] looks for a substitution and checks the deduction again. When you type the full stop, the editor inserts the inputs only if this second check was needed. In v57, [ADA] tries dropping trailing arguments before filling them. It stops at the first application that satisfies the deduction, including any premises you specified with <code>from</code>.</p>
+<p>Place the cursor in a completed deduction and choose <strong>Show inferred inputs</strong> in <strong>Proof</strong> to see the inputs without changing your proof. Opening, pasting and rechecking a proof leave its wording intact. To select a different application, supply the inputs after <code>with</code>. [ADA] checks the inputs you supply.</p>
+<h3>Read the six lines</h3>
+<ol>
+<li><code>Theory</code> starts the argument in which we build our mathematics. A theory can grow one declaration at a time.</li>
+<li>A <strong>formulator</strong> is a pattern with a specified number of places. The declarations fix two names and a two-place pattern. They give no evidence that any two names are related, or that the names denote distinct things.</li>
+<li>An <strong>axiom</strong> is an assumption of this theory. Here it gives a rule. The optional title <code>reverse</code> makes the rule easy to cite.</li>
+<li>A second assumption supplies an instance of the premise.</li>
+<li>A <strong>theorem</strong> announces a claim for which a justification is needed. In its own proof we cannot appeal to it as a fact.</li>
+<li>The proof uses the ordered pair of inputs <code>a, b</code>, checks the premise against the available evidence and returns <code>R(b,a)</code>. The colon after the inputs introduces the expected result. The full stop ends the sentence. <code>QED.</code> ends the proof.</li>
+</ol>
+<p><strong>Try a second proof.</strong> Append the following two lines. First predict which assumption the checker will need. Can you shorten the proof by choosing a different justification?</p>
+<pre><code>Corollary 1.5. R(a,b).
+Conclude by Axiom 1.2 with b, a: R(a,b). QED.</code></pre>
+<details><summary>Show a shorter proof</summary><p>The displayed proof uses Theorem 1.4 to supply the premise. The conclusion is also Axiom 1.3, so <code>Conclude as in Axiom 1.3. QED.</code> suffices. This difference between <em>using</em> a rule and <em>citing</em> a fact recurs throughout [ADA].</p></details>
+<h3>Read the same deduction three ways</h3>
+<p>In the editor, select <strong>View → Explicit [ADA] · Fitch</strong>, then <strong>View → Python commands</strong>. The same six lines support all three readings. Here are the central parts with the names of intermediate objects shortened.</p>
+<table>
+<thead><tr><th>In the manuscript</th><th>In the explicit statement</th><th>In Python</th></tr></thead>
+<tbody>
+<tr><td><code>R(a,b)</code></td><td><code>[R[a][b]]</code></td><td><code>T.assume('[R[a][b]]')</code></td></tr>
+<tr><td><code>For any x, y, if R(x,y) then R(y,x)</code></td><td><code>[[x][y][R[x][y]]:[R[y][x]]]</code></td><td><code>T.assume(reverse)</code> with the inference stored in <code>reverse</code></td></tr>
+<tr><td><code>Conclude by reverse with a, b: R(b,a).</code></td><td><code>[R[b][a]]</code></td><td><code>p.conclude(reverse, 'a', 'b')</code></td></tr>
+</tbody></table>
+<p>For a first visit, continue with <a href="#language">the manuscript language</a> and <a href="#search">proof search</a>. To understand what the machine actually compares, start with <a href="#syntax">explicit syntax</a>, then study <a href="#semantics">binding and interpretation</a>. The <a href="#python">Python chapter</a> runs this first example independently.</p>
+</section>
+<section id="language">
+<h2>The manuscript language</h2>
+<p>The source language mixes mathematical notation, short English clauses and instructions to the checker. An author can introduce new infix symbols and phrases. As a result the reading of an expression depends on earlier declarations. The tables below use the default logical readings. See <a href="#syntax">the explicit grammar</a> for the language after that ambiguity has been resolved.</p>
+<h3>Where a sentence ends</h3>
+<p>Start each theory heading, declaration and theorem on its own line. Write the proof below its claim. It may be one paragraph or several lines of complete sentences. Put a full stop after a number and another at the end of the statement. Within a proof, put a full stop after each step, including <code>QED.</code> A dot in <code>1.12</code> separates address components. The next dot ends the heading.</p>
+<pre><code>Theory 1 (Title).
+# Section (Title):
+## Subsection (Title):
+Formulators 1.1. a, b, P(), R(,).
+Axiom 1.2 (name for a fact). P(a).
+Lemma 1.3 (name for a result). P(a).
+Conclude as in Axiom 1.2. QED.</code></pre>
+<p>Theory numbers distinguish roots. Within a root, the two parts of <code>1.3</code> identify the theory and the item. Section headings have their own hierarchy. They do not open a proof scope. A label such as <code>Step 1</code> identifies a deduction within one proof. In an expression, square brackets instead belong to the explicit syntax.</p>
+<table>
+<thead><tr><th>Declaration</th><th>Effect</th></tr></thead><tbody>
+<tr><td><code>Formulators</code></td><td>Fix patterns. The arity and literal parts together identify each one.</td></tr>
+<tr><td><code>Axiom</code></td><td>Add a premise. Give the vocabulary explicitly to avoid accidentally introducing a new symbol in an assumption.</td></tr>
+<tr><td><code>Axiom-Definition</code></td><td>Add a defining assumption, for example an equivalence. Include its mathematical cost when listing the axioms of the theory.</td></tr>
+<tr><td><code>Theorem-Definition</code></td><td>Introduce fresh notation with a proved defining equation. The editor can supply the introduction proof. A binary operation may define a unary one, as in <code>Square(x) = M(x,x)</code>.</td></tr>
+<tr><td><code>Lemma</code>, <code>Theorem</code>, <code>Proposition</code>, <code>Corollary</code></td><td>State a proof obligation. These differ in exposition. They have the same force once proved.</td></tr>
+<tr><td><code>Conjecture</code> or an argument's <code>Goal</code></td><td>Record a target. A target can guide search. It supplies no evidence.</td></tr>
+<tr><td><code>Argument</code>, <code>Proof</code>, <code>QED</code></td><td>Open a block or close it. A proof paragraph also creates an argument, even when the opening word is implicit.</td></tr>
+<tr><td><code>Inherit</code></td><td>Carry an earlier theory's vocabulary and results into a later one. See <a href="#workspace">inheritance</a> for separate files and published editions.</td></tr>
+</tbody></table>
+<h3>Declaring a vocabulary</h3>
+<p>Read an empty pair of parentheses as one place. Commas inside the pair separate places. A name with no places is nullary. In the last column below we display just the formula, before enclosing it as a one-component statement.</p>
+<table>
+<thead><tr><th>Pattern</th><th>Use</th><th>Formula</th></tr></thead><tbody>
+<tr><td><code>a</code></td><td><code>a</code></td><td><code>a</code></td></tr>
+<tr><td><code>f()</code></td><td><code>f(a)</code></td><td><code>f[a]</code></td></tr>
+<tr><td><code>M(,)</code></td><td><code>M(a,f(b))</code></td><td><code>M[a][f[b]]</code></td></tr>
+<tr><td><code>T(,,)</code></td><td><code>T(a,b,c)</code></td><td><code>T[a][b][c]</code></td></tr>
+<tr><td><code>() precedes ()</code></td><td><code>a precedes b</code></td><td><code>[a] precedes [b]</code></td></tr>
+<tr><td><code>() is admissible</code></td><td><code>f(a) is admissible</code></td><td><code>[f[a]] is admissible</code></td></tr>
+<tr><td><code>⟨(,)⟩</code></td><td><code>⟨a,b⟩</code></td><td><code>⟨[a][b]⟩</code></td></tr>
+</tbody></table>
+<p>In a declaration <code>T()()()</code> gives three consecutive places too. Older manuscripts use underscores for places, as in <code>_ precedes _</code>. An underscore inside a name such as <code>x_1</code> can belong to the literal name. Prefer empty parentheses for new declarations. An open place inside a substitution, as in <code>M(,c)</code>, is intentional. It leaves only the first input to be supplied.</p>
+<pre data-example><code>Theory 1 (Strict order).
+Formulators 1.1. () precedes ().
+Axiom 1.2 (transitivity). For any x, y, z, if x precedes y, y precedes z then x precedes z.
+Theorem 1.3. For any x, y, z, if x precedes y then (y precedes z implies x precedes z).
+Let x, y, z be such that x precedes y.
+Assume y precedes z.
+Conclude by transitivity with x, y, z: x precedes z.
+We have shown that if y precedes z then x precedes z.
+We have shown that for any x, y, z, if x precedes y then (y precedes z implies x precedes z). QED.</code></pre>
+<p>The title is a mnemonic. Transitivity alone does not impose irreflexivity. Replace <code>precedes</code> throughout by <code>can reach</code>. Which part of the argument changes?</p>
+<details><summary>Inspect the two levels of implication</summary><p>The literal pattern changes and the argument keeps its shape. The axiom has two conditions at one colon. The theorem assumes the first condition and returns a whole implication. The proof obtains it by temporarily assuming the second condition. In the Fitch view, trace the two successive discharges.</p></details>
+<h3>Write a rule and control its scope</h3>
+<p>A common rule has four lists. Capital letters below stand for whole lists. An assertion may itself be a parenthesised clause.</p>
+<table><thead><tr><th>Source pattern</th><th>Reading</th></tr></thead><tbody>
+<tr><td><code>For any X, if A then for some Y we have B</code></td><td>Inputs X, hypotheses A, outputs Y and results B, all at one colon.</td></tr>
+<tr><td><code>For any X, if A then B</code></td><td>No outputs. Separate multiple inputs or hypotheses by commas.</td></tr>
+<tr><td><code>For any X, we have B</code></td><td>No conditions. The shorter <code>For any X, B</code> works when the end of the input list is clear.</td></tr>
+<tr><td><code>There exists Y such that B</code></td><td>Fresh outputs together with their facts. <code>There is some Y such that B</code> is another spelling.</td></tr>
+<tr><td><code>For any X, there exists Y such that B</code></td><td>One joint choice for Y for each assignment to X. The choice may depend on X.</td></tr>
+<tr><td><code>If A then B</code> or <code>A implies B</code></td><td>A rule without new inputs. To make the result a separate rule, write <code>If A then (if B then C)</code>.</td></tr>
+<tr><td><code>For any X, A iff B</code></td><td>Two directions with the same parameters. In <code>There exists x such that P(x) iff Q(x)</code> both directions concern one witness.</td></tr>
+</tbody></table>
+<p>You can add <code>holds</code> after an assertion. For example, <code>If P(a) holds then Q(a).</code> means the same as <code>If P(a) then Q(a).</code> The same applies in proofs, as in <code>Assume P(a) holds.</code>, <code>Suppose Q(a) holds.</code> and <code>Conclude Q(a) holds.</code> A declared formulator such as <code>() holds</code> keeps its own meaning.</p>
+<p>Use <code>if</code> for hypotheses and <code>then</code> to separate them from results. With <code>if</code>, the canonical output wording is <code>then for some y we have …</code>. For an existential statement that is itself the conclusion, write <code>then (there exists y such that …)</code>. Compare these readings with <code>P()</code> and <code>R(,)</code> fixed.</p>
+<pre><code>For any x, if P(x) then for some y we have R(x,y)
+[[x][P[x]]:[y][R[x][y]]]
+
+For any x, if P(x) then (there exists y such that R(x,y))
+[[x][P[x]]:[:[y][R[x][y]]]]</code></pre>
+<p>One application of the first rule yields the witness and its fact. One application of the second gives an existential rule that you can apply in a further step. The distinction matters when you count deductions or need a fresh name.</p>
+<h3>Parentheses, commas and logical words</h3>
+<p>Commas inside an application separate its arguments. Outside it they can concatenate statements. <code>and</code> also joins assertions, but interacts differently with <code>or</code>. A declared formulator using a logical word can change its reading. To inspect a particular sentence, place the cursor there and choose <strong>[ADA] Expression</strong>.</p>
+<table><thead><tr><th>Write</th><th>Read</th></tr></thead><tbody>
+<tr><td><code>P(a) and Q(a) or S(a)</code></td><td><code>(P(a) and Q(a)) or S(a)</code></td></tr>
+<tr><td><code>P(a), Q(a) or S(a)</code></td><td><code>P(a) and (Q(a) or S(a))</code></td></tr>
+<tr><td><code>P(a) and: Q(a) or S(a)</code></td><td>The grouping colon in a proof takes the remainder together, as in the preceding reading.</td></tr>
+<tr><td><code>P(a) or Q(a) is false</code></td><td>Only the second alternative is negated.</td></tr>
+<tr><td><code>It is false that P(a) and Q(a)</code></td><td>Negate the conjunction. The wording <code>(P(a) and Q(a)) is false</code> makes the boundary visible.</td></tr>
+<tr><td><code>If P(a) then Q(a) iff S(a)</code></td><td>The result is the equivalence. Compare <code>(If P(a) then Q(a)) iff S(a)</code>.</td></tr>
+</tbody></table>
+<p>Inspect <a href="#logic">the default expansions</a> of <code>true</code>, <code>false</code>, <code>contradiction</code>, disjunction and equality. In particular, if your theory declares <code>() = ()</code> then equality can be its own binary formulator. The rules for transporting properties must come from your theory in that case.</p>
+<h3>Opening and closing a paragraph proof</h3>
+<table><thead><tr><th>Sentence</th><th>Effect on the current argument</th></tr></thead><tbody>
+<tr><td><code>Let R(), u be arbitrary.</code></td><td>Open a child with a unary parameter and a nullary parameter. No fact about them is assumed.</td></tr>
+<tr><td><code>Let x, y, z be such that x = y, y = z.</code></td><td>Open a child with three parameters followed by two hypotheses.</td></tr>
+<tr><td><code>Assume P(a).</code></td><td>Open a child with this premise. Each further ordinary <code>Assume</code> opens another level.</td></tr>
+<tr><td><code>Assume moreover P(a).</code> or <code>Suppose P(a).</code></td><td>Add a premise at the current level. The premise will belong to the result of that block.</td></tr>
+<tr><td><code>Assume we are given R(x,y).</code></td><td>Make the needed local inputs explicit through the given expression. Check which names were already fixed before relying on the inferred list.</td></tr>
+<tr><td><code>Now let x be arbitrary.</code></td><td>Close the preceding local argument and start another at its level.</td></tr>
+<tr><td><code>Conclude P(a).</code></td><td>Ask for a justified conclusion. State the evidence explicitly with <code>as in</code>, <code>from</code> or <code>by</code> when necessary.</td></tr>
+<tr><td><code>We can let w be such that P(w).</code></td><td>Justify the choice of a fresh witness. This is a conclusion.</td></tr>
+<tr><td><code>We have shown that if P(a) then Q(a).</code></td><td>Close the innermost child and check its result against the sentence. <code>This proves …</code> is another spelling.</td></tr>
+<tr><td><code>QED.</code></td><td>Finish the proof. A final chain of unclosed subarguments can be closed here. Write out intermediate closures while learning or whenever the scope is hard to see.</td></tr>
+</tbody></table>
+<h3>Labels, components and substitutions</h3>
+<p>In the next proof, count the four components of the first step before reading the application. Which one can move a property from <i>a</i> to <i>b</i>?</p>
+<pre data-example><code>Theory 1 (Transport).
+Lemma 1.1. For any a, b, F(), if a = b then F(a) = F(b).
+[1.1.1] Let a, b, F() be such that a = b.
+Let P() be such that P(F(a)).
+Conclude by [1.1.1]#4 with P(F()): P(F(b)).
+We have shown F(a) = F(b).
+We have shown that for any a, b, F(), if a = b then F(a) = F(b). QED.</code></pre>
+<p>The declarations <code>a</code>, <code>b</code> and <code>F()</code> occupy the first three places. Component 4 is the equality. Its input is a unary test. Substituting <code>P(F())</code> makes its premise exactly the fact in the second line of the proof. Try using <code>P()</code> alone. Which premise is missing now?</p>
+<details><summary>Work it out</summary><p>The shorter test requires <code>P(a)</code> and gives <code>P(b)</code>. The available premise is <code>P(F(a))</code>. You can also try <code>(z) ↦ (P(F(z)))</code> as an explicit one-parameter abstraction. Compare the input recorded in the two Python views.</p></details>
+<p>Type <code>[]</code> before a deduction to mark it. In this example, cite the first deduction as <code>Step 1</code>. The source file above uses its stored address <code>[1.1.1]</code>. With all three declarations shown here, append <code>#4</code> to select the equality. If the three declarations are hidden, append <code>#1</code>. For a named equivalence, try <code>the forward direction of</code> and <code>the reverse direction of</code>. An address such as <code>@4</code> refers to the editor's line numbering, which can differ from a theorem number.</p>
+<pre data-example><code>Theory 1 (Two ways to test a point).
+Formulators 1.1. P(), Q(), a, b.
+Axiom-Definition 1.2 (comparison). For any x, P(x) iff Q(x).
+Axiom 1.3. P(a).
+Axiom 1.4. Q(b).
+Theorem 1.5. Q(a).
+Conclude by the forward direction of comparison with a: Q(a). QED.
+Theorem 1.6. P(b).
+Conclude by comparison#2 with b: P(b). QED.</code></pre>
+<p>Replace <code>comparison#2</code> by <code>the reverse direction of comparison</code>. In a rule with several inputs, list them in declaration order, or name them with <code>with b for y and a for x</code>. <code>Conclude as in</code> repeats evidence. <code>Conclude by</code> asks to use it. <code>Conclude by specialising</code> can preserve the conditions of a rule. The checker can infer omitted inputs from the result and available evidence.</p>
+<h3>Witnesses that can be used again</h3>
+<p>Each point has a successor. Use that assertion twice, starting the second application at the output of the first. No uniqueness assumption is needed.</p>
+<pre data-example><code>Theory 1 (Two successive links).
+Formulators 1.1. R(,).
+Axiom 1.2 (successor). For any x, there exists y such that R(x,y).
+Theorem 1.3. For any x, there exists y, z such that R(x,y) and R(y,z).
+Let x be arbitrary.
+Conclude by successor with x, calling the witness p: p and R(x,p).
+Conclude by successor with p, calling the witness q: q and R(p,q).
+Conclude R(x,p) and R(p,q).
+We have shown that for any x, there exists y, z such that R(x,y) and R(y,z). QED.</code></pre>
+<p>Choose <code>x</code> instead of <code>p</code> as the second input. What is the strongest conclusion these two applications now support? Try writing a theorem about two arrows out of <i>x</i>. Can you demand distinct endpoints?</p>
+<details><summary>Check the conclusion with a model</summary><p>The two facts now have the form <code>R(x,p)</code> and <code>R(x,q)</code>. Alter the final conjunction and statement accordingly. Distinctness does not follow. The one-point relation with one loop satisfies the axiom, yet every output is the same point. Fresh spelling prevents accidental capture and carries no inequality assertion.</p></details>
+<h3>A separate argument as a proof</h3>
+<pre data-example><code>Theory 1 (A reusable argument).
+Formulators 1.1. P(), Q().
+Argument 1.2 (First argument).
+Assume x, P(x).
+Conclude P(x).
+QED.
+Argument 1.3 (Second argument).
+Assume y, Q(y).
+Conclude Q(y).
+QED.
+Theorem 1.4. For any z, if P(z) then P(z).
+Proof of Theorem 1.4 by Argument 1.2.</code></pre>
+<p>Try linking 1.4 to 1.3. Both arguments follow the same pattern, but the unary names were fixed separately in 1.1. A change in the local spelling of <code>x</code> to <code>z</code> is permissible. Changing the fixed <code>P()</code> into <code>Q()</code> is not. In an attached paragraph the editor normally creates the link for you.</p>
+<p>For additional spellings and translations in either direction, use the <strong>Translation dictionary</strong> in the editor's Help menu. Its examples distinguish the expression, the action that uses it and the manuscript line that records the action.</p>
+</section>

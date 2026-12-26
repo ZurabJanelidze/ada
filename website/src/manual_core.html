@@ -1,0 +1,323 @@
+<section id="syntax">
+<h2>The explicit language</h2>
+<p>Read <code>[x][P[x]]:[y][R[x][y]]</code> with <code>P[]</code> and <code>R[][]</code> already declared. Choose an input <i>x</i> and supply evidence for <i>P</i>(<i>x</i>). You may then introduce a fresh <i>y</i> with <i>R</i>(<i>x</i>, <i>y</i>). How can a bracketed letter ask for notation in one place and offer a new name in another? The answer depends on the whole expression and its context.</p>
+
+<h3>Reading a word as a tree</h3>
+<p>A <strong>literal</strong> is any character except <code>[</code> and <code>]</code>. In explicit [ADA], spaces, punctuation, case and Unicode characters are significant. Write <i>ε</i> for the empty word in this discussion. Typing the Greek letter itself would give a one-character word.</p>
+<p>The <strong>expressions</strong> form the least class containing every word of the following shape, where <i>n</i> ≥ 0, each <i>u</i><sub>i</sub> is a finite string of literals, possibly empty, and each <i>E</i><sub>i</sub> is an expression.</p>
+<p><code>u₀[E₁]u₁ … [Eₙ]uₙ</code></p>
+<p>For <i>n</i> = 0 this gives every literal word, including <i>ε</i>. Equivalently, count an opening bracket as +1 and a closing bracket as −1. Every prefix must have nonnegative count and the final count must be zero. Thus <code>][</code> fails even though its final count is zero.</p>
+<p>The outermost bracket pairs determine the decomposition uniquely. Their contents, in order, are the immediate <strong>children</strong> or components. Recursing gives a finite rooted ordered tree. Emptying the immediate children gives the root <strong>head</strong>, also called its <strong>token</strong>. Its <strong>arity</strong> is the number of these children. A <strong>slot</strong> is a child equal to <i>ε</i>, at any depth. Count literal pairs <code>[]</code> throughout the word to find the number of written slots. In v57, the <strong>order</strong> used in specialisation counts only the free slots.</p>
+<table>
+<thead><tr><th>Word</th><th>Root head</th><th>Children</th><th>Arity</th><th>Written slots</th></tr></thead>
+<tbody>
+<tr><td><i>ε</i></td><td><i>ε</i></td><td>None</td><td>0</td><td>0</td></tr>
+<tr><td><code>[]</code></td><td><code>[]</code></td><td><i>ε</i></td><td>1</td><td>1</td></tr>
+<tr><td><code>[a]in[f[b]]</code></td><td><code>[]in[]</code></td><td><code>a</code>, <code>f[b]</code></td><td>2</td><td>0</td></tr>
+<tr><td><code>P[Q[][]]</code></td><td><code>P[]</code></td><td><code>Q[][]</code></td><td>1</td><td>2</td></tr>
+<tr><td><code>[[a][b]]</code></td><td><code>[]</code></td><td><code>[a][b]</code></td><td>1</td><td>0</td></tr>
+</tbody>
+</table>
+<p>A pair enclosing a child is sometimes called a <strong>cell</strong>. To locate an occurrence unambiguously, give the sequence of child numbers from the root, starting at 1. In the third example the path (2, 1) leads to <code>b</code>.</p>
+
+<h3>Statements, formulas and formulators</h3>
+<p>Classify a node by its complete head in the order below. A run of boxes means a sequence of adjacent <code>[]</code> pairs.</p>
+<ol>
+<li>A <strong>list head</strong> or <strong>conjunctor</strong> consists of zero or more boxes and nothing else. Its expression is a <strong>statement</strong>, written <code>[E₁]…[Eₙ]</code>. One enclosing pair around a whole expression gives a single <strong>value</strong>. A statement occurring as one component of another statement is a group.</li>
+<li>An <strong>inference head</strong> consists of zero or more boxes, a single literal <code>:</code>, and one or more boxes. An inference must also meet the scope conditions below.</li>
+<li>A <strong>transcript head</strong> consists of one or more runs of boxes, each preceded by exactly one of <code>@</code>, <code>!</code> or <code>:</code>. Each run is nonempty. The preceding case takes priority for a lone initial colon.</li>
+<li>Every remaining head is an <strong>ordinary formulator</strong>. Its complete pattern is its name. The three names <code>f</code>, <code>f[]</code> and <code>[]f</code> are distinct. A formulator is <strong>bare</strong> when every immediate child is empty. At arity zero it is a variable. A variable can serve as a fixed name or a parameter depending on scope.</li>
+</ol>
+<p>Every expression other than a statement is a <strong>formula</strong>. In the specialisation interface, a <strong>proposition</strong> is a formula other than a bare ordinary formulator. Such a formula may contain slots. The word <code>P[a]</code> is a formula, <code>[P[a]]</code> states it, and <code>[[P[a]]]</code> states a group. Adding one bracket pair can therefore change what you can cite.</p>
+<details><summary>Exercise · Classify four similar words</summary>
+<p>Compare <code>[x]:[y]</code>, <code>[x] : [y]</code>, <code>[[x]:[y]]</code> and <code>[x]:</code>. Their heads are respectively <code>[]:[]</code>, <code>[] : []</code>, <code>[]</code> and <code>[]:</code>. Only the first has inference shape at the root. The spaces in the second create an ordinary formulator. The third states the inference. The last has an ordinary head because an inference requires a right side.</p>
+</details>
+
+<h3>What each side of a colon can contain</h3>
+<p>Write an inference as <code>L:R</code> where <i>L</i> and <i>R</i> are statements and <i>R</i> has at least one component. A declaration is <em>owned here</em> when its binding starts at this very colon. The <a href="#semantics">binding rule</a> below determines ownership.</p>
+<table>
+<thead><tr><th>Direct component</th><th>Left side</th><th>Right side</th></tr></thead>
+<tbody>
+<tr><td>New bare ordinary formulator</td><td>Input parameter</td><td>Fresh output or witness</td></tr>
+<tr><td>Bare ordinary formulator fixed outside</td><td>Outstanding condition</td><td>Forbidden</td></tr>
+<tr><td>Empty component</td><td>Open position</td><td>Open position</td></tr>
+<tr><td>Other nonempty component</td><td>Hypothesis</td><td>Resulting fact</td></tr>
+</tbody>
+</table>
+<p><strong>Freshness.</strong> At every inference, including those inside other formulas, a direct bare ordinary output must belong to that inference's own pin. Its complete head must occur nowhere on the premise side, even inside another component. Test this on the original tree with the surrounding names fixed. Repeating a declaration of one new output still introduces only one name.</p>
+<ul>
+<li><code>:[x][P[x]]</code> has no premise. With <code>P[]</code> fixed and <code>x</code> fresh it offers a witness and a fact about that witness.</li>
+<li><code>[]:[x][P[x]]</code> has one open premise position. It cannot yet be applied. An empty word and one empty box give different rules.</li>
+<li><code>[x]:[x]</code> and <code>[P[x]]:[x]</code> both violate freshness. The familiar identity inference on an assertion is of the form <code>[P[a]]:[P[a]]</code>.</li>
+<li><code>:[[x][P[x]]]</code> gives one group. Its local <code>x</code> stays inside that group.</li>
+</ul>
+<p>An <strong>assertion</strong> is a well-scoped nonempty component other than a bare ordinary formulator. This includes an entire nonempty group. Being an assertion only tells you what can be presented as evidence. You still need a justification.</p>
+<details><summary>Exercise · Where does a second application become necessary?</summary>
+<p>Compare <code>:[y][P[y]]</code> with <code>:[:[y][P[y]]]</code>. Applying the former produces a fresh name and the corresponding fact. Applying the latter produces the <em>first inference itself</em>. Apply that inference to obtain the witness. The extra brackets cost one application.</p>
+</details>
+</section>
+
+<section id="semantics">
+<h2>Meaning, scope and evidence</h2>
+<p>There are three different questions to ask of two expressions. Do the same occurrences refer to one another? Can an established expression be cited in place of the other? Do they have the same value in a chosen interpretation? The first two questions have finite comparison procedures in [ADA]. The third depends on the mathematical model.</p>
+
+<h3>Pins and the scope of a name</h3>
+<p>Let <i>Σ</i> be the <strong>ambient vocabulary</strong>, the set of ordinary formulators fixed in the surrounding context. For a node <i>u</i>, let <i>D</i>(<i>u</i>) consist of the heads of its immediate bare ordinary children. The node <i>u</i> is a <strong>pin</strong> for every member of <i>D</i>(<i>u</i>). To identify an ordinary occurrence of head <i>h</i> at a node <i>v</i>, use the first applicable case.</p>
+<ol>
+<li>If <i>h</i> belongs to <i>Σ</i>, use that fixed reference.</li>
+<li>Otherwise look along the path from the root to the parent of <i>v</i>. Use the <em>first</em> node <i>u</i> for which <i>h</i> belongs to <i>D</i>(<i>u</i>). The pair (<i>u</i>, <i>h</i>) identifies a local binding shared by all occurrences that receive this pair.</li>
+<li>With no such node, the occurrence is <strong>unpinned</strong>. Each such occurrence is independent.</li>
+</ol>
+<p>The outermost pin wins. All siblings contribute declarations simultaneously. A later child can therefore bind a name used earlier. A node cannot bind its own head. When inspecting a subtree, preserve the identities of all references to pins outside it.</p>
+<table>
+<thead><tr><th>Expression with empty ambient vocabulary</th><th>Where to look</th></tr></thead>
+<tbody>
+<tr><td><code>[P[x]][x]</code></td><td>The second child makes the root a pin for <i>x</i>. Both occurrences refer to the same name.</td></tr>
+<tr><td><code>[f[x]][f[y]]</code></td><td>Neither child is bare. The two occurrences of <code>f[]</code> are independent.</td></tr>
+<tr><td><code>[f[]][f[x]][f[y]]</code></td><td>The bare first child connects all three occurrences of <code>f[]</code>.</td></tr>
+<tr><td><code>F[F[]]</code></td><td>The bare child contributes a declaration below the root. The root occurrence of <code>F[]</code> remains unpinned.</td></tr>
+</tbody>
+</table>
+<p>For a nested example fix <code>P[]</code>, <code>Q[]</code>, <code>a</code> and <code>b</code>. In <code>[x][[x]:[P[a]]]:[Q[x]]</code> the outer colon owns <i>x</i>. Supply <code>Q[b]</code> for that parameter. The instance is <code>[[Q[b]]:[P[a]]]:[Q[Q[b]]]</code>. To get <code>Q[Q[b]]</code> you need the whole inner inference <code>[Q[b]]:[P[a]]</code> as evidence. You cannot independently choose a second value for its <i>x</i>.</p>
+
+<h3>Two comparisons used by the checker</h3>
+<p><strong>Structural semantic equivalence.</strong> Visit the root before its children, taking children left to right. At each node record its arity and one of four labels. Record the exact structural head, the exact fixed reference, an independent unpinned mark, or the number of a local binding. Number bindings in order of first encounter and reuse the number on every subsequent encounter with the same binding. Compare the two records produced with separate numberings. This preserves sharing while allowing a consistent change of local names.</p>
+<p><strong>Evidence equivalence.</strong> First resolve the pins on each complete expression. At every inference, even inside another term, perform the following comparison adjustments.</p>
+<ol>
+<li>Keep the first declaration of each locally owned input and output. Omit an input entirely if it has no occurrences beyond its direct declarations. An inner bare condition counts as a use. Keep unused outputs.</li>
+<li>On each side visit the retained declarations first, then the remaining components, preserving order within each list. Adjust the counts on the colon head. Keep repetitions of facts, grouping and open positions.</li>
+<li>Compare the resulting records as above with one numbering across the entire tree.</li>
+</ol>
+<p>The adjustments apply to comparison. The written rule still determines positional supply. For example, <code>[x][y]:[P[y]]</code> and <code>[y]:[P[y]]</code> match as evidence for local <i>x</i> and <i>y</i>. A single argument supplied to the longer rule goes to <i>x</i>. Cite the shorter representative first to give that argument to <i>y</i>.</p>
+<p>Try these checks in Python with the Lab's <code>ada.py</code>.</p>
+<pre><code>import ada
+
+a = "K[[x][P[x]]:[Q[x]]]"
+b = "K[[P[x]][x]:[Q[x]]]"
+scope = ("K[]", "P[]", "Q[]")
+assert not ada.semanticEquivalence(a, b, scope)
+assert ada.evidenceEquivalence(a, b, scope)
+assert not ada.evidenceEquivalence(a, b, scope + ("x",))</code></pre>
+<details><summary>Exercise · Why does the last comparison fail?</summary>
+<p>With <i>x</i> fixed, the inner <code>[x]</code> is a condition. The two conditions change order. With <i>x</i> local it is an input declaration, which the comparison visits before the hypothesis whichever way they were written.</p>
+</details>
+<details><summary>Exercise · Does an unused input stay unused after insertion?</summary>
+<p>Compare <code>[x]:[P[a]]</code> with <code>:[P[a]]</code>, fixing only <code>P[]</code> and <code>a</code>. They match as evidence. Now put each into the second place of a fixed <code>K[][]</code> whose first child is <code>x</code>. In <code>K[x][[x]:[P[a]]]</code> the outer pin has turned the inner <i>x</i> into a condition. Deleting it changes the evidence. Always compare at the intended scope.</p>
+</details>
+
+<h3>A set interpretation with simultaneous values</h3>
+<p>Here is one mathematical interpretation of the calculus. It makes the quantifiers and the role of shared pins precise. The checker works with expressions and deductions. It does not enumerate these sets or test validity in every model.</p>
+<p>Take a set <i>D</i> with distinct elements 0 and 1. A value counts as true exactly when it equals 1. A nullary name ranges over <i>D</i>. For <i>n</i> &gt; 0 an <i>n</i>-ary name ranges over <em>all</em> functions from the power set of <i>D</i><sup>n</sup> to <i>D</i>. Denote the value of such a function <i>f</i> on a singleton tuple set by <i>f</i>⟨<i>d</i>₁, …, <i>d</i>ₙ⟩. Start with an assignment to the ambient names, resolve pins, and evaluate recursively.</p>
+<ul>
+<li>The empty expression, a group taken as one item, a transcript and an unpinned ordinary occurrence each receive 1 in this interpretation. A fixed or bound nullary occurrence has its assigned value.</li>
+<li>For a positive-arity head with operation <i>f</i>, vary the assignments to its own local bindings together. For each assignment form a tuple of child values. Use 1 at an empty child or a declaration owned here. Evaluate every other child under that same assignment, including bare children fixed from outside. Apply <i>f</i> to the set of all resulting tuples. With no local bindings there is a single tuple.</li>
+<li>At an inference remove the direct declarations owned here. Let <i>X</i> be its distinct inputs, <i>Y</i> its distinct outputs, <i>A</i> the remaining left components and <i>B</i> the remaining right components. Give it value 1 precisely when the following condition holds, and 0 otherwise.</li>
+</ul>
+<blockquote>For every assignment to <i>X</i> making all of <i>A</i> true, there exists one assignment to <i>Y</i> making all of <i>B</i> true simultaneously.</blockquote>
+<p>An empty family of names has one assignment. An empty family of conditions imposes no restriction. A statement serving as a proof line extends the context by its declarations and requires all its facts to hold with the same values for those declarations. A group cited as a single item stays opaque. This explains why its constant value above does not make the components of a proof line automatically true.</p>
+<p><strong>Why tuples matter.</strong> Let <i>D</i> = {0, 1} and let both <i>P</i> and <i>Q</i> return <i>d</i> on the singleton containing <i>d</i>. Fix <code>K[][][]</code>, <code>P[]</code> and <code>Q[]</code> in <code>K[x][P[x]][Q[x]]</code>. The input to <i>K</i> is {(1, 0, 0), (1, 1, 1)}. Independent choices for the last two coordinates would also admit (1, 0, 1). The single pin for <i>x</i> rules that out.</p>
+<p><strong>Truth and deduction.</strong> A model of a context assigns the fixed names values and makes every given fact true. The soundness argument for this interpretation tracks one joint assignment to the witnesses of a block. Citation preserves values. Admissible specialisation fixes particular values for input operations. Full application then supplies simultaneous output values. Naming gives a new operation the defining body's value on each singleton tuple. Closing a child quantifies over its local inputs and retains the required output coordinates. A consequence must therefore be true in every such model of the assumptions. No converse for the full language is needed here. A successful check alone gives no guarantee that a chosen axiom system has a model.</p>
+<details><summary>Exercise · Can two existential conclusions use different witnesses?</summary>
+<p>Let <i>P</i> hold only at 0 and <i>Q</i> only at 1 on the two-element set. Both <code>:[x][P[x]]</code> and <code>:[y][Q[y]]</code> have value 1. The single inference <code>:[z][P[z]][Q[z]]</code> has value 0. This model prevents the latter from following from those two assumptions alone.</p>
+</details>
+</section>
+
+<section id="arguments">
+<h2>Theories and proofs as arguments</h2>
+<p>An <strong>argument</strong> is a finite history of assumptions and justified conclusions in a starting context. It can contain smaller arguments. Closing one of them computes a statement that its parent may receive. The same construction organises a whole theory, a proof within it and a temporary calculation inside that proof.</p>
+<h3>What is available at a line?</h3>
+<p>A context (<i>Σ</i>, <i>Γ</i>) contains the fixed vocabulary and the available assertions. A line contributes its direct ordinary declarations to <i>Σ</i> and its direct assertions to <i>Γ</i>. The declarations take effect together on that line. An empty statement changes nothing. An empty position supplies no evidence. Keep track of how each name entered the context.</p>
+<table>
+<thead><tr><th>Origin</th><th>Example</th><th>Role when the block closes</th></tr></thead>
+<tbody>
+<tr><td>Inherited from the parent</td><td>A previously declared <code>R[][]</code></td><td>Remains fixed in the result.</td></tr>
+<tr><td>First declared on a local assumption</td><td>Arbitrary <code>u</code></td><td>Becomes a parameter on the left.</td></tr>
+<tr><td>Generated by a local deduction</td><td>A witness <code>v</code> with <code>R[u][v]</code></td><td>Becomes an output if selected or needed by a selected fact.</td></tr>
+</tbody>
+</table>
+<p>A child opens with a snapshot of its parent's context. A later fact in the parent cannot justify an earlier child. During the proof, the parent cannot cite a private line of the child. After successful closure, only the direct parent can receive the result. Internal names may acquire primes or suffixes to keep their bindings separate.</p>
+
+<h3>One theory, one proof, two applications</h3>
+<p>In this theory, try removing the first conclusion of the proof. The second application needs evidence for <code>Q(a)</code>. Declaring <code>Q()</code> and having a rule that could produce the fact are insufficient to supply it.</p>
+<pre data-example><code>Theory 1 (Two steps).
+Formulators 1.1. P(), Q(), R().
+Axiom 1.2. For any x, if P(x) then Q(x).
+Axiom 1.3. For any y, if Q(y) then R(y).
+Theorem 1.4. For any a, if P(a) then R(a).
+Let a be such that P(a). Conclude by Axiom 1.2 with a: Q(a). Conclude by Axiom 1.3 with a: R(a). QED.</code></pre>
+<p>The theory argument takes the three formulators and two axioms as assumptions. The child proof inherits all five. The following table suppresses changes of local spelling and the surrounding proof block that checks the target. In the editor, <code>Let</code> opens the inner block shown here. Its result passes through the enclosing proof to the theory.</p>
+<table>
+<thead><tr><th>Block</th><th>Statement</th><th>Reason</th></tr></thead>
+<tbody>
+<tr><td>Child</td><td><code>[a][P[a]]</code></td><td>Introduce a parameter and assume a fact.</td></tr>
+<tr><td>Child</td><td><code>[Q[a]]</code></td><td>Apply 1.2 at <i>a</i>.</td></tr>
+<tr><td>Child</td><td><code>[R[a]]</code></td><td>Apply 1.3 at the same <i>a</i>.</td></tr>
+<tr><td>Theory</td><td><code>[[a][P[a]]:[R[a]]]</code></td><td>Receive the result of closing the child.</td></tr>
+</tbody>
+</table>
+<p>Only the child's own assumptions move to the left of the returned colon. The two axioms are still dependencies through the context. If you generalise the whole calculation once more, treating the three formulators and both rules as local assumptions in an outer proof, you obtain a composition theorem with no inherited axioms.</p>
+<details><summary>Exercise · Write that composition theorem as a single explicit formula</summary>
+<pre><code>[P[]][Q[]][R[]][[x][P[x]]:[Q[x]]][[y][Q[y]]:[R[y]]]:[[a][P[a]]:[R[a]]]</code></pre>
+<p>The outer colon now owns the three unary parameters. The same <code>Q[]</code> appears in the result of the first assumed inference and the condition of the second. It disappears from the final inner inference.</p>
+</details>
+
+<h3>Reading a transcript</h3>
+<p>The inner block above has the following transcript, up to local names.</p>
+<pre><code>@[![a][P[a]]:[Q[a]]:[R[a]]]</code></pre>
+<p>The outer <code>@[…]</code> encloses an argument. Inside it, <code>!</code> precedes an assumption statement and <code>:</code> precedes a conclusion statement. A returned subargument appears before the colon that records its result. A terminal <code>@</code> followed by a selection can record the chosen output for replay. The kernel may leave an implicit final selection out of the transcript. A number in an editor citation such as <code>@3</code> belongs to the editor's input language.</p>
+<p>Read the transcript and its result separately. The transcript contains the intermediate <code>Q[a]</code>. The result <code>[[a][P[a]]:[R[a]]]</code> omits that calculation. A word with the right transcript shape passes a syntax test only. Checking also needs the starting context, the justifications for conclusions, the supplied inputs and any child derivations.</p>
+
+<h3>Closure and the restoration of witnesses</h3>
+<ol>
+<li>Build the premise <i>L</i> by concatenating local assumptions in time order. Keep each local parameter's first declaration. Drop repeated, inherited and already generated declarations. Retain all other components, including repeated facts, late assumptions and direct slots.</li>
+<li>Select available facts and any locally generated names to export. Keep repeated facts and the first explicit declaration of each output. The default selection is the last local conclusion, or the empty statement if there is none. An explicit selection may also cite an assumption.</li>
+<li>For a nonempty selection, no generated name may occur anywhere in <i>L</i>, even if omitted from the selection. Otherwise a new output would already be needed to state the premise.</li>
+<li>Restore any missing declarations of generated names used by the selected facts. Scan facts in order and heads in preorder. Insert missing names in first-use order at the front, advancing the insertion point past each explicitly selected declaration needed so far. Never move the insertion point backwards. Call the completed selection <i>R</i>.</li>
+</ol>
+<p>An empty selection returns <i>ε</i>. For a nonempty selection and empty <i>L</i>, return <i>R</i> directly. Otherwise return the one-component statement <code>[L:R]</code>. Check the result in the opening vocabulary. On return, freshen local names against the parent's current history and preserve inherited references.</p>
+<p><strong>Worked example.</strong> Fix <code>R[][]</code> and assume <code>[x]:[y][R[x][y]]</code>. Choose an arbitrary <i>u</i>. Apply the rule at <i>u</i> to obtain <i>v</i> and <i>R</i>(<i>u</i>, <i>v</i>). Apply it again at <i>v</i> to obtain <i>w</i> and <i>R</i>(<i>v</i>, <i>w</i>). Selecting just the two facts restores both witness declarations. The output from the first application is also the input to the second.</p>
+<pre><code>import ada
+ada.notebook(printing=False)
+theory = ada.argument()
+theory.assume("R[][]")
+rule = "[x]:[y][R[x][y]]"
+theory.assume(rule)
+proof = ada.argument(theory)
+u = proof.assume("u")
+v, first = ada.components(proof.conclude(rule, u))
+w, second = ada.components(proof.conclude(rule, v))
+print(proof.end(first, second))
+result = theory.conclude(proof)
+expected = "[[u]:[v][w][R[u][v]][R[v][w]]]"
+assert ada.semanticEquivalence(result, expected, ("R[][]",))</code></pre>
+<details><summary>Exercise · Select only the second fact, then try an illegal assumption</summary>
+<p>On a fresh run use <code>proof.end(second)</code> and change the expected result to <code>[[u]:[v][w][R[v][w]]]</code>. Both names are still required. On a third run insert <code>proof.assume(f"R[{v}][{u}]")</code> before closure. Now even <code>proof.end(first)</code> fails because a premise mentions a generated name. Selecting nothing with <code>proof.end(ada.N)</code> closes the block without exporting anything.</p>
+</details>
+<h3>What it means to prove a theorem</h3>
+<p>Write <i>Σ</i> | <i>Γ</i> ⊢ <i>A</i> when a finite checked argument over that context can return the single assertion <code>[A]</code>, up to structural equivalence, without adding any assumptions at the root. Child blocks can assume and discharge local premises. The sign ⊢ describes derivability from outside the language. The colon constructs an expression <em>inside</em> [ADA] that you can itself assume or prove.</p>
+<p>A theory as a mathematical specification gives a vocabulary and axioms. As a manuscript it is an argument developing that specification, often left open for further results. Earlier confirmed results become available for later proofs. A theorem heading announces a target. The checked proof must deliver it. If one closes a theory argument, the usual selection rules apply. Its result is not automatically a list of every theorem written in it.</p>
+</section>
+
+<section id="logic">
+<h2>Deduction and specialisation</h2>
+<p>For the four primitive rules in mathematical notation, see <a href="deduction.html">Deduction rules of [ADA] v57</a>. The <a href="deduction.html#witness">worked proof</a> uses all four to introduce a fresh witness.</p>
+<p>Start with the empty history of a block. You can add an assumption, cite evidence, apply an inference, introduce notation by equality or receive a closed child argument. Valid histories are generated by finitely many such steps, each with its justification. This excludes a circular proof in which the only support for a theorem is the theorem itself.</p>
+
+<h3>Citation and full application</h3>
+<p><strong>Citation</strong> selects facts already available, using <a href="#semantics">evidence equivalence</a> in the current vocabulary. You may repeat facts or cite them in another order. Citation keeps a group intact. Citing a rule gives the rule itself. To obtain its consequences use <strong>full application</strong>.</p>
+<ol>
+<li>Choose a well-scoped inference matching available evidence. List its distinct locally owned inputs in order of first direct declaration.</li>
+<li>Supply replacements in declaration order, or name individual inputs. Check every supplied input, even an unused one. Compute the simultaneous instance and check scope again. In v57 an omitted input may occur anywhere in the list if no use of its pin survives. For example, replacing <code>Z()</code> by <code>false</code> removes the argument of <code>Z(z)</code>. If this was the only use of <code>z</code>, no value for <code>z</code> is needed.</li>
+<li>At the root only, remove repeated local declarations and unused input declarations. Choose fresh spellings for distinct output bindings, avoiding the context, prior history and supplied expressions.</li>
+<li>Every remaining left component must be supported by a fact. A used unsupplied input, a fixed bare condition or a direct open position blocks the application. There must also be no direct empty output.</li>
+<li>Add the entire right side together. Its output declarations and facts enter the context in one step.</li>
+</ol>
+<p>Try changing the supplied <code>P()</code> to <code>Q()</code> below. The arity is right in both cases. With <code>Q()</code> the missing condition is precisely the desired conclusion, so that application cannot prove it.</p>
+<pre data-example><code>Theory 1 (A predicate as input).
+Formulators 1.1. P(), Q(), a.
+Axiom 1.2. P(a).
+Axiom 1.3. For any F(), if F(a) then Q(a).
+Theorem 1.4. Q(a).
+Conclude by Axiom 1.3 with P(): Q(a). QED.</code></pre>
+<details><summary>Exercise · What can you prove with only one of two hypotheses?</summary>
+<p>Given <code>P[a]</code> and <code>[x][P[x]][Q[x]]:[R[x]]</code>, open a child and assume <code>Q[a]</code>. Apply the rule at <i>a</i>, then close on <code>R[a]</code>. The result is <code>[[Q[a]]:[R[a]]]</code>. The Python method <code>argument.conclude</code> can perform this conditional deduction by constructing a temporary child. The expression method <code>exp.apply</code> requires full application. Replacing the missing hypothesis by an empty box would leave a slot that supplies no evidence.</p>
+</details>
+
+<h3>Supplying positional templates</h3>
+<p>In v57, a standard replacement for a formulator of arity <i>n</i> is a well-scoped formula with at most <i>n</i> free slots. A bare ordinary name must already be declared. A bare transcript pattern such as <code>@[]</code> is reserved.</p>
+<p>The first declaration of each local pin reserves all its slots. Count the remaining slots from left to right, including those in later occurrences of that pin. A name already fixed in the surrounding context is a reference, so its slots are available. In Python, <code>ada.order(expression, context)</code> gives the free count and <code>ada.writtenOrder(expression)</code> gives the literal count.</p>
+<p>If the replacement has <i>m</i> free slots, fill them from the first <i>m</i> arguments in order. Drop the remaining arguments. For example, substituting <code>S[][]</code> for <code>R[][][]</code> changes <code>R[a][b][c]</code> into <code>S[a][b]</code>. Substituting <code>false</code> for <code>Z()</code> discards every argument of <code>Z()</code>.</p>
+<ul>
+<li>All free slots must have the same immediate parent. This keeps any pin shared among incoming arguments intact.</li>
+<li>No free slot may be a direct output of an inference. Filling such a slot could turn a fixed name into an apparent fresh witness.</li>
+</ul>
+<p>Transform the original children first. At a supplied head, insert the retained children into a fresh copy of the replacement, keeping the brackets around every slot. Remove the direct declarations of the supplied parameters. Do not run the substitution over a newly inserted head. Keep shared outside references together and freshen private bindings separately in each copy.</p>
+<table>
+<thead><tr><th>Replacement</th><th>Test</th></tr></thead>
+<tbody>
+<tr><td><code>R[H[][]]</code></td><td>Admissible for a binary input with these names fixed. Both slots have parent <code>H[][]</code>.</td></tr>
+<tr><td><code>H[P[]][Q[]]</code></td><td>Two slots under different parents. A binary positional supply fails.</td></tr>
+<tr><td><code>K[G[]][G[a]]</code></td><td>With <code>K[][]</code> and <i>a</i> fixed, the first child declares <code>G[]</code>. Its slot is protected, so the order is zero. Fixing <code>G[]</code> outside instead gives order one.</td></tr>
+<tr><td><code>Q[]</code> filled with <code>[x][P[x]]</code></td><td>The result is <code>Q[[x][P[x]]]</code>. The group keeps its own binding.</td></tr>
+</tbody>
+</table>
+<p>Earlier kernels v53, v54 and v55 count all written slots, require an exact arity match and reject a filling that would lose a common pin.</p>
+<p>Compare two applications of the same unary parameter, one at an empty child and one at <i>b</i>. The first leaves the innermost slot open. A slot <em>inside</em> an assertion is allowed here.</p>
+<pre><code>import ada
+rule = "[F[]]:[H[F[]]][F[b]]"
+context = ada.exp("[H[]][P[]][R[]][b][" + rule + "]")
+assert context.apply(rule, "P[R[]]") == "[H[P[R[]]]][P[R[b]]]"</code></pre>
+<p>Python's <code>ada.construct</code> and calling an <code>exp</code> as a function perform <strong>raw synapsis</strong>, a way of building words. A supplied statement can be absorbed and extra material can extend the word. Logical specialisation preserves the slot wrappers and enforces the tests above. Constructing a word proves nothing.</p>
+<details><summary>Exercise · Substitute two inputs at once</summary>
+<p>In <code>[F[]][G[]]:[F[G[]]]</code> supply <code>P[Q[]]</code> and <code>Q[R[]]</code> respectively, with <i>P</i>, <i>Q</i> and <i>R</i> fixed unary. The transformed inner expression is <code>Q[R[]]</code>. The outer replacement takes that whole expression, giving the instance <code>:[P[Q[Q[R[]]]]]</code>.</p>
+</details>
+
+<h3>Supplying a named abstraction</h3>
+<p>To repeat, permute or ignore arguments, use an abstraction such as <code>(u) ↦ (G(u,u))</code>. The list must have exactly one distinct nullary parameter per place and be nonempty. Its parameters are local to the body and may shadow ambient names there. The body must be a single nonbare formula other than a transcript. Every ordinary head in it must be fixed, a parameter or locally pinned.</p>
+<p>Inspect every original use of the input, apart from consumed declarations, even a use that another substitution will erase. Each immediate child must be nonempty, and the use must own no pin for its own arguments. Replace the formal leaves simultaneously by the transformed children, with a fresh copy of private bindings for each repetition.</p>
+<pre><code>import ada
+rule = "[F[]]:[F[a]]"
+context = ada.exp("[G[][]][a][" + rule + "]")
+diagonal = ada.abstract(("u",), "G[u][u]")
+assert context.apply(rule, diagonal) == "[G[a][a]]"</code></pre>
+<details><summary>Exercise · Why can a positional supply succeed when an abstraction fails?</summary>
+<p>With <code>P[]</code> fixed and <i>x</i> local, the occurrence <code>F[x]</code> in <code>[F[]]:[F[x]]</code> pins its own argument. The positional replacement <code>P[]</code> keeps this arrangement. The abstraction <code>(u) ↦ (P(u))</code> fails the use test even though the intended picture looks identical. With an externally fixed <i>a</i> in place of <i>x</i>, both give <code>P[a]</code>.</p>
+</details>
+
+<h3>Equality and the introduction of notation</h3>
+<p>In the default reading, equality of <i>a</i> and <i>b</i> is <strong>Leibniz equality</strong>, expressed as <code>[H[]][H[a]]:[H[b]]</code> with fresh unary <i>H</i>. Whatever test succeeds on <i>a</i> must succeed on <i>b</i>. For reflexivity, open a block for <i>x</i>, then one for a test <i>H</i> with <i>H</i>(<i>x</i>). Cite that very fact. The inner closure gives equality and the outer one makes <i>x</i> arbitrary.</p>
+<pre data-example><code>Theory 1 (Every test repeats).
+Theorem 1.1. For any x, x = x.
+Let x be arbitrary. Let H() be such that H(x). Conclude H(x). We have shown x = x. QED.</code></pre>
+<p><strong>Introducing a name.</strong> Choose a fresh ordinary formulator of arity <i>n</i> and <i>n</i> distinct nullary parameters. Give one well-scoped defining formula whose ordinary names are ambient, formal or locally bound. It may be a bare name. The new formulator must be absent from the body. Its parameters can occur more than once, in any order, or not at all. The rule supplies the new name together with its pointwise Leibniz equation. With no parameters it supplies the equation directly.</p>
+<p>With <code>G[][]</code> fixed, introducing <i>d</i>(<i>x</i>) = <i>G</i>(<i>x</i>, <i>x</i>) produces the following statement.</p>
+<pre><code>[d[]][[x]:[[H[]][H[d[x]]]:[H[G[x][x]]]]]</code></pre>
+<p>Apply the law at <i>a</i>, then give the equality the test <code>P[]</code>. From <code>P[d[a]]</code> you can obtain <code>P[G[a][a]]</code>. The equation justifies a deduction. The checker does not silently replace every occurrence of the new name by the defining expression.</p>
+<details><summary>Exercise · Use equality to produce a fresh copy of a witness</summary>
+<p>Assume <code>F[]</code>, <code>x</code> and <code>F[x]</code>. Introduce <i>b</i> = <i>x</i>. The equation transfers tests from <i>b</i> to <i>x</i>. To go the other way, choose the test that sends <i>z</i> to “<i>F</i>(<i>z</i>) implies <i>F</i>(<i>b</i>)”. At <i>b</i> this is an identity inference. At <i>x</i> it gives exactly what is needed.</p>
+<pre><code>import ada
+ada.notebook(printing=False)
+A = ada.argument()
+A.assume("F[]", "x", "F[x]")
+b, law = ada.components(A.introduce("b", (), "x"))
+B = ada.argument(A)
+B.assume("F[b]")
+B.restate("F[b]")
+B.end()
+A.conclude(B)
+transfer = A.conclude(law, "[F[]]:[F[b]]")
+A.conclude(transfer)
+assert A.end() == "[[F[]][x][F[x]]:[b][F[b]]]"</code></pre>
+</details>
+
+<h3>How the logical shortcuts work</h3>
+<p>The following are default expansions with <code>P[]</code>, <code>Q[]</code> and <code>a</code> fixed. Each right-hand entry is a complete statement. Fresh names may vary. Declared operators and recognised definitions in a theory can supply their own spelling. Inspect the explicit view to see the actual reading in scope.</p>
+<table>
+<thead><tr><th>Editor text</th><th>Explicit statement</th></tr></thead>
+<tbody>
+<tr><td><code>P(a) and Q(a)</code></td><td><code>[P[a]][Q[a]]</code></td></tr>
+<tr><td><code>P(a) implies Q(a)</code></td><td><code>[[P[a]]:[Q[a]]]</code></td></tr>
+<tr><td><code>P(a) iff Q(a)</code></td><td><code>[[P[a]]:[Q[a]]][[Q[a]]:[P[a]]]</code></td></tr>
+<tr><td><code>For any x, P(x)</code></td><td><code>[[x]:[P[x]]]</code></td></tr>
+<tr><td><code>There exists x such that P(x)</code></td><td><code>[:[x][P[x]]]</code></td></tr>
+<tr><td><code>true</code></td><td><code>[[R[]][u][R[u]]:[R[u]]]</code></td></tr>
+<tr><td><code>contradiction</code> or <code>false</code></td><td><code>[[R[]][u]:[R[u]]]</code></td></tr>
+<tr><td><code>P(a) is false</code></td><td><code>[[P[a]]:[[R[]][u]:[R[u]]]]</code></td></tr>
+<tr><td><code>P(a) or Q(a)</code></td><td><code>[[R[]][u][[P[a]]:[R[u]]][[Q[a]]:[R[u]]]:[R[u]]]</code></td></tr>
+</tbody>
+</table>
+<p>The disjunction accepts a common target and two ways to reach it. For instance, specialise <code>R[]</code> to a fixed <code>S[]</code> and <i>u</i> to <i>a</i>. Evidence that each alternative implies <code>S[a]</code> now gives <code>S[a]</code>. Contradiction offers the same arbitrary target without either case. Negation takes an assertion to contradiction.</p>
+<p>If <code>Step 1</code> states <code>P(a) or Q(a)</code> and you have shown that each alternative leads to contradiction, write</p>
+<pre><code>Conclude by Step 1 with contradiction: contradiction.</code></pre>
+<p>Here <code>with contradiction</code> supplies the constant unary formulator <code>(t) ↦ (contradiction)</code>. Since the argument <i>u</i> occurs only in <i>R</i>(<i>u</i>), it disappears on substitution. [ADA] still checks both cases. The longer spelling <code>with (t) ↦ (contradiction), a</code> also works.</p>
+<p>The phrase <code>Law of Excluded Middle</code> expands to double-negation elimination for arbitrary <i>x</i> and unary <i>X</i>. In words, if “<i>X</i>(<i>x</i>) is false” is false, conclude <i>X</i>(<i>x</i>). Recognising the phrase adds no evidence. To use that principle, supply an assumption or an established result with the required force.</p>
+
+<h3>Saturation and uniformity</h3>
+<p>For each ordinary use of arity <i>n</i>, record which of the positions 1 through <i>n</i> have nonempty children. A new declaration on a statement line or at an inference boundary reserves places and contributes no use. A bare occurrence of an already fixed formulator counts as a use. Compare uses of the same binding within one expression.</p>
+<ul>
+<li><strong>Saturated.</strong> Every use fills every place and no structural position is empty.</li>
+<li><strong>Uniform.</strong> For each binding, all its uses fill the same subset of places. Every saturated expression is uniform.</li>
+</ul>
+<p>With <code>M[][]</code>, <code>P[]</code>, <i>a</i> and <i>b</i> fixed, compare <code>M[P[a]][P[b]]</code>, <code>M[P[]][P[]]</code> and <code>M[P[]][P[b]]</code>. They are respectively saturated, uniform only, and non-uniform. <a href="structure.html">Try the interactive slot diagram</a>.</p>
+<p>The Lab inspects a deduction's rule, inputs, specialised instance and resulting statements. A consistently open position in a positional template can stand for a formal parameter. In a named abstraction, the body is checked with the formals in scope. The theorem badge covers the statement and its entire proof. A theory badge covers its own formal lines, including nested proofs. Inherited vocabulary affects scope, while each parent's lines count towards its own badge. An incomplete scan can leave a badge undetermined. These properties are separate from proof confirmation and from who generated a proof.</p>
+</section>

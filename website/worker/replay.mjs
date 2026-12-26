@@ -1,0 +1,197 @@
+// A publication is supplied by a browser. Its report is not permission to
+// distribute arbitrary Python. Match the closed language emitted by
+// _python_theory / _python_steps. Only the server adds imports and the loader.
+const r = String.raw;
+const line = pattern => new RegExp('^' + pattern + '$');
+const invalid = () => { throw Error('Invalid Python replay.'); };
+
+// Python repr(str), never prefixes, triple quotes, concatenations or physical
+// line continuations. Escape, ordinary text and closing quote are disjoint.
+const escape = r`\\(?:['"\\nrt]|x[\da-f]{2}|u[\da-f]{4}|U00(?:0[\da-f]|10)[\da-f]{4})`;
+const str = r`(?:'[^'\\]*(?:${escape}[^'\\]*)*'|"[^"\\]*(?:${escape}[^"\\]*)*")`;
+const tuple = r`\((?:${str},(?: ${str}(?:, ${str})*)?)?\)`;
+const literal = r`(?:${str}|ada\.abstract\(${tuple}, ${str}\))`;
+const args = r`${literal}(?:, ${literal})*`;
+
+const number = r`\d+(?:_\d+)*`;
+const root = r`(?:theory(?:_\d+)?|imported_\d+)`;
+const proof = r`(?:proof_${number}|p\d+)`;
+const owner = r`(?:${root}|${proof})`;
+const result = r`(?:result_${number}|p\d+_result)`;
+const options = r`(?:name=${str}, )?theme='(?:theory|fitch)', auto_declare=(?:True|False)`;
+const start = line(r`(${root}) = ada\.argument\((?:(${root}), )?${options}\)`);
+const child = line(r`(${proof}) = ada\.argument\((${owner})(?:, (?:theme='fitch'|${options}))?\)`);
+const call = line(r`(${owner})\.(?:` +
+  r`(?:assume|restate)\(${literal}\)|end\(${literal}?\)|` +
+  r`introduce\(${literal}, ${tuple}, ${literal}\)|` +
+  r`conclude\((?:(${proof})|${args})\)|_apply\(${args}, full_only=True, outputs=${tuple}\)|` +
+  r`learn_definition\((?:\1\.assume\(${literal}\), origin='axiom'|${result}, origin='theorem')\))`);
+const conclude = line(r`${result} = (${owner})\.conclude\((${proof})\)`);
+const claim = line(r`claim_${number} = ${literal}`);
+const note = line(r`ada\.note\(${str}, '(?:Goal|Conjecture)'\)`);
+const compare = line(r`if result_(${number}) != claim_\1:`);
+const missing = line(r`if ada\._missing_components\(ada\.components\(claim_(${number})\), \(\), (${owner})\._fixed_tokens,`);
+const scoped = line(r`(${owner})\._auto_declare = False`);
+const premise = line(r`    (${owner})\.assume\(${str}\)`);
+
+// Measure the selected edition's validated replay as text. The emitter uses
+// conclude(child) to close a subproof and restate() for a citation. Only a
+// rule supplied as data to conclude() or _apply() is a deduction.
+export function countDeductions(source) {
+  const application = /^(?:theory(?:_\d+)?|proof_\d+(?:_\d+)*|p\d+)\.(?:conclude|_apply)\((?:['"]|ada\.abstract\()/gm;
+  let count = 0;
+  while (application.test(source)) count++;
+  return count;
+}
+
+// A checked assumption includes *all* its newly pinned names as immediate
+// statement components, even implicit ones. For example Axiom P(x) gives
+// [P[]][x][P[x]]. Nested declarations belong to a rule and stay private.
+function* pins(statement) {
+  let depth=0, start=0;
+  for(let i=0;i<statement.length;i++){
+    if(statement[i]==='['){
+      if(!depth++) start=i+1;
+    } else if(statement[i]===']' && --depth===0){
+      const token=statement.slice(start,i);
+      // Bare ordinary tokens only. Exclude groups, inference and argument
+      // symbols, preserving spaces and arity in names like "[] is a set".
+      if(!/\[(?!\])/.test(token) && !/^(?:\[\])*$|^(?:\[\])*:(?:\[\])+$|^(?:[@!:](?:\[\])+)+$/.test(token))
+        yield token;
+    }
+  }
+}
+
+// Read the serialized spelling only. Python's repr can switch quotation
+// marks depending on primes elsewhere in an assumption.
+const quoted = new RegExp(str, 'g');
+const publicAssumption = new RegExp('^('+root+')\\.(?:learn_definition\\(\\1\\.)?assume\\(');
+const introduction = new RegExp('^('+owner+')\\.introduce\\(');
+const namingResult = line('('+result+') = '+root+'\\.conclude\\(('+proof+')\\)');
+const learnedName = line(root+"\\.learn_definition\\(("+result+"), origin='theorem'\\)");
+const publicApplication = new RegExp('^'+root+'\\._apply\\(');
+function spelling(literal) {
+  return literal.slice(1,-1).replace(/\\(['"\\])/g, '$1');
+}
+// Imported modules establish spelling and arity for the initial scope. An
+// explicit repeat of an inherited name must not count as a new declaration.
+// Only the final module supplies the edition's totals.
+export function countFormulators(source) {
+  const roots=new Map();
+  let result;
+  for(const body of Array.isArray(source)?source:[source])
+    result=moduleFormulators(body,roots);
+  return result;
+}
+function moduleFormulators(source,roots) {
+  let formulators=0, theoremFormulators=0;
+  const names=new Map();
+  let known=Object.create(null);
+  function add(token, theorem=false) {
+    if(!token || token in known) return;
+    known[token]=true;
+    if(theorem) theoremFormulators++;
+    else formulators++;
+  }
+  // A theorem-definition can be emitted as an introduction or as a
+  // checked naming subproof. Only the public step exports the new name.
+  for (const match of source.matchAll(/^(?:    )?(?:(?:theory(?:_\d+)?|imported_\d+)[. ]|result_\d|proof_\d|p\d)[^\n]*/gm)) {
+    const text=match[0].trimStart();
+    const rootLine=start.exec(text);
+    if(rootLine) {
+      // Mirror local inheritance without copying a parent's entire scope.
+      known=Object.create(roots.get(rootLine[2])??null);
+      roots.set(rootLine[1],known);
+      continue;
+    }
+    const assumption=publicAssumption.exec(text);
+    if(assumption) {
+      const raw=text.match(quoted)?.[0];
+      if(raw) for(const token of pins(spelling(raw))) add(token);
+      continue;
+    }
+    const intro=introduction.exec(text);
+    if(intro) {
+      const token=spelling(text.match(quoted)[0]);
+      if(roots.has(intro[1])) add(token,true);
+      else names.set(intro[1],token);
+      continue;
+    }
+    const closed=namingResult.exec(text);
+    if(closed) {
+      // A naming claim and its proof can have different line numbers.
+      names.set(closed[1],names.get(closed[2]));
+      continue;
+    }
+    const definition=learnedName.exec(text);
+    if(definition) {
+      add(names.get(definition[1]),true);
+      continue;
+    }
+    if(publicApplication.test(text)) {
+      // An explicit output selected at theory level also pins a name.
+      const outputs=text.slice(text.lastIndexOf(', full_only=True, outputs=('));
+      for(const token of outputs.match(quoted)||[]) add(spelling(token));
+    }
+  }
+  return {formulators,theoremFormulators};
+}
+
+// Index is zero-based in the ordered list of ancestors followed by the
+// selected edition. A module can open a child of its parent, never edit it.
+export function validateReplay(body, index, isMain) {
+  if (typeof body !== 'string' || /[\0-\x09\x0b-\x1f\x7f-\x9f\u2028\u2029\ud800-\udfff]/u.test(body)) invalid();
+  // Keep the memory cost independent of the number of blank or comment lines.
+  let offset = 0;
+  function next() {
+    const end = body.indexOf('\n', offset);
+    const text = body.slice(offset, end < 0 ? body.length : end);
+    offset += text.length + 1;
+    return text;
+  }
+  const owned = new Set(), roots = [];
+  let origin, main, ended = false, selected = false;
+  while (offset < body.length) {
+    const text = next();
+    if (!text || text.startsWith('# ')) continue;
+    if (ended) {
+      if (selected || text !== 'theory = theories[-1]') invalid();
+      selected = true;
+      continue;
+    }
+    let m;
+    if ((m = start.exec(text))) {
+      if (!roots.length) {
+        main = m[1] === 'theory';
+        origin = m[2];
+        if (!main && !m[1].startsWith('imported_')) invalid();
+        if (index !== undefined) {
+          const parent = index ? 'imported_' + index : undefined;
+          if (m[1] !== (isMain ? 'theory' : 'imported_' + (index + 1)) || origin !== parent) invalid();
+        }
+      } else if (!main || m[1] !== 'theory_' + (roots.length + 1) ||
+                 (m[2] !== origin && !owned.has(m[2]))) invalid();
+      roots.push(m[1]);
+      owned.add(m[1]);
+    } else if (!roots.length) {
+      invalid();
+    } else if ((m = call.exec(text)) || (m = conclude.exec(text))) {
+      if (!owned.has(m[1]) || (m[2] && !owned.has(m[2]))) invalid();
+    } else if ((m = child.exec(text))) {
+      if (!owned.has(m[2])) invalid();
+      owned.add(m[1]);
+    } else if ((m = compare.exec(text)) || (m = missing.exec(text))) {
+      if (m[2] && (!owned.has(m[2]) ||
+          next() !== '                           known=' + m[2] + '._evidence()):')) invalid();
+      if (next() !== '    raise ValueError("The proof does not establish " + claim_' + m[1] + ')') invalid();
+    } else if ((m = scoped.exec(text))) {
+      if (!owned.has(m[1]) || next() !== 'try:' || premise.exec(next())?.[1] !== m[1] ||
+          next() !== 'finally:' || next() !== '    ' + m[1] + '._auto_declare = True') invalid();
+    } else if (main && text.startsWith('theories = ')) {
+      if (text !== 'theories = (' + roots.join(', ') + ',)') invalid();
+      ended = true;
+    } else if (!claim.test(text) && !note.test(text)) invalid();
+  }
+  if (!roots.length || main !== ended) invalid();
+  return body;
+}

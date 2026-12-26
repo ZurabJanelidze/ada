@@ -1,0 +1,40 @@
+#nbSplit{display:contents}
+#source[data-language=notebook] #nbSplit{display:flex;flex:1;min-width:0;min-height:0;overflow:hidden}
+#source[data-language=notebook] #nbSplit>#languageView{flex:1 1 0;min-width:0;min-height:0}
+#source #nbLivePdf{height:28px;padding:0 8px;border-radius:7px;border:1px solid var(--line);font:600 12px system-ui;white-space:nowrap;margin-left:5px;gap:5px}
+#source #nbLivePdf:is(:hover,[aria-pressed=true]){color:var(--green);background:var(--mint);border-color:currentColor}
+#nbWebPreview{flex:1 1 0;min-width:0;min-height:0;display:flex;flex-direction:column;border-left:1px solid #c0bdc8;background:#faf9fc;color:var(--ink);font:12px system-ui}
+#nbWebPreview [hidden],.nbAttachments [hidden]{display:none!important}
+.nbPdfBar,.nbPdfFoot,.nbAttachments{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+.nbPdfBar,.nbPdfFoot{padding:6px 9px;flex:none}
+.nbPdfBar{border-bottom:1px solid #d6d5dc}
+.nbPdfFoot{border-top:1px solid #d6d5dc}
+#nbWebPreview :is(button,a),.nbAttachments button{min-width:26px;justify-content:center;display:inline-flex;align-items:center;font:550 12px/1 system-ui;height:26px;padding:0 6px;text-decoration:none;white-space:nowrap;border-radius:6px}
+#nbWebPreview :is(button,a):hover,.nbAttachments button:hover{color:var(--green);background:var(--mint)}
+#nbWebPreview button:disabled,#nbPdfSave:not([href]){pointer-events:none;opacity:.4}
+#nbWebPreview #nbPdfSave{color:#fff;background:var(--green);padding:0 10px}
+#nbWebPreview .nbPdfBar button:not(#nbPdfRebuild){font-size:15px}
+#nbWebPreview .nbPdfBar button:nth-of-type(5){font-size:12px;width:44px}
+.nbPdfPage{min-width:36px;text-align:center;font-variant-numeric:tabular-nums}
+.nbPdfCanvas{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;background:#dedfe5;padding:12px 0;scrollbar-gutter:stable}
+.nbPdfCanvas canvas{display:block;background:white;box-shadow:0 1px 6px #22172c20;max-width:none;margin:0 auto}
+.nbPdfStatus{flex:1;min-width:70px;text-overflow:ellipsis;overflow:hidden;white-space:nowrap;color:var(--sub);padding-left:5px}
+#nbWebPreview[data-state=error] .nbPdfStatus{color:#9c2a21}
+#nbWebPreview[data-state=busy] .nbPdfStatus{color:var(--green)}
+.nbCompileMessage{font:12px/1.5 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;max-height:9em;overflow:auto;margin:0;color:var(--ink);padding:8px 14px}
+#nbWebPreview[data-state=error] .nbCompileMessage{color:#862b23;background:#fff4ec}
+.nbCompileMessage:empty{display:none}
+@container(max-width:1250px){#source #nbTools:has(#nbLivePdf) #nbProgress{display:none}}
+@container(max-width:780px){
+ #source[data-language=notebook] #nbSplit{flex-direction:column}
+ #nbWebPreview{border:0;border-top:1px solid #c0bdc8}
+ #nbWebPreview .nbCompileMessage{max-height:6em}
+ #source #nbLivePdf>svg{display:none}
+ #source #nbLivePdf{padding:0 5px}
+ #source #nbTools:has(#nbLivePdf) #nbMode{max-width:clamp(58px,calc(100cqi - 288px),153px)}
+}
+@container(max-width:440px){
+ #nbWebPreview .nbPdfBar,#nbWebPreview .nbPdfFoot{gap:1px;padding:4px}
+ #nbWebPreview .nbPdfBar :is(button,a){min-width:21px;padding:0 3px}
+ #source #nbTools:has(#nbLivePdf) #nbMode{max-width:clamp(54px,calc(100cqi - 266px),153px)}
+}

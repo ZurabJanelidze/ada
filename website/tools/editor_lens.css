@@ -1,0 +1,432 @@
+/* The search signal uses the portrait's existing footprint. */
+#adaChatToggle[data-search]{isolation:isolate;z-index:1950}
+#adaChatToggle[data-search] :is(.adaChatDots,.adaChatBadge){display:none}
+#adaChatToggle[data-search] .adaChatFace{
+ box-shadow:0 0 0 1.5px white,0 0 12px 2px #dd2e8c88;
+ filter:brightness(1.15) saturate(1.25)
+}
+#adaChatToggle[data-search]::before,#adaChatToggle[data-search]::after{
+ content:"";pointer-events:none;position:absolute;border-radius:50%;animation:lensTurn 2s linear infinite;
+}
+#adaChatToggle[data-search]::before{
+ inset:-4px;z-index:-1;background:conic-gradient(from 20deg,#ff1999,#9038eb 18%,transparent 34%,#0ca4e8 48%,#1fffee 51%,transparent 69%,#ff1896);
+ box-shadow:0 0 0 1px #fff6
+}
+#adaChatToggle[data-search]::after{
+ inset:-5px;z-index:1;background:radial-gradient(circle at 50% 3px,#fff 1px,#ff74c2 2px,transparent 3.5px),
+ radial-gradient(circle at 50% calc(100% - 3px),#fff 1px,#29eafe 2px,transparent 3.5px)
+}
+/* Flash only the edge so the expression stays readable throughout. */
+#proofLens .lensFlash,#adaChatToggle .lensFlash{
+ position:absolute;inset:0;border-radius:50%;pointer-events:none;z-index:4;
+ opacity:0;transition:opacity .36s ease-out;
+ box-shadow:0 0 0 2px #d4fff9,0 0 4cqw #71ffefbc,inset 0 0 7cqw #85fff59e
+}
+#adaChatToggle .lensFlash{
+ inset:-4px;box-shadow:0 0 0 2px #fff,0 0 12px 4px #2aebd3,inset 0 0 8px 3px #9fffea
+}
+#proofLens.lensFound .lensFlash,#adaChatToggle.lensFound .lensFlash{
+ opacity:1;transition-duration:.06s
+}
+@keyframes lensTurn{to{transform:rotate(360deg)}}
+@keyframes lensPulse{to{opacity:.44;transform:scale(.90)}}
+@keyframes lensDrift{from{transform:rotate(-7deg)}to{transform:rotate(7deg)}}
+#proofStage{
+ position:fixed;inset:0;pointer-events:none;z-index:1900;display:grid;place-items:center;
+ opacity:0;transition:opacity .48s ease;isolation:isolate;
+}
+#proofStage[hidden]{display:none!important}
+/* The two rotary controls share their values with the editor ranges. */
+#proofLens #lensParallel[hidden],#proofLens .lensKnob[hidden]{display:none!important}
+#proofLens .lensKnob{
+ --accent:#ff80cf;--aura:#f640af86;
+ position:absolute;left:28.4%;top:10.45%;width:21.6cqw;transform:translateX(-50%);
+ z-index:5;text-align:center;pointer-events:none
+}
+#proofLens #lensSameProofControl{left:71.6%;--accent:#61f6fe;--aura:#19cdff95}
+#proofLens .lensDialFace{
+ position:relative;isolation:isolate;height:13.2cqw;width:13.2cqw;margin:0 auto;border-radius:50%;
+ background:radial-gradient(closest-side,#20143c 73%,#08091b 76%,#100e29 93%,#322451 97%,#17132c);
+ box-shadow:0 .35cqw .8cqw #03031dac,0 0 2.7cqw -.6cqw var(--aura),
+  inset 0 0 0 .11cqw #d6d9ff66,inset 0 .22cqw .3cqw #cdc9ff42;
+ transition:box-shadow .18s,transform .18s
+}
+#proofLens .lensDialFace::before,#proofLens .lensDialFace::after,
+#proofLens .lensScale,#proofLens .lensNeedle{
+ content:"";position:absolute;border-radius:50%;inset:0
+}
+#proofLens .lensDialFace::before{
+ background:conic-gradient(from 225deg,var(--accent) 0deg var(--turn),#77749a6b var(--turn) 270deg,transparent 270deg);
+ mask:radial-gradient(closest-side,transparent 73%,#000 75% 81%,transparent 83%)
+}
+#proofLens .lensDialFace::after{
+ inset:16%;background:
+   radial-gradient(ellipse at 50% 0%,#bfb6ff36,transparent 60%),
+   linear-gradient(155deg,#39355b 0%,#181733 47%,#0c0f23 100%);
+ box-shadow:0 0 .25cqw #000, inset 0 .2cqw .13cqw #fff5,inset 0 0 0 .1cqw #cfd4ff63,
+   inset 0 -.6cqw .9cqw #02031f,0 .35cqw .28cqw #010216
+}
+#proofLens .lensScale i,#proofLens .lensNeedle::before{
+ position:absolute;content:"";height:.58cqw;width:.21cqw;min-width:1px;background:#8884a5;
+ border-radius:100px;left:50%;top:.53cqw;translate:-50% 0;transform-origin:50% 6.07cqw
+}
+#proofLens .lensScale i.lit{background:var(--accent);box-shadow:0 0 .65cqw var(--aura)}
+#proofLens .lensNeedle{transform:rotate(calc(var(--turn) - 135deg));transition:transform .19s ease-out;z-index:1}
+#proofLens .lensNeedle::before{
+ width:1.05cqw;height:1.05cqw;top:.93cqw;box-shadow:0 0 .55cqw var(--accent),0 0 1.4cqw .2cqw var(--aura);
+ background:white
+}
+#proofLens .lensDialFace output{
+ display:grid;place-items:center;position:absolute;inset:0;z-index:2;pointer-events:none;
+ font:600 4.45cqw/1 -apple-system,BlinkMacSystemFont,sans-serif;
+ font-variant-numeric:tabular-nums;color:#fff;text-shadow:0 0 1.55cqw var(--aura)
+}
+#proofLens .lensKnob input{
+ appearance:none;position:absolute;inset:0;opacity:0;min-width:0;width:100%;height:100%;
+ margin:0;padding:0;border-radius:50%;pointer-events:auto;cursor:ns-resize;touch-action:none;z-index:3
+}
+#proofLens .lensKnob label{
+ display:block;font:550 max(9px,1.8cqw)/1.2 -apple-system,BlinkMacSystemFont,sans-serif;
+ letter-spacing:.01em;margin-top:.6cqw;white-space:nowrap;color:#faf6ff;text-shadow:0 0 .85cqw #191030
+}
+#proofLens .lensKnob button{
+ position:absolute;display:grid;place-items:center;top:8.4cqw;width:4.5cqw;height:4.5cqw;
+ min-width:0;min-height:0;padding:0;margin:0;border-radius:50%;box-sizing:border-box;
+ border:1px solid #e5dfff55;background:linear-gradient(#32294ae8,#151327);
+ color:var(--accent);font:500 2.9cqw/1 -apple-system,BlinkMacSystemFont,sans-serif;
+ box-shadow:inset 0 1px 1px #fff2,0 2px 6px #050416;padding-bottom:.24cqw;
+ pointer-events:auto;cursor:pointer;transition:transform .16s,background .16s,box-shadow .16s
+}
+#proofLens .lensKnob .lensLess{left:.15cqw}
+#proofLens .lensKnob .lensMore{right:.15cqw}
+#proofLens .lensKnob button:enabled:hover,#proofLens .lensKnob button:focus-visible{
+ border-color:var(--accent);color:#110d26;background:var(--accent);box-shadow:0 0 1.5cqw var(--aura);transform:scale(1.08)
+}
+#proofLens .lensKnob button:enabled:active{transform:scale(.9)}
+#proofLens .lensKnob button:disabled{color:#9995b9;opacity:.57;cursor:default}
+#proofLens .lensDialFace:has(input:disabled){filter:saturate(.22);opacity:.78}
+#proofLens .lensKnob input:disabled{cursor:default}
+#proofLens .lensDialFace:has(input:enabled:hover),#proofLens .turning .lensDialFace{
+ box-shadow:0 0 0 .14cqw var(--accent),0 0 2.8cqw -.25cqw var(--aura)
+}
+#proofLens .lensDialFace:focus-within:has(:focus-visible){outline:2px solid #fff;outline-offset:3px}
+#proofLens .turning .lensNeedle{transition-duration:.055s}
+#proofLens:has(#lensSameProofControl[hidden]):has(#lensParallel:not([hidden])) .lensHead{
+ transform:translateX(11cqw)
+}
+#proofLens #lensParallel:has(#lensSameProofControl[hidden]) #lensTotalControl{left:34%}
+@container (max-width:500px){
+ #proofLens .lensKnob button{height:5.5cqw;width:5.5cqw;top:8.1cqw;font-size:3.9cqw}
+ #proofLens .lensKnob .lensLess{left:-.65cqw}
+ #proofLens .lensKnob .lensMore{right:-.65cqw}
+ #proofLens .lensKnob label{font-size:2.2cqw}
+}
+#proofStage.lensVisible{pointer-events:auto;opacity:1;transition-duration:.75s}
+#proofLens{
+ position:relative;width:min(96vw,94vh,990px);width:min(96vw,94dvh,990px);aspect-ratio:1;
+ border-radius:50%;color:#fff;pointer-events:none;container-type:inline-size;opacity:.95;
+ font-family:-apple-system,BlinkMacSystemFont,'Helvetica Neue',Arial,sans-serif;
+ transform:scale(.92);transition:transform .6s ease;outline:none;
+}
+#proofStage.lensEntering #proofLens{transform:translate(var(--lx,0),var(--ly,0)) scale(.045)}
+#proofStage.lensVisible #proofLens{
+ pointer-events:auto;transform:translate(0,0) scale(1);transition:transform 1.12s cubic-bezier(.17,.71,.18,1)
+}
+#proofLens .lensRim,#proofLens .lensSky,#proofLens .lensOrbit,
+#proofLens .lensDial,#proofLens .lensLayers,#proofLens .lensFlares{
+ position:absolute;inset:0;width:100%;height:100%;border-radius:50%;pointer-events:none
+}
+#proofLens .lensRim{
+ background:conic-gradient(from -62deg,#fc72d9,#702783 9%,#ffcbf7 17%,#4c3879 23%,#514483 29%,#53e9ff 42%,#a5f7ff 51%,#25205c 59%,#9c45da 67%,#f04dac 75%,#4a1648 85%,#fc72d9);
+ box-shadow:0 28px 115px #08032299,0 0 40px #22175466,-6px -5px 36px #ff419734,8px 8px 38px #28bcff44;
+}
+#proofLens .lensSky{
+ overflow:hidden;inset:2px;width:auto;height:auto;isolation:isolate;contain:layout paint;
+ background:
+   radial-gradient(ellipse at 50% 48%,#5334a047 0%,transparent 46%),
+   radial-gradient(ellipse at 0 47%,#db218d69 0%,transparent 36%),
+   radial-gradient(ellipse at 100% 55%,#0ca9fc69 0%,transparent 35%),
+   radial-gradient(ellipse at 45% 7%,#6026803b,transparent 48%),
+   radial-gradient(ellipse at 50% 110%,#3031ae44,transparent 44%),#07051b;
+ box-shadow:inset 0 0 0 .38cqw #080722,inset 0 0 0 .48cqw #d3ceff8f,inset 0 0 4cqw #6149ee85;
+}
+/* The dial is fixed. Each star field travels through a different depth
+   range, with long crossfades to conceal the restart of the flight. */
+#proofLens .lensSpace,#proofLens .lensTrail{
+ position:absolute;inset:0;pointer-events:none
+}
+#proofLens .lensStars{
+ position:absolute;inset:0;width:100%;height:100%;
+ animation:lensFly 9s linear infinite both;will-change:transform,opacity
+}
+#proofLens .stars0{animation-duration:13s;animation-delay:-9s}
+#proofLens .stars1{animation-duration:8s;animation-delay:-3.6s}
+#proofLens .stars2{animation-duration:5s;animation-delay:-1.25s}
+@keyframes lensFly{
+ 0%{transform:scale(.32);opacity:0}
+ 22%{transform:scale(.49);opacity:.69}
+ 51%{transform:scale(.78);opacity:1}
+ 77%{transform:scale(1.15);opacity:.96}
+ 100%{transform:scale(1.85);opacity:0}
+}
+#proofLens .lensWaves{
+ position:absolute;width:116%;height:41.76%;left:-8%;top:29.12%;
+ animation:lensWave 7.8s ease-in-out infinite alternate
+}
+#proofLens .waves1{animation-direction:alternate-reverse;animation-duration:5.6s;animation-delay:-2s}
+@keyframes lensWave{
+ 0%{transform:translate(-1%,-5%) rotate(-8deg) scale(1,.81)}
+ 50%{transform:translate(2%,1%) rotate(2deg) scale(1.09,1.28)}
+ 100%{transform:translate(0,4%) rotate(9deg) scale(.98,.93)}
+}
+#proofLens .lensOrbit::before,#proofLens .lensOrbit::after{
+ content:"";position:absolute;left:47.5%;top:-1.1%;width:5%;height:5%;
+ background:radial-gradient(circle,white 5%,var(--light) 10%,transparent 54%);
+ transform-origin:50% 1030%;animation:lensTurn 32s linear infinite;--light:#fa71be
+}
+#proofLens .lensOrbit::after{--light:#48cfff;animation-delay:-16s}
+#proofLens .lensFlares::before,#proofLens .lensFlares::after{
+ content:"";position:absolute;left:-9%;top:39%;width:26%;height:18%;
+ background:
+ radial-gradient(ellipse 50% 6% at 50% 50%,#ffd5ffba,#ff32975c 27%,transparent),
+ radial-gradient(ellipse 12% 65% at 50% 50%,#ff87e080,transparent 75%);
+ animation:lensDrift 12s ease-in-out infinite alternate
+}
+#proofLens .lensFlares::after{
+ left:83%;top:43%;
+ background:radial-gradient(ellipse 50% 6% at 50% 50%,#d3ffffcf,#2aa9ff65 36%,transparent),
+ radial-gradient(ellipse 12% 65% at 50% 50%,#9bf1ff6e,transparent 73%)
+}
+
+#proofLens .lensLayers{isolation:isolate;overflow:hidden;contain:layout paint}
+#proofLens .lensTrail{
+ overflow:hidden;border-radius:50%;
+ background:radial-gradient(ellipse 65% 34% at 50% 50%,#0c072abb,#0c082b74 61%,transparent 90%);
+ /* Dissolve the lettering just inside the rim. */
+ mask-image:radial-gradient(circle closest-side,#000 76%,#000c 86%,transparent 96%)
+}
+#proofLens .lensTrail:has(.lensTrack){mask-image:none}
+/* Per-channel controls sit on either side of the scrolling expression. */
+#proofLens .lensTrack{
+ position:absolute;inset-inline:var(--edge);height:5.8cqw;transform:translateY(-50%);
+ transition:top .22s ease,inset-inline .22s ease;
+ border-radius:99px;background:linear-gradient(90deg,#45428450,#0809228c 42%,#11112d91 72%,#55569e33);
+ box-shadow:inset 0 1px #ecedff14,inset 0 -1px #b8adff18;
+ animation:lensLaneIn .28s ease-out
+}
+@keyframes lensLaneIn{from{opacity:0;translate:0 .65cqw}}
+#proofLens .lensTrack:has(:focus-visible),#proofLens .lensTrack:has(:enabled:hover){
+ background:linear-gradient(90deg,#6157b06e,#171139dc 42%,#1b1747df 72%,#69375e80)
+}
+#proofLens :is(.lensChoice,.lensProfile){--tint:#94bfff;--tint-soft:#397cff5c}
+#proofLens [data-character=ada]{--tint:#ff9ad9;--tint-soft:#e4239a48}
+#proofLens [data-character=anna]{--tint:#79ffc3;--tint-soft:#18dc873b}
+#proofLens [data-character=cole]{--tint:#ffb670;--tint-soft:#ff792b44}
+#proofLens [data-character=lisa]{--tint:#6ef6ff;--tint-soft:#16c7e549}
+#proofLens [data-character=jake]{--tint:#d8b5ff;--tint-soft:#a078ff52}
+#proofLens [data-character=iris]{--tint:#ffb2bf;--tint-soft:#ff587b56}
+#proofLens [data-character=milo]{--tint:#ffe277;--tint-soft:#ffbe1444}
+#proofLens .lensChoice{
+ position:relative;width:15cqw;height:4.7cqw;pointer-events:auto;border-radius:9cqw
+}
+#proofLens .lensTrack .lensChoice{
+ position:absolute;left:-3.3cqw;top:50%;transform:translateY(-50%);width:27.8cqw
+}
+/* Extend into the rim gutter so the portraits cost no expression space. */
+#proofLens .lensTrack .lensStamp{padding-left:5.95cqw;justify-content:flex-start}
+#proofLens .lensPortrait{
+ display:block;aspect-ratio:1;width:100%;border-radius:50%;background-color:#08061d;
+ box-shadow:0 0 0 max(1px,.14cqw) var(--tint),0 0 1.5cqw var(--tint-soft)
+}
+#proofLens .lensTrack .lensPortrait{
+ flex:none;position:absolute;left:-.05cqw;top:50%;transform:translateY(-50%);width:5.15cqw
+}
+#proofLens .lensStamp{
+ position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+ border:1px solid color-mix(in srgb,var(--tint) 55%,#231843);
+ box-shadow:inset 0 1px #ffffff20,inset 0 -3px 6px #09021f70,0 2px 5px #0306225e;
+ background:linear-gradient(165deg,var(--tint-soft),#100c2caa 85%),#16112b;
+ border-radius:inherit;padding:0 1.35cqw;gap:1.1cqw;
+ font:600 1.92cqw/1.15 -apple-system,BlinkMacSystemFont,sans-serif;
+ color:#fff;white-space:nowrap;pointer-events:none;
+ transition:box-shadow .19s,border-color .19s,transform .14s
+}
+#proofLens .lensName{color:var(--tint);display:flex;align-items:center;gap:.95cqw}
+#proofLens .lensName::after{
+ content:"";width:.67cqw;height:.67cqw;transform:translateY(-16%) rotate(45deg);
+ border:solid currentColor;border-width:0 .21cqw .21cqw 0
+}
+#proofLens .lensGoal{
+ border-left:1px solid #efefff40;padding-left:1.1cqw;min-width:0;overflow:hidden;text-overflow:ellipsis;
+ color:#fff;font-size:1.75cqw;font-weight:500;font-variant-numeric:tabular-nums
+}
+#proofLens .lensEnginePicker{
+ position:absolute;inset:0;opacity:0;height:100%;width:100%;min-height:0;min-width:0;
+ padding:0;border-radius:inherit;margin:0;box-sizing:border-box;cursor:pointer;pointer-events:auto;
+ color-scheme:dark
+}
+#proofLens .lensChoice:has(:enabled:hover) .lensStamp,#proofLens .lensChoice:focus-within .lensStamp{
+ border-color:var(--tint);box-shadow:inset 0 0 2.8cqw var(--tint-soft),0 0 1.3cqw var(--tint-soft);transform:scale(1.03)
+}
+#proofLens .lensChoice:has(:enabled:active) .lensStamp{transform:scale(.95)}
+#proofLens .lensSkip{
+ display:flex;justify-content:center;align-items:center;gap:.65cqw;
+ height:4.7cqw;min-height:0;width:10.75cqw;min-width:0;padding:0;margin:0;
+ font:600 1.8cqw/1 -apple-system,BlinkMacSystemFont,sans-serif;
+ border-radius:99px;border:1px solid #d1c5ff85;box-sizing:border-box;pointer-events:auto;cursor:pointer;
+ background:linear-gradient(150deg,#484269dc,#201936d9);color:#fdf6ff;
+ box-shadow:inset 0 1px #ffffff25,0 2px 4px #09032170;
+ transition:background .16s,box-shadow .16s,scale .15s
+}
+#proofLens .lensTrack .lensSkip{position:absolute;right:.5cqw;top:50%;transform:translateY(-50%)}
+#proofLens .lensSkip::after{
+ content:"";width:1.55cqw;height:1.55cqw;background:#ffc0df;
+ clip-path:polygon(0 3%,72% 50%,0 97%,0 3%,82% 3%,82% 97%,100% 97%,100% 3%);
+ transition:translate .15s
+}
+#proofLens .lensSkip:enabled:hover,#proofLens .lensSkip:focus-visible{
+ background:#71234e;color:white;border-color:#ffafd6;box-shadow:0 0 1.3cqw #ff63ac55;scale:1.05
+}
+#proofLens .lensSkip:enabled:hover::after{translate:.24cqw 0}
+#proofLens .lensSkip:enabled:active{scale:.93}
+#proofLens .lensSkip:focus-visible,#proofLens .lensChoice:has(:focus-visible){
+ outline:2px solid white;outline-offset:2px
+}
+#proofLens .lensTrack.lensFound .lensStamp{background:#bbfff5;color:#14244a;transition-duration:.06s}
+#proofLens .lensFound .lensStamp span{color:#14244a}
+#proofLens .lensLocked .lensSkip{visibility:hidden}
+#proofLens .lensLocked .lensEnginePicker{pointer-events:none}
+#proofLens .lensLocked .lensName::after{display:none}
+#proofLens .lensPaused .lensStamp{filter:grayscale(.8);opacity:.67}
+#proofLens .lensElapsed{
+ color:#affff7;font:600 1.94cqw/1 -apple-system,BlinkMacSystemFont,sans-serif;
+ font-variant-numeric:tabular-nums;white-space:nowrap;text-shadow:0 1px 4px #090722
+}
+#proofLens .lensElapsed:empty{display:none}
+#proofLens .lensTrack .lensElapsed{
+ position:absolute;right:12.75cqw;top:50%;transform:translateY(-50%);
+ width:9.5cqw;text-align:right
+}
+#proofLens #lensSoloControls .lensElapsed{min-width:7.5cqw}
+#proofLens .lensTrack:has(.lensElapsed:not(:empty)) .lensPath{right:22.75cqw}
+#proofLens .lensPath{
+ position:absolute;inset:0 12.25cqw 0 25.75cqw;overflow:hidden;
+ mask-image:linear-gradient(90deg,transparent,#000 6%,#000 94%,transparent)
+}
+#proofLens .lensActivity{
+ position:absolute;inset:0;display:flex;align-items:center;justify-content:center;white-space:nowrap;
+ font:500 max(9px,2.02cqw)/1.25 -apple-system,BlinkMacSystemFont,sans-serif;
+ color:#d4e8ff;letter-spacing:.01em;text-shadow:0 1px 4px #070128;gap:1.2cqw
+}
+#proofLens .lensActivity::before{
+ content:"";border-radius:50%;width:.72cqw;height:.72cqw;background:#7cf8f3;
+ box-shadow:0 0 1.1cqw #24f2ff;animation:lensPulse .9s ease-in-out infinite alternate
+}
+#proofLens .lensPaused .lensActivity::before{background:#9185aa;box-shadow:none;animation:none}
+#proofLens .lensActivity[hidden],#lensSoloControls[hidden]{display:none!important}
+#proofLens .lensSolo{font-size:max(14px,3cqw)}
+#proofLens .lensSolo::before{width:1.05cqw;height:1.05cqw}
+#proofLens #lensSoloControls:not([hidden]){display:flex;align-items:center;justify-content:center;gap:1.1cqw}
+#proofLens .lensFormula{
+ position:absolute;top:var(--row);left:0;width:max-content;
+ white-space:pre;direction:ltr;unicode-bidi:isolate;
+ font:500 var(--size)/1.16 ui-monospace,Menlo,Consolas,monospace;
+ letter-spacing:-.04em;pointer-events:auto;
+ color:var(--ink);opacity:var(--alpha);text-shadow:0 1px 3px #0a0325,0 0 1.25cqw var(--glow);
+ animation:lensArrive .3s ease-out;
+ transition:color .16s,opacity .16s,text-shadow .16s
+}
+@keyframes lensArrive{from{opacity:0}}
+#proofLens .lensFormula[data-depth="near"]{font-weight:600;--alpha:.99;--ink:#fff9ff;--glow:#bb92ff9c}
+#proofLens .lensFormula[data-depth="middle"]{--alpha:.84}
+#proofLens .lensFormula[data-depth="far"]{--alpha:.65}
+#proofLens .lensFormula i,#proofLens .lensFormula b{font:inherit;pointer-events:none}
+#proofLens .lensFormula[data-depth="near"] i{color:#91f4ff}
+#proofLens .lensFormula[data-depth="near"] b{color:#ffa8e1}
+#proofLens .lensFormula.lit{
+ z-index:1;opacity:1;color:white;
+ text-shadow:0 1px 3px #090924,0 0 .25cqw white,0 0 .8cqw var(--ink),0 0 2cqw var(--ink)
+}
+#proofLens .lensFormula.lit :is(i,b){color:inherit}
+#proofLens .lensHead,#proofLens .lensFoot{
+ position:absolute;inset-inline:10%;display:flex;flex-direction:column;align-items:center;text-align:center;
+ color:#fffaff;letter-spacing:0;pointer-events:none;z-index:3
+}
+#proofLens .lensHead{top:6.15%}
+#proofLens .lensCrest{
+ position:relative;display:grid;place-items:center;
+ transition:filter .35s,transform .35s
+}
+#proofLens .lensCrystal{
+ width:9.8cqw;overflow:visible;filter:drop-shadow(0 0 .4cqw #ff6ebdbb) drop-shadow(0 0 1.85cqw #f812aaba)
+}
+#proofLens .lensCrest.lensFound{
+ transform:scale(1.2);filter:brightness(1.8) drop-shadow(0 0 1.2cqw #fff) drop-shadow(0 0 3.5cqw #ff69ed);
+ transition-duration:.07s
+}
+#proofLens .lensHead:has(.lensProfile:not([hidden])){top:4.6%}
+#proofLens .lensProfile{width:13.3cqw}
+#proofLens .lensCrest a{border-radius:50%;transition:scale .18s}
+#proofLens .lensCrest a[href]{pointer-events:auto}
+#proofLens .lensCrest a[href]:is(:hover,:focus-visible){scale:1.06;outline:2px solid white;outline-offset:2px}
+#proofLens .lensProfile .lensPortrait{
+ box-shadow:0 0 0 max(1px,.19cqw) var(--tint),0 0 2.1cqw .55cqw var(--tint-soft),0 0 4cqw var(--tint-soft)
+}
+#proofLens .lensMentor{position:absolute;bottom:-.2cqw;right:-3.25cqw;width:5.7cqw}
+#proofLens .lensHead:has(.lensProfile:not([hidden])) h2{
+ font-size:4.85cqw;line-height:1;margin:.4cqw 0 .48cqw
+}
+#proofLens .lensHead h2{
+ font:400 6.4cqw/1.08 'Iowan Old Style',Georgia,serif;letter-spacing:-.035em;color:#fff;
+ padding:0;margin:.65cqw 0 1.25cqw;text-shadow:0 0 .4cqw #ffcbff85,0 0 2cqw #d890ffbd
+}
+#proofLens .lensKicker{
+ font:650 1.4cqw/1.22 -apple-system,BlinkMacSystemFont,sans-serif;
+ color:#f4c4eb;letter-spacing:.12em;text-transform:uppercase;
+ max-width:20cqw;text-wrap:balance
+}
+#proofLens .lensKicker.lensNotice{color:#8dffef;animation:lensLaneIn .24s both}
+#proofLens .lensFoot{top:77.1%;height:16.25%;justify-content:center;gap:.92cqw;line-height:1.18}
+#proofLens .lensFocus{
+ max-width:75%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+ color:#d4caf5;font:500 1.76cqw/1.25 -apple-system,BlinkMacSystemFont,sans-serif
+}
+#proofLens .lensFocus:empty{height:0;margin-bottom:-.92cqw}
+#proofLens .lensReference{
+ position:relative;max-width:65%;text-overflow:ellipsis;white-space:nowrap;overflow:hidden;
+ color:#fff;font:500 3.15cqw/1.18 -apple-system,BlinkMacSystemFont,sans-serif;letter-spacing:-.02em;
+ text-shadow:0 0 1.3cqw #9486ff99
+}
+#proofLens .lensReadout{
+ display:flex;align-items:center;justify-content:center;gap:1.35cqw;color:#bfcdf6;
+ font-size:2cqw;letter-spacing:.035em;font-variant-numeric:tabular-nums
+}
+#proofLens .lensReadout::before{
+ content:"";width:.87cqw;height:.87cqw;border-radius:100%;background:#67ffe6;
+ box-shadow:0 0 .8cqw #1afce6,0 0 2cqw #1afce6;animation:lensPulse 1.3s ease-in-out infinite alternate
+}
+#proofLens .lensSeconds{color:#b6ffff;border-left:1px solid #bfd9ff70;padding-left:1.45cqw;font-weight:600}
+/* In a single search the footer and the channel would show the same clock. */
+#proofLens:not(.lensBatch):has(#lensSoloControls:not([hidden]) .lensElapsed:not(:empty)) .lensSeconds,
+#proofLens .lensSeconds:empty{display:none}
+@container (max-width:500px){
+ #proofLens .lensProfile{width:11.6cqw}
+ #proofLens .lensKicker{font-size:2.08cqw;max-width:18.7cqw;letter-spacing:.08em;line-height:1.07}
+ #proofLens .lensStamp{font-size:2.38cqw;gap:.82cqw;padding:0 1cqw}
+ #proofLens .lensChoice,#proofLens .lensSkip{height:5.45cqw}
+ #proofLens .lensGoal{font-size:2.2cqw;padding-left:.8cqw}
+ #proofLens .lensSkip{font-size:2.35cqw}
+ #proofLens .lensElapsed{font-size:2.35cqw}
+ #proofLens .lensTrack:has(.lensElapsed:not(:empty)) .lensActivity{font-size:2.04cqw}
+ #proofLens .lensReference{font-size:3.55cqw}
+ #proofLens .lensReadout,#proofLens .lensFocus{font-size:2.35cqw}
+ #proofLens .lensFoot:has(.lensFocus:not(:empty)):has(#lensSoloControls:not([hidden])){gap:.25cqw}
+}
+#proofLens{user-select:none;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+#proofLens:focus-visible{outline:2px solid #a8fbff;outline-offset:5px}
+@media(prefers-reduced-motion:reduce){
+ #proofLens.lensFound .lensFlash,#adaChatToggle.lensFound .lensFlash{opacity:.38;transition:none}
+ #proofStage,#proofStage #proofLens{transition:opacity .14s;transform:none}
+ #proofLens *,#proofLens *::before,#proofLens *::after,#adaChatToggle[data-search]::before,#adaChatToggle[data-search]::after{animation:none!important;transition:none!important;will-change:auto}
+ #proofLens:hover .lensRim{box-shadow:0 0 0 2px #bcffff,0 0 30px #42d6f880}
+}
