@@ -1,0 +1,547 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#fff8fb">
+<meta name="description" content="How the [ADA] kernel reads a word, identifies the occurrences that belong together and checks an argument. A detailed introduction to syntax, semantics and logic, with worked proofs.">
+<title>The [ADA] kernel · Mathematical Theory Lab</title>
+<link rel="stylesheet" href="assets/site.css?v=15">
+<link rel="stylesheet" href="assets/wordmark.css">
+<link rel="stylesheet" href="assets/ada-theme.css?v=30">
+<link rel="stylesheet" href="assets/kernel.css?v=1">
+<link rel="stylesheet" href="assets/ada-help/chat.css?v=3">
+<script defer src="assets/ada-help/voice.js?v=1"></script>
+<script defer src="assets/ada-help/chat.js?v=9"></script>
+</head>
+<body data-page="kernel">
+<a class="skip" href="#kernel">Skip to the explanation</a>
+<header id="header"></header>
+<main id="content" class="wrap kernelLayout" tabindex="-1">
+<aside class="kernelIndex" aria-label="Chapter navigation">
+  <button type="button" id="indexToggle" hidden aria-controls="kernelLinks" aria-expanded="false">Contents <span></span></button>
+  <div id="kernelLinks" role="navigation" aria-label="The [ADA] kernel">
+    <div id="lookUp" hidden>
+      <label for="termSearch">Find a definition</label>
+      <input id="termSearch" type="search" placeholder="For example, pin" autocomplete="off" aria-controls="termList" spellcheck="false">
+      <p id="termCount" role="status"></p>
+      <div id="termList"></div>
+    </div>
+    <div id="chapters">
+    <a href="#kernel" class="opening">How to read this page</a>
+    <p>I <span>Syntax</span></p>
+    <a href="#words">Words and brackets</a>
+    <a href="#children">Children and trees</a>
+    <a href="#heads">Heads and positions</a>
+    <a href="#forms">Kinds of expressions</a>
+    <p>II <span>Semantics</span></p>
+    <a href="#pins">Names and pins</a>
+    <a href="#scope">Which pin applies?</a>
+    <a href="#equivalence">Semantic equivalence</a>
+    <a href="#saturation">Saturated expressions</a>
+    <p>III <span>Logic</span></p>
+    <a href="#inferences">Reading an inference</a>
+    <a href="#arguments">Valid arguments</a>
+    <a href="#citation">1. Citation</a>
+    <a href="#application">2. Full application</a>
+    <a href="#specialisation" class="innerLink">How to specialise an input</a>
+    <a href="#closure">3. Closure of an argument</a>
+    <a href="#equality">4. Introduction by equality</a>
+    <a href="#witness">A proof using all four rules</a>
+    <a href="#theory">From proofs to a theory</a>
+    </div>
+  </div>
+  <button type="button" id="kernelPrint" hidden>Print or save as PDF</button>
+</aside>
+<article id="kernel" tabindex="-1">
+  <header class="kernelIntro">
+    <p class="partLabel">Mathematical Theory Lab <span>Version 57</span></p>
+    <h1>The <span class="wordmark"><span>[</span>ADA<span>]</span></span> kernel</h1>
+    <p class="introText">How does a line of square brackets and letters become a step in a mathematical proof?</p>
+    <p>[ADA] stands for <em>Assembler of Deductive Arguments</em>. A mathematical proof starts with what we are given and explains why we can draw a conclusion. The part of [ADA] that checks whether each step is allowed is called the <dfn id="term-kernel" title="kernel">kernel</dfn>. A step in which we draw a justified conclusion is called a <dfn id="term-deduction" title="deduction">deduction</dfn>. A proof search program tries to find a sequence of such steps. The kernel checks a proposed step by the same rules whether a person or a program supplied it.</p>
+    <p>We will follow one example all the way from its first bracket to a proof. You do not need to know what the letters or the colon mean yet.</p>
+    <figure class="openingWord">
+      <div class="heroWord"><code>[<em>x</em>][P[<em>x</em>]]<b>:</b>[Q[<em>x</em>]]</code></div>
+      <figcaption>
+        <a href="#words"><strong>Syntax</strong><span>Which strings of characters can we write?</span></a>
+        <a href="#pins"><strong>Semantics</strong><span>Do the three occurrences of <code>x</code> stand for the same thing?</span></a>
+        <a href="#inferences"><strong>Logic</strong><span>What would entitle us to conclude <code>Q[a]</code>?</span></a>
+      </figcaption>
+    </figure>
+    <p>These three questions give the three parts of this account. We use the spelling the kernel reads. For example, where a notebook might display <i>P</i>(<i>a</i>), you will see <code>P[a]</code>. Each time a new convention is needed, we will explain how to read it.</p>
+  </header>
+
+  <section id="words">
+    <p class="partLabel">Part I <span>Syntax</span></p>
+    <h2>Which words are expressions?</h2>
+    <p><dfn id="term-syntax" title="syntax">Syntax</dfn> tells us how to put characters together. A character is a single written symbol, such as <code>x</code>, <code>:</code> or <code>[</code>. A space is also a character. The collection of characters we can use is called the <dfn id="term-alphabet" title="alphabet">alphabet</dfn>. A <dfn id="term-word" title="word">word</dfn> is a finite sequence of characters from that alphabet. A word need not be a word of English, and it may contain spaces.</p>
+    <p>There is exactly one word with no characters. We call it the <dfn id="term-empty-word" title="empty word">empty word</dfn>. In explanations we write the Greek letter <i>ε</i>, pronounced “epsilon”, to stand for that word. Typing the letter <code>ε</code> into the kernel would give a word of one character. To write the empty word we type nothing at all.</p>
+    <p>We distinguish the opening square bracket <code>[</code> and the closing square bracket <code>]</code>. We call every other character a <dfn id="term-literal" title="literal">literal</dfn>. For the first test we can ignore all literals. Even the colon will wait until we have found the matching brackets.</p>
+
+    <h3>How does the bracket test work?</h3>
+    <p>Imagine reading a word from left to right. Keep a count of how many opening brackets are still waiting to be closed. We call that count the <dfn id="term-depth" title="depth">depth</dfn>. Start at zero. Add one when you read <code>[</code>, subtract one when you read <code>]</code>, and leave the count unchanged at any other character.</p>
+    <div class="definition">
+      <h3>Definition of an expression</h3>
+      <p>A word is an <dfn id="term-expression" title="expression">expression</dfn> of [ADA] exactly when the count never falls below zero and is zero again at the end of the word. Both requirements must hold.</p>
+    </div>
+    <p>For instance, read <code>P[f[a]]</code>. The letter <code>P</code> leaves the count at zero. The first bracket brings it to one. The letter <code>f</code> leaves it there. The next bracket raises it to two. Reading <code>a</code> makes no change. The two closing brackets bring the count back to one and then to zero. The word passes both tests.</p>
+    <div class="experiment" id="balanceLab" hidden>
+      <label for="testWord">Try the bracket test</label>
+      <p id="balanceHint">Edit the word or choose an example. The number under each character is the count immediately after reading it. A dot in the diagram stands for a space.</p>
+      <input id="testWord" type="text" value="P[f[a]]" autocomplete="off" spellcheck="false" autocapitalize="off" aria-describedby="balanceHint balanceAnswer" maxlength="120">
+      <div class="presets" role="group" aria-label="Example words">
+        <button type="button" data-word="P[f[a]]">P[f[a]]</button>
+        <button type="button" data-word="][">][</button>
+        <button type="button" data-word="P[[a]">P[[a]</button>
+        <button type="button" data-word="[x][P[x]]:[Q[x]]">[x][P[x]]:[Q[x]]</button>
+        <button type="button" data-word="">Empty word</button>
+      </div>
+      <div id="depthTrace" aria-hidden="true"></div>
+      <p id="balanceAnswer" role="status" aria-atomic="true"></p>
+    </div>
+    <h3>Why do we need both requirements?</h3>
+    <p>The word <code>][</code> contains one bracket of each kind. Its final count is zero, but its very first character tries to close a bracket that has never been opened. The word <code>P[[a]</code> has the opposite problem. Its count never falls below zero, but it finishes at one. There is still an opening bracket waiting for a partner.</p>
+    <p>The empty word passes the test. The count starts at zero and nothing ever changes it. The word <code>[]</code> passes too, but it has two characters. It encloses the empty word. Keeping these cases separate will matter when we decide whether a proof has an outstanding requirement.</p>
+    <p>For a mathematical formulation, a <dfn id="term-prefix" title="prefix">prefix</dfn> of a word is any initial part of it, including the empty word and the whole word. Write <i>d</i>(<i>w</i>) for the number of opening brackets in the word <i>w</i> minus the number of closing brackets. The first test says that <i>d</i>(<i>v</i>) is at least zero for every prefix <i>v</i>. The second says that <i>d</i>(<i>w</i>) equals zero.</p>
+    <p>Any word consisting entirely of literals is an expression. For example, <code>not a proof</code> passes the bracket test. At this point we have answered a question about the shape of a word. Whether it can play any given part in a proof is a later question.</p>
+  </section>
+
+  <section id="children">
+    <h2>What lies immediately inside an expression?</h2>
+    <p>We now know how to recognise an expression. We want to be able to point to a particular part of it. Take <code>[a]in[f[b]]</code>. The first opening bracket is matched by the bracket just after <code>a</code>. The next opening bracket is matched by the very last bracket of the word. The pair around <code>b</code> lies entirely inside this second pair.</p>
+    <p>A matching pair is <dfn id="term-outermost" title="outermost">outermost</dfn> if it lies inside no other pair. We call the contents of the outermost pairs, read from left to right, the <dfn id="term-child" title="child">children</dfn> of the expression. We take the contents without the two enclosing brackets. In our example the first child is <code>a</code> and the second is <code>f[b]</code>. The letters <code>in</code> lie outside both pairs. The word <code>b</code> is a child of <code>f[b]</code>.</p>
+    <h3>Why is there only one way to take the word apart?</h3>
+    <p>Read until an opening bracket takes the depth from zero to one. Its partner has to be the first closing bracket after it that brings the depth back to zero. Stopping earlier would leave part of this pair open. Continuing further would pass a point where the pair had already closed. Start the same procedure again just after that closing bracket.</p>
+    <p>Each stretch of text between these pairs consists entirely of literals. The contents of a pair form an expression in their own right. To see why, subtract one from the depth while reading the inside. The new count starts and finishes at zero and never goes below zero. This proves that the procedure can be repeated inside every child.</p>
+    <div class="definition">
+      <h3>A general way to write the result</h3>
+      <p>Let <i>n</i> be the number of children. Write <i>E</i><sub>1</sub> for the first child, <i>E</i><sub>2</sub> for the second, and continue until <i>E</i><sub>n</sub>. Use <i>u</i><sub>0</sub> for the literal text before the first pair, <i>u</i><sub>1</sub> for the next stretch of literal text, and so on. The expression has the unique form</p>
+      <p class="mathLine"><i>u</i><sub>0</sub>[<i>E</i><sub>1</sub>]<i>u</i><sub>1</sub>[<i>E</i><sub>2</sub>] … [<i>E</i><sub>n</sub>]<i>u</i><sub>n</sub>.</p>
+      <p>The dots mean that the same pattern continues. Writing pieces next to one another means joining them without inserting a space. A piece of literal text may be empty. If there are no children, the whole expression consists of <i>u</i><sub>0</sub> alone.</p>
+    </div>
+    <p>Conversely, this pattern always gives an expression if the children are expressions. Enclosing a child in brackets raises its interior depth by one. Its closing bracket returns the count to zero. Joining any number of such pieces, with literal text between them, preserves both bracket requirements.</p>
+    <h3>How can the same word occur more than once?</h3>
+    <p>Start with the whole expression. Draw a line down to each child and repeat this for the children of each child. We call this diagram a <dfn id="term-tree" title="tree">tree</dfn>. Each place in it is a <dfn id="term-node" title="node">node</dfn>. The top node is the <dfn id="term-root" title="root">root</dfn>. A node immediately above a child is its <dfn id="term-parent" title="parent">parent</dfn>. A node reached by going down one or more lines is a <dfn id="term-descendant" title="descendant">descendant</dfn> of the starting node.</p>
+    <figure class="treeFigure">
+      <div class="branchTree" aria-hidden="true">
+        <code>[x][P[x]]:[Q[x]]</code>
+        <ol>
+          <li><code class="leaf">x</code><span>1</span></li>
+          <li><code>P[x]</code><span>2</span><ol><li><code class="leaf">x</code><span>2, 1</span></li></ol></li>
+          <li><code>Q[x]</code><span>3</span><ol><li><code class="leaf">x</code><span>3, 1</span></li></ol></li>
+        </ol>
+      </div>
+      <figcaption>The root has three children, <code>x</code>, <code>P[x]</code> and <code>Q[x]</code>, in that order. Each of the last two has one child of its own. All three highlighted nodes contain the same word <code>x</code>.</figcaption>
+    </figure>
+    <p>An <dfn id="term-occurrence" title="occurrence">occurrence</dfn> is a particular place where an expression appears in the tree. To give its address, number the children of each parent from left to right, starting at one. For the first <code>x</code>, go to child 1. For the second, go to child 2 and then to its child 1. For the third, go to child 3 and then to its child 1. We have three occurrences. We will shortly find out whether they refer to one thing or to several things.</p>
+  </section>
+
+  <section id="heads">
+    <h2>What stays when we empty the brackets?</h2>
+    <p>Return to <code>[a]in[f[b]]</code>. Empty the two outermost pairs, keeping the brackets themselves and every literal outside the pairs. This gives <code>[]in[]</code>. We call this pattern the <dfn id="term-head" title="head">head</dfn> of the expression. The number of children is its <dfn id="term-arity" title="arity">arity</dfn>. Here the arity is two. Each pair in the head marks one position into which a child fits.</p>
+    <p>A <dfn id="term-slot" title="slot">slot</dfn> is a position whose child is the empty word. We can count the written slots of the original expression by counting every adjacent pair <code>[]</code> in it, at any depth. Taking the head is a different operation. It creates empty positions where the outermost pairs used to have contents.</p>
+    <table>
+      <caption>Compare the head with the slots in the original word.</caption>
+      <thead><tr><th scope="col">Expression</th><th scope="col">Head</th><th scope="col">Explanation</th></tr></thead>
+      <tbody>
+        <tr><td><i>ε</i></td><td><i>ε</i></td><td>The empty word has no children and no slots.</td></tr>
+        <tr><td><code>[]</code></td><td><code>[]</code></td><td>There is one child. It is empty, so there is one slot.</td></tr>
+        <tr><td><code>[a]in[f[b]]</code></td><td><code>[]in[]</code></td><td>Both children are filled. There are no slots anywhere in the original expression.</td></tr>
+        <tr><td><code>P[Q[][]]</code></td><td><code>P[]</code></td><td>The root has one child, <code>Q[][]</code>. That child contains both written slots.</td></tr>
+        <tr><td><code>[x][P[x]]:[Q[x]]</code></td><td><code>[][]:[]</code></td><td>The root has three children. The colon comes between the second and third positions. None of the positions is empty.</td></tr>
+      </tbody>
+    </table>
+    <p>If a head has zero positions we call it <dfn id="term-nullary" title="nullary">nullary</dfn>. With one, two or three positions we call it <dfn id="term-unary" title="unary">unary</dfn>, <dfn id="term-binary" title="binary">binary</dfn> or <dfn id="term-ternary" title="ternary">ternary</dfn>, respectively. We will also use “an argument of a head” to mean the child placed in one of its positions. Later, “an argument” will also mean a sequence of reasoning steps. We will say which sense we mean whenever both are possible.</p>
+  </section>
+
+  <section id="forms">
+    <h2>Which kind of expression do we have?</h2>
+    <p>Look at the complete head. The following four tests are made in order. Use the first one that fits. The first three kinds are called <dfn id="term-structural" title="structural">structural</dfn> because the kernel itself assigns them a role in organising an expression or recording a proof.</p>
+    <h3>1. A statement holds a list of components.</h3>
+    <p>If the head consists only of adjacent pairs <code>[]</code>, the expression is a <dfn id="term-statement" title="statement">statement</dfn>. This kind of head is called a <dfn id="term-conjunctor" title="conjunctor">conjunctor</dfn>. The children of the statement are called its <dfn id="term-component" title="component">components</dfn>. For example, <code>[P[a]][Q[b]]</code> has two components, <code>P[a]</code> and <code>Q[b]</code>. Having zero pairs is allowed. The empty word is therefore the statement with zero components.</p>
+    <p>Every expression that is not a statement is called a <dfn id="term-formula" title="formula">formula</dfn>. For example, <code>P[a]</code> is a formula. Surrounding it with one pair of brackets makes the statement <code>[P[a]]</code>. Surrounding that whole statement with another pair gives <code>[[P[a]]]</code>. The immediate component is now a statement itself. We call a statement occurring as a single component a <dfn id="term-group" title="group">group</dfn>. The extra brackets say that the pieces inside that group are to be kept together.</p>
+    <h3>2. A colon can separate two statements.</h3>
+    <p>If the head consists of zero or more pairs, followed by one colon and then one or more pairs, the expression has the shape of an <strong>inference</strong>. An inference is a rule that can be used to draw a conclusion when its requirements have been met. We call the statement on the left the <dfn id="term-premise" title="premise">premise</dfn> and the statement on the right the <dfn id="term-conclusion" title="conclusion">conclusion</dfn>. A further check on names, explained in <a href="#inferences">Part III</a>, is needed before we can use this shape as an inference.</p>
+    <p>In <code>:[P[a]]</code> there is nothing to the left of the colon. The premise has zero components. In <code>[]:[P[a]]</code> there is one component on the left and its contents are empty. That position still needs to be filled. The word <code>[x]:</code> has no component on the right, so its head fails this second test.</p>
+    <h3>3. A transcript records the lines of a calculation.</h3>
+    <p>A <dfn id="term-transcript" title="transcript">transcript</dfn> is the written record of a calculation. To recognise its shape, read a marker, then one or more consecutive pairs <code>[]</code>. The marker must be exactly one character chosen from <code>@</code>, <code>!</code> and <code>:</code>. Repeat this pattern until the head ends. There must be at least one marker. A single initial colon followed only by pairs was already covered by the second test.</p>
+    <p>For example, <code>![a][P[a]]</code> has the head <code>![][]</code>. It can record something we take as given. The longer word <code>@[![a][P[a]]:[Q[a]]]</code> encloses a calculation in which we draw a conclusion. A transcript can have the right shape even when a line in it is unjustified. We will return to this very calculation in the <a href="#arguments">definition of a valid argument</a>.</p>
+    <h3>4. Every remaining head is an ordinary formulator.</h3>
+    <p>A <dfn id="term-formulator" title="formulator">formulator</dfn> gives a pattern for forming expressions. If it has positions, we form an expression by putting children into them. We call the heads left over after the three structural tests <dfn id="term-ordinary-formulator" title="ordinary formulator">ordinary formulators</dfn>. For example, <code>f</code>, <code>f[]</code> and <code>[]f</code> are three distinct ordinary formulators. Their complete patterns are their names. We cannot identify two names merely because they contain the same letter.</p>
+    <p>An occurrence of an ordinary formulator is <dfn id="term-bare" title="bare">bare</dfn> if all its children are empty. For example, <code>P[]</code> is bare and <code>P[a]</code> is a use of that same head with a child filled in. A nullary ordinary formulator, such as <code>a</code>, is called a <dfn id="term-variable" title="variable">variable</dfn>. It has no positions to fill, so it is always bare.</p>
+    <p>Spacing matters. The head of <code>[x]:[y]</code> is <code>[]:[]</code>. The head of <code>[x] : [y]</code> includes a space on either side of the colon, so the second word has an ordinary head. The kernel gives the inference role only to the exact pattern described in the second test.</p>
+    <div class="checkpoint"><h3>Check your reading</h3>
+      <p>How many immediate components does <code>[[x][P[x]]:[Q[x]]]</code> have? Where is its colon?</p>
+      <details><summary>Show the reasoning</summary><p>The first opening bracket is paired with the last closing bracket. The root therefore has one child and its head is <code>[]</code>. The whole word is a statement with one component. Its component is <code>[x][P[x]]:[Q[x]]</code>. Only when we examine that child do we find a colon between its own children.</p></details>
+    </div>
+  </section>
+
+  <section id="pins">
+    <p class="partLabel">Part II <span>Semantics</span></p>
+    <h2>When do occurrences belong together?</h2>
+    <p>Take the word <code>[x][P[x]]:[Q[x]]</code>. We found three occurrences of <code>x</code>. If we change the first to <code>y</code>, should we also change the other two? Answering this question requires knowing what each occurrence refers to. Here <dfn id="term-semantics" title="semantics">semantics</dfn> means the rules for identifying these references and deciding when two expressions have the same structure of references.</p>
+    <p>Suppose we have already introduced the two unary formulators <code>P[]</code> and <code>Q[]</code>. We agree to keep using each with its existing meaning. We call them <dfn id="term-fixed" title="fixed">fixed</dfn>. The collection of all the names already fixed before we start reading a word is the <dfn id="term-ambient-vocabulary" title="ambient vocabulary">ambient vocabulary</dfn>. The word “ambient” refers to what surrounds the particular expression we are reading. To save writing out a long list, we use the Greek capital letter <i>Σ</i>, pronounced “sigma”, for this collection.</p>
+    <h3>How does an expression introduce a name of its own?</h3>
+    <p>Look at the immediate children of the root. They are <code>x</code>, <code>P[x]</code> and <code>Q[x]</code>. The first is a bare ordinary formulator. The other two have filled positions. The bare child does something special. It enables the root to connect all three occurrences of <code>x</code>.</p>
+    <div class="definition">
+      <h3>Definition of a pin</h3>
+      <p>A node is a <dfn id="term-pin" title="pin">pin</dfn> for an ordinary formulator if one of its immediate children is that bare formulator. The child is the place where the name is written. The parent is the pin. One parent can be a pin for several names.</p>
+    </div>
+    <p>In <code>[x][P[x]]:[Q[x]]</code> the root is a pin for <code>x</code>. The node <code>P[x]</code> is also a pin for <code>x</code>, because its immediate child is the bare variable <code>x</code>. The same is true of <code>Q[x]</code>. We have found three possible pins. We still need a rule to choose which one controls each occurrence.</p>
+    <p>Formulators of positive arity can also be introduced. In <code>[F[]][F[a]]</code> the first child is the complete bare unary formulator <code>F[]</code>. The root is therefore a pin for <code>F[]</code>. In <code>[F][F[a]]</code> the first child is the nullary name <code>F</code>. It cannot connect the two appearances of the letter <code>F</code>, because the second is part of the different name <code>F[]</code>.</p>
+  </section>
+
+  <section id="scope">
+    <h2>Which pin controls an occurrence?</h2>
+    <p>The part of an expression in which a name can control references is called its <dfn id="term-scope" title="scope">scope</dfn>. To decide which name an ordinary occurrence refers to, first identify its complete head. Then carry out the following tests in order, stopping as soon as one gives an answer.</p>
+    <ol class="reasoning">
+      <li><strong>Look in the ambient vocabulary.</strong> If the head is already fixed, the occurrence refers to that fixed name. A bare child deeper inside the word cannot replace this reference.</li>
+      <li><strong>Walk down from the root.</strong> Follow the path towards the occurrence, stopping at its parent. Use the first node on this path that is a pin for the head. We call the resulting connection a <dfn id="term-local-binding" title="local binding">local binding</dfn>. It is identified by two pieces of information, the controlling node and the complete name that it pins.</li>
+      <li><strong>Keep the occurrence independent if neither test succeeds.</strong> Such an occurrence is <dfn id="term-unpinned" title="unpinned">unpinned</dfn>. Another unpinned occurrence with exactly the same spelling has no connection to it merely on account of the spelling.</li>
+    </ol>
+    <p>In our example with <code>P[]</code> and <code>Q[]</code> fixed, <code>x</code> is missing from the ambient vocabulary. Every path to an <code>x</code> starts at the root, which already pins <code>x</code>. The search therefore stops at the root each time. All three occurrences have one local binding. This is what we mean by saying that the <em>outermost</em> applicable pin wins.</p>
+    <div id="pinLab" class="experiment" hidden>
+      <h3>Follow a name through the tree.</h3>
+      <p>The names <code>P[]</code> and <code>Q[]</code> stay fixed. Choose a case to see how the three letters in the highlighted positions are connected.</p>
+      <div class="presets" role="group" aria-label="Compare three binding arrangements">
+        <button type="button" data-pin="local" aria-pressed="true">The root pins x</button>
+        <button type="button" data-pin="fixed" aria-pressed="false">x is already fixed</button>
+        <button type="button" data-pin="split" aria-pressed="false">The last letter is y</button>
+      </div>
+      <div class="pinExample"><code id="pinWord"></code></div>
+      <div id="pinResult" aria-live="polite" aria-atomic="true"></div>
+    </div>
+    <h3>Does the declaration have to come first?</h3>
+    <p>When a bare child supplies a new local name we call it a <dfn id="term-declaration" title="declaration">declaration</dfn> of that name. The pin is determined from all the immediate children together. For instance, in <code>[P[x]][x]:[Q[x]]</code> we encounter the first use of <code>x</code> before we encounter its declaration. Both are below the root, and the second child makes the root a pin. The order of reading the letters does not decide which one controls the others.</p>
+    <h3>Can a node control its own head?</h3>
+    <p>The search stops at the parent of the occurrence. Look at <code>F[F[]]</code> with no fixed names. The bare child <code>F[]</code> makes the root a pin for that unary name. The child refers to that pin. The root itself has no parent and no node above it, so its own occurrence of <code>F[]</code> remains unpinned.</p>
+    <h3>Can an ordinary formulator bind a variable?</h3>
+    <p>Yes. Suppose <code>K[][][]</code>, <code>P[]</code> and <code>Q[]</code> are fixed. In <code>K[x][P[x]][Q[x]]</code> the first child makes the root a pin for <code>x</code>. The second and third children use the very same variable. There is no colon in this word. The rule that identifies pins applies to every node of the tree.</p>
+    <p>If <code>x</code> was already fixed before we read the word, the first test would decide all three occurrences. They would still refer to one name. The important difference is that this name now comes from outside the word. We cannot rename it privately inside the expression.</p>
+  </section>
+
+  <section id="equivalence">
+    <h2>How do we compare the meanings of two expressions?</h2>
+    <p>Consider the following two words, with only <code>P[]</code> and <code>Q[]</code> fixed.</p>
+    <div class="wordPair"><code>[x][P[x]]:[Q[x]]</code><code>[y][P[y]]:[Q[y]]</code></div>
+    <p>In the first word, the root connects all three occurrences of <code>x</code>. In the second, it connects the three occurrences of <code>y</code> in precisely the same places. Changing the spelling of the local name throughout has left the pattern unchanged. We want a test that recognises this even when a word has many local names at different depths.</p>
+    <h3>Make a record of the tree.</h3>
+    <p>Visit the root and write down its arity and a label. Then visit the first child and everything below it before moving to the second child. Continue from left to right, always visiting a node before its children. We call this order of visiting the nodes <dfn id="term-preorder" title="preorder">preorder</dfn>. The label at each visit comes from exactly one of four cases.</p>
+    <ol class="reasoning">
+      <li>For a structural head, record the head exactly. For example, the record of the root above must keep <code>[][]:[]</code>, including the location of the colon.</li>
+      <li>For a fixed ordinary name, record its full name as a fixed reference. We must be able to tell a fixed <code>P[]</code> from a fixed <code>Q[]</code>.</li>
+      <li>For a local binding, assign the next unused number when we first meet that binding. Start with 1. Whenever we meet the same binding again, use the same number. Distinct bindings receive different numbers even if the printed names coincide.</li>
+      <li>For an unpinned occurrence, record the mark <code>*</code>. The mark means that this occurrence is independent. Two such marks do not connect their occurrences.</li>
+    </ol>
+    <p>Begin the numbering afresh for the second word. The numbers refer only to the order in which we discover bindings in one expression. No choice of local spelling enters the numbering.</p>
+    <div class="definition">
+      <h3>Definition of semantic equivalence</h3>
+      <p>Two expressions are <dfn id="term-semantic-equivalence" title="semantic equivalence">semantically equivalent</dfn> in a given ambient vocabulary if their complete records agree entry by entry. We write <i>E</i> ≡<sub>Σ</sub> <i>F</i> to say that the expressions <i>E</i> and <i>F</i> meet this test when the fixed names are those of <i>Σ</i>.</p>
+    </div>
+    <table>
+      <caption>Here is the record for both words above. The order of the rows is the order of the visits.</caption>
+      <thead><tr><th scope="col">Visit</th><th scope="col">Arity</th><th scope="col">What do we record?</th></tr></thead>
+      <tbody>
+        <tr><td>1</td><td>3</td><td>The root has the structural head <code>[][]:[]</code>.</td></tr>
+        <tr><td>2</td><td>0</td><td>The first child introduces local binding 1.</td></tr>
+        <tr><td>3</td><td>1</td><td>The second child has the fixed head <code>P[]</code>.</td></tr>
+        <tr><td>4</td><td>0</td><td>The child of <code>P[]</code> refers to local binding 1.</td></tr>
+        <tr><td>5</td><td>1</td><td>The third child has the fixed head <code>Q[]</code>.</td></tr>
+        <tr><td>6</td><td>0</td><td>The child of <code>Q[]</code> refers to local binding 1.</td></tr>
+      </tbody>
+    </table>
+    <p>The arity tells us how many children to expect at every visit. Once we have visited all the children belonging to a node, we can return to its parent. We can therefore reconstruct the ordered shape of the tree from the record. The labels then tell us which references in that tree are shared.</p>
+    <p>If we now fix <code>x</code> as well, visits 2, 4 and 6 in the first word record the fixed name <code>x</code>. The second word still records local binding 1 at those visits. The words cease to be semantically equivalent in this enlarged vocabulary.</p>
+    <h3>Why do we call this an equivalence?</h3>
+    <p>A comparison is called an <dfn id="term-equivalence-relation" title="equivalence relation">equivalence relation</dfn> when every item agrees with itself, agreement works in either direction, and two agreements in succession give a third. All three properties follow from equality of records. In particular, if the first record equals the second and the second equals the third, then the first equals the third. For any finite list of fixed names the test finishes, because there are only finitely many nodes to visit and finitely many names to check at each visit.</p>
+    <h3>Three examples where spelling can mislead us</h3>
+    <p><strong>One local name can become two.</strong> Compare <code>[x][x]</code> with <code>[x][y]</code> in the empty vocabulary. Both children in the first word refer to one binding. They receive the numbers 1 and 1. In the second word the root pins two names. Their numbers are 1 and 2. The records disagree.</p>
+    <p><strong>Repeated spelling can be accidental.</strong> Compare <code>[f[x]][f[y]]</code> and <code>[f[x]][g[y]]</code> with nothing fixed. Neither root has a bare child declaring <code>f[]</code> or <code>g[]</code>. The two unary occurrences in each word are independent. They all receive the unpinned mark. The two variables are locally pinned by their respective parents. The records agree. If we put <code>[f[]]</code> at the front of each statement, both uses of <code>f[]</code> in the first are connected to the new declaration. The use of <code>g[]</code> in the second remains independent. The records now differ.</p>
+    <p><strong>Moving a word can change its references.</strong> With only <code>P[]</code> fixed, compare <code>P[x]</code> and <code>P[y]</code> in isolation. Each root pins its own child. They are equivalent. Now fix <code>K[][]</code> too, and put the two words in the second place of <code>K[x][]</code>. In <code>K[x][P[x]]</code> the outer pin controls both variables. In <code>K[x][P[y]]</code> the inner pin still controls <code>y</code>. The comparison of the complete expressions fails. Whenever we inspect just one part of a tree, we must keep its references to the surrounding tree.</p>
+  </section>
+
+  <section id="saturation">
+    <h2>When is an expression saturated?</h2>
+    <p>Suppose we want to work only with expressions in which every use of a formulator has all its arguments. We still need a way to introduce a new formulator, and its bare name shows how many arguments it will take. We must therefore distinguish a place reserved in a declaration from a place left empty in a use.</p>
+    <p>An expression is <dfn id="term-saturation" title="saturation">saturated</dfn> when every use of an ordinary formulator fills all its positions and every structural position is filled. For this test, a new direct declaration on the outer statement line or on either side of an inference reserves the positions of the declared name. Those positions do not count as missing arguments. A bare occurrence of an already fixed name counts as a use.</p>
+    <p>Read <code>[F[]]:[F[a]]</code> with <code>a</code> fixed and <code>F[]</code> local to the inference. The first <code>F[]</code> declares a unary name. The use on the right fills its one place with <code>a</code>. The expression is saturated. Fix <code>F[]</code> outside instead. What had been a declaration on the left now uses the fixed formulator with its argument missing. The same written expression fails the saturation test.</p>
+    <p>In <code>K[x][P[x]][Q[x]]</code> all the positions are filled. The variable <code>x</code> has no positions, so even its bare appearance leaves nothing empty. This example shows why we still need to resolve pins when we restrict ourselves to saturated expressions.</p>
+    <p>In the remainder of this account we describe the general kernel, which also admits expressions with open positions. The <a href="structure.html">page on saturation and uniformity</a> gives further examples of how to compare the positions filled in different uses of a name.</p>
+  </section>
+
+  <section id="inferences">
+    <p class="partLabel">Part III <span>Logic</span></p>
+    <h2>What does an inference allow us to do?</h2>
+    <p><dfn id="term-logic" title="logic">Logic</dfn> is concerned with which conclusions are justified by what we have been given. An expression can have the right brackets and all the intended references without anyone having proved it. To use an inference, we need to know both what it requires and why we have it at our disposal.</p>
+    <p>We will first read a slightly longer example. Suppose that <code>P[]</code> and <code>R[][]</code> are already fixed. To give the letters a possible everyday reading, let <code>P[x]</code> say that <i>x</i> is a book in a particular library and let <code>R[x][y]</code> say that <i>y</i> is a shelf holding <i>x</i>. Nothing about books or shelves is built into the notation.</p>
+    <pre><code>[x][P[x]]:[y][R[x][y]]</code></pre>
+    <p>Read this as follows. Choose a name <i>x</i>. If we are given that <i>x</i> is a book in the library, we can introduce a name <i>y</i> for a shelf holding that book. The four components do four different jobs.</p>
+    <dl class="wordList">
+      <dt><code>[x]</code></dt><dd><p>The bare child declares an <dfn id="term-input" title="input">input</dfn>. An input is a name local to the inference for which we can supply an expression when using the rule. We might supply the existing name <code>a</code>. Choosing it establishes nothing about the book.</p></dd>
+      <dt><code>[P[x]]</code></dt><dd><p>This is a <dfn id="term-hypothesis" title="hypothesis">hypothesis</dfn>, a requirement for using the rule. After choosing <code>a</code>, we must be able to justify <code>P[a]</code>. We call a claim that can be made on a proof line an <strong>assertion</strong>. An assertion we already have and can use to meet a requirement is called <dfn id="term-evidence" title="evidence">evidence</dfn>. We will specify exactly which expressions may serve as assertions in the next section.</p></dd>
+      <dt><code>[y]</code></dt><dd><p>This is an <dfn id="term-output" title="output">output</dfn>. It permits a fresh name to be introduced. A name is fresh here if it is available for a new declaration without referring to something already named. We might call the result <code>b</code>. We have no permission to prescribe an existing shelf and insist that it is the required shelf.</p></dd>
+      <dt><code>[R[x][y]]</code></dt><dd><p>This is a <dfn id="term-resulting-fact" title="resulting fact">resulting fact</dfn>. Together with the new name <code>b</code> we obtain <code>R[a][b]</code>. The same <code>a</code> we supplied on the left and the same <code>b</code> we just obtained occur in this fact.</p></dd>
+    </dl>
+    <p>An output that comes with facts about it is often called a <dfn id="term-witness" title="witness">witness</dfn>. The word emphasises that we can now reason with a particular name satisfying the stated conditions. Two fresh names need not stand for different things. Two books can be on the same shelf.</p>
+    <h3>Which names may appear as outputs?</h3>
+    <p>At the colon look only at the immediate components of each side. A bare ordinary head on the left is an input declaration if this very colon controls it. A bare name already fixed outside remains a condition. On the right a bare ordinary head must introduce an output controlled by this colon. An empty component on either side is an open position. Every other component on the left is a hypothesis, and every other component on the right gives a resulting fact.</p>
+    <div class="definition">
+      <h3>The scope test for an inference</h3>
+      <p>Resolve the pins in the entire expression first. For every bare ordinary output check that this colon controls it and that its full name occurs nowhere on the premise side, even inside another component. Repeat the check for every colon that has inference shape, including those inside other formulas. We call an expression <dfn id="term-well-scoped" title="well scoped">well scoped</dfn> if it passes all these checks in its ambient vocabulary. An <dfn id="term-inference" title="inference">inference</dfn> is a well-scoped expression with an inference head.</p>
+    </div>
+    <p>Here are four applications of that test with only <code>P[]</code> fixed.</p>
+    <ul>
+      <li><code>:[x][P[x]]</code> has an empty premise. It can offer a new <code>x</code> and the fact <code>P[x]</code>. Passing the scope test does not establish this inference.</li>
+      <li><code>[x]:[x]</code> is a balanced word. Its right side tries to introduce as a fresh output the very name used as an input. It fails the scope test.</li>
+      <li><code>[P[x]]:[x]</code> also fails. The name proposed on the right already occurs inside the left component, even though the left has no separate component <code>[x]</code>.</li>
+      <li><code>:[[x][P[x]]]</code> has one group on the right. Its <code>x</code> is declared inside the group. It stays there. Using the inference gives the group as one item.</li>
+    </ul>
+    <p>Return to <code>[x][P[x]]:[Q[x]]</code>. With only <code>P[]</code> and <code>Q[]</code> fixed, we may supply a value for <code>x</code>. If the ambient vocabulary also fixes <code>x</code>, the first component is a bare condition. Introducing a name is not a proof that the condition holds. This difference is why we had to settle references before discussing the logic.</p>
+  </section>
+
+  <section id="arguments">
+    <h2>What makes an argument valid?</h2>
+    <p>We need to know exactly what a person writing a proof may use at each point. A <dfn id="term-context" title="context">context</dfn> records two collections. The first is the vocabulary of fixed names. The second contains the assertions already available to the person writing the proof. We write this information as <i>C</i> = (<i>Σ</i>, <i>Γ</i>). The Greek capital letter <i>Γ</i>, pronounced “gamma”, stands for the collection of available assertions.</p>
+    <p>An <dfn id="term-assertion" title="assertion">assertion</dfn> is a well-scoped, nonempty expression other than a bare ordinary formulator. This tells us which expressions can be presented as claims. A claim becomes available in a proof only when it has been given, assumed or justified. For example, <code>P[a]</code> can be an assertion. Declaring <code>a</code> and <code>P[]</code> makes their names available. It leaves the claim <code>P[a]</code> to be justified.</p>
+    <h3>How does a line change the context?</h3>
+    <p>A <dfn id="term-line" title="line">line</dfn> in an argument is a statement. Check its scope and read all its direct declarations together. The bare ordinary components fix names. The assertion components become available as facts. A group contributes one assertion. An empty component contributes no evidence. The empty statement changes nothing.</p>
+    <p>For instance, suppose <code>P[]</code> is fixed and <code>a</code> has not been used. We can make the assumption <code>[a][P[a]]</code>. An <dfn id="term-assumption" title="assumption">assumption</dfn> is something we agree to take as given during the current piece of reasoning. This one line extends the vocabulary by <code>a</code> and makes the assertion <code>P[a]</code> available. Both are accessible on subsequent lines of the same argument.</p>
+    <h3>Why do we keep track of where names came from?</h3>
+    <p>A proof can contain a shorter proof of an intermediate result. We call one such piece of reasoning a <dfn id="term-block" title="block">block</dfn>. A block opened inside another block is a <dfn id="term-subargument" title="subargument">subargument</dfn> or child block. The surrounding block is its parent. A child starts with the names and facts available in its parent at the moment it opens. We say that it <dfn id="term-inheritance" title="inheritance">inherits</dfn> them. A later line in the parent cannot justify an earlier line in the child.</p>
+    <p>Suppose the child introduces <code>u</code> on an assumption line. We call <code>u</code> a <dfn id="term-parameter" title="parameter">parameter</dfn> of that block, meaning that the child may reason with an arbitrary choice of <code>u</code>. If a later deduction produces a new <code>v</code>, that name is an output of the block. The child had to start by allowing a choice of <code>u</code>. Its proof furnished <code>v</code>. Confusing these origins would change the result of the proof.</p>
+    <div class="definition">
+      <h3>Definition of a valid argument</h3>
+      <p>An <dfn id="term-argument" title="argument">argument</dfn> is a finite history of assumption lines and conclusion lines in a starting context, with the justifications for the conclusions. The following clauses define exactly which histories are valid.</p>
+      <ol>
+        <li>The empty history is valid in its starting context.</li>
+        <li>We may extend a valid history by a well-scoped assumption line. We record the assumption as belonging to this block.</li>
+        <li>We may extend a valid history by a conclusion if one of the four rules below justifies it using the current context. When the justification uses a child, that child must itself be a valid argument over its inherited context.</li>
+      </ol>
+      <p>Only histories obtained by finitely many uses of these clauses are valid. Each extension updates the context before the next step. A new name must be chosen so that it cannot take control of an earlier independent occurrence.</p>
+    </div>
+    <p>This kind of definition is called <dfn id="term-inductive" title="inductive">inductive</dfn>. It gives a starting case and explains how to build larger cases from ones already justified. To check a conclusion that depends on a child argument, we check the smaller history in that child. Eventually we arrive at lines justified directly from what is available. This prevents reasoning in a circle, where a conclusion would be its own only justification.</p>
+    <h3>How is the history written?</h3>
+    <p>Return to the calculation from Part I. Suppose <code>P[]</code> and <code>Q[]</code> are fixed and we have already established <code>[x][P[x]]:[Q[x]]</code>. We can write the following transcript.</p>
+    <pre><code>@[![a][P[a]]:[Q[a]]]</code></pre>
+    <p>The outer <code>@[</code> and its matching closing bracket enclose the block. The marker <code>!</code> starts an assumption line containing <code>[a][P[a]]</code>. The marker <code>:</code> starts a conclusion line containing <code>[Q[a]]</code>. Here the colon records a step in the history. In the separate inference <code>[x][P[x]]:[Q[x]]</code> it separates premise from conclusion. Looking at the whole head tells us which function it serves.</p>
+    <p>If the calculation uses a subargument, its transcript is placed immediately before the conclusion recording its result. A final <code>@</code> followed by a statement can indicate which result was selected. A transcript is valid in its starting context when a valid history with the indicated steps and results produces it. To check the history we need the reasons for the steps, including which inference was used and what was supplied to it. The written markers alone do not contain all those reasons.</p>
+  </section>
+
+  <section id="citation">
+    <p class="partLabel">Rule 1</p>
+    <h2>How can we cite what is already available?</h2>
+    <p><dfn id="term-citation" title="citation">Citation</dfn> means recording an available assertion again as a conclusion. We can choose several available assertions, put them in the order we need and repeat any of them. If a line has made <code>[P[a]][Q[a]]</code> available, we may conclude <code>[Q[a]][P[a]][Q[a]]</code> by citation. We have selected the second fact, then the first, then the second again.</p>
+    <p>The extra brackets in <code>[[P[a]][Q[a]]]</code> change the situation. With that group alone available, we may cite the whole group. Neither inner component has been offered on its own. Citation gives us no way to take the group apart. It also supplies no evidence for an empty position and introduces no new name.</p>
+    <h3>What counts as the same evidence?</h3>
+    <p>We could insist on matching the exact printed word. That would prevent us from changing a local <code>x</code> to <code>y</code> even when every connection was preserved. The semantic record solves that problem. There are also differences in how we can write declarations that leave the same evidence available. The kernel therefore uses a second comparison called <dfn id="term-evidence-equivalence" title="evidence equivalence">evidence equivalence</dfn>.</p>
+    <p>Resolve the pins in the original complete expressions. Compare only well-scoped expressions in the same surrounding vocabulary. At every inference, including one nested inside a different formula, make the following adjustments when building the record.</p>
+    <ol class="reasoning">
+      <li><strong>Count each local declaration once.</strong> Keep the first direct declaration of each input and of each output on its side. A declaration repeated for the same local binding supplies no second name. Repeating an assertion is a different matter.</li>
+      <li><strong>Leave out an input that is never used.</strong> If all occurrences of its binding are direct declarations of that input, there is no use to match. Even one occurrence in an inner condition counts as a use. Keep an output even when it occurs only in its declaration, because the inference still offers that name.</li>
+      <li><strong>Read the declarations first on each side.</strong> Keep their order among themselves. Then read the remaining components in their own original order. Retain repetitions of assertions, empty positions, conditions and groups. Count the remaining positions on each side when recording the colon head.</li>
+    </ol>
+    <p>Use the <a href="#equivalence">same record of arities and references as before</a> with this adjusted order of visits. Use one numbering of local bindings throughout the entire tree. Two expressions are evidence equivalent if these adjusted records are equal. An assertion can be cited if it matches an available assertion by this comparison.</p>
+    <h3>How can a comparison change while the evidence stays the same?</h3>
+    <div class="wordPair"><code>[x][P[x]]:[Q[x]]</code><code>[P[y]][y]:[Q[y]]</code></div>
+    <p>Fix only <code>P[]</code> and <code>Q[]</code>. The first word begins its premise with a nullary declaration. The second begins it with a unary use. The records from Part II differ. When comparing evidence, however, we visit the declaration of <code>y</code> first in the second word. Both records now show one input, the hypothesis about that input and the same resulting fact. We can cite either inference when the other is available.</p>
+    <p>There is a reason to keep the original word even after comparing evidence. The rule <code>[x][y]:[P[y]]</code> matches <code>[y]:[P[y]]</code> when both variables are local. The unused input <code>x</code> disappears from the comparison. If we supply one expression to the first position of the longer written rule, however, we have supplied it for <code>x</code>. To supply it for <code>y</code> as the first input, we can first cite the shorter rule.</p>
+    <div class="checkpoint">
+      <h3>What changes if we fix a name outside?</h3>
+      <p>Compare <code>[x][y]:[P[y]]</code> and <code>[y]:[P[y]]</code> again. This time both <code>P[]</code> and <code>x</code> are fixed. Can we still omit the first component in a citation?</p>
+      <details><summary>Show the reasoning</summary><p>We cannot. The outer vocabulary controls <code>x</code>. The first component therefore gives a condition, even though the letter appears nowhere else in this inference. The permission to omit an unused input applies only to a binding owned by the inference.</p></details>
+    </div>
+  </section>
+
+  <section id="application">
+    <p class="partLabel">Rule 2</p>
+    <h2>How do we use an inference?</h2>
+    <p>Citing an inference gives us the inference itself. <dfn id="term-full-application" title="full application">Applying</dfn> it uses the inference to obtain its conclusion. To see the difference, suppose we have declared <code>a</code>, <code>P[]</code> and <code>Q[]</code>. Suppose the inference <code>[x][P[x]]:[Q[x]]</code> is available. It tells us how to get from a fact of the form <code>P[x]</code> to one of the form <code>Q[x]</code>. By itself it gives neither fact about <code>a</code>.</p>
+    <h3>Follow the calculation one step at a time.</h3>
+    <ol class="reasoning">
+      <li>Choose <code>a</code> for the local input <code>x</code>. This is a <dfn id="term-specialisation" title="specialisation">specialisation</dfn>, which means supplying a particular expression for an input throughout the rule.</li>
+      <li>Remove the input declaration <code>[x]</code> because we have supplied that input. In both remaining components replace uses of that binding with <code>a</code>. The result, called the <dfn id="term-instance" title="instance">instance</dfn> of the rule, is <code>[P[a]]:[Q[a]]</code>.</li>
+      <li>Look for the assertion <code>P[a]</code> in the current context. If it is missing, this use of the rule cannot go through. If our context contains the assumption line <code>[a][P[a]]</code> from the previous example, its second component supplies exactly what we need.</li>
+      <li>Record the whole right side as a conclusion line. The right side is <code>[Q[a]]</code>, so <code>Q[a]</code> is now available to subsequent steps.</li>
+    </ol>
+    <p>This explains the conclusion in the transcript <code>@[![a][P[a]]:[Q[a]]]</code>. The assumption within the block supplies the fact. The inference inherited from outside the block supplies the reason that the fact is sufficient.</p>
+    <div class="definition">
+      <h3>The rule of full application</h3>
+      <p>Choose an inference that matches available evidence. Supply its inputs by the methods in the next section. Every input still used in the instance must have been supplied. Remove consumed declarations, repeated local declarations and any remaining unused input declarations at the root of the rule being used.</p>
+      <p>Check the scope of the result. Choose a fresh spelling for every distinct output and keep all uses of that output together. Every remaining premise component must match an available assertion. The same fact can meet more than one requirement. A direct empty position on either side prevents full application, as does a remaining bare condition. When the checks succeed, add the entire right side in one step, with its output names and its facts together.</p>
+    </div>
+    <h3>What if there is more than one result?</h3>
+    <p>Use the library example <code>[x][P[x]]:[y][R[x][y]]</code> with <code>a</code> for <code>x</code>. After we supply <code>P[a]</code>, we get the single line <code>[b][R[a][b]]</code>. The spelling <code>b</code> is chosen fresh. We can use that name on later lines because its declaration and the fact about it have entered the context together.</p>
+    <p>Now suppose the conclusion also contained <code>[S[y]]</code>, with <code>S[]</code> fixed. The result would be <code>[b][R[a][b]][S[b]]</code>. We could not introduce a different name for each assertion. The one binding for <code>y</code> has to survive the application.</p>
+    <h3>Can the required evidence itself be an inference?</h3>
+    <p>Consider <code>[[P[a]]:[Q[a]]]:[R[a]]</code> with the ordinary names fixed. The left side of the outer colon contains one component. That component is the entire inference <code>[P[a]]:[Q[a]]</code>. To draw the conclusion we need that inference as evidence. The fact <code>Q[a]</code> alone does not match the required component. We will see under <a href="#closure">closure</a> how a short proof can give us the missing inference.</p>
+  </section>
+
+  <section id="specialisation">
+    <h2>How can we specialise a formulator with positions?</h2>
+    <p>Supplying <code>a</code> for <code>x</code> replaced a name with no positions. If the input is a unary formulator <code>F[]</code>, we need to specify what becomes of its child wherever the rule uses it. We will describe two methods. For clarity, assume throughout the examples that the names we supply from outside have already been declared.</p>
+    <h3>First method. Fill positions in a pattern.</h3>
+    <p>A <dfn id="term-positional-template" title="positional template">positional template</dfn> is a formula in which specified empty positions receive the original arguments. For example, take <code>[F[]][F[a]]:[Q[a]]</code> with <code>a</code> and <code>Q[]</code> fixed. Supply the fixed unary name <code>P[]</code> for <code>F[]</code>. Its empty position takes the child <code>a</code>. The hypothesis becomes <code>P[a]</code>. Supplying <code>P[]</code> has chosen what the hypothesis says. We still need evidence for it.</p>
+    <p>The template must be well scoped. A bare ordinary template must be a name in the surrounding vocabulary. A bare pattern reserved for transcripts, such as <code>@[]</code>, cannot be supplied as a name. A statement containing several components cannot serve as the one formula required here.</p>
+    <h4>Which positions are free to be filled?</h4>
+    <p>First resolve the pins of the template. The first direct bare declaration of each local binding reserves the positions of its formulator. Its empty positions stay with that declaration. Every remaining written slot, including one in a later occurrence of that binding, is a <dfn id="term-free-slot" title="free slot">free slot</dfn>. The number of free slots of the template is its <dfn id="term-order" title="order">order</dfn> in this vocabulary.</p>
+    <p>Take <code>[s[]]:[s[b]]</code> with only <code>b</code> fixed. There is one written slot. It belongs to the local declaration of <code>s[]</code>, so the order is zero. If we fix <code>s[]</code> outside the word, the first component becomes a use of that name. Now the slot is free and the order is one. This is why counting printed pairs alone can give the wrong answer.</p>
+    <h4>Which original child goes into which slot?</h4>
+    <p>Number the original arguments of the input head from left to right, starting at one. Number the free slots of the template in the same direction. By default the first slot takes the first argument, the second takes the second argument, and so on. Any remaining arguments are dropped. This default works only if there are at least as many arguments as free slots.</p>
+    <p>We may instead give one argument number for each free slot. A number may be repeated, and the order may change. No number may refer to an argument that does not exist. For the use <code>F[a][b][c]</code> the three arguments are <code>a</code>, <code>b</code> and <code>c</code>.</p>
+    <dl class="wordList">
+      <dt><code>G[][]</code></dt><dd>With the default choice we get <code>G[a][b]</code>. The third argument has no destination.</dd>
+      <dt><code>G[][]</code></dt><dd>With the choice <code>3, 1</code> we get <code>G[c][a]</code>. The first free slot takes the third argument and the second free slot takes the first argument.</dd>
+      <dt><code>G[][][]</code></dt><dd>With the choice <code>3, 1, 3</code> we get <code>G[c][a][c]</code>. This time the third argument is copied.</dd>
+    </dl>
+    <p>These examples use two distinct fixed names, <code>G[][]</code> and <code>G[][][]</code>. In mathematical notation, for an input of arity <i>n</i> and a template of order <i>m</i>, the choice is a function from the numbers 1 through <i>m</i> to the numbers 1 through <i>n</i>. Here a function simply assigns one permitted argument number to each slot number.</p>
+    <h4>Why do the free slots have to stay together?</h4>
+    <p>Look at <code>F[x][P[x]]</code> where <code>F[][]</code> controls <code>x</code>. The first argument supplies the declaration needed by the second. We must preserve this connection if we put those arguments into a new pattern. The kernel checks three conditions.</p>
+    <ul>
+      <li>All free slots in the template must have the same immediate parent. For fixed names, <code>R[G[][]]</code> has both slots under <code>G[][]</code>. In <code>G[P[]][Q[]]</code> the slots lie under two different parents, so this positional template fails the test.</li>
+      <li>No free slot may be a direct output of an inference. Putting an existing name in that position could make it look as if the inference had just introduced the name.</li>
+      <li>Dropping an argument must leave in place every declaration needed by the retained arguments. Keeping only <code>P[x]</code> in the example would remove the pin shared with the first argument. That choice is forbidden.</li>
+    </ul>
+    <h3>Second method. Name the arguments in a formula.</h3>
+    <p>For an input of positive arity, we may give each argument its own temporary name and write a single formula using those names. We call this a <dfn id="term-named-abstraction" title="named abstraction">named abstraction</dfn>. For example, the instruction <code>(u) ↦ G[u][u]</code> says to take the argument supplied for <code>u</code> and put it in both places. The arrow separates the temporary parameter on the left from the expression we will build on the right. With <code>a</code> fixed, <code>F[a]</code> becomes <code>G[a][a]</code>.</p>
+    <p>Choose one distinct nullary name for each original position. These are called <dfn id="term-formal-parameter" title="formal parameter">formal parameters</dfn> because they stand for the arguments while we describe the replacement. Inside this description a formal parameter takes precedence over an ambient name with that spelling. The expression after the arrow, called the <dfn id="term-body" title="body">body</dfn>, must be a well-scoped formula. It cannot be a bare ordinary name or a transcript. Each ordinary occurrence must be fixed, a formal parameter or locally bound. The body can use a parameter several times, change the order of the parameters, or leave one out.</p>
+    <p>This method can place arguments at different depths in the body. Before allowing it, the kernel inspects every original use of the input, excluding the direct declarations that the application consumes. At each use all the immediate arguments must be nonempty and that head must control none of their declarations. Even a use that another replacement will later discard is checked.</p>
+    <p>For example, <code>(u) ↦ P[u]</code> works at <code>F[a]</code> with fixed <code>a</code>. It fails at <code>F[x]</code> when that occurrence of <code>F[]</code> pins <code>x</code>. The positional template <code>P[]</code> is permitted in the latter case because the bracket holding the argument is kept and a common parent controls the local name.</p>
+    <h3>What happens when several inputs are supplied?</h3>
+    <p>List distinct inputs in order of their first direct declarations in the written inference. Check every supply, including one for an input that turns out to be unused. Identify replacements by their bindings throughout the original word, even inside nested inferences. First transform the children of a use. Then put those transformed children into a fresh copy of the replacement. In the positional method keep the brackets around each filled slot. In the named method replace the formal occurrences.</p>
+    <p>A copy keeps its references to names fixed outside it. Bindings private to the copy receive independent names when necessary. The kernel does not go through the inserted material again applying the same replacements. This is what <dfn id="term-simultaneous" title="simultaneous">simultaneous</dfn> replacement means here. To see the effect, take <code>F[G[a]]</code> and supply <code>P[]</code> for <code>F[]</code> and <code>Q[]</code> for <code>G[]</code>. The inner use gives <code>Q[a]</code>. Putting that whole child in the outer slot gives <code>P[Q[a]]</code>.</p>
+    <div class="checkpoint">
+      <h3>When may an input be left out?</h3>
+      <p>Suppose we have <code>[z][Z[]]:[Z[z]]</code>. We supply the template <code>P[a]</code> for <code>Z[]</code>, with <code>P[]</code> and <code>a</code> fixed. Do we still need to supply anything for <code>z</code>?</p>
+      <details><summary>Trace both cases</summary><p>The replacement has no free slots. The use <code>Z[z]</code> becomes <code>P[a]</code>, and the only use of <code>z</code> disappears. We may omit that input. Now change the rule to <code>[z][Z[]][Q[z]]:[Z[z]]</code>. The replacement leaves the hypothesis <code>Q[z]</code> in place. We must supply a value for <code>z</code> and evidence for the resulting hypothesis. In general, omission is allowed only if no use of the binding survives.</p></details>
+    </div>
+  </section>
+
+  <section id="closure">
+    <p class="partLabel">Rule 3</p>
+    <h2>How do we close an argument?</h2>
+    <p>Suppose we set out to show that whenever <code>P[a]</code> is given we may conclude <code>Q[a]</code>. Inside a child block we are allowed to assume <code>P[a]</code>. Outside that block we have no right to keep the assumption as an unconditional fact. What we can keep is a record of how the conclusion depends on it.</p>
+    <p>We call the operation that turns a finished block into a statement <dfn id="term-closure" title="closure">closure</dfn>. We say that an assumption is <dfn id="term-discharge" title="discharge">discharged</dfn> when we put it on the premise side of a returned inference. It is then a requirement for using that inference. The parent receives the result of the child's reasoning without receiving the child's private assumptions as available evidence.</p>
+    <h3>What exactly does the parent receive?</h3>
+    <p>Start with <code>P[]</code> and <code>Q[]</code> fixed. Suppose <code>Q[a]</code> is already available and <code>a</code> is fixed as well. Open a child, assume <code>P[a]</code>, and cite <code>Q[a]</code>. The child has a local assumption even though the citation did not need it. Close the child on its last conclusion. The result for the parent is <code>[[P[a]]:[Q[a]]]</code>. Its one component is exactly the inference required by the <a href="#application">earlier example with an inference as a hypothesis</a>.</p>
+    <p>For a more substantial calculation, suppose the context fixes <code>P[]</code>, <code>Q[]</code> and <code>R[]</code> and supplies both <code>[x][P[x]]:[Q[x]]</code> and <code>[y][Q[y]]:[R[y]]</code>. We can use them in succession. This way of joining two inferences is often called <dfn id="term-composition" title="composition">composition</dfn>.</p>
+    <ol class="derivation">
+      <li><code>[a][P[a]]</code><p>Open a child. Choose an arbitrary new parameter <code>a</code> and assume <code>P[a]</code>.</p></li>
+      <li><code>[Q[a]]</code><p>Use the first inherited inference with <code>a</code> for <code>x</code>. Step 1 supplies its hypothesis.</p></li>
+      <li><code>[R[a]]</code><p>Use the second inherited inference with <code>a</code> for <code>y</code>. Step 2 supplies its hypothesis.</p></li>
+      <li class="returned"><code>[[a][P[a]]:[R[a]]]</code><p>Close the child with its last conclusion. The outer pair makes a statement containing the inference. The intermediate fact <code>Q[a]</code> remains in the proof history.</p></li>
+    </ol>
+    <h3>How is the returned statement constructed in general?</h3>
+    <ol class="reasoning">
+      <li><strong>Build the premise.</strong> Join the assumption lines made directly in the block in the order they were made. Keep only the first declaration of each local parameter. Omit bare declarations of inherited names and of names already generated by deductions. Keep all other components, including repeated assertions, later assumptions and empty positions. Call the resulting statement <i>L</i>.</li>
+      <li><strong>Choose what to return.</strong> Select assertions available in the block and any names generated by deductions in that block. Only these generated names may be selected as bare outputs. Keep repeated facts and each explicitly selected output declaration once. If no choice is made, use the last local conclusion. If there is no such conclusion, the default selection is empty.</li>
+      <li><strong>Check the premise for dependencies.</strong> If the selection is nonempty, no locally generated name may occur anywhere in <i>L</i>. This includes a generated name that was left out of the selection. The premise must be meaningful before we have obtained any of these outputs.</li>
+      <li><strong>Restore missing declarations.</strong> If a selected fact uses a locally generated name, the result must say where the name comes from. Visit the selected facts in order and the nodes in each fact in the <a href="#equivalence">preorder described above</a>. Start with an insertion point at the front of the selection. On first needing a missing name, insert its declaration there and advance past it. If a needed declaration was explicitly selected further along, advance past it. Never move the insertion point back. The resulting statement is called <i>R</i>.</li>
+    </ol>
+    <p>There are three possible returns. If <i>R</i> is empty, the block returns the empty statement. If <i>R</i> is nonempty and <i>L</i> is empty, return <i>R</i> itself. If both are nonempty, put the colon between the two statements and surround the result by one pair of brackets to give <code>[L:R]</code>. Here the letters <code>L</code> and <code>R</code> stand for the whole statements just constructed.</p>
+    <p>Check the result in the vocabulary with which the child opened. Only the direct parent can receive it. When returning it, preserve every inherited reference and choose new local spellings if an intervening declaration in the parent would cause a conflict.</p>
+    <h3>Why restore the names of witnesses?</h3>
+    <p>Fix the binary formulator <code>R[][]</code> and suppose we have <code>[x]:[y][R[x][y]]</code>. For any input this rule offers one new name related to it. Open a child with the parameter <code>u</code>. Apply the rule at <code>u</code> to obtain <code>[v][R[u][v]]</code>. The name <code>v</code> is now available. Supply it to the rule to obtain <code>[w][R[v][w]]</code>.</p>
+    <p>Select only <code>R[u][v]</code> and <code>R[v][w]</code>. The first fact needs a declaration of <code>v</code>. The second uses that same <code>v</code> and also needs <code>w</code>. The kernel restores the two declarations, in that order. The parent receives</p>
+    <pre><code>[[u]:[v][w][R[u][v]][R[v][w]]]</code></pre>
+    <p>Only <code>u</code> is an input. The formula says that the first output can be used as the starting point for the second step. If we had independently renamed its two occurrences we would have lost that conclusion.</p>
+    <div class="checkpoint">
+      <h3>Can a later assumption prevent closure?</h3>
+      <p>After obtaining <code>v</code>, suppose we add the assumption <code>[R[v][u]]</code>. Can we now close the argument by selecting only <code>R[v][w]</code>?</p>
+      <details><summary>Explain the dependency</summary><p>The new assumption would put <code>v</code> on the left of the returned colon. That name is available only because the child has already used the rule once. To apply the proposed result, we would have to know an output before we could state its premise. The third step of closure therefore fails. Changing to a different nonempty selection would leave the same problem in the premise.</p></details>
+    </div>
+  </section>
+
+  <section id="equality">
+    <p class="partLabel">Rule 4</p>
+    <h2>How can we introduce a new name by equality?</h2>
+    <p>Sometimes a calculation uses the same long expression many times. We would like to introduce a name for it and give a reason for passing from the new name to the old expression. To explain how the kernel does that, we first need to spell out what the equality sign means in this rule.</p>
+    <h3>Read equality as an inference about tests.</h3>
+    <p>Suppose <code>a</code> and <code>b</code> are fixed. A <dfn id="term-test" title="test">test</dfn> here is an expression with one argument place, used to make a claim about whatever we put in that place. For example, the test <code>P[]</code> gives <code>P[a]</code> at <code>a</code> and <code>P[b]</code> at <code>b</code>. We can reason with a test whose precise form we have left open by declaring a fresh unary input <code>H[]</code>.</p>
+    <p>For this rule the assertion written as <i>b</i> = <i>a</i> uses the following formula, called <dfn id="term-leibniz-equality" title="leibniz equality">Leibniz equality</dfn>.</p>
+    <pre><code>[H[]][H[b]]:[H[a]]</code></pre>
+    <p>The first component gives us a choice of any permitted unary test. The second asks for evidence that the chosen test holds at <code>b</code>. The conclusion gives the same test at <code>a</code>. In particular, if we choose <code>P[]</code> and already have <code>P[b]</code>, we may obtain <code>P[a]</code>. The direction of this particular application matters. In the next proof we will need to go the other way.</p>
+    <p>In the raw alphabet <code>=</code> is a literal. It is the displayed inference that tells the kernel what deduction we intend. In the rest of this section the notation <i>U</i> = <i>V</i> abbreviates that inference with <i>U</i> and <i>V</i> in the two argument places and a test name chosen fresh each time.</p>
+    <h3>Which definitions may we introduce?</h3>
+    <p>A <dfn id="term-definition" title="definition">definition</dfn> made by this rule introduces a fresh formulator together with an equation explaining how it is related to an expression we can already write. Here is the full procedure.</p>
+    <ol class="reasoning">
+      <li>Choose a fresh ordinary formulator. If it has <i>n</i> positions, choose <i>n</i> distinct nullary formal parameters. Their order tells us which parameter fills each position. A new nullary name requires no parameters.</li>
+      <li>Write one well-scoped formula for the right side. It may be a bare name. It may not be a transcript or a statement. Every ordinary occurrence must refer to a previously fixed name, to a formal parameter or to a local binding. The formal parameters stand for themselves within this description and may be repeated, rearranged or left unused. The new head may occur nowhere in its own defining expression.</li>
+      <li>Put the parameters, in order, into the new head. Use the resulting expression on the left of the equality and the chosen formula on the right. Write the equality in the test form just explained.</li>
+      <li>If there are parameters, make them inputs of an inference whose one resulting fact is that equality. If there are none, use the equality directly. Check scope and choose fresh spellings for local names wherever necessary. Conclude the bare declaration of the new formulator and its law together.</li>
+    </ol>
+    <h3>What does this give for a unary name?</h3>
+    <p>Fix <code>G[][]</code>. We often need the expression with the same argument in both places. Introduce <code>d[]</code> by the definition usually written <i>d</i>(<i>x</i>) = <i>G</i>(<i>x</i>, <i>x</i>). The new unary formulator has one position, so choose one formal parameter <code>x</code>. Fill the new head to get <code>d[x]</code>. The right side is <code>G[x][x]</code>.</p>
+    <p>The equality between these two expressions is <code>[H[]][H[d[x]]]:[H[G[x][x]]]</code>. To state it for every input, surround that whole equality with one pair of brackets and put <code>[x]:</code> in front. Finally state the new name and the resulting inference together.</p>
+    <pre><code>[d[]][[x]:[[H[]][H[d[x]]]:[H[G[x][x]]]]]</code></pre>
+    <p>To use this law at a fixed <code>a</code>, first apply the outer inference with <code>a</code> for <code>x</code>. This gives the equality at <code>a</code>. Next choose <code>P[]</code> for its test. Given <code>P[d[a]]</code>, the second application produces <code>P[G[a][a]]</code>. Each of these transitions is a deduction. The kernel requires a reason for each use of the equation. It leaves earlier lines unchanged.</p>
+    <h3>Why can we not give every list a name this way?</h3>
+    <p>Suppose <code>x</code> and <code>y</code> are fixed. The expression <code>[x][y]</code> is a statement with two components. Putting one more pair around it produces a statement with one group. Neither supplies the single defining formula required by step 2. Thus this rule alone does not provide a way to construct an ordered pair in every theory. A theory that needs pairs must give its own account of them.</p>
+  </section>
+
+  <section id="witness">
+    <h2>How do the four rules work together?</h2>
+    <p>We will prove a result without assuming any additional mathematical facts. Let <code>P[]</code> be any unary formulator and <code>a</code> any variable. If we have <code>P[a]</code>, we want to be able to introduce a fresh <code>b</code> and obtain <code>P[b]</code>. The goal, written as a statement containing a single inference, is</p>
+    <pre><code>[[P[]][a][P[a]]:[b][P[b]]]</code></pre>
+    <p>Why not just use <code>a</code> as the output? The right side requires a fresh name, and <code>a</code> already appears in the premise. Instead we will introduce <code>b</code> by equality with <code>a</code>. We must then justify the fact about <code>b</code>.</p>
+
+    <h3>Work out which test we need.</h3>
+    <p>Our equality <i>b</i> = <i>a</i> lets us pass a test from <code>b</code> to <code>a</code>. Choosing <code>P[]</code> as that test would require <code>P[b]</code>, the very fact we are trying to establish. Instead we want the result of the test at <code>a</code> to be the inference that takes <code>P[a]</code> to <code>P[b]</code>.</p>
+    <p>Write that desired inference as <code>[P[a]]:[P[b]]</code>. Replace its occurrence of <code>a</code> with a temporary parameter <code>t</code>. We have found a test with body <code>[P[t]]:[P[b]]</code>. The following two substitutions show why it works.</p>
+    <dl class="wordList">
+      <dt>Put <code>b</code> for <code>t</code>.</dt>
+      <dd>The test is <code>[P[b]]:[P[b]]</code>. We can prove this inference by assuming <code>P[b]</code>, citing the assumption and closing that small argument.</dd>
+      <dt>Put <code>a</code> for <code>t</code>.</dt>
+      <dd>The test is <code>[P[a]]:[P[b]]</code>. This is precisely the implication we want. An <dfn id="term-implication" title="implication">implication</dfn> here is an inference saying that given one assertion we can conclude another.</dd>
+    </dl>
+    <h3>Check each line of the proof.</h3>
+    <p>Read the following steps in order. Steps 3 and 4 are indented because they take place in a child block. The number at the left of each line belongs to the explanation. It is not a character in the expression.</p>
+    <ol class="derivation" id="allRulesProof">
+      <li><code>[P[]][a][P[a]]</code><p>Open a block and assume this statement. The first two components introduce the parameters. The third makes <code>P[a]</code> available for use inside the block.</p></li>
+      <li><code>[b][[H[]][H[b]]:[H[a]]]</code><p>Use <a href="#equality">introduction by equality</a> to give the existing name <code>a</code> a fresh name <code>b</code>. The second component is the equality. The declaration <code>[b]</code> by itself gives no evidence for <code>P[b]</code>.</p></li>
+      <li class="inside"><code>[P[b]]</code><p>Open a child block and assume <code>P[b]</code>. This temporary assumption is allowed because we are about to prove a conditional result. The parent cannot use the assumption as a fact.</p></li>
+      <li class="inside"><code>[P[b]]</code><p>Use <a href="#citation">citation</a> to conclude exactly what we assumed in step 3. This line is justified in the child.</p></li>
+      <li><code>[[P[b]]:[P[b]]]</code><p>Use <a href="#closure">closure</a> on steps 3 and 4. The child's assumption becomes the premise and its conclusion becomes the result. The parent receives the inference. It still has no separate assertion <code>P[b]</code>.</p></li>
+      <li><code>[[P[a]]:[P[b]]]</code><p>Use <a href="#application">full application</a> on the equality in step 2. Supply the <a href="#specialisation">named abstraction</a> <code>(t) ↦ [P[t]]:[P[b]]</code> for <code>H[]</code>. The equality requires the test at <code>b</code>, which step 5 supplies. It gives the test at <code>a</code>, which is the line shown here.</p></li>
+      <li><code>[P[b]]</code><p>Apply the inference in step 6. Its only requirement is <code>P[a]</code>, which has been available since step 1. We have now justified <code>P[b]</code> in the parent independently of the temporary assumption in step 3.</p></li>
+      <li class="returned"><code>[[P[]][a][P[a]]:[b][P[b]]]</code><p>Close the block opened in step 1 and select the fact from step 7. The selected fact uses the name generated at step 2. Closure restores the declaration of <code>b</code> on the right. The three components from step 1 make up the left side. The returned statement is the goal.</p></li>
+    </ol>
+    <p>The result says we can supply a fresh name satisfying the given test. It does not claim that the new name denotes something different from what <code>a</code> denotes. In fact, our proof chose an equal name on purpose.</p>
+  </section>
+
+  <section id="theory">
+    <h2>How does a proof become part of a theory?</h2>
+    <p>We can now say exactly what it means for an assertion to follow from a context. A <dfn id="term-derivation" title="derivation">derivation</dfn> is a valid argument that supplies the required result. We write</p>
+    <p class="mathLine"><i>Σ</i> | <i>Γ</i> ⊢ <i>A</i></p>
+    <p>to say that, with the names in <i>Σ</i> fixed and the assertions in <i>Γ</i> available, a valid argument can return the one-component statement <code>[A]</code>, up to semantic equivalence, without adding assumptions in its outermost block. Children can introduce local assumptions and discharge them. The vertical bar separates the vocabulary from the available assertions. The symbol <strong>⊢</strong>, called a <dfn id="term-turnstile" title="turnstile">turnstile</dfn>, reads “we can derive”. It describes a proof from outside the language. The colon is a character we use to construct an inference inside the language.</p>
+    <h3>Can we derive one inference from another without being able to cite it?</h3>
+    <p>Fix <code>P[]</code> and <code>Q[]</code>. Call the first inference below <i>I</i> and the second <i>J</i>. These letters are abbreviations in our discussion.</p>
+    <div class="wordPair"><code>[x][P[x]]:[Q[x]]</code><code>[x][P[x]][P[x]]:[Q[x]]</code></div>
+    <p>Both are expressions. They are not semantically equivalent. The first root has three children and the second has four. They are not evidence equivalent either. The additional <code>P[x]</code> is a hypothesis. The comparison for citation can remove repeated declarations of the same input, but it retains repeated hypotheses. To pass from one inference to the other we need a proof.</p>
+    <h4>From the first inference to the second</h4>
+    <p>Assume <i>I</i> is available. Open a child and assume <code>[u][P[u]][P[u]]</code>. Apply <i>I</i> at <code>u</code>. It needs one occurrence of <code>P[u]</code> and we have it. Conclude <code>Q[u]</code>. Close the child. Both copies of the hypothesis enter the premise, even though the application needed only one. This gives <i>J</i> with the local letter <code>u</code> in place of <code>x</code>. Allowing an additional assumption in this way is called <dfn id="term-weakening" title="weakening">weakening</dfn>.</p>
+    <h4>From the second inference to the first</h4>
+    <p>Assume <i>J</i> is available. This time open the child with just <code>[u][P[u]]</code>. Apply <i>J</i> at <code>u</code>. It asks for <code>P[u]</code> twice. The fact from the assumption remains available after the first check, so the same fact meets the second requirement. Conclude <code>Q[u]</code> and close. The child made only one assumption of <code>P[u]</code>. Its closure gives <i>I</i>. Passing from the repeated hypothesis to one copy in this way is called <dfn id="term-contraction" title="contraction">contraction</dfn>.</p>
+    <p>The inferences are <dfn id="term-mutual-derivability" title="mutual derivability">mutually derivable</dfn>, meaning that each can be derived with the other given. We have shown this by two arguments. We have not proved a general permission to exchange <code>K[I]</code> and <code>K[J]</code> for any fixed unary formulator <code>K[]</code>. That would be a further claim about what happens inside another expression.</p>
+    <h3>Close the whole development.</h3>
+    <p>A <dfn id="term-theory" title="theory">theory</dfn> can be developed as an argument. We begin by declaring the formulators we want to use and assuming certain assertions. The starting assertions we take for granted in a theory are its <dfn id="term-axiom" title="axiom">axioms</dfn>. An assertion we establish by a proof in that theory is a <dfn id="term-theorem" title="theorem">theorem</dfn>. Once the proof has returned its result to the theory, the result becomes available for later proofs.</p>
+    <p>Start a theory with no inherited names or facts. Declare <code>P[]</code> and <code>Q[]</code>. Assume <i>I</i> as an axiom. In a child prove <i>J</i> by the first argument above. Receive that result and select it when closing the theory itself. To see exactly where each pair of brackets comes from, build the word in three stages.</p>
+    <ol class="derivation">
+      <li><code>[P[]][Q[]][[x][P[x]]:[Q[x]]]</code><p>This is the premise of the outer inference. The two declarations are followed by the axiom <i>I</i> enclosed in its own pair of brackets.</p></li>
+      <li><code>[[u][P[u]][P[u]]:[Q[u]]]</code><p>This is the selected conclusion. It has one component, the proved inference <i>J</i>. We have used <code>u</code> for its local variable.</p></li>
+      <li class="returned"><code>[[P[]][Q[]][[x][P[x]]:[Q[x]]]:[[u][P[u]][P[u]]:[Q[u]]]]</code><p>Put a colon between the two statements and one pair of brackets around the resulting inference. This is the statement returned by closure of the whole theory.</p></li>
+    </ol>
+    <p>The outer colon now pins both unary formulators. That one binding for <code>P[]</code> connects its uses in the assumed rule to its uses in the proved rule. The inner colons still control their own variables, <code>x</code> and <code>u</code>. The brackets give us the structure of the word, the pins tell us which occurrences belong together, and the two closures explain how we earned the right to write it as a conclusion.</p>
+    <div class="nextReading">
+      <h3>Where can I go next?</h3>
+      <p>To try writing a proof, open the <a href="tutorial.html">interactive tutorial</a>. To look up a particular proof step, use the <a href="deduction.html">deduction rules</a>. The <a href="manual.html">documentation</a> explains how to enter these expressions in the editor and how to check the results.</p>
+      <a href="#kernel">Return to the beginning ↑</a>
+    </div>
+  </section>
+</article>
+</main>
+<footer id="footer"></footer>
+<script src="data/catalogue.js"></script>
+<script src="assets/app.js?v=40"></script>
+<script src="assets/kernel.js?v=1"></script>
+</body>
+</html>

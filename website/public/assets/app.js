@@ -60,7 +60,8 @@ function shell(){
   link('map','Theory map','map'),link('team','Meet the team','team'),
   link('milo','Train Milo','cap'),link('about','About','info')
  ])+group('navLearn','Learn',[
-  link('manual','Documentation','book'),link('deduction','Deduction rules','file'),
+  link('manual','Documentation','book'),link('kernel','The [ADA] kernel','code'),
+  link('deduction','Deduction rules','file'),
   link('tutorial','Tutorial','book'),link('masterclass','Masterclass','cap'),
   link('strategies/index','Proof strategies','book'),link('structure','Saturation and uniformity','info')
  ])+link('why','Why [ADA]?');

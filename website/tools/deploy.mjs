@@ -113,6 +113,7 @@ function snapshot() {
       'public/assets/masterclass-abstraction.js', 'public/assets/masterclass-witnesses.js',
       'public/assets/masterclass-naming.js', 'public/assets/masterclass-classical.js', 'public/assets/masterclass-adjunction.js',
       'public/manual.html','public/assets/manual.js','public/assets/manual.css','tools/build_manual.py',
+      'public/kernel.html','public/assets/kernel.css','public/assets/kernel.js',
       'public/deduction.html','public/assets/deduction.css','public/assets/deduction.js',
       'src/manual.html','src/manual_start.html','src/manual_views.html','src/manual_core.html',
       'src/manual_lab.html','src/manual_practice.html',
