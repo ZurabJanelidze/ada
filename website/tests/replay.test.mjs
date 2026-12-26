@@ -35,6 +35,20 @@ test('accepts the Python emitted for proofs, definitions, witnesses and abstract
   assert.equal(countDeductions(text),2);
 });
 
+test('v57 permits the omitted input constant only among application inputs', () => {
+  const replay=body("theory.conclude('rule', 'x', ada.N, 'y', ada.N, 'z')",
+    "theory._apply('rule', ada.N, 'y', full_only=True, outputs=('w',))");
+  assert.equal(validateReplay(replay,0,true,'57'),replay);
+  assert.equal(countDeductions(replay),2);
+  for (const kernel of ['53','54','55']) reject(replay,0,true,kernel);
+  for (const bad of [
+    'theory.assume(ada.N)', 'theory.conclude(ada.N)', "theory.conclude(ada.N, 'x')",
+    "theory.conclude('rule', ada.N())", "theory.conclude('rule', ada.N.extra)",
+    "theory.conclude('rule', adaXN)", "theory.conclude('rule', ada.other)",
+    "theory._apply('rule', full_only=True, outputs=(ada.N,))"
+  ]) reject(body(bad),0,true,'57');
+});
+
 test('count only public declarations and ignore private proof names and local binders', () => {
   // Taken from the publication checker: P(u) pins u, and for any v,
   // P(v) implies R(v) pins R(), with v scoped inside the rule.

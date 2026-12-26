@@ -1177,6 +1177,37 @@ test('automatic proof saves update only the existing private revision and leave 
   assert.equal(manual.credited?.id,before.id);
 });
 
+test('publication saves and recovery snapshots identify the current checkers',async t=>{
+  const {call,register}=client(t);
+  const cookie=await register();
+  const data={title:'Finite lattices',raw:manuscript};
+  const normal=await call('drafts',{cookie,data});
+  assert.equal(normal.status,201,normal.error);
+  assert.equal(normal.checkerVersions,undefined);
+  const created=await call('drafts',{cookie,data:{...data,forPublication:true}});
+  assert.equal(created.status,201,created.error);
+  assert.deepEqual(created.checkerVersions,checker.kernels);
+  const path='drafts/'+created.draft.id;
+  const update={cookie,method:'PUT',data:{...created.draft,forPublication:true}};
+  const saved=await call(path,update);
+  assert.equal(saved.status,200,saved.error);
+  assert.deepEqual(saved.checkerVersions,checker.kernels);
+  const recovered=await call(path+'?snapshot=1',{cookie});
+  assert.deepEqual(recovered.draft,saved.draft);
+  assert.equal(recovered.published,false);
+  assert.deepEqual(recovered.checkerVersions,checker.kernels);
+  const stale=await call(path,update);
+  assert.equal(stale.status,409);
+  assert.equal(stale.checkerVersions,undefined);
+  assert.equal((await call(path,{cookie})).checkerVersions,undefined);
+  const manual=await call(path,{cookie,method:'PUT',data:saved.draft});
+  assert.equal(manual.status,200,manual.error);
+  assert.equal(manual.checkerVersions,undefined);
+  const auto=await call(path+'?autosave=1',{cookie,method:'PUT',data:{...manual.draft,forPublication:true}});
+  assert.equal(auto.status,200,auto.error);
+  assert.equal(auto.checkerVersions,undefined);
+});
+
 test('publication saves keep the exact revision private and defer recognition of public proof credit',async t=>{
   const {cookie,call,inspect}=await updateWorkflow(t,originRaw({generated:'----10'}));
   const before=await inspect();

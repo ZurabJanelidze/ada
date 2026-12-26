@@ -2,7 +2,7 @@ import {pythonArchive, archiveStatements, matchingArchive, storedPython} from '.
 import {packStructure, readStructure} from './structure.mjs';
 import {messages} from './messages.mjs';
 import {countFormulators} from './replay.mjs';
-import { currentChecker, reportKernel } from './checker-versions.mjs';
+import { checkerVersion, currentChecker, reportKernel, supportedKernels } from './checker-versions.mjs';
 import { manuscriptDeclarations, structureShape } from './declarations.mjs';
 import { entirelyGenerated, generatedField, generatedProofStamps, matchingDraftProofStamps,
   checkedEdition, earlierProofs, currentOrigins, completeOriginReport, proofStrategies, portableOrigins } from './proof-origins.mjs';
@@ -14,6 +14,9 @@ const utf8 = new TextEncoder();
 const maxSource = 1_800_000; // Leave room for metadata under D1's row limit.
 const maxBody = 4_000_000;
 const sessionLifetime = 60 * 60 * 24 * 14;
+// An editor left open across a deployment can compare its pinned checker
+// with the version that will validate this revision before loading scripts.
+const checkerVersions = Object.fromEntries(supportedKernels.map(kernel => [kernel, checkerVersion(kernel)]));
 const timestamp = () => new Date().toISOString();
 const uid = () => crypto.randomUUID();
 const hex = bytes => Array.from(new Uint8Array(bytes), n => n.toString(16).padStart(2, '0')).join('');
@@ -417,7 +420,8 @@ async function save(request, db, user, id, autosave) {
     try { credited=await recognizePublishedProofs(db,user,draft,data.raw); }
     catch { /* Optional origin metadata cannot interfere with saving work. */ }
   }
-  return json({ draft:readStructure(draft), ...(credited?{credited}:{}) }, id ? 200 : 201);
+  return json({ draft:readStructure(draft), ...(credited?{credited}:{}),
+    ...(!autosave && data.forPublication===true ? {checkerVersions} : {}) }, id ? 200 : 201);
 }
 
 // Imports in an .ada file are flattened in dependency order. The editor keeps
@@ -1462,7 +1466,7 @@ async function route(request, env) {
       if (url.searchParams.get('snapshot')==='1') {
         const used=await db.prepare('SELECT 1 FROM publications WHERE draft_id=? AND revision=?')
           .bind(id,draft.revision).first();
-        return json({draft,published:!!used});
+        return json({draft,published:!!used,checkerVersions});
       }
       const row=await exactDraftEdition(db,user,draft);
       const details=row ? await proofDetails(db,row) : {adaProofs:[],adaStrategies:{}};

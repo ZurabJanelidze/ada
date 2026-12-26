@@ -287,7 +287,42 @@ if(step===3) {
   assert(!instrument.verdicts.includes('confirmed'),'editing the proof must immediately remove its confirmation');
   await until(()=>instrument.verdicts.join()==='review',2000);
   view.dispatch({changes:{from:proof.from,to:proof.to,insert:''},userEvent:'input.type'});
-  await refusePublication({title:'Order and equality',summary:'No abstract on the cover.'},'0 confirmed proofs');
+  const cover={title:'Order and equality',summary:'No abstract on the cover.'};
+  // A release between opening this tab and publishing must preserve the edit
+  // privately and offer the saved draft in a fresh editor before loading scripts.
+  const id=new URL(location.href).searchParams.get('draft');
+  const snapshot=()=>ADACloud.api('drafts/'+encodeURIComponent(id)+'?snapshot=1');
+  const {draft:before}=await snapshot(),version=window.adaCheckerVersions['54'];
+  try {
+    window.adaCheckerVersions['54']='0'.repeat(64);
+    await reviewPublication(cover);
+    select('.cloud-form .cloud-submit').click();
+    await until(()=>select('.cloud-form h2')?.textContent==='Draft saved · Still private');
+    const form=select('.cloud-form'),link=form.querySelector('a[href*="draft="]');
+    assert(/updated/i.test(form.textContent)&&link?.target==='_blank'&&
+      new URL(link.href).searchParams.get('draft')===id,'stale checker must offer this draft in a new tab');
+    const {draft,published}=await snapshot();
+    assert(!published&&draft.revision>before.revision&&!draft.raw.includes('Conclude F(x)')&&
+      !(await ADACloud.api('publications?history=1')).publications.length,'save the changed draft privately');
+    assert(!checkerLoaded()&&!select('script[src*="reader-model"]'),'stale tab loaded checker scripts');
+    form.querySelector('.cloud-submit').click();
+    await appear('#workspacePublish:enabled');
+  } finally { window.adaCheckerVersions['54']=version; }
+  // Fail only the first request, then let the real v54 checker run on retry.
+  const head=document.head,append=head.append;
+  let attempts=0;
+  try {
+    head.append=function(...nodes){
+      const script=nodes.find(n=>n.matches?.('script[src*="python-export-v54.js"]'));
+      if(script&&++attempts===1) {
+        queueMicrotask(()=>script.dispatchEvent(new Event('error')));
+        return;
+      }
+      return append.apply(this,nodes);
+    };
+    await refusePublication(cover,'0 confirmed proofs');
+    assert(attempts===2,'retry the failed checker request once');
+  } finally { delete head.append; }
   assert(instrument.packets===0,'publishing a private draft should use the independent checker');
   assert(instrument.verdicts.join()==='missing','missing proof after rejected publication: '+instrument.verdicts);
   await failedChecker({title:'Order and equality',summary:'No abstract on the cover.'},true);

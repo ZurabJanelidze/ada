@@ -35,7 +35,7 @@ const loader = [
   'import ada'
 ];
 
-function theorySource(index, editions, names, body) {
+function theorySource(index, editions, names, body, kernel) {
   const main=index===editions.length-1;
   const entry=editions[index];
   const source=['# -*- coding: utf-8 -*-','# '+line(entry.title)+' '+entry.version,
@@ -44,7 +44,7 @@ function theorySource(index, editions, names, body) {
     source.push('from '+names[index-1]+' import theory as imported_'+index);
   }
   source.push('ada.notebook(printing=__name__ == "__main__", mode="console")','',
-    validateReplay(body,index,main),'');
+    validateReplay(body,index,main,kernel),'');
   if (!main) source.push('theory = imported_'+(index+1),'');
   return source.join('\n');
 }
@@ -82,7 +82,7 @@ export async function pythonArchive(editions, replay, boolean=false, kernel='53'
   const names=moduleNames(editions);
   const files=[file('ada.py',source)];
   for (let i=0;i<editions.length;i++) {
-    files.push(file(names[i]+'.py',theorySource(i,editions,names,bodies[i])));
+    files.push(file(names[i]+'.py',theorySource(i,editions,names,bodies[i],kernel)));
   }
   files.push(file('README.txt',instructions(editions,names)));
   const bytes=await makeZip(files);

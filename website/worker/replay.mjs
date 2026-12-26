@@ -11,7 +11,6 @@ const escape = r`\\(?:['"\\nrt]|x[\da-f]{2}|u[\da-f]{4}|U00(?:0[\da-f]|10)[\da-f
 const str = r`(?:'[^'\\]*(?:${escape}[^'\\]*)*'|"[^"\\]*(?:${escape}[^"\\]*)*")`;
 const tuple = r`\((?:${str},(?: ${str}(?:, ${str})*)?)?\)`;
 const literal = r`(?:${str}|ada\.abstract\(${tuple}, ${str}\))`;
-const args = r`${literal}(?:, ${literal})*`;
 
 const number = r`\d+(?:_\d+)*`;
 const root = r`(?:theory(?:_\d+)?|imported_\d+)`;
@@ -21,11 +20,16 @@ const result = r`(?:result_${number}|p\d+_result)`;
 const options = r`(?:name=${str}, )?theme='(?:theory|fitch)', auto_declare=(?:True|False)`;
 const start = line(r`(${root}) = ada\.argument\((?:(${root}), )?${options}\)`);
 const child = line(r`(${proof}) = ada\.argument\((${owner})(?:, (?:theme='fitch'|${options}))?\)`);
-const call = line(r`(${owner})\.(?:` +
+// v57 can leave an unused parameter between supplied inputs. Its serializer
+// writes the constant ada.N only in the input list following the rule.
+const application = input => r`${literal}(?:, ${input})*`;
+const calls = args => line(r`(${owner})\.(?:` +
   r`(?:assume|restate)\(${literal}\)|end\(${literal}?\)|` +
   r`introduce\(${literal}, ${tuple}, ${literal}\)|` +
   r`conclude\((?:(${proof})|${args})\)|_apply\(${args}, full_only=True, outputs=${tuple}\)|` +
   r`learn_definition\((?:\1\.assume\(${literal}\), origin='axiom'|${result}, origin='theorem')\))`);
+const legacyCall = calls(application(literal));
+const v57Call = calls(application(r`(?:${literal}|ada\.N)`));
 const conclude = line(r`${result} = (${owner})\.conclude\((${proof})\)`);
 const claim = line(r`claim_${number} = ${literal}`);
 const note = line(r`ada\.note\(${str}, '(?:Goal|Conjecture)'\)`);
@@ -139,7 +143,8 @@ function moduleFormulators(source,roots) {
 
 // Index is zero-based in the ordered list of ancestors followed by the
 // selected edition. A module can open a child of its parent, never edit it.
-export function validateReplay(body, index, isMain) {
+export function validateReplay(body, index, isMain, kernel='53') {
+  const call = kernel==='57' ? v57Call : legacyCall;
   if (typeof body !== 'string' || /[\0-\x09\x0b-\x1f\x7f-\x9f\u2028\u2029\ud800-\udfff]/u.test(body)) invalid();
   // Keep the memory cost independent of the number of blank or comment lines.
   let offset = 0;

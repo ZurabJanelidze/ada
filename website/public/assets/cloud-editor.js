@@ -428,6 +428,7 @@
 
   // Private saves never load the publication renderer or the isolated checker.
   const checkerScripts = new Map();
+  class CheckerLoadError extends Error {}
   function publicationChecker(editor) {
     // The selected editor option determines both the executable and the
     // checker fingerprint. No manuscript field can select or supply a script.
@@ -443,25 +444,50 @@
       throw Error('The publication checker for ada.py v'+kernel+' is unavailable. Reload the editor and try again.');
     return {kernel,version,asset,entry};
   }
-  function loadCheckerScript(name,version) {
-    if (checkerScripts.has(name)) return checkerScripts.get(name);
-    const task = new Promise((resolve, reject) => {
+  // The editor, contexts and script integrity values belong to one release.
+  // A new release may replace the scripts while this tab is still open.
+  function checkRelease(checker,versions) {
+    if (versions && versions[checker.kernel]!==checker.version)
+      throw new CheckerLoadError('The Lab updated the ada.py v'+checker.kernel+
+        ' publication checker while this tab was open. Open the saved draft in a new tab and try publishing again.');
+  }
+  function requestCheckerScript(name,version,integrity,signal,retry,label) {
+    signal.throwIfAborted();
+    return new Promise((resolve,reject)=>{
       const script = document.createElement('script');
-      const fail = () => {
+      const finish = (loaded,error) => {
         clearTimeout(timer);
-        checkerScripts.delete(name);
-        script.remove();
-        reject(Error('The publication checker could not load. Please try again.'));
+        signal.removeEventListener('abort',cancel);
+        script.onload=script.onerror=null;
+        if (!loaded) script.remove();
+        if (error) reject(error);
+        else resolve(loaded);
       };
-      const timer = setTimeout(fail, 90000);
-      if(window.adaCheckerIntegrity?.[name]&&/^https?:/.test(document.baseURI))
-        script.integrity=window.adaCheckerIntegrity[name];
-      script.src = '../assets/'+name+'.js?v='+encodeURIComponent(window.adaCheckerIntegrity?.[name]||version);
-      script.onload = () => { clearTimeout(timer); resolve(); };
-      script.onerror = fail;
+      const cancel=()=>finish(false,signal.reason);
+      const timer=setTimeout(()=>finish(false,new CheckerLoadError('The '+label+
+        ' took more than 90 seconds to load. Check your connection and try publishing again.')),90000);
+      signal.addEventListener('abort',cancel,{once:true});
+      if (integrity && /^https?:/.test(document.baseURI)) script.integrity=integrity;
+      script.src='../assets/'+name+'.js?v='+version+(retry?'&retry='+Date.now():'');
+      script.onload=()=>finish(true);
+      script.onerror=()=>finish(false);
       document.head.append(script);
     });
-    checkerScripts.set(name,task);
+  }
+  function loadCheckerScript(name,checker,signal,report) {
+    const integrity=window.adaCheckerIntegrity?.[name];
+    const key=name+':'+(integrity||checker.version);
+    if (checkerScripts.has(key)) return checkerScripts.get(key);
+    const label=name==='reader-model'?'manuscript reader':'ada.py v'+checker.kernel+' publication checker';
+    const task=(async()=>{
+      // Retry only the failed download, with the same pinned integrity.
+      if (await requestCheckerScript(name,checker.version,integrity,signal,false,label)) return;
+      signal.throwIfAborted();
+      report('Retrying the '+label+' download…');
+      if (!await requestCheckerScript(name,checker.version,integrity,signal,true,label))
+        throw new CheckerLoadError('The '+label+' failed to load twice. Check your connection, then open the saved draft in a new tab and try publishing again.');
+    })().catch(error=>{checkerScripts.delete(key);throw error});
+    checkerScripts.set(key,task);
     return task;
   }
   async function sourceHash(raw) {
@@ -477,11 +503,11 @@
   // with no theorems. Neither the editor's cache nor an earlier check counts.
   async function verifyEdition(raw, parents, checker, signal, report, progress) {
     const {kernel,version,asset,entry}=checker;
-    await Promise.all(['reader-model',asset].map(name=>loadCheckerScript(name,version)));
+    await Promise.all(['reader-model',asset].map(name=>loadCheckerScript(name,checker,signal,report)));
     signal.throwIfAborted();
     const check=window[entry];
     if (typeof window.adaReadingModel !== 'function'||typeof check !== 'function')
-      throw Error('The publication checker for ada.py v'+kernel+' is unavailable. Reload the editor and try again.');
+      throw new CheckerLoadError('The publication checker for ada.py v'+kernel+' could not start. Open the saved draft in a new tab and try publishing again.');
     report('Reading the saved manuscript and its inherited theories…');
     const [model,hash] = await Promise.all([window.adaReadingModel(raw,parents), sourceHash(raw)]);
     signal.throwIfAborted();
@@ -694,7 +720,8 @@
         // never use this revision to publish an edition.
         if (autosave) return {draft};
         // A committed save with a lost reply does not need to be repeated.
-        if (uncertain(error) && !latest.published && draft.revision===base+1) return {draft};
+        if (uncertain(error) && !latest.published && draft.revision===base+1)
+          return {draft,checkerVersions:latest.checkerVersions};
         // The intervening revision may already have been published. Allocate
         // a fresh one with the same conditional write, at most once.
         if (retry) return write(draft.revision,false);
@@ -718,7 +745,7 @@
   async function save(editor, publish = false) {
     if (busy) return;
     busy = true;
-    let saved = false, publishing = false, updating = false, savingForPublication = false;
+    let savedDraftId, publishing = false, updating = false, savingForPublication = false;
     if (!publish) window.addEventListener('beforeunload',warnWhileSaving);
     const buttons = Array.from(document.querySelectorAll('#workspaceSave,#workspacePublish'));
     buttons.forEach(b => b.disabled = true);
@@ -769,7 +796,7 @@
       if (publish&&(!draft?.id||(id&&draft.id!==id)||!Number.isSafeInteger(draft.revision)||
           (id?draft.revision<=revision:draft.revision!==1)||draft.title!==details.title||draft.raw!==raw))
         throw Error('The saved revision differs from the manuscript. Reopen it before publishing.');
-      saved = true;
+      savedDraftId = draft.id;
       savingForPublication = false;
       function acceptDraft() {
         if (editor.setSavedDraft) editor.setSavedDraft(draft);
@@ -821,6 +848,7 @@
         if (editor.getPublicationKernel()!==checker.kernel||editor.getDraftId()!==draft.id||editor.getRevision()!==draft.revision)
           throw Error('The draft changed during checking. Review the latest revision before publishing.');
       }
+      checkRelease(checker,result.checkerVersions);
       const checked=await checkPublication(raw,editor,checker,async (stats,signal)=>{
         sameRevision();
         if (typeof editor.recordProofs!=='function')
@@ -832,13 +860,14 @@
         const manuscript=value=>value.replace(/^\/\/ @proofs v1 [^\r\n]*\r?\n/m,'');
         if (typeof updated!=='string'||manuscript(updated)!==manuscript(raw))
           throw Error('The draft changed during checking. Review the latest revision before publishing.');
-        const {draft:next,credited}=await saveRevision(draft.id,draft.revision,draft.title,updated,null,{forPublication:true});
+        const {draft:next,credited,checkerVersions}=await saveRevision(draft.id,draft.revision,draft.title,updated,null,{forPublication:true});
         if (credited) notifyPublications();
         sameRevision();
         if (next?.id!==draft.id||next.revision<=draft.revision||next.raw!==updated)
           throw Error('The saved proof results differ from this draft. Reopen it before publishing.');
         draft=next;
         editor.setRevision(next.revision);
+        checkRelease(checker,checkerVersions);
         return sourceHash(updated);
       });
       const {stats:proofStats,prepared,python}=checked||{};
@@ -882,10 +911,14 @@
         publicationCredit(publication,proofStats)+
         '<a class="cloud-text" target="_blank" rel="noopener" href="../publication.html?id='+encodeURIComponent(publication.id)+'">View published edition ↗</a>');
     } catch (error) {
-      await showMessage(publishing?(updating?'Draft saved · Update unconfirmed':'Draft saved · Publication unconfirmed'):saved&&publish?'Draft saved · Still private':
+      const reopen=savedDraftId && error instanceof CheckerLoadError;
+      await showMessage(publishing?(updating?'Draft saved · Update unconfirmed':'Draft saved · Publication unconfirmed'):savedDraftId&&publish?'Draft saved · Still private':
         savingForPublication?'Workspace save unconfirmed':'Workspace',
         error.message+(savingForPublication?' Nothing was published. Keep this tab open and save a local .ada copy.':''),
-        location.protocol === 'file:' ? '' : '<a class="cloud-text" href="../workspace.html" target="_blank" rel="noopener">Open workspace ↗</a>');
+        location.protocol === 'file:' ? '' : reopen ?
+          '<a class="cloud-text" href="../editor/?draft='+encodeURIComponent(savedDraftId)+'&amp;refresh='+Date.now()+
+          '" target="_blank" rel="noopener">Open saved draft in a new tab ↗</a>' :
+          '<a class="cloud-text" href="../workspace.html" target="_blank" rel="noopener">Open workspace ↗</a>');
     } finally {
       if (!publish) window.removeEventListener('beforeunload',warnWhileSaving);
       busy = false;
