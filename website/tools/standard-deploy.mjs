@@ -7,9 +7,10 @@ import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {isDeepStrictEqual as same} from 'node:util';
 import {DatabaseSync} from 'node:sqlite';
+import {publicationStatements,publicationProofKeys,proofFingerprint} from '../worker/declarations.mjs';
 import {readStructure} from '../worker/structure.mjs';
 import {checkerVersion} from '../worker/checker-versions.mjs';
-import {generatedProofStamps,proofStrategies} from '../worker/proof-origins.mjs';
+import {generatedField,generatedProofStamps,proofStrategies} from '../worker/proof-origins.mjs';
 import {archiveBytes,archiveFormat} from '../worker/python.mjs';
 
 const prior='3aa00fd3-5745-4237-8eeb-5d389631db88';
@@ -37,7 +38,7 @@ export function readBundle(directory){
     check(item.id===id&&item.author===owner&&item.title===title&&item.version===version,
       title+' does not match the expected edition.');
     check(Buffer.byteLength(raw)<=1800000&&r?.kernel==='57'&&r.version===checkerVersion('57')&&
-      r.sourceHash===sha(raw)&&r.theorems===count&&r.confirmed===count&&r.complete===true&&
+      r.sourceHash===sha(raw)&&r.theorems===count&&r.confirmed===count&&r.complete===true&&raw.includes('// @proofs v1 ')&&
       /^S\|[S,-]+$/.test(structureLines),title+' needs a complete saturated v57 proof report.');
     check(python?.kernel==='57'&&python.boolean===false&&Array.isArray(python.bodies)&&
       python.bodies.every(s=>typeof s==='string'),
@@ -64,7 +65,7 @@ const hex=s=>"CAST(X'"+Buffer.from(s).toString('hex')+"' AS TEXT)";
 export function readEdition(select,id){
   const key=hex(id);
   const [rows,archives,parts,contexts]=select(
-    "SELECT p.id,p.title,p.author,p.edition,p.revision,p.raw,p.summary,p.parents,p.ancestors,p.proof_stats,p.manuscript_hash,p.ada_source_hash,p.structure_lines,p.use_boolean,p.published_at,c.cover AS overlay,coalesce(c.revision,0) AS coverRevision FROM publications p LEFT JOIN publication_covers c ON c.publication_id=p.id WHERE p.id="+key+" AND "+latest+" AND "+sameSeries+";"+
+    "SELECT "+generatedField+",p.id,p.title,p.author,p.edition,p.revision,p.raw,p.summary,p.parents,p.ancestors,p.proof_stats,p.manuscript_hash,p.ada_source_hash,p.structure_lines,p.use_boolean,p.published_at,c.cover AS overlay,coalesce(c.revision,0) AS coverRevision FROM publications p LEFT JOIN publication_covers c ON c.publication_id=p.id WHERE p.id="+key+" AND "+latest+" AND "+sameSeries+";"+
     "SELECT * FROM publication_python WHERE publication_id="+key+";"+
     "SELECT * FROM publication_python_parts WHERE publication_id="+key+" ORDER BY part;"+
     "SELECT * FROM publication_contexts WHERE publication_id="+key+" ORDER BY part");
@@ -90,11 +91,13 @@ export async function prepare(books,rows,worker,log=console.log){
   const db={prepare:sql=>({bind:(...args)=>({all:()=>({results:local.prepare(sql).all(...args)}),
     first:()=>local.prepare(sql).get(...args)})})};
   try{
-    local.exec('CREATE TABLE publications(id PRIMARY KEY,title,edition,ancestors,manuscript_hash,proof_stats,use_boolean,series_id,draft_id)');
+    local.exec('CREATE TABLE publications(id TEXT PRIMARY KEY,title TEXT,edition INTEGER,ancestors TEXT,manuscript_hash TEXT,proof_stats TEXT,use_boolean INTEGER,series_id TEXT,draft_id TEXT)');
     const put=local.prepare("INSERT INTO publications VALUES(?,?,?,?,?,NULL,0,?,NULL)");
+    const snapshots=new Map();
     put.run(prior,'Principles',7,'[]','',current);
     for(const b of books){
       const manuscript=await worker.savedManuscript(b.raw);
+      snapshots.set(b.id,{body:manuscript.body,replays:manuscript.proofs?.replayLines||{}});
       put.run(b.id,b.title,+b.version.slice(1),JSON.stringify(b.ancestors),sha(manuscript.body),b.id);
     }
     const plans=[];
@@ -109,6 +112,11 @@ export async function prepare(books,rows,worker,log=console.log){
       before.ancestors=JSON.parse(old.ancestors);
       const parents=JSON.parse(old.parents);
       const after=await worker.validatePublication({DB:db},null,b.raw);
+      for(const [i,item] of after.imports.entries()){
+        const source=snapshots.get(after.ancestors[i]);
+        if(item.source!==source?.body||!same(item.replayLines||{},source.replays))
+          fail('does not embed the checked source and replays of '+item.alias+'.');
+      }
       const done=old.raw===b.raw&&stats.kernel===r.kernel&&stats.version===r.version&&
         old.structure_lines===b.structureLines&&old.archive.source_hash===r.sourceHash&&
         old.archive.checker_version===r.version&&old.archive.format===archiveFormat;
@@ -120,12 +128,18 @@ export async function prepare(books,rows,worker,log=console.log){
         (!done && b.expectedSourceHash!==stats.sourceHash && b.expectedManuscriptHash!==old.manuscript_hash)||
         (b.expectedCoverRevision!=null&&b.expectedCoverRevision!==old.coverRevision))
         fail('changed after the conversion. Prepare a fresh snapshot.');
+      if(!done&&((b.expectedAncestors&&!same(before.ancestors,b.expectedAncestors))||
+          (b.expectedParents&&!same(parents,b.expectedParents))))fail('changed its original dependency list.');
       if(!same(after.ancestors,b.ancestors)||!same(after.parents,b.parents)||
         !same(advance(before.ancestors),after.ancestors)||!same(advance(parents),after.parents))
         fail('has an unexpected change of ancestry.');
       const scans=new Map();
       const cmp=await worker.compareEdition(db,{...old,manuscript:before},after,scans);
       if(!cmp.compatible)fail(cmp.reason);
+      // The normal update route also permits additions. Here the entire
+      // pre-existing inventory, including declarations, must be identical.
+      const declarations=m=>publicationStatements(m.body,m.imports,m.displays,m.ancestors,scans);
+      if(!same(declarations(before),declarations(after)))fail('has changed its public statements or numbering.');
       const report=await worker.publicationProofs(r,b.raw,after.body,after.imports,scans);
       if(!same(stats.stamps,report.stamps)||stats.axioms!==report.axioms||stats.theorems!==report.theorems)
         fail('would change the public inventory.');
@@ -133,11 +147,29 @@ export async function prepare(books,rows,worker,log=console.log){
         fail('has incomplete line coverage for saturation.');
       if(!await archiveBytes(old.parts.map(part=>({...old.archive,...part}))))fail('has an unreadable existing Python archive.');
       const retained={};
-      const stamps=old.ada_source_hash===stats.sourceHash?stats.stamps:stats.editionState?.adaProofs||[];
+      const stamps=old.adaGenerated||old.ada_source_hash===stats.sourceHash?stats.stamps:
+        // Some legacy indexes omitted a sealed proof when the Worker
+        // could not expand an implicit premise. Revalidate the old file.
+        [...new Set([...(stats.editionState?.adaProofs||[]),...generatedProofStamps(before,stats)])];
       const strategies={...proofStrategies(before,stats,stamps),...stats.editionState?.adaStrategies};
       // These rewrites are not a proof search. Retain only the original
       // credits for identical proofs and their unchanged citation targets.
-      const adaProofs=generatedProofStamps({...after,proofs:null},report,{manuscript:before,stamps,strategies},retained);
+      const eligible=generatedProofStamps({...after,proofs:null},report,{manuscript:before,stamps,strategies},retained);
+      const adaProofs=generatedProofStamps(after,report);
+      // The preverified file also rules out a changed replay for an
+      // otherwise unchanged command. Never promote an uncredited proof.
+      if(adaProofs.some(stamp=>!eligible.includes(stamp)))fail('has an unverified attribution.');
+      for(const key of Object.keys(retained))if(!adaProofs.includes(key))delete retained[key];
+      if(after.proofs){
+        const plan=publicationProofKeys(after.body,after.imports,after.displays);
+        const {context,keys,codes,edges,seal,checkContext,generated,originSeal}=after.proofs;
+        const units=new Set(plan.claims.map(c=>c.unit));
+        const badges=keys.map((_,i)=>units.has(i)?'c':'-').join('');
+        if(plan.context!==context||!same(plan.keys,keys)||badges!==codes||
+          seal!==proofFingerprint([context,keys,codes,edges])||checkContext!==proofFingerprint(['ADA57.3',seal])||
+          originSeal!==proofFingerprint([seal,generated])||!same(adaProofs,plan.claims
+            .filter(c=>generated[c.unit]==='1').map(c=>c.stamp)))fail('has stale proof or attribution headers.');
+      }
       const lineage=JSON.stringify(after.ancestors);
       const state={adaProofs,previousSources:history(old,after.hash,lineage),updateId:randomUUID(),adaStrategies:retained};
       const {archive,proofStats}=await worker.editionFiles(db,after.ancestors,b,b.python,report,state,{});

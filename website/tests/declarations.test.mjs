@@ -114,3 +114,13 @@ test('comment text cannot start a separate proof or detach the final QED', () =>
     }
   }
 });
+
+test('an implicit premise recovers exactly the declared input order used in a proof header', () => {
+  const key = premise => publicationProofKeys([
+    'Theory 1 (Inputs).',
+    'Theorem 1.1. For any x, F() if F(x) then F(x).',
+    'Assume '+premise+'. Conclude F(x). QED.'
+  ].join('\n')).keys[1];
+  assert.equal(key('we are given F(x)'), key('x, F(), we are given F(x)'));
+  assert.notEqual(key('we are given x=y'), key('x, F(), we are given x=y'));
+});

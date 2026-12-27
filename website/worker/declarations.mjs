@@ -1037,6 +1037,41 @@ function renameList(text,start,end,add,patterns=false){
 }
 // The nearest enclosing formula ends a local binder. Keep separate
 // quantifiers in adjacent parenthesised clauses independent.
+function substitutionBinders(text){
+ const out=[];
+ if(!/\)\s*(?:↦|\|->)\s*\(/.test(text))return out;
+ for(const m of text.matchAll(/\(([^()[\]{}]*)\)\s*(?:↦|\|->)\s*\(/gu)){
+   // The same glyph may be used as an ordinary relation elsewhere.
+   if(!/(?:\bwith\s|\(\s*$|,\s*$|\band\s*$)/i.test(text.slice(0,m.index)))continue;
+   const body=m.index+m[0].length;
+   let limit=body,depth=1;
+   for(;limit<text.length;limit++){
+     if(text[limit]==='(')depth++;
+     else if(text[limit]===')'&&!--depth)break
+   }
+   const from=m.index+1;
+   renameList(text,from,from+m[1].length,d=>{
+     if(!displayArgs(d.token))out.push({...d,local:true,formal:true,lead:m.index,body,limit})
+   })
+ }
+ return out
+}
+function renameBinders(text){
+ const out=substitutionBinders(text);
+ for(const m of text.matchAll(/(?<![\p{L}\p{N}_])(?:for\s+(?:any|all|each|some)|there\s+(?:exists|is\s+some|does\s+not\s+exist))\s+/giu)){
+   const from=m.index+m[0].length;
+   let depth=0,end=text.length,stop=null;
+   for(const t of text.slice(from).matchAll(/[()[\]{}⟨⟩:]|(?<![\p{L}\p{N}_])(?:if|then|we\s+(?:have|define)|such\s+that|iff|implies|by|is\s+false)(?![\p{L}\p{N}_])/giu)){
+     if('([{⟨'.includes(t[0]))depth++;
+     else if(')]}⟩'.includes(t[0])){
+       if(!depth){end=from+t.index;break}
+       depth--
+     }else if(!depth&&stop==null)stop=from+t.index
+   }
+   renameList(text,from,stop??end,d=>out.push({...d,local:true,limit:end,lead:m.index}))
+ }
+ return out
+}
 
 function displayArgs(token) {
   return token.split('[]').length - 1;
@@ -2165,6 +2200,542 @@ function proofKeys(layout){
    return proofFingerprint([u.kind,r.stamp,commands,g?.closed,!!g?.steps.some(s=>s.waiting&&!s.comment)])
  })
 }
+
+function displayApplications(text,tokens,chosen){
+ if(!chosen?.size||!text)return [];
+ return readFormulatorPatterns(text,tokens,chosen)
+}
+
+// Both renaming and visual notation need the same overloaded declarations,
+// group boundaries and exact argument ranges. Cache shapes only, never scope.
+// Like equality these are reader notation. They have no declaration,
+// index entry, saved template, or inferred local name. The same spelling
+// may still be an explicitly declared operator in a different vocabulary.
+const firstOrderDisplays=new Map([
+ ['[] ≠ []','$#1\\ne #2$'],
+ ['¬[]','$\\neg(#1)$'], ['[] ∧ []','$#1\\land #2$'], ['[] ∨ []','$#1\\lor #2$'],
+ ['[] ⇒ []','$#1\\Rightarrow #2$'], ['[] ⇔ []','$#1\\Leftrightarrow #2$'],
+ ['∀[][]','$\\forall #1\\,(#2)$'], ['∃[][]','$\\exists #1\\,(#2)$']
+]);
+const firstOrderMarks=/[¬∧∨⇒⇔∀∃≠]/;
+function firstOrderDefaults(tokens,add){
+ const used=new Set();
+ for(const name of tokens)if(firstOrderMarks.test(name))used.add(name.replace(/\s+/g,''));
+ for(const [token,tex] of firstOrderDisplays)if(!used.has(token.replace(/\s+/g,'')))add(token,tex)
+}
+const formulatorShapes=new Map();
+function readFormulatorPatterns(text,visibleTokens,chosen,{oldToken,newToken,discover,move}={}){
+ function parse(token){
+   if(formulatorShapes.has(token))return formulatorShapes.get(token);
+   const split=token.split(/((?:\[\])+)/);
+   const words=split.filter((_,i)=>!(i%2)),counts=split.filter((_,i)=>i%2).map(s=>s.length/2);
+   const literals=words.map(s=>s.trim());
+   const pattern={token,words,literals,counts,arity:counts.reduce((n,x)=>n+x,0),size:literals.join('').length};
+   if(formulatorShapes.size>=1024)formulatorShapes.clear();
+   formulatorShapes.set(token,pattern);
+   return pattern
+ }
+ const source=chosen?null:parse(oldToken),target=chosen?null:parse(newToken);
+ const present=p=>p.literals.every(s=>text.includes(s));
+ if(source&&(!source.arity||source.arity!==target.arity||!source.size||!target.size||!present(source)))return [];
+ if(chosen&&!discover&&![...chosen].some(token=>present(parse(token))))return [];
+ const names=new Set(visibleTokens);
+ if(source)names.add(oldToken);
+ // Recognise operator boundaries while discovering the real names in
+ // their arguments. Do not discover the operators themselves as names.
+ if(firstOrderMarks.test(text))firstOrderDefaults(names,token=>names.add(token));
+ const patterns=[];
+ for(const name of names){
+   if(!name.includes('[]'))continue;
+   const p=name===oldToken?source:parse(name);
+   if(p.size&&present(p)&&p.literals.slice(1,-1).every(Boolean))patterns.push(p)
+ }
+ const uses=[],groups=new Map();
+ const merges=(a,b)=>/[\p{L}\p{N}\p{M}_'′]$/u.test(a)&&/^[\p{L}\p{N}\p{M}_'′]/u.test(b);
+ const bound=(s,at,word)=>!merges(s.slice(0,at),word)&&!merges(word,s.slice(at+word.length));
+ function literalPositions(s,word,start,end){
+   const found=[];
+   for(let at=s.indexOf(word,start);at>=0&&at+word.length<=end;at=s.indexOf(word,at+1)){
+     if(bound(s,at,word))found.push(at)
+   }
+   return found
+ }
+ function trim(from,to){
+   while(from<to&&/\s/.test(text[from]))from++;
+   while(from<to&&/\s/.test(text[to-1]))to--;
+   return {from,to}
+ }
+ function openings(from,to){
+   const args=[];
+   while(from<to){
+     const group=groups.get(from);
+     if(!group||group.to>to)return null;
+     args.push(...group.args);from=group.to
+   }
+   return args
+ }
+ function match(p,s,base){
+   const words=p.literals,left=words[0],right=words.at(-1),end=s.length-right.length;
+   if(left.length>=end||!s.startsWith(left)||!s.endsWith(right)||
+      left&&!bound(s,0,left)||right&&!bound(s,end,right))return;
+   let pos=left.length;
+   const cuts=[0],args=[];
+   for(let i=1;i<words.length-1;i++){
+     const choices=literalPositions(s,words[i],pos,end);
+     if(!choices.length)return;
+     cuts.push(choices[0]);pos=choices[0]+words[i].length
+   }
+   cuts.push(end);
+   // An ambiguous separator cannot locate a particular ordered argument.
+   for(let i=words.length-2;i>0;i--){
+     if(literalPositions(s,words[i],cuts[i],cuts[i+1]).length>1)return
+   }
+   let exact=true;
+   for(let i=0;i<p.counts.length;i++){
+     const a=cuts[i]+words[i].length,b=cuts[i+1],raw=s.slice(a,b);
+     const range=trim(base+a,base+b);
+     if(range.from>=range.to)return;
+     let values=openings(range.from,range.to);
+     if(!values&&p.counts[i]>1&&left&&right&&raw.includes(',')){
+       values=[];let j=range.from;
+       for(const m of raw.matchAll(/,/g)){
+         const k=base+a+m.index;
+         values.push(trim(j,k));j=k+1
+       }
+       values.push(trim(j,range.to))
+     }
+     if(values&&values.length!==p.counts[i]||!values&&p.counts[i]!==1)return;
+     if(!values&&words.length===2&&((left&&!right&&raw.trimStart().startsWith('\0'))||
+         (right&&!left&&raw.trimEnd().endsWith('\0'))))return;
+     if(!values||raw.trim().replaceAll('\0','')||text.slice(i?args.at(-1).to:base,range.from)!==p.words[i])exact=false;
+     args.push({...range,values})
+   }
+   exact=exact&&text.slice(args.at(-1).to,base+s.length)===p.words.at(-1);
+   return {p,args,cuts,exact}
+ }
+ function replace(from,to,insert){
+   if(text.slice(from,to)!==insert)uses.push({from,to,insert})
+ }
+ function rewrite({p,args,cuts},from,to){
+   const next=target.words;
+   if(p.counts.join()===target.counts.join()&&p.words.every((w,i)=>!!w===!!next[i])&&
+      !(p.arity===1&&!next[1]&&/\s$/.test(p.words[0])!==/\s$/.test(next[0]))){
+     for(let i=0;i<next.length;i++){
+       if(p.words[i]===next[i])continue;
+       const start=from+cuts[i],end=start+p.literals[i].length;
+       let insert=target.literals[i];
+       if(start>from&&merges(text.slice(from,start),insert))insert=' '+insert;
+       if(end<to&&merges(insert,text.slice(end,to)))insert+=' ';
+       replace(start,end,insert)
+     }
+     return
+   }
+   // A new surface shape can add/remove grouping, never change the
+   // arity. Keep literal ADA square brackets explicit on raw inputs.
+   const values=args.flatMap(a=>a.values||[a]);
+   const raw=values.every(a=>a.square);
+   const delims=[next[0]];
+   let n=0;
+   for(let i=0;i<target.counts.length;i++){
+     const count=target.counts[i];
+     const call=!raw&&(count>1||next[i]&&!/\s$/.test(next[i])&&!next[i+1]);
+     const open=raw?'[':call?'(':'',close=raw?']':call?')':'';
+     delims[n]+=open;
+     for(let j=0;j<count;j++){
+       const {from:a,to:b}=values[n],arg=text.slice(a,b);
+       const nested=arg&&uses.some(e=>a<=e.from&&e.to<=b);
+       const group=!raw&&!call&&arg&&(nested||!/^[\p{L}\p{M}\p{N}_'′]+(?:\([\s\S]*\)|\[[\s\S]*\])?$/u.test(arg));
+       if(group)delims[n]+='(';
+       if(!arg&&!open)delims[n]+='()';
+       delims[++n]=(group?')':'')+(j+1<count?(raw?'][':','):close+next[i+1])
+     }
+   }
+   for(let i=0;i<=n;i++)replace(i?values[i-1].to:from,i<n?values[i].from:to,delims[i])
+ }
+ function visit(surface,base,operand=false){
+   const {from,to}=trim(base,base+surface.length);
+   const s=surface.slice(from-base,to-base);
+   if(!s||source&&!source.literals.every(l=>s.includes(l)))return;
+   if(names.has(s)){
+     if(chosen?.has(s))uses.push({from,to,token:s,args:[]});
+     return
+   }
+   const choices=patterns.map(p=>match(p,s,from)).filter(Boolean);
+   if(!choices.length){
+     if(discover){
+       // A compact atom or application is self-describing, including a
+       // binder such as F(,) or a literal spelling such as P[x][y].
+       const head=/^([^\s\0\x01[\](),;:.@#$\\]+)(\0*)$/u.exec(s);
+       if(head&&!/^(?:that|arbitrary|be|we|have|we have|such|not|true|false|contradiction|QED|apply|witness|moreover|using|_+)$/i.test(head[1])){
+         const slots=openings(from+head[1].length,to);
+         if(slots)discover(head[1]+'[]'.repeat(slots.length),from)
+       }
+     }
+     return
+   }
+   choices.sort((x,y)=>y.exact-x.exact||y.p.counts.length-x.p.counts.length||y.p.size-x.p.size);
+   let [winner,second]=choices;
+   if(second&&winner.exact===second.exact&&winner.p.counts.length===second.p.counts.length&&winner.p.size===second.p.size){
+     // With F() and F () in scope, an unbracketed F x selects F ().
+     const spaced=choices.filter(x=>x.p.arity===1&&!x.p.words[1]&&s.startsWith(x.p.words[0])&&/\s$/.test(x.p.words[0]));
+     if(spaced.length!==1)return;
+     winner=spaced[0];
+     if(!chosen){
+       if(winner.p===source)rewrite(winner,from,to);
+       return
+     }
+   }
+   if(winner.p===source)rewrite(winner,from,to);
+   if(move&&winner.p.token===move.old)uses.push({from,to,args:winner.args,operand});
+   else if(chosen?.has(winner.p.token)){
+     const args=winner.args.flatMap(a=>a.values||[a]).map(({from,to})=>({from,to}));
+     uses.push({from,to,token:winner.p.token,args})
+   }
+   for(const a of winner.args){
+     if(!a.values)visit(s.slice(a.from-from,a.to-from),a.from,true);
+     // Parenthesized and square-bracketed arguments were visited in frame().
+     // Comma-separated arguments inside custom delimiters still need a visit.
+     else if(chosen)for(const v of a.values)if(v.square===undefined)visit(s.slice(v.from-from,v.to-from),v.from)
+   }
+ }
+ const clause=/[,:;.]|\|->|↦|->|=>|=|(?<=\s)holds(?=[\s,.)]|$)|(?<![\p{L}\p{N}_])(?:for\s+(?:any|all|each|some)|there\s+(?:exists|is\s+some|does\s+not\s+exist)|we\s+(?:have|define|are\s+given)|such\s+that|if|then|iff|implies|and|or|is\s+false|law\s+of\s+excluded\s+middle|with|calling)(?=$|[\s,:(){}⟨⟩.\0])/giu;
+ // A proof can place the cited rule after the conclusion. Keep those
+ // connectors out of the last operand, except within a declared phrase.
+ const proofClause=chosen?new RegExp(clause.source+String.raw`|(?<![\p{L}\p{N}_])(?:be\s+(?:arbitrary|such\s+that)|by|from|for|as|that|it\s+is\s+(?:false|not\s+true)\s+that)(?=$|[\s,:(){}⟨⟩.\0])`,'giu'):clause;
+ function isLiteral(word,surface,at){
+   return patterns.some(p=>p.literals.some(literal=>{
+     if(literal===word)return true;
+     if(!chosen)return false;
+     for(let i=literal.indexOf(word);i>=0;i=literal.indexOf(word,i+1)){
+       if(at>=i&&surface.startsWith(literal,at-i)&&bound(surface,at-i,literal))return true
+     }
+     return false
+   }))
+ }
+ function frame(f,end){
+   let start=f.start,operand=start;
+   const args=[],square=text[f.start-1]==='[';
+   const remember=at=>{args.push({...trim(operand,at),square});operand=at+1};
+   let surface=f.parts.join('')+text.slice(f.next,end);
+   // Underscores at open positions are shorthand for empty brackets.
+   if(chosen&&!square&&surface.includes('_'))surface=surface.replace(/_+/g,(run,i)=>{
+     if(i&&('\\@$'.includes(surface[i-1])||/[\p{L}\p{N}]$/u.test(surface.slice(0,i))&&/^[\p{L}\p{N}]/u.test(surface.slice(i+run.length))))return run;
+     for(let j=0;j<run.length;j++){
+       const at=f.start+i+j;
+       groups.set(at,{to:at+1,args:[{from:at,to:at,square:false}]})
+     }
+     return '\0'.repeat(run.length)
+   });
+   // In y ∈ {x∈A|P(x)}, the first ∈ and the one inside the
+   // comprehension can belong to different declared formulators.
+   const pairs=[];
+   for(const m of surface.matchAll(/[{}⟨⟩]/g)){
+     if(m[0]==='{'||m[0]==='⟨'){pairs.push(m);continue}
+     const left=pairs.pop();
+     if(!left||(left[0]==='{')!==(m[0]==='}'))continue;
+     let a=left.index;
+     for(const p of patterns){
+       const prefix=p.literals[0];
+       const begin=left.index+1-prefix.length;
+       if(begin>=0&&begin<a&&prefix.endsWith(left[0])&&surface.startsWith(prefix,begin)&&bound(surface,begin,prefix))a=begin
+     }
+     const b=m.index+1;
+     visit(surface.slice(a,b),f.start+a);
+     surface=surface.slice(0,a)+'\x01'.repeat(b-a)+surface.slice(b)
+   }
+
+   const flush=(a,b)=>{visit(surface.slice(start-f.start,a-f.start),start);start=b};
+   for(const m of surface.matchAll(proofClause)){
+     const word=m[0],at=f.start+m.index;
+     if(word===','&&!square)remember(at);
+     if(word!==','&&isLiteral(word,surface,m.index))continue;
+     flush(at,at+word.length)
+   }
+   flush(end,end);
+   remember(end);
+   return args
+ }
+ function unbalanced(){
+   if(move)throw Error('Check the brackets on line '+move.unit.row.line.number+' before reordering the inputs.');
+   return []
+ }
+ const stack=[],fresh=i=>({start:i,next:i,parts:[]});
+ let f=fresh(0);
+ for(const m of text.matchAll(/[()[\]]/g)){
+   const i=m.index;
+   if(m[0]==='('||m[0]==='['){
+     f.parts.push(text.slice(f.next,i));stack.push(f);f=fresh(i+1)
+   }else{
+     if(!stack.length||(m[0]===')')!==(text[f.start-1]==='('))return unbalanced();
+     const at=f.start-1;
+     groups.set(at,{to:i+1,args:frame(f,i)});
+     f=stack.pop();f.parts.push('\0'.repeat(i+1-at));f.next=i+1
+   }
+ }
+ if(stack.length)return unbalanced();
+ frame(f,text.length);
+ if(move)return reorderApplications(uses,groups,parse(move.old),parse(move.next),move,merges);
+ return uses.sort((a,b)=>a.from-b.from||(chosen?b.to-a.to:a.to-b.to))
+}
+
+
+// A rename starts at a declaration, never at a use. Keep the original
+// ranges while typing so a temporary empty name, an unfinished template
+// or a colliding prefix cannot become a different declaration.
+
+function spelling(raw){
+ return raw.replace(/(?:\[\])+/g,s=>'('+','.repeat(s.length/2-1)+')')
+}
+
+function expressionMask(text,marks){
+ const chars=text.split('');
+ for(const m of marks)if(/^(kw\b|comment|citation|ref|label|lineName|stepNumber|headingText|proofWord formulatorLead)/.test(m.cls))
+   chars.fill(' ',Math.max(0,m.from),m.to);
+ return chars.join('').replace(/\.\s*$/,s=>' '.repeat(s.length))
+}
+// Explicit LaTeX works even in a new document without display templates.
+// Restrict automatic notation to applications and short symbolic relations.
+// Ordinary English (including a standalone "A" or "a") stays in text mode.
+
+function shortInput(rule,token){
+ return !!rule&&(rule.enabled!==rule.exceptTokens.includes(token))
+}
+// Produce edits on the reading only. Reordering the inputs of a verified
+// rule would change #n selectors and the positional arguments of 'with'.
+function premiseEdits(text,marks,env,onAssumption){
+ const rule=env?.implicit;
+ if(!rule||!/\b(?:let|assume|for\s+(?:any|all))\s/i.test(text))return [];
+ const edits=[],add=(from,to,words='')=>edits.push({from,to,words});
+ const clean=expressionMask(text,marks);
+ const opening=/^\s*(?:\[\d+(?:\.\d+)*\]\s*)?(?:Now\s+)?(Let|Assume)\s+/i.exec(text);
+ // Traverse only this clause's own separators. Commas in argument slots
+ // and conjunctions inside a parenthesised assertion are not separators.
+ function outer(from,end,visit){
+   let depth=0;
+   for(const m of clean.slice(from,end).matchAll(/[()[\]{}⟨⟩,.]|\b(?:then|and|if|we\s+have|iff|implies|be\s+such\s+that|be\s+arbitrary)\b/giu)){
+     const word=m[0].toLowerCase(),at=from+m.index;
+     if('([{⟨'.includes(word)){depth++;continue}
+     if(')]}⟩'.includes(word)){if(!depth)return at;depth--;continue}
+     if(depth)continue;
+     if(visit(word,at,at+m[0].length))return at
+   }
+   return end
+ }
+ function shorten(lead,start,kind){
+   const proof=kind!=='for',bare=kind==='assume';
+   let marker,after,end=text.length,last=start,claim;
+   const names=[];
+   function name(to){
+     const raw=text.slice(last,to),s=raw.trim(),from=last+raw.length-raw.trimStart().length;
+     if(!s)return false;
+     const token=renameToken(s);
+     if(!token||!renameHead(token)||/\S[=→↔]\S/.test(s)||!/[^\s()[\],]/.test(s))return false;
+     names.push({from,to:from+s.length,token});return true
+   }
+   outer(start,text.length,(word,at,next)=>{
+     if(word===','||word==='and'){
+       if(!name(at))return true;
+       last=next;return false
+     }
+     if(!proof&&/^we\s+have$/.test(word)){
+       if(!text.slice(last,at).trim()||name(at))claim=last=next;
+       return true
+     }
+     if(!bare&&(proof?/^be\s+such/.test(word):word==='if')){
+       if(text.slice(last,at).trim()&&!name(at))return true;
+       marker=at;after=next
+     }
+     return true
+   });
+   if(!names.length)return;
+   if(bare){
+     // In “Assume x, P(x)” only the leading declarations are candidates.
+     if(!clean.slice(last).trim())return;
+     marker=names.at(-1).to;after=last
+   }
+   // An author may already have used the short form with an explicit
+   // leading variable, as in "Let x be such that we are given P(y)".
+   if(after!=null)after+=/^\s*we\s+are\s+given\b/i.exec(text.slice(after))?.[0].length||0;
+   const candidates=new Set(names.map(n=>n.token).filter(t=>!env.pins.has(t)&&shortInput(rule,t)));
+   if(!candidates.size)return;
+   const declared=new Set(names.map(n=>n.token));
+   const visible=[...env.pins,...declared];
+   function occurrences(facts,inputs=candidates){
+     if(!facts.length)return new Set();
+     const used=new Set(),origin=facts[0][0];
+     // A local quantifier can bind across a comma or conjunction. Track
+     // its full side before checking individual assertions for free uses.
+     const locals=renameBinders(clean.slice(origin,facts.at(-1)[1]));
+     for(let [a,b] of facts){
+       while(a<b&&/\s/.test(clean[a]))a++;
+       while(b>a&&/\s/.test(clean[b-1]))b--;
+       const s=clean.slice(a,b);
+       if(!s)continue;
+       // A bare output can be the only use of an input. It never
+       // supplies a non-formulator premise for the omission rule.
+       if(inputs===candidates&&candidates.has(renameToken(s)))continue;
+       if(inputs===candidates&&s.startsWith('(')&&s.endsWith(')')&&candidates.has(renameToken(s.slice(1,-1))))continue;
+       for(const hit of displayApplications(s,visible,inputs)){
+         const pos=a-origin+hit.from;
+         if(!locals.some(x=>x.token===hit.token&&x.lead<=pos&&pos<x.limit))used.add(hit.token)
+       }
+     }
+     return used
+   }
+   function omitRuns(used){
+     // Leave surviving names in place for their own templates, colours
+     // and hit targets. Remove each run with exactly one separator.
+     for(let i=0;i<names.length;){
+       if(!used.has(names[i].token)){i++;continue}
+       const first=i;
+       while(i<names.length&&used.has(names[i].token))i++;
+       if(i<names.length)add(names[first].from,names[i].from);
+       else add(names[first-1].to,names[i-1].to)
+     }
+   }
+   // Distinguish names absent from every assertion from names needed only
+   // for an output. Keep the original order even for interleaved groups.
+   function qualify(omit,seen){
+     const keep=names.filter(n=>!omit.has(n.token));
+     const arbitrary=n=>candidates.has(n.token)&&!seen.has(n.token);
+     if(!keep.some(arbitrary)){if(omit.size)omitRuns(omit);return false}
+     const first=keep[0];
+     if(arbitrary(first))add(lead,first.from,(text[lead]==='F'?'For':'for')+' arbitrary ');
+     else if(first!==names[0])add(names[0].from,first.from);
+     for(let i=1;i<keep.length;i++){
+       const prev=keep[i-1],cur=keep[i];
+       if(arbitrary(prev)!==arbitrary(cur))
+         add(prev.to,cur.from,arbitrary(cur)?' and arbitrary ':' and any ');
+       else if(/\S/.test(text.slice(prev.to,cur.from).replace(/^\s*(?:and|,)\s*$/i,'')))
+         add(prev.to,cur.from,', ')
+     }
+     const final=keep.at(-1);
+     if(final!==names.at(-1))add(final.to,names.at(-1).to);
+     return true
+   }
+   function conclusionUses(from){
+     const stop=outer(from,text.length,word=>word==='.');
+     return occurrences([[from,stop]],declared)
+   }
+   // “For any x, P(x) iff Q(x)” has two sets of premises. Omit x
+   // only if each direction can recover it from its own assertions.
+   function equivalence(body){
+     if(/\(\s*$/.test(text.slice(0,lead)))return;
+     if(!/\biff\b/i.test(clean.slice(body))){
+       const stop=outer(body,text.length,word=>word==='.');
+       const tail=clean.slice(body,stop).trim();
+       if(tail&&(claim!=null||!renameHead(renameToken(tail))))
+         qualify(new Set(),conclusionUses(body));
+       return
+     }
+     while(/\s/.test(text[body]))body++;
+     let start=body,stop=outer(body,text.length,word=>word==='.');
+     while(stop>start&&/\s/.test(clean[stop-1]))stop--;
+     // A pair surrounding the whole equivalence preserves shared inputs.
+     if(clean[start]==='('&&clean[stop-1]===')'&&outer(start+1,stop,()=>false)===stop-1){start++;stop--}
+     const sides=[[],[]];
+     let side=0,from=start,invalid=false;
+     outer(start,stop,(word,at,next)=>{
+       if(!side&&/^(?:if|then|implies)$/.test(word)){invalid=true;return true}
+       if(word!=='iff'&&word!==','&&word!=='and')return;
+       sides[side].push([from,at]);
+       from=next;
+       if(word==='iff'){
+         if(side){invalid=true;return true}
+         side=1
+       }
+     });
+     if(!side||invalid)return;
+     sides[1].push([from,stop]);
+     const left=occurrences(sides[0]),right=occurrences(sides[1]);
+     const shared=new Set([...left].filter(t=>right.has(t)));
+     if(names.every(n=>shared.has(n.token))){
+       // An introduction belongs to the statement itself. A nested iff,
+       // or one already introduced in a proof, needs no second lead-in.
+       const before=text.slice(0,lead).trimEnd();
+       const command=marks.findLast(m=>m.to<=lead&&m.cls.startsWith('kw '));
+       const role=command?.cls.split(' ')[1]||env.readingRole||commandKey(before.match(stepHead)?.[2]||'');
+       const defining=/^(?:definition|axiom|assume|assumption|suppose)$/.test(role);
+       const intro=defining?'We define: ':'We always have: ';
+       // Keep a numbered heading. For a plain proof step the introduction
+       // replaces the verb, with its original margin number still visible.
+       const bare=stepPattern(/^(\s*(?:\[\d+(?:\.\d+)*\]\s*)?)(Assume(?:\s+(?:further|furthermore|moreover))?|Suppose(?:\s+that)?|Conclude|STEP)(?:\s+(\[\d+(?:\.\d+)*\]))?$/i).exec(before);
+       if(bare){
+         if(bare[3])add(bare[1].length,before.length-bare[3].length);
+         add(bare[3]?lead:bare[1].length,body,/^(?:Assume|Suppose)/i.test(bare[2])?'We define: ':'We always have: ')
+       }else{
+         const standalone=!before||before.endsWith('.')||!clean.slice(0,lead).trim()&&!/\b(?:we have shown|conclude|assume|suppose|then|let)\b/i.test(before);
+         // An unnumbered heading may have no final stop in the source.
+         // Export already supplies its own heading before the statement.
+         if(standalone&&/^(?:(?:theorem|axiom)-definition|definition|axiom|theorem|lemma|proposition|corollary|conclusion|conjecture)(?:\s+\([^()]+\))?$/i.test(before))
+           add(before.length,lead,'. ')
+         add(lead,body,standalone?intro:'')
+       }
+     }
+     else qualify(shared,new Set([...occurrences(sides[0],declared),...occurrences(sides[1],declared)]))
+   }
+   if(after==null){
+     if(!proof)equivalence(last);
+     return
+   }
+   const separators=[],facts=[];
+   let fact=after,then=false;
+   outer(after,text.length,(word,at,next)=>{
+     if(word==='then'&&!proof){end=at;then=true;claim=next;return true}
+     if(word==='.'||!proof&&word==='if')return true;
+     if(word===','||word==='and'){
+       facts.push([fact,at]);fact=next;
+       if(word==='and')separators.push([at,next])
+     }
+   });
+   if(!proof&&!then){equivalence(after);return}
+   facts.push([fact,end]);
+   if(!clean.slice(after,end).trim())return;
+   const used=occurrences(facts);
+   const remain=names.filter(n=>!used.has(n.token));
+   let arbitrary=false;
+   if(remain.length){
+     const seen=occurrences(facts,declared);
+     if(proof){
+       // An assumption has no output of its own. Do not turn a list of
+       // bare declarations into a purported list of given assertions.
+       if(bare&&!facts.some(([a,b])=>{
+         const t=renameToken(clean.slice(a,b).trim());
+         return !t||!renameHead(t)||env.pins.has(t)
+       }))return;
+       arbitrary=remain.every(n=>!env.pins.has(n.token)&&!seen.has(n.token));
+       if(!used.size&&!arbitrary)return;
+       if(used.size)omitRuns(used)
+     }else{
+       if(!clean.slice(claim).trim())return;
+       for(const t of conclusionUses(claim))seen.add(t);
+       if(!qualify(used,seen)&&!used.size)return
+     }
+   }
+   if(proof)onAssumption?.(names.length,remain.length);
+   if(!remain.length){
+     const prefix=proof?(/\bNow\s+$/i.test(text.slice(0,lead))?'assume':'Assume')
+                       :text[lead]==='F'?'If':'if';
+     add(lead,after,prefix+' we are given'+(bare&&!/\s/.test(text[after])?' ':''))
+   }else{
+     if(bare)add(lead,lead+6,'Let');
+     const intro=arbitrary?'be arbitrary and assume':proof?'be such that':'if';
+     add(marker,after,(bare?' ':'')+intro+' we are given'+(!/\s/.test(text[after])?' ':''))
+   }
+   for(const [at,to] of separators){
+     let from=at;
+     while(from>after&&/\s/.test(text[from-1]))from--;
+     add(from,to,',')
+   }
+ }
+ if(opening)shorten(opening[0].search(/(?:let|assume)\s/i),opening[0].length,opening[1].toLowerCase());
+ for(const m of clean.matchAll(/\bfor\s+(?:any|all)\s+/gi))
+   shorten(m.index,m.index+m[0].length,'for');
+ return edits.sort((a,b)=>a.from-b.from)
+}
+// A selector addresses the expanded assumption. The reading counts only
+// the declarations still on the page, followed by the same assertions.
+// Use the *cited* step's environment, even across physical lines.
 
 const preparedCommands=new WeakMap();
 function commandAt(rows,index){

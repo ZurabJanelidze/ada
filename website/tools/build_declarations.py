@@ -18,7 +18,7 @@ docMaps changedFrom
 hasParent clusterItems
 changingResultKind choiceLead
 structure headingChanges
-renameToken substitutionBinders
+renameToken renameArity
 displayArgs formulatorParts
 unfinishedLine verifiedResult
 commentMath commentSpans
@@ -42,6 +42,10 @@ theoryHeading renamedTheory
 localLayout localPairs
 proofClaim proofState
 proofContext packProofs
+displayApplications renameLink
+spelling equalPrefix
+expressionMask commentMath
+shortInput displayedPart
 preparedCommands completionResult
 checkingPlan checkedMemory
 """
