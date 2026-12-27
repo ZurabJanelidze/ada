@@ -1,4 +1,4 @@
-#editorHeader #proofOptionsPanel #uniformSearch>span:not(.switch),
+#editorHeader #proofOptionsPanel :is(#uniformSearch,#standardSearch,#saturatedSearch)>span:not(.switch),
 #editorHeader #proofOptionsPanel #checkUniformity span{display:inline;white-space:nowrap;font-size:13px}
 #computeBar :is(#nextNonuniform,#nextUnsaturated):not([hidden]){
  order:4;width:auto;height:25px;margin-inline-start:4px;padding:0 6px;
@@ -46,7 +46,7 @@
 
 /* The gutter dedicates a lane to the line reading. Place it before the
    existing marks, so changing a property never shifts the source. */
-#manuscriptStructure:not(:empty){display:inline-flex;align-items:center;margin-inline:6px 2px}
+#manuscriptStructure:not(:empty){display:inline-flex;align-items:center;gap:5px;margin-inline:6px 2px}
 body.hideStructureBadges :is(.structureBadge,#manuscriptStructure){display:none!important}
 :where(body:not(.hideStructureBadges)) #editor .gutterbox{min-width:calc(88px + var(--digits,2)*.63em);padding-left:24px}
 #editor .gutterbox>.structureBadge{
@@ -60,3 +60,6 @@ body.hideStructureBadges :is(.structureBadge,#manuscriptStructure){display:none!
  width:18px;height:18px;font-size:12px;vertical-align:middle
 }
 #editor .cm-line .structureBadge{margin-inline:.3em .12em}
+@media (max-height:805px){
+ #editorHeader #proofOptionsPanel>button{height:31px}
+}

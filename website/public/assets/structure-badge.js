@@ -21,19 +21,28 @@
       detail='Uniform but unsaturated · Every included statement and deduction is uniform. At least one is unsaturated.';
     return scope+' · '+detail+' Learn about saturation and uniformity.';
   }
-  function badge(value, scope='Line'){
-    if (!Object.hasOwn(labels,value)) return null;
-    if (whole.test(scope) && !['S','U'].includes(value)) return null;
+  function guideLink(className,label,href=page.href){
     const link=document.createElement('a');
-    link.className='structureBadge';
-    link.dataset.structure=value;
-    link.title=title(value,scope);
-    link.setAttribute('aria-label',link.title);
-    link.href=page.href;
+    link.className=className;
+    link.title=label;
+    link.setAttribute('aria-label',label);
+    link.href=href;
     link.target='_blank';
     link.rel='noopener';
     link.draggable=false;
     return link;
+  }
+  function badge(value, scope='Line'){
+    if (!Object.hasOwn(labels,value)) return null;
+    if (whole.test(scope) && !['S','U'].includes(value)) return null;
+    const link=guideLink('structureBadge',title(value,scope));
+    link.dataset.structure=value;
+    return link;
+  }
+  function standardBadge(standard,scope='Theory'){
+    if (standard!==true || !whole.test(scope)) return null;
+    return guideLink('standardBadge',scope+' · Standard specialisation · Each specialisation in local proofs and subproofs keeps formal inputs in order without repetition. Learn more.',
+      page.href+'#standard-specialisation');
   }
   function combine(values){
     let result;
@@ -45,5 +54,5 @@
     }
     return result||'?';
   }
-  window.ADAStructure=Object.freeze({badge,combine,title});
+  window.ADAStructure=Object.freeze({badge,standardBadge,combine,title});
 })();

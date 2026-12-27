@@ -49,7 +49,12 @@ async function publishedEdition(id,signal){
 // file's local flags or a more recent member of the same version history.
 function appendEditionBadge(node,publication){
  const badge=window.adaProofBadge?.(publication);
- if(badge)node.append(badge)
+ if(badge)node.append(badge);
+ // The open manuscript has its own live summary, which changes on edits.
+ if(node.id!=='docname'){
+   const standard=window.ADAStructure?.standardBadge?.(publication.standard);
+   if(standard)node.append(standard)
+ }
 }
 async function inheritedBadges(desk,items){
  if(offlineLibrary)return;
@@ -519,7 +524,12 @@ window.adaStructureForFile=raw=>{
  const prefix=raw.slice(0,raw.length-data.source.length);
  const current=theoryFile({...portable(active),source:data.source,cover:null,proofs:null});
  if(prefix.replace(/^(?:\/\/ @(cover|proofs) v1 [^\n]*\n)/gm,'')+data.source!==current)return;
- return {structure:data.structure,structureLines:data.structureLines}
+ // Recorded deductions can change without a change to the displayed text.
+ const log=prefix.match(/^\/\/ @proofs v1 (.*)$/m);
+ const steps=log?JSON.parse(log[1])?.replayLines:null;
+ if(JSON.stringify(steps??{})!==liveStructure()?.replay)return;
+ return {structure:data.structure,structureLines:data.structureLines,
+   ...(typeof data.standard==='boolean'?{standard:data.standard}:{})}
 };
 
 // Fill only explicit requests inside a written proof. Candidates do not
@@ -565,7 +575,7 @@ async function preparePublicationSteps(plan,signal,report){
      if(signal.aborted)return;
      if(m.kind==='ready'){
        task.postMessage({id:'publication-steps',strictInsertion:true,lines,numbers,boolean:false,seconds,
-         searchEngine:selectedSearchEngine(),uniformSearch,searchLines,proofGroups,
+         searchEngine:selectedSearchEngine(),...searchFilters(),searchLines,proofGroups,
          replayLines:candidates,imports:imports.map(({alias,title,lines,numbers,names,labels,branch,replayLines})=>
             ({alias,title,lines,numbers,names,labels,branch,replayLines}))});
        return
@@ -644,6 +654,11 @@ function workspaceAPI(resolvedParents){
      if(record&&stats.complete&&stats.replayLines){
        proofRecord.view.replayLines=record.replayLines=stats.replayLines;
        save()
+     }
+     if(kernel==='57' && liveStructure()?.replay!==JSON.stringify(record?.replayLines??{})){
+       stopStructureWorker();
+       editor.dispatch({effects:structureEffect.of(null)});
+       scheduleStructure(0)
      }
      // Preserve the original bytes, including compression of inherited work.
      const prefix=raw.slice(0,raw.length-submitted.source.length).replace(/\/\/ @proofs v1 [^\n]*\n$/,'');
@@ -798,8 +813,11 @@ function linkLocalDraft(route,url=location.href){
 }
 function applyStoredStructure(record,isDraft){
  if(!record)return;
- if(record.structure!=='?'&&record.structureLines&&!record.structureLines.some(r=>
+ // A legacy saturation reading says nothing about specialisation.
+ if((kernelVersion!=='57'||typeof record.standard==='boolean')&&
+    record.structure!=='?'&&record.structureLines&&!record.structureLines.some(r=>
     r?.value==='?'||r?.steps?.includes('?'))&&window.adaRestoreStructure?.(record))return;
+ scheduleStructure(350);
  // A tab could have closed before the previous scan finished.
  if(isDraft)window.ADACloud?.rememberStructure?.({draft:{id:record.id,revision:record.revision,raw:record.raw}})
 }

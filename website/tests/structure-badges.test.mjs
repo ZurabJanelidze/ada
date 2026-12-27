@@ -7,6 +7,7 @@ import {runInNewContext} from 'node:vm';
 import {gzipSync} from 'node:zlib';
 import {fixturePython,makeEnv} from './backend-env.mjs';
 import worker from '../worker/index.mjs';
+import verifiedEditions from '../worker/standard-editions.json' with {type:'json'};
 import checker from '../worker/checker.json' with {type:'json'};
 import {packStructure,readStructure} from '../worker/structure.mjs';
 import {inspectStructure} from '../tools/structure-scan.mjs';
@@ -66,12 +67,12 @@ async function fixture(t){
     assert.equal(created.status,201,created.error);
     return created.draft;
   }
-  async function publish(draft){
+  async function publish(draft,kernel){
     const raw=draft.raw;
-    const proofStats={version:checker.version,sourceHash:hash(raw),complete:true,
+    const proofStats={version:kernel?checker.kernels[kernel]:checker.version,kernel,sourceHash:hash(raw),complete:true,
       axioms:(raw.match(/^Axiom /gm)||[]).length,theorems:0,confirmed:0,stamps:[]};
     const result=await send('publications','POST',{draftId:draft.id,revision:draft.revision,
-      proofStats,python:fixturePython(raw)});
+      proofStats,python:{...fixturePython(raw),kernel}});
     assert.equal(result.status,201,result.error);
     return result.publication;
   }
@@ -186,5 +187,67 @@ test('deferred structure upload retries a temporary error only on the same saved
     assert.equal(calls.length,mode==='temporary'?2:1);
     for (const call of calls) assert.deepEqual(call,{path:'/api/drafts/sample/structure',method:'PUT',
       body:{revision:4,sourceHash:hash(sat),report:plain(report)}});
+  }
+});
+
+test('standard specialisation survives draft and publication storage independently of saturation',async t=>{
+  const {send,add,publish}=await fixture(t);
+  const report=plain(await inspectStructure(uniform,python,tmpdir(),'57'));
+  assert.equal(report.standard,true);
+  assert.equal(report.structure,'U');
+  const packed=packStructure(report);
+  assert.equal(packed,'U|S,S,,S,U|1');
+  assert.deepEqual(readStructure({structure_lines:packed}),report);
+  assert.equal(readStructure({structure_lines:'S|S,S,,S'}).standard,undefined);
+  assert.equal(packStructure({...report,structure:'?'}),'?|S,S,,S,U');
+  const draft=await add(uniform,report);
+  assert.equal(draft.standard,true);
+  assert.equal((await send('drafts')).drafts[0].standard,true);
+  const one=await publish(draft,'57');
+  assert.equal(one.standard,true);
+  const path='drafts/'+draft.id;
+  const newer=(await send(path,'PUT',{title:draft.title,revision:draft.revision,raw:sat})).draft;
+  assert.equal(newer.standard,undefined);
+  const two=await publish(newer,'57');
+  assert.equal(two.standard,undefined);
+  const report2={...await scan(sat),standard:false};
+  const update=await send(path+'/structure','PUT',{revision:newer.revision,sourceHash:hash(sat),report:report2});
+  assert.equal(update.standard,false);
+  for(const query of ['', '?history=1','?map=1']){
+    const list=(await send('publications'+query)).publications;
+    const current=list.find(p=>p.id===two.id);
+    assert.equal(current.structure,'S');
+    assert.equal(current.standard,false);
+    assert.ok(!Object.keys(current).some(k=>/^standard.+/.test(k)));
+    assert.equal(current.proofStats.sourceHash,undefined);
+    if(query==='?history=1')assert.equal(list.find(p=>p.id===one.id).standard,true);
+  }
+  const wiki=(await send('publications/'+two.id)).publication;
+  assert.equal(wiki.standard,false);
+  assert.deepEqual(wiki.editions.map(p=>p.standard),[false,true]);
+  assert.equal((await send('publications/'+one.id)).publication.standard,true);
+  const legacy=await publish(await add(uniform,report));
+  assert.equal(legacy.standard,undefined);
+  assert.equal((await send('publications/'+legacy.id)).publication.standard,undefined);
+});
+
+test('legacy readings require the exact verified source, v57 report and matching archive',async t=>{
+  const {send,add,publish,env}=await fixture(t);
+  const legacy=await publish(await add(sat,await scan(sat)),'57');
+  const [[source,zip],[other,different]]=Object.entries(verifiedEditions);
+  const read=async()=>(await send('publications')).publications.find(x=>x.id===legacy.id);
+  assert.equal((await read()).standard,undefined);
+  const sql=(query,...args)=>env.DB.prepare(query).bind(...args,legacy.id).run();
+  for(const [key,payload,complete,expected] of [
+      [source,zip,1,true],[source,different,1,undefined],[other,zip,1,undefined],[source,zip,0,undefined]]){
+    sql("UPDATE publications SET proof_stats=json_set(proof_stats,'$.sourceHash',?,'$.complete',json(?)) WHERE id=?",key,complete?'true':'false');
+    sql('UPDATE publication_python SET source_hash=?,payload_hash=? WHERE publication_id=?',key,payload);
+    const record=await read();
+    assert.equal(record.standard,expected);
+    assert.equal(record.structure,'S');
+    assert.doesNotMatch(JSON.stringify(record),new RegExp(key+'|'+payload));
+    const full=(await send('publications/'+legacy.id)).publication;
+    assert.equal(full.standard,expected);
+    assert.equal(full.editions[0].standard,expected);
   }
 });

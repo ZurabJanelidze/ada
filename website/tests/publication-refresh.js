@@ -9,7 +9,7 @@ window.adaCheckerVersions={'53':'c'.repeat(64),'55':'d'.repeat(64),'57':'e'.repe
 let current={id:'sets',title:'Sets',author:'author',version:'v7',raw,cover:{title:'Sets'},parents:[],ancestors:[],
   proofStats:{axioms:1,theorems:2,confirmed:2,stamps,version:historical,provenance:'publisher'},
   editions:[{id:'sets',title:'Sets',version:'v7',publishedAt:'2026-12-21'},
-    {id:'early',title:'Sets',version:'v6',structure:'U',publishedAt:'2026-12-20'}],
+    {id:'early',title:'Sets',version:'v6',structure:'U',standard:true,publishedAt:'2026-12-20'}],
   structure:'S',adaGenerated:false,adaProofs:['2.3']};
 let requests=0,hold,delay;
 window.ADACloud={api:async path=>{
@@ -41,6 +41,15 @@ assert(kernel()?.textContent==='ada.py v53'&&kernel().title.includes(historical)
 assert(first&&!edition()&&!historyBadge(),'Initial mixed edition');
 assert(find('.articleHeader .overline [data-structure="S"]')&&find('.edition-history [aria-current] ~ [data-structure="S"]')&&
        find('.edition-history a[href$="id=early"] ~ [data-structure="U"]'),'Missing edition-specific badges');
+const std=()=>find('.articleHeader .overline .standardBadge');
+const historyStd=()=>find('.edition-history [aria-current] ~ .standardBadge');
+assert(!std()&&!historyStd()&&find('.edition-history a[href$="id=early"] ~ .standardBadge'),
+  'Specialisation badge leaked across editions');
+current={...current,standard:true};
+notify();
+await until(std);
+assert(historyStd()&&std().hash==='#standard-specialisation'&&!find('.entry .standardBadge'),
+  'Missing or misplaced standard badge');
 const before=requests;
 find('#edit-cover').click();
 const title=find('#publication-cover [name=title]');
@@ -67,6 +76,11 @@ window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true}));
 await until(()=>!edition());
 assert(!find('.articleHeader .overline .structureBadge')&&!find('.edition-history [aria-current] ~ .structureBadge'),
   'Stale positive badge for a mixed edition');
+assert(std()&&historyStd(),'Specialisation depends on saturation or proof credits');
+current={...current,standard:false};
+notify();
+await until(()=>!std());
+assert(!historyStd()&&find('.edition-history a[href$="id=early"] ~ .standardBadge'),'Stale specialisation badge');
 assert(!historyBadge()&&!first.isConnected&&entry('2.3').querySelector('.drawer').hidden===false,
   'Stale badge after removal');
 delay=true;

@@ -250,6 +250,10 @@ unchanged.
 
 ## Proof search and verification
 
+In **Proof**, **Standard proofs only** (v57) requires a strictly increasing sequence of formal input positions in every specialisation. Skips and constants are allowed. **Saturated proofs only** requires saturation at every step, including intermediate expressions and templates. Both preferences start off and can be combined. Saturation enforces uniformity without overwriting the stored uniform search preference. Jake and Iris always require saturation.
+
+The switches affect new searches, including batch jobs, parallel proposals and their replay. They leave existing proofs and publication verification unchanged. The **Std** badge comes from a complete v57 inspection of local proofs, including nested deductions, independently of the switches, inherited proofs and saturation. Use **View → Hide structure badges** to hide it.
+
 Select Ada’s glowing portrait during a search or proof check. The circle
 shows up to 20 distinct ADA expressions from the current operation. They
 move from right to left at different sizes and speeds. Hover over one to
@@ -766,6 +770,12 @@ Use Terminal from the website folder. If another release is running, let it fini
 Run `bash deploy.sh --structure-badges` once before resuming ordinary uploads. This command tests the offline scanner, applies only `0014_structure_badges.sql`, deploys to Cloudflare Pages and scans the existing editions and workspace drafts. It does not push to GitHub. The command uses the installed Node.js and Python interpreters. Set `ADA_PYTHON` to override the Python path. No browser or additional Python packages are required.
 
 The scan reads batches from D1, processes them locally and prints counts without titles or manuscript text. Only the structure columns change. The reader and editor use the same sentence and proof boundaries. Python runs the editor's structural checks with search disabled. It may take several minutes per large manuscript, particularly when processing embedded imports. No ZIPs are rebuilt. Concurrent edits supersede the earlier scan. The command can be repeated after an interruption and skips completed snapshots. An unreadable or unfinished deduction cannot earn a positive badge.
+
+### Standard specialisation badges
+
+The ordinary upload includes this badge. No D1 migration or manuscript update is required. The structural metadata for a checked revision can include a trailing `|1` or `|0` for the standard specialisation verdict. A missing field is unknown. Reopening a legacy draft in v57 requests a new scan.
+
+For the 11 editions checked on 27 December 2026, `worker/standard-editions.json` binds each exact source digest to its independently replayed ZIP digest. A complete v57 publication report and a matching archive are required. To reproduce the manifest from the original trusted local bundle, run `python3 -BI tools/verify-standard-editions.py` in the website directory. This offline audit is separate from uploading.
 
 ### Ordinary uploads
 

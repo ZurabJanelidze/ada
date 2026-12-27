@@ -54,7 +54,14 @@ function manuscriptStructureMarks(state,row,i,visible,ranges){
 }
 function refreshStructureMarks(state){
  const snapshot=liveStructure(state);
- setStructureBadge($('#manuscriptStructure'),snapshot?.report.structure,'Theory');
+ const holder=$('#manuscriptStructure');
+ setStructureBadge(holder,snapshot?.report.structure,'Theory');
+ const prior=holder.querySelector('.standardBadge');
+ if(snapshot?.report.standard!==true)prior?.remove();
+ else if(!prior){
+   const badge=window.ADAStructure?.standardBadge?.(true);
+   if(badge)holder.append(badge)
+ }
  for(const page of editor.dom.querySelectorAll('.fitchPage'))page.refreshStructure?.();
  for(const bar of document.querySelectorAll('#steps .stepbar[data-structure-line]')){
    const line=snapshot?.report.structureLines[+bar.dataset.structureLine];
@@ -71,7 +78,8 @@ function showStructureReport(report,layout,notify=true){
    theorems.set(u.claim,structureJoin(values))
  }
  clearTimeout(structureTimer);
- editor.dispatch({effects:structureEffect.of({report,imports:importSet,theorems})});
+ const replay=JSON.stringify(currentProofView()?.replayLines??{});
+ editor.dispatch({effects:structureEffect.of({report,imports:importSet,theorems,replay})});
  if(notify)window.dispatchEvent(new Event('ada-structure-ready'))
 }
 // The workspace passes only metadata bound to the exact saved source.
@@ -98,7 +106,11 @@ window.adaRestoreStructure=record=>{
  if(!shape.content||shape.incomplete)values.push('?');
  const summary=structureJoin(values);
  if(!known(record.structure)||record.structure!==summary&&record.structure!=='?')return false;
- showStructureReport({structure:record.structure,structureLines:lines},layout,false);
+ const report={structure:record.structure,structureLines:lines};
+ if(kernelVersion==='57'&&typeof record.standard==='boolean'&&shape.content&&!shape.incomplete&&
+    record.structure!=='?'&&!lines.some(r=>r?.value==='?'||r?.steps?.includes('?')))
+   report.standard=record.standard;
+ showStructureReport(report,layout,false);
  return true
 };
 
@@ -109,15 +121,16 @@ function captureStructure(m){
  if(!layout||!raw?.rows||m.importError||m.pendingEdits||m.blocked?.size||
     raw.rows.length!==layout.plan.lines.length||
     raw.rows.some(r=>!r||r.deferred||r.restored||r.searchDeferred))return;
- const doc=editor.state.doc,owner=active,imports=importSet;
+ const doc=editor.state.doc,owner=active,imports=importSet,kernel=kernelVersion;
  const meta=structure(doc).rows;
  if(layout.meta.length!==meta.length||layout.meta.some((r,i)=>r.line.text!==meta[i].line.text))return;
  const report=structureReport(structureLayout(layout.meta,layout.plan),raw.rows);
  // localSave can run during a transaction. Dispatch after its commit.
  queueMicrotask(()=>{
-   if(owner===active&&doc===editor.state.doc&&imports===importSet)
+   if(owner===active&&doc===editor.state.doc&&imports===importSet&&kernel===kernelVersion)
      showStructureReport(report,layout)
- })
+ });
+ return report
 }
 
 // A published proof may abbreviate a deduction. Send its actual steps,

@@ -6,6 +6,9 @@ for(const [button,value] of [[a,'N'],[b,'U'],[a,'N'],[b,'S']]){
  assert(badge.dataset.structure===value,'Expected '+value)
 }
 assert(find('a[href="structure.html"]')?.getAttribute('aria-current')==='page','Missing Learn link');
+assert(find('a[href="#standard-specialisation"]')&&find('#standard-specialisation .standardBadge'),
+ 'Missing standard specialisation section or example badge');
+find('#standard-specialisation').scrollIntoView({block:'center',behavior:'instant'});
 assert(document.documentElement.scrollWidth<=innerWidth,'Guide overflow');
 await wait(800);
 return {width:innerWidth,states:true};

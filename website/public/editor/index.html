@@ -1876,8 +1876,8 @@ footer .proofProgress>span{flex:none}
 </style>
 <link rel="stylesheet" href="../assets/editor-theme.css?v=20">
 <link rel="stylesheet" href="../assets/proof-badge.css?v=5">
-<link rel="stylesheet" href="../assets/structure-badge.css">
-<script src="../assets/structure-badge.js"></script>
+<link rel="stylesheet" href="../assets/structure-badge.css?v=2">
+<script src="../assets/structure-badge.js?v=2"></script>
 <link rel="stylesheet" href="../assets/ada-help/chat.css?v=3">
 <script defer src="../assets/ada-help/voice.js?v=1"></script>
 <script defer src="../assets/ada-help/chat.js?v=9"></script>
@@ -2913,7 +2913,7 @@ footer :is(#saveStatus,#location,#shortcut,#engine){min-width:0;text-overflow:el
 #dialog #insertCreatedTheorem:hover{background:var(--teal)}
 </style>
 <style data-editor-only>
-#editorHeader #proofOptionsPanel #uniformSearch>span:not(.switch),
+#editorHeader #proofOptionsPanel :is(#uniformSearch,#standardSearch,#saturatedSearch)>span:not(.switch),
 #editorHeader #proofOptionsPanel #checkUniformity span{display:inline;white-space:nowrap;font-size:13px}
 #computeBar :is(#nextNonuniform,#nextUnsaturated):not([hidden]){
  order:4;width:auto;height:25px;margin-inline-start:4px;padding:0 6px;
@@ -2961,7 +2961,7 @@ footer :is(#saveStatus,#location,#shortcut,#engine){min-width:0;text-overflow:el
 
 /* The gutter dedicates a lane to the line reading. Place it before the
    existing marks, so changing a property never shifts the source. */
-#manuscriptStructure:not(:empty){display:inline-flex;align-items:center;margin-inline:6px 2px}
+#manuscriptStructure:not(:empty){display:inline-flex;align-items:center;gap:5px;margin-inline:6px 2px}
 body.hideStructureBadges :is(.structureBadge,#manuscriptStructure){display:none!important}
 :where(body:not(.hideStructureBadges)) #editor .gutterbox{min-width:calc(88px + var(--digits,2)*.63em);padding-left:24px}
 #editor .gutterbox>.structureBadge{
@@ -2975,6 +2975,9 @@ body.hideStructureBadges :is(.structureBadge,#manuscriptStructure){display:none!
  width:18px;height:18px;font-size:12px;vertical-align:middle
 }
 #editor .cm-line .structureBadge{margin-inline:.3em .12em}
+@media (max-height:805px){
+ #editorHeader #proofOptionsPanel>button{height:31px}
+}
 
 </style>
 <style data-editor-only>
@@ -3219,7 +3222,12 @@ body:has(#source[data-language=notebook])>#toast{position:fixed;bottom:0;max-wid
   <button id="uniformSearch" role="switch" aria-checked="true" aria-label="Uniform search"
     title="Require uniform steps and specialisation templates. Jake and Iris always require saturated proofs.">
     <span class="switch"></span><span>Uniform search</span></button>
-  <button id="checkUniformity" title="Scan this manuscript and its proof steps without searching or changing proof verdicts."><i data-i="list-checks"></i><span>Check saturation &amp; uniformity</span></button>
+  <button id="saturatedSearch" role="switch" aria-checked="false" aria-label="Saturated proofs only"
+    title="Require saturation throughout new proofs, including specialisation templates. Jake and Iris always require saturation.">
+    <span class="switch"></span><span>Saturated proofs only</span></button>
+  <button id="standardSearch" role="switch" aria-checked="false" aria-label="Standard proofs only">
+    <span class="switch"></span><span>Standard proofs only</span></button>
+  <button id="checkUniformity" title="Check saturation, uniformity and standard specialisation (v57) without changing proof verdicts."><i data-i="list-checks"></i><span>Check saturation &amp; uniformity</span></button>
   <button id="checkAfterSearch" role="switch" aria-checked="true" aria-label="Check after search"
     title="Check generated proof text after search. Turn off to insert unchecked text and use Confirm later.">
     <span class="switch"></span><span>Check <span>after </span>search</span></button>
@@ -3652,6 +3660,8 @@ def check_document(raw):
             cache.restart_at=local['first']
         cache.search_lines=set(data['searchLines']) if 'searchLines' in data else None
         cache.uniform_search=data.get('uniformSearch',True) is not False
+        cache.saturated_search=data.get('saturatedSearch') is True
+        cache.standard_search=data.get('standardSearch') is True and getattr(ada,'__version__',None)=='57'
         cache.replay_lines=data.get('replayLines', {})
         stored = data.get('structureReplay') if getattr(ada, '__version__', None) == '57' else None
         cache.structure_replay = stored if isinstance(stored, dict) else {}
@@ -3715,7 +3725,7 @@ def check_document(raw):
                                    importError=output.get('importError')))
         if data['id']=='structure' and 'rows' in output:
             fields=('kind','status','expressionStructure','uniformity','saturation',
-                    'structureIncomplete','deferred','restored','searchDeferred',
+                    'structureIncomplete','deferred','restored','searchDeferred','standard',
                     'pending','provisional','dependencies','proofOpen')
             return json.dumps(dict(rows=[{k:r[k] for k in fields if k in r}
                                          for r in output['rows']]), ensure_ascii=True)
@@ -93149,6 +93159,11 @@ def _reuse_proof(A, request, recipe):
     trial._name_history.reserve(ada.reservedTokens(request))
     try:
         replay(trial, recipe)
+        # Inspect the checked operations before committing a candidate from
+        # another engine, a parallel worker or a previous search.
+        if (ada._instantiate_inference is _standard_instance and
+                not _standard_steps(trial._steps, trial._display_notes, 0, len(trial._steps))):
+            return False
     except _NonUniform:
         return False
     if not trial._steps or trial._steps[-1][0] != 'conclusion':
@@ -95872,11 +95887,59 @@ def _saturation_message(where, issue):
     return f'Unsaturated {where}. {_slot_label(places)} of {name} {verb} empty.'
 
 
+def _standard_steps(steps, notes, begin, end):
+    """Read the kernel's checked inputs, including embedded proof branches."""
+    if not 0 <= begin <= end <= len(steps):
+        raise ValueError('Incomplete deduction range.')
+    for i in range(begin, end):
+        note, child = notes.get(i, (None, None))
+        if child and not _standard_steps(child[1], child[0], 0, len(child[1])):
+            return False
+        if not isinstance(note, ada._ApplicationNote) or note.citation or not note.values:
+            continue
+        if len(note.values) > len(note.positions):
+            raise ValueError('Missing input positions.')
+        nodes = ada._expressionStructure(note.rule)
+        for (index, _), value in zip(note.positions, note.values):
+            # N between arguments leaves that parameter unspecialised.
+            if isinstance(value, str) and not value:
+                continue
+            if ada.specialisationKind(nodes[index].token, value, note.fixed) != 'standard':
+                return False
+    return True
+
+
+def _standard_diagnostics(row, argument, start, ending):
+    # A pending claim receives its final status only after its proof. The
+    # manuscript projection requires both the claim and that proof to pass.
+    if (getattr(ada, '__version__', None) != '57' or row.get('restored') or
+            row.get('status') not in ('ok', 'note') and not row.get('pending')):
+        return
+    try:
+        if argument is None:
+            if row.get('kind') in ('theory', 'argument', 'inherit'):
+                row['standard'] = True
+            return
+        end = len(argument._steps)
+        if row.get('kind') in ('compute', 'prove') and end == start:
+            return
+        standard = _standard_steps(argument._steps, argument._display_notes, start, end)
+        if standard and row.get('exchangeSteps'):
+            # Closing a proof can also establish a reordered goal in its parent.
+            parent = ending.parent.arg
+            standard = _standard_steps(parent._steps, parent._display_notes, *row['exchangeSteps'])
+        row['standard'] = standard
+    except (ValueError, KeyError, TypeError, AttributeError, IndexError, RecursionError):
+        # A missing verdict is unknown. It must not affect saturation or checking.
+        return
+
+
 def _uniform_diagnostics(row, argument, start, fixed, body, ending, rows):
     """Inspect only recorded deductions, using each step's incoming scope."""
     kind = row.get('kind')
     if kind in ('proof', 'prooflink', 'blank', 'comment'):
         return
+    _standard_diagnostics(row, argument, start, ending)
     seen = {'saturation': set(), 'uniformity': set()}
 
     def report(key, issue, where, message):
@@ -95917,12 +95980,14 @@ def _uniform_diagnostics(row, argument, start, fixed, body, ending, rows):
             if isinstance(note, ada._ApplicationNote) and not note.citation:
                 scope = set(note.fixed)
                 rule = ada.exp(note.rule)
-                inputs = tuple(_recorded_input(v) for v in note.values)
+                # Preserve a v57 positional map for instance replay. Its body
+                # is the ordinary template inspected for empty positions.
+                inputs = tuple(_recorded_input(v) if isinstance(v, str) else v for v in note.values)
                 for value in inputs:
                     if isinstance(value, ada.Abstraction):
                         check(value.body, scope.union(value.parameters), 'named template')
                     else:
-                        check(value, scope, 'template', positional=True)
+                        check(ada._input_body(value), scope, 'template', positional=True)
                 check(rule, scope, 'cited rule')
                 if inputs and ('[]' in rule or any('[]' in ada._input_body(v) for v in inputs)):
                     # Reconstitute the full instance before discharging any
@@ -95985,23 +96050,48 @@ def _require_uniform(expr, fixed, where):
 def _search_policy(memory):
     engine = getattr(memory, 'search_engine', None)
     if engine in ('jake', 'iris'):
-        return engine
-    return getattr(memory, 'uniform_search', True)
+        mode = engine
+    elif getattr(memory, 'saturated_search', False):
+        mode = 'saturated'
+    else:
+        mode = getattr(memory, 'uniform_search', True)
+    # This value also identifies the policy in the editor's proof cache.
+    if getattr(memory, 'standard_search', False) and getattr(ada, '__version__', None) == '57':
+        return (mode, True)
+    return mode
 
 
+@contextmanager
 def _proposal_scope(policy):
-    if policy in ('jake', 'iris'):
+    mode, standard = policy if isinstance(policy, tuple) else (policy, False)
+    if mode in ('jake', 'iris', 'saturated'):
         from ada_saturation import scope
-        return scope()
-    return _uniform_scope(policy)
+        gate = scope()
+    else:
+        gate = _uniform_scope(mode)
+    with gate:
+        previous = ada._instantiate_inference
+        try:
+            if standard:
+                ada._instantiate_inference = _standard_instance
+            yield
+        finally:
+            ada._instantiate_inference = previous
 
 
 def _uniform_target(goal, fixed, row, report=None):
     policy = _search_policy(getattr(report, 'memory', None))
-    if policy in ('jake', 'iris'):
+    mode = policy[0] if isinstance(policy, tuple) else policy
+    if not mode:
+        # Standard specialisation constrains applications, never the goal.
+        return
+    if mode in ('jake', 'iris', 'saturated'):
         from ada_saturation import saturated
         if not saturated(goal, fixed):
-            raise _TimedOut(f'{policy.title()} requires a saturated goal. Fill every place outside declarations '
+            if mode == 'saturated':
+                raise _TimedOut('“Saturated proofs only” requires a saturated goal. Fill every place outside '
+                                'declarations or turn off “Saturated proofs only”.')
+            raise _TimedOut(f'{mode.title()} requires a saturated goal. Fill every place outside declarations '
                             'or choose another engine.')
         return
     issues = _uniform_issues(goal, fixed)
@@ -96018,12 +96108,28 @@ def _uniform_enabled(report, seconds, row):
 
 
 def _uniform_active():
-    return ada._instantiate_inference is _uniform_instance
+    return ada.argument._record is _uniform_record
 
 
 # A search runs synchronously inside its own editor worker. Install the
 # additional gates only for its duration, including candidate replays.
 # The kernel in exports, publication verification and normal checks is unchanged.
+def _standard_instance(rule, inputs, fixed, occupied, **kwargs):
+    # Plain templates always select a prefix. Classify the named or explicitly
+    # positioned inputs before spending time deriving their conditions.
+    if any(not isinstance(v, str) for v in inputs):
+        parameter = kwargs.get('parameter')
+        tokens = [parameter] if parameter is not None else ada._inference_parameters(rule, fixed)
+        for token, value in zip(tokens, inputs):
+            if isinstance(value, str):
+                continue
+            scope = fixed & set(ada.reservedTokens(ada._input_body(value)))
+            if ada.specialisationKind(token, value, scope) != 'standard':
+                raise _NonUniform('“Standard proofs only” requires inputs in increasing order without repetition.')
+    instance = _uniform_instance if _uniform_active() else _normal_instance
+    return instance(rule, inputs, fixed, occupied, **kwargs)
+
+
 def _uniform_instance(rule, inputs, fixed, occupied, **kwargs):
     _require_uniform(rule, fixed, 'cited rule')
     result = _normal_instance(rule, inputs, fixed, occupied, **kwargs)
@@ -96063,7 +96169,10 @@ def _uniform_scope(enabled):
         return
     previous = ada._instantiate_inference, ada._prepare_specialisation, ada.argument._record
     try:
-        ada._instantiate_inference = _uniform_instance
+        # A nested Jake/Iris or cooperation scope can strengthen the
+        # expression policy without weakening a standard-only request.
+        if ada._instantiate_inference is not _standard_instance:
+            ada._instantiate_inference = _uniform_instance
         ada._prepare_specialisation = _uniform_input
         ada.argument._record = _uniform_record
         yield
@@ -102485,7 +102594,7 @@ function requestOneProof(i,automatic=false){
  clearTimeout(autoTimer);clearTimeout(proofRefreshTimer);
  typedTheorem=null;
  const single={owner:active,doc:editor.state.doc,revision,importSet,i,find,automatic,insert,naming,
-   uniformSearch,
+   ...searchFilters(),
    pending:view.states[unit.index]==='dependent',
    engine:selectedSearchEngine(),seconds:find&&!naming?oneProofSeconds(automatic):store.seconds};
  forceRequest={single};queued=true;busy(true);
@@ -115794,8 +115903,8 @@ function badgeControls(){
  }
  // The editor can suppress the marks without changing the structure report,
  // proof status, or the independent checks and warnings in the margin.
- const structure=toggle('hideStructureBadges','Hide saturation badges',
-   'Hide saturation and uniformity badges in the editor. Checks and warnings stay active.');
+ const structure=toggle('hideStructureBadges','Hide structure badges',
+   'Hide saturation, uniformity and standard specialisation badges in the editor. Checks and warnings stay active.');
  const key='ada-editor-hide-structure-badges';
  function showPreference(hidden){
    document.body.classList.toggle('hideStructureBadges',hidden);
@@ -115900,7 +116009,7 @@ function setLanguage(mode,refresh=false){
      if(m.kind==='ready'){
        task.postMessage({id:'languages',pythonReplay:true,boolean:active.boolean,seconds:0,
          searchLines:[],remembered:Array.from(proofMemory().recipes,([key,item])=>[key,item.value]),
-         uniformSearch,searchEngine:selectedSearchEngine(),lines:plan.lines,numbers:plan.numbers,imports:importPayload});return
+         ...searchFilters(),searchEngine:selectedSearchEngine(),lines:plan.lines,numbers:plan.numbers,imports:importPayload});return
      }
      if(m.kind==='failed'||m.importError){fail(m.importError||m.message);return}
      if(m.kind!=='result')return;
@@ -117434,7 +117543,7 @@ function arrangeEditorTools(){
  let selectedInputs;
  const inspect=button('Show inferred inputs…','braces',()=>showInferredInputs(selectedInputs?.doc===editor.state.doc?selectedInputs.request:selectedInputRequest()));
  inspect.id='showInferredInputs';
- const proofOptions=group(menus,'proofOptions','Proof',[kernelControl(),'uniformSearch','checkUniformity','checkAfterSearch','autoRecheck','insertSteps',inspect,parallelSearchControl(),...miloControls(),strategies,'deleteUnbadgedProofs','deleteAllProofs'],'list-checks');
+ const proofOptions=group(menus,'proofOptions','Proof',[kernelControl(),'uniformSearch','saturatedSearch','standardSearch','checkUniformity','checkAfterSearch','autoRecheck','insertSteps',inspect,parallelSearchControl(),...miloControls(),strategies,'deleteUnbadgedProofs','deleteAllProofs'],'list-checks');
  proofOptions.addEventListener('pointerdown',()=>{
    selectedInputs={doc:editor.state.doc,request:selectedInputRequest()}
  });
@@ -117882,6 +117991,7 @@ function kernelControl(){
    }
    currentProofView();
    kernelVersion=version;
+   refreshSearchFilters();
    sources={...sources,'ada.py':kernelSource()};
    try{localStorage.setItem(kernelPreference,version)}catch{}
    reflect();
@@ -117892,7 +118002,7 @@ function kernelControl(){
    vocabulary=null;libraryEntries=[];libraryOrigins={};
    renderSourceProofs([]);
    restoreProofs();
-   editor.dispatch({effects:[validate.of([]),verificationEffect.of(null)]});
+   editor.dispatch({effects:[validate.of([]),verificationEffect.of(null),structureEffect.of(null)]});
    if(!liveStructure())scheduleStructure();
    if(languageMode==='ada'||languageMode==='python')setLanguage(languageMode,true);
    blink('Using ada.py v'+version+'. Recheck all to refresh proof output.')
@@ -118475,7 +118585,7 @@ function stepTeam(t){
      }
    },Math.ceil(seconds*1000)+180000);
    slot.worker.postMessage({id,previous,...(!previous?{imports:importPayload}:{}),
-     uniformSearch:packet.uniformSearch,
+     ...searchFilters(packet),
      boolean:packet.boolean,searchEngine:slot.engine,miloModel:packet.miloModel,
      seconds,watchSearch:true,batchPartial:true,probeAt:at,
      provisionalLines:packet.provisionalLines,deferProofLines:packet.deferProofLines,
@@ -118771,7 +118881,7 @@ function sendSearchProbe(b,slot){
      slot.worker.postMessage({id:job.id,previous,...(!previous?{imports:importPayload}:{}),
        boolean:b.boolean,searchEngine:job.engine,seconds,watchSearch:true,batchPartial:true,
        ...(b.miloModel?{miloModel:b.miloModel}:{}),
-       uniformSearch:b.uniformSearch,
+       ...searchFilters(b),
        cut:0,lines:plan.lines,numbers:plan.numbers,probeAt:at,provisionalLines,deferProofLines,
        searchLines:[String(plan.numbers[at])]});
      slot.previous=job.id;
@@ -118975,7 +119085,7 @@ function computeAllProofs(){
    focus:sameProofSearchCount(),
    defer:!store.checkAfterSearch,pending:0,
    replayBase:base?.raw?.rows.some(row=>row?.checkedSteps)?base:null,
-   uniformSearch,
+   ...searchFilters(),
    miloModel:currentMilo(),
    searchEngine:selectedSearchEngine(),targets,index:0,inserted:0};
  sent=null;received=null;checkedMemory=null;
@@ -119267,7 +119377,7 @@ function busy(flag){
  if($('#proofKernel'))$('#proofKernel').disabled=flag||!!publicationKernel;
  $('#searchEngine').disabled=flag;refreshMiloPicker();refreshStreamEngines();
  $('#checkAfterSearch').disabled=flag;
- $('#uniformSearch').disabled=$('#checkUniformity').disabled=flag;
+ refreshSearchFilters(flag);$('#checkUniformity').disabled=flag;
  if(!flag)clearTimeout(batchAlarm);
  $('#deleteUnbadgedProofs').disabled=$('#deleteAllProofs').disabled=$('#computeAllProofs').disabled=flag;
  if(!flag)showProofProgress();
@@ -119410,8 +119520,10 @@ function structureJoin(values){
 
 function structureReport(layout,rawRows){
  let incomplete=layout.incomplete||rawRows.length!==layout.count;
+ let completeRanges=true;
  function stage(k,insideStep=false){
    const row=rawRows[k];
+   if(!row)completeRanges=false;
    if(!row||row.deferred||row.restored||row.structureIncomplete||row.searchDeferred)return '?';
    // A closed inference is copied to its Proof header for the expression
    // viewer. An implicit header has no sentence of its own. Account for
@@ -119430,7 +119542,7 @@ function structureReport(layout,rawRows){
  function step(span){
    if(!span)return null;
    const [from,to]=span;
-   if(from<0||to<from)return '?';
+   if(from<0||to<from){completeRanges=false;return '?'}
    const values=[];
    for(let k=from;k<=to;k++){
      const row=rawRows[k];
@@ -119447,7 +119559,25 @@ function structureReport(layout,rawRows){
  });
  const all=structureLines.map(r=>r?.value);
  if(incomplete||!layout.content)all.push('?');
- return {structure:structureJoin(all),structureLines}
+ const report={structure:structureJoin(all),structureLines};
+ // Specialisation is independent of S/U/N. Check the whole command stream,
+ // even when a non-uniform line already decides the structural summary.
+ if(incomplete||!layout.content||!completeRanges)return report;
+ let inspected=false,standard=true;
+ for(const row of rawRows){
+   if(!row||row.deferred||row.restored||row.structureIncomplete||row.searchDeferred||
+      row.pending||row.provisional||row.dependencies?.length||row.proofOpen)return report;
+   if(row.status==='idle'&&['comment','blank'].includes(row.kind))continue;
+   if(!['ok','note'].includes(row.status))return report;
+   // Headers and links check scope and attachment. The actual proof commands
+   // (including the QED) carry their own positive or negative inspections.
+   if(['proof','prooflink'].includes(row.kind))continue;
+   if(typeof row.standard!=='boolean')return report;
+   inspected=true;
+   if(!row.standard)standard=false
+ }
+ if(inspected)report.standard=standard;
+ return report
 }
 
 // Structure is advisory, independent of proof verdicts, certificates and
@@ -119506,7 +119636,14 @@ function manuscriptStructureMarks(state,row,i,visible,ranges){
 }
 function refreshStructureMarks(state){
  const snapshot=liveStructure(state);
- setStructureBadge($('#manuscriptStructure'),snapshot?.report.structure,'Theory');
+ const holder=$('#manuscriptStructure');
+ setStructureBadge(holder,snapshot?.report.structure,'Theory');
+ const prior=holder.querySelector('.standardBadge');
+ if(snapshot?.report.standard!==true)prior?.remove();
+ else if(!prior){
+   const badge=window.ADAStructure?.standardBadge?.(true);
+   if(badge)holder.append(badge)
+ }
  for(const page of editor.dom.querySelectorAll('.fitchPage'))page.refreshStructure?.();
  for(const bar of document.querySelectorAll('#steps .stepbar[data-structure-line]')){
    const line=snapshot?.report.structureLines[+bar.dataset.structureLine];
@@ -119523,7 +119660,8 @@ function showStructureReport(report,layout,notify=true){
    theorems.set(u.claim,structureJoin(values))
  }
  clearTimeout(structureTimer);
- editor.dispatch({effects:structureEffect.of({report,imports:importSet,theorems})});
+ const replay=JSON.stringify(currentProofView()?.replayLines??{});
+ editor.dispatch({effects:structureEffect.of({report,imports:importSet,theorems,replay})});
  if(notify)window.dispatchEvent(new Event('ada-structure-ready'))
 }
 // The workspace passes only metadata bound to the exact saved source.
@@ -119550,7 +119688,11 @@ window.adaRestoreStructure=record=>{
  if(!shape.content||shape.incomplete)values.push('?');
  const summary=structureJoin(values);
  if(!known(record.structure)||record.structure!==summary&&record.structure!=='?')return false;
- showStructureReport({structure:record.structure,structureLines:lines},layout,false);
+ const report={structure:record.structure,structureLines:lines};
+ if(kernelVersion==='57'&&typeof record.standard==='boolean'&&shape.content&&!shape.incomplete&&
+    record.structure!=='?'&&!lines.some(r=>r?.value==='?'||r?.steps?.includes('?')))
+   report.standard=record.standard;
+ showStructureReport(report,layout,false);
  return true
 };
 
@@ -119561,15 +119703,16 @@ function captureStructure(m){
  if(!layout||!raw?.rows||m.importError||m.pendingEdits||m.blocked?.size||
     raw.rows.length!==layout.plan.lines.length||
     raw.rows.some(r=>!r||r.deferred||r.restored||r.searchDeferred))return;
- const doc=editor.state.doc,owner=active,imports=importSet;
+ const doc=editor.state.doc,owner=active,imports=importSet,kernel=kernelVersion;
  const meta=structure(doc).rows;
  if(layout.meta.length!==meta.length||layout.meta.some((r,i)=>r.line.text!==meta[i].line.text))return;
  const report=structureReport(structureLayout(layout.meta,layout.plan),raw.rows);
  // localSave can run during a transaction. Dispatch after its commit.
  queueMicrotask(()=>{
-   if(owner===active&&doc===editor.state.doc&&imports===importSet)
+   if(owner===active&&doc===editor.state.doc&&imports===importSet&&kernel===kernelVersion)
      showStructureReport(report,layout)
- })
+ });
+ return report
 }
 
 // A published proof may abbreviate a deduction. Send its actual steps,
@@ -119648,20 +119791,54 @@ function scanStructure(){
  if(reuse)send();else engine.postMessage({packed,sources})
 }
 
-// One browser preference for the main worker and every search stream.
-// Checking a submitted proof is independent of this setting.
-const uniformToggle=$('#uniformSearch'),uniformNext=$('#nextNonuniform');
-const uniformPreference='ada-proof-editor-uniform-search';
-let uniformSearch=true;
-try{uniformSearch=localStorage.getItem(uniformPreference)!=='false'}catch{}
-uniformToggle.setAttribute('aria-checked',String(uniformSearch));
-uniformToggle.onclick=()=>{
- if(uniformToggle.disabled)return;
- uniformSearch=!uniformSearch;
- uniformToggle.setAttribute('aria-checked',String(uniformSearch));
- try{localStorage.setItem(uniformPreference,String(uniformSearch))}catch{}
- blink(uniformSearch?'New proofs must use uniform steps.':'Uniform search is off. Jake and Iris still require saturated proofs.')
-};
+// These preferences apply to new searches on this device. Freeze them per
+// request so that parallel attempts and their final replay agree.
+const uniformNext=$('#nextNonuniform');
+function searchPreference(name,defaultValue){
+ const button=$('#'+name+'Search'),key='ada-proof-editor-'+name+'-search';
+ let value=defaultValue;
+ try{value=(localStorage.getItem(key)??String(defaultValue))==='true'}catch{}
+ button.onclick=()=>{
+   if(button.disabled)return;
+   value=!value;
+   try{localStorage.setItem(key,String(value))}catch{}
+   refreshSearchFilters();
+   const on={uniform:'New proofs must use uniform steps.',
+     saturated:'New proofs must be saturated. This includes uniformity.',
+     standard:'New proofs must use only standard specialisations.'};
+   const off={uniform:'Uniform search is off. Jake and Iris still require saturation.',
+     saturated:'The saturation filter is off. Jake and Iris still require saturation.',
+     standard:'Search may use non-standard specialisations.'};
+   blink((value?on:off)[name])
+ };
+ return {button,get enabled(){return value}}
+}
+const uniformFilter=searchPreference('uniform',true);
+const saturatedFilter=searchPreference('saturated',false);
+const standardFilter=searchPreference('standard',false);
+function searchFilters(snapshot){
+ const saturatedSearch=snapshot?.saturatedSearch??saturatedFilter.enabled;
+ return {
+   uniformSearch:saturatedSearch||(snapshot?.uniformSearch??uniformFilter.enabled),
+   saturatedSearch,
+   standardSearch:kernelVersion==='57'&&(snapshot?.standardSearch??standardFilter.enabled)
+ }
+}
+function refreshSearchFilters(busy=$('#searchEngine').disabled){
+ const options=searchFilters();
+ const reflect=(item,value,locked=false)=>{
+   item.button.setAttribute('aria-checked',String(value));
+   item.button.disabled=busy||locked
+ };
+ reflect(uniformFilter,options.uniformSearch,options.saturatedSearch);
+ reflect(saturatedFilter,options.saturatedSearch);
+ reflect(standardFilter,options.standardSearch,kernelVersion!=='57');
+ uniformFilter.button.title=options.saturatedSearch?'Saturated proofs are always uniform. Turn off Saturated proofs only to change this setting.':
+   'Require uniform steps and specialisation templates.';
+ standardFilter.button.title=kernelVersion==='57'?'Use formal inputs at most once each, in their original order. Unused inputs are allowed.':
+   'Select kernel v57 to search for standard specialisations.';
+}
+refreshSearchFilters();
 $('#checkUniformity').onclick=()=>requestCheck(true,true,false,true);
 
 const saturationNext=$('#nextUnsaturated');
@@ -119792,6 +119969,11 @@ function showUniformity(issues,details,clash){
        details.incomplete?(name==='Saturated'?'Saturation':'Uniformity')+' undetermined':name;
      report.append(el('span',count?kind:details.incomplete?'unknown':'pass',text))
    }
+   if(kernelVersion==='57'){
+     const standard=details.standard;
+     report.append(el('span',standard==null?'unknown':standard?'pass':'mixed',
+       standard==null?'Specialisation undetermined':standard?'Standard specialisation':'Non-standard specialisation'))
+   }
    body.append(report);
    if(details.incomplete)body.append(el('p','structurePartial','Scan incomplete. Some statements or steps are unfinished or could not be inspected. Counts cover only the lines ADA could read.'));
    body.append(el('p','muted','This scan covers the current manuscript and its proofs. Inherited manuscripts were not rescanned. Proof verdicts are unchanged.'));
@@ -119811,6 +119993,7 @@ function showUniformity(issues,details,clash){
  }
  const hint=el('details','structureHint');
  hint.append(el('summary','','What do these checks mean?'),
+   el('p','','A standard specialisation uses each formal input at most once and keeps the original order. For example, selecting inputs 1 and 3 is standard. Selecting 3 and 1, or 1 twice, is not.'),
    el('p','','A declaration P() reserves a place. A saturated expression fills every place at each use. A uniform expression fills the same places at each use of a given formulator in the same scope.'),
    el('p','','For an already declared P(), M(P(),P()) is uniform but unsaturated. M(P(),P(a)) is neither. A positional template may leave a place for a formal input if it does so consistently. Use named parameters to make mixed templates explicit. A deduction also depends on its templates, cited rule and full specialisation.'));
  body.append(hint)
@@ -119827,7 +120010,7 @@ function finishUniformity(task,m){
    body.append(el('p','',m.importError||'The scan could not finish. Please try again.'));
    return
  }
- captureStructure(m);
+ const standard=captureStructure(m)?.standard;
  const prior=editor.state.field(statuses);
  // Preserve confirmation states, pending proofs and unrelated warnings.
  const next=m.rows.map((r,i)=>{
@@ -119843,7 +120026,7 @@ function finishUniformity(task,m){
  const text=incomplete?'Scan incomplete.':issues.all.length?
    saturation+' unsaturated · '+uniformity+' non-uniform':'Saturated and uniform.';
  summary(issues.all.length||incomplete?'incomplete':'good',text);
- showUniformity(issues.all,{incomplete,saturation,uniformity})
+ showUniformity(issues.all,{incomplete,saturation,uniformity,standard})
 }
 
 const afterSearchToggle=$('#checkAfterSearch');
@@ -121393,7 +121576,7 @@ function checkPayload(task,expand=false,plan=checkingPlan(task),key=null){
  const message={id:task.id,cut,lines:plan.lines.slice(cut),numbers:plan.numbers.slice(cut),boolean:task.boolean,
    seconds:task.seconds,expand,retry:!!task.manual&&!task.plan};
  message.searchEngine=task.batch?.searchEngine??selectedSearchEngine();
- message.uniformSearch=task.batch?.uniformSearch??task.single?.uniformSearch??uniformSearch;
+ Object.assign(message,searchFilters(task.batch??task.single));
  if(typeof task.id==='number'&&!inPage){
    message.watchCheck=true;
    if(task.seconds>0)message.watchSearch=true
@@ -121512,7 +121695,7 @@ function performCheck(){
  }
  queued=false;const meta=structure(editor.state.doc).rows;
  running={id:++seq,revision,meta,boolean:active.boolean,importSet,manual:manualRequest,seconds:store.seconds};
- const plan=checkingPlan(running),key=JSON.stringify([['jake','iris'].includes(selectedSearchEngine())?selectedSearchEngine():uniformSearch,plan.numbers,plan.lines]);
+ const plan=checkingPlan(running),key=JSON.stringify([selectedSearchEngine(),searchFilters(),plan.numbers,plan.lines]);
  const base=currentBase(),layout=running.layout=localLayout(meta,plan);
  const force=forceRequest;forceRequest=false;
  running.pythonReplay=force?.pythonReplay===editor.state.doc;
@@ -122270,7 +122453,7 @@ function sameStep(slot,r){
  if(!slot?.el.isConnected)return false;
  const prev=slot.data;
  if(!stepFields.every(k=>prev[k]===r[k]))return false;
- if(prev.structureIncomplete!==r.structureIncomplete||
+ if(prev.standard!==r.standard||prev.structureIncomplete!==r.structureIncomplete||
     prev.expressionStructure?.saturated!==r.expressionStructure?.saturated||
     prev.expressionStructure?.uniform!==r.expressionStructure?.uniform)return false;
  if(JSON.stringify(prev.economy)!==JSON.stringify(r.economy))return false;
@@ -125756,7 +125939,9 @@ in $#1$</pre>
  <h3>Saturation and uniformity</h3>
  <p>Use <b>Show [ADA] expression</b> to inspect the current expression. A declaration such as <code>P()</code> reserves a place. A <b>saturated</b> expression fills every place at every use. A <b>uniform</b> expression fills the same places at every use of each formulator in its scope. For example, if <code>P()</code> is already declared, <code>M(P(),P())</code> is uniform but unsaturated. In <code>M(P(),P(a))</code> the two uses disagree, so the expression is neither. A positional template may leave a place for a formal input if it does so consistently. Use named parameters to make mixed templates explicit.</p>
  <p>Use <b>Proof → Check saturation &amp; uniformity</b> to scan the current manuscript and its proofs, including folded proofs. A step includes its templates and the full specialised inference. Proof verdicts stay unchanged. Click a marked line number for details, or use the <b>Unsaturated</b> and <b>Non-uniform</b> counts to move between lines. One line can appear in both counts.</p>
- <p><b>Uniform search</b> is on by default. All engines and parallel streams require uniform steps when finding new proofs. Turn it off in the Proof menu to allow non-uniform steps with Leo, Anna, Cole or Lisa. Jake and Iris always require saturation, even when the switch is off. Warnings remain visible in both modes. Your choice is saved in this browser.</p>
+ <p>With kernel v57, <b>Std</b> means that each specialisation in this manuscript’s proofs and subproofs uses its formal inputs in order, at most once each. Inputs may be omitted. Saturation is checked separately. Select the badge for examples.</p>
+ <p>In <b>Proof</b>, turn on <b>Standard proofs only</b> to restrict new searches to standard specialisations under v57. Turn on <b>Saturated proofs only</b> to require every step and specialisation template to be saturated. You can combine the two settings. They apply to all search streams and leave existing proofs and their checks unchanged.</p>
+ <p><b>Uniform search</b> is on by default. All engines and parallel streams require uniform steps when finding new proofs. Saturation implies uniformity, so this setting stays on while <b>Saturated proofs only</b> is active. Otherwise, turn it off to allow non-uniform steps with Leo, Anna, Cole or Lisa. Jake and Iris always require saturation, even when the switch is off. Warnings remain visible in both modes. Your choice is saved in this browser.</p>
  <h3>Formulator clashes</h3>
  <p>An amber number marks a repeated declaration or an assumption that reuses a formulator still in scope. ADA checks the current argument, its open parents and public imports for pinned and unpinned occurrences. Click the number to see the warning, then follow the link to the earlier use. A warning does not change proof validity.</p>
  <p>If an outer argument assumes <code>x</code>, an inner <code>Assume x.</code> warns. If only a subproof introduced <code>x</code>, a sibling may reuse it after <code>We have shown</code>, <code>This proves</code>, <code>Now let</code> or <code>QED</code>. A separate theory starts with its own scope.</p>
@@ -132098,7 +132283,12 @@ async function publishedEdition(id,signal){
 // file's local flags or a more recent member of the same version history.
 function appendEditionBadge(node,publication){
  const badge=window.adaProofBadge?.(publication);
- if(badge)node.append(badge)
+ if(badge)node.append(badge);
+ // The open manuscript has its own live summary, which changes on edits.
+ if(node.id!=='docname'){
+   const standard=window.ADAStructure?.standardBadge?.(publication.standard);
+   if(standard)node.append(standard)
+ }
 }
 async function inheritedBadges(desk,items){
  if(offlineLibrary)return;
@@ -132569,7 +132759,12 @@ window.adaStructureForFile=raw=>{
  const prefix=raw.slice(0,raw.length-data.source.length);
  const current=theoryFile({...portable(active),source:data.source,cover:null,proofs:null});
  if(prefix.replace(/^(?:\/\/ @(cover|proofs) v1 [^\n]*\n)/gm,'')+data.source!==current)return;
- return {structure:data.structure,structureLines:data.structureLines}
+ // Recorded deductions can change without a change to the displayed text.
+ const log=prefix.match(/^\/\/ @proofs v1 (.*)$/m);
+ const steps=log?JSON.parse(log[1])?.replayLines:null;
+ if(JSON.stringify(steps??{})!==liveStructure()?.replay)return;
+ return {structure:data.structure,structureLines:data.structureLines,
+   ...(typeof data.standard==='boolean'?{standard:data.standard}:{})}
 };
 
 // Fill only explicit requests inside a written proof. Candidates do not
@@ -132615,7 +132810,7 @@ async function preparePublicationSteps(plan,signal,report){
      if(signal.aborted)return;
      if(m.kind==='ready'){
        task.postMessage({id:'publication-steps',strictInsertion:true,lines,numbers,boolean:false,seconds,
-         searchEngine:selectedSearchEngine(),uniformSearch,searchLines,proofGroups,
+         searchEngine:selectedSearchEngine(),...searchFilters(),searchLines,proofGroups,
          replayLines:candidates,imports:imports.map(({alias,title,lines,numbers,names,labels,branch,replayLines})=>
             ({alias,title,lines,numbers,names,labels,branch,replayLines}))});
        return
@@ -132694,6 +132889,11 @@ function workspaceAPI(resolvedParents){
      if(record&&stats.complete&&stats.replayLines){
        proofRecord.view.replayLines=record.replayLines=stats.replayLines;
        save()
+     }
+     if(kernel==='57' && liveStructure()?.replay!==JSON.stringify(record?.replayLines??{})){
+       stopStructureWorker();
+       editor.dispatch({effects:structureEffect.of(null)});
+       scheduleStructure(0)
      }
      // Preserve the original bytes, including compression of inherited work.
      const prefix=raw.slice(0,raw.length-submitted.source.length).replace(/\/\/ @proofs v1 [^\n]*\n$/,'');
@@ -132848,8 +133048,11 @@ function linkLocalDraft(route,url=location.href){
 }
 function applyStoredStructure(record,isDraft){
  if(!record)return;
- if(record.structure!=='?'&&record.structureLines&&!record.structureLines.some(r=>
+ // A legacy saturation reading says nothing about specialisation.
+ if((kernelVersion!=='57'||typeof record.standard==='boolean')&&
+    record.structure!=='?'&&record.structureLines&&!record.structureLines.some(r=>
     r?.value==='?'||r?.steps?.includes('?'))&&window.adaRestoreStructure?.(record))return;
+ scheduleStructure(350);
  // A tab could have closed before the previous scan finished.
  if(isDraft)window.ADACloud?.rememberStructure?.({draft:{id:record.id,revision:record.revision,raw:record.raw}})
 }

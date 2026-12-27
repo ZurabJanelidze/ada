@@ -24,7 +24,7 @@ export async function backfillStructure({execute,python,folder,log=console.log,i
   const parallel=Math.min(3,Math.max(1,availableParallelism()-1));
   for(const table of ['publications','drafts']){
     const publications=table==='publications';
-    const fields=publications?",manuscript_hash,coalesce(json_extract(proof_stats,'$.sourceHash'),'') AS source_hash,coalesce(json_extract(proof_stats,'$.editionState.updateId'),'') AS update_id":"";
+    const fields=publications?",manuscript_hash,json_extract(proof_stats,'$.kernel') AS kernel,coalesce(json_extract(proof_stats,'$.sourceHash'),'') AS source_hash,coalesce(json_extract(proof_stats,'$.editionState.updateId'),'') AS update_id":"";
     const list=execute(`SELECT id,length(CAST(raw AS BLOB)) AS bytes FROM ${table} WHERE ${pending} ORDER BY id`);
     const stats=results[table]={S:0,U:0,N:0,'?':0,skipped:0,failed:0};
     log('Inspecting '+list.length+' '+table+' with missing or incomplete readings…');
@@ -42,10 +42,11 @@ export async function backfillStructure({execute,python,folder,log=console.log,i
       stats.skipped+=ids.length-batch.length;
       const updates=await Promise.all(batch.map(async row=>{
         if(typeof row.raw!=='string'||!Number.isSafeInteger(row.revision)) throw Error('Invalid snapshot.');
-        // The same source can occur in a draft and several public editions.
-        // Keep the import header and all display options in the cache key.
-        const key=createHash('sha256').update(row.raw.replace(/^((?:\/\/ @(?:use |imports |displays v1 )[^\r\n]*\r?\n)*)(?:\/\/ @cover v1 [^\r\n]*\r?\n)?(?:\/\/ @proofs v1 [^\r\n]*\r?\n)?/,'$1')).digest('hex');
-        if(!cache.has(key))cache.set(key,Promise.resolve().then(()=>inspect(row.raw,python,folder))
+        // V57 can have two distinct checked derivations for identical text.
+        // Include the saved derivations, imports and kernel in the cache key.
+        const kernel=row.kernel==='57'?'57':'53';
+        const key=createHash('sha256').update(kernel).update(row.raw).digest('hex');
+        if(!cache.has(key))cache.set(key,Promise.resolve().then(()=>inspect(row.raw,python,folder,kernel))
           .then(report=>packStructure(report)).catch(()=>null));
         const codes=await cache.get(key);
         if(!codes){stats.failed++;return null;}

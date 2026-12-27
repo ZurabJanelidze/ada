@@ -18,9 +18,14 @@ def uniform_ui(html):
     insert('  <button id="checkAfterSearch" role="switch"', before="""  <button id="uniformSearch" role="switch" aria-checked="true" aria-label="Uniform search"
     title="Require uniform steps and specialisation templates. Jake and Iris always require saturated proofs.">
     <span class="switch"></span><span>Uniform search</span></button>
-  <button id="checkUniformity" title="Scan this manuscript and its proof steps without searching or changing proof verdicts."><i data-i="list-checks"></i><span>Check saturation &amp; uniformity</span></button>
+  <button id="saturatedSearch" role="switch" aria-checked="false" aria-label="Saturated proofs only"
+    title="Require saturation throughout new proofs, including specialisation templates. Jake and Iris always require saturation.">
+    <span class="switch"></span><span>Saturated proofs only</span></button>
+  <button id="standardSearch" role="switch" aria-checked="false" aria-label="Standard proofs only">
+    <span class="switch"></span><span>Standard proofs only</span></button>
+  <button id="checkUniformity" title="Check saturation, uniformity and standard specialisation (v57) without changing proof verdicts."><i data-i="list-checks"></i><span>Check saturation &amp; uniformity</span></button>
 """)
-    insert("'proofOptions','Proof',[", after="'uniformSearch','checkUniformity',")
+    insert("'proofOptions','Proof',[", after="'uniformSearch','saturatedSearch','standardSearch','checkUniformity',")
     insert('        <button type="button" disabled id="nextUnbadged"', before="""        <button type="button" hidden id="nextUnsaturated" aria-label="Next unsaturated line"><i data-i="circle-dashed"></i><span class="uniformLabel">Unsaturated</span><span class="uniformCount"></span></button>
         <button type="button" hidden id="nextNonuniform" aria-label="Next non-uniform line"><i data-i="triangle-alert"></i><span class="uniformLabel">Non-uniform</span><span class="uniformCount"></span></button>
 """)
@@ -40,7 +45,7 @@ def uniform_ui(html):
     # response to the isolated read-only worker's background request.
     insert("        prev=_session['result']", before="""        if data['id']=='structure' and 'rows' in output:
             fields=('kind','status','expressionStructure','uniformity','saturation',
-                    'structureIncomplete','deferred','restored','searchDeferred',
+                    'structureIncomplete','deferred','restored','searchDeferred','standard',
                     'pending','provisional','dependencies','proofOpen')
             return json.dumps(dict(rows=[{k:r[k] for k in fields if k in r}
                                          for r in output['rows']]), ensure_ascii=True)
@@ -75,27 +80,32 @@ def uniform_ui(html):
     setStructureBadge(bar,structural?.steps?.[k],'Step')
   }else setStructureBadge(bar,structural?.value,'Line');""")
     insert(" $('#checkAfterSearch').disabled=flag;", after="""
- $('#uniformSearch').disabled=$('#checkUniformity').disabled=flag;""")
+ refreshSearchFilters(flag);$('#checkUniformity').disabled=flag;""")
     insert(' <h3>Formulator clashes</h3>', before=""" <h3>Saturation and uniformity</h3>
  <p>Use <b>Show [ADA] expression</b> to inspect the current expression. A declaration such as <code>P()</code> reserves a place. A <b>saturated</b> expression fills every place at every use. A <b>uniform</b> expression fills the same places at every use of each formulator in its scope. For example, if <code>P()</code> is already declared, <code>M(P(),P())</code> is uniform but unsaturated. In <code>M(P(),P(a))</code> the two uses disagree, so the expression is neither. A positional template may leave a place for a formal input if it does so consistently. Use named parameters to make mixed templates explicit.</p>
  <p>Use <b>Proof → Check saturation &amp; uniformity</b> to scan the current manuscript and its proofs, including folded proofs. A step includes its templates and the full specialised inference. Proof verdicts stay unchanged. Click a marked line number for details, or use the <b>Unsaturated</b> and <b>Non-uniform</b> counts to move between lines. One line can appear in both counts.</p>
- <p><b>Uniform search</b> is on by default. All engines and parallel streams require uniform steps when finding new proofs. Turn it off in the Proof menu to allow non-uniform steps with Leo, Anna, Cole or Lisa. Jake and Iris always require saturation, even when the switch is off. Warnings remain visible in both modes. Your choice is saved in this browser.</p>
+ <p>With kernel v57, <b>Std</b> means that each specialisation in this manuscript’s proofs and subproofs uses its formal inputs in order, at most once each. Inputs may be omitted. Saturation is checked separately. Select the badge for examples.</p>
+ <p>In <b>Proof</b>, turn on <b>Standard proofs only</b> to restrict new searches to standard specialisations under v57. Turn on <b>Saturated proofs only</b> to require every step and specialisation template to be saturated. You can combine the two settings. They apply to all search streams and leave existing proofs and their checks unchanged.</p>
+ <p><b>Uniform search</b> is on by default. All engines and parallel streams require uniform steps when finding new proofs. Saturation implies uniformity, so this setting stays on while <b>Saturated proofs only</b> is active. Otherwise, turn it off to allow non-uniform steps with Leo, Anna, Cole or Lisa. Jake and Iris always require saturation, even when the switch is off. Warnings remain visible in both modes. Your choice is saved in this browser.</p>
 """)
 
     # All main-worker jobs go through checkPayload. A batch owns the mode
     # throughout its lifetime, including look-ahead and same-proof workers.
     insert(" message.searchEngine=task.batch?.searchEngine??selectedSearchEngine();",
-           after="\n message.uniformSearch=task.batch?.uniformSearch??task.single?.uniformSearch??uniformSearch;")
+           after="\n Object.assign(message,searchFilters(task.batch??task.single));")
     insert('   pending:view.states[unit.index]===\'dependent\',',
-           before='   uniformSearch,\n')
+           before='   ...searchFilters(),\n')
     insert('   searchEngine:selectedSearchEngine(),targets,index:0,inserted:0};',
-           before='   uniformSearch,\n')
+           before='   ...searchFilters(),\n')
     insert('       boolean:b.boolean,searchEngine:job.engine,seconds,watchSearch:true,batchPartial:true,',
-           after='\n       uniformSearch:b.uniformSearch,')
+           after='\n       ...searchFilters(b),')
     insert('     boolean:packet.boolean,searchEngine:slot.engine,',
-           before='     uniformSearch:packet.uniformSearch,\n')
+           before='     ...searchFilters(packet),\n')
     insert("        cache.search_lines=set(data['searchLines']) if 'searchLines' in data else None",
-           after="\n        cache.uniform_search=data.get('uniformSearch',True) is not False")
+           after="""
+        cache.uniform_search=data.get('uniformSearch',True) is not False
+        cache.saturated_search=data.get('saturatedSearch') is True
+        cache.standard_search=data.get('standardSearch') is True and getattr(ada,'__version__',None)=='57'""")
     # Invalidate a previous *successful* search as well as a miss. Remember
     # each prefix row's mode, since selective checks can retain a mixed prefix.
     insert('            for old,new,row in zip(self.rows_key,keys,run.rows):',
@@ -110,7 +120,7 @@ def uniform_ui(html):
     insert('            self.rows_key=keys', before="""            self._uniform_modes=modes[:start]+(mode,)*(len(keys)-start)
 """)
     html = once(html, 'key=JSON.stringify([plan.numbers,plan.lines]);',
-                "key=JSON.stringify([['jake','iris'].includes(selectedSearchEngine())?selectedSearchEngine():uniformSearch,plan.numbers,plan.lines]);")
+                "key=JSON.stringify([selectedSearchEngine(),searchFilters(),plan.numbers,plan.lines]);")
 
     # One visible step may expand into multiple raw lines, including
     # implicit subproof discharges and the automatic final QED. Retain
@@ -132,7 +142,7 @@ def uniform_ui(html):
     insert("'commands','unboundEquality','hintRefs'", after=",'uniformity','saturation'")
 
     insert(" if(!stepFields.every(k=>prev[k]===r[k]))return false;", after="""
- if(prev.structureIncomplete!==r.structureIncomplete||
+ if(prev.standard!==r.standard||prev.structureIncomplete!==r.structureIncomplete||
     prev.expressionStructure?.saturated!==r.expressionStructure?.saturated||
     prev.expressionStructure?.uniform!==r.expressionStructure?.uniform)return false;""")
 

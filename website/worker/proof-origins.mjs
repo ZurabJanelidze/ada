@@ -5,15 +5,18 @@ import {readStrategies} from './strategy-validation.mjs';
 // A checker upgrade does not change who generated the published deductions.
 // Display credit only for a completed report from the saved edition. Writes
 // that require the current checker continue to use checkedEdition below.
-const completedEdition = `((json_extract(p.proof_stats,'$.provenance')='publisher'
+export const completedProofReport = `((json_extract(p.proof_stats,'$.provenance')='publisher'
         AND coalesce(json_type(p.proof_stats,'$.complete'),'true')='true')
        OR (json_extract(p.proof_stats,'$.provenance')='library'
            AND json_type(p.proof_stats,'$.complete')='true'))
   AND json_type(p.proof_stats,'$.theorems')='integer'
-  AND json_extract(p.proof_stats,'$.theorems')>0
+  AND json_extract(p.proof_stats,'$.theorems')>=0
   AND json_type(p.proof_stats,'$.confirmed')='integer'
   AND json_extract(p.proof_stats,'$.theorems')=json_extract(p.proof_stats,'$.confirmed')
   AND json_array_length(p.proof_stats,'$.stamps')=json_extract(p.proof_stats,'$.confirmed')`;
+// A verified manuscript with zero theorems may have structural properties,
+// but no authorship credit for generated proofs.
+const completedEdition = `${completedProofReport} AND json_extract(p.proof_stats,'$.theorems')>0`;
 // Only untagged legacy reports may omit the version of ada.py.
 const checkedKernels = supportedKernels.map(kernel => {
   const legacy = kernel==='53' ? "json_type(p.proof_stats,'$.kernel') IS NULL OR " : '';

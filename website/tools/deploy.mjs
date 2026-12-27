@@ -143,7 +143,7 @@ function snapshot() {
       'public/structure.html','public/assets/structure-badge.css','public/assets/structure-badge.js',
       'public/assets/structure-guide.css','public/assets/structure-guide.js',
       'tools/editor_structure.js','tools/structure-lines.js','tools/structure-scan.mjs','tools/structure_scan.py',
-      'tools/structure-backfill.mjs','worker/structure.mjs','migrations/0014_structure_badges.sql',
+      'tools/structure-backfill.mjs','worker/structure.mjs','worker/standard-editions.json','migrations/0014_structure_badges.sql',
       'public/map.html','public/assets/map-space.css','public/assets/map-space.js',
       'public/assets/map-sections.js','public/assets/map-routes.js',
       'public/assets/edition-stats.js', 'public/assets/publication-reader.js', 'public/assets/reader-origins.js', 'public/assets/fitch.css', 'public/assets/contexts.js',

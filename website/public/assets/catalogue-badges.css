@@ -1,30 +1,44 @@
 /* Keep the publication and guide links independently focusable. */
 .badgedPublication{position:relative;display:grid;grid-template-columns:minmax(0,1fr)}
 .badgedPublication:nth-child(even)>.community{--wash:#fceaf0}
-.badgedPublication>.adaProofBadge,.badgedPublication>.structureBadge{position:absolute;z-index:1;margin:0}
-#cards .badgedPublication>.structureBadge{top:10px;left:10px}
-#cards .badgedPublication>.adaProofBadge+.structureBadge{top:49px}
-#cards.grid .badgedPublication>.structureBadge{top:10px;left:auto;right:10px}
-#cards .badgedPublication>.adaProofBadge{top:10px;left:10px}
+.badgedPublication>:is(.adaProofBadge,.structureBadge,.standardBadge){position:absolute;z-index:1;margin:0}
+#cards .badgedPublication>:is(.adaProofBadge,.structureBadge,.standardBadge){top:10px;left:10px}
+#cards .badgedPublication>.adaProofBadge+:is(.structureBadge,.standardBadge){left:49px}
+#cards .badgedPublication>.structureBadge+.standardBadge{left:calc(16px + 1.45rem)}
+#cards .badgedPublication>.adaProofBadge+.structureBadge+.standardBadge{left:calc(55px + 1.45rem)}
+#cards.grid .badgedPublication>:is(.structureBadge,.standardBadge){left:auto;right:10px}
+#cards.grid .badgedPublication>.structureBadge+.standardBadge{left:auto;right:calc(16px + 1.45rem)}
+#cards.list .badgedPublication .thumb{padding-top:30px}
 .list .badgedPublication>.adaProofBadge{--ada-badge-size:26px}
 @media(max-width:680px){
  .list .badgedPublication .cardbody{padding-left:48px}
- #cards.list .badgedPublication>.adaProofBadge,#cards.list .badgedPublication>.structureBadge{top:18px;left:12px}
- #cards.list .badgedPublication>.adaProofBadge+.structureBadge{top:51px}
+ .list .badgedPublication:has(>.standardBadge) .cardbody{padding-left:calc(24px + 2.15rem)}
+ .list .badgedPublication:has(>.adaProofBadge+.structureBadge+.standardBadge) .cardbody{min-height:112px}
+ #cards.list .badgedPublication>:is(.adaProofBadge,.structureBadge,.standardBadge){top:18px;left:12px}
+ #cards.list .badgedPublication>:is(.adaProofBadge,.structureBadge)+:is(.structureBadge,.standardBadge){top:50px;left:12px}
+ #cards.list .badgedPublication>.adaProofBadge+.structureBadge+.standardBadge{top:80px}
 }
 
 /* The diagram measures the wrapper so the edges still meet the node. */
 .mapCanvas>.badgedPublication{position:absolute}
 .badgedPublication>.mapnode{position:relative;min-width:0;padding-right:40px}
+.badgedPublication:has(>.standardBadge)>.mapnode{padding-right:calc(16px + 2.15rem)}
+.badgedPublication:has(>.adaProofBadge+.structureBadge+.standardBadge)>.mapnode{min-height:104px}
 .badgedPublication>.mapnode>.ico{display:none}
-.mapCanvas .adaProofBadge{--ada-badge-size:26px;top:9px;right:9px}
+.mapCanvas .adaProofBadge{--ada-badge-size:26px}
+.mapCanvas :is(.adaProofBadge,.structureBadge,.standardBadge){top:9px;right:9px}
+.mapCanvas :is(.adaProofBadge,.structureBadge)+:is(.structureBadge,.standardBadge){top:41px}
+.mapCanvas .adaProofBadge+.structureBadge+.standardBadge{top:71px}
 .compact .badgedPublication>.mapnode{padding:7px}
+.compact .badgedPublication:has(>.standardBadge)>.mapnode{padding:24px 7px 7px}
 .compact .adaProofBadge{--ada-badge-size:24px;top:-4px;right:-4px}
+.compact .badgedPublication>:is(.structureBadge,.standardBadge){top:-4px;left:-4px;right:auto}
+.compact .badgedPublication>.structureBadge+.standardBadge{top:-4px;left:calc(1.45rem + 2px)}
 .mapPublication{display:flex;align-items:flex-start;gap:8px}
 .mapRow .adaProofBadge,#mapDescription .adaProofBadge{--ada-badge-size:24px}
-.mapRow div .adaProofBadge,#mapDescription .adaProofBadge{margin-left:5px;vertical-align:middle}
-
-.mapCanvas .structureBadge{top:9px;right:9px}
-.mapCanvas .adaProofBadge+.structureBadge{top:44px}
-.compact .structureBadge,.compact .adaProofBadge+.structureBadge{top:-4px;left:-4px;right:auto}
-.mapRow div .structureBadge,#mapDescription .structureBadge{margin-left:6px;vertical-align:middle}
+.mapRow div :is(.adaProofBadge,.structureBadge,.standardBadge),#mapDescription :is(.adaProofBadge,.structureBadge,.standardBadge){margin-left:6px;vertical-align:middle}
+.mapRow div a:is(.structureBadge,.standardBadge){color:white}
+.mapControls{flex-wrap:wrap}
+@media(max-width:680px){
+ .mapControls:has(>.standardBadge) select{min-width:108px}
+}

@@ -55,8 +55,8 @@ LIBRARY_STYLE = "<style>\n" + STYLE + """
 </style>
 <link rel="stylesheet" href="../assets/editor-theme.css?v=20">
 <link rel="stylesheet" href="../assets/proof-badge.css">
-<link rel="stylesheet" href="../assets/structure-badge.css">
-<script src="../assets/structure-badge.js"></script>
+<link rel="stylesheet" href="../assets/structure-badge.css?v=2">
+<script src="../assets/structure-badge.js?v=2"></script>
 <link rel="stylesheet" href="../assets/ada-help/chat.css?v=3">
 <script defer src="../assets/ada-help/voice.js?v=1"></script>
 <script defer src="../assets/ada-help/chat.js?v=9"></script>"""

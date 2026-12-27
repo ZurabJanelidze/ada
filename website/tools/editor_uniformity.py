@@ -14,6 +14,11 @@ def uniformity(html):
     code = once(code, "def _search_goal(A, request,", "def _search_goal_body(A, request,")
     code = once(code, "    replay(trial, recipe)\n    if not trial._steps", """    try:
         replay(trial, recipe)
+        # Inspect the checked operations before committing a candidate from
+        # another engine, a parallel worker or a previous search.
+        if (ada._instantiate_inference is _standard_instance and
+                not _standard_steps(trial._steps, trial._display_notes, 0, len(trial._steps))):
+            return False
     except _NonUniform:
         return False
     if not trial._steps""")

@@ -5,6 +5,8 @@
 .structureGuide h1{margin:16px auto 18px;font:400 clamp(36px,5.6vw,72px)/1.04 var(--serif);letter-spacing:-.045em;text-wrap:balance}
 .structureGuide h1 em{color:var(--berry)}
 .guideLead{font:clamp(18px,1.6vw,22px)/1.5 var(--serif);max-width:32em;color:var(--muted);margin:auto;text-wrap:pretty}
+.guideLead a{color:var(--berry);text-decoration:underline;text-underline-offset:.14em}
+#standard-specialisation{scroll-margin-top:5rem}
 .slotDemo{border:1px solid #e3dae8;background:white;border-radius:20px;overflow:hidden;margin:36px auto 44px;box-shadow:0 14px 30px #1d10360a}
 .slotStage{color:#f6f3ff;background:radial-gradient(ellipse at 0 100%,#16405480,transparent 57%),radial-gradient(ellipse at 100% 0,#5141857d,transparent 53%),#100e38;text-align:center;padding:30px 8px 26px;font:18px/1.5 var(--serif)}
 .slotStage p{font:14px/1.5 var(--ui);color:#d7d3ef;text-wrap:balance}

@@ -120,11 +120,59 @@ def _saturation_message(where, issue):
     return f'Unsaturated {where}. {_slot_label(places)} of {name} {verb} empty.'
 
 
+def _standard_steps(steps, notes, begin, end):
+    """Read the kernel's checked inputs, including embedded proof branches."""
+    if not 0 <= begin <= end <= len(steps):
+        raise ValueError('Incomplete deduction range.')
+    for i in range(begin, end):
+        note, child = notes.get(i, (None, None))
+        if child and not _standard_steps(child[1], child[0], 0, len(child[1])):
+            return False
+        if not isinstance(note, ada._ApplicationNote) or note.citation or not note.values:
+            continue
+        if len(note.values) > len(note.positions):
+            raise ValueError('Missing input positions.')
+        nodes = ada._expressionStructure(note.rule)
+        for (index, _), value in zip(note.positions, note.values):
+            # N between arguments leaves that parameter unspecialised.
+            if isinstance(value, str) and not value:
+                continue
+            if ada.specialisationKind(nodes[index].token, value, note.fixed) != 'standard':
+                return False
+    return True
+
+
+def _standard_diagnostics(row, argument, start, ending):
+    # A pending claim receives its final status only after its proof. The
+    # manuscript projection requires both the claim and that proof to pass.
+    if (getattr(ada, '__version__', None) != '57' or row.get('restored') or
+            row.get('status') not in ('ok', 'note') and not row.get('pending')):
+        return
+    try:
+        if argument is None:
+            if row.get('kind') in ('theory', 'argument', 'inherit'):
+                row['standard'] = True
+            return
+        end = len(argument._steps)
+        if row.get('kind') in ('compute', 'prove') and end == start:
+            return
+        standard = _standard_steps(argument._steps, argument._display_notes, start, end)
+        if standard and row.get('exchangeSteps'):
+            # Closing a proof can also establish a reordered goal in its parent.
+            parent = ending.parent.arg
+            standard = _standard_steps(parent._steps, parent._display_notes, *row['exchangeSteps'])
+        row['standard'] = standard
+    except (ValueError, KeyError, TypeError, AttributeError, IndexError, RecursionError):
+        # A missing verdict is unknown. It must not affect saturation or checking.
+        return
+
+
 def _uniform_diagnostics(row, argument, start, fixed, body, ending, rows):
     """Inspect only recorded deductions, using each step's incoming scope."""
     kind = row.get('kind')
     if kind in ('proof', 'prooflink', 'blank', 'comment'):
         return
+    _standard_diagnostics(row, argument, start, ending)
     seen = {'saturation': set(), 'uniformity': set()}
 
     def report(key, issue, where, message):
@@ -165,12 +213,14 @@ def _uniform_diagnostics(row, argument, start, fixed, body, ending, rows):
             if isinstance(note, ada._ApplicationNote) and not note.citation:
                 scope = set(note.fixed)
                 rule = ada.exp(note.rule)
-                inputs = tuple(_recorded_input(v) for v in note.values)
+                # Preserve a v57 positional map for instance replay. Its body
+                # is the ordinary template inspected for empty positions.
+                inputs = tuple(_recorded_input(v) if isinstance(v, str) else v for v in note.values)
                 for value in inputs:
                     if isinstance(value, ada.Abstraction):
                         check(value.body, scope.union(value.parameters), 'named template')
                     else:
-                        check(value, scope, 'template', positional=True)
+                        check(ada._input_body(value), scope, 'template', positional=True)
                 check(rule, scope, 'cited rule')
                 if inputs and ('[]' in rule or any('[]' in ada._input_body(v) for v in inputs)):
                     # Reconstitute the full instance before discharging any
@@ -233,23 +283,48 @@ def _require_uniform(expr, fixed, where):
 def _search_policy(memory):
     engine = getattr(memory, 'search_engine', None)
     if engine in ('jake', 'iris'):
-        return engine
-    return getattr(memory, 'uniform_search', True)
+        mode = engine
+    elif getattr(memory, 'saturated_search', False):
+        mode = 'saturated'
+    else:
+        mode = getattr(memory, 'uniform_search', True)
+    # This value also identifies the policy in the editor's proof cache.
+    if getattr(memory, 'standard_search', False) and getattr(ada, '__version__', None) == '57':
+        return (mode, True)
+    return mode
 
 
+@contextmanager
 def _proposal_scope(policy):
-    if policy in ('jake', 'iris'):
+    mode, standard = policy if isinstance(policy, tuple) else (policy, False)
+    if mode in ('jake', 'iris', 'saturated'):
         from ada_saturation import scope
-        return scope()
-    return _uniform_scope(policy)
+        gate = scope()
+    else:
+        gate = _uniform_scope(mode)
+    with gate:
+        previous = ada._instantiate_inference
+        try:
+            if standard:
+                ada._instantiate_inference = _standard_instance
+            yield
+        finally:
+            ada._instantiate_inference = previous
 
 
 def _uniform_target(goal, fixed, row, report=None):
     policy = _search_policy(getattr(report, 'memory', None))
-    if policy in ('jake', 'iris'):
+    mode = policy[0] if isinstance(policy, tuple) else policy
+    if not mode:
+        # Standard specialisation constrains applications, never the goal.
+        return
+    if mode in ('jake', 'iris', 'saturated'):
         from ada_saturation import saturated
         if not saturated(goal, fixed):
-            raise _TimedOut(f'{policy.title()} requires a saturated goal. Fill every place outside declarations '
+            if mode == 'saturated':
+                raise _TimedOut('“Saturated proofs only” requires a saturated goal. Fill every place outside '
+                                'declarations or turn off “Saturated proofs only”.')
+            raise _TimedOut(f'{mode.title()} requires a saturated goal. Fill every place outside declarations '
                             'or choose another engine.')
         return
     issues = _uniform_issues(goal, fixed)
@@ -266,12 +341,28 @@ def _uniform_enabled(report, seconds, row):
 
 
 def _uniform_active():
-    return ada._instantiate_inference is _uniform_instance
+    return ada.argument._record is _uniform_record
 
 
 # A search runs synchronously inside its own editor worker. Install the
 # additional gates only for its duration, including candidate replays.
 # The kernel in exports, publication verification and normal checks is unchanged.
+def _standard_instance(rule, inputs, fixed, occupied, **kwargs):
+    # Plain templates always select a prefix. Classify the named or explicitly
+    # positioned inputs before spending time deriving their conditions.
+    if any(not isinstance(v, str) for v in inputs):
+        parameter = kwargs.get('parameter')
+        tokens = [parameter] if parameter is not None else ada._inference_parameters(rule, fixed)
+        for token, value in zip(tokens, inputs):
+            if isinstance(value, str):
+                continue
+            scope = fixed & set(ada.reservedTokens(ada._input_body(value)))
+            if ada.specialisationKind(token, value, scope) != 'standard':
+                raise _NonUniform('“Standard proofs only” requires inputs in increasing order without repetition.')
+    instance = _uniform_instance if _uniform_active() else _normal_instance
+    return instance(rule, inputs, fixed, occupied, **kwargs)
+
+
 def _uniform_instance(rule, inputs, fixed, occupied, **kwargs):
     _require_uniform(rule, fixed, 'cited rule')
     result = _normal_instance(rule, inputs, fixed, occupied, **kwargs)
@@ -311,7 +402,10 @@ def _uniform_scope(enabled):
         return
     previous = ada._instantiate_inference, ada._prepare_specialisation, ada.argument._record
     try:
-        ada._instantiate_inference = _uniform_instance
+        # A nested Jake/Iris or cooperation scope can strengthen the
+        # expression policy without weakening a standard-only request.
+        if ada._instantiate_inference is not _standard_instance:
+            ada._instantiate_inference = _uniform_instance
         ada._prepare_specialisation = _uniform_input
         ada.argument._record = _uniform_record
         yield

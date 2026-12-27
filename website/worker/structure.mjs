@@ -30,15 +30,25 @@ export function packStructure(report, expectedLength) {
   // A missing proof can leave the summary unknown even when every
   // statement that could be read has a positive result.
   if (report.structure!=='?' && report.structure!==summary) return null;
-  const result=report.structure+'|'+codes.join(',');
+  // The optional final field describes a separate property of the local
+  // deductions. Older readings have no such field, even when saturated.
+  const lines=report.structure+'|'+codes.join(',');
+  const known=typeof report.standard==='boolean' && !lines.includes('?');
+  const result=known ? lines+(report.standard?'|1':'|0') : lines;
   return result.length<=90000 ? result : null;
+}
+
+export function standardFlag(flag) {
+  return flag==='|1' || flag==='|0' ? {standard:flag==='|1'} : {};
 }
 
 export function readStructure(record) {
   const {structure_lines:packed,...rest}=record;
   if (packed) {
+    const [,lines,flag]=packed.split('|');
     rest.structure=packed[0];
-    rest.structureLines=packed.slice(2).split(',').map(code=>!code?null:code.length===1?
+    if (!packed.includes('?')) Object.assign(rest,standardFlag('|'+flag));
+    rest.structureLines=lines.split(',').map(code=>!code?null:code.length===1?
       {value:code}:{value:code[0],steps:Array.from(code.slice(1),s=>s==='-'?null:s)});
   }
   return rest;

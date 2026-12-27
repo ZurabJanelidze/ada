@@ -66,6 +66,7 @@ function kernelControl(){
    }
    currentProofView();
    kernelVersion=version;
+   refreshSearchFilters();
    sources={...sources,'ada.py':kernelSource()};
    try{localStorage.setItem(kernelPreference,version)}catch{}
    reflect();
@@ -76,7 +77,7 @@ function kernelControl(){
    vocabulary=null;libraryEntries=[];libraryOrigins={};
    renderSourceProofs([]);
    restoreProofs();
-   editor.dispatch({effects:[validate.of([]),verificationEffect.of(null)]});
+   editor.dispatch({effects:[validate.of([]),verificationEffect.of(null),structureEffect.of(null)]});
    if(!liveStructure())scheduleStructure();
    if(languageMode==='ada'||languageMode==='python')setLanguage(languageMode,true);
    blink('Using ada.py v'+version+'. Recheck all to refresh proof output.')

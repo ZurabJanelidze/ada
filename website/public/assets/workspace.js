@@ -515,8 +515,9 @@
         // A scan can arrive independently of a text or proof-credit edit.
         // Reload line-level results together so expanded proofs cannot go stale.
         if(JSON.stringify(next.structureLines)!==JSON.stringify(item.structureLines))return location.reload();
-        const changed=next.adaGenerated!==item.adaGenerated||next.structure!==item.structure;
+        const changed=next.adaGenerated!==item.adaGenerated||next.structure!==item.structure||next.standard!==item.standard;
         item.structure=next.structure;
+        item.standard=next.standard;
         item.adaGenerated=next.adaGenerated;
         item.adaProofs=next.adaProofs;
         item.adaStrategies=next.adaStrategies;
@@ -527,7 +528,7 @@
         if (changed) {
           for (const node of document.querySelectorAll('.articleHeader .overline,.edition-history [aria-current="page"]')) {
             const container=node.closest('li')||node;
-            for(const badge of container.querySelectorAll('.adaProofBadge,.structureBadge'))badge.remove();
+            for(const badge of container.querySelectorAll('.adaProofBadge,.structureBadge,.standardBadge'))badge.remove();
             container.insertAdjacentHTML('beforeend',publicationBadgesHTML(item));
           }
         }

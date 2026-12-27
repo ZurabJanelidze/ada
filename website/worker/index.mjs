@@ -1,11 +1,12 @@
 import {pythonArchive, archiveStatements, matchingArchive, storedPython} from './python.mjs';
-import {packStructure, readStructure} from './structure.mjs';
+import {packStructure, readStructure, standardFlag} from './structure.mjs';
+import standardEditions from './standard-editions.json' with {type:'json'};
 import {messages} from './messages.mjs';
 import {countFormulators} from './replay.mjs';
 import { checkerVersion, currentChecker, reportKernel, supportedKernels } from './checker-versions.mjs';
 import { manuscriptDeclarations, structureShape } from './declarations.mjs';
 import { entirelyGenerated, generatedField, generatedProofStamps, matchingDraftProofStamps,
-  checkedEdition, earlierProofs, currentOrigins, completeOriginReport, proofStrategies, portableOrigins } from './proof-origins.mjs';
+  checkedEdition, completedProofReport, earlierProofs, currentOrigins, completeOriginReport, proofStrategies, portableOrigins } from './proof-origins.mjs';
 import {editionChanges} from './edition-changes.mjs';
 import editions from './builtins.json' with { type: 'json' };
 import googleConfig from './google-client.json' with { type: 'json' };
@@ -326,7 +327,7 @@ function draftStructure(raw,report) {
     const packed=packStructure(report,body.split('\n').length);
     if(!packed)return null;
     const shape=structureShape(body);
-    const positive=report.structure==='S'||report.structure==='U';
+    const positive=report.structure==='S'||report.structure==='U'||report.standard===true;
     if(positive && (!shape.content||shape.incomplete))return null;
     if(shape.lines.length!==report.structureLines.length)return null;
     for(const [index,line] of shape.lines.entries()){
@@ -359,7 +360,7 @@ async function finishStructure(request,db,user,id) {
         AND d.raw=publications.raw) RETURNING id`).bind(packed,id,revision,id,user.id,revision)
   ]);
   requireValue(saved.results.length,conflict,409);
-  return json({structure:packed[0],published:!!published.results.length});
+  return json({structure:packed[0],...standardFlag(packed.slice(-2)),published:!!published.results.length});
 }
 const conflict = 'This draft has changed. Reopen it or save your edits as a new draft.';
 function optionalId(id) {
@@ -692,11 +693,24 @@ export async function generatedSourceHash(raw, report, manuscript) {
   }
 }
 
-const publicationFields = 'id, title, author, edition, parents, ancestors, summary, published_at AS publishedAt, substr(structure_lines,1,1) AS structure';
+const publicationFields = 'id, title, author, edition, parents, ancestors, summary, published_at AS publishedAt, substr(structure_lines,1,1) AS structure, substr(structure_lines,-2) AS standardCode';
 const publicRows = 'publications p LEFT JOIN publication_covers c ON c.publication_id=p.id';
 const displayTitle = "COALESCE(json_extract(c.cover,'$.title'),p.title)";
+// For the editions verified before the editor recorded the property, require
+// both the exact source and its independently replayed archive. The same ID
+// may later hold a different proof. Never pass these lookup keys to clients.
+const standardFields = `substr(p.structure_lines,-2) AS standardCode,
+  json_extract(p.proof_stats,'$.sourceHash') AS standardSource,
+  CASE WHEN json_extract(p.proof_stats,'$.kernel')='57' AND ${completedProofReport}
+    THEN (SELECT a.payload_hash FROM publication_python a WHERE ${matchingArchive}) END AS standardArchive`;
+function editionStructure({standardCode,standardSource,standardArchive,standard,...row}) {
+  if (!standardArchive) return row;
+  if (Object.hasOwn(standardEditions,standardSource) && standardEditions[standardSource]===standardArchive)
+    return {...row,standard:true};
+  return {...row,...standardFlag(standardCode)};
+}
 const displayFields = `p.id, ${displayTitle} AS title, p.author, p.edition, p.parents, p.ancestors, ${generatedField},
-  p.manuscript_hash AS manuscriptHash, substr(p.structure_lines,1,1) AS structure,
+  p.manuscript_hash AS manuscriptHash, substr(p.structure_lines,1,1) AS structure, ${standardFields},
   (SELECT a.deductions FROM publication_python a WHERE ${matchingArchive}) AS deductions,
   COALESCE(json_extract(c.cover,'$.abstract'),p.summary) AS summary, p.published_at AS publishedAt`;
 // A history starts with its original draft. Subsequent editions may come from
@@ -924,7 +938,8 @@ async function publicationOptions(request, db, user) {
   const suggestedId = linked?.id || source?.id || (matches.length === 1 ? matches[0].id : null);
   return json({ linked, suggestedId, choices });
 }
-function published({ edition, parents, ancestors, proof_stats, adaGenerated, ...row }) {
+function published(record) {
+  const {edition,parents,ancestors,proof_stats,adaGenerated,...row}=editionStructure(record);
   const stats = proof_stats ? JSON.parse(proof_stats) : null;
   const state = stats?.editionState;
   // Internal write tokens and proof-by-proof records are not catalogue data.
@@ -1037,10 +1052,10 @@ async function publicationDetail(db, id, edit) {
     record.summary = cover.abstract;
   }
   // Only public identifiers and publication metadata leave the database.
-  const history = await db.prepare(`SELECT p.id, ${displayTitle} AS title, 'v'||edition AS version, published_at AS publishedAt, ${generatedField}, substr(p.structure_lines,1,1) AS structure
+  const history = await db.prepare(`SELECT p.id, ${displayTitle} AS title, 'v'||edition AS version, published_at AS publishedAt, ${generatedField}, substr(p.structure_lines,1,1) AS structure, ${standardFields}
     FROM ${publicRows} WHERE ${series('p')}=(SELECT ${series('ref')} FROM publications ref WHERE ref.id=?)
     ORDER BY edition DESC`).bind(id).all();
-  const editions = history.results.map(({structure,...row}) => ({...row, ...(structure?{structure}:{}),
+  const editions = history.results.map(editionStructure).map(({structure,...row}) => ({...row, ...(structure?{structure}:{}),
     adaGenerated:row.id===id?!!record.adaGenerated:!!row.adaGenerated}));
   return json({ publication: { ...published(record), cover, editions } });
 }
@@ -1206,6 +1221,10 @@ async function publish(request, url, env, user, updateId=null) {
   const [saved]=await env.DB.batch([insert,...archiveStatements(env.DB,id,archive)]);
   const row=saved.results[0];
   requireValue(row,stale,409);
+  if (report.kernel==='57') {
+    row.standardArchive=archive.digest;
+    row.standardSource=report.sourceHash;
+  }
   return json({publication:{...published(row),adaProofs,adaGenerated:!!originHash,deductions:archive.deductions,pythonReady:true}},201);
 }
 
@@ -1447,9 +1466,9 @@ async function route(request, env) {
   if (kind === 'publications' && method === 'PUT' && id) return publish(request,url,env,user,id);
   if (kind === 'drafts') {
     if (method === 'GET' && !id) {
-      const rows = await db.prepare(`SELECT ${draftFields}, substr(structure_lines,1,1) AS structure FROM drafts WHERE owner=? ORDER BY updated_at DESC`)
+      const rows = await db.prepare(`SELECT ${draftFields}, substr(structure_lines,1,1) AS structure, substr(structure_lines,-2) AS standardCode FROM drafts WHERE owner=? ORDER BY updated_at DESC`)
         .bind(user.id).all();
-      return json({ drafts: rows.results });
+      return json({ drafts: rows.results.map(({standardCode,...row})=>({...row,...standardFlag(standardCode)})) });
     }
     if (method === 'GET') {
       // Recovery reads are owner-only. An exact draft/revision receipt

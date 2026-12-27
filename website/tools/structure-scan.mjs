@@ -18,16 +18,16 @@ function makeReader(){
   runInContext('var ADAEditorModules='+modules,context);
   runInContext(read('./structure-lines.js')+'\n'+source.slice(0,end)+`
     const plan=checkingPlan({meta:rows});
-    const imports=importPayload.map(({alias,title,lines,numbers,names,labels,branch,python,useBoolean})=>
-      ({alias,title,lines,numbers,names,labels,branch,python,useBoolean}));
+    const imports=importPayload.map(({alias,title,lines,numbers,names,labels,branch,python,useBoolean,replayLines})=>
+      ({alias,title,lines,numbers,names,labels,branch,python,useBoolean,replayLines}));
     return {layout:structureLayout(rows,plan),
-      input:{lines:plan.lines,numbers:plan.numbers,imports,boolean:!!active.boolean}};
+      input:{lines:plan.lines,numbers:plan.numbers,imports,boolean:!!active.boolean,replayLines:active.proofs?.replayLines}};
   }`,context);
   return context;
 }
 const reader=makeReader();
 
-export async function inspectStructure(raw,python,folder){
+export async function inspectStructure(raw,python,folder,kernel='53'){
   const {input,layout}=await reader.readPublication({raw,ancestors:[]},reader.ADAEditorModules);
   const output=await new Promise((resolve,reject)=>{
     const child=execFile(python,['-I','-B',fileURLToPath(new URL('./structure_scan.py',import.meta.url))],{
@@ -35,7 +35,7 @@ export async function inspectStructure(raw,python,folder){
       env:{PATH:process.env.PATH,LANG:'en_US.UTF-8',HOME:folder,TMPDIR:folder}
     },(error,stdout)=>error?reject(Error('The offline structure scan failed.')):resolve(stdout));
     child.stdin.on('error',()=>reject(Error('Could not send the offline plan.')));
-    child.stdin.end(JSON.stringify(input));
+    child.stdin.end(JSON.stringify({...input,kernel}));
   });
   const rows=JSON.parse(output);
   return reader.structureReport(layout,rows??[]);

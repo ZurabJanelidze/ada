@@ -1325,6 +1325,14 @@ if(step===27) {
   plan.replayLines[citation].unshift(['assume','[F[x]]']);
   const altered=await window.adaCheckPythonEditionV57(model);
   assert(!altered.complete&&!altered.python&&!altered.stamps.includes('1.1'),'rejected an extra premise');
+  // The independent local scan may complete after the manuscript upload.
+  let savedReading=published;
+  for(let i=0;i<30&&savedReading.standard==null;i++){
+    await wait(300);
+    savedReading=await edition(published.id)
+  }
+  assert(savedReading.standard===true&&savedReading.structure==='S'&&savedReading.editions[0].standard===true,
+    'The saved v57 publication needs both structure badges. '+JSON.stringify([savedReading.structure,savedReading.standard]));
   select('.cloud-submit').click();
   await appear('#workspacePublish:enabled');
   // A comment shifts both stored command numbers. Confirmations should
@@ -1347,7 +1355,7 @@ if(step===28) {
   assert(verdicts==='confirmed,confirmed','load both published proofs');
   const complete=()=>{
     const current=window.adaCurrentStructure();
-    return current?.structure==='S'&&current.structureLines.every(line=>
+    return current?.structure==='S'&&current.standard===true&&select('#manuscriptStructure .standardBadge')&&current.structureLines.every(line=>
       !line||line.value==='S'&&!line.steps?.includes('?'));
   };
   await until(()=>window.adaCurrentStructure(),30000);
@@ -1361,7 +1369,7 @@ if(step===28) {
     select('#checkUniformity').click();
     await until(()=>select('#dialog').open&&select('#stopCompute').disabled,30000);
     const report=select('#dialog').innerText;
-    assert(report.includes('Saturated')&&report.includes('Uniform')&&!report.includes('Scan incomplete'),report);
+    assert(report.includes('Saturated')&&report.includes('Uniform')&&report.includes('Standard specialisation')&&!report.includes('Scan incomplete'),report);
     assert(complete()&&scans.some(p=>p.seconds===0&&p.searchLines?.length===0&&p.strictInsertion&&
        Object.keys(p.structureReplay).length===2),'scan the recorded deductions without searching');
     assert(testEditor.saveSource()===before&&testEditor.verdicts.join(',')===verdicts,

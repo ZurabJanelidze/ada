@@ -207,6 +207,12 @@ Conclude by Axiom 1.3 with a: Q(a). QED.</code></pre>
 <tr><td>Jake</td><td>Fully applied expressions and saturated derivations, even if Uniform search is off.</td><td>Compare a goal using only filled argument positions with one containing a partially applied formulator.</td></tr>
 </tbody>
 </table>
+<p>Two switches in the <strong>Proof</strong> menu apply to new searches, including parallel streams and <strong>Compute all proofs</strong>. Both start off. The browser remembers each choice. Changing the switches leaves written proofs and existing confirmations intact.</p>
+<ul>
+<li><strong>Standard proofs only</strong> uses the v57 kernel to require every specialisation to use its formal inputs in their original order, each at most once. You can skip inputs. For example, <code>(x,y,z) ↦ M(x,z)</code> qualifies. Neither <code>(x,y,z) ↦ M(z,x)</code> nor <code>(x,y,z) ↦ M(x,x)</code> qualifies.</li>
+<li><strong>Saturated proofs only</strong> requires saturation throughout the proof, including specialisation templates and intermediate deductions. This also enforces uniformity. Turning it off restores your previous uniform search preference. Jake and Iris always require saturation.</li>
+</ul>
+<p>For a saturated proof with only standard specialisations, turn on both switches.</p>
 <p><strong>Proof → Uniform search</strong> is on by default. Turning it off relaxes the requirement for Leo, Anna, Cole and Lisa. The ordinary checker still verifies existing paragraphs. Run <strong>Check saturation &amp; uniformity</strong> to inspect the manuscript, including folded proof steps. The <strong>Unsaturated</strong> and <strong>Non-uniform</strong> counters jump to the next affected line. A line can count in both. Inspect a marked margin number for details. A repeated-declaration warning can also point to an earlier occurrence in scope. These diagnostics are independent of the proof verdict.</p>
 
 <h3>Parallel searches and time limits</h3>
@@ -338,6 +344,7 @@ Conclude as in Start. QED.</code></pre>
 <li><strong>Authors</strong> counts publishing accounts. <strong>Formulators</strong> shows two counts separated by a plus sign. The first counts newly introduced names outside theorem-definitions. The second counts names introduced by theorem-definitions. Spelling and arity distinguish names. Bound variables, private proof names and inherited names add nothing.</li>
 <li><strong>Axioms</strong> includes axiom-definitions. <strong>Theorems/Proofs</strong> counts local proof obligations and confirmed proofs. A single figure represents equal counts. <strong>Deductions</strong> counts rule applications, excluding inherited proofs, restatements and closures. A dash indicates unavailable information.</li>
 <li>For the original Routes example, expect <strong>5+0</strong> formulators, four axioms and two local proof obligations. The repeated statement of the lemma in the final proof adds no deduction. Both applications of Join together count as two.</li>
+<li><strong>Std</strong> means that every specialisation in the local proofs and subproofs is standard. This is independent of saturation. A complete scan is required, even if you enabled a search filter.</li>
 <li><strong>S</strong> denotes saturation and thus uniformity. <strong>U</strong> denotes uniformity with some unfilled places. Individual lines can show <strong>N</strong> for non-uniformity and <strong>?</strong> when undetermined. A positive whole-theory badge includes all local formal lines and nested proof steps. Each inherited theory is assessed separately. Hover over a badge or open the <a href="structure.html">interactive guide</a>. The [ADA] portrait records the origin of proofs separately.</li>
 </ul>
 

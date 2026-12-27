@@ -58,8 +58,10 @@ function structureJoin(values){
 
 function structureReport(layout,rawRows){
  let incomplete=layout.incomplete||rawRows.length!==layout.count;
+ let completeRanges=true;
  function stage(k,insideStep=false){
    const row=rawRows[k];
+   if(!row)completeRanges=false;
    if(!row||row.deferred||row.restored||row.structureIncomplete||row.searchDeferred)return '?';
    // A closed inference is copied to its Proof header for the expression
    // viewer. An implicit header has no sentence of its own. Account for
@@ -78,7 +80,7 @@ function structureReport(layout,rawRows){
  function step(span){
    if(!span)return null;
    const [from,to]=span;
-   if(from<0||to<from)return '?';
+   if(from<0||to<from){completeRanges=false;return '?'}
    const values=[];
    for(let k=from;k<=to;k++){
      const row=rawRows[k];
@@ -95,5 +97,23 @@ function structureReport(layout,rawRows){
  });
  const all=structureLines.map(r=>r?.value);
  if(incomplete||!layout.content)all.push('?');
- return {structure:structureJoin(all),structureLines}
+ const report={structure:structureJoin(all),structureLines};
+ // Specialisation is independent of S/U/N. Check the whole command stream,
+ // even when a non-uniform line already decides the structural summary.
+ if(incomplete||!layout.content||!completeRanges)return report;
+ let inspected=false,standard=true;
+ for(const row of rawRows){
+   if(!row||row.deferred||row.restored||row.structureIncomplete||row.searchDeferred||
+      row.pending||row.provisional||row.dependencies?.length||row.proofOpen)return report;
+   if(row.status==='idle'&&['comment','blank'].includes(row.kind))continue;
+   if(!['ok','note'].includes(row.status))return report;
+   // Headers and links check scope and attachment. The actual proof commands
+   // (including the QED) carry their own positive or negative inspections.
+   if(['proof','prooflink'].includes(row.kind))continue;
+   if(typeof row.standard!=='boolean')return report;
+   inspected=true;
+   if(!row.standard)standard=false
+ }
+ if(inspected)report.standard=standard;
+ return report
 }

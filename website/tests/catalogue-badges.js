@@ -8,10 +8,11 @@ const book=(id,title,parents,adaGenerated)=>({
 const logic=book('logic','Basic Logic',[],true);
 const sets=book('sets','Basic Theory of Sets',['old'],false);
 logic.structure='S';
+logic.standard=true;
 sets.structure='U';
 const editions=[
   {...logic,id:'old',latestId:'logic'},
-  logic,sets,{...book('numbers','Numbers',['sets'],'true'),structure:'N'}
+  logic,sets,{...book('numbers','Numbers',['sets'],'true'),structure:'N',standard:'true'}
 ];
 let render;
 window.liveCatalogue=show=>{
@@ -39,6 +40,27 @@ function checkStructure(selector,value){
   assert(box.width>=20&&box.height>=20&&badge.contains(document.elementFromPoint(box.x+box.width/2,box.y+box.height/2)),
     selector+' structure badge obscured');
 }
+function checkStandard(selector){
+  const badge=find(selector+' ~ .standardBadge');
+  assert(badge?.matches('a[href]')&&badge.pathname.endsWith('/structure.html')&&
+    badge.hash==='#standard-specialisation'&&badge.target==='_blank',selector+' standard guide');
+  assert(badge.title===badge.getAttribute('aria-label')&&badge.title.includes('Standard specialisation')&&
+    !badge.parentElement.closest('a'),selector+' independent accessible link');
+  badge.scrollIntoView({block:'center',inline:'center',behavior:'instant'});
+  const box=badge.getBoundingClientRect();
+  assert(box.width>=30&&box.height>=20&&badge.contains(document.elementFromPoint(box.x+box.width/2,box.y+box.height/2)),
+    selector+' standard badge obscured');
+  const art=badge.parentElement.querySelector('.monogram')?.getBoundingClientRect();
+  if(art?.width)assert(art.bottom<=box.top||art.top>=box.bottom||art.right<=box.left||art.left>=box.right,
+    selector+' badge overlaps the cover');
+  for(const other of badge.parentElement.querySelectorAll(':scope > :is(.adaProofBadge,.structureBadge)')){
+    const r=other.getBoundingClientRect();
+    assert(r.bottom<=box.top||r.top>=box.bottom||r.right<=box.left||r.left>=box.right,selector+' overlapping badges');
+  }
+}
+assert(!ADAStructure.standardBadge(true,'Line'),'Std is a whole-manuscript badge');
+assert(!ADAStructure.standardBadge(false)&&!ADAStructure.standardBadge(undefined),'Missing or negative status');
+assert(ADAStructure.standardBadge(true,'Draft')?.title.startsWith('Draft'),'Draft title');
 function checkEditions(selector){
   assert(document.querySelectorAll(selector).length===3,'Only current editions');
   assert(document.querySelectorAll(selector+' + .adaProofBadge').length===1,'Only explicit generation claims');
@@ -46,6 +68,8 @@ function checkEditions(selector){
   assert(document.querySelectorAll(selector+' ~ .structureBadge').length===2,'Only positive theory badges');
   checkStructure(selector+'[href$="id=logic"]','S');
   checkStructure(selector+'[href$="id=sets"]','U');
+  assert(document.querySelectorAll(selector+' ~ .standardBadge').length===1,'Only explicit standard claims');
+  checkStandard(selector+'[href$="id=logic"]');
 }
 if(document.body.dataset.page==='index'){
   library();
@@ -57,9 +81,13 @@ if(document.body.dataset.page==='index'){
   find('#query').dispatchEvent(new Event('input'));
   checkBadge('#cards.single .card');
   checkStructure('#cards.single .card','S');
-  render([{...logic,adaGenerated:false,structure:'?'}]);
+  checkStandard('#cards.single .card');
+  render([{...logic,adaGenerated:false,structure:'?',standard:true}]);
+  checkStandard('#cards.single .card');
   assert(!find('#cards .structureBadge'),'Stale structure badge');
   assert(!find('#cards .adaProofBadge'),'Stale catalogue badge');
+  render([{...logic,standard:undefined}]);
+  assert(!find('#cards .standardBadge'),'Stale standard badge');
 }else{
   mapPage();
   checkEditions('.mapnode');
@@ -69,6 +97,7 @@ if(document.body.dataset.page==='index'){
   focus.dispatchEvent(new Event('change'));
   checkBadge('#scope');
   checkStructure('#scope','S');
+  checkStandard('#scope');
   checkBadge('.mapnode.chosen');
   find('#tableView').click();
   checkEditions('.mapTitle');
@@ -77,7 +106,9 @@ if(document.body.dataset.page==='index'){
   focus.dispatchEvent(new Event('change'));
   assert(!find('#scope + .adaProofBadge'),'Stale focus badge');
   checkStructure('#scope','U');
+  assert(!find('#scope ~ .standardBadge'),'Stale focus standard badge');
   render([logic]);
   assert(find('#mapDescription .adaProofBadge'),'Missing single theory badge');
+  assert(find('#mapDescription .standardBadge'),'Missing single theory standard badge');
 }
 return {width:innerWidth,page:document.body.dataset.page};

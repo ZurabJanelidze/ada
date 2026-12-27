@@ -427,10 +427,10 @@ We have shown that for any x, if Bright(x) then (Near(x) implies Listed(x)). QED
 <p><strong>Draft preview.</strong> Opening a view does not run a new proof search. Unfinished text, missing proofs and failed applications can leave gaps. Review the highlighted lines and the comments in Python. A partial listing cannot certify a theorem. Insert any compact search results as written steps and recheck the source for a complete replay. If new proof text arrives while you are reading, the editor returns to the changed source.</p>
 <p><strong>Copy</strong> takes the local Fitch text with its annotations, or the Python commands including their parent arguments. The Fitch copy is for inspection. Use <strong>Save .ada</strong> to preserve an editable manuscript.</p>
 <h3 id="hiding-saturation-badges">Hiding saturation badges</h3>
-<p>Choose <strong>View → Hide saturation badges</strong> to hide the saturation and uniformity marks (S, U, N and ?) throughout the editor, including the manuscript heading, line margins and proof output. The checks continue. You can still find the next unsaturated or non-uniform line, see warnings and confirm proofs. This preference applies only to the editor.</p>
+<p>Choose <strong>View → Hide structure badges</strong> to hide the standard specialisation badge (Std) and the saturation and uniformity marks (S, U, N and ?) throughout the editor, including the manuscript heading, line margins and proof output. The checks continue. You can still find the next unsaturated or non-uniform line, see warnings and confirm proofs. This preference applies only to the editor.</p>
 <h3 id="hiding-proof-certificates">Hiding proof certificates</h3>
 <p>Choose <strong>View → Hide [ADA] proof badges</strong> to hide the portraits beside QED and subsection titles. The published reader shares this setting under <strong>Hide certificates</strong>. Switch it off to inspect the certificates again. The editor keeps the generation records. A hidden badge still counts when you navigate to an unbadged proof or remove unbadged proofs.</p>
-<p>The browser remembers the two switches independently. Try hiding both, then showing just the saturation badges. Your manuscript, proof verdicts and search history stay the same.</p>
+<p>The browser remembers the two switches independently. Try hiding both, then showing just the structure badges. Your manuscript, proof verdicts and search history stay the same.</p>
 </section>
 
 <section id="syntax">
@@ -966,6 +966,12 @@ Conclude by Axiom 1.3 with a: Q(a). QED.</code></pre>
 <tr><td>Jake</td><td>Fully applied expressions and saturated derivations, even if Uniform search is off.</td><td>Compare a goal using only filled argument positions with one containing a partially applied formulator.</td></tr>
 </tbody>
 </table>
+<p>Two switches in the <strong>Proof</strong> menu apply to new searches, including parallel streams and <strong>Compute all proofs</strong>. Both start off. The browser remembers each choice. Changing the switches leaves written proofs and existing confirmations intact.</p>
+<ul>
+<li><strong>Standard proofs only</strong> uses the v57 kernel to require every specialisation to use its formal inputs in their original order, each at most once. You can skip inputs. For example, <code>(x,y,z) ↦ M(x,z)</code> qualifies. Neither <code>(x,y,z) ↦ M(z,x)</code> nor <code>(x,y,z) ↦ M(x,x)</code> qualifies.</li>
+<li><strong>Saturated proofs only</strong> requires saturation throughout the proof, including specialisation templates and intermediate deductions. This also enforces uniformity. Turning it off restores your previous uniform search preference. Jake and Iris always require saturation.</li>
+</ul>
+<p>For a saturated proof with only standard specialisations, turn on both switches.</p>
 <p><strong>Proof → Uniform search</strong> is on by default. Turning it off relaxes the requirement for Leo, Anna, Cole and Lisa. The ordinary checker still verifies existing paragraphs. Run <strong>Check saturation &amp; uniformity</strong> to inspect the manuscript, including folded proof steps. The <strong>Unsaturated</strong> and <strong>Non-uniform</strong> counters jump to the next affected line. A line can count in both. Inspect a marked margin number for details. A repeated-declaration warning can also point to an earlier occurrence in scope. These diagnostics are independent of the proof verdict.</p>
 
 <h3 id="parallel-searches-and-time-limits">Parallel searches and time limits</h3>
@@ -1097,6 +1103,7 @@ Conclude as in Start. QED.</code></pre>
 <li><strong>Authors</strong> counts publishing accounts. <strong>Formulators</strong> shows two counts separated by a plus sign. The first counts newly introduced names outside theorem-definitions. The second counts names introduced by theorem-definitions. Spelling and arity distinguish names. Bound variables, private proof names and inherited names add nothing.</li>
 <li><strong>Axioms</strong> includes axiom-definitions. <strong>Theorems/Proofs</strong> counts local proof obligations and confirmed proofs. A single figure represents equal counts. <strong>Deductions</strong> counts rule applications, excluding inherited proofs, restatements and closures. A dash indicates unavailable information.</li>
 <li>For the original Routes example, expect <strong>5+0</strong> formulators, four axioms and two local proof obligations. The repeated statement of the lemma in the final proof adds no deduction. Both applications of Join together count as two.</li>
+<li><strong>Std</strong> means that every specialisation in the local proofs and subproofs is standard. This is independent of saturation. A complete scan is required, even if you enabled a search filter.</li>
 <li><strong>S</strong> denotes saturation and thus uniformity. <strong>U</strong> denotes uniformity with some unfilled places. Individual lines can show <strong>N</strong> for non-uniformity and <strong>?</strong> when undetermined. A positive whole-theory badge includes all local formal lines and nested proof steps. Each inherited theory is assessed separately. Hover over a badge or open the <a href="structure.html">interactive guide</a>. The [ADA] portrait records the origin of proofs separately.</li>
 </ul>
 
@@ -1252,7 +1259,7 @@ Conclude by Join with x, y, x: R(x,x). QED.</code></pre>
 </main>
 <footer id="footer"></footer>
 <script src="data/catalogue.js"></script>
-<script src="assets/app.js?v=40"></script>
+<script src="assets/app.js?v=41"></script>
 <script src="assets/manual.js?v=2"></script>
 </body>
 </html>
