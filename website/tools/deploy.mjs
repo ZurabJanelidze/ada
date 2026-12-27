@@ -13,7 +13,7 @@ import {checkAccess, staleSearchModules} from './release-checks.mjs';
 const mode = process.argv[2] || '';
 if (mode === '--pages-zip' && (process.argv.length !== 4 || !/\.zip$/i.test(process.argv[3])))
   throw Error('Usage: bash deploy.sh --pages-zip FILE.zip');
-if (mode !== '--pages-zip' && (process.argv.length > 3 || !['', '--check', '--github-only', '--cloudflare-only', '--migrate', '--structure-badges'].includes(mode)))
+if (mode !== '--pages-zip' && (process.argv.length > 3 || !['', '--check', '--github-only', '--cloudflare-only', '--migrate', '--structure-badges', '--standard-specialisations'].includes(mode)))
   throw Error('Unexpected deploy option');
 const github = 'https://github.com/ZurabJanelidze/ada.git';
 const tmp = mkdtempSync(join(tmpdir(), 'ada-release-'));
@@ -421,7 +421,35 @@ async function deployStructureBadges(){
   console.log('Structure scan complete. No edition or draft revision numbers changed.');
 }
 
+// Explicit maintenance command. Neither the checked files nor the backups
+// belong in a website snapshot. Ordinary uploads never enter this path.
+async function standardSpecialisations(){
+  const {installStandards,readBundle}=await import('./standard-deploy.mjs');
+  const folder=join(process.cwd(),'..','ADA_Standard_Update');
+  const books=readBundle(join(folder,'ready'));
+  mkdirSync(pages,{recursive:true});
+  writePagesConfig();
+  configureCloudflare();
+  const call=args=>{
+    try {
+      const data=JSON.parse(wr(['d1','execute','DB','--remote',...args,'--json'],true,
+        {CI:'true',WRANGLER_LOG:'log',WRANGLER_WRITE_LOGS:'false',WRANGLER_LOG_PATH:join(tmp,'d1-logs')}));
+      if(data.length && data.every(row=>row.success===true && Array.isArray(row.results)))
+        return data.map(row=>row.results);
+    } catch { /* Do not echo SQL, paths containing credentials, or proof data. */ }
+    throw Error('D1 did not confirm this operation. Check connectivity and rerun --standard-specialisations to check the stored editions before retrying.');
+  };
+  const select=sql=>call(['--command',sql]);
+  const apply=sql=>{
+    const file=join(tmp,'standard.sql');
+    writeFileSync(file,sql,{mode:0o600});
+    call(['--file',file,'--yes']);
+  };
+  await installStandards({books,select,apply,folder,tmp});
+}
+
 async function main() {
+  if (mode === '--standard-specialisations') return standardSpecialisations();
   if (mode === '--migrate') return migrate();
   snapshot();
   if (mode !== '--github-only') buildPages();

@@ -6,7 +6,7 @@ if [[ ${1-} = --pages-zip && ${2-} != /* && $# = 2 ]]; then
 fi
 cd "$(dirname "$0")"
 case "${1-}" in
-  ""|--check|--pages-zip|--github-only|--cloudflare-only|--migrate|--structure-badges) ;;
-  *) echo "Usage: bash deploy.sh [--check | --pages-zip FILE.zip | --github-only | --cloudflare-only | --migrate | --structure-badges]" >&2; exit 2 ;;
+  ""|--check|--pages-zip|--github-only|--cloudflare-only|--migrate|--structure-badges|--standard-specialisations) ;;
+  *) echo "Usage: bash deploy.sh [--check | --pages-zip FILE.zip | --github-only | --cloudflare-only | --migrate | --structure-badges | --standard-specialisations]" >&2; exit 2 ;;
 esac
 exec node tools/deploy.mjs "$@"
