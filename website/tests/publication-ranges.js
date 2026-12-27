@@ -13,9 +13,9 @@ const raw=[
   '## End Subsection.','Axiom 12.6. P(a).','## Subsection (Notes):','# No statements here.',
   '# Section (More laws):','## Subsection (Membership and inclusion):',
   'Axiom-Definition 12.7. Test2(x) = P(x).','Conjecture 12.8. Test2(a).',
-  '## Subsection (Mixed):','Theorem 12.9. P(a).','Conclude P(a). QED.',
+  '## Subsection (When is a set empty?):','Theorem 12.9. P(a).','Conclude P(a). QED.',
   'Theorem 12.10. P(a).','Conclude P(a). QED.',
-  '## Subsection (Incomplete):','Theorem 12.11. P(a).','Conclude P(a). QED.',
+  '## Subsection ((Incomplete!)):','Theorem 12.11. P(a).','Conclude P(a). QED.',
   'Theorem 12.12. P(a).'
 ].join('\n');
 const model=await window.adaReadingModel(raw,[]),snapshot=JSON.stringify(model);
@@ -61,6 +61,11 @@ assert(link.textContent.endsWith(', '+expected[3]),'Wrong range on a repeated ti
 link.click();
 await until(()=>document.getElementById('item-12.8'));
 check('#article .subsection h3',expected.slice(3));
+for(const selector of ['#theory-contents .subnav a','#article .subsection h3']){
+  const [question,exclamation]=Array.from(document.querySelectorAll(selector)).slice(-2);
+  assert(question.textContent.endsWith('When is a set empty? '+expected[4]),question.textContent);
+  assert(exclamation.textContent.endsWith('(Incomplete! '+expected[5]+')'),exclamation.textContent)
+}
 checkBadges('110000','000');
 item.adaProofs=stamps;refresh();
 checkBadges('110010','010');

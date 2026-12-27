@@ -16,6 +16,7 @@ function change(m){
  window.dispatchEvent(new StorageEvent('storage',{key:adaMilo.key}))
 }
 change(model);
+await until(()=>!get('miloAdvice').disabled);
 assert(!get('miloAdvice').disabled&&get('miloAdvice').getAttribute('aria-checked')==='false','Milo is opt-in');
 get('miloAdvice').click();
 assert(prefs().miloAdvice===true,'Preference did not persist');
@@ -78,6 +79,7 @@ try{
  certificate.querySelector('.adaProofDismiss').click();
  const count=packets.length;
  change(null);
+ await until(()=>get('miloAdvice').disabled);
  assert(get('miloAdvice').disabled,'Removed model still available');
  await open(base,'Plain');
  get('computeAllProofs').click();

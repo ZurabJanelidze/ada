@@ -15,9 +15,11 @@ function subsectionContent(nums,i){
    declarations.push(j)
  }
  const first=nums.stamp(rows[declarations[0]]),last=nums.stamp(rows[declarations.at(-1)]);
- const range=first?', '+first+(first===last?'':'–'+last):'';
  const {title}=head.cluster;
- const content={range,declarations,start:i+1,end:head.end,wrapped:!!range&&title.startsWith('(')&&title.endsWith(')')};
+ const wrapped=!!first&&title.startsWith('(')&&title.endsWith(')');
+ const separator=/[?!]$/.test(wrapped?title.slice(0,-1):title)?' ':', ';
+ const range=first?separator+first+(first===last?'':'–'+last):'';
+ const content={range,declarations,start:i+1,end:head.end,wrapped};
  ranges.set(i,content);
  return content
 }

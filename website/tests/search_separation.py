@@ -63,12 +63,12 @@ class Boundaries(unittest.TestCase):
             for name in ("tools", "src"):
                 shutil.copytree(ROOT / name, site / name, ignore=shutil.ignore_patterns("__pycache__"))
             (site / "worker").mkdir()
-            for name in ("index.mjs", "proof-origins.mjs"):
+            for name in ("index.mjs", "proof-origins.mjs", "milo-model.mjs"):
                 shutil.copyfile(ROOT / "worker" / name, site / "worker" / name)
             assets = site / "public/assets"
             assets.mkdir(parents=True)
             (assets / "portraits").mkdir()
-            for name in ("ada-logo.png", "wordmark.css", "proof-badge.js", "ada-gem.js", "portraits/ada.webp"):
+            for name in ("ada-logo.png", "wordmark.css", "proof-badge.js", "ada-gem.js", "milo-storage.js", "portraits/ada.webp"):
                 shutil.copyfile(ROOT / "public/assets" / name, assets / name)
 
             def build():

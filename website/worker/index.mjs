@@ -2,6 +2,8 @@ import {pythonArchive, archiveStatements, matchingArchive, storedPython} from '.
 import {packStructure, readStructure, specialisationFlags} from './structure.mjs';
 import standardEditions from './standard-editions.json' with {type:'json'};
 import {messages} from './messages.mjs';
+import {libraries} from './libraries.mjs';
+import {miloModel} from './milo-model.mjs';
 import {countFormulators} from './replay.mjs';
 import { checkerVersion, currentChecker, reportKernel, supportedKernels } from './checker-versions.mjs';
 import { manuscriptDeclarations, structureShape } from './declarations.mjs';
@@ -1428,6 +1430,14 @@ async function route(request, env) {
   const path = url.pathname;
   if (method === 'GET' && path === '/api/google/config') return googleChallenge(request, url, env);
   if (method === 'GET' && path === '/api/session') return json({ user: await signedIn(request, url, db) });
+  const library = path.match(/^\/api\/libraries(?:\/([a-z0-9_-]{1,64}))?$/);
+  if (library) {
+    return libraries(request, library[1], db, await signedIn(request, url, db),
+      {input, json, rate, requireValue, uid, builtins, series});
+  }
+  if (path === '/api/milo') {
+    return miloModel(request, db, await signedIn(request, url, db), {input, json, rate, requireValue, uid});
+  }
   if (path === '/api/messages' || path.startsWith('/api/messages/')) {
     return messages(request, url, db, await signedIn(request, url, db), {input, json, rate, requireValue});
   }

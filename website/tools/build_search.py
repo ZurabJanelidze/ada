@@ -622,11 +622,19 @@ def _inference_names(html):
     marker = '                    value = A.end(*selected)'
     html = once(html, marker, marker + '''
                     if ending.proving and not prefix:
-                        history['proof-inputs', id(A._steps)] = _written_inputs(A, ending.refs)''')
+                        history['proof-inputs', id(A._steps)] = ('', '', _written_inputs(A, ending.refs))''')
     marker = 'def _source_steps(A, start, refs, B, theory, stop=None, *, first=None, target=None, prove=False, readings=None):'
-    html = once(html, marker, marker.replace('readings=None', 'readings=None, written=None'))
+    html = once(html, marker, marker.replace('readings=None', 'readings=None, written=None, remember=None'))
     marker = 'script = _source_steps(frame.arg, first, prior, B, False, first=loc,'
     html = once(html, marker, marker + ' written=history,')
+    # A computed step can contain several checked arguments. The paragraph
+    # printer later sees them inside a handwritten wrapper, possibly with
+    # other goals. Save only the local preferences from the step's own goal.
+    # Replaying a recipe follows this same path without changing its tokens.
+    marker = "prove=kind=='prove', readings=readings)"
+    html = once(html, marker, marker[:-1] + ', remember=history if frame.proving and not prefix else None)')
+    marker = "row['sourceSteps'] = _source_steps(A, before, refs, B, frame.theory)"
+    html = once(html, marker, marker[:-1] + ', remember=history if frame.proving and not prefix else None)')
     marker = "        local = visible.copy()\n        prefix, dot, digit = (base or '1').rpartition('.')"
     html = once(html, marker, '''        if written is None and root and offset < len(steps) and ':' in steps[-1][1]:
             names = _ProofNames(names, _display_form(steps[-1][1], names, simplify=False))
@@ -637,9 +645,12 @@ def _inference_names(html):
                 arg = selections.get(id(child_steps))''', '''                arg = selections.get(id(child_steps))
                 inputs = written.get(('proof-inputs', id(child_steps))) if written is not None else None
                 if inputs is not None:
-                    child_names = _ProofNames(names, '', inputs=inputs)
+                    child_names = _ProofNames(names, *inputs)
                 else:
                     child_names = names.child(arg) if isinstance(names, _ProofNames) else names.copy()
+                if remember is not None and isinstance(child_names, _ProofNames):
+                    remember['proof-inputs', id(child_steps)] = (
+                        child_names.result, child_names.premise, child_names.inputs)
                 lines.append('Proof')
                 emit(child_steps, child_notes, local, here + '.1', child_names)''')
     html = once(html, '''                local = names.copy()

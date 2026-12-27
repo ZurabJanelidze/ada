@@ -23,7 +23,7 @@
     <div class="info">
       <article>
         <h1>Privacy</h1>
-        <p class="lead">You can read, download and explore the Lab without an account. You need an account to save private drafts on the server or publish an edition.</p>
+        <p class="lead">You can read, download and explore the Lab without an account. You need an account to save private drafts on the server, create libraries or publish an edition.</p>
         <h2>Signing in</h2>
         <p>You choose your own public username. If you create a password, the Lab stores a salted password hash. Your password stays out of your published work.</p>
         <p>The sign-in form loads Google Identity Services. Google can receive information about your browser and the site. See <a href="https://policies.google.com/privacy" rel="noopener noreferrer">Google’s privacy policy</a>.</p>
@@ -32,13 +32,15 @@
         <p>Cloudflare hosts the Lab and its database. The server stores the source, title and revision of drafts you save to your workspace. Other readers cannot access your private drafts through the Lab.</p>
         <p>Publishing creates a public copy under your public username. Anyone can read, inherit or download your edition. Check comments, author information, cover details and embedded sources before publishing. Later changes to a draft leave published editions intact. Corrections you save to a published cover are public. While an edition is published, the Lab keeps the original submission with its proof records.</p>
         <p>In your workspace, you can delete an edition or its entire version history unless a remaining publication inherits a selected version. Deleting an edition removes it from the Lab along with its public downloads and proof records. Your private drafts and previously downloaded copies remain unchanged.</p>
+        <h2>Libraries</h2>
+        <p>The Lab stores your library names, descriptions, visibility settings and selections of published theories with your account. New libraries are private. If you make a library public, anyone can see its contents and your username. Making it private again hides it from other readers. Deleting a library removes the collection and leaves the published theories in place.</p>
         <h2>Chat and private messages</h2>
         <p>Ada matches your questions in your browser. The chat does not read your manuscripts. Ordinary chat is kept in this tab and cleared when you leave the page. Clearing local chat leaves private messages in your Workspace.</p>
         <p>When you sign in and choose Send question, the Lab stores the question with your account. Lab support can see your username and the messages you submit to prepare a reply. You can read the reply in chat or continue the conversation under Messages in your Workspace. The Lab checks for new messages while you use the site. Please leave passwords and sensitive personal details out of your questions.</p>
         <h2>On your device</h2>
         <p>A session cookie keeps you signed in for up to 14 days. Google sign-in uses a separate cookie lasting up to 10 minutes. The server limits repeated requests using hashed identifiers, including a hash derived from your IP address.</p>
         <p>The editor can keep working copies and settings in your browser. The tutorial and masterclass store your practice answers and progress in this browser. Proof checks run on your device. On a shared device, sign out, close editor tabs and remove any local copies you no longer need.</p>
-        <p>When you choose Train Milo, your browser reads public editions and stores the resulting strategy statistics locally. Remove the model from the <a href="milo.html">training page</a>. A generated proof can include its engine, search time, strategy tree and Milo’s suggestions in the file you save or publish.</p>
+        <p>When you choose Train Milo, your browser analyses checked public proofs. The model stores statistics about proof strategies and theorem citations. It excludes private drafts and proof text. When you train while signed in, the Lab saves the model privately in your account so you can use it across devices. When signed out, you save it in this browser. You can remove the active model from the <a href="milo.html">training page</a>. A generated proof can include its engine, search time, strategy tree and Milo’s suggestions in the file you save or publish.</p>
         <h2>Account questions</h2>
         <p>For help with account data, contact the Lab maintainer at <a href="mailto:zurabj@gmail.com">zurabj@gmail.com</a>. Keep private drafts, passwords and account credentials out of public issues.</p>
       </article>
@@ -48,6 +50,6 @@
 </main>
 <footer id="footer"></footer>
 <script src="data/catalogue.js"></script>
-<script src="assets/app.js?v=44"></script>
+<script src="assets/app.js?v=45"></script>
 </body>
 </html>

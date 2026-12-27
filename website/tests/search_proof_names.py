@@ -1,5 +1,6 @@
 """Regression checks for the editor's proof printer, independent of tactic choice."""
 from contextlib import ExitStack
+from copy import deepcopy
 import unittest
 
 from benchmark_uniform_search import numbers
@@ -170,6 +171,67 @@ class ProofNames(unittest.TestCase):
             proof = self.generated(editor, 'For any w₁, P(), if P(w₁) then (there is some y such that P(y))',
                                    'Axiom For any w₁, P(), if P(w₁) then P(w₁)')
             self.assertIn('Let w₁, P() be such that P(w₁)', proof['sourceSteps'])
+
+    def polished_search(self, editor, lines, header, command):
+        """Check fresh output, both zero-search replays and the printed proof itself."""
+        def check(commands, labels, seconds=0, cache=None):
+            editor.ada.notebook(printing=False, mode='console')
+            rows = editor.run_document(commands, labels, seconds=seconds, cache=cache)['rows']
+            for line, row in zip(commands, rows):
+                self.assertEqual(row['status'], 'ok', (line, row.get('message')))
+                self.assertFalse(row.get('pending') or row.get('provisional'), line)
+            return rows
+
+        labels = [str(i + 1) for i in range(len(lines))]
+        for mode in (None, 'replay_lines', 'structure_replay'):
+            cache = editor.DocumentCache()
+            cache.search_engine = 'leo'
+            cache.strict_insertion = True
+            if mode:
+                setattr(cache, mode, {labels[command]: recipe})
+            rows = check(lines, labels, 0 if mode else 2, cache)
+            if not mode:
+                recipe = rows[command]['checkedSteps']
+                original = deepcopy(recipe)
+            self.assertEqual(recipe, original)
+            polished = rows[header]['polished']
+            steps = lines[:header] + polished['sourceSteps']
+            check(steps, list(numbers('QED' if s.startswith('QED ') else s for s in steps)))
+            yield rows[command]['sourceSteps'], polished
+
+    def test_v60_polish_recovers_names_inside_automatic_proofs(self):
+        # The same shape as the Sets result that a difference is a subset.
+        lines = ['Theory Example', 'Formulators () is a set, M(,), Diff(,), Sub(,)',
+                 'Axiom For any x, y, if x is a set then (Diff(x,y)) is a set',
+                 'Axiom For any x, y, z, if M(z,Diff(x,y)) then M(z,x)',
+                 'Axiom For any u, v, if u is a set, v is a set, '
+                 '(for any w, M(w,u) implies M(w,v)) then Sub(u,v)',
+                 'Theorem For any A, B, if A is a set then Sub(Diff(A,B),A)',
+                 'Proof !checking @6', 'Prove @6', 'QED', 'Proof of @6 by @7']
+        with runtime((ROOT / 'public/editor/index.html').read_text(), kernel='60') as editor:
+            for source, polished in self.polished_search(editor, lines, 6, 7):
+                opening = 'Let A, B be such that A is a set'
+                self.assertIn(opening, source)
+                self.assertIn(opening, polished['sourceSteps'])
+                self.assertIn('Conclude @3(A, B)', polished['sourceSteps'])
+                self.assertIn('Sub(Diff(A, B), A)', polished['proofReadings'].values())
+
+    def test_v60_polish_respects_handwritten_aliases_and_the_inner_goal(self):
+        # The outer theorem, handwritten argument and computed subgoal all
+        # use different spellings. Each block should keep its own inputs.
+        given = 'Let x₁, Q₇() be such that Q₇(x₁)'
+        lines = ['Theory Example',
+                 'Theorem For any A, R(), if R(A) then (for any Z, S(), if S(Z) then R(A))',
+                 'Proof !checking @2', 'Proof', given,
+                 'Compute for any Item₃, Test₈(), if Test₈(Item₃) then Q₇(x₁)',
+                 'QED', 'QED', 'Proof of @2 by @3']
+        with runtime((ROOT / 'public/editor/index.html').read_text(), kernel='60') as editor:
+            for source, polished in self.polished_search(editor, lines, 2, 5):
+                opening = 'Let Item₃, Test₈() be such that Test₈(Item₃)'
+                self.assertIn(opening, source)
+                self.assertEqual(polished['sourceSteps'][2:6],
+                                 [given, 'Proof', opening, 'Conclude Q₇(x₁)'])
+                self.assertIn('Test₈(Item₃)', polished['proofReadings'][6])
 
     def test_written_comprehensions_replay_without_search(self):
         claim = 'Theorem For any a, P(), we have ({x∈a|P(x)}) is a set'

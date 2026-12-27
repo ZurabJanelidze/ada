@@ -13,7 +13,7 @@ import {checkAccess, staleSearchModules} from './release-checks.mjs';
 const mode = process.argv[2] || '';
 if (mode === '--pages-zip' && (process.argv.length !== 4 || !/\.zip$/i.test(process.argv[3])))
   throw Error('Usage: bash deploy.sh --pages-zip FILE.zip');
-if (mode !== '--pages-zip' && (process.argv.length > 3 || !['', '--check', '--github-only', '--cloudflare-only', '--migrate', '--structure-badges', '--standard-specialisations', '--check-revision', '--revise-theories'].includes(mode)))
+if (mode !== '--pages-zip' && (process.argv.length > 3 || !['', '--check', '--github-only', '--cloudflare-only', '--migrate', '--structure-badges', '--standard-specialisations', '--check-revision', '--revise-theories', '--check-cardinals-s2', '--cardinals-s2'].includes(mode)))
   throw Error('Unexpected deploy option');
 const github = 'https://github.com/ZurabJanelidze/ada.git';
 const tmp = mkdtempSync(join(tmpdir(), 'ada-release-'));
@@ -106,7 +106,10 @@ function snapshot() {
   for (const tree of Object.keys(allowed)) include(tree, tree);
   for (const file of ['README.md', 'deploy.sh', 'preview.sh', 'wrangler.jsonc', '.gitignore']) include(file);
   for (const file of ['public/index.html', 'public/editor/index.html', 'public/workspace.html',
-      'public/milo.html', 'public/assets/milo.css', 'public/assets/milo-page.js', 'public/assets/milo.js', 'public/assets/milo-train.js', 'public/assets/milo-theorems.js',
+      'public/libraries.html', 'public/assets/libraries.js', 'public/assets/libraries.css',
+      'worker/libraries.mjs', 'migrations/0016_libraries.sql', 'tests/backend-libraries.test.mjs',
+      'public/milo.html', 'public/assets/milo.css', 'public/assets/milo-storage.js',
+      'worker/milo-model.mjs','migrations/0015_milo_models.sql','tools/build_milo_validation.py', 'public/assets/milo-page.js', 'public/assets/milo.js', 'public/assets/milo-train.js', 'public/assets/milo-theorems.js',
       'tools/milo.js', 'tools/editor_milo.py', 'tools/editor_milo.js', 'tools/build_milo_catalogue.py',
       'src/search/ada_milo.py', 'src/search/ada_milo_catalogue.py',
       'public/masterclass.html', 'public/assets/masterclass.js', 'public/assets/masterclass-ferries.js',
@@ -457,6 +460,20 @@ async function standardSpecialisations(){
   await installStandards({books,...maintenanceDB('standard'),folder,tmp});
 }
 
+async function cardinalsS2(){
+  const folder=join(process.cwd(),'..','ADA_Theory_Revision');
+  const {checkCardinalsS2,installCardinalsS2}=await import('./revision-deploy.mjs');
+  const plans=await checkCardinalsS2(folder,tmp);
+  if(mode==='--check-cardinals-s2'){
+    console.log('Checked Cardinals S2 locally. No remote access or changes.');
+    return;
+  }
+  mkdirSync(pages,{recursive:true});
+  writePagesConfig();
+  configureCloudflare();
+  await installCardinalsS2({plans,folder,...maintenanceDB('cardinals-s2')});
+}
+
 async function reviseTheories(){
   const folder=join(process.cwd(),'..','ADA_Theory_Revision');
   // Keep the submitted manuscripts outside both the website and Git.
@@ -480,6 +497,7 @@ async function reviseTheories(){
 }
 
 async function main() {
+  if(['--check-cardinals-s2','--cardinals-s2'].includes(mode))return cardinalsS2();
   if(['--check-revision','--revise-theories'].includes(mode))return reviseTheories();
   if (mode === '--standard-specialisations') return standardSpecialisations();
   if (mode === '--migrate') return migrate();

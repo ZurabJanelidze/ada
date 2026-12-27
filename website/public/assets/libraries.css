@@ -1,0 +1,125 @@
+/* Entry points in the catalogue and the publication reader. */
+#collection .bar{gap:12px;flex-wrap:wrap}
+.librariesLink,#addToLibrary,.libraryText{display:inline-flex;align-items:center;gap:7px;font:550 14px/1.45 var(--ui);color:var(--berry)}
+.librariesLink{margin-left:auto;padding:8px 4px}
+#addToLibrary{padding:6px 11px;background:var(--faint);border-radius:7px}
+.librariesLink:hover,#addToLibrary:hover,.libraryText:hover,.libraryPicker a:hover{text-decoration:underline;text-underline-offset:3px}
+
+.libraryPage{overflow-wrap:anywhere;max-width:1190px}
+.libraryHeading,.libraryTools,.libraryTabs,.libraryMeta,.libraryActions,.libraryBottom,.libraryFooter,.librarySelectionTitle,.libraryPicker>div{
+  display:flex;align-items:center;flex-wrap:wrap;gap:12px
+}
+.libraryHeading,.libraryTools,.librarySelectionTitle,.libraryPicker>div{justify-content:space-between}
+.libraryHeading h1{min-width:0;flex:1 1 280px;line-height:1.1}
+.libraryPage .lead{max-width:680px}
+.libraryPage .libraryDescription{white-space:pre-line;max-width:840px}
+.libraryPage .lead+.libraryText,.libraryPage .lead+.btn{margin:20px 20px 0 0}
+.libraryTools{margin:32px 0 24px;padding-bottom:15px;border-bottom:1px solid var(--line);gap:12px 22px}
+.libraryTabs{gap:4px;padding:4px;background:#f5eaf2;border-radius:10px}
+.libraryTabs a{border-radius:7px;padding:9px 15px;color:var(--muted);font-size:14px;font-weight:550}
+.libraryTabs a:hover{color:var(--berry)}
+.libraryTabs [aria-current]{background:var(--paper);color:var(--berry);box-shadow:0 1px 5px #25032914}
+.libraryPage .searchbox{margin:0;flex:1 1 300px;max-width:390px;height:46px;gap:10px;padding:0 12px;font-size:15px}
+.libraryEmpty{display:flex;flex-direction:column;align-items:center;gap:12px;border:1px dashed #d8c5d7;border-radius:14px;
+  padding:clamp(28px,5vw,60px) 20px;color:var(--muted);text-align:center;background:#ffffff9c;text-wrap:pretty}
+.libraryEmpty>.ico,.libraryMeta>.ico{color:var(--pink)}
+.libraryEmpty h2{color:var(--ink)}
+.libraryEmpty .libraryText{padding:6px 0}
+.libraryGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,314px),1fr));gap:20px}
+.libraryCard{display:flex;flex-direction:column;min-width:0;border:1px solid var(--line);border-radius:13px;
+  background:linear-gradient(165deg,#f5f3fe,white 55%);padding:23px;transition:border-color .16s,box-shadow .16s}
+.libraryCard:nth-child(even){background:linear-gradient(165deg,#ffeef5,white 55%)}
+.libraryCard:hover{border-color:var(--pink);box-shadow:0 5px 15px #3102290b}
+.libraryCard h2,.libraryCard p,.libraryPreview{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.libraryCard h2{font-size:30px;margin:20px 0 5px;padding-bottom:2px}
+.libraryCard:hover h2{color:var(--berry)}
+.libraryCard p{margin:14px 0 0;color:var(--muted);font-size:15px}
+.libraryOwner,.libraryMeta,.libraryPreview{font-size:14px;color:var(--muted)}
+.libraryMeta{gap:6px 10px;margin-bottom:10px}
+.libraryCard .libraryMeta{margin:0}
+.libraryMeta b{font-weight:550}
+.libraryMeta span,.libraryPicker small{display:inline-flex;align-items:center;gap:4px}
+.libraryMeta span{border-left:1px solid #d7c6d9;padding-left:10px}
+.libraryMeta>.ico:last-child{margin-left:auto;color:var(--berry)}
+.libraryPreview{margin-top:auto;padding-top:26px;font:18px/1.45 var(--serif);color:var(--ink);-webkit-line-clamp:2}
+.libraryPreview::before{content:"";display:block;border-top:1px solid var(--line);margin-bottom:14px}
+.libraryBottom{margin-top:32px;gap:16px 24px}
+#deleteLibrary{margin-left:auto;font-size:14px;color:var(--muted);text-decoration:underline;text-underline-offset:3px}
+#deleteLibrary:hover{color:var(--berry)}
+
+/* Library details and searchable publication checklist. */
+html:has(.libraryDialog[open]){overflow:hidden}
+.libraryDialog{overflow-wrap:anywhere;max-width:94vw;max-height:94dvh;overscroll-behavior:contain}
+.libraryDialog h2{font-size:32px;margin-right:20px}
+.libraryDialog h2+p{margin:13px 0 0;font-size:15px;color:var(--muted)}
+.libraryDialog .cloud-close{width:34px;height:34px;border-radius:8px}
+.libraryDialog .cloud-close:hover{background:var(--faint)}
+.libraryWide{width:min(94vw,830px);padding:0;overflow:hidden;--edge:clamp(18px,3vw,30px)}
+.libraryWide form{display:flex;flex-direction:column;max-height:93dvh}
+.libraryWide h2{margin:0;padding:20px var(--edge) 17px;border-bottom:1px solid var(--line)}
+.libraryFields{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:28px;padding:22px var(--edge);overflow:auto}
+.libraryFields label{display:block;cursor:pointer;font:550 14px/1.4 var(--ui)}
+.libraryDetails label+label{margin-top:18px}
+.libraryFields small,.libraryNote,.libraryPicker small,#selectedCount{color:var(--muted);font:400 13px/1.45 var(--ui)}
+.libraryFields label>small{margin-left:5px}
+.libraryFields :is(input:not([type=checkbox]),textarea){width:100%;display:block;padding:10px 12px;border-radius:8px;
+  border:1px solid #d9cddd;background:white;color:var(--ink);font:16px/1.4 var(--ui);margin-top:6px;resize:vertical}
+.libraryFields :is(input:not([type=checkbox]),textarea):focus{outline:none;border-color:var(--pink);box-shadow:0 0 0 3px #d51a5c17}
+.libraryFields input[type=checkbox]{width:18px;height:18px;flex-shrink:0;accent-color:var(--berry);margin:1px 0 0;cursor:pointer}
+.libraryFields .libraryCheck{display:flex;gap:11px;align-items:flex-start;padding:11px 12px;border-radius:7px}
+.libraryCheck span{min-width:0}
+.libraryCheck small{display:block;margin-top:3px}
+.libraryDetails .libraryCheck{border:1px solid var(--line);background:var(--blush);padding:14px}
+.librarySelectionTitle{gap:6px}
+#selectedCount{font-weight:550;color:var(--berry)}
+#libraryFilter::-webkit-search-cancel-button{display:block;cursor:pointer}
+#libraryChoices{max-height:clamp(168px,32dvh,335px);overflow:auto;scrollbar-color:#dbbed1 transparent;
+  border:1px solid var(--line);border-radius:9px;padding:4px;margin:10px 0 8px}
+#libraryChoices .libraryCheck{align-items:center}
+#libraryChoices .libraryCheck:hover{background:#faf6fc}
+#libraryChoices .libraryCheck:has(:checked){background:var(--faint)}
+#libraryChoices .libraryCheck span{font:19px/1.18 var(--serif)}
+#libraryChoices .libraryNote{padding:14px 8px}
+.libraryFooter{justify-content:flex-end;gap:12px 21px;margin-top:24px}
+.libraryWide .libraryFooter{padding:15px var(--edge);border-top:1px solid var(--line);margin:0}
+.libraryDialog [role=alert]{color:#a20f3a;flex-basis:100%;font-size:14px}
+.libraryDialog [role=alert]:empty{display:none}
+.libraryDialog [role=alert] button{text-decoration:underline;font-weight:600}
+.libraryDialog[aria-busy=true]{cursor:progress}
+.libraryDialog[inert] .btn,.libraryDialog button:disabled{opacity:.5}
+#confirmLibraryDelete{background:var(--berry);border-color:var(--berry)}
+.libraryPicker>div{padding:12px 0;border-top:1px solid var(--line);flex-wrap:nowrap}
+.libraryPicker>div:first-child{margin-top:18px}
+.libraryPicker a{display:grid;min-width:0;gap:4px;font:21px/1.25 var(--serif)}
+.libraryPicker>div>span{display:flex;align-items:center;gap:5px;color:#25654d;font-size:14px}
+.libraryPicker .btn{padding:7px 15px}
+.libraryPicker .libraryText{margin:12px 0 0}
+@media(max-width:740px){
+  .libraryFields{grid-template-columns:minmax(0,1fr);gap:19px;padding-block:16px}
+  .libraryDetails label+label{margin-top:13px}
+  #libraryChoices{max-height:none;overflow:visible}
+  #libraryFilter{position:sticky;top:0;box-shadow:0 -16px 0 5px white;z-index:1}
+  .libraryFields textarea{height:66px}
+  .libraryDetails .libraryCheck{padding:10px 12px}
+  .libraryWide h2{padding-block:15px 12px;font-size:28px}
+  .libraryWide .libraryFooter{padding-block:10px}
+  .libraryHeading h1{font-size:42px;flex-basis:170px}
+  .libraryTools{margin:25px 0 18px}
+  .libraryPage .searchbox{max-width:none}
+  .libraryCard{padding:19px}
+  #deleteLibrary{margin:0}
+}
+@media(max-width:500px){
+  .libraryHeading h1{font-size:37px}
+  .libraryHeading .btn{padding:10px 12px;gap:7px}
+  .libraryTabs{width:100%}
+  .libraryTabs a{text-align:center;flex:1;padding:8px 3px}
+  #collection .bar{gap:7px}
+  .librariesLink{gap:4px}
+  .libraryPage .searchbox input{font-size:16px}
+  .libraryPage .searchbox kbd{display:none}
+}
+@media(max-height:430px){
+  .libraryWide{overflow:auto}
+  .libraryWide form{max-height:none}
+}

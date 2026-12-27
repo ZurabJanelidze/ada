@@ -118516,7 +118516,7 @@ def _generated_rewrite_source(note, local, names, scope):
     return source
 
 
-def _source_steps(A, start, refs, B, theory, stop=None, *, first=None, target=None, prove=False, readings=None, written=None):
+def _source_steps(A, start, refs, B, theory, stop=None, *, first=None, target=None, prove=False, readings=None, written=None, remember=None):
     """Turn successful steps into editable commands. Do not trust the display
     transcript as evidence. Every inserted command goes through ADA again."""
     lines = []
@@ -118581,9 +118581,12 @@ def _source_steps(A, start, refs, B, theory, stop=None, *, first=None, target=No
                 arg = selections.get(id(child_steps))
                 inputs = written.get(('proof-inputs', id(child_steps))) if written is not None else None
                 if inputs is not None:
-                    child_names = _ProofNames(names, '', inputs=inputs)
+                    child_names = _ProofNames(names, *inputs)
                 else:
                     child_names = names.child(arg) if isinstance(names, _ProofNames) else names.copy()
+                if remember is not None and isinstance(child_names, _ProofNames):
+                    remember['proof-inputs', id(child_steps)] = (
+                        child_names.result, child_names.premise, child_names.inputs)
                 lines.append('Proof')
                 emit(child_steps, child_notes, local, here + '.1', child_names)
                 selected = arg._closing_selection if arg is not None else None
@@ -124855,7 +124858,7 @@ def _run_lines(lines, numbers, base, B, imported, named, origins, seconds, repor
                             _derive_missing_orders(A, missing, A._evidence().facts())
                     value = A.end(*selected)
                     if ending.proving and not prefix:
-                        history['proof-inputs', id(A._steps)] = _written_inputs(A, ending.refs)
+                        history['proof-inputs', id(A._steps)] = ('', '', _written_inputs(A, ending.refs))
                     if shown is not None and value:
                         shown_goal = _statement(shown, frame.refs, cite=True)
                         if not _same_goal(shown_goal, value, scopes.table[rows[ending.header]["scope"]]):
@@ -125147,14 +125150,14 @@ def _run_lines(lines, numbers, base, B, imported, named, origins, seconds, repor
                             readings = {}
                             row['sourceSteps'] = _source_steps(
                                 A, before, refs, B, frame.theory, first=number, target=target,
-                                prove=kind=='prove', readings=readings)
+                                prove=kind=='prove', readings=readings, remember=history if frame.proving and not prefix else None)
                             if readings:
                                 row['proofReadings'] = readings
                         except (ValueError, TypeError, KeyError, IndexError, RecursionError):
                             # Exact applications remain valid for a notation
                             # that cannot be written in the shorter syntax.
                             try:
-                                row['sourceSteps'] = _source_steps(A, before, refs, B, frame.theory)
+                                row['sourceSteps'] = _source_steps(A, before, refs, B, frame.theory, remember=history if frame.proving and not prefix else None)
                             except (ValueError, TypeError, KeyError, IndexError, RecursionError):
                                 pass
                     if expand and kind == 'compute' and not row.get('staged'):
@@ -128163,9 +128166,11 @@ function subsectionContent(nums,i){
    declarations.push(j)
  }
  const first=nums.stamp(rows[declarations[0]]),last=nums.stamp(rows[declarations.at(-1)]);
- const range=first?', '+first+(first===last?'':'–'+last):'';
  const {title}=head.cluster;
- const content={range,declarations,start:i+1,end:head.end,wrapped:!!range&&title.startsWith('(')&&title.endsWith(')')};
+ const wrapped=!!first&&title.startsWith('(')&&title.endsWith(')');
+ const separator=/[?!]$/.test(wrapped?title.slice(0,-1):title)?' ':', ';
+ const range=first?separator+first+(first===last?'':'–'+last):'';
+ const content={range,declarations,start:i+1,end:head.end,wrapped};
  ranges.set(i,content);
  return content
 }
@@ -147311,7 +147316,11 @@ function refreshMiloPicker(){
  const picker=$('#searchEngine'),ready=miloReady(),enabled=miloEnabled();
  toggle.disabled=picker.disabled||!ready;
  toggle.setAttribute('aria-checked',String(enabled));
- $('#miloAdviceHelp').textContent=!ready?'Use the link below to train Milo for this site and browser.':
+ $('#miloAdviceHelp').textContent=!ready?(
+   miloState==='loading'?'Loading your Milo model…':
+   miloState==='unavailable'?'Milo could not load your model. Reopen the training page to check your account.':
+   miloState==='account'?'Train Milo to save a model to your ADA account.':'Train Milo here or sign in to use your saved model.'):
+
    picker.disabled?'You can change this setting when the current check or search finishes.':
    miloModel?.theorems?(miloModel.proofs?'Milo suggests earlier theorems and strategies.':'Milo suggests earlier theorems.')+' Tess works independently.':
    'Milo suggests strategies. Retrain Milo to add theorem suggestions. Tess works independently.';
@@ -150030,18 +150039,235 @@ function requestCheck(manual=false,force=false,pythonReplay=false,uniformOnly=fa
 }
 // Individual searches have their own budgets. Compute all proofs uses a shared deadline.
 let countdown,searching,applying=false;
-// Take one immutable snapshot per batch, including its parallel probes.
-let miloModel=adaMilo.load();
+// Only guest models may enter browser storage. Account revisions are opaque
+// and must accompany every change to the account that issued them.
+globalThis.adaMiloStorage = (() => {
+  'use strict';
+  const url = '/api/milo', channelName = 'ada-milo-changes', limit = 1500000;
+  const stale = 'Milo changed in another tab or session. Reload the page before trying again.';
+  const signedOut = 'You are signed out. Sign in again before changing Milo.';
+  const malformed = 'The Lab returned an invalid Milo record. Please reload the page.';
+  const failure = (message, status) => Object.assign(new Error(message), {status});
+
+  // Validate the serialized copy too. The inference validator checks the
+  // counts but deliberately ignores extra metadata. No other fields belong
+  // in an upload, including text from the proof being worked on.
+  const only = (value, names) => Object.keys(value).every(k => names.includes(k));
+  const scores = test => test === null || only(test, ['size','hits','baseline']);
+  function checked(value) {
+    const raw = JSON.stringify(value);
+    if (!raw || raw.length > limit) throw Error('The Milo model is missing or too large.');
+    const m = JSON.parse(raw);
+    if (!adaMilo.valid(m) || !only(m, ['version','trainedAt','proofs','editions','skipped','failed',
+        'strategies','paired','pairs','validation','rows','theorems']) ||
+        typeof m.trainedAt !== 'string' ||
+        !/^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2}))?$/.test(m.trainedAt) ||
+        !scores(m.validation) || !m.pairs.every(p => only(p,['first','second','count'])) ||
+        (m.theorems && (!only(m.theorems,['edges','proofs','editions','rows','overlap','validation']) ||
+          !scores(m.theorems.validation)))) {
+      throw Error('The Milo model is invalid. Train Milo again.');
+    }
+    return m;
+  }
+
+  const token = value => typeof value === 'string' && value.length > 0;
+  async function request(method, data, signal) {
+    const reading = method === 'GET';
+    const here = globalThis.location;
+    const preview = !here || ['localhost','127.0.0.1','[::1]'].includes(here.hostname);
+    if (reading && (here?.protocol === 'file:' || typeof fetch !== 'function')) return null;
+    const options = {method, credentials:'same-origin', cache:'no-store', signal};
+    if (!reading) {
+      options.headers = {'Content-Type':'application/json'};
+      options.body = JSON.stringify(data);
+    }
+    let response;
+    try { response = await fetch(url, options); }
+    catch (error) {
+      if (signal?.aborted || error.name === 'AbortError') throw error;
+      if (reading && preview) return null;
+      throw Error('Could not reach the Lab to '+(reading ? 'load' : 'update')+' Milo. Please retry.');
+    }
+    if (reading && preview && (response.status === 404 ||
+        response.headers?.get('content-type')?.includes('text/html'))) return null;
+    if (response.status === 409) throw failure(stale,409);
+    if (response.status === 401 || response.status === 403) throw failure(signedOut,response.status);
+    if (!response.ok) throw failure('The Lab could not '+(reading ? 'load' : 'update')+
+      ' Milo for this account. Please retry.',response.status);
+    if (Number(response.headers?.get('content-length')) > limit+512) throw Error(malformed);
+    let result;
+    try { result = await response.json(); }
+    catch (error) {
+      if (signal?.aborted || error.name === 'AbortError') throw error;
+      throw Error(malformed);
+    }
+    if (reading && result?.owner === null && result.revision === null && result.model === null) return null;
+    if (!reading && result?.owner === null) throw failure(signedOut,401);
+    if (!reading && result?.owner !== data.owner) throw failure(stale,409);
+    if (!token(result?.owner) || !(result.revision === null || token(result.revision)) ||
+        (method === 'PUT' && !result.revision)) {
+      throw Error(malformed);
+    }
+    const model = reading ? (result.model === null ? null : checked(result.model)) : data.model ?? null;
+    return {owner:result.owner, revision:result.revision, model, location:'account'};
+  }
+
+  // A committed fallback supersedes the legacy key. A null record marks a
+  // deletion when browser permissions prevented clearing that key.
+  function database(action, value, signal) {
+    return new Promise((resolve,reject) => {
+      const open = indexedDB.open('ada-milo',1);
+      open.onupgradeneeded = () => open.result.createObjectStore('guest');
+      open.onerror = open.onblocked = () => {
+        // A blocked upgrade can still complete after the caller has retried.
+        open.onsuccess = () => open.result.close();
+        reject(Error('Milo browser storage is unavailable.'));
+      };
+      open.onsuccess = () => {
+        const db = open.result;
+        try {
+          signal?.throwIfAborted();
+          const tx = db.transaction('guest',action === 'get' ? 'readonly' : 'readwrite');
+          const store = tx.objectStore('guest');
+          const op = action === 'put' ? store.put(value,adaMilo.key) : store[action](adaMilo.key);
+          const cancel = () => tx.abort();
+          signal?.addEventListener('abort',cancel,{once:true});
+          tx.oncomplete = tx.onabort = event => {
+            signal?.removeEventListener('abort',cancel);
+            if (event.type === 'abort') reject(tx.error);
+            else resolve(op.result);
+          };
+        } catch (error) { reject(error); }
+        finally { db.close(); }
+      };
+    });
+  }
+
+  const guest = model => ({owner:null, revision:model?.trainedAt ?? null, model,
+    location:model ? 'browser' : 'none'});
+  async function browser() {
+    const record = await database('get').catch(() => undefined);
+    if (record === undefined) return {snapshot:guest(adaMilo.load()), fallback:false};
+    let model = null;
+    try { if (record !== null) model = checked(record); } catch {}
+    return {snapshot:guest(model), fallback:true};
+  }
+
+  async function load() {
+    return await request('GET') || (await browser()).snapshot;
+  }
+
+  async function updateGuest(previous, model, signal) {
+    const {snapshot,fallback} = await browser();
+    signal?.throwIfAborted();
+    if (snapshot.revision !== previous.revision ||
+        JSON.stringify(snapshot.model) !== JSON.stringify(previous.model)) throw failure(stale,409);
+    try {
+      if (!model) {
+        let cleared = false;
+        try { adaMilo.clear(); cleared = true; } catch {}
+        if (!cleared || fallback) await database(cleared ? 'delete' : 'put',null);
+      } else {
+        // Continue in IndexedDB after a quota failure so that retraining
+        // cannot leave two competing models when localStorage recovers.
+        if (!fallback) {
+          try {
+            localStorage.setItem(adaMilo.key,JSON.stringify(model));
+            return guest(model);
+          } catch {}
+        }
+        await database('put',model,signal);
+        try { adaMilo.clear(); } catch {}
+      }
+    } catch {
+      signal?.throwIfAborted();
+      throw Error('Milo could not change the browser model. Check available space and site permissions.');
+    }
+    return guest(model);
+  }
+
+  let changes, sessions;
+  const listeners = new Set();
+  function notify() {
+    for (const fn of listeners) fn();
+  }
+  function storage(event) {
+    if (event.key === adaMilo.key || event.key === null) notify();
+  }
+  function subscribe(callback) {
+    if (!listeners.size) {
+      globalThis.addEventListener?.('storage',storage);
+      globalThis.addEventListener?.('ada:signed-out',notify);
+      globalThis.addEventListener?.('ada:signed-in',notify);
+      try {
+        changes = new BroadcastChannel(channelName);
+        sessions = new BroadcastChannel('ada-library-session');
+        changes.onmessage = sessions.onmessage = notify;
+      } catch {}
+    }
+    listeners.add(callback);
+    return () => {
+      if (!listeners.delete(callback) || listeners.size) return;
+      globalThis.removeEventListener?.('storage',storage);
+      globalThis.removeEventListener?.('ada:signed-out',notify);
+      globalThis.removeEventListener?.('ada:signed-in',notify);
+      changes?.close();
+      sessions?.close();
+      changes = sessions = undefined;
+    };
+  }
+
+  async function update(snapshot, model, signal) {
+    signal?.throwIfAborted();
+    const {owner,revision} = snapshot;
+    let result;
+    if (owner === null) {
+      if (await request('GET',undefined,signal)) throw failure(stale,409);
+      const write = () => updateGuest(snapshot,model,signal);
+      result = await (globalThis.navigator?.locks ? navigator.locks.request(channelName,write) : write());
+    } else {
+      if (!token(owner) || !(revision === null || token(revision))) throw failure(stale,409);
+      result = model ? await request('PUT',{owner,revision,model},signal)
+                     : await request('DELETE',{owner,revision});
+    }
+    try {
+      const sender = changes || new BroadcastChannel(channelName);
+      sender.postMessage('changed');
+      if (!changes) sender.close();
+    } catch {}
+    return result;
+  }
+  async function save(snapshot, model, signal) {
+    signal?.throwIfAborted();
+    return update(snapshot,checked(model),signal);
+  }
+  return {load, save, remove:snapshot => update(snapshot,null), subscribe};
+})();
+
+// Read outside the proof worker. A batch keeps the snapshot it started with.
+let miloModel=null,miloLoadId=0,miloState='loading';
 function miloReady(){return !!miloModel}
 function currentMilo(){return miloEnabled()?miloModel:null}
-function reloadMilo(){
- miloModel=adaMilo.load();
+async function reloadMilo(){
+ const id=++miloLoadId;
+ miloModel=null;
+ miloState='loading';
+ if(id>1)refreshMiloPicker();
+ try{
+   const state=await adaMiloStorage.load();
+   if(id!==miloLoadId)return;
+   miloModel=state.model;
+   miloState=state.owner?'account':'browser'
+ }catch{
+   if(id!==miloLoadId)return;
+   miloState='unavailable'
+ }
  refreshMiloPicker()
 }
-window.addEventListener('storage',event=>{
- if(!event.key||event.key===adaMilo.key)reloadMilo()
-});
+adaMiloStorage.subscribe(reloadMilo);
 window.addEventListener('pageshow',event=>{if(event.persisted)reloadMilo()});
+window.addEventListener('online',()=>{if(miloState==='unavailable')reloadMilo()});
+reloadMilo();
 function miloCitation(ref){
  const rows=running.meta||[];
  const i=rows.findIndex(r=>String(r.n)===ref&&!r.depth&&!r.paragraph);
@@ -156728,7 +156954,7 @@ Theorem P({(a)(b)(c)}).</pre>
  <h3>Saved proof status</h3>
  <p>Opening a file or draft restores its last proof results. <b>Unchecked</b> means no result was saved. <b>Needs review</b> means a proof, statement or prerequisite changed. Use <b>Recheck all</b> for a fresh check and detailed output. Save the file again to keep the updated results. Automatic rechecking applies to edits after opening.</p>
  <h3>Proof search</h3>
- <p>To guide Leo, Anna, Cole, Lisa, Jake or Iris, open <a href="/milo" target="_blank" rel="noopener">Train Milo</a> from The Lab. Milo learns which earlier theorems were cited in proofs of similar statements. He also learns which strategies the engines used together. Training uses the latest fully checked public editions. If you have an older model, choose <b>Retrain Milo</b>. Turn on <b>Proof → Milo suggestions</b> in the same browser. Milo can then give priority to theorems available at the current step, including inherited theorems. Tess plans simultaneous rewrites independently. See <b>Proof output</b> for suggestions and <b>Proof strategies</b> for the methods that succeeded. Explicit directions take precedence.</p>
+ <p>To guide Leo, Anna, Cole, Lisa, Jake or Iris, open <a href="/milo" target="_blank" rel="noopener">Train Milo</a> from The Lab. Milo learns which earlier theorems were cited in proofs of similar statements. He also learns which strategies the engines used together. Training uses the latest fully checked public editions. If you have an older model, choose <b>Retrain Milo</b>. When signed in, you can use your account model on any device. Guest models stay in the browser that trained them. Turn on <b>Proof → Milo suggestions</b> in the editor. Milo can then give priority to theorems available at the current step, including inherited theorems. Tess plans simultaneous rewrites independently. See <b>Proof output</b> for suggestions and <b>Proof strategies</b> for the methods that succeeded. Explicit directions take precedence.</p>
  <p>Type <b>Create a theorem.</b> on its own line in a theory. Ada looks for a short consequence of the preceding axioms, definitions and proved results, including inherited results. In the editor chat the same command uses the end of the manuscript. The selected engine and <b>Proof search time</b> apply. Ada excludes direct applications and favours proofs with more deductions. This estimates difficulty within this theory. Review the checked proof, ask for another proposal or insert the theorem and proof together. Undo removes the insertion.</p>
  <p>Choose the default engine beside <b>Proof search time</b>. All engines use the same proof checker. <b>Leo</b> uses the v22 search order. <b>Anna v4</b> combines local rules, follows equations and can strengthen an induction predicate when an induction principle is available. <b>Cole</b> tries short proofs across several methods before searching deeper. <b>Lisa v1</b> uses Anna’s approach and tries Scoped rule chaining (Strategy 23) earlier. <b>Jake v1</b> searches for saturated proofs. He uses the structure of the goal and the number of places in each formulator to select relevant rules. Every use of a formulator must fill all its places. Declarations and substitution templates can still have open places. <b>Iris v2</b> recognises equality and disjunction by the structure of their inferences. She uses compressed expressions throughout automatic search and translates each solution into ordinary [ADA] steps for checking. Jake and Iris require saturated proofs. <b>Tess v1</b> uses kernel v60 to combine independent rewrites in one deduction. She can also derive several premises together on the way to one conclusion. To try another engine on the gaps, change engines after the current run and choose <b>Compute all proofs</b> again.</p>
  <p>Click the [ADA] portrait beside QED to open a proof certificate. It shows the engine, search time for that proof, deduction count, Fitch depth sum and recorded strategy tree. Milo’s suggestions appear separately. The proof check reflects the current verdict, including when you have deferred confirmation.</p>
@@ -164086,7 +164312,7 @@ startLibraryEditor().catch(error=>{
 window.adaCheckerVersions={"53": "f608c2e5a3412d0dd41e5b0030abbb4f68f3908e3ba1915abb161e510858699e", "54": "f952f132594a1b835d92039da0cafbc2293905fecdd0d2e8b7b1d33e87f4ae77", "55": "eddd6514eb888d15b7644c8dccff17bcc6113d5917b457000d7ea07f215ef19c", "57": "9115e3c801f71683fcd5fb9481c2f1fb46e85f7c04c32bf917847ac0a8d1cfea", "58": "a0719a927ba881e667bf8f70129c37d68bb1f0b894ceb58f97fa24a3a2b6a8dc", "59": "602942625a8be2e3bccdbe90d473da8ea6890242e81b8cfef67f76820c16e9a6", "60": "f17f38b946cbacef4d5ab7d2f9111c15a70e13bde2217cbc77ac887d0a5c8aa9"};window.adaCheckerIntegrity={"reader-model": "sha256-Rdg4rEv5vEO1OhvFukqs50xlfaLjhTDKhMnxH3ugIyU=", "publication-checker": "sha256-2frTSFQbSSZIutawOG/jSWBMw4u8L0iwuqSDeSkBxz4=", "python-export": "sha256-WiJnvbhL/RY8a2fT2ZoMWgLyDbwpSDbSgPGdQxLCy2M=", "python-export-v54": "sha256-SvZfjYOG7/6OWj7VRynD4uWWT6qxFAvZqI1F1eyDSw0=", "python-export-v55": "sha256-7ObbyQKg+CdLrRcZjkZQjd0lNisZGGhXsmNvN5BEPaU=", "python-export-v57": "sha256-WHswgxTy/PKElWFhAJZHLMYj6z55zXmggaf4VfmCzkw=", "python-export-v58": "sha256-ag8GXiNxA1f5YrN+GxJBD8yuo7VXC9lhIJF3QSmwGp4=", "python-export-v59": "sha256-4AEET32gUGM/xNktuqjCSQt75mTFDDBAIBNqcZhOyB4=", "python-export-v60": "sha256-VICDETnulkPMQlZZ5Afnx3az3Uh4OgUxIJDqmGVwZ8g="};</script>
 <script src="../assets/contexts.js?v=30"></script>
 <script src="../assets/edition-stats.js?v=23"></script>
-<script src="../assets/cloud-editor.js?v=51"></script>
+<script src="../assets/cloud-editor.js?v=52"></script>
 <script>try{startADAEditor(ADAEditorModules)}catch(error){
  document.getElementById('editorSplash')?.reveal();
  throw error

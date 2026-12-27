@@ -6,7 +6,8 @@
   const count = (n, one, many=one+'s') => number.format(n)+' '+(n===1 ? one : many);
   const trained = new Intl.DateTimeFormat('en-GB',{dateStyle:'medium',timeStyle:'short'});
   const train = el('Train'), cancel = el('Cancel'), clear = el('Clear'), remove = el('Remove');
-  let controller = null;
+  const storage = window.adaMiloStorage, retry = el('Retry');
+  let controller = null, snapshot = null, pending = null, sequence = 0, changed = false;
 
   function notice(text, error=false) {
     el('Notice').toggleAttribute('data-error',error);
@@ -55,7 +56,7 @@
     el('Stats').hidden = el('Report').hidden = el('Saved').hidden = clear.hidden = !model;
     train.textContent = model ? 'Retrain Milo' : 'Train Milo';
     if (!model) return;
-    el('Saved').textContent = 'Trained in this browser on '+trained.format(new Date(model.trainedAt))+'.'+
+    el('Saved').textContent = 'Trained on '+trained.format(new Date(model.trainedAt))+'.'+
       (model.skipped ? ' Milo skipped '+count(model.skipped,'edition')+' without eligible proofs.' : '')+
       (model.failed ? ' Milo could not read '+count(model.failed,'edition')+'.' : '');
     const graph = model.theorems;
@@ -87,37 +88,120 @@
     notice(title || 'Training Milo…');
   }
 
-  if (!window.adaMilo || !window.adaMiloTrain) {
+  if (!window.adaMilo || !window.adaMiloTrain || !storage) {
+    el('Location').hidden = true;
     notice('Could not load Milo. Please reload this page.',true);
     return;
   }
-  train.addEventListener('click',async () => {
-    if (controller) return;
+
+  function display(state) {
+    snapshot = state;
+    const account = !!state.owner;
+    el('SignIn').hidden = account;
+    el('Location').textContent = account
+      ? 'Your ADA account stores the model. Sign in on any device to use it.'
+      : 'Your model stays in this browser. Sign in before training to use it on other devices.';
+    el('RemoveScope').textContent = account
+      ? 'This removes Milo’s model from your account on all devices. Your theories and proofs will stay intact.'
+      : 'This removes Milo’s model from this browser. Your theories and proofs will stay intact.';
+    show(state.model);
+    clear.hidden = !state.model && !state.revision;
+  }
+
+  function problem(error, label) {
+    retry.hidden = false;
+    retry.textContent = label;
+    notice(error.message || 'Milo could not access your model. Please try again.', true);
+  }
+
+  async function refresh(warning='') {
+    if (controller) { changed = true; return }
+    const ticket = ++sequence;
+    if (remove.open) remove.close('keep');
+    pending = snapshot = null;
+    train.disabled = true;
+    clear.hidden = retry.hidden = el('SignIn').hidden = true;
+    show(null);
+    el('Location').textContent = 'Checking where to save your model…';
+    notice(warning, !!warning);
+    try {
+      const state = await storage.load();
+      if (ticket !== sequence) return;
+      display(state);
+      train.disabled = false;
+    } catch (error) {
+      if (ticket !== sequence) return;
+      el('Location').textContent = 'Your saved model is unavailable.';
+      problem(error, 'Retry loading');
+    }
+  }
+
+  // Keep the original account and revision throughout training. Never
+  // overwrite a newer model or silently retry into a different account.
+  async function run(action) {
+    if (controller || !snapshot) return;
+    ++sequence;
     controller = new AbortController();
     const {signal} = controller;
-    train.hidden = clear.hidden = true;
-    cancel.hidden = cancel.disabled = el('Training').hidden = false;
-    el('Progress').removeAttribute('value');
-    el('Counts').textContent = '';
-    notice('Reading the public catalogue…');
-    cancel.focus({preventScroll:true});
+    let warning = '';
+    train.hidden = clear.hidden = retry.hidden = true;
     try {
-      const saved = await window.adaMiloTrain.train(progress,signal);
-      show(saved);
-      const advice = saved.theorems?.edges
-        ? (saved.proofs ? 'theorems and strategies' : 'theorems') : 'strategies';
-      notice('Training complete. Milo is ready to suggest '+advice+'.');
+      if (action === 'remove') {
+        notice('Removing the model…');
+        display(await storage.remove(snapshot));
+        notice(snapshot.owner ? 'Model removed from your ADA account.' : 'Model removed from this browser.');
+        return;
+      }
+      if (action === 'train') {
+        pending = null;
+        cancel.hidden = cancel.disabled = el('Training').hidden = false;
+        el('Progress').removeAttribute('value');
+        el('Counts').textContent = '';
+        notice('Reading the public catalogue…');
+        cancel.focus({preventScroll:true});
+        pending = await window.adaMiloTrain.fitCatalogue(progress,signal);
+        signal.throwIfAborted();
+        if (changed) {
+          warning = 'Your session or saved model changed during training. Milo did not save this result.';
+          return;
+        }
+      }
+      cancel.hidden = el('Training').hidden = true;
+      notice(snapshot.owner ? 'Saving to your ADA account…' : 'Saving in this browser…');
+      const saved = await storage.save(snapshot,pending,signal);
+      display(saved);
+      pending = null;
+      const advice = saved.model.theorems?.edges
+        ? (saved.model.proofs ? 'theorems and strategies' : 'theorems') : 'strategies';
+      notice('Model saved '+(saved.owner ? 'to your ADA account' : 'in this browser')+
+        '. Milo is ready to suggest '+advice+'.');
     } catch (error) {
-      show(window.adaMilo.load());
-      if (signal.aborted) notice('Training cancelled.');
-      else notice(error.message || 'Training could not finish. Please try again.',true);
+      display(snapshot);
+      if (signal.aborted) {
+        pending = null;
+        notice('Training cancelled.');
+      } else if ([401,403,409].includes(error.status)) {
+        pending = null;
+        changed = true;
+        warning = 'Your account or saved model changed. Milo has reloaded the current settings. Please try again.';
+      } else if (pending) {
+        problem(error, 'Retry saving');
+      } else {
+        notice(error.message || 'The operation could not finish. Please try again.',true);
+      }
     } finally {
       controller = null;
       cancel.hidden = el('Training').hidden = true;
       train.hidden = false;
+      if (changed) {
+        changed = false;
+        await refresh(warning);
+      }
       if (document.activeElement===cancel || document.activeElement===document.body) train.focus({preventScroll:true});
     }
-  });
+  }
+  train.addEventListener('click',()=>run('train'));
+  retry.addEventListener('click',()=>pending ? run('save') : refresh());
   cancel.addEventListener('click',() => {
     cancel.disabled = true;
     notice('Cancelling training…');
@@ -128,22 +212,12 @@
     remove.showModal();
   });
   remove.addEventListener('close',() => {
-    if (remove.returnValue!=='remove') return;
-    try {
-      window.adaMilo.clear();
-      show(null);
-      notice('Model removed from this browser.');
-      train.focus({preventScroll:true});
-    } catch (error) {
-      notice(error.message || 'The model could not be removed.',true);
+    if (remove.returnValue==='remove') {
+      pending = null;
+      run('remove');
     }
   });
-  window.addEventListener('storage',event => {
-    if (controller || (event.key!==null && event.key!==window.adaMilo.key)) return;
-    if (remove.open) remove.close('keep');
-    show(window.adaMilo.load());
-    notice('Milo’s model changed in another tab.');
-  });
-  show(window.adaMilo.load());
-  train.disabled = false;
+  storage.subscribe(()=>refresh());
+  window.addEventListener('pageshow',event=>{ if (event.persisted) refresh() });
+  refresh();
 })();

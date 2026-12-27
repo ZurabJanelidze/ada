@@ -55,6 +55,10 @@ export async function checkRevision(folder,tmp,log=console.log){
 }
 
 export async function prepareRevision(books,tmp,log=console.log,previous=[]){
+  return prepareBooks(books,tmp,log,previous,[]);
+}
+
+async function prepareBooks(books,tmp,log,previous,inherited){
   // The Worker already implements dependency resolution, replay parsing,
   // attribution, archive creation and the public cover overlay. Expose those
   // functions only on a temporary copy, never on the deployed Worker.
@@ -98,6 +102,14 @@ export async function prepareRevision(books,tmp,log=console.log,previous=[]){
     local.exec('CREATE TABLE publications(id TEXT PRIMARY KEY,title TEXT,edition INTEGER,ancestors TEXT,manuscript_hash TEXT,proof_stats TEXT,use_boolean INTEGER)');
     const put=local.prepare("INSERT INTO publications VALUES(?,?,?,?,?,NULL,0)");
     const snapshots=new Map();
+    // A targeted proof update has read-only dependencies. Use the pinned
+    // editions to check the embedded sources without planning any writes to them.
+    for(const parent of inherited){
+      const m=await worker.savedManuscript(parent.raw);
+      put.run(parent.newId,parent.newTitle??parent.title,parent.edition,JSON.stringify(parent.ancestors),sha(m.body));
+      snapshots.set(parent.newId,{newId:parent.newId,title:parent.newTitle??parent.title,body:m.body,
+        displays:m.displays??null,replays:m.proofs?.replayLines||{}});
+    }
     for(const b of ordered){
       try{
         check(b.ancestors.every(id=>snapshots.has(id)),'Unknown, circular or out-of-order ancestry.');
@@ -164,11 +176,16 @@ async function prepareRefresh(item,after,old,worker,db,newReport){
     origin:adaProofs.length && adaProofs.length===report.theorems ? priorReport.sourceHash : ''};
   // Resolve a child's exact earlier snapshot even if this edition has a
   // shorter proof. An import with any other body must still be rejected.
-  const stats=JSON.parse(proofStats);
-  stats.editionState.updateId='closure-'+b.proofStats.sourceHash;
-  stats.editionState.previousSources=previousHash===hash?[]:[{ancestors:b.ancestors,hashes:[previousHash]}];
-  item.refreshedStats=worker.encodeProofReport(stats);
+  item.refreshedStats=refreshStats(worker,proofStats,b.proofStats.sourceHash,
+    previousHash===hash?[]:[{ancestors:b.ancestors,hashes:[previousHash]}]);
   check(item.refreshedStats.length<=95000,'The refreshed proof report exceeds the storage limit.');
+}
+
+function refreshStats(worker,proofStats,sourceHash,previousSources){
+  const stats=JSON.parse(proofStats);
+  stats.editionState.updateId='closure-'+sourceHash;
+  stats.editionState.previousSources=previousSources;
+  return worker.encodeProofReport(stats);
 }
 
 // Encode SQL data, including metadata read from the database. No source text,
@@ -207,7 +224,7 @@ function readPrior(select,b,worker){
 // Wrangler imports a remote --file as one transaction. Place every guard
 // ahead of every draft or publication insert. If a guard fails, D1 rolls the
 // import back, including the temporary staging tables.
-function migration(items,prior,refresh){
+function migration(items,prior,refresh,dependencies){
   const token=randomUUID().replaceAll('-','');
   const guard='ada_revision_guard_'+token,stage='ada_revision_parts_'+token;
   const statements=[];
@@ -231,7 +248,15 @@ function migration(items,prior,refresh){
   }
   add('CREATE TABLE '+guard+'(ok INTEGER NOT NULL CHECK(ok=1))');
   add('CREATE TABLE '+stage+'(k INTEGER,i INTEGER,chunk TEXT NOT NULL,PRIMARY KEY(k,i))');
-  insist(countLatest+'='+items.length);
+  if(dependencies){
+    check(refresh && items.length===1 && items[0].b.title==='Cardinals' &&
+      same(dependencies.map(d=>d.newId),items[0].b.ancestors),'Invalid Cardinals update scope.');
+    for(const parent of dependencies){
+      insist('EXISTS(SELECT 1 FROM publications WHERE id='+hex(parent.newId)+
+        ' AND edition='+parent.edition+' AND author='+hex(parent.author)+
+        " AND json_extract(proof_stats,'$.sourceHash')="+hex(parent.proofStats.sourceHash)+')');
+    }
+  }else insist(countLatest+'='+items.length);
   for(const {b} of items){
     const old=prior.get(b.id);
     insist('EXISTS(SELECT 1 FROM '+owned+' WHERE p.id='+hex(b.id)+' AND '+hex(old.latest)+'='+latest+
@@ -328,7 +353,8 @@ async function inspect(items,prior,select,refresh){
     updated &&= current && p.proof_stats===refreshedStats;
     const book=baseline?.book;
     previous &&= !!book && p.raw===book.raw && p.manuscript_hash===baseline.hash &&
-      p.structure_lines===book.structureLines && p.proof_stats===baseline.proofStats && p.ada_source_hash===baseline.origin &&
+      p.structure_lines===book.structureLines && (p.proof_stats===baseline.proofStats ||
+        (baseline.refreshedStats!==undefined && p.proof_stats===baseline.refreshedStats)) && p.ada_source_hash===baseline.origin &&
       zip.source_hash===book.proofStats.sourceHash && zip.checker_version===book.proofStats.version &&
       zip.deductions===countDeductions(book.python.bodies.at(-1));
     check(initial || updated || previous,message);
@@ -382,4 +408,76 @@ export async function installRevision({plans,select,apply,folder,publishSite,log
     throw Error('The website was published. The edition import or its verification failed. Check for concurrent changes and rerun --revise-theories with the same files. '+error.message);
   }
   log('Verified '+items.length+' editions, proof reports and downloads. Previous editions and working drafts are unchanged.');
+}
+
+// Both S2 reports were checked with the current kernel. Each one keeps the
+// imports of its corresponding S3 release, including the exact edition of Sets.
+// The digests cover all six inherited submissions and the original Cardinals,
+// then the new manuscript and certificate together.
+const s2Editions=[
+  {base:'',source:'S2-current',
+    original:'f10b839feedeab142c3a508067a90c66ac3f461a6618453bbc5738e0283d4829',
+    replacement:'05edbd361432a8b22d3da5db487a924139618ed53a8424e408e5fc15d6d7071b'},
+  {base:'prior-closure',source:'S2',
+    original:'99539a0ff8cd4657d396481df920bc1ed6459af7c06bf3f0a9128c0776c191d4',
+    replacement:'576496c3a67232d7262a019f39bf0f3d31f7d94d32c1a52f16876fd5ed288af8'},
+];
+
+export async function checkCardinalsS2(folder,tmp,log=console.log){
+  const plans=[];
+  for(const edition of s2Editions){
+    const submission=title=>{
+      const [id]=baseline.find(row=>row[1]===title);
+      return readFileSync(join(folder,edition.base,'ready',id+'.json'));
+    };
+    const inputs=['Principles','Sets','Relations','Functions','Ordinals','Ordinal Arithmetic','Cardinals'].map(submission);
+    check(sha(inputs.map(sha).join(''))===edition.original,'The reviewed Cardinals release or one of its imports has changed.');
+    const old=JSON.parse(inputs.pop());
+    const dependencies=inputs.map(data=>{
+      const b=JSON.parse(data);
+      return {...b,edition:b.newVersion?+b.newVersion.slice(1):+b.version.slice(1)+1};
+    });
+    check(same(dependencies.map(p=>p.newId),old.ancestors),'Unexpected Cardinals dependency order.');
+    const file=join(folder,'experiments',edition.source,'Cardinals');
+    const raw=readFileSync(file+'.ada','utf8'),cert=readFileSync(file+'.json','utf8');
+    check(sha(sha(raw)+sha(cert))===edition.replacement,'The checked S2 file or its certificate has changed.');
+    const b={...old,...JSON.parse(cert),raw};
+    const {items:[item],worker}=await prepareBooks([b],tmp,log,[old],dependencies);
+    const {adaProofs}=JSON.parse(item.refreshedStats).editionState;
+    check(item.hash===item.previous.hash && item.archive.deductions===4661 && item.origin==='' &&
+      b.proofStats.confirmed===364 && readStructure({structure_lines:b.structureLines}).saturationBadge==='S2' &&
+      same(adaProofs,b.proofStats.stamps.filter(s=>s!=='7.305')) && adaProofs.length===363,
+      'Expected the verified S2 proof of Folding the square and the other 363 proof credits.');
+    if(!edition.base){
+      // The same S3A report could be installed directly or by refreshing S3.
+      item.previous.refreshedStats=refreshStats(worker,item.previous.proofStats,old.proofStats.sourceHash,[]);
+    }
+    plans.push({item,worker,dependencies});
+  }
+  return plans;
+}
+
+export async function installCardinalsS2({plans,select,apply,folder,log=console.log}){
+  const id=plans[0].item.b.newId;
+  const [[row]]=select("SELECT json_extract(proof_stats,'$.sourceHash') AS sourceHash FROM publications WHERE id="+hex(id));
+  const plan=plans.find(({item})=>row && [item.b,item.previous.book].some(b=>b.proofStats.sourceHash===row.sourceHash));
+  check(plan,'No matching reviewed Cardinals v3 is installed. No changes made. Check the published edition.');
+  const {item,worker,dependencies}=plan,{b}=item;
+  const old=readPrior(select,b,worker);
+  check(old.latest===id,'Only the current reviewed edition of Cardinals can receive this proof.');
+  const prior=new Map([[b.id,old]]);
+  const refresh=await inspect([item],prior,select);
+  if(!refresh){
+    log('Cardinals S2 is already installed and verified.');
+    return;
+  }
+  const sql=migration([item],prior,refresh,dependencies);
+  const backup=mkdtempSync(join(folder,'before-cardinals-'));
+  const file=join(backup,id+'.json'),snapshot=JSON.stringify(refresh.get(id));
+  writeFileSync(file,snapshot,{mode:0o600,flag:'wx'});
+  check(readFileSync(file,'utf8')===snapshot,'Could not save the previous Cardinals edition.');
+  log('Saved the previous Cardinals edition and its Python download in '+backup);
+  await apply(sql);
+  await inspect([item],prior,select,refresh);
+  log('Verified Cardinals v3 · S2 · 364 results · 4,661 deductions · 363 ADA credits. No other theory was changed.');
 }

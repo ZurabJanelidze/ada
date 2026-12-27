@@ -3,23 +3,28 @@ from pathlib import Path
 from wordmark import MARK
 base=Path(__file__).resolve().parents[1]/'public'
 from editions import RELEASES
-for page in ['index','map','about',*RELEASES]:
+for page in ['index','map','libraries','about',*RELEASES]:
  detail=page in RELEASES
  name={'map':'Theory map','about':'About'}.get(page,page.title())
  title='Mathematical Theory Lab [ADA]' if page=='index' else name+' · Mathematical Theory Lab [ADA]'
  parent='../' if detail else ''
  revision=30
  styles=['assets/site.css?v=15','assets/wordmark.css',f'assets/ada-theme.css?v={revision}']
- scripts=['data/catalogue.js','assets/app.js?v=44']
- if page in ('index','map') or detail:
+ scripts=['data/catalogue.js','assets/app.js?v=45']
+ if page in ('index','map','libraries') or detail:
   styles.append('assets/proof-badge.css')
   scripts.insert(1,'assets/edition-stats.js?v=23')
- if page in ('index','map'):
-  styles.extend(['assets/structure-badge.css?v=3','assets/catalogue-badges.css?v=4'])
-  scripts.insert(-1,'assets/structure-badge.js?v=4')
+ if page in ('index','map','libraries'):
+  styles.extend(['assets/structure-badge.css?v=4','assets/catalogue-badges.css?v=5'])
+  scripts.insert(-1,'assets/structure-badge.js?v=5')
+ if page in ('libraries','index'):
+  styles.append('assets/libraries.css?v=1')
+ if page=='libraries':
+  styles.insert(-1,'assets/cloud.css?v=20')
+  scripts.extend(['assets/cloud-editor.js?v=52','assets/libraries.js?v=1'])
  if page=='map':
-  styles.append('assets/map-space.css?v=5')
-  scripts[-1:-1]=['assets/map-sections.js?v=1','assets/map-routes.js?v=1','assets/map-space.js?v=6']
+  styles.append('assets/map-space.css?v=6')
+  scripts[-1:-1]=['assets/map-sections.js?v=1','assets/map-routes.js?v=1','assets/map-space.js?v=7']
  if page=='index':
   scripts.extend('assets/ada-'+part+'.js' for part in ('streams','face','hands','gem','motion'))
  if detail:

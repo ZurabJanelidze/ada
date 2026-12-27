@@ -43,7 +43,8 @@ const body=[
 ].join('\n');
 await open(body);
 const labels=()=>all('#editor .cm-line.clusterHeader').map(node=>node.textContent);
-const badges=()=>all('#editor .adaSubsectionBadge'),qeds=()=>all('#editor .adaQedBadge');
+const badges=()=>all('#editor .adaSubsectionBadge[data-saturation-badge$="A"]');
+const qeds=()=>all('#editor .adaQedBadge[data-saturation-badge$="A"]');
 const equality=()=>labels().includes('## Subsection (Equality, 12.6–12.8):');
 const earned=()=>badges().length===1&&!!badges()[0].closest('.cm-line')?.textContent.includes('Equality');
 const fold=verb=>find('button.collapse[aria-label="'+verb+' subsection Equality"]').click();
@@ -89,15 +90,15 @@ assert(branch?.querySelector('.adaSubsectionBadge')&&badges().length===1&&!qeds(
 branch.click();
 await until(()=>find('.clusterTitle .adaSubsectionBadge'));
 const numbered=[
-  'Theory 12 (Subsections).','# Section (Basic):','## Subsection (Equality):',
+  'Theory 12 (Subsections).','# Section (Basic):','## Subsection (When is a set empty?):',
   'Formulators 12.1. P(), a.','Axiom 12.2. P(a).','Theorem 12.3. P(a).',
   'Proof 12.4.','## Subsection (Inside proof):','Conclude 12.4.1. P(a).','QED.',
-  '## Subsection (Single):','Axiom 12.5. P(a).','## End Subsection.','Axiom 12.6. P(a).',
+  '## Subsection ((Single!)):','Axiom 12.5. P(a).','## End Subsection.','Axiom 12.6. P(a).',
   '## Subsection (Notes):','# Only comments.'
 ].join('\n');
 await open(numbered,{...config,showTheoryNumbers:false,numberSections:true,numberSubsections:true,nestItemNumbers:true});
-assert(labels().includes('## Subsection 1.1 (Equality, 1.1.1–1.1.3):')&&
-  labels().includes('## Subsection (Inside proof):')&&labels().includes('## Subsection 1.2 (Single, 1.2.1):')&&
+assert(labels().includes('## Subsection 1.1 (When is a set empty? 1.1.1–1.1.3):')&&
+  labels().includes('## Subsection (Inside proof):')&&labels().includes('## Subsection 1.2 ((Single! 1.2.1)):')&&
   labels().includes('## Subsection 1.3 (Notes):'),'Display numbering mixed proof and subsection rows '+labels());
 assert(!badges().length&&source()===numbered,'Leaked badges or altered source on document switch');
 const ranges=all('.subsectionRange').map(node=>node.textContent);

@@ -61,7 +61,8 @@ def milo_adviser(html, code):
     marker = "            self.previous_engine=getattr(self,'search_engine','leo')"
     html = once(html, marker, marker + "\n            self.previous_milo=getattr(self,'milo_revision',None)")
     marker = "const limit=$('#limit'),insertToggle=$('#insertSteps');"
-    html = once(html, marker, (TOOLS / 'editor_milo.js').read_text(encoding='utf-8') + '\n' + marker)
+    storage = (TOOLS.parent / 'public/assets/milo-storage.js').read_text(encoding='utf-8')
+    html = once(html, marker, storage + '\n' + (TOOLS / 'editor_milo.js').read_text(encoding='utf-8') + '\n' + marker)
     marker = "   if(m.kind==='search'){searchEvent(m);return}"
     html = once(html, marker, marker + "\n   if(m.kind==='milo'){showMiloAdvice(m);return}")
     marker = '<div id="banner"></div>'
@@ -90,4 +91,4 @@ def milo_adviser(html, code):
    }""")
     marker = ' <h3>Proof search</h3>'
     return once(html, marker, marker + """
- <p>To guide Leo, Anna, Cole, Lisa, Jake or Iris, open <a href="/milo" target="_blank" rel="noopener">Train Milo</a> from The Lab. Milo learns which earlier theorems were cited in proofs of similar statements. He also learns which strategies the engines used together. Training uses the latest fully checked public editions. If you have an older model, choose <b>Retrain Milo</b>. Turn on <b>Proof → Milo suggestions</b> in the same browser. Milo can then give priority to theorems available at the current step, including inherited theorems. Tess plans simultaneous rewrites independently. See <b>Proof output</b> for suggestions and <b>Proof strategies</b> for the methods that succeeded. Explicit directions take precedence.</p>""")
+ <p>To guide Leo, Anna, Cole, Lisa, Jake or Iris, open <a href="/milo" target="_blank" rel="noopener">Train Milo</a> from The Lab. Milo learns which earlier theorems were cited in proofs of similar statements. He also learns which strategies the engines used together. Training uses the latest fully checked public editions. If you have an older model, choose <b>Retrain Milo</b>. When signed in, you can use your account model on any device. Guest models stay in the browser that trained them. Turn on <b>Proof → Milo suggestions</b> in the editor. Milo can then give priority to theorems available at the current step, including inherited theorems. Tess plans simultaneous rewrites independently. See <b>Proof output</b> for suggestions and <b>Proof strategies</b> for the methods that succeeded. Explicit directions take precedence.</p>""")

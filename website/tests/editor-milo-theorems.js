@@ -43,6 +43,7 @@ try{
      rows:[['Rule matching',1,hist(shape('Theorem V(b)')),[]]]});
    localStorage.setItem(key,JSON.stringify(model));
    window.dispatchEvent(new StorageEvent('storage',{key}));
+   await until(()=>!id('miloAdvice').disabled);
    if(id('miloAdvice').getAttribute('aria-checked')!=='true')id('miloAdvice').click();
    assert(prefs().miloAdvice,'Milo was unavailable');
    const name=mixed?'Mixed':'Graph';

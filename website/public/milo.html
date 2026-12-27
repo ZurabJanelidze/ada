@@ -38,7 +38,9 @@
           <div><dt>Strategy records</dt><dd id="miloProofs"></dd></div>
         </dl>
         <p id="miloUpgrade" hidden>Your model suggests strategies only. Retrain Milo to learn from theorem citations too.</p>
-        <p id="miloSource">Milo uses each theory’s latest public edition if every proof has passed the checker. He saves anonymous counts in this browser. Private drafts are excluded.</p>
+        <p id="miloSource">Milo uses each theory’s latest public edition if every proof has passed the checker. Private drafts are excluded.</p>
+        <p id="miloLocation">Checking where to save your model…</p>
+        <a id="miloSignIn" href="workspace.html" target="_blank" rel="noopener" hidden>Sign in to your ADA account ↗</a>
         <div id="miloTraining" hidden>
           <progress id="miloProgress" aria-label="Theories processed"></progress>
           <p id="miloCounts"></p>
@@ -46,6 +48,7 @@
         <p id="miloNotice" role="status" aria-atomic="true"></p>
         <div class="miloControls">
           <button id="miloTrain" class="btn dark" type="button" disabled>Train Milo</button>
+          <button id="miloRetry" class="btn" type="button" hidden>Retry</button>
           <button id="miloCancel" class="btn" type="button" hidden>Cancel</button>
           <button id="miloClear" class="miloLink" type="button" hidden>Remove model</button>
         </div>
@@ -99,7 +102,7 @@
     </section>
     <dialog id="miloRemove" aria-labelledby="miloRemoveTitle">
       <h2 id="miloRemoveTitle">Remove this model?</h2>
-      <p>This clears Milo’s training from this browser. Your theories and proofs will stay intact.</p>
+      <p id="miloRemoveScope">This clears Milo’s training from this browser. Your theories and proofs will stay intact.</p>
       <form method="dialog" class="miloControls">
         <button class="btn" value="keep" autofocus>Keep model</button>
         <button class="btn dark" value="remove">Remove model</button>
@@ -109,12 +112,13 @@
 </main>
 <footer id="footer"></footer>
 <script src="data/catalogue.js"></script>
-<script src="assets/app.js?v=44"></script>
+<script src="assets/app.js?v=45"></script>
 <script src="assets/checker-version.js?v=20"></script>
 <script src="assets/reader-model.js?v=19"></script>
-<script src="assets/milo.js?v=3"></script>
+<script src="assets/milo.js?v=4"></script>
+<script src="assets/milo-storage.js?v=1"></script>
 <script src="assets/milo-theorems.js?v=1"></script>
-<script src="assets/milo-train.js?v=8"></script>
-<script src="assets/milo-page.js?v=2"></script>
+<script src="assets/milo-train.js?v=9"></script>
+<script src="assets/milo-page.js?v=3"></script>
 </body>
 </html>

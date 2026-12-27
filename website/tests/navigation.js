@@ -49,7 +49,7 @@ fits(why);
 assert((why.getAttribute('aria-current')==='page')===(page==='why'),'Why current page');
 if(page==='workspace')assert([...document.querySelectorAll('#header a[href="workspace.html"][aria-current="page"]')].some(visible),'Workspace current page');
 lab.button.click();state(lab,true);
-links(lab,[['Browse','index.html'],['Create','editor/index.html'],['Theory map','map.html'],['Meet the team','team.html'],['Train Milo','milo.html'],['About','about.html']]);
+links(lab,[['Browse','index.html'],['Libraries','libraries.html'],['Create','editor/index.html'],['Theory map','map.html'],['Meet the team','team.html'],['Train Milo','milo.html'],['About','about.html']]);
 learn.button.click();state(lab,false);state(learn,true);
 links(learn,[['Documentation','manual.html'],['The [ADA] kernel','kernel.html'],['Deduction rules','deduction.html'],['Tutorial','tutorial.html'],['Masterclass','masterclass.html'],['Proof strategies','strategies/index.html'],['Saturation and uniformity','structure.html']]);
 learn.panel.querySelector('a').focus();

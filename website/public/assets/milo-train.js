@@ -222,7 +222,7 @@ globalThis.adaMiloTrain=(()=>{
    if(!response.ok)throw Error('The Lab could not load the public catalogue. Please try again.');
    return response.json()
  }
- async function train(progress=()=>{},signal=new AbortController().signal){
+ async function fitCatalogue(progress=()=>{},signal=new AbortController().signal){
    const {publications}=await read('',signal);
    const ids=new Set(),groups=[],graphs=[];
    let proofs=0,theoremProofs=0,edges=0,done=0,skipped=0,failed=0;
@@ -265,9 +265,17 @@ globalThis.adaMiloTrain=(()=>{
    const raw=JSON.stringify(model);
    if(raw.length>1500000||!valid(model))throw Error('The new Milo model could not be validated.');
    signal.throwIfAborted();
-   try{localStorage.setItem(key,raw)}
-   catch{throw Error('Milo needs browser storage to save the model. Check the available space and site permissions.')}
    return model
  }
- return {train,examples,example,dependencies,fit,evaluate}
+ // Standalone consumers can still run the combined operation. The page
+ // keeps the fitted model in memory until the account acknowledges it.
+ async function train(progress,signal){
+   const storage=globalThis.adaMiloStorage;
+   const snapshot=storage&&await storage.load();
+   const model=await fitCatalogue(progress,signal);
+   if(storage)await storage.save(snapshot,model,signal);
+   else localStorage.setItem(key,JSON.stringify(model));
+   return model
+ }
+ return {train,fitCatalogue,examples,example,dependencies,fit,evaluate}
 })();

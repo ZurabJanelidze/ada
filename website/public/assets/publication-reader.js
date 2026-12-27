@@ -60,13 +60,14 @@
       return stop;
     } catch {stop()} // Metadata is optional. Keep all server-supplied badges.
   }
-  function subsectionLabel(title,{range}){
+  function subsectionLabel(title,{range,title:label}){
     if(!range?.first)return title;
     const text=range.first===range.last?range.first:range.first+'–'+range.last;
     // The reader normally omits the source parentheses. If an author kept
     // a pair in the actual title, put the range inside the closing one.
     const wrapped=/^(?:\d+(?:\.\d+)*\s+)?\(.*\)$/.test(title);
-    return (wrapped?title.slice(0,-1):title)+', <span class="subsectionTail">'+
+    const separator=/[?!]$/.test(wrapped?label.slice(0,-1):label)?' ':', ';
+    return (wrapped?title.slice(0,-1):title)+separator+'<span class="subsectionTail">'+
       '<span class="subsectionRange">'+esc(text)+'</span>'+(wrapped?')':'')+'</span>'
   }
   // Derive an entry's proof from the same addresses used for checking.

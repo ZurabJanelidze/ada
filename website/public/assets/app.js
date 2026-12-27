@@ -4,6 +4,9 @@ const page=document.body.dataset.page, current=THEORIES.find(t=>t.slug===page), 
 const content=$('#content');
 const esc=x=>String(x).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'","&#39;");
 const pict={
+ libraries:'M3 4h4v16H3zM10 4h3v16h-3zM16 5l3-1 3 15-3 1z',
+ plus:'M5 12h14M12 5v14',
+ lock:'<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3"/>',
  team:'<circle cx="9" cy="8" r="3.5"/><path d="M2 20v-1c0-3 3-5 7-5s7 2 7 5v1m-1-15.5a3.5 3.5 0 0 1 0 7M18 14c2.4.7 4 2.5 4 5v1"/>',
  person:'<circle cx="12" cy="12" r="9.5"/><circle cx="12" cy="9" r="3"/><path d="M5.5 18.8c1.9-6 11.1-6 13 0"/>',
  arrow:'M5 12h14m-6-6 6 6-6 6',back:'M19 12H5m6-6-6 6 6 6',out:'M6 18 18 6M6 6h12v12',
@@ -56,7 +59,7 @@ function shell(){
   </div>`;
  }
  const links=group('navLab','The Lab',[
-  link('index','Browse','grid'),link('editor','Create','write'),
+  link('index','Browse','grid'),link('libraries','Libraries','libraries'),link('editor','Create','write'),
   link('map','Theory map','map'),link('team','Meet the team','team'),
   link('milo','Train Milo','cap'),link('about','About','info')
  ])+group('navLearn','Learn',[
@@ -306,7 +309,9 @@ function library(){
   ${adaPortrait('heroArt','A woman with a glowing graph on her face holds a diamond of connected points')}
  </section>
  <section class="collection" id="collection" aria-labelledby="ctitle">
- <div class="bar"><h2 id="ctitle">Theories</h2><div class="viewSwitch" aria-label="View" role="group">
+ <div class="bar"><h2 id="ctitle">Theories</h2>
+ <a class="librariesLink" href="libraries.html">${icon('libraries',17)} Libraries</a>
+ <div class="viewSwitch" aria-label="View" role="group">
  <button id="grid" aria-label="Grid view" title="Grid view" aria-pressed="true">${icon('grid',18)}</button><button id="list" aria-label="List view" title="List view" aria-pressed="false">${icon('list',18)}</button></div></div>
  <div id="cards" class="grid"></div><div id="catalogueNotice" role="status"></div>
  <div id="results" hidden><div class="resultTop"><span id="total" role="status"></span><select aria-label="Filter by entry type" id="filter"><option value="">All entries</option>${[...new Set(INDEX.map(e=>e[2]))].sort().map(k=>'<option value="'+k+'">'+k+(k==='Formulators'?'':'s')+'</option>').join('')}</select></div><div id="hits"></div></div>
@@ -660,6 +665,7 @@ function aboutPage(){
   <a href="tutorial.html">Interactive tutorial ${icon('arrow',15)}</a>
   <a href="masterclass.html">Proof masterclass ${icon('arrow',15)}</a>
   <a href="index.html#search">Search theories ${icon('arrow',15)}</a>
+  <a href="libraries.html">Libraries ${icon('arrow',15)}</a>
   <a href="map.html">Theory map ${icon('arrow',15)}</a>
   <a href="workspace.html">Your workspace ${icon('arrow',15)}</a>
   </aside>

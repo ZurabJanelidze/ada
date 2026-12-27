@@ -6,7 +6,7 @@ import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import test from 'node:test';
 import {runInNewContext} from 'node:vm';
-import {checkRevision,prepareRevision,installRevision} from '../tools/revision-deploy.mjs';
+import {checkRevision,prepareRevision,installRevision,installCardinalsS2} from '../tools/revision-deploy.mjs';
 import {checkerVersion} from '../worker/checker-versions.mjs';
 
 const sha=s=>createHash('sha256').update(s).digest('hex');
@@ -347,4 +347,43 @@ test('refresh never overwrites an unrelated source or a change racing the upload
     assert.ok(raced);
     assert.equal(db.prepare("SELECT raw FROM publications WHERE id='new-p'").get().raw,parent.raw);
   }
+});
+
+test('a targeted Cardinals proof update guards its imports and leaves other editions and drafts alone',async t=>{
+  const options=await setup(t,{refresh:true});
+  const {db,folder,actions}=options;
+  db.exec("UPDATE publications SET title='Cardinals' WHERE id='s'");
+  const source=child.raw.replaceAll('Sets','Cardinals');
+  const initial={...child,title:'Cardinals',raw:source,proofStats:report(source,'2.1')};
+  options.plans=await prepareRevision([parent,initial],folder,quiet);
+  await installRevision(options);
+  actions.length=0;
+  const proof=source.replace('Let x be arbitrary.', 'Assume x.');
+  const changed={...initial,raw:proof,proofStats:report(proof,'2.1')};
+  const {items,worker}=await prepareRevision([parent,changed],folder,quiet,[parent,initial]);
+  const item=items.find(i=>i.b.title==='Cardinals');
+  const plans=[{item,worker,dependencies:[{...parent,edition:9}]}];
+  const preserve=()=>[
+    db.prepare("SELECT * FROM publications WHERE id<>'new-s' ORDER BY id").all(),
+    db.prepare('SELECT * FROM drafts ORDER BY id').all(),
+    db.prepare("SELECT * FROM publication_python WHERE publication_id<>'new-s'").all()
+  ];
+  const before=preserve();
+  const concurrent=sql=>{
+    db.exec('SAVEPOINT conflict');
+    try {
+      db.exec("UPDATE publications SET proof_stats=json_set(proof_stats,'$.sourceHash','changed') WHERE id='new-p'");
+      db.exec(sql);
+    }finally{db.exec('ROLLBACK TO conflict;RELEASE conflict')}
+  };
+  await assert.rejects(installCardinalsS2({...options,plans,apply:concurrent}),/CHECK constraint/);
+  assert.equal(db.prepare("SELECT raw FROM publications WHERE id='new-s'").get().raw,source);
+  db.exec("SAVEPOINT edit;UPDATE publications SET raw='edited' WHERE id='new-s'");
+  await assert.rejects(installCardinalsS2({...options,plans}),/differs/);
+  db.exec('ROLLBACK TO edit;RELEASE edit');
+  await installCardinalsS2({...options,plans});
+  await installCardinalsS2({...options,plans});
+  assert.deepEqual(actions,['import']);
+  assert.deepEqual(preserve(),before);
+  assert.equal(db.prepare("SELECT raw FROM publications WHERE id='new-s'").get().raw,proof);
 });

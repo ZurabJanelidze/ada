@@ -203,7 +203,11 @@ function refreshMiloPicker(){
  const picker=$('#searchEngine'),ready=miloReady(),enabled=miloEnabled();
  toggle.disabled=picker.disabled||!ready;
  toggle.setAttribute('aria-checked',String(enabled));
- $('#miloAdviceHelp').textContent=!ready?'Use the link below to train Milo for this site and browser.':
+ $('#miloAdviceHelp').textContent=!ready?(
+   miloState==='loading'?'Loading your Milo model…':
+   miloState==='unavailable'?'Milo could not load your model. Reopen the training page to check your account.':
+   miloState==='account'?'Train Milo to save a model to your ADA account.':'Train Milo here or sign in to use your saved model.'):
+
    picker.disabled?'You can change this setting when the current check or search finishes.':
    miloModel?.theorems?(miloModel.proofs?'Milo suggests earlier theorems and strategies.':'Milo suggests earlier theorems.')+' Tess works independently.':
    'Milo suggests strategies. Retrain Milo to add theorem suggestions. Tess works independently.';

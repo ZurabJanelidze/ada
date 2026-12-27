@@ -39,6 +39,8 @@
         for (const key of Object.keys(sessionStorage)) {
           if (key.startsWith('ada-proof-editor-v1-workspace:')) sessionStorage.removeItem(key);
         }
+      } catch {}
+      try {
         const channel = new BroadcastChannel('ada-library-session');
         channel.postMessage('signed-out');
         channel.close();
@@ -174,6 +176,7 @@
       closeInbox();
       content.innerHTML = '<div class="wrap inner desktop-shelf"><div class="account-top">'+
         '<span>'+icon('person',17)+' @'+esc(user.username)+'</span>'+
+        '<a class="quiet-link" href="libraries.html?mine=1">'+icon('libraries',17)+'My libraries</a>'+
         '<a class="quiet-link" id="workspace-messages" href="#messages">Messages <span class="mail-count" hidden></span></a>'+
         '<button type="button" id="logout">Sign out</button></div>'+
         '<div id="workspace-shelf"></div><div id="message-board" hidden></div></div>';
@@ -236,7 +239,7 @@
   function loadRenderer() {
     if (!publicationRenderer) publicationRenderer = new Promise((resolve,reject) => {
       const script = document.createElement('script');
-      script.src = 'assets/publication-export.js?v=30';
+      script.src = 'assets/publication-export.js?v=31';
       script.onload = () => typeof window.adaExportEdition==='function' ? resolve(window.adaExportEdition) : reject();
       script.onerror = () => reject();
       document.head.append(script);
@@ -584,7 +587,8 @@
       openEditor('publication='+encodeURIComponent(id),'Open in editor')+'</div></div>'+
       '<div id="export-status" role="status" hidden></div>'+
       '<div class="byline author"><span id="cover-author" hidden></span>'+esc(author)+(item.publishedAt?' <i></i> '+editionDate.format(new Date(item.publishedAt)):'')+
-      '<button class="square" id="copy-link" title="Copy link" aria-label="Copy link">'+icon('link',16)+'</button></div>'+
+      '<button class="square" id="copy-link" title="Copy link" aria-label="Copy link">'+icon('link',16)+'</button>'+
+      '<button type="button" id="addToLibrary" aria-haspopup="dialog">'+icon('libraries',16)+'Add to library</button></div>'+
       (address?'<div id="cover-address">'+esc(address)+'</div>':'')+
       '<p class="lead abstract"'+(item.summary?'':' hidden')+'>'+brandedText(item.summary||'')+'</p>'+
       (msc?'<p id="cover-msc"><strong>Mathematics Subject Classification.</strong> '+esc(msc)+'</p>':'')+
@@ -595,6 +599,7 @@
       '</div></div></div>';
     // The untrusted source is only text. The file download retains its full metadata.
     document.querySelector('.pub-source').textContent = source;
+    document.querySelector('#addToLibrary').onclick=()=>window.ADALibraries.add(item.id);
     editionDownloads(item,watch.resume);
     const actions=offerEditionActions(item);
     const outline = document.querySelector('#outline'), toggle=document.querySelector('#toggleOutline');

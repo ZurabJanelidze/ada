@@ -69,6 +69,8 @@ test('the same engine handles free text, spelling errors, multiword keys and hel
     ['How are you?', 'casual', /chat/i],
     ['How do you feel today?', 'casual', /mood/i],
     ['Hello!', 'casual', /hello/i],
+    ['How do I create a library?', 'platform', /Libraries → New library/],
+    ['Can theories inherit across libraries?', 'platform', /inherit across them/],
     ['How do I publish a theory?', 'platform', /publish/i],
     ['How do I run proof search?', 'platform', /proof search time/i],
     ['How do I set the proof search time?', 'platform', /Proof search time slider/],

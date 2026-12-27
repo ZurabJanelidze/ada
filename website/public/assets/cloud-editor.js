@@ -34,6 +34,15 @@
       const detail = response.status>=500 || response.status===408 ? ' (HTTP '+response.status+')' : '';
       throw Object.assign(Error(message+detail), {status:response.status});
     }
+    if (result?.user && method === 'POST' && ['login','register','google'].includes(path)) {
+      // Tell open editors and training pages to re-read their own session.
+      window.dispatchEvent?.(new Event('ada:signed-in'));
+      try {
+        const channel = new BroadcastChannel('ada-library-session');
+        channel.postMessage('signed-in');
+        channel.close();
+      } catch {}
+    }
     return result;
   }
 

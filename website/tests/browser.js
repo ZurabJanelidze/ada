@@ -1407,6 +1407,123 @@ if(step===29) {
   assert(select('.workspaceFailure')?.innerText.includes('Could not open this draft')&&
     !select('.cm-content,#editorSplash,html[data-editor-loading]'),
     'An unavailable private draft must expose only the error and recovery actions');
-  return {step:'missing-draft'};
+  // The curator has never published anything. All choices must come from
+  // the public catalogue, including theories by the original test account.
+  await ADACloud.api('register','POST',{username:'library_curator',password:'sample password for local tests'});
+  return {step:'missing-draft',next:'../libraries.html?mine=1'};
+}
+// Each successful write loads a new document, which runs the next step.
+// If a form stays on screen, fail here instead of timing out the whole suite.
+async function libraryWrite(button) {
+  await appear(button+':enabled');
+  select(button).click();
+  await wait(8000);
+  throw Error('Expected to navigate after '+button);
+}
+const libraryName='Logic & proofs', libraryDescription='A < B and B < C.';
+const choice=id=>'#libraryChoices input[type=checkbox][value="'+id+'"]';
+if(step===30) {
+  await appear('#newLibrary');
+  select('#newLibrary').click();
+  const {publications}=await ADACloud.api('publications');
+  await appear(choice(publications[0].id));
+  assert(publications.length>=2&&publications.every(p=>p.author==='paper_test')&&
+    document.querySelectorAll('#libraryChoices input[type=checkbox]').length===publications.length,
+    'offer each current theory once, including those published by other accounts');
+  assert(!select('#libraryPublic').checked,'start with a private library');
+  select('#libraryName').value=libraryName;
+  select('#libraryName').dispatchEvent(new Event('input',{bubbles:true}));
+  select('#libraryDescription').value=libraryDescription;
+  select('#libraryPublic').click();
+  for(const p of publications.slice(0,2))select(choice(p.id)).click();
+  await libraryWrite('#saveLibrary');
+}
+if(step===31) {
+  await appear('#cards .card');
+  assert(select('#libraryTitle').textContent.trim()===libraryName&&
+    document.body.textContent.includes(libraryDescription)&&document.querySelectorAll('#cards .card').length===2,
+    'show the saved description and just the chosen theories');
+  assert(select('#copyLibrary'),'public libraries offer a sharable link');
+  await ADACloud.api('logout','POST',{});
+  return {step:'library-created',next:'libraries.html'};
+}
+if(step===32) {
+  await appear('#librarySearch');
+  const search=select('#librarySearch');
+  search.value='no matching library';
+  search.dispatchEvent(new Event('input'));
+  assert(!select('.libraryCard'),'filter the library list');
+  search.value='@paper_test';
+  search.dispatchEvent(new Event('input'));
+  assert(select('.libraryCard'),'find a library by the author of one of its theories');
+  return {step:'library-public',next:select('.libraryCard').getAttribute('href')};
+}
+if(step===33) {
+  await appear('#cards .card');
+  assert(!select('#editLibrary,#deleteLibrary')&&select('#copyLibrary')&&
+    document.querySelectorAll('#cards .card').length===2,'a guest can read the collection without editing');
+  return {step:'library-guest',next:'libraries.html?mine=1'};
+}
+if(step===34) {
+  await appear('#newLibrary');
+  select('#newLibrary').click();
+  await appear('dialog[open] .cloud-form');
+  select('[name=username]').value='library_curator';
+  select('[name=password]').value='sample password for local tests';
+  select('.cloud-form .cloud-submit').click();
+  await appear('dialog[open] #libraryName');
+  assert(select('#libraryName').value===''&&!select('#libraryPublic').checked,'sign-in resumes private library creation');
+  select('#libraryForm [data-dismiss]').click();
+  await appear('main a[href*="libraries.html?id="]');
+  const link=[...document.querySelectorAll('main a[href*="libraries.html?id="]')].find(a=>a.textContent.includes(libraryName));
+  assert(link,'find the saved library on return');
+  return {step:'library-listed',next:link.getAttribute('href')};
+}
+if(step===35) {
+  await appear('#editLibrary');
+  select('#editLibrary').click();
+  await appear('#libraryChoices input:checked');
+  const selected=[...document.querySelectorAll('#libraryChoices input:checked')];
+  assert(select('#libraryPublic').checked&&select('#libraryName').value===libraryName&&
+    select('#libraryDescription').value===libraryDescription&&selected.length===2,
+    'reopen the public library with its saved membership');
+  select('#libraryName').value='Selected proofs';
+  select('#libraryPublic').click();
+  selected[0].click();
+  await libraryWrite('#saveLibrary');
+}
+if(step===36) {
+  await appear('#cards .card');
+  const {libraries}=await ADACloud.api('libraries');
+  const library=libraries.find(l=>l.id===new URLSearchParams(location.search).get('id'));
+  assert(library?.mine&&!library.isPublic&&library.publicationIds.length===1&&
+    select('#libraryTitle').textContent.trim()==='Selected proofs'&&document.querySelectorAll('#cards .card').length===1&&
+    new URL(select('#cards .card').href).searchParams.get('id')===library.publicationIds[0],
+    'persist name, privacy and membership edits with links to the original publication');
+  assert(!select('#copyLibrary'),'private libraries do not invite sharing');
+  const other=(await ADACloud.api('publications')).publications.find(p=>!library.publicationIds.includes(p.id));
+  return {step:'library-private',next:'publication.html?id='+other.id};
+}
+if(step===37) {
+  await appear('#addToLibrary');
+  select('#addToLibrary').click();
+  await appear('.libraryPicker .btn');
+  select('.libraryPicker .btn').click();
+  await appear('dialog[open] a.libraryText');
+  const saved=select('dialog[open] a.libraryText');
+  assert(saved.textContent.includes('Selected proofs'),'link to the chosen library without leaving the reader');
+  return {step:'library-reader',next:saved.getAttribute('href')};
+}
+if(step===38) {
+  await appear('#cards .card');
+  assert(document.querySelectorAll('#cards .card').length===2,'add from another author’s reading page');
+  select('#deleteLibrary').click();
+  await libraryWrite('#confirmLibraryDelete');
+}
+if(step===39) {
+  await appear('#newLibrary');
+  assert(!(await ADACloud.api('libraries')).libraries.length&&
+    (await ADACloud.api('publications')).publications.length>=2,'deleting a library keeps the published theories intact');
+  return {step:'library-deleted'};
 }
 throw Error('Unrecognised browser step '+step);

@@ -90,8 +90,9 @@ async function attribution(before,prior,after,model,plan,checked,oldRaw,scan){
   const lines=before.body.split('\n');
   if(removed.length)assert.equal(lines.length,prior.rows.length,'Removed proofs require original physical line numbering.');
   const source={body:lines.filter((_,i)=>!erase.has(i)).join('\n'),removed,
+    alignInputs:process.env.ADA_ALIGN_PROOF_INPUTS==='1',
     replay:before.proofs?.replayLines||{},changes:changes.map(c=>c.newProof)};
-  const transformed=mapFile||removed.length?
+  const transformed=mapFile||removed.length||source.alignInputs?
     JSON.parse(await runPython(tmp,'certify.py',['rewrite'],JSON.stringify({...source,mapping}))):source;
   const eligible=known.filter(stamp=>same(
     recipes(prior,oldIndex.get(stamp),transformed.replay),

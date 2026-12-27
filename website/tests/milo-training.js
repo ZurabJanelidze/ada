@@ -13,13 +13,14 @@ const editions=['Alpha','Beta'].map((title,index)=>{
    ...(index?{adaProofs:['1.4'],adaStrategies:{'1.4':{strategy:'Rule matching'}}}:{})}
 });
 window.fetch=async url=>{
+ if(url==='/api/milo')return Response.json({owner:null,revision:null,model:null});
  assert(url.startsWith('/api/publications'),'Unexpected request');
  const entry=editions.find(p=>url.endsWith('/'+p.id));
  return Response.json(entry?{publication:entry}:{publications:editions})
 };
 id('Train').click();
 await until(()=>!id('Train').hidden);
-const model=adaMilo.load();
+const model=(await adaMiloStorage.load()).model;
 assert(model?.theorems?.edges===2&&model.theorems.validation.hits===2,'Training failed');
 assert(!id('TheoremScores').hidden&&id('Scores').hidden&&id('Proofs').textContent==='1','Wrong score display');
 assert(id('Citations').textContent==='2'&&id('Upgrade').hidden,'Missing graph');

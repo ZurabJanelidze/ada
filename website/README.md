@@ -1,10 +1,18 @@
 # Mathematical Theory Lab [ADA] · v25
 
-[Open the Lab](https://ada-library.pages.dev/) · [Theory map](https://ada-library.pages.dev/map) · [Editor](https://ada-library.pages.dev/editor/) · [Workspace](https://ada-library.pages.dev/workspace)
+[Open the Lab](https://ada-library.pages.dev/) · [Libraries](https://ada-library.pages.dev/libraries) · [Theory map](https://ada-library.pages.dev/map) · [Editor](https://ada-library.pages.dev/editor/) · [Workspace](https://ada-library.pages.dev/workspace)
 
 The Lab publishes mathematics written in the Assembler of Deductive Arguments. The website includes the interactive portrait, a searchable catalogue, a map of published dependencies, the v133 proof editor and private workspaces.
 
 Use **The Lab → Browse** to return to the start screen and **The Lab → Create** to open the editor in a new tab. **Theory map**, **Meet the team**, **Train Milo** and **About** are also under **The Lab**.
+
+## Libraries
+
+**The Lab → Libraries** lists public collections. Search by name, curator or theory. Signed-in users can create private or public libraries of published theories from any author. Choose **Add to library** on a reading page or select several theories under **New library**. **Workspace → My libraries** links to the owner's collections.
+
+Each library follows the latest surviving edition of each selected publication history. Any number of libraries can select the same theory. Neither membership nor visibility changes authorship, proof records, inherited editions or the theory map. Removing the final edition also removes the reference from libraries.
+
+Apply migration `0016_libraries.sql` through `bash deploy.sh --migrate` before uploading the site. The Worker serves public and own libraries via `GET /api/libraries`. Only the curator can save or delete a library. Updates and deletions check the revision. Run `node --test tests/backend-libraries.test.mjs` for access, membership and edition tests.
 
 ## Documentation and editor languages
 
@@ -306,7 +314,7 @@ Strategy 23 uses the kernel’s binding information when matching a predicate ar
 
 The user’s selection is separate from the manuscript. All engines submit candidate deductions for replay in the original scope. The optional strategy record keeps the catalogue version and adds `engine: "anna"` for Anna. New Anna records store `engineVersion: 4`. Cole, Lisa and Jake use `engine: "cole"`, `engine: "lisa"` and `engine: "jake"` respectively, each with `engineVersion: 1`. Iris uses `engine: "iris"` with `engineVersion: 2`. Tess uses `engine: "tess"` with `engineVersion: 1`. Signed Iris v1 records keep their original version. Anna records with `engineVersion: 2` retain their v2 label. Anna records without this field retain the v1 label, and untagged v22 records identify Leo. Older versions retain their original labels. Search ignores these records. In a manuscript with several engines, **Proof → Proof strategies** can filter by engine and strategy.
 
-All seven engines use the same printer for generated proofs. When a subproof establishes an inference, the printer matches its inputs to the theorem’s declarations and uses the author’s formulator names throughout that subproof. For example, a premise written as `(X(x) or Y(y)) is false` keeps those four names in the assumption and in both cases. The search itself still uses anonymous symbols. The printer gives auxiliary variables short names, including variables bound inside terms. Independent comprehensions can both use `{x∈A|F(x)}`. Inside a clause that already binds `x`, the printer can use `{y∈A|F(y)}` to keep the two variables distinct. Generating a new proof leaves previously saved proof text unchanged.
+All seven engines use the same printer for generated proofs. When a subproof establishes an inference, the printer matches its inputs to the theorem’s declarations and uses the author’s formulator names throughout that subproof. For example, a premise written as `(X(x) or Y(y)) is false` keeps those four names in the assumption and in both cases. The search itself still uses anonymous symbols. The printer gives auxiliary variables short names, including variables bound inside terms. Independent comprehensions can both use `{x∈A|F(x)}`. Inside a clause that already binds `x`, the printer can use `{y∈A|F(y)}` to keep the two variables distinct. When ADA reformats a generated proof, it retains the same names for the inputs of the outer argument. Generating a new proof leaves previously saved proof text unchanged.
 
 Run `python3 -B tests/search_engines.py` and `python3 -B tests/search_result_kinds.py` for retrieval, renaming, missing evidence, fallback and isolation tests. Run `python3 -B tests/search_proof_names.py` to test binder names and replay each engine’s written steps with search disabled. The offline editor test `tests/editor-result-kinds.js` checks citation choice and verifies written proofs with search disabled. Use the editor test runner with `tests/editor-engines.js` for switching, history and file round trips.
 
@@ -387,7 +395,9 @@ Training runs in the browser on the separate training page. It considers each th
 
 To represent a theorem pattern, Milo replaces each ordinary name in the statement with its position in the order of first occurrence. Repeated names get the same number. Milo stores a compact key for the resulting pattern and counts how often proofs of goals with different features cite it. For each goal he also compares the formulators applied in its statement with those applied in each available theorem. He learns how often proofs cite patterns with a given number of shared and additional formulators, relative to how often those patterns were available. This comparison can bring a previously unseen pattern into consideration. If several theorems have the same pattern, he prefers the one with more formulators in common with the goal. The references shown in **Proof output** come from the current manuscript and its inherited theories.
 
-The strategy predictor uses a categorical naive Bayes classifier with 16 counts grouped into ranges. They describe features of the goal such as nesting, quantification, equality and repeated arguments. The theorem predictor also distinguishes individual logical connectives and quantifiers. The saved model holds aggregate statistics and anonymous pattern keys. It contains no statements, proof text, theorem references, formulator names or private drafts. Retraining replaces the previous model only after a successful run. **Remove model** clears it in this browser.
+The strategy predictor uses a categorical naive Bayes classifier with 16 counts grouped into ranges. They describe features of the goal such as nesting, quantification, equality and repeated arguments. The theorem predictor also distinguishes individual logical connectives and quantifiers. The saved model holds aggregate statistics and anonymous pattern keys. It contains no statements, proof text, theorem references, formulator names or private drafts. Retraining replaces the previous model only after a successful run. When you train while signed in, the Lab saves one model in your account. The editor loads it when you sign in on another device. Guest models remain in the browser. Signing in does not upload a guest model. **Remove model** clears the model in the indicated location. If saving fails, use **Retry saving** on the training page without repeating the training run. A concurrent update requires a fresh reading of the saved model.
+
+The private Milo API requires migration `0015_milo_models.sql`. Apply the migrations through `bash deploy.sh --migrate` before deploying the site. Reads and writes use the current session. A model update includes its owner and revision to detect changes in another tab. The proof checker never needs the model or the account connection.
 
 The training page tests each theory in turn using a model fitted to the others. It compares Milo’s top three suggestions with the three most frequent choices in those other theories. For theorem selection, both rankings use only patterns available for that goal. A match means that at least one directly cited theorem has a suggested pattern. For strategies, a match means that the list includes the recorded main strategy. The two tests can cover different sets of proofs. The final model uses all eligible examples. To measure changes in proof success or speed, compare fresh searches using the same premises, engine and time limit.
 
@@ -905,9 +915,15 @@ Run `bash deploy.sh --check-revision` for the local checks. When publishing, use
 
 The same command can refresh the certificates of the eleven reviewed editions already online. Keep the previous submissions in `ADA_Theory_Revision/prior-closure/ready`. The refresh checks the stored manuscripts and archives, preserves the existing identifiers, publication dates and statement numbering, and updates the proof records and Python downloads. A later edit or an unfamiliar edition stops the operation.
 
+To update only the proof of “Folding the square” in the reviewed Cardinals v3, run `bash deploy.sh --cardinals-s2`. Use `bash deploy.sh --check-cardinals-s2` for a local check. The command selects the checked manuscript matching the published imports, backs up the current edition and replaces its proof data and Python download together. It preserves the edition number, other theories and drafts. Running it again verifies the result without another write. This is a separate update. If publishing the entire revised catalogue, run the catalogue command first.
+
+The S2 proof uses eight more deductions than the S3 proof. It was constructed by expanding the coordinate argument, so the remaining 363 proofs retain ADA credit. The theory has 364 verified results, 4,661 deductions and badge S2.
+
 During offline certification, `ADA_VERIFY_AUTOMATIC=1` makes `tools/revision/certify.mjs` reproduce the archived proof conversions. It can carry an existing ADA origin through a verified conversion and a change of notation. The proof and its recorded deductions must agree with the transformed source. Confirming a proof alone never establishes that ADA generated it.
 
-After publication, choose **The Lab → Train Milo → Retrain Milo** to learn the new statement patterns and their citations. Each browser keeps its own model. Enable **Milo suggestions** under **Proof** to use that model in searches.
+To reproduce the checked Sets revision, also set `ADA_ALIGN_PROOF_INPUTS=1` for Sets. The offline check renames variables in older proof paragraphs to match their statements before comparing them with the archived originals. It leaves citations and the final restatement of each theorem intact. New search results must still match their own engine output exactly.
+
+After publication, choose **The Lab → Train Milo → Retrain Milo** to learn the new statement patterns and their citations. Sign in before training to use the model across devices. Enable **Milo suggestions** under **Proof** to use that model in searches.
 
 ## Local preview and checks
 

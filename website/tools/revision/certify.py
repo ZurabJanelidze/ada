@@ -29,7 +29,13 @@ def rewrite():
             lines = [relabel(line, data['removed']) for line in lines]
         return '\n'.join(rewrite_line(line, mapping) for line in lines)
 
-    print(json.dumps(dict(body=translate(data['body']),
+    body = translate(data['body'])
+    if data.get('alignInputs'):
+        # Only reconcile old declarations in the original credited paragraphs.
+        # New search records must still match their own exact engine output.
+        from align_inputs import align_body
+        body = align_body(body)
+    print(json.dumps(dict(body=body,
                           replay=rewrite_replay(data['replay'], mapping),
                           changes=[translate(p) for p in data['changes']])))
 

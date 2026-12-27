@@ -1,15 +1,27 @@
-// Take one immutable snapshot per batch, including its parallel probes.
-let miloModel=adaMilo.load();
+// Read outside the proof worker. A batch keeps the snapshot it started with.
+let miloModel=null,miloLoadId=0,miloState='loading';
 function miloReady(){return !!miloModel}
 function currentMilo(){return miloEnabled()?miloModel:null}
-function reloadMilo(){
- miloModel=adaMilo.load();
+async function reloadMilo(){
+ const id=++miloLoadId;
+ miloModel=null;
+ miloState='loading';
+ if(id>1)refreshMiloPicker();
+ try{
+   const state=await adaMiloStorage.load();
+   if(id!==miloLoadId)return;
+   miloModel=state.model;
+   miloState=state.owner?'account':'browser'
+ }catch{
+   if(id!==miloLoadId)return;
+   miloState='unavailable'
+ }
  refreshMiloPicker()
 }
-window.addEventListener('storage',event=>{
- if(!event.key||event.key===adaMilo.key)reloadMilo()
-});
+adaMiloStorage.subscribe(reloadMilo);
 window.addEventListener('pageshow',event=>{if(event.persisted)reloadMilo()});
+window.addEventListener('online',()=>{if(miloState==='unavailable')reloadMilo()});
+reloadMilo();
 function miloCitation(ref){
  const rows=running.meta||[];
  const i=rows.findIndex(r=>String(r.n)===ref&&!r.depth&&!r.paragraph);
