@@ -100,6 +100,10 @@ try{
  const status=box(lens.querySelector('.lensKicker'));
  assert(status.left>box(all.more).right&&status.right<box(part.less).left,
    'Search count overlaps the dial buttons');
+ const counts=box(get('lensTotals'));
+ assert(counts.height>0&&counts.top>=box(lens.querySelector('[data-lane="8"].lensTrack')).bottom&&
+   counts.bottom<=box(lens.querySelector('.lensTarget')).top,
+   'Proof totals obscured by search streams or proof controls');
  for(let i=1;i<=8;i++){
    for(const id of ['lensEngine'+i,'lensSkip'+i]){
      const node=get(id),{clientX,clientY}=center(node);

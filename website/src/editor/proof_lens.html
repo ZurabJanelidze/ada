@@ -57,8 +57,15 @@
     </div>
     <div class="lensFoot" id="lensStatus">
       <div class="lensFocus"></div>
-      <div id="lensSoloControls" hidden></div>
-      <div class="lensReference"></div>
+      <div id="lensTotals" role="status" aria-atomic="true" hidden>
+        <span title="New proofs selected for the manuscript"><b id="lensProofsFound">0</b>Found</span>
+        <span title="Shorter proofs selected for review"><b id="lensProofsShortened">0</b>Shortened</span>
+        <span title="Deductions in the selected new and shorter proofs only"><b id="lensStepsGenerated">0</b>Steps</span>
+      </div>
+      <div class="lensTarget">
+        <div class="lensReference"></div>
+        <div id="lensSoloControls" hidden></div>
+      </div>
       <div class="lensReadout"><span class="lensPhase"></span><span class="lensSeconds"></span></div>
     </div>
   </div>

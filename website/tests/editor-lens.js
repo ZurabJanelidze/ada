@@ -83,6 +83,9 @@ try{
   assert(logo.getAttribute('aria-controls')===lens.id,'Wrong disclosure target');
   logo.click();await wait(1160);
   assert(!stage.hidden&&chat.hidden&&logo.dataset.search==='open','Did not open');
+  const counts=[...get('lensTotals').querySelectorAll('b')];
+  assert(counts.length===3&&counts.every(n=>n.getClientRects().length&&n.dataset.count==='0'),
+    'Each search must start with three visible zero counts');
   assert(getComputedStyle(lens).opacity==='0.95','Expected a 5% transparent visualizer');
   assert([stage,lens].every(n=>getComputedStyle(n).backdropFilter==='none'),'Blurred editor behind visualizer');
   const streamTime=lens.querySelector('#lensSoloControls .lensElapsed');
@@ -173,7 +176,8 @@ try{
   held.resume();await until(idle,30000);
   assert(flashes>priorFlashes&&lens.querySelector('.lensFlash'),'No flash on successful search');
   assert(!logo.dataset.search&&logo.getAttribute('aria-controls')==='adaChat','Portrait did not reset');
-  logo.click();await wait(650);
+  assert(stage.inert,'The final counts blocked the editor');
+  logo.click();await until(()=>stage.hidden,2400);
   assert(!chat.hidden&&chat.querySelector('textarea').value==='draft question','Lost chat state');
   assert(stage.hidden&&!formulas().length,'Lens did not fade');
   logo.click();
@@ -200,6 +204,7 @@ try{
  checkPortrait();
  logo.click();await wait(150);
  await checkProfile('ada');
+ assert(get('lensTotals').hidden,'Checking displayed search counts');
  assert(values().includes(held.text)&&lens.querySelector('.lensKicker').textContent==='Live proof check',
    'Check-only expression not shown '+values());
  held.send({id:-1,expression:'wrong'});

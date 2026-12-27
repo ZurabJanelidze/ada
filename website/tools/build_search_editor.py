@@ -4,7 +4,7 @@ from base64 import b64encode
 from pathlib import Path
 import json
 
-from build_editor import SITE, edit_cover, proof_batch_controls, parallel_search
+from build_editor import SITE, edit_cover, opening_screen, proof_batch_controls, parallel_search
 from editor_latex import style_latex
 from editor_pdf import style_pdf
 from build_reader import once
@@ -106,8 +106,10 @@ def build(output):
     html = install_search_rewrites(html)
     from editor_inheritance_cache import install as install_inheritance_cache
     html = install_inheritance_cache(html)
+    from editor_shorter import install as shorter_proofs
+    html = shorter_proofs(html)
     with output.open('x', encoding='utf-8') as f:
-        f.write(html)
+        f.write(opening_screen(html))
 
 
 if __name__ == '__main__':

@@ -20,8 +20,14 @@ bridge = r"""
    pending.delete(id);
  };
  const localFetch = window.fetch.bind(window);
- window.fetch=(url,options={})=>{
+ const route = new URLSearchParams(location.search);
+ const opening = route.has('draft') ? '/api/drafts/'+route.get('draft') :
+                 route.has('publication') ? '/api/publications/'+route.get('publication') : null;
+ window.fetch=async (url,options={})=>{
    if (!String(url).startsWith('/api/')) return localFetch(url,options);
+   // Hold the first manuscript request until the driver samples the loading screen.
+   if (url===opening && window.testEditor && !testEditor.resume)
+     await new Promise(resolve=>{testEditor.resume=resolve});
    return new Promise(done=>{
      const id=++seq;
      pending.set(id,done);
@@ -138,6 +144,13 @@ if __name__=='__main__':
         editor=site/'editor/index.html'
         hook = """
 window.testEditor = {
+  covered(){
+    const splash=document.getElementById('editorSplash'), bounds=splash?.getBoundingClientRect();
+    return document.documentElement.hasAttribute('data-editor-loading') && bounds?.width>=innerWidth &&
+      bounds.height>=innerHeight && bounds.left===0 && bounds.top===0 &&
+      getComputedStyle(splash).visibility==='visible' && getComputedStyle(splash).opacity==='1' &&
+      getComputedStyle(splash).backgroundColor==='rgb(0, 0, 0)';
+  },
   get view(){return editor},
   get checking(){return !!(running||queued)},
   get verdicts(){return editor.state.field(theoremBadges).verdicts.filter(Boolean).map(v=>v.state)},
@@ -148,8 +161,15 @@ window.testEditor = {
   result:()=>running||queued?null:lastResult,
   packets:0
 };
+testEditor.initiallyCovered=testEditor.covered();
+const onReveal=new MutationObserver(()=>{
+  if(document.documentElement.hasAttribute('data-editor-loading'))return;
+  onReveal.disconnect();
+  testEditor.firstTitle=document.getElementById('title')?.value;
+});
+onReveal.observe(document.documentElement,{attributes:true,attributeFilter:['data-editor-loading']});
 """
-        editor.write_text(editor.read_text().replace("\nstartLibraryEditor();",hook+"\nstartLibraryEditor();")
+        editor.write_text(editor.read_text().replace("\nstartLibraryEditor()",hook+"\nstartLibraryEditor()")
                           .replace(' worker=instance;',""" worker=instance;
  const post=instance.postMessage.bind(instance);
  instance.postMessage=(msg,...rest)=>{

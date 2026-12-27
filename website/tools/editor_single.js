@@ -292,11 +292,33 @@ function showAwaitingCheck(view,message){
  resetProofOutput();setVerification();renderSourceProofs([]);
  showProofView(view,true);blink(message)
 }
+// Read costs from the actual written proofs, including any deductions at
+// QED. A compact request without inserted text retains its own proof cost.
+function selectedSearchTotals(done,m){
+ const selected=new Map();
+ for(const [i,strategy] of done.searchOutcomes||[]){
+   const row=m.rows[i];
+   if(verifiedResult(row)&&!done.single?.naming)selected.set(i,row.proofCost?.[0]??strategy?.deductions??0)
+ }
+ if(!done.plan&&(done.single?.find||done.searchNumbers?.size)){
+   const layout=m.localLayout;
+   for(const u of layout.units){
+     if(selected.has(u.claim)||!wholeRequest(layout,u)||!verifiedResult(m.rows[u.claim]))continue;
+     if(done.single?done.single.i!==u.claim:!u.body.some(k=>done.searchNumbers.has(String(layout.plan.numbers[k]))))continue;
+     const raw=m.localRaw.rows[u.body[0]];
+     const steps=m.rows[u.claim].proofCost?.[0]??raw?.proofCost?.[0];
+     if(steps!=null)selected.set(u.claim,steps)
+   }
+ }
+ if(selected.size)proofLens.totals(selected.size,0,[...selected.values()].reduce((sum,n)=>sum+n,0))
+}
 function deferGenerated(done,tr,items,parents=[]){
  if(!tr.docChanged||done.revision!==revision||done.importSet!==importSet)return false;
  skipWrittenClock(done);
  applying=true;
  try{editor.dispatch(tr)}finally{applying=false}
+ const selected=[...items.values()].filter(Boolean);
+ if(selected.length)proofLens.totals(selected.length,0,selected.reduce((sum,s)=>sum+(s.deductions??0),0));
  if(parents.length)
    showAwaitingCheck(markAwaitingCheck(items,'dependent',parents),'Proof inserted. Pending confirmation of earlier theorems.');
  else showAwaitingCheck(markAwaitingCheck(items),'Inserted unchecked steps. Choose Confirm or Recheck all to verify them.');
@@ -335,7 +357,7 @@ function insertConditionalProof(done,pending){
  }
  const edit=proofBatchEdit(batchChange(b,target,text),'input.batchProofs');
  if(!structure(edit.newDoc).rows[claim]?.proofGroup?.closed)return false;
- commitBatchParagraph(b,edit,target);
+ commitBatchParagraph(b,edit,target,economy?.selected_count);
  if(!target.proposed)b.pending++;
  target.proposed=false;
  skipWrittenClock(done);

@@ -29,6 +29,10 @@ const upload=get('upload'),files=new DataTransfer();
 files.items.add(new File([text],'Activity.ada',{type:'text/plain'}));
 upload.files=files.files;await upload.onchange({target:upload});
 const state=()=>document.querySelector('#editor .proofBadge')?.dataset.state;
+// Long wrapped names can leave the final theorem outside CodeMirror's viewport.
+await until(idle);
+const pane=document.querySelector('#editor .cm-scroller');
+pane.scrollTop=pane.scrollHeight;
 await until(()=>idle()&&state()==='missing');
 set('searchEngine','anna');set('limit',40);
 set('parallelSearches',2);set('sameProofSearches',2);
@@ -75,6 +79,8 @@ try{
  const waiting=activity(1);
  assert(!lane(1).querySelector('.lensElapsed').textContent,'Timer still running while waiting for teammates');
  assert(activity(2)&&state()!=='confirmed','A finished round closed the other search');
+ assert([...get('lensTotals').querySelectorAll('b')].every(n=>n.dataset.count==='0'),
+   'An unfinished team search credited a proof or its provisional steps');
  hold=false;releasePeer();
  await until(idle,30000);
  assert(state()==='confirmed','The combined proof did not pass checking');

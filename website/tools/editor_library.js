@@ -914,10 +914,15 @@ async function startLibraryEditor(){
      const back=el('a','','Open workspace');
      back.href='../workspace.html';
      fail.append(back,button('Try again',null,()=>location.reload(),'primary'));
+     document.documentElement.removeAttribute('data-editor-loading');
      document.body.replaceChildren(fail);return
    }
    if(!editor)load(active,true);
    blink('Unable to open the published theory. '+error.message)
  }
 }
-startLibraryEditor();
+startLibraryEditor().catch(error=>{
+ // A startup error must not leave the editor hidden behind the portrait.
+ document.getElementById('editorSplash')?.reveal();
+ throw error
+});

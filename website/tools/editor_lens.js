@@ -5,6 +5,28 @@ const proofLens=(()=>{
  const stage=$('#proofStage'),lens=$('#proofLens'),find=selector=>lens.querySelector(selector);
  const trail=find('.lensTrail'),front=find('.lensFocus'),space=find('.lensSpace');
  const parallel=$('#lensParallel');
+ const counts=$('#lensTotals');
+ const counters=Array.from(counts.querySelectorAll('b'));
+ const exact=new Intl.NumberFormat('en');
+ const compact=new Intl.NumberFormat('en',{notation:'compact',maximumSignificantDigits:3});
+ // The controller supplies cumulative counts after selecting proofs. A
+ // worker's success flash alone says nothing about which proof was kept.
+ function totals(found=0,shortened=0,steps=0){
+   if(!session)return;
+   session.hasTotals=false;
+   for(const [i,n] of [found,shortened,steps].entries()){
+     const value=Number.isSafeInteger(n)&&n>=0?n:0;
+     if(value)session.hasTotals=true;
+     const field=counters[i],label=field.parentElement;
+     if(field.dataset.count===String(value))continue;
+     const full=exact.format(value);
+     field.dataset.count=String(value);
+     field.textContent=value>=1000000?compact.format(value):full;
+     const description=full+' '+label.title.toLowerCase();
+     label.setAttribute('aria-label',description);
+     field.title=description
+   }
+ }
  const crest=find('.lensCrest'),crystal=find('.lensCrystal'),profile=find('.lensProfile'),mentor=find('.lensMentor');
  // Hosted portraits load only when a stream appears. The standalone
  // builder supplies the same small images without profile links.
@@ -191,9 +213,9 @@ const proofLens=(()=>{
    }
    const affected=Array.from(session.streams.values()).find(s=>s.work===work);
    if(parallel&&!affected)return;
-   if(!parallel&&work!==(session.streams.get(1)?.work||session.work))return;
+   if(!parallel&&work!==(soloStream()?.work||session.work))return;
    if(affected)affected.text=null;
-   if(!affected||affected.id===1)session.history.length=0;
+   if(!parallel||affected.id===1)session.history.length=0;
    if(parallel)removeFlight(affected.id);
    else stopFlights();
    if(open&&!document.hidden){
@@ -209,8 +231,9 @@ const proofLens=(()=>{
  // workers are still searching. Keep each helper's own assignment.
  function character(stream){
    const work=stream?.work||session.work;
-   if(work===session.work&&(session.checking||session.definition||
-       phases.get(work)?.startsWith('Checking ')))return 'ada';
+   if(work===session.work&&(session.checking||session.definition)||
+       (session.comparison||work===session.work)&&phases.get(work)?.startsWith('Checking '))return 'ada';
+   if(session.comparison&&stream?.engine)return stream.engine;
    return work?.laneEngine||stream?.engine||session.engine
  }
  function characterName(key){return key==='ada'?'ADA':proofEngineName(key)}
@@ -287,13 +310,15 @@ const proofLens=(()=>{
    readout()
  }
  function canChange(work){
-   if(!work||work.skipped||work.failed)return false;
+   if(session.comparison||!work||work.skipped||work.failed)return false;
    if(work!==running)return true;
    return findingProof(work)&&!directDefinition(work)&&
      !['Checking proposed proof','Finishing search','Restarting search','Skipping proof'].includes(phases.get(work))
  }
+ // A comparison may leave just one engine, with its original stream ID.
+ function soloStream(){return session.streams.values().next().value}
  function showSolo(){
-   const stream=session.streams.get(1),work=stream?.work||session.work;
+   const stream=soloStream(),work=stream?.work||session.work;
    solo.hidden=flights.size>0;
    if(!solo.hidden)solo.textContent=description(work);
    const controllable=!parallel.hidden&&work&&canChange(work)&&
@@ -320,7 +345,7 @@ const proofLens=(()=>{
        stream.track?.remove();
        stream.work=work;
        if(prior.size>1)removeFlight(id);
-       if(id===1&&prior.has(id)){
+       if((id===1&&prior.has(id))||(prior.size===1&&labels.length===1)){
          session.history.length=0;
          if(prior.size===1)stopFlights()
        }
@@ -491,7 +516,7 @@ const proofLens=(()=>{
    const stream=session.streams.get(id);
    if(id!==1&&(!stream||stream.text===text))return;
    if(stream)stream.text=text;
-   if(id===1){
+   if(id===1||session.streams.size===1){
      // Keep this worker's history ready when the slider returns to one.
      const recent=session.history;
      if(recent[0]===text)return;
@@ -514,7 +539,7 @@ const proofLens=(()=>{
  function readout(){
    const parallel=session.streams.size>1;
    const active=Array.from(session.streams.values()).filter(s=>!s.work?.skipped&&!s.work?.failed);
-   const people=parallel?active.map(character):[character(session.streams.get(1))];
+   const people=parallel?active.map(character):[character(soloStream())];
    const key=people.length===1?people[0]:null;
    const heading=find('h2'),title=new Set(people).size===1?characterName(people[0]):'Team';
    crystal.style.display=key?'none':'';
@@ -561,17 +586,28 @@ const proofLens=(()=>{
    lens.focus({preventScroll:true});
    backdrop()
  }
- function close(){
+ function retire(){
+   stage.hidden=true;stage.className='';
+   stopFlights();front.replaceChildren();soloControls.replaceChildren();
+   if(session)session.controls=null
+ }
+ function close(summary=false){
    if(!open)return;
    open=false;signal();
    for(const {node,motion} of flights.values())if(node.classList.contains('lit'))light(node,motion,false);
    if(stage.contains(document.activeElement))$('#adaChatToggle')?.focus({preventScroll:true});
    clearTimeout(pending);pending=null;
-   stage.setAttribute('inert','');stage.className='';
-   release=setTimeout(()=>{
-     stage.hidden=true;stopFlights();front.replaceChildren();soloControls.replaceChildren();
-     if(session)session.controls=null
-   },reduced.matches?150:510)
+   // Keep the selected totals readable for the final second. All controls
+   // return to the editor immediately, including while the lens fades.
+   stage.setAttribute('inert','');
+   function fade(){
+     stage.className='';
+     release=setTimeout(retire,reduced.matches?150:510)
+   }
+   if(summary){
+     stage.className='lensSummary';
+     release=setTimeout(fade,900)
+   }else fade()
  }
  reduced.addEventListener('change',()=>{
    if(open){stopFlights();fill(true)}
@@ -598,15 +634,19 @@ const proofLens=(()=>{
  function begin(task,index,label,started,checking=false){
    const b=task.batch,key=keyFor(task);
    if(session?.key!==key){
+     if(!open&&!stage.hidden){
+       clearTimeout(release);retire()
+     }
      stopFlights();
      lens.classList.toggle('lensBatch',!!b);
      $('#lensSameProofControl').hidden=!b;
-     parallel.hidden=!b&&!(task.single?.find&&!task.single.automatic&&!task.single.naming);
+     parallel.hidden=!!task.comparison||!b&&!(task.single?.find&&!task.single.automatic&&!task.single.naming);
      const fallback=b?.searchEngine||task.single?.engine||selectedSearchEngine();
      const engine=task.laneEngine||((b||task.single)?streamEngine(1,fallback):fallback);
-     session={key,owner:active,batch:!!b,defaultEngine:fallback,started:b?.started??started,engine,
+     session={key,owner:active,batch:!!b,comparison:!!task.comparison,defaultEngine:fallback,started:b?.started??started,engine,
        milo:b?!!b.miloModel:miloEnabled(),
        history:[],streams:new Map(),phase:checking?'Checking':'Searching',seconds:''};
+     totals();
      signal()
    }
    if(!checking){
@@ -620,6 +660,7 @@ const proofLens=(()=>{
    session.work=task;
    session.checking=checking;
    session.definition=directDefinition(task);
+   counts.hidden=!session.searched;
    const i=b?.targets[b.index]?.claim??task.proposal?.i??task.single?.i??index;
    const row=(task.prior||task.meta)?.[i];
    session.reference=row?.proofBadge?currentNums().text(resultLabel(row)):
@@ -652,8 +693,8 @@ const proofLens=(()=>{
      clearTimeout(old.noticeTimer);
      session=null;
      if(old.searched)rememberSearchTime(old.owner,ended-old.started);
-     if(open)close();else signal()
+     if(open)close(old.searched&&old.hasTotals);else signal()
    })
  }
- return {begin,sample,checking,checked,tick,preparing,settle,lanes:setLanes,found,progress,activity,search}
+ return {begin,sample,checking,checked,tick,preparing,settle,lanes:setLanes,found,totals,progress,activity,search}
 })();

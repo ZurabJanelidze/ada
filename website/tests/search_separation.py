@@ -67,7 +67,8 @@ class Boundaries(unittest.TestCase):
                 shutil.copyfile(ROOT / "worker" / name, site / "worker" / name)
             assets = site / "public/assets"
             assets.mkdir(parents=True)
-            for name in ("ada-logo.png", "wordmark.css", "proof-badge.js"):
+            (assets / "portraits").mkdir()
+            for name in ("ada-logo.png", "wordmark.css", "proof-badge.js", "ada-gem.js", "portraits/ada.webp"):
                 shutil.copyfile(ROOT / "public/assets" / name, assets / name)
 
             def build():

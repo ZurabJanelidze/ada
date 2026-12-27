@@ -69,6 +69,30 @@ def replace_once(html, needle, new):
     return html.replace(needle, new, 1)
 
 
+def opening_screen(html):
+    """Show the portrait before the editor shell or its bundled runtime is parsed."""
+    assets = SITE / 'public/assets'
+    portrait = base64.b64encode((assets / 'portraits/ada.webp').read_bytes()).decode('ascii')
+    gem = (assets / 'ada-gem.js').read_text(encoding='utf-8')
+    # Keep the cover renderer local so its canvases can be freed on dismissal.
+    gem = replace_once(gem, 'window.adaGem=', 'paint=')
+    splash = (SITE / 'src/editor/editor_splash.html').read_text(encoding='utf-8')
+    splash = replace_once(splash, '__ADA_SPLASH_PORTRAIT__', 'data:image/webp;base64,' + portrait)
+    splash = replace_once(splash, '/* ADA_GEM_RENDERER */', gem)
+    css, markup = splash.split('<body>\n')
+    html = replace_once(html, '<html lang="en">', '<html lang="en" data-editor-loading>')
+    html = replace_once(html, '</title>\n<style>:root{', '</title>\n' + css + '<style>:root{')
+    html = replace_once(html, '<body>\n<header>', '<body>\n' + markup + '<header>')
+    anchor = " chooseView('source');\n}\n$('#tokens').onmousedown"
+    html = replace_once(html, anchor, " chooseView('source');\n"
+                        " if(first)document.getElementById('editorSplash')?.reveal();\n}\n$('#tokens').onmousedown")
+    return replace_once(html, '<script>startADAEditor(ADAEditorModules)</script>',
+                        """<script>try{startADAEditor(ADAEditorModules)}catch(error){
+ document.getElementById('editorSplash')?.reveal();
+ throw error
+}</script>""")
+
+
 def style_labels(html):
     """Apply the web identity only to known interface labels in this editor release."""
     html = replace_once(html, "<title>ADA · Proof editor</title>",
@@ -614,7 +638,9 @@ def build(editor, theories, output):
     html = install_search_rewrites(html)
     from editor_inheritance_cache import install as install_inheritance_cache
     html = install_inheritance_cache(html)
-    output.write_text(html, encoding="utf-8")
+    from editor_shorter import install as shorter_proofs
+    html = shorter_proofs(html)
+    output.write_text(opening_screen(html), encoding="utf-8")
     if output.resolve() == (SITE / "public/editor/index.html").resolve():
         from build_publication_export import build as build_export
         build_export(output, SITE / "public/assets/publication-export.js")

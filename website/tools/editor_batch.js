@@ -391,7 +391,16 @@ function runProofBatch(b,proposal=null){
  if(target)syncParallelSearch(b);
  submitProofSearch(task,packet)
 }
-function commitBatchParagraph(b,edit,target){
+function commitBatchParagraph(b,edit,target,steps){
+ // A helper can write a paragraph before the lead reaches it. Credit the
+ // target once, even if the lead then replaces it with a different proof.
+ if(!target.naming){
+   if(target.selectedSteps==null)b.selectedCount=(b.selectedCount||0)+1;
+   const previous=target.selectedSteps??0;
+   target.selectedSteps=steps??previous;
+   b.selectedSteps=(b.selectedSteps||0)+target.selectedSteps-previous;
+   proofLens.totals(b.selectedCount,0,b.selectedSteps)
+ }
  if(target.proposed&&edit.newDoc.eq(b.doc))return;
  if(!b.inserted){
    save();rememberDraft(active,true);
@@ -420,7 +429,7 @@ function commitBatchParagraph(b,edit,target){
 function insertBatchProof(done,m){
  const defer=done.defer===true;
  const {batch:b,edit}=done,target=b.targets[b.index];
- commitBatchParagraph(b,edit,target);
+ commitBatchParagraph(b,edit,target,m.rows[target.claim]?.proofCost?.[0]??done.outcome?.deductions);
  if(target.proposed){target.proposed=false;b.pending--}
  // Retain just the last committed prefix for inspecting steps on Stop.
  // Temporary proposals and partial worker results never become evidence.

@@ -72,3 +72,8 @@
 #dialog #confirmDeleteProofs:disabled{opacity:.47;cursor:default}
 #badgeTotals{display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap;padding:10px 0 12px}
 #badgeTotals>span{display:inline-flex;align-items:center;gap:5px;font-size:13px}
+#dialog .shorterList summary{cursor:pointer;line-height:1.65;padding:8px 0}
+#dialog .shorterList summary b{color:var(--teal);margin-left:14px;white-space:nowrap;font-variant-numeric:tabular-nums}
+#dialog .shorterList h4{margin:10px 0 4px}
+#dialog .shorterList pre{white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.65 var(--mono);color:var(--ink);padding:12px;background:var(--bg);border-radius:8px;margin:0 0 12px}
+#dialog .shorterList pre:last-child{background:var(--mint)}

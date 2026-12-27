@@ -236,6 +236,28 @@ async function fillAccount(){
   select('.cloud-form .cloud-submit').click();
   await appear('#logout');
 }
+if(window.testEditor) {
+  const route=new URLSearchParams(location.search);
+  assert(testEditor.initiallyCovered,'The initial editor layout was exposed before opening the document');
+  if(route.has('draft')||route.has('publication')){
+    await until(()=>testEditor.resume);
+    assert(testEditor.covered(),'Loading screen disappeared while waiting for the manuscript');
+    const portrait=select('#editorSplash img'),gem=select('#editorSplash canvas');
+    await until(()=>portrait?.naturalWidth&&portrait.getBoundingClientRect().width>0);
+    if(!matchMedia('(prefers-reduced-motion: reduce)').matches){
+      assert(gem?.getBoundingClientRect().width>0,'Missing animated gem');
+      const initial=gem.toDataURL();
+      await until(()=>gem.toDataURL()!==initial);
+    }
+    assert(testEditor.covered(),'Loading screen disappeared before the manuscript arrived');
+    testEditor.resume();
+  }
+  await until(()=>!select('html[data-editor-loading],#editorSplash'));
+  if(!select('.workspaceFailure')){
+    assert(testEditor.firstTitle&&testEditor.firstTitle===select('#title').value&&select('.cm-content'),
+      'First visible view must already contain the selected manuscript');
+  }
+}
 if(step===0) {
   await appear('.cloud-form .cloud-text');
   select('.cloud-form .cloud-text').click();
@@ -1379,6 +1401,12 @@ if(step===28) {
       'structure checks must leave the edition and proof verdicts unchanged');
     select('#close').click();
   } finally { Worker.prototype.postMessage=post; }
-  return {step:'published-saturation-scan'};
+  return {step:'published-saturation-scan',next:'index.html?draft=missing-draft'};
+}
+if(step===29) {
+  assert(select('.workspaceFailure')?.innerText.includes('Could not open this draft')&&
+    !select('.cm-content,#editorSplash,html[data-editor-loading]'),
+    'An unavailable private draft must expose only the error and recovery actions');
+  return {step:'missing-draft'};
 }
 throw Error('Unrecognised browser step '+step);

@@ -1,0 +1,58 @@
+<style data-editor-only>
+html[data-editor-loading]{background:#000!important}
+html[data-editor-loading] body>:not(#editorSplash){interactivity:inert}
+#editorSplash{
+ position:fixed;inset:0;z-index:2147483647;display:grid;place-items:center;
+ overflow:hidden;background:#000;user-select:none
+}
+#editorSplash>div{
+ position:relative;width:min(76vw,66vh,540px);width:min(76vw,66dvh,540px);
+ aspect-ratio:1;border-radius:50%;overflow:hidden
+}
+#editorSplash img,#editorSplash canvas{
+ position:absolute;inset:0;display:block;width:100%;height:100%;pointer-events:none
+}
+</style>
+<body>
+<div id="editorSplash" role="status" aria-label="Opening the ADA editor">
+ <div aria-hidden="true">
+  <img src="__ADA_SPLASH_PORTRAIT__" width="712" height="712" alt="" fetchpriority="high">
+  <canvas width="712" height="712"></canvas>
+ </div>
+</div>
+<script>
+(() => {
+ const splash=document.getElementById('editorSplash');
+ const still=matchMedia('(prefers-reduced-motion: reduce)');
+ let frame=0;
+ function remove(){
+   cancelAnimationFrame(frame);
+   document.documentElement.removeAttribute('data-editor-loading');
+   splash.remove()
+ }
+ // Give CodeMirror its first measurement and the requested section its
+ // scroll position. Background verification need not finish before editing.
+ splash.reveal=()=>{
+   requestAnimationFrame(()=>requestAnimationFrame(()=>{
+     if(!splash.isConnected||still.matches||!splash.animate){remove();return}
+     splash.animate([{opacity:1},{opacity:0}],{duration:140,easing:'ease-out'}).finished.then(remove,remove)
+   }))
+ };
+ if(still.matches)return;
+ const ctx=splash.querySelector('canvas').getContext('2d');
+ if(!ctx)return;
+ // The compact portrait crops the same 712 px square as the Lab cover.
+ ctx.translate(-56.5,-21.5);
+ let paint;
+ /* ADA_GEM_RENDERER */
+ const start=performance.now();
+ function turn(now){
+   if(!splash.isConnected)return;
+   ctx.clearRect(56.5,21.5,712,712);
+   if(still.matches)return;
+   paint(ctx,(now-start)*Math.PI/2200,1);
+   frame=requestAnimationFrame(turn)
+ }
+ frame=requestAnimationFrame(turn)
+})();
+</script>

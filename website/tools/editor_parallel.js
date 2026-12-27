@@ -211,7 +211,7 @@ function insertPendingProof(b,job,m){
  const lead=running,limit=b.meta[b.targets[b.index].claim].line.to;
  if(!b.doc.slice(0,limit).eq(edit.newDoc.slice(0,limit)))return;
  const parents=conditionalParents(b.meta,claim,m.needs,remap);
- commitBatchParagraph(b,edit,target);
+ commitBatchParagraph(b,edit,target,m.economy?.selected_count);
  target.proposed=true;
  b.pending++;
  // The worker's checked prefix has not changed. Only the document length
