@@ -190,6 +190,36 @@ test('deferred structure upload retries a temporary error only on the same saved
   }
 });
 
+test('line specialisations survive paragraph storage and incomplete scans without inventing a global verdict',()=>{
+  const report={structure:'U',standard:false,structureLines:[
+    {value:'S',standard:true},null,{value:'S',steps:['S',null,'S'],standard:false},{value:'U'}
+  ]};
+  assert.deepEqual(readStructure({structure_lines:packStructure(report)}),report);
+  assert.equal(packStructure(report).slice(-2),'|0');
+  const pending={structure:'?',structureLines:[...report.structureLines,{value:'?'}]};
+  assert.deepEqual(readStructure({structure_lines:packStructure(pending)}),pending);
+  assert.equal(packStructure({...report,standard:true}),null);
+  assert.equal(packStructure({structure:'S',structureLines:[{value:'S',standard:'false'}]}),null);
+  assert.deepEqual(readStructure({structure_lines:'S|S,SS-S|0'}),{
+    structure:'S',standard:false,structureLines:[{value:'S'},{value:'S',steps:['S',null,'S']}]});
+});
+
+test('an unfinished theorem does not hide a non-standard proof when its draft is reopened',async t=>{
+  const {add,send}=await fixture(t);
+  const raw=['Theory 1 (Replacements).','Formulators 1.1. a, b, V(,), d.',
+    'Axiom 1.2. For any F(,,), F(a,b,d).','Theorem 1.3. V(a,a).',
+    'Conclude by Axiom 1.2 with (u,v,w) ↦ (V(u,u)): V(a,a). QED.',
+    'Theorem 1.4. V(a,b).'].join('\n');
+  const report=await inspectStructure(raw,python,tmpdir(),'57');
+  const draft=await add(raw,report);
+  const restored=(await send('drafts/'+draft.id)).draft;
+  assert.equal(restored.standard,undefined);
+  assert.equal(restored.structureLines.at(-2).value,'S');
+  assert.equal(restored.structureLines.at(-2).standard,false);
+  assert.equal(restored.structureLines.at(-1).standard,undefined);
+  assert.deepEqual(restored.structureLines,plain(report.structureLines));
+});
+
 test('standard specialisation survives draft and publication storage independently of saturation',async t=>{
   const {send,add,publish}=await fixture(t);
   const report=plain(await inspectStructure(uniform,python,tmpdir(),'57'));
@@ -211,6 +241,7 @@ test('standard specialisation survives draft and publication storage independent
   const two=await publish(newer,'57');
   assert.equal(two.standard,undefined);
   const report2={...await scan(sat),standard:false};
+  report2.structureLines.at(-1).standard=false;
   const update=await send(path+'/structure','PUT',{revision:newer.revision,sourceHash:hash(sat),report:report2});
   assert.equal(update.standard,false);
   for(const query of ['', '?history=1','?map=1']){
@@ -224,11 +255,17 @@ test('standard specialisation survives draft and publication storage independent
   }
   const wiki=(await send('publications/'+two.id)).publication;
   assert.equal(wiki.standard,false);
+  assert.equal(wiki.structureLines.at(-1).standard,false);
+  assert.equal((await send(path)).draft.structureLines.at(-1).standard,false);
   assert.deepEqual(wiki.editions.map(p=>p.standard),[false,true]);
   assert.equal((await send('publications/'+one.id)).publication.standard,true);
   const legacy=await publish(await add(uniform,report));
   assert.equal(legacy.standard,undefined);
   assert.equal((await send('publications/'+legacy.id)).publication.standard,undefined);
+  const unsupported=await publish(await add(sat,report2));
+  const oldWiki=(await send('publications/'+unsupported.id)).publication;
+  assert.equal(oldWiki.standard,undefined);
+  assert.equal(oldWiki.structureLines.at(-1).standard,undefined);
 });
 
 test('legacy readings require the exact verified source, v57 report and matching archive',async t=>{

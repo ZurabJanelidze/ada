@@ -74,6 +74,20 @@ try{
  click(saturated);
  click(standard);
  assert(badges()[0].dataset.state==='confirmed','Filter changed an existing proof');
+ await until(()=>window.adaCurrentStructure()?.structure==='U',30000);
+ const counter=name=>id(name).querySelector('.badgeCount').textContent;
+ assert(counter('nextUnbadged')==='0'&&counter('nextUnsaturatedProof')==='1'&&
+   counter('nextNonstandardProof')==='0','An ADA-generated, standard, unsaturated proof went into the wrong selection');
+ const generated=window.adaCurrentStructure().source;
+ click('deleteUnsaturatedProofs');
+ assert(id('dialog').open&&/1 proof will/.test(id('dialog').innerText),'Expected one generated proof to be removable');
+ click('confirmDeleteUnsaturatedProofs');
+ await until(()=>window.adaCurrentStructure()&&idle(),30000);
+ assert(window.adaCurrentStructure().source===generated.split('\n').slice(0,4).join('\n')&&
+   counter('nextUnsaturatedProof')==='0','Deletion removed the statement or left the generated proof behind');
+ click('undo');
+ await until(()=>window.adaCurrentStructure()?.source===generated&&idle(),30000);
+ assert(counter('nextUnbadged')==='0'&&counter('nextUnsaturatedProof')==='1','Undo lost the generated proof or its badge');
  await open(['Theory 1 (Batch).','Formulators 1.1. P(), Q(), R(), a.',
    'Axiom 1.2. P(a).','Axiom 1.3. For any x, if P(x) then Q(x).','Axiom 1.4. For any x, if P(x) then R(x).',
    'Theorem 1.5. Q(a).','Theorem 1.6. R(a).'].join('\n'));

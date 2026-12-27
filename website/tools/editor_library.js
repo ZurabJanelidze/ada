@@ -813,8 +813,10 @@ function linkLocalDraft(route,url=location.href){
 }
 function applyStoredStructure(record,isDraft){
  if(!record)return;
- // A legacy saturation reading says nothing about specialisation.
- if((kernelVersion!=='57'||typeof record.standard==='boolean')&&
+ // Older negative summaries never identified the offending proofs.
+ // Rescan them instead of treating every proof as non-standard.
+ if((kernelVersion!=='57'||record.standard===true||
+    record.standard===false&&record.structureLines?.some(r=>r?.standard===false))&&
     record.structure!=='?'&&record.structureLines&&!record.structureLines.some(r=>
     r?.value==='?'||r?.steps?.includes('?'))&&window.adaRestoreStructure?.(record))return;
  scheduleStructure(350);

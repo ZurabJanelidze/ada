@@ -704,9 +704,13 @@ const standardFields = `substr(p.structure_lines,-2) AS standardCode,
   CASE WHEN json_extract(p.proof_stats,'$.kernel')='57' AND ${completedProofReport}
     THEN (SELECT a.payload_hash FROM publication_python a WHERE ${matchingArchive}) END AS standardArchive`;
 function editionStructure({standardCode,standardSource,standardArchive,standard,...row}) {
-  if (!standardArchive) return row;
-  if (Object.hasOwn(standardEditions,standardSource) && standardEditions[standardSource]===standardArchive)
-    return {...row,standard:true};
+  const verified=Object.hasOwn(standardEditions,standardSource) && standardEditions[standardSource]===standardArchive;
+  if (!standardArchive || verified) {
+    // As for the summary, never surface line verdicts from an unsupported
+    // edition or let a draft scan contradict an independently verified copy.
+    for (const line of row.structureLines||[]) if (line) delete line.standard;
+    return verified ? {...row,standard:true} : row;
+  }
   return {...row,...standardFlag(standardCode)};
 }
 const displayFields = `p.id, ${displayTitle} AS title, p.author, p.edition, p.parents, p.ancestors, ${generatedField},

@@ -60,8 +60,10 @@ def apply_step_ui(html, once):
  }""")
     change("const label=r?resultLabel(r):publicCitations.find(c=>c.ref===ref)?.qualified;",
            "const label=r?(!r.mark&&r.namedProof)||stepDisplay(rows,r)||resultLabel(r):publicCitations.find(c=>c.ref===ref)?.qualified;")
+    # An edit can withdraw the previous result while a proof link still
+    # needs its interim label in the output pane.
     change("const ref=button(line.n,'',()=>jump(i+1),'refnum');ref.title='Go to source line '+line.n;",
-           """const localLabel=stepDisplay(lastResult.meta,line);
+           """const localLabel=stepDisplay(lastResult?.meta??structure(editor.state.doc).rows,line);
   const ref=button(localLabel||line.n,'',()=>jump(i+1),'refnum');ref.title='Go to source line '+(i+1);""")
     change("if(isProofStep(line.cmd))heading=resultLabel(line);",
            """if(localLabel)heading=names[r.kind]||citationLabels[resultKind(line)]||heading;

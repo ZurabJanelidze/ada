@@ -46,6 +46,8 @@ function switchKernel(version){
 }
 function verify(record,standard){
  assert(record.structure==='S'&&!!sat()&&record.standard===standard&&!!std()===standard,JSON.stringify(record));
+ assert(find('#nextNonstandardProof .badgeCount').textContent===(standard?'0':'1')&&
+   find('#nextUnsaturatedProof .badgeCount').textContent==='0','Proof counter and specialisation scan disagree');
  assert(!find('#editor .standardBadge,#steps .standardBadge'),'Std appeared beside an individual line')
 }
 
@@ -84,6 +86,7 @@ assert(window.adaRestoreStructure(saved),'Could not restore the matching reading
 verify(read(),true);
 switchKernel('55');
 assert((await ready()).standard===undefined&&!std(),'Legacy kernel awarded Std');
+assert(id('nextNonstandardProof').disabled&&id('deleteNonstandardProofs').disabled,'Legacy specialisation actions still enabled');
 assert(window.adaRestoreStructure(saved)&&read().standard===undefined&&!std(),'Legacy restore awarded Std');
 switchKernel('57');
 verify(await ready(),true);
@@ -108,7 +111,8 @@ for(const [body,standard] of [['V[u][v]',true],['V[u][u]',false],['V[u][w]',unde
  const record=await ready();
  assert(record.source===brief&&record.standard===standard&&!!std()===(standard===true),body+' '+JSON.stringify(record));
  if(standard===undefined){
-   assert(!sat()&&record.structure==='?','A failed replay earned a structural badge');
+   assert(!sat()&&record.structure==='?'&&id('nextNonstandardProof').disabled&&
+     id('nextUnsaturatedProof').disabled,'A failed replay earned a structural badge or entered the selection');
    await dialog('Specialisation undetermined')
  }else{
    verify(record,standard);

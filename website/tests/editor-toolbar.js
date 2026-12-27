@@ -44,7 +44,7 @@ function layout(){
   if(box(id('openOutput')).width>100)
     assert(accessible(id('checkStatus')),'Proof status hidden despite available space');
   for(const name of ['searchEngine','limit','duration','computeAllProofs','run','stopCompute','openOutput',
-      'prevUnproved','nextUnproved','nextUnbadged',...menus,'showSymbols','formulators','tokens','expression',
+      'prevUnproved','nextUnproved','nextUnbadged','nextUnsaturatedProof','nextNonstandardProof',...menus,'showSymbols','formulators','tokens','expression',
       'renderAll','undo','redo','fold','unfold','display']){
     const b=id(name);
     assert(accessible(b),'Control unavailable '+name);
@@ -59,7 +59,7 @@ assert(top<=(innerWidth<=780?185:150),'Crowded header '+top);
 for(const [menu,items] of Object.entries({
   theoryMenu:['editCover','importFolder','depGraph'],viewMenu:['displaySettings','headings','axiomsFirst'],
   helpMenu:['guide','examples'],exportMenu:['exportPDF','exportLatex'],
-  proofOptions:['proofKernel','checkAfterSearch','autoRecheck','insertSteps','showInferredInputs','deleteUnbadgedProofs','deleteAllProofs']
+  proofOptions:['proofKernel','checkAfterSearch','autoRecheck','insertSteps','showInferredInputs','deleteUnbadgedProofs','deleteUnsaturatedProofs','deleteNonstandardProofs','deleteAllProofs']
 })){
   const panel=open(menu);
   if(menu==='theoryMenu')openAppearance=menuAppearance(menu);

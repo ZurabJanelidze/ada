@@ -31,11 +31,17 @@ const structureLines=['S','S','U','S','SUSS','U','S','S','S','S','S','N','U','S'
   return {value}
 });
 const stamps=['1.3','1.4','1.5','1.7'];
+// A legacy edition can have an overall negative verdict without a local
+// reading. Only the second fixture identifies a particular nested step.
+if(uniform){
+  structureLines[5].standard=false;
+  structureLines[11].standard=false
+}
 const item={id:'structure',title:'Structure',author:'author',version:'v7',raw,cover:{title:'Structure'},parents:[],ancestors:[],
   proofStats:{axioms:1,theorems:4,confirmed:4,stamps,provenance:'publisher'},
   editions:[{id:'structure',title:'Structure',version:'v7',publishedAt:'2026-12-21'},
     {id:'previous',title:'Structure',version:'v6',publishedAt:'2026-12-20',structure:'S'}],
-  structure:expected('N'),structureLines,adaGenerated:false,adaProofs:['1.3','1.4','1.5']};
+  structure:expected('N'),structureLines,standard:false,adaGenerated:false,adaProofs:['1.3','1.4','1.5']};
 const snapshot=JSON.stringify(item);
 window.ADACloud={api:async path=>{
   if(path==='session')return {user:null};
@@ -59,6 +65,11 @@ check(document.querySelector('.edition-history li:last-child [data-structure=S]'
 check(badges(document,'.entryHeader')===expected('SUUUN?'),'Wrong theorem or declaration summaries');
 check(badges(entry(3),'.readingText')==='S','Lost the statement status');
 check(badges(document,'.proofControl')===expected('USN?'),'Wrong proof summaries');
+const unsaturated=document.getElementById('next-unsaturated-proof');
+const nonstandard=document.getElementById('next-nonstandard-proof');
+check(unsaturated.querySelector('span').textContent===(uniform?'3':'2'),'Count U and N proofs without including unknowns or statement-only issues');
+check(nonstandard.hidden===!uniform,'An overall verdict alone cannot identify a proof');
+if(uniform)check(nonstandard.querySelector('span').textContent==='1','Only the nested step in the proof body counts');
 const open=(n,kind)=>{
   entry(n).querySelector('[data-tool="'+kind+'"]').click();
   const panel=entry(n).querySelector('.drawer');
@@ -87,6 +98,10 @@ original.open=false;
 check(JSON.stringify(item)===snapshot,'Modified publication or version');
 open(3,'proof');open(4,'proof');open(5,'code');
 check(document.documentElement.scrollWidth<=innerWidth+1,'Page overflow');
+if(uniform){
+  nonstandard.click();
+  check(entry(5).matches('.selected')&&entry(5).querySelector('.drawer[data-kind=proof]:not([hidden])'),'Missed explicit argument with a nested non-standard step')
+}
 entry(3).scrollIntoView({behavior:'instant'});
 await wait(80);
 return {version:item.version,entries:6,steps:14};

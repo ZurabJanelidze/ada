@@ -39,7 +39,6 @@
  #computeBar:has(:is(#nextUnsaturated,#nextNonuniform):not([hidden])) #limit{flex-basis:44px}
 }
 @media(max-width:1480px){
- #computeBar :is(#nextNonuniform,#nextUnsaturated):not([hidden])~#nextUnbadged .badgeLabel{display:none}
  #computeBar :is(#nextNonuniform,#nextUnsaturated):not([hidden]){margin:0;gap:2px;padding:0 3px}
  #computeBar .proofStatus:has(:is(#nextUnsaturated,#nextNonuniform):not([hidden])){gap:3px}
 }

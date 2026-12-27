@@ -24,6 +24,12 @@ export function packStructure(report, expectedLength) {
           combine(steps)!==line.value) return null;
       code+=steps.map(s=>s??'-').join('');
     }
+    // A line can contain several steps. Its optional suffix describes
+    // their specialisations together, independently of the S/U/N grade.
+    if (line.standard!==undefined) {
+      if (typeof line.standard!=='boolean' || (report.standard===true && !line.standard)) return null;
+      code+=line.standard?'+':'!';
+    }
     codes.push(code);
   }
   const summary=combine(codes.map(c=>c[0]));
@@ -48,8 +54,16 @@ export function readStructure(record) {
     const [,lines,flag]=packed.split('|');
     rest.structure=packed[0];
     if (!packed.includes('?')) Object.assign(rest,standardFlag('|'+flag));
-    rest.structureLines=lines.split(',').map(code=>!code?null:code.length===1?
-      {value:code}:{value:code[0],steps:Array.from(code.slice(1),s=>s==='-'?null:s)});
+    rest.structureLines=lines.split(',').map(code=>{
+      if (!code) return null;
+      const line={value:code[0]}, suffix=code.at(-1);
+      if (suffix==='+' || suffix==='!') {
+        line.standard=suffix==='+';
+        code=code.slice(0,-1);
+      }
+      if (code.length>1) line.steps=Array.from(code.slice(1),s=>s==='-'?null:s);
+      return line;
+    });
   }
   return rest;
 }

@@ -1,9 +1,13 @@
 // Use the same claim states as Proof output. Folded and off-screen results
 // need not have a badge in the DOM. Empty states belong to non-results.
 const previousResult=$('#prevUnproved'),nextResult=$('#nextUnproved');
-const nextUnbadged=$('#nextUnbadged');
-function unbadgedProof(view,u){
- if(!view.states[u.index]||view.generated?.has(u.index))return false;
+const proofFilters={
+ unbadged:{button:$('#nextUnbadged'),description:'proof without an ADA badge',label:'unbadged'},
+ unsaturated:{button:$('#nextUnsaturatedProof'),description:'non-saturated proof',label:'non-saturated'},
+ nonstandard:{button:$('#nextNonstandardProof'),description:'proof with a non-standard specialisation',label:'non-standard'}
+};
+function unitHasWrittenProof(view,u){
+ if(!view.states[u.index])return false;
  if(view.states[u.index]==='confirmed')return true;
  const {meta}=view.layout;
  // A pending Prove command isn't yet a written proof. An unchecked or
@@ -17,25 +21,47 @@ function unbadgedProof(view,u){
  const body=citationBody(meta[u.claim]);
  return inlineProofStart(meta,u.claim,body)>=0||proofPrefixLength(body.s)>0
 }
+function matchesProofFilter(view,u,scope,reading){
+ if(scope==='unbadged')return !view.generated?.has(u.index)&&unitHasWrittenProof(view,u);
+ return !!reading?.proofs[scope].has(u.claim)
+}
+function matchingProofs(view,scope,reading=liveStructure()){
+ return view.layout.units.filter(u=>matchesProofFilter(view,u,scope,reading))
+}
 function unresolvedResult(state){
  return !!state&&state!=='confirmed'
 }
+function setProofCount(scope,count,extra=''){
+ const {button,description}=proofFilters[scope],counter=button.querySelector('.badgeCount');
+ button.disabled=!(count>0);
+ const text=String(count);
+ if(counter.textContent!==text)counter.textContent=text;
+ const label='Next '+description+(typeof count==='number'?' · '+count+' in this theory':'')+extra;
+ button.title=label;
+ button.setAttribute('aria-label',label)
+}
+function refreshProofCounts(reading){
+ for(const scope of ['unsaturated','nonstandard']){
+   if(scope==='nonstandard'&&kernelVersion!=='57'){
+     setProofCount(scope,'–',' · Select kernel v57 to check specialisations.');
+     continue
+   }
+   if(!reading){setProofCount(scope,'…',' · Awaiting the structure scan.');continue}
+   const {proofs}=reading,unknown=proofs.unknown[scope],count=proofs[scope].size;
+   const note=unknown?' · '+unknown+' unassessed proof'+(unknown===1?'':'s')+' excluded.':'';
+   setProofCount(scope,unknown&&!count&&unknown===proofs.total?'–':count,note)
+ }
+}
 function updateProofNavigation(view){
  previousResult.disabled=nextResult.disabled=!view.states.some(unresolvedResult);
- let count=0;
- for(const u of view.layout.units)if(unbadgedProof(view,u))count++;
- nextUnbadged.disabled=!count;
- const counter=nextUnbadged.querySelector('.badgeCount');
- if(counter.textContent!==String(count))counter.textContent=count;
- const label=count?'Next proof without an ADA badge · '+count+' in this theory':'No unbadged proofs in this theory';
- nextUnbadged.title=label;
- nextUnbadged.setAttribute('aria-label',label)
+ setProofCount('unbadged',matchingProofs(view,'unbadged').length);
+ refreshProofCounts(liveStructure())
 }
-function goToProof(direction,unbadged=false){
+function goToProof(direction,scope){
  const view=currentProofView();
  if(!view)return;
  const {units,meta}=view.layout;
- const targets=units.filter(u=>unbadged?unbadgedProof(view,u):unresolvedResult(view.states[u.index]));
+ const targets=scope?matchingProofs(view,scope):units.filter(u=>unresolvedResult(view.states[u.index]));
  if(!targets.length)return;
 
  const state=editor.state,{doc}=state,folds=foldedRanges(state);
@@ -72,4 +98,4 @@ function goToProof(direction,unbadged=false){
 }
 previousResult.onclick=()=>goToProof(-1);
 nextResult.onclick=()=>goToProof(1);
-nextUnbadged.onclick=()=>goToProof(1,true);
+for(const [scope,{button}] of Object.entries(proofFilters))button.onclick=()=>goToProof(1,scope);

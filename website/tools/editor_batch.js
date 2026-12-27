@@ -53,27 +53,40 @@ function batchAvailable(){
 function confirmProofDeletion(scope='all'){
  if(!batchAvailable())return;
  const doc=editor.state.doc,owner=active;
- const selective=scope==='unbadged',snapshot=selective?currentProofView():null;
+ const selective=scope!=='all',snapshot=selective?currentProofView():null;
+ const structural=scope==='unsaturated'||scope==='nonstandard';
+ const reading=structural?liveStructure():null;
+ if(scope==='nonstandard'&&kernelVersion!=='57'){blink('Select kernel v57 to check specialisations.');return}
+ if(structural&&!reading){scheduleStructure(0);blink('Waiting for the structure scan. Try again when the proof counts appear.');return}
  if(selective&&!snapshot){blink('Proof badges are unavailable. No proofs were removed.');return}
- // Select by the same proof records as No badge, including folded proofs.
- const targets=snapshot&&new Set(snapshot.layout.units.filter(u=>unbadgedProof(snapshot,u)).map(u=>u.claim));
+ // Use precisely the same selection as the navigation counter, even for
+ // hidden proofs and proofs bearing a generation certificate.
+ const targets=snapshot&&new Set(matchingProofs(snapshot,scope,reading).map(u=>u.claim));
  const {changes,count,skipped}=allProofDeletions(doc,targets);
  const kept=skipped?' Kept '+skipped+' command'+(skipped===1?'':'s')+' whose removal could also delete a statement.':'';
- if(!changes.length){blink((selective?'No unbadged proofs to delete.':'No separate proofs to delete.')+kept);return}
- const label=selective?'Delete unbadged proofs':'Delete all proofs';
- const action=selective?'DeleteUnbadgedProofs':'DeleteAllProofs';
+ const kind=selective?proofFilters[scope].label:'all';
+ const unknown=reading?.proofs.unknown[scope]||0;
+ const unassessed=unknown?' '+unknown+' unassessed proof'+(unknown===1?' was':'s were')+' excluded.':'';
+ if(!changes.length){blink('No '+(selective?kind:'separate')+' proofs to delete.'+kept+unassessed);return}
+ const label='Delete '+kind+' proofs';
+ const action='Delete'+scope[0].toUpperCase()+scope.slice(1)+'Proofs';
  showDialog(label+'?');
  const warning=el('div','batchWarning');
- warning.append(icon('triangle-alert'),el('strong','',selective?
-   'This will remove proofs without an ADA badge, including the sections and subsections inside them. Proofs with an ADA badge will stay in place.':
-   'This will remove all proofs from the current manuscript, including the sections and subsections inside them.'));
- const details=el('p','',count+' '+(count===1?'proof will':'proofs will')+' be removed. The statements and inherited theories will stay in place. Undo restores the proofs together.'+kept);
+ const selection={
+   all:'all proofs from the current manuscript',
+   unbadged:'proofs without an ADA badge',
+   unsaturated:'proofs with unsaturated steps, even if they have an ADA badge',
+   nonstandard:'proofs with non-standard specialisations, even if they have an ADA badge'
+ }[scope];
+ warning.append(icon('triangle-alert'),el('strong','','This will remove '+selection+', including the sections and subsections inside them.'));
+ const details=el('p','',count+' '+(count===1?'proof will':'proofs will')+' be removed. The statements and inherited theories will stay in place. Undo restores the proofs together.'+kept+unassessed);
  const actions=el('div','headingActions proofActions');
  const cancel=button('Cancel',null,closeDialog);
  cancel.id='cancel'+action;
  const remove=button(label,'trash-2',()=>{
    closeDialog();
-   if(active!==owner||editor.state.doc!==doc||!batchAvailable()||selective&&currentProofView()!==snapshot){
+   if(active!==owner||editor.state.doc!==doc||!batchAvailable()||selective&&currentProofView()!==snapshot||
+      structural&&liveStructure()!==reading){
      blink('The manuscript changed. Review it before deleting proofs.');return
    }
    // The fold guard blocks keyboard deletions that touch hidden text.
@@ -422,3 +435,5 @@ function finishProofBatch(done,m){
 $('#computeAllProofs').onclick=computeAllProofs;
 $('#deleteAllProofs').onclick=()=>confirmProofDeletion();
 $('#deleteUnbadgedProofs').onclick=()=>confirmProofDeletion('unbadged');
+$('#deleteUnsaturatedProofs').onclick=()=>confirmProofDeletion('unsaturated');
+$('#deleteNonstandardProofs').onclick=()=>confirmProofDeletion('nonstandard');

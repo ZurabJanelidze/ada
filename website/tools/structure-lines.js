@@ -98,22 +98,40 @@ function structureReport(layout,rawRows){
  const all=structureLines.map(r=>r?.value);
  if(incomplete||!layout.content)all.push('?');
  const report={structure:structureJoin(all),structureLines};
- // Specialisation is independent of S/U/N. Check the whole command stream,
- // even when a non-uniform line already decides the structural summary.
- if(incomplete||!layout.content||!completeRanges)return report;
- let inspected=false,standard=true;
- for(const row of rawRows){
+ // A neutral command (null) has no specialisations to check. A missing
+ // verdict (undefined) cannot certify a line, even when it is saturated.
+ const checks=Array.from(rawRows,row=>{
    if(!row||row.deferred||row.restored||row.structureIncomplete||row.searchDeferred||
-      row.pending||row.provisional||row.dependencies?.length||row.proofOpen)return report;
-   if(row.status==='idle'&&['comment','blank'].includes(row.kind))continue;
-   if(!['ok','note'].includes(row.status))return report;
+      row.pending||row.provisional||row.dependencies?.length||row.proofOpen)return;
+   if(row.status==='idle'&&['comment','blank'].includes(row.kind))return null;
+   if(!['ok','note'].includes(row.status))return;
    // Headers and links check scope and attachment. The actual proof commands
    // (including the QED) carry their own positive or negative inspections.
-   if(['proof','prooflink'].includes(row.kind))continue;
-   if(typeof row.standard!=='boolean')return report;
-   inspected=true;
-   if(!row.standard)standard=false
+   if(['proof','prooflink'].includes(row.kind))return null;
+   if(typeof row.standard==='boolean')return row.standard
+ });
+ if(!checks.some(v=>typeof v==='boolean'))return report;
+ // Check the full stream for the manuscript badge, even when a line
+ // already decides its expression grade. A positive badge covers all lines.
+ if(!incomplete&&layout.content&&completeRanges&&!checks.includes(undefined))
+   report.standard=!checks.includes(false);
+ if(report.standard===true)return report;
+ // Keep the local evidence for navigation even when another proof is
+ // unfinished. All commands of a paragraph belong to its physical line.
+ for(const [i,line] of layout.lines.entries()){
+   if(!line)continue;
+   let standard=true;
+   for(const span of line.steps??[[line.at,line.at]]){
+     if(!span)continue;
+     const [from,to]=span;
+     if(from<0||to<from){standard=undefined;continue}
+     for(let k=from;k<=to;k++){
+       if(checks[k]===false){standard=false;break}
+       if(checks[k]===undefined)standard=undefined
+     }
+     if(standard===false)break
+   }
+   if(standard!==undefined)structureLines[i].standard=standard
  }
- if(inspected)report.standard=standard;
  return report
 }

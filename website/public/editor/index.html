@@ -2043,7 +2043,7 @@ body #computeBar #limit{flex:1 1 110px;min-width:44px;max-width:190px}
 #computeBar #run.running{color:#ac2141}
 #computeBar #combo,#computeBar #stopCompute span{display:none}
 #computeBar #stopCompute{width:30px;padding:0;justify-content:center}
-#computeBar .proofStatus{margin-left:auto;min-width:0;flex:1 0 315px;justify-content:flex-end;gap:6px}
+#computeBar .proofStatus{margin-left:auto;min-width:min-content;flex:1 0 315px;justify-content:flex-end;gap:6px}
 #computeBar #openOutput{container-type:inline-size;flex:1 1 auto;max-width:405px;min-width:34px;overflow:hidden;margin-left:0}
 #computeBar #openOutput>span:first-of-type{display:inline}
 #computeBar #openOutput #checkStatus{display:block}
@@ -2061,13 +2061,20 @@ body #computeBar #limit{flex:1 1 110px;min-width:44px;max-width:190px}
 }
 #computeBar #proofNavigation{margin:0}
 #computeBar #proofNavigation button{height:28px;padding:0;width:27px}
-#computeBar #nextUnbadged{order:3;border-left:1px solid var(--line);border-radius:0 6px 6px 0;gap:5px;
-  width:auto!important;padding-inline:8px!important;font-size:12px}
-#computeBar #nextUnbadged:disabled{opacity:1;color:var(--quiet)}
-#nextUnbadged .badgeCount{font-weight:650;font-variant-numeric:tabular-nums;min-width:17px;
+#computeBar #proofNavigation .proofCount{order:3;border-left:1px solid var(--line);border-radius:0;gap:4px;white-space:nowrap;
+  width:auto;padding-inline:6px;font-size:12px}
+#computeBar #proofNavigation .proofCount:last-of-type{border-radius:0 6px 6px 0}
+#computeBar #proofNavigation .proofCount:disabled{opacity:1;color:var(--quiet)}
+#proofNavigation .proofCount .badgeCount{font-weight:650;font-variant-numeric:tabular-nums;min-width:17px;
   line-height:18px;border-radius:5px;padding:0 4px;background:var(--mint)}
-#nextUnbadged:disabled .badgeCount{background:var(--bg)}
-#computeBar #nextUnbadged svg{height:14px;width:14px}
+#proofNavigation .proofCount:disabled .badgeCount{background:var(--bg)}
+#computeBar #proofNavigation .proofCount svg{height:13px;width:13px}
+#nextUnsaturatedProof:enabled .badgeCount{color:#514498;background:#ebeaff}
+#nextNonstandardProof:enabled .badgeCount{color:#225687;background:#e8f2ff}
+@media(max-width:1460px){
+ #computeBar #proofNavigation .proofCount svg{display:none}
+ #computeBar #proofNavigation .proofCount{padding-inline:4px;gap:3px}
+}
 body .editorMenu{position:fixed;z-index:2000;background:white;border-radius:11px;border:1px solid var(--line);
   box-shadow:var(--shadow);padding:5px;width:min(227px,calc(100vw - 12px));max-height:calc(100dvh - 16px);
   overflow:auto;display:flex;flex-direction:column;gap:1px;align-items:stretch}
@@ -2122,12 +2129,12 @@ body .editorMenu{position:fixed;z-index:2000;background:white;border-radius:11px
  background-color:var(--mint);border-color:var(--teal)}
 #streamEngines select:focus-visible{outline:2px solid var(--teal);outline-offset:1px}
 #streamEngines select:disabled{opacity:.8;cursor:default}
-#editorHeader #proofOptionsPanel :is(#deleteUnbadgedProofs,#deleteAllProofs){color:#b52344;border:0}
+#editorHeader #proofOptionsPanel :is(#deleteUnbadgedProofs,#deleteUnsaturatedProofs,#deleteNonstandardProofs,#deleteAllProofs){color:#b52344;border:0}
 #editorHeader #proofOptionsPanel #deleteUnbadgedProofs{border-top:1px solid var(--line);margin-top:4px;height:39px}
-#editorHeader #proofOptionsPanel :is(#deleteUnbadgedProofs,#deleteAllProofs):enabled:hover{color:#a5193e;background:#fff0f4}
+#editorHeader #proofOptionsPanel :is(#deleteUnbadgedProofs,#deleteUnsaturatedProofs,#deleteNonstandardProofs,#deleteAllProofs):enabled:hover{color:#a5193e;background:#fff0f4}
 #editorHeader #proofOptionsPanel [role=switch]{flex-direction:row-reverse;justify-content:space-between;gap:12px}
 #editorHeader #proofOptionsPanel .switch{display:inline-block;flex:none}
-#editorHeader #proofOptionsPanel :is(#autoRecheck,#checkAfterSearch,#insertSteps,#deleteUnbadgedProofs,#deleteAllProofs)>span:not(.switch),
+#editorHeader #proofOptionsPanel :is(#autoRecheck,#checkAfterSearch,#insertSteps,#deleteUnbadgedProofs,#deleteUnsaturatedProofs,#deleteNonstandardProofs,#deleteAllProofs)>span:not(.switch),
 #editorHeader #proofOptionsPanel [role=switch] span span{display:inline;white-space:nowrap;width:auto;font-size:13px}
 #editorHeader #proofOptionsPanel #insertSteps>span:last-child:after{content:none}
 #editorHeader #proofOptionsPanel [role=switch]{padding:0 10px}
@@ -2152,8 +2159,7 @@ body .editorMenu{position:fixed;z-index:2000;background:white;border-radius:11px
  #source .toolbar #formulators span{display:none}
 }
 @media(max-width:860px){
- #computeBar #nextUnbadged .badgeLabel{display:none}
- #computeBar .proofStatus{flex-basis:250px}
+ #computeBar .proofStatus{flex-basis:285px}
 }
 @media(max-width:920px){
  #editorHeader{gap:3px;padding-inline:6px}
@@ -2198,14 +2204,14 @@ body .editorMenu{position:fixed;z-index:2000;background:white;border-radius:11px
  #computeBar #duration{margin-right:80px}
  #computeBar #proofTimes:not([hidden]){width:78px;padding-left:4px}
 }
-@media(min-width:370px) and (max-width:780px){
- #computeBar #nextUnbadged .badgeLabel{display:inline}
-}
 @media(max-width:445px){
  #editorHeader .documentMenus>button#file>span{display:none}
  #editorHeader .documentMenus>button#file svg:first-child{display:block}
  #computeBar .proofActions>button:is(#computeAllProofs,#run,#stopCompute,#checkEdit){width:26px;min-width:26px;padding:0}
- #computeBar #nextUnbadged{gap:3px;padding-inline:3px!important}
+ #computeBar #proofNavigation .proofCount{gap:2px;padding-inline:3px;font-size:11px}
+ #computeBar #proofNavigation .badgeCount{min-width:13px;padding-inline:2px}
+ #computeBar #nextUnbadged .badgeLabel{display:none}
+ #computeBar #nextUnbadged:before{content:'No ADA'}
  #computeBar #proofNavigation button{width:23px}
  #source .toolbar .ic{width:24px;flex:none}
  #source .toolbar .sep{display:none}
@@ -2214,6 +2220,28 @@ body .editorMenu{position:fixed;z-index:2000;background:white;border-radius:11px
 @media(max-width:365px){
  #editorHeader .documentMenus>button:not(#file){padding-inline:4px}
  #editorHeader #docname .adaProofBadge{margin-inline:2px}
+}
+
+/* Let proof timings and multi-digit counters share the available width.
+   Keep all three proof filters together when the line warnings also appear. */
+@media(min-width:781px){
+ #computeBar:has(#proofTimes:not([hidden])){flex-wrap:wrap}
+ #computeBar:has(#proofTimes:not([hidden])) #limit{flex-basis:44px}
+}
+@media(max-width:480px){
+ #computeBar #proofNavigation{flex-wrap:wrap;justify-content:flex-end;max-width:calc(100vw - 56px)}
+}
+@media(max-width:379px){
+ body #computeBar{padding-inline:4px;gap:3px}
+ #computeBar .proofActions{gap:2px}
+ #computeBar .proofActions>button:is(#computeAllProofs,#run,#stopCompute,#checkEdit){width:23px;min-width:23px}
+ #computeBar #proofNavigation button{width:19px}
+ #computeBar .proofStatus{gap:2px}
+ #computeBar #proofNavigation .proofCount{padding-inline:2px}
+ #computeBar #proofNavigation .proofCount .badgeLabel{display:none}
+ #computeBar #nextUnbadged:before{content:'−A'}
+ #computeBar #nextUnsaturatedProof:before{content:'−S'}
+ #computeBar #nextNonstandardProof:before{content:'−Std'}
 }
 
 #editorHeader #viewMenuPanel .languageOption[aria-pressed=true]{background:var(--mint);color:var(--green)}
@@ -2954,7 +2982,6 @@ footer :is(#saveStatus,#location,#shortcut,#engine){min-width:0;text-overflow:el
  #computeBar:has(:is(#nextUnsaturated,#nextNonuniform):not([hidden])) #limit{flex-basis:44px}
 }
 @media(max-width:1480px){
- #computeBar :is(#nextNonuniform,#nextUnsaturated):not([hidden])~#nextUnbadged .badgeLabel{display:none}
  #computeBar :is(#nextNonuniform,#nextUnsaturated):not([hidden]){margin:0;gap:2px;padding:0 3px}
  #computeBar .proofStatus:has(:is(#nextUnsaturated,#nextNonuniform):not([hidden])){gap:3px}
 }
@@ -3213,6 +3240,8 @@ body:has(#source[data-language=notebook])>#toast{position:fixed;bottom:0;max-wid
   <output id="duration" for="limit">60 s</output>
   <button id="computeAllProofs" title="Compute all proofs within one time limit, including checking" aria-label="Compute all proofs" aria-describedby="batchHelp"><i data-i="play"></i><span>Compute all proofs</span></button>
   <button id="deleteUnbadgedProofs" title="Delete only proofs without an ADA badge" aria-haspopup="dialog"><i data-i="trash-2"></i><span>Delete unbadged proofs</span></button>
+  <button id="deleteUnsaturatedProofs" title="Delete only proofs with unsaturated steps" aria-haspopup="dialog"><i data-i="trash-2"></i><span>Delete non-saturated proofs</span></button>
+  <button id="deleteNonstandardProofs" title="Delete only proofs with non-standard specialisations" aria-haspopup="dialog"><i data-i="trash-2"></i><span>Delete non-standard proofs</span></button>
   <button id="deleteAllProofs" title="Delete all proofs" aria-label="Delete all proofs" aria-haspopup="dialog"><i data-i="trash-2"></i><span>Delete all proofs</span></button>
   <span hidden id="batchHelp">Adjust Parallel searches and On the same proof in the Proof menu or in the visualizer. The remaining slots search ahead. The main search works in order with one batch time limit of up to 10 hours. Check after search controls verification of generated text. Insertions stay in place when time runs out or you choose Stop. Run again to retry the gaps.</span>
   <button id="stopCompute" disabled data-icon="square" title="Stop the current check without editing the source"><span>Stop</span></button>
@@ -3246,7 +3275,9 @@ body:has(#source[data-language=notebook])>#toast{position:fixed;bottom:0;max-wid
         <button type="button" disabled id="nextUnproved" data-icon="chevron-down" title="Next unchecked or unproved result"></button>
         <button type="button" hidden id="nextUnsaturated" aria-label="Next unsaturated line"><i data-i="circle-dashed"></i><span class="uniformLabel">Unsaturated</span><span class="uniformCount"></span></button>
         <button type="button" hidden id="nextNonuniform" aria-label="Next non-uniform line"><i data-i="triangle-alert"></i><span class="uniformLabel">Non-uniform</span><span class="uniformCount"></span></button>
-        <button type="button" disabled id="nextUnbadged" title="Next proof without an ADA badge" aria-label="Next proof without an ADA badge"><span class="badgeLabel">No badge</span><span class="badgeCount">0</span><i data-i="chevron-down"></i></button>
+        <button type="button" disabled id="nextUnbadged" class="proofCount" title="Next proof without an ADA badge" aria-label="Next proof without an ADA badge"><span class="badgeLabel">No badge</span><span class="badgeCount">0</span><i data-i="chevron-down"></i></button>
+        <button type="button" disabled id="nextUnsaturatedProof" class="proofCount" aria-label="Next non-saturated proof"><span class="badgeLabel">No S</span><span class="badgeCount">…</span><i data-i="chevron-down"></i></button>
+        <button type="button" disabled id="nextNonstandardProof" class="proofCount" aria-label="Next proof with a non-standard specialisation"><span class="badgeLabel">No Std</span><span class="badgeCount">…</span><i data-i="chevron-down"></i></button>
       </div>
       <div class="grow"></div>
       <button id="exportPDF" data-icon="download" title="Export PDF" aria-label="Export PDF"><span><span class="verb">Export </span>PDF</span></button>
@@ -112289,9 +112320,13 @@ function projectProofView(base,layout){
 // Use the same claim states as Proof output. Folded and off-screen results
 // need not have a badge in the DOM. Empty states belong to non-results.
 const previousResult=$('#prevUnproved'),nextResult=$('#nextUnproved');
-const nextUnbadged=$('#nextUnbadged');
-function unbadgedProof(view,u){
- if(!view.states[u.index]||view.generated?.has(u.index))return false;
+const proofFilters={
+ unbadged:{button:$('#nextUnbadged'),description:'proof without an ADA badge',label:'unbadged'},
+ unsaturated:{button:$('#nextUnsaturatedProof'),description:'non-saturated proof',label:'non-saturated'},
+ nonstandard:{button:$('#nextNonstandardProof'),description:'proof with a non-standard specialisation',label:'non-standard'}
+};
+function unitHasWrittenProof(view,u){
+ if(!view.states[u.index])return false;
  if(view.states[u.index]==='confirmed')return true;
  const {meta}=view.layout;
  // A pending Prove command isn't yet a written proof. An unchecked or
@@ -112305,25 +112340,47 @@ function unbadgedProof(view,u){
  const body=citationBody(meta[u.claim]);
  return inlineProofStart(meta,u.claim,body)>=0||proofPrefixLength(body.s)>0
 }
+function matchesProofFilter(view,u,scope,reading){
+ if(scope==='unbadged')return !view.generated?.has(u.index)&&unitHasWrittenProof(view,u);
+ return !!reading?.proofs[scope].has(u.claim)
+}
+function matchingProofs(view,scope,reading=liveStructure()){
+ return view.layout.units.filter(u=>matchesProofFilter(view,u,scope,reading))
+}
 function unresolvedResult(state){
  return !!state&&state!=='confirmed'
 }
+function setProofCount(scope,count,extra=''){
+ const {button,description}=proofFilters[scope],counter=button.querySelector('.badgeCount');
+ button.disabled=!(count>0);
+ const text=String(count);
+ if(counter.textContent!==text)counter.textContent=text;
+ const label='Next '+description+(typeof count==='number'?' · '+count+' in this theory':'')+extra;
+ button.title=label;
+ button.setAttribute('aria-label',label)
+}
+function refreshProofCounts(reading){
+ for(const scope of ['unsaturated','nonstandard']){
+   if(scope==='nonstandard'&&kernelVersion!=='57'){
+     setProofCount(scope,'–',' · Select kernel v57 to check specialisations.');
+     continue
+   }
+   if(!reading){setProofCount(scope,'…',' · Awaiting the structure scan.');continue}
+   const {proofs}=reading,unknown=proofs.unknown[scope],count=proofs[scope].size;
+   const note=unknown?' · '+unknown+' unassessed proof'+(unknown===1?'':'s')+' excluded.':'';
+   setProofCount(scope,unknown&&!count&&unknown===proofs.total?'–':count,note)
+ }
+}
 function updateProofNavigation(view){
  previousResult.disabled=nextResult.disabled=!view.states.some(unresolvedResult);
- let count=0;
- for(const u of view.layout.units)if(unbadgedProof(view,u))count++;
- nextUnbadged.disabled=!count;
- const counter=nextUnbadged.querySelector('.badgeCount');
- if(counter.textContent!==String(count))counter.textContent=count;
- const label=count?'Next proof without an ADA badge · '+count+' in this theory':'No unbadged proofs in this theory';
- nextUnbadged.title=label;
- nextUnbadged.setAttribute('aria-label',label)
+ setProofCount('unbadged',matchingProofs(view,'unbadged').length);
+ refreshProofCounts(liveStructure())
 }
-function goToProof(direction,unbadged=false){
+function goToProof(direction,scope){
  const view=currentProofView();
  if(!view)return;
  const {units,meta}=view.layout;
- const targets=units.filter(u=>unbadged?unbadgedProof(view,u):unresolvedResult(view.states[u.index]));
+ const targets=scope?matchingProofs(view,scope):units.filter(u=>unresolvedResult(view.states[u.index]));
  if(!targets.length)return;
 
  const state=editor.state,{doc}=state,folds=foldedRanges(state);
@@ -112360,7 +112417,7 @@ function goToProof(direction,unbadged=false){
 }
 previousResult.onclick=()=>goToProof(-1);
 nextResult.onclick=()=>goToProof(1);
-nextUnbadged.onclick=()=>goToProof(1,true);
+for(const [scope,{button}] of Object.entries(proofFilters))button.onclick=()=>goToProof(1,scope);
 
 // This preference belongs to the open editor. The document, proof plan,
 // saved display settings and folds are independent of this projection.
@@ -117543,7 +117600,7 @@ function arrangeEditorTools(){
  let selectedInputs;
  const inspect=button('Show inferred inputs…','braces',()=>showInferredInputs(selectedInputs?.doc===editor.state.doc?selectedInputs.request:selectedInputRequest()));
  inspect.id='showInferredInputs';
- const proofOptions=group(menus,'proofOptions','Proof',[kernelControl(),'uniformSearch','saturatedSearch','standardSearch','checkUniformity','checkAfterSearch','autoRecheck','insertSteps',inspect,parallelSearchControl(),...miloControls(),strategies,'deleteUnbadgedProofs','deleteAllProofs'],'list-checks');
+ const proofOptions=group(menus,'proofOptions','Proof',[kernelControl(),'uniformSearch','saturatedSearch','standardSearch','checkUniformity','checkAfterSearch','autoRecheck','insertSteps',inspect,parallelSearchControl(),...miloControls(),strategies,'deleteUnbadgedProofs','deleteUnsaturatedProofs','deleteNonstandardProofs','deleteAllProofs'],'list-checks');
  proofOptions.addEventListener('pointerdown',()=>{
    selectedInputs={doc:editor.state.doc,request:selectedInputRequest()}
  });
@@ -118997,27 +119054,40 @@ function batchAvailable(){
 function confirmProofDeletion(scope='all'){
  if(!batchAvailable())return;
  const doc=editor.state.doc,owner=active;
- const selective=scope==='unbadged',snapshot=selective?currentProofView():null;
+ const selective=scope!=='all',snapshot=selective?currentProofView():null;
+ const structural=scope==='unsaturated'||scope==='nonstandard';
+ const reading=structural?liveStructure():null;
+ if(scope==='nonstandard'&&kernelVersion!=='57'){blink('Select kernel v57 to check specialisations.');return}
+ if(structural&&!reading){scheduleStructure(0);blink('Waiting for the structure scan. Try again when the proof counts appear.');return}
  if(selective&&!snapshot){blink('Proof badges are unavailable. No proofs were removed.');return}
- // Select by the same proof records as No badge, including folded proofs.
- const targets=snapshot&&new Set(snapshot.layout.units.filter(u=>unbadgedProof(snapshot,u)).map(u=>u.claim));
+ // Use precisely the same selection as the navigation counter, even for
+ // hidden proofs and proofs bearing a generation certificate.
+ const targets=snapshot&&new Set(matchingProofs(snapshot,scope,reading).map(u=>u.claim));
  const {changes,count,skipped}=allProofDeletions(doc,targets);
  const kept=skipped?' Kept '+skipped+' command'+(skipped===1?'':'s')+' whose removal could also delete a statement.':'';
- if(!changes.length){blink((selective?'No unbadged proofs to delete.':'No separate proofs to delete.')+kept);return}
- const label=selective?'Delete unbadged proofs':'Delete all proofs';
- const action=selective?'DeleteUnbadgedProofs':'DeleteAllProofs';
+ const kind=selective?proofFilters[scope].label:'all';
+ const unknown=reading?.proofs.unknown[scope]||0;
+ const unassessed=unknown?' '+unknown+' unassessed proof'+(unknown===1?' was':'s were')+' excluded.':'';
+ if(!changes.length){blink('No '+(selective?kind:'separate')+' proofs to delete.'+kept+unassessed);return}
+ const label='Delete '+kind+' proofs';
+ const action='Delete'+scope[0].toUpperCase()+scope.slice(1)+'Proofs';
  showDialog(label+'?');
  const warning=el('div','batchWarning');
- warning.append(icon('triangle-alert'),el('strong','',selective?
-   'This will remove proofs without an ADA badge, including the sections and subsections inside them. Proofs with an ADA badge will stay in place.':
-   'This will remove all proofs from the current manuscript, including the sections and subsections inside them.'));
- const details=el('p','',count+' '+(count===1?'proof will':'proofs will')+' be removed. The statements and inherited theories will stay in place. Undo restores the proofs together.'+kept);
+ const selection={
+   all:'all proofs from the current manuscript',
+   unbadged:'proofs without an ADA badge',
+   unsaturated:'proofs with unsaturated steps, even if they have an ADA badge',
+   nonstandard:'proofs with non-standard specialisations, even if they have an ADA badge'
+ }[scope];
+ warning.append(icon('triangle-alert'),el('strong','','This will remove '+selection+', including the sections and subsections inside them.'));
+ const details=el('p','',count+' '+(count===1?'proof will':'proofs will')+' be removed. The statements and inherited theories will stay in place. Undo restores the proofs together.'+kept+unassessed);
  const actions=el('div','headingActions proofActions');
  const cancel=button('Cancel',null,closeDialog);
  cancel.id='cancel'+action;
  const remove=button(label,'trash-2',()=>{
    closeDialog();
-   if(active!==owner||editor.state.doc!==doc||!batchAvailable()||selective&&currentProofView()!==snapshot){
+   if(active!==owner||editor.state.doc!==doc||!batchAvailable()||selective&&currentProofView()!==snapshot||
+      structural&&liveStructure()!==reading){
      blink('The manuscript changed. Review it before deleting proofs.');return
    }
    // The fold guard blocks keyboard deletions that touch hidden text.
@@ -119372,6 +119442,8 @@ function finishProofBatch(done,m){
 $('#computeAllProofs').onclick=computeAllProofs;
 $('#deleteAllProofs').onclick=()=>confirmProofDeletion();
 $('#deleteUnbadgedProofs').onclick=()=>confirmProofDeletion('unbadged');
+$('#deleteUnsaturatedProofs').onclick=()=>confirmProofDeletion('unsaturated');
+$('#deleteNonstandardProofs').onclick=()=>confirmProofDeletion('nonstandard');
 
 function busy(flag){
  if($('#proofKernel'))$('#proofKernel').disabled=flag||!!publicationKernel;
@@ -119379,7 +119451,8 @@ function busy(flag){
  $('#checkAfterSearch').disabled=flag;
  refreshSearchFilters(flag);$('#checkUniformity').disabled=flag;
  if(!flag)clearTimeout(batchAlarm);
- $('#deleteUnbadgedProofs').disabled=$('#deleteAllProofs').disabled=$('#computeAllProofs').disabled=flag;
+ $('#deleteNonstandardProofs').disabled=flag||kernelVersion!=='57';
+ $('#deleteUnsaturatedProofs').disabled=$('#deleteUnbadgedProofs').disabled=$('#deleteAllProofs').disabled=$('#computeAllProofs').disabled=flag;
  if(!flag)showProofProgress();
  $('#stopCompute').disabled=!flag;
  $('#run').classList.toggle('running',flag);
@@ -119560,23 +119633,41 @@ function structureReport(layout,rawRows){
  const all=structureLines.map(r=>r?.value);
  if(incomplete||!layout.content)all.push('?');
  const report={structure:structureJoin(all),structureLines};
- // Specialisation is independent of S/U/N. Check the whole command stream,
- // even when a non-uniform line already decides the structural summary.
- if(incomplete||!layout.content||!completeRanges)return report;
- let inspected=false,standard=true;
- for(const row of rawRows){
+ // A neutral command (null) has no specialisations to check. A missing
+ // verdict (undefined) cannot certify a line, even when it is saturated.
+ const checks=Array.from(rawRows,row=>{
    if(!row||row.deferred||row.restored||row.structureIncomplete||row.searchDeferred||
-      row.pending||row.provisional||row.dependencies?.length||row.proofOpen)return report;
-   if(row.status==='idle'&&['comment','blank'].includes(row.kind))continue;
-   if(!['ok','note'].includes(row.status))return report;
+      row.pending||row.provisional||row.dependencies?.length||row.proofOpen)return;
+   if(row.status==='idle'&&['comment','blank'].includes(row.kind))return null;
+   if(!['ok','note'].includes(row.status))return;
    // Headers and links check scope and attachment. The actual proof commands
    // (including the QED) carry their own positive or negative inspections.
-   if(['proof','prooflink'].includes(row.kind))continue;
-   if(typeof row.standard!=='boolean')return report;
-   inspected=true;
-   if(!row.standard)standard=false
+   if(['proof','prooflink'].includes(row.kind))return null;
+   if(typeof row.standard==='boolean')return row.standard
+ });
+ if(!checks.some(v=>typeof v==='boolean'))return report;
+ // Check the full stream for the manuscript badge, even when a line
+ // already decides its expression grade. A positive badge covers all lines.
+ if(!incomplete&&layout.content&&completeRanges&&!checks.includes(undefined))
+   report.standard=!checks.includes(false);
+ if(report.standard===true)return report;
+ // Keep the local evidence for navigation even when another proof is
+ // unfinished. All commands of a paragraph belong to its physical line.
+ for(const [i,line] of layout.lines.entries()){
+   if(!line)continue;
+   let standard=true;
+   for(const span of line.steps??[[line.at,line.at]]){
+     if(!span)continue;
+     const [from,to]=span;
+     if(from<0||to<from){standard=undefined;continue}
+     for(let k=from;k<=to;k++){
+       if(checks[k]===false){standard=false;break}
+       if(checks[k]===undefined)standard=undefined
+     }
+     if(standard===false)break
+   }
+   if(standard!==undefined)structureLines[i].standard=standard
  }
- if(inspected)report.standard=standard;
  return report
 }
 
@@ -119636,6 +119727,7 @@ function manuscriptStructureMarks(state,row,i,visible,ranges){
 }
 function refreshStructureMarks(state){
  const snapshot=liveStructure(state);
+ refreshProofCounts(snapshot);
  const holder=$('#manuscriptStructure');
  setStructureBadge(holder,snapshot?.report.structure,'Theory');
  const prior=holder.querySelector('.standardBadge');
@@ -119651,6 +119743,38 @@ function refreshStructureMarks(state){
    setStructureBadge(bar,k==null?line?.value:line?.steps?.[+k],k==null?'Line':'Step')
  }
 }
+// Index local proofs by their claim, including folded and explicitly linked
+// arguments. The theorem seal also covers the statement. Proof actions
+// concern only the deduction, so a defect in the claim cannot erase a proof.
+function structureProofs(report,view){
+ const index={unsaturated:new Set(),nonstandard:new Set(),total:0,unknown:{unsaturated:0,nonstandard:0}};
+ if(!view)return index;
+ const {structureLines:lines}=report,{meta,units}=view.layout;
+ for(const u of units){
+   if(!unitHasWrittenProof(view,u))continue;
+   const {claim}=u,g=meta[claim].proofGroup;
+   const rows=u.rows.filter(j=>j!==claim&&lines[j]);
+   // A one-line citation and its conclusion share one command. A bare
+   // statement with no proof has no separate deduction to inspect.
+   if(!u.body.length){
+     const body=citationBody(meta[claim]);
+     if(inlineProofStart(meta,claim,body)<0&&!proofPrefixLength(body.s))continue;
+     rows.push(claim)
+   }
+   index.total++;
+   const body=rows.map(j=>lines[j]);
+   const open=g?.closed===false||rows.some(j=>meta[j].cmd==='proof'&&meta[meta[j].end]?.cmd!=='qed');
+   if(open||!body.length||body.some(r=>!r||r.value==='?'||r.steps?.includes('?'))){
+     index.unknown.unsaturated++;index.unknown.nonstandard++;continue
+   }
+   if(body.some(r=>r.value==='U'||r.value==='N'))index.unsaturated.add(claim);
+   if(report.standard!==true){
+     if(body.some(r=>r.standard===false))index.nonstandard.add(claim);
+     else if(body.some(r=>r.standard!==true))index.unknown.nonstandard++
+   }
+ }
+ return index
+}
 function showStructureReport(report,layout,notify=true){
  const lines=report.structureLines,theorems=new Map();
  for(const u of layout.units){
@@ -119660,8 +119784,9 @@ function showStructureReport(report,layout,notify=true){
    theorems.set(u.claim,structureJoin(values))
  }
  clearTimeout(structureTimer);
- const replay=JSON.stringify(currentProofView()?.replayLines??{});
- editor.dispatch({effects:structureEffect.of({report,imports:importSet,theorems,replay})});
+ const view=currentProofView(),proofs=structureProofs(report,view);
+ const replay=JSON.stringify(view?.replayLines??{});
+ editor.dispatch({effects:structureEffect.of({report,imports:importSet,theorems,replay,proofs})});
  if(notify)window.dispatchEvent(new Event('ada-structure-ready'))
 }
 // The workspace passes only metadata bound to the exact saved source.
@@ -119677,7 +119802,8 @@ window.adaRestoreStructure=record=>{
  for(const [i,entry] of shape.lines.entries()){
    const line=lines[i];
    if(!entry){if(line!=null)return false;continue}
-   if(!known(line?.value))return false;
+   if(!known(line?.value)||line.standard!==undefined&&typeof line.standard!=='boolean'||
+      record.standard===true&&line.standard===false)return false;
    if(entry.steps){
      if(!Array.isArray(line.steps)||entry.steps.length!==line.steps.length||
         entry.steps.some((step,k)=>step?!known(line.steps[k]):line.steps[k]!=null)||
@@ -119688,7 +119814,8 @@ window.adaRestoreStructure=record=>{
  if(!shape.content||shape.incomplete)values.push('?');
  const summary=structureJoin(values);
  if(!known(record.structure)||record.structure!==summary&&record.structure!=='?')return false;
- const report={structure:record.structure,structureLines:lines};
+ const report={structure:record.structure,structureLines:kernelVersion==='57'?lines:
+   lines.map(line=>{if(!line)return null;const {standard,...grade}=line;return grade})};
  if(kernelVersion==='57'&&typeof record.standard==='boolean'&&shape.content&&!shape.incomplete&&
     record.structure!=='?'&&!lines.some(r=>r?.value==='?'||r?.steps?.includes('?')))
    report.standard=record.standard;
@@ -119833,6 +119960,7 @@ function refreshSearchFilters(busy=$('#searchEngine').disabled){
  reflect(uniformFilter,options.uniformSearch,options.saturatedSearch);
  reflect(saturatedFilter,options.saturatedSearch);
  reflect(standardFilter,options.standardSearch,kernelVersion!=='57');
+ $('#deleteNonstandardProofs').disabled=busy||kernelVersion!=='57';
  uniformFilter.button.title=options.saturatedSearch?'Saturated proofs are always uniform. Turn off Saturated proofs only to change this setting.':
    'Require uniform steps and specialisation templates.';
  standardFilter.button.title=kernelVersion==='57'?'Use formal inputs at most once each, in their original order. Unused inputs are allowed.':
@@ -122571,7 +122699,7 @@ function proofStep(i,r,line,action){
   if(r.inProgress)row.classList.add('inProgress');
   if(i+1===focusLine&&editor.hasFocus)row.classList.add('focused');
   row.style.setProperty('--level',Math.min(line.depth,5));
-  const localLabel=stepDisplay(lastResult.meta,line);
+  const localLabel=stepDisplay(lastResult?.meta??structure(editor.state.doc).rows,line);
   const ref=button(localLabel||line.n,'',()=>jump(i+1),'refnum');ref.title='Go to source line '+(i+1);
   const desc=el('div','desc'),bar=el('div','stepbar');
   const names={argument:'Argument',theory:'Theory',inherit:line.clean.trim(),proof:'Argument',notation:'Formulators',qed:'QED',
@@ -124644,6 +124772,8 @@ $('#file').onclick=()=>menu($('#file'),[
  ['Recheck all','play',()=>requestCheck(true,true),fullShortcut,!!(running||queued)],null,
  ['Compute all proofs','play',computeAllProofs,'',!!(running||queued)],
  ['Delete unbadged proofs…','trash-2',()=>confirmProofDeletion('unbadged'),'',!!(running||queued)],
+ ['Delete non-saturated proofs…','trash-2',()=>confirmProofDeletion('unsaturated'),'',!!(running||queued)],
+ ['Delete non-standard proofs…','trash-2',()=>confirmProofDeletion('nonstandard'),'',!!(running||queued||kernelVersion!=='57')],
  ['Delete all proofs…','trash-2',()=>confirmProofDeletion(),'',!!(running||queued)],
  ['Proof strategies…','history',openProofStrategies],
  ['Dependence graph…','dependence',openDependence],
@@ -125832,7 +125962,7 @@ Theorem P({(a)(b)(c)}).</pre>
  <p>Type <b>Create a theorem.</b> on its own line in a theory. Ada looks for a short consequence of the preceding axioms, definitions and proved results, including inherited results. In the editor chat the same command uses the end of the manuscript. The selected engine and <b>Proof search time</b> apply. Ada excludes direct applications and favours proofs with more deductions. This estimates difficulty within this theory. Review the checked proof, ask for another proposal or insert the theorem and proof together. Undo removes the insertion.</p>
  <p>Choose the default engine beside <b>Proof search time</b>. All engines use the same proof checker. <b>Leo</b> uses the v22 search order. <b>Anna v4</b> combines local rules, follows equations and can strengthen an induction predicate when an induction principle is available. <b>Cole</b> tries short proofs across several methods before searching deeper. <b>Lisa v1</b> uses Anna’s approach and tries Scoped rule chaining (Strategy 23) earlier. <b>Jake v1</b> searches for saturated proofs. He uses the structure of the goal and the number of places in each formulator to select relevant rules. Every use of a formulator must fill all its places. Declarations and substitution templates can still have open places. <b>Iris v2</b> recognises equality and disjunction by the structure of their inferences. She uses compressed expressions throughout automatic search and translates each solution into ordinary [ADA] steps for checking. Both engines require saturated proofs. To try another engine on the gaps, change engines after the current run and choose <b>Compute all proofs</b> again.</p>
  <p>Click the [ADA] portrait beside QED to open a proof certificate. It shows the engine, search time for that proof, deduction count, Fitch depth sum and recorded strategy tree. Milo’s suggestions appear separately. The proof check reflects the current verdict, including when you have deferred confirmation.</p>
- <p>Choose <b>No badge</b> beside <b>Proof output</b> to open the next written proof without an ADA badge. It skips gaps and inherited proofs, then wraps to the start. The number on the button counts these proofs.</p>
+ <p>Beside <b>Proof output</b>, choose <b>No badge</b> for proofs without [ADA] credit, <b>No S</b> for non-saturated proofs, or <b>No Std</b> for proofs with non-standard specialisations (v57). Each counter visits matching proofs and wraps to the start. A proof counts once per category, even if several steps fail. Gaps and inherited proofs are skipped. The two structural counts exclude unassessed proofs.</p>
  <p>Open <b>Proof</b> for automatic checking, inserting steps, proof strategies and deleting proofs. <b>Check after search</b> is on initially. Turn it off to insert generated steps as unchecked text. Choose <b>Confirm</b> beside a theorem or <b>Recheck all</b> when ready. Publication still requires verification. <b>Find</b> and <b>Check</b> show the time spent searching and checking generated text. For one theorem, Find shows elapsed search time. For parallel searches on different theorems, it adds the time spent by each worker.</p>
  <p><b>Compute all proofs</b> looks for missing proofs in manuscript order and keeps written proofs and conjectures. <b>Proof search time</b> sets a shared limit of up to 10 hours, including local checking. The slider moves in seconds up to one minute, then in progressively larger steps. <b>Find proof</b> gives one theorem the full selected time, up to 10 hours. Changing the time during an individual search restarts that search. Moving the slider during a batch changes its total allowance and keeps the time already spent. The countdown starts after inherited theories are ready. The main search works in order with no individual timeout. It moves on when the engine finds a proof or exhausts its methods.</p>
  <p>In <b>Proof</b>, set <b>Parallel searches</b> from 1 to 8. Under <b>Engines by stream</b>, choose a different engine for each stream or leave it on <b>Default</b>. <b>Find proof</b> uses every stream on the selected theorem. With different engines, each first tries the entire theorem briefly. Iris v2 continues to search the complete goal independently. The other streams can tackle subgoals and exchange deductions. The editor checks the combined result. If several searches contributed, the certificate shows how many. Raising the slider from one restarts a solo search with the remaining time. For <b>Compute all proofs</b>, use <b>On the same proof</b> to choose how many slots work together on the current theorem, including the lead. For example, with four slots and two on the same proof, two can search ahead.</p>
@@ -125841,7 +125971,7 @@ Theorem P({(a)(b)(c)}).</pre>
  <p>Each stream shows its engine, goal and current activity between expressions. Click the engine name to switch that stream to another engine for the same proof with the time left. <b>Skip</b> ends that stream’s attempt. Other streams working on the same goal can continue. If no one is left on that goal, it stays open and the batch moves on. Click outside the visualizer or press Escape to dismiss it.</p>
  <p>A flash means a search has found a proposed proof. The badge shows whether the written proof has been checked. The editor inserts each written proof beside its theorem, even when <b>Insert proof steps</b> is off. If time runs out or you choose <b>Stop</b>, those insertions stay in place. Choose <b>Compute all proofs</b> again to retry the gaps or <b>Find proof</b> to give one statement its own time limit. <b>Undo</b> removes all proofs inserted by that run in one step.</p>
  <p>Choose <b>View → Axioms first</b> for a list of axioms and axiom-definitions at the start of each theory. Follow an arrow to the original line. This view leaves the source and line numbers unchanged.</p>
- <p>Choose <b>Proof → Delete unbadged proofs</b> to keep proofs with an ADA badge, or <b>Delete all proofs</b> for a fresh search. Review the count before confirming. Sections and subsections inside the selected proofs are removed with them. The editor keeps theory headings, theorem statements, axioms and inherited theories. Undo reverses each bulk action in one step.</p>
+ <p>The <b>Proof</b> menu offers <b>Delete unbadged proofs</b>, <b>Delete non-saturated proofs</b> and <b>Delete non-standard proofs</b> for the three counters. The last two can remove [ADA]-generated proofs. <b>Delete all proofs</b> starts a fresh draft of the proofs. Review the count before confirming. Sections and subsections inside the selected proofs are removed with them. The editor keeps theory headings, theorem statements, axioms and inherited theories. Undo reverses each bulk action in one step.</p>
  <p>In Proof output, open <b>Proof</b> to read the computed steps as editor commands. Choose <b><span class="wordmark"><span>[</span>ADA<span>]</span></span> source</b> to inspect the formal expression and trace. After a successful automatic proof, choose <b>Computed proof</b> or <b>Computed remainder</b> in Source to read or copy the steps. Opening a preview leaves your manuscript unchanged.</p>
  <p>Use <code>Prove Q(a).</code> to search for a proof of a statement. Use <code>Prove Identity.</code> to prove a named statement or recall its proof. Both forms use the assumptions and notation available on the current line.</p>
  <p>For a goal such as <code>P(a) iff R(a)</code>, ADA can follow definitions and proved equivalences in either direction. If it finds <code>P(a) iff Q(a)</code>, it can try to prove <code>Q(a) iff R(a)</code> as an intermediate lemma. The computed proof shows how each direction follows. The search uses the same time limit as the rest of the proof.</p>
@@ -133048,8 +133178,10 @@ function linkLocalDraft(route,url=location.href){
 }
 function applyStoredStructure(record,isDraft){
  if(!record)return;
- // A legacy saturation reading says nothing about specialisation.
- if((kernelVersion!=='57'||typeof record.standard==='boolean')&&
+ // Older negative summaries never identified the offending proofs.
+ // Rescan them instead of treating every proof as non-standard.
+ if((kernelVersion!=='57'||record.standard===true||
+    record.standard===false&&record.structureLines?.some(r=>r?.standard===false))&&
     record.structure!=='?'&&record.structureLines&&!record.structureLines.some(r=>
     r?.value==='?'||r?.steps?.includes('?'))&&window.adaRestoreStructure?.(record))return;
  scheduleStructure(350);

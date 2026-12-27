@@ -54,6 +54,7 @@ function manuscriptStructureMarks(state,row,i,visible,ranges){
 }
 function refreshStructureMarks(state){
  const snapshot=liveStructure(state);
+ refreshProofCounts(snapshot);
  const holder=$('#manuscriptStructure');
  setStructureBadge(holder,snapshot?.report.structure,'Theory');
  const prior=holder.querySelector('.standardBadge');
@@ -69,6 +70,38 @@ function refreshStructureMarks(state){
    setStructureBadge(bar,k==null?line?.value:line?.steps?.[+k],k==null?'Line':'Step')
  }
 }
+// Index local proofs by their claim, including folded and explicitly linked
+// arguments. The theorem seal also covers the statement. Proof actions
+// concern only the deduction, so a defect in the claim cannot erase a proof.
+function structureProofs(report,view){
+ const index={unsaturated:new Set(),nonstandard:new Set(),total:0,unknown:{unsaturated:0,nonstandard:0}};
+ if(!view)return index;
+ const {structureLines:lines}=report,{meta,units}=view.layout;
+ for(const u of units){
+   if(!unitHasWrittenProof(view,u))continue;
+   const {claim}=u,g=meta[claim].proofGroup;
+   const rows=u.rows.filter(j=>j!==claim&&lines[j]);
+   // A one-line citation and its conclusion share one command. A bare
+   // statement with no proof has no separate deduction to inspect.
+   if(!u.body.length){
+     const body=citationBody(meta[claim]);
+     if(inlineProofStart(meta,claim,body)<0&&!proofPrefixLength(body.s))continue;
+     rows.push(claim)
+   }
+   index.total++;
+   const body=rows.map(j=>lines[j]);
+   const open=g?.closed===false||rows.some(j=>meta[j].cmd==='proof'&&meta[meta[j].end]?.cmd!=='qed');
+   if(open||!body.length||body.some(r=>!r||r.value==='?'||r.steps?.includes('?'))){
+     index.unknown.unsaturated++;index.unknown.nonstandard++;continue
+   }
+   if(body.some(r=>r.value==='U'||r.value==='N'))index.unsaturated.add(claim);
+   if(report.standard!==true){
+     if(body.some(r=>r.standard===false))index.nonstandard.add(claim);
+     else if(body.some(r=>r.standard!==true))index.unknown.nonstandard++
+   }
+ }
+ return index
+}
 function showStructureReport(report,layout,notify=true){
  const lines=report.structureLines,theorems=new Map();
  for(const u of layout.units){
@@ -78,8 +111,9 @@ function showStructureReport(report,layout,notify=true){
    theorems.set(u.claim,structureJoin(values))
  }
  clearTimeout(structureTimer);
- const replay=JSON.stringify(currentProofView()?.replayLines??{});
- editor.dispatch({effects:structureEffect.of({report,imports:importSet,theorems,replay})});
+ const view=currentProofView(),proofs=structureProofs(report,view);
+ const replay=JSON.stringify(view?.replayLines??{});
+ editor.dispatch({effects:structureEffect.of({report,imports:importSet,theorems,replay,proofs})});
  if(notify)window.dispatchEvent(new Event('ada-structure-ready'))
 }
 // The workspace passes only metadata bound to the exact saved source.
@@ -95,7 +129,8 @@ window.adaRestoreStructure=record=>{
  for(const [i,entry] of shape.lines.entries()){
    const line=lines[i];
    if(!entry){if(line!=null)return false;continue}
-   if(!known(line?.value))return false;
+   if(!known(line?.value)||line.standard!==undefined&&typeof line.standard!=='boolean'||
+      record.standard===true&&line.standard===false)return false;
    if(entry.steps){
      if(!Array.isArray(line.steps)||entry.steps.length!==line.steps.length||
         entry.steps.some((step,k)=>step?!known(line.steps[k]):line.steps[k]!=null)||
@@ -106,7 +141,8 @@ window.adaRestoreStructure=record=>{
  if(!shape.content||shape.incomplete)values.push('?');
  const summary=structureJoin(values);
  if(!known(record.structure)||record.structure!==summary&&record.structure!=='?')return false;
- const report={structure:record.structure,structureLines:lines};
+ const report={structure:record.structure,structureLines:kernelVersion==='57'?lines:
+   lines.map(line=>{if(!line)return null;const {standard,...grade}=line;return grade})};
  if(kernelVersion==='57'&&typeof record.standard==='boolean'&&shape.content&&!shape.incomplete&&
     record.structure!=='?'&&!lines.some(r=>r?.value==='?'||r?.steps?.includes('?')))
    report.standard=record.standard;

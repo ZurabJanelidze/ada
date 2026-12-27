@@ -40,6 +40,7 @@ function refreshSearchFilters(busy=$('#searchEngine').disabled){
  reflect(uniformFilter,options.uniformSearch,options.saturatedSearch);
  reflect(saturatedFilter,options.saturatedSearch);
  reflect(standardFilter,options.standardSearch,kernelVersion!=='57');
+ $('#deleteNonstandardProofs').disabled=busy||kernelVersion!=='57';
  uniformFilter.button.title=options.saturatedSearch?'Saturated proofs are always uniform. Turn off Saturated proofs only to change this setting.':
    'Require uniform steps and specialisation templates.';
  standardFilter.button.title=kernelVersion==='57'?'Use formal inputs at most once each, in their original order. Unused inputs are allowed.':

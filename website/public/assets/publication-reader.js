@@ -73,8 +73,8 @@
   // This includes explicit arguments, nested proofs and a separate proof link.
   // The typesetter can omit an address (in particular the final QED).
   function structureIndex({rows,verification},lines){
-    const proofs=new Map(),links=new Map();
-    if(!window.ADAStructure || !Array.isArray(lines) || lines.length!==rows.length)return {proofs,links};
+    const proofs=new Map(),links=new Map(),unsaturated=new Set(),nonstandard=new Set();
+    if(!window.ADAStructure || !Array.isArray(lines) || lines.length!==rows.length)return {proofs,links,unsaturated,nonstandard};
     const positions=new Map();
     for(const [i,r] of rows.entries()){
       positions.set(r.num,i);
@@ -88,10 +88,19 @@
     }
     for(const {stamp,at} of verification.units||[]){
       const indices=new Set(at.slice(1).map(k=>positions.get(verification.numbers[k])));
-      const values=[...indices].map(i=>lines[i]?.value).filter(Boolean);
-      if(values.length)proofs.set(stamp,window.ADAStructure.combine(values))
+      const body=[...indices].map(i=>lines[i]).filter(Boolean);
+      if(!body.length)continue;
+      const value=window.ADAStructure.combine(body.map(line=>line.value));
+      proofs.set(stamp,value);
+      // A known non-uniform step can decide the grade even when another
+      // step was unreadable. Match the editor and skip incomplete proofs.
+      if(body.some(line=>line.value==='?'||line.steps?.includes('?')))continue;
+      if(value==='U'||value==='N')unsaturated.add(stamp);
+      // A negative verdict on the whole edition cannot identify which proof
+      // uses a non-standard specialisation. Require evidence in this body.
+      if(body.some(line=>line.standard===false))nonstandard.add(stamp)
     }
-    return {proofs,lines,links}
+    return {proofs,lines,links,unsaturated,nonstandard}
   }
   function structureBadge(value,scope){
     return value?window.ADAStructure?.badge(value,scope)?.outerHTML||'':''
@@ -694,6 +703,11 @@
     const counts=new Map();
     for(const e of entries)counts.set(e.kind,(counts.get(e.kind)||0)+1);
     const axioms=entries.filter(e=>e.axiom);
+    const proofFilters=[
+      {key:'unbadged',label:'unbadged',detail:'without an [ADA] badge',matches:e=>!generated.has(e.stamp)},
+      {key:'unsaturated',label:'non-saturated',detail:'with unsaturated deductions',matches:e=>structure.unsaturated.has(e.stamp)},
+      {key:'nonstandard',label:'non-standard',detail:'with non-standard specialisations',matches:e=>item.standard!==true&&structure.nonstandard.has(e.stamp)}
+    ];
     outline.innerHTML='<div class="sideTitle">Contents</div>'+
       '<div id="axiom-contents" hidden><a href="#axioms">Axioms and axiom-definitions</a></div>'+sections.map(s=>
       '<div class="sideGroup"><a href="#'+s.id+'">'+esc(s.title)+'</a><div class="subnav">'+s.sub.map(p=>
@@ -704,7 +718,9 @@
       '<button type="button" id="axioms-first" role="switch" aria-checked="false" aria-controls="article" '+
       'title="Show all axioms and axiom-definitions at the start of this theory"><span></span>Axioms first</button>'+
       '<button type="button" id="hide-certificates" role="switch" aria-checked="false"><span></span>Hide certificates</button>'+
-      '<button type="button" id="next-unbadged-proof" hidden>Next unbadged proof <span></span>'+icon('arrow',15)+'</button></div>';
+      '<div class="proofNavigation" role="group" aria-label="Find confirmed proofs">'+
+      proofFilters.map(({key,label})=>'<button type="button" class="nextProof" id="next-'+key+'-proof" hidden>Next '+
+        label+' proof <span></span>'+icon('arrow',15)+'</button>').join('')+'</div></div>';
     const input=$('#inbook'),kind=$('#typeFilter'),clear=$('.tools .clear');
     // A reading aid only. Use the original typeset runs and link to the
     // canonical entry so source addresses, citations and proof counts stay unique.
@@ -745,7 +761,6 @@
     };
     // Only confirmed, local proof paragraphs qualify. The manuscript inventory
     // excludes imports even if their visible numbers happen to match.
-    const nextProof=$('#next-unbadged-proof');
     const candidates=entries.filter(e=>e.proof.length&&claims.has(e.stamp));
     let localProofs=candidates.filter(e=>results.confirmed.has(e.stamp));
     let proved=new Set(localProofs.map(e=>e.stamp));
@@ -768,25 +783,26 @@
         }
       })
     }
-    let unbadged;
     function updateProofCount(){
-      unbadged=localProofs.filter(e=>!generated.has(e.stamp));
-      const n=unbadged.length;
-      nextProof.hidden=!n;
-      nextProof.querySelector('span').textContent=n;
-      nextProof.title=n+' confirmed proof'+(n===1?' has':'s have')+' no [ADA] badge in this theory.';
-      nextProof.setAttribute('aria-label','Next unbadged proof, '+n+' remaining')
+      for(const {key,label,detail,matches} of proofFilters){
+        const button=$('#next-'+key+'-proof'),targets=localProofs.filter(matches),n=targets.length;
+        button.hidden=!n;
+        button.querySelector('span').textContent=n;
+        button.title=n+' confirmed proof'+(n===1?'':'s')+' '+detail+' in this theory.';
+        button.setAttribute('aria-label','Next '+label+' proof, '+n+' in this theory');
+        button.onclick=()=>nextProof(targets)
+      }
     }
     updateProofCount();
-    nextProof.onclick=()=>{
+    function nextProof(targets){
       const hash=location.hash.slice(1),current=lookup.get(hash)||steps.get(hash),section=anchors.get(hash);
-      const next=unbadged.find(e=>current?e.position>current.position:
-        !section||anchors.get(e.id).index>=section.index)||unbadged[0];
+      const next=targets.find(e=>current?e.position>current.position:
+        !section||anchors.get(e.id).index>=section.index)||targets[0];
       if(!next)return;
       if(hash!==next.id)history.pushState(history.state,'','#'+next.id);
       navigate();
       openDrawer(document.getElementById(next.id),'proof',true)
-    };
+    }
     let active;
     function render(s){
       if(active===s)return;

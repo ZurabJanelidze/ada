@@ -55,7 +55,7 @@ body #computeBar #limit{flex:1 1 110px;min-width:44px;max-width:190px}
 #computeBar #run.running{color:#ac2141}
 #computeBar #combo,#computeBar #stopCompute span{display:none}
 #computeBar #stopCompute{width:30px;padding:0;justify-content:center}
-#computeBar .proofStatus{margin-left:auto;min-width:0;flex:1 0 315px;justify-content:flex-end;gap:6px}
+#computeBar .proofStatus{margin-left:auto;min-width:min-content;flex:1 0 315px;justify-content:flex-end;gap:6px}
 #computeBar #openOutput{container-type:inline-size;flex:1 1 auto;max-width:405px;min-width:34px;overflow:hidden;margin-left:0}
 #computeBar #openOutput>span:first-of-type{display:inline}
 #computeBar #openOutput #checkStatus{display:block}
@@ -73,13 +73,20 @@ body #computeBar #limit{flex:1 1 110px;min-width:44px;max-width:190px}
 }
 #computeBar #proofNavigation{margin:0}
 #computeBar #proofNavigation button{height:28px;padding:0;width:27px}
-#computeBar #nextUnbadged{order:3;border-left:1px solid var(--line);border-radius:0 6px 6px 0;gap:5px;
-  width:auto!important;padding-inline:8px!important;font-size:12px}
-#computeBar #nextUnbadged:disabled{opacity:1;color:var(--quiet)}
-#nextUnbadged .badgeCount{font-weight:650;font-variant-numeric:tabular-nums;min-width:17px;
+#computeBar #proofNavigation .proofCount{order:3;border-left:1px solid var(--line);border-radius:0;gap:4px;white-space:nowrap;
+  width:auto;padding-inline:6px;font-size:12px}
+#computeBar #proofNavigation .proofCount:last-of-type{border-radius:0 6px 6px 0}
+#computeBar #proofNavigation .proofCount:disabled{opacity:1;color:var(--quiet)}
+#proofNavigation .proofCount .badgeCount{font-weight:650;font-variant-numeric:tabular-nums;min-width:17px;
   line-height:18px;border-radius:5px;padding:0 4px;background:var(--mint)}
-#nextUnbadged:disabled .badgeCount{background:var(--bg)}
-#computeBar #nextUnbadged svg{height:14px;width:14px}
+#proofNavigation .proofCount:disabled .badgeCount{background:var(--bg)}
+#computeBar #proofNavigation .proofCount svg{height:13px;width:13px}
+#nextUnsaturatedProof:enabled .badgeCount{color:#514498;background:#ebeaff}
+#nextNonstandardProof:enabled .badgeCount{color:#225687;background:#e8f2ff}
+@media(max-width:1460px){
+ #computeBar #proofNavigation .proofCount svg{display:none}
+ #computeBar #proofNavigation .proofCount{padding-inline:4px;gap:3px}
+}
 body .editorMenu{position:fixed;z-index:2000;background:white;border-radius:11px;border:1px solid var(--line);
   box-shadow:var(--shadow);padding:5px;width:min(227px,calc(100vw - 12px));max-height:calc(100dvh - 16px);
   overflow:auto;display:flex;flex-direction:column;gap:1px;align-items:stretch}
@@ -134,12 +141,12 @@ body .editorMenu{position:fixed;z-index:2000;background:white;border-radius:11px
  background-color:var(--mint);border-color:var(--teal)}
 #streamEngines select:focus-visible{outline:2px solid var(--teal);outline-offset:1px}
 #streamEngines select:disabled{opacity:.8;cursor:default}
-#editorHeader #proofOptionsPanel :is(#deleteUnbadgedProofs,#deleteAllProofs){color:#b52344;border:0}
+#editorHeader #proofOptionsPanel :is(#deleteUnbadgedProofs,#deleteUnsaturatedProofs,#deleteNonstandardProofs,#deleteAllProofs){color:#b52344;border:0}
 #editorHeader #proofOptionsPanel #deleteUnbadgedProofs{border-top:1px solid var(--line);margin-top:4px;height:39px}
-#editorHeader #proofOptionsPanel :is(#deleteUnbadgedProofs,#deleteAllProofs):enabled:hover{color:#a5193e;background:#fff0f4}
+#editorHeader #proofOptionsPanel :is(#deleteUnbadgedProofs,#deleteUnsaturatedProofs,#deleteNonstandardProofs,#deleteAllProofs):enabled:hover{color:#a5193e;background:#fff0f4}
 #editorHeader #proofOptionsPanel [role=switch]{flex-direction:row-reverse;justify-content:space-between;gap:12px}
 #editorHeader #proofOptionsPanel .switch{display:inline-block;flex:none}
-#editorHeader #proofOptionsPanel :is(#autoRecheck,#checkAfterSearch,#insertSteps,#deleteUnbadgedProofs,#deleteAllProofs)>span:not(.switch),
+#editorHeader #proofOptionsPanel :is(#autoRecheck,#checkAfterSearch,#insertSteps,#deleteUnbadgedProofs,#deleteUnsaturatedProofs,#deleteNonstandardProofs,#deleteAllProofs)>span:not(.switch),
 #editorHeader #proofOptionsPanel [role=switch] span span{display:inline;white-space:nowrap;width:auto;font-size:13px}
 #editorHeader #proofOptionsPanel #insertSteps>span:last-child:after{content:none}
 #editorHeader #proofOptionsPanel [role=switch]{padding:0 10px}
@@ -164,8 +171,7 @@ body .editorMenu{position:fixed;z-index:2000;background:white;border-radius:11px
  #source .toolbar #formulators span{display:none}
 }
 @media(max-width:860px){
- #computeBar #nextUnbadged .badgeLabel{display:none}
- #computeBar .proofStatus{flex-basis:250px}
+ #computeBar .proofStatus{flex-basis:285px}
 }
 @media(max-width:920px){
  #editorHeader{gap:3px;padding-inline:6px}
@@ -210,14 +216,14 @@ body .editorMenu{position:fixed;z-index:2000;background:white;border-radius:11px
  #computeBar #duration{margin-right:80px}
  #computeBar #proofTimes:not([hidden]){width:78px;padding-left:4px}
 }
-@media(min-width:370px) and (max-width:780px){
- #computeBar #nextUnbadged .badgeLabel{display:inline}
-}
 @media(max-width:445px){
  #editorHeader .documentMenus>button#file>span{display:none}
  #editorHeader .documentMenus>button#file svg:first-child{display:block}
  #computeBar .proofActions>button:is(#computeAllProofs,#run,#stopCompute,#checkEdit){width:26px;min-width:26px;padding:0}
- #computeBar #nextUnbadged{gap:3px;padding-inline:3px!important}
+ #computeBar #proofNavigation .proofCount{gap:2px;padding-inline:3px;font-size:11px}
+ #computeBar #proofNavigation .badgeCount{min-width:13px;padding-inline:2px}
+ #computeBar #nextUnbadged .badgeLabel{display:none}
+ #computeBar #nextUnbadged:before{content:'No ADA'}
  #computeBar #proofNavigation button{width:23px}
  #source .toolbar .ic{width:24px;flex:none}
  #source .toolbar .sep{display:none}
@@ -226,4 +232,26 @@ body .editorMenu{position:fixed;z-index:2000;background:white;border-radius:11px
 @media(max-width:365px){
  #editorHeader .documentMenus>button:not(#file){padding-inline:4px}
  #editorHeader #docname .adaProofBadge{margin-inline:2px}
+}
+
+/* Let proof timings and multi-digit counters share the available width.
+   Keep all three proof filters together when the line warnings also appear. */
+@media(min-width:781px){
+ #computeBar:has(#proofTimes:not([hidden])){flex-wrap:wrap}
+ #computeBar:has(#proofTimes:not([hidden])) #limit{flex-basis:44px}
+}
+@media(max-width:480px){
+ #computeBar #proofNavigation{flex-wrap:wrap;justify-content:flex-end;max-width:calc(100vw - 56px)}
+}
+@media(max-width:379px){
+ body #computeBar{padding-inline:4px;gap:3px}
+ #computeBar .proofActions{gap:2px}
+ #computeBar .proofActions>button:is(#computeAllProofs,#run,#stopCompute,#checkEdit){width:23px;min-width:23px}
+ #computeBar #proofNavigation button{width:19px}
+ #computeBar .proofStatus{gap:2px}
+ #computeBar #proofNavigation .proofCount{padding-inline:2px}
+ #computeBar #proofNavigation .proofCount .badgeLabel{display:none}
+ #computeBar #nextUnbadged:before{content:'−A'}
+ #computeBar #nextUnsaturatedProof:before{content:'−S'}
+ #computeBar #nextNonstandardProof:before{content:'−Std'}
 }
