@@ -15,7 +15,24 @@ def uniform_ui(html):
         html = once(html, marker, before + marker + after)
 
     insert('</head>', before='<style data-editor-only>\n' + css + '\n</style>\n')
-    insert('  <button id="checkAfterSearch" role="switch"', before="""  <button id="uniformSearch" role="switch" aria-checked="true" aria-label="Uniform search"
+    insert('  <button id="checkAfterSearch" role="switch"', before="""  <div id="badgeSearchControl">
+    <label for="badgeSearch">Required badge</label>
+    <select id="badgeSearch" autocomplete="off" aria-describedby="badgeSearchHelp">
+      <option value="">Any</option>
+      <option value="S">S</option>
+      <option value="SI0">S with I0</option>
+      <option value="SI1">S with I1</option>
+      <option value="SI2">S with I2</option>
+      <option value="I0">I0</option>
+      <option value="I1">I1</option>
+      <option value="I2">I2</option>
+    </select>
+    <label for="badgeBound" hidden>Maximum per replacement</label>
+    <input id="badgeBound" hidden type="number" min="0" step="1" inputmode="numeric" placeholder="Any"
+      title="Maximum number of argument occurrences passed on by each replacement. Leave blank for no limit.">
+    <div id="badgeSearchHelp"></div>
+  </div>
+  <button id="uniformSearch" role="switch" aria-checked="true" aria-label="Uniform search"
     title="Require uniform steps and specialisation templates. Jake and Iris always require saturated proofs.">
     <span class="switch"></span><span>Uniform search</span></button>
   <button id="saturatedSearch" role="switch" aria-checked="false" aria-label="Saturated proofs only"
@@ -25,7 +42,7 @@ def uniform_ui(html):
     <span class="switch"></span><span>Standard proofs only</span></button>
   <button id="checkUniformity" title="Check saturation, uniformity and replacement mappings without changing proof verdicts."><i data-i="list-checks"></i><span>Check saturation &amp; uniformity</span></button>
 """)
-    insert("'proofOptions','Proof',[", after="'uniformSearch','saturatedSearch','standardSearch','checkUniformity',")
+    insert("'proofOptions','Proof',[", after="'badgeSearchControl','uniformSearch','saturatedSearch','standardSearch','checkUniformity',")
     insert('        <button type="button" disabled id="nextUnbadged"', before="""        <button type="button" hidden id="nextUnsaturated" aria-label="Next unsaturated line"><i data-i="circle-dashed"></i><span class="uniformLabel">Unsaturated</span><span class="uniformCount"></span></button>
         <button type="button" hidden id="nextNonuniform" aria-label="Next non-uniform line"><i data-i="triangle-alert"></i><span class="uniformLabel">Non-uniform</span><span class="uniformCount"></span></button>
 """)
@@ -90,6 +107,7 @@ def uniform_ui(html):
  <p>A <b>uniform</b> expression fills the same places at every use of each formulator in its scope. For example, if <code>P()</code> is already declared, <code>M(P(),P())</code> is uniform but unsaturated. In <code>M(P(),P(a))</code> the two uses disagree, so the expression is neither. From v58 onward, the checker treats free slots in a plain template as filled by the supplied arguments. In v57, a positional template must reserve the same places consistently to be uniform.</p>
  <p>Use <b>Proof → Check saturation &amp; uniformity</b> to scan the current manuscript and its proofs, including folded proofs. In v60 an argument is saturated exactly when its complete expression and every replacement supplied in its deductions are saturated. This includes all subarguments. Proof verdicts stay unchanged. Click a marked line number for details, or use the <b>Unsaturated</b> and <b>Non-uniform</b> counts to move between lines. One line can appear in both counts.</p>
  <p>The badge combines three independent facts. <b>S</b> means saturated. Its number is the greatest number of argument occurrences passed on by one replacement, counting repetition. The number is zero when there are none. Read each replacement from left to right and list the original positions of the arguments it uses. <b>I0</b> means every list is empty or contains all argument positions once in their original order. Otherwise, <b>I1</b> means every list is strictly increasing. If that fails, <b>I2</b> means no list repeats a position. A repeated position removes the I qualifier. <b>A</b> means Ada generated every proof in question. Both the I qualifier and A can appear without S.</p>
+ <p>Use <b>Proof → Required badge</b> to set a requirement for new proofs. For <b>S2I1A</b>, select <b>S with I1</b> and enter <b>2</b> as the maximum. More restrictive proofs also qualify. Leave the maximum blank for no numerical limit. The displayed badge reports the proof that Ada actually generated. Choose <b>Any</b> to remove this requirement. The other search settings still apply.</p>
  <p>In <b>Proof</b>, turn on <b>Standard proofs only</b> to restrict new searches to standard specialisations under v57 or later. Turn on <b>Saturated proofs only</b> to require every step and specialisation template to be saturated. You can combine the two settings. They apply to all search streams and leave existing proofs and their checks unchanged.</p>
  <p><b>Uniform search</b> is on by default. All engines and parallel streams require uniform steps when finding new proofs. Saturation implies uniformity, so this setting stays on while <b>Saturated proofs only</b> is active. Otherwise, turn it off to allow non-uniform steps with Leo, Anna, Cole, Lisa or Tess. Jake and Iris always require saturation, even when the switch is off. Warnings remain visible in both modes. Your choice is saved in this browser.</p>
 """)
@@ -110,6 +128,8 @@ def uniform_ui(html):
            after="""
         cache.uniform_search=data.get('uniformSearch',True) is not False
         cache.saturated_search=data.get('saturatedSearch') is True
+        cache.badge_bound=data.get('badgeBound')
+        cache.badge_injection=data.get('badgeInjection')
         cache.standard_search=data.get('standardSearch') is True and getattr(ada,'__version__',None) in ('57','58','59','60')""")
     # Invalidate a previous *successful* search as well as a miss. Remember
     # each prefix row's mode, since selective checks can retain a mixed prefix.
@@ -118,8 +138,9 @@ def uniform_ui(html):
             modes=getattr(self,'_uniform_modes',())
             requested=getattr(self,'search_lines',None)
 """, after="""
-                if (seconds>0 and row['kind'] in ('prove','compute') and
-                        (requested is None or str(new[0]) in requested) and
+                if (row['kind'] in ('prove','compute') and
+                        ((seconds>0 and (requested is None or str(new[0]) in requested)) or
+                         str(new[0]) in (getattr(self,'replay_lines',None) or {})) and
                         (start>=len(modes) or modes[start]!=mode)):
                     break""")
     insert('            self.rows_key=keys', before="""            self._uniform_modes=modes[:start]+(mode,)*(len(keys)-start)

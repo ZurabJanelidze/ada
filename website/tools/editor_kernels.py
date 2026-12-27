@@ -48,16 +48,6 @@ def kernel_picker(html):
 
     html = index_history(html)
 
-    # v55 changes names, v57 and v58 change slot filling, and v59 unifies
-    # argument syntax and v60 supports simultaneous rewriting. Keep
-    # separate import caches for these kernels.
-    html = once(html, ' if(!window.adaContexts)return instance;',
-                ' const contextStore=editorContexts();\n if(!contextStore)return instance;')
-    html = once(html, 'await window.adaContexts.resolve(items,message.boolean,{signal})',
-                'await contextStore.resolve(items,message.boolean,{signal})')
-    html = once(html, 'void window.adaContexts.remember(', 'void editorContexts().remember(')
-    html = once(html, 'task.inheritedTotal&&window.adaContexts&&!task.pythonReplay',
-                'task.inheritedTotal&&editorContexts()&&!task.pythonReplay')
     # Reject a snapshot from a different replay format even if it has the
     # same import plan. Unmarked public snapshots are v53-compatible.
     html = once(html, "        cache.import_snapshot=data.get('snapshot')",

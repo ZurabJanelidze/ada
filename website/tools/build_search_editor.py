@@ -104,6 +104,8 @@ def build(output):
     html = install_verified_replays(html)
     from editor_search_rewrite import install as install_search_rewrites
     html = install_search_rewrites(html)
+    from editor_inheritance_cache import install as install_inheritance_cache
+    html = install_inheritance_cache(html)
     with output.open('x', encoding='utf-8') as f:
         f.write(html)
 

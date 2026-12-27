@@ -104,7 +104,7 @@ body .editorMenu{position:fixed;z-index:2000;background:white;border-radius:11px
 #computeBar #proofFilterMenuPanel .filterCaption small{display:block;font-size:11px;font-weight:400;color:var(--sub);margin-top:2px}
 #computeBar #proofFilterMenuPanel [aria-pressed=false] svg{visibility:hidden}
 #computeBar #proofFilterMenuPanel [aria-pressed=true] :is(.filterCaption,svg){color:var(--green)}
-#proofOptionsPanel{width:min(278px,calc(100vw - 12px))}
+#proofOptionsPanel{width:min(322px,calc(100vw - 12px))}
 #proofOptionsPanel .kernelControl{display:flex;flex:none;align-items:center;justify-content:space-between;
  padding:5px 10px 9px;border-bottom:1px solid var(--line);margin-bottom:3px;color:var(--ink);font:500 13px system-ui}
 #proofOptionsPanel #proofKernel{min-width:0;height:30px;padding:0 5px;border:1px solid var(--line);
@@ -257,3 +257,5 @@ body .editorMenu{position:fixed;z-index:2000;background:white;border-radius:11px
  #computeBar .proofStatus{gap:2px}
  #computeBar #proofNavigation .proofCount{padding-inline:2px}
 }
+
+#inheritanceStatus{flex:none;background:var(--bg);padding:5px 12px;font-size:12px;line-height:1.4;overflow-wrap:anywhere;max-height:12vh;overflow:auto}

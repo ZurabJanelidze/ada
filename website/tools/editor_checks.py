@@ -118,7 +118,7 @@ afterSearchToggle.onclick=()=>{
     periodDraft?.draft===tr.startState.doc&&periodDraft.original.eq(tr.newDoc))return tr;
  tr=finishExtractedStatement(tr);""")
     html = once(html, 'function restoreProofs(){', 'function restoreProofs(){\n periodDraft=null;')
-    html = once(html, 'function performCheck(){', '''function performCheck(){
+    html = once(html, 'function dispatchCheck(){', '''function dispatchCheck(){
  if(forceRequest?.single){
    const {single}=forceRequest;forceRequest=false;queued=false;
    runOneProof(single);return
@@ -139,7 +139,7 @@ afterSearchToggle.onclick=()=>{
  const single=running?.single||forceRequest?.single;
  if(single){
    const seconds=oneProofSeconds(single.automatic);
-   if(!seconds||!single.find||single.naming||running?.proposal?.compact||single.seconds===seconds)return;
+   if(!seconds||single.naming||running?.proposal?.compact||single.seconds===seconds)return;
    single.seconds=seconds;single.priorMillis=0;
    if(running){
      forceRequest={single};queued=true;
@@ -175,7 +175,8 @@ afterSearchToggle.onclick=()=>{
    if(compact&&store.auto&&store.seconds)return acceptProposal(compact.done,compact.m,false);''',
                 ''' if(!valid||compact&&!expand){
    if(compact&&enabled&&store.seconds)return acceptProposal(compact.done,compact.m,false);
-   if(done.single)return failedOneProof(m.importError||m.rows?.[i]?.verdict?.message);''')
+   if(done.single)return failedOneProof(m.importError||(done.teamTimedOut?
+      'Time limit reached ('+limitText(done.single.seconds)+'). No step was added.':m.rows?.[i]?.verdict?.message));''')
     html = once(html, ' if(allowExpansion&&!compact&&store.insertSteps&&first){',
                 ' if(allowExpansion&&!compact&&expand&&first){')
     marker = '         &&checkProposal(original,i,expanded,{done,m}))return'

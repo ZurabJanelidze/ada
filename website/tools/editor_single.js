@@ -172,7 +172,7 @@ function requestOneProof(i,automatic=false){
  typedTheorem=null;
  const single={owner:active,doc:editor.state.doc,revision,importSet,i,find,automatic,insert,naming,
    pending:view.states[unit.index]==='dependent',
-   engine:selectedSearchEngine(),seconds:find&&!naming?oneProofSeconds(automatic):store.seconds};
+   engine:selectedSearchEngine(),seconds:oneProofSeconds(automatic)};
  forceRequest={single};queued=true;busy(true);
  const preparing=naming?'Preparing definition':'Preparing search';
  summary('waiting',find?preparing+'…':'Checking the written proof…');

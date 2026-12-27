@@ -425,27 +425,37 @@ def _search_policy(memory):
     else:
         mode = getattr(memory, 'uniform_search', True)
     # This value also identifies the policy in the editor's proof cache.
-    if getattr(memory, 'standard_search', False) and getattr(ada, '__version__', None) in ('57', '58', '59', '60'):
+    standard = (getattr(memory, 'standard_search', False) and
+                getattr(ada, '__version__', None) in ('57', '58', '59', '60'))
+    bound = getattr(memory, 'badge_bound', None)
+    injection = getattr(memory, 'badge_injection', None)
+    if bound is not None or injection is not None:
+        return (mode, standard, bound, injection)
+    if standard:
         return (mode, True)
     return mode
 
 
 @contextmanager
 def _proposal_scope(policy):
-    mode, standard = policy if isinstance(policy, tuple) else (policy, False)
+    mode, standard, *limits = policy if isinstance(policy, tuple) else (policy, False)
     if mode in ('jake', 'iris', 'saturated'):
         from ada_saturation import scope
         gate = scope()
     else:
         gate = _uniform_scope(mode)
     with gate:
-        previous = ada._instantiate_inference
+        previous = ada._instantiate_inference, ada.argument._record, ada.search_badge
         try:
             if standard:
                 ada._instantiate_inference = _standard_instance
+            if limits:
+                ada.search_badge = tuple(limits)
+                if not _uniform_active():
+                    ada.argument._record = _badge_record
             yield
         finally:
-            ada._instantiate_inference = previous
+            ada._instantiate_inference, ada.argument._record, ada.search_badge = previous
 
 
 def _uniform_target(goal, fixed, row, report=None):
@@ -457,14 +467,18 @@ def _uniform_target(goal, fixed, row, report=None):
     if mode in ('jake', 'iris', 'saturated'):
         from ada_saturation import saturated
         if not saturated(goal, fixed):
+            # A parallel recipe has not been replayed yet. A rejected goal
+            # must not return that proposal as a sequence of checked steps.
+            row.pop('checkedSteps', None)
             if mode == 'saturated':
-                raise _TimedOut('“Saturated proofs only” requires a saturated goal. Fill every place outside '
-                                'declarations or turn off “Saturated proofs only”.')
+                raise _TimedOut('This search requires a saturated goal. Fill the empty arguments outside '
+                                'declarations, or select a badge without S and turn off “Saturated proofs only”.')
             raise _TimedOut(f'{mode.title()} requires a saturated goal. Fill every place outside declarations '
                             'or choose another engine.')
         return
     issues = _uniform_issues(goal, fixed)
     if issues:
+        row.pop('checkedSteps', None)
         message = _uniform_message('goal', issues[0])
         row['uniformity'] = [message]
         raise _TimedOut(message + ' Revise the goal or turn off Uniform search.')
@@ -529,6 +543,24 @@ def _uniform_input(token, supplied, fixed):
     return value
 
 
+def _badge_record(self, kind, statement, name="", proof="", *, call=None, embedded=None):
+    # Check the same data used by the published badge before changing even a
+    # trial branch. A cited result can still have unused inputs. A rewrite or
+    # an embedded proof can supply several independent replacement maps.
+    if call or embedded:
+        bound, injection = ada.search_badge
+        measure = ada._replacement_grade if _ORDER_ZERO else _legacy_replacement_grade
+        try:
+            size, rank = measure(((kind, statement),), {0: (call, embedded)}, 0, 1)
+        except (ValueError, KeyError, TypeError, AttributeError, IndexError, RecursionError) as exc:
+            raise _NonUniform('Cannot determine the replacement maps of this proposal.') from exc
+        if bound is not None and size > bound:
+            raise _NonUniform(f'A replacement passes more than {bound} arguments.')
+        if injection is not None and rank > injection:
+            raise _NonUniform(f'A replacement does not satisfy I{injection}.')
+    return _normal_record(self, kind, statement, name, proof, call=call, embedded=embedded)
+
+
 def _uniform_record(self, kind, statement, name="", proof="", *, call=None, embedded=None):
     _require_uniform(statement, self._fixed_tokens, 'proof step')
     if ada.saturated_arguments_only:
@@ -536,7 +568,8 @@ def _uniform_record(self, kind, statement, name="", proof="", *, call=None, embe
             _require_uniform(proof, self._fixed_tokens, 'subargument')
         for value, scope in ada._recorded_replacements(call, embedded):
             _require_uniform(value, scope, 'replacement')
-    return _normal_record(self, kind, statement, name, proof, call=call, embedded=embedded)
+    record = _badge_record if ada.search_badge else _normal_record
+    return record(self, kind, statement, name, proof, call=call, embedded=embedded)
 
 
 _normal_instance = ada._instantiate_inference
@@ -547,6 +580,8 @@ ada.saturated_expression = _saturated_expression
 ada.uniform_expression = _uniform_expression
 ada.uniform_search_active = _uniform_active
 ada.saturated_arguments_only = False
+ada.search_badge = None
+DocumentCache.badge_bound = DocumentCache.badge_injection = None
 
 
 @contextmanager

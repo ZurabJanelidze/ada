@@ -77,7 +77,7 @@ try{
  await until(()=>window.adaCurrentStructure()?.structure==='U',30000);
  const counter=name=>id(name).querySelector('.badgeCount').textContent;
  assert(counter('nextUnbadged')==='0'&&counter('nextUnsaturatedProof')==='1'&&
-   counter('nextNonstandardProof')==='0','An ADA-generated, standard, unsaturated proof went into the wrong selection');
+   window.adaCurrentStructure()?.saturationBadge==='I0','An ADA-generated, standard, unsaturated proof went into the wrong selection');
  const generated=window.adaCurrentStructure().source;
  click('deleteUnsaturatedProofs');
  assert(id('dialog').open&&/1 proof will/.test(id('dialog').innerText),'Expected one generated proof to be removable');
@@ -98,7 +98,7 @@ try{
  assert(jobs.some(p=>String(p.id).startsWith('parallel-')),'Missing parallel batch probe');
  assert(badges().length===2&&badges().every(b=>b.dataset.state==='confirmed'),'Batch did not confirm both proofs');
  click(standard);
- await until(()=>window.adaCurrentStructure()?.standard===true,30000);
+ await until(()=>/^S\d+I[01]$/.test(window.adaCurrentStructure()?.saturationBadge),30000);
  assert(window.adaCurrentStructure().structure==='S','Expected both structural properties');
  click('proofOptions');
  await wait(120);

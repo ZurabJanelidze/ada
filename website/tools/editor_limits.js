@@ -21,12 +21,12 @@ function showLimit(){
  const duration=$('#duration');
  duration.textContent=limitText(store.proofSeconds);
  limit.setAttribute('aria-valuetext',description);
- duration.title=limit.title=description+'. Allow up to 10 hours for Find proof or Compute all proofs. Slide to zero to stop.';
+ duration.title=limit.title=description+'. Manual searches can use up to 10 hours. Automatic searches can use up to 10 minutes. Slide to zero to stop.';
  insertToggle.setAttribute('aria-checked',String(!!store.insertSteps))
 }
 function setSearchTime(seconds){
  store.proofSeconds=Math.max(0,Math.min(maximumProofTime,seconds));
- // Typing, automatic retries and individual steps retain their shorter limit.
+ // Only searches started by the editor have the shorter limit.
  store.seconds=Math.min(automaticSearchLimit,store.proofSeconds);
  showLimit()
 }
@@ -38,3 +38,22 @@ limit.max=searchTimes.length-1;
 setSearchTime(savedTime??60);
 limit.value=searchTimes.reduce((best,value,i)=>
  Math.abs(value-store.proofSeconds)<Math.abs(searchTimes[best]-store.proofSeconds)?i:best,0);
+
+// Leave the request in the normal queue until inheritance is ready. In
+// particular, do not start the batch alarm or the parallel workers yet.
+let waitingForInheritance;
+function performCheck(){
+ const pending=typeof prepareInheritance==='function'&&prepareInheritance();
+ if(!pending){dispatchCheck();return}
+ busy(true);
+ summary('waiting','Preparing inherited theories…');
+ if(waitingForInheritance===pending)return;
+ waitingForInheritance=pending;
+ pending.then(()=>{
+   if(waitingForInheritance!==pending)return;
+   waitingForInheritance=null;
+   // Stop, edits and kernel switches may have cancelled or replaced the
+   // request. Wake only the current queue and check its imports again.
+   if(queued&&ready&&!running&&!tokenQuery)performCheck()
+ })
+}

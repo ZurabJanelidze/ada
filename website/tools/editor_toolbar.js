@@ -300,7 +300,7 @@ function arrangeEditorTools(){
    };
    panel.onkeydown=e=>{
      // Preserve native slider and select keys, including Home and End.
-     if(e.target.matches('input[type=range],select')||!['ArrowUp','ArrowDown','Home','End'].includes(e.key))return;
+     if(e.target.matches('input,select')||!['ArrowUp','ArrowDown','Home','End'].includes(e.key))return;
      const entries=Array.from(panel.querySelectorAll('button:enabled,input[type=range]:enabled,select:enabled,a[href]'))
        .filter(entry=>!entry.closest('[hidden]'));
      const i=entries.indexOf(document.activeElement),n=entries.length;

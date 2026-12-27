@@ -103,6 +103,8 @@ class _Search:
         self.trial = trial
         self.remaining = attempts
         self.deadline = deadline
+        badge = getattr(ada, 'search_badge', None)
+        self.bound = badge[0] if badge else None
         # A graph holds entire candidate substitutions. Allow more on
         # longer searches, with a per-worker ceiling even without a timer.
         self.capacity = max(1024, int(512 * min(budget, 32)))
@@ -281,6 +283,14 @@ class _Search:
                 for binding in self.bindings(params, needs, env, index, terms):
                     key = law, tuple(binding[p] for p in params)
                     if key in uses:
+                        continue
+                    # A bare fixed head passes all its arguments. Drop it
+                    # before choosing a producer so a shorter admissible
+                    # map can still establish the same result. The editor
+                    # checks every actual map again on kernel replay.
+                    if self.bound is not None and any(
+                            isinstance(v, str) and v in self.pins and v.count('[]') > self.bound
+                            for v in key[1]):
                         continue
                     # Bound the size of recursive substitutions before
                     # inserting their proposed premises in the term index.

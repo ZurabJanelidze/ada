@@ -33,11 +33,23 @@ def theorem_creation(html):
     html = once(html, marker, marker + 'EditorState.transactionFilter.of(createTheoremCommand),')
     marker = '   if(update.docChanged||update.selectionSet)chosenProof=null;'
     html = once(html, marker, marker + '\n   listenForTheorem(update);')
-    marker = 'function performCheck(){'
+    marker = 'function dispatchCheck(){'
     html = once(html, marker, marker + """
  if(forceRequest?.discovery){
    const {discovery}=forceRequest;forceRequest=false;queued=false;
    runDiscovery(discovery);return
+ }""")
+    marker = ' if(running?.batch||forceRequest?.batch)return;'
+    html = once(html, marker, marker + """
+ const discovery=running?.discovery||forceRequest?.discovery;
+ if(discovery){
+   if(running?.edit||!store.proofSeconds||discovery.seconds===store.proofSeconds)return;
+   discovery.seconds=store.proofSeconds;
+   if(running?.discovery){
+     forceRequest={discovery};queued=true;
+     boot();busy(true)
+   }
+   return
  }""")
     marker = 'function finishResult(done,m){'
     html = once(html, marker, marker + '\n if(done.discovery){finishDiscovery(done,m);return}')

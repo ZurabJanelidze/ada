@@ -125,6 +125,17 @@ test('mixed engines try the same goal and credit the winning engine after strict
  assert.equal(rows[1].economy.engine,'leo')
 });
 
+test('a parallel timeout leaves only replay enabled and retains its cause',()=>{
+ const {env,workers,task}=sameProof(2,{1:'leo',2:'cole'});
+ workers[0].emit('search',{seconds:1.6});
+ env.now+=8001;
+ workers[0].emit('result');
+ assert.equal(task.teamTimedOut,true);
+ assert.equal(env.replay.seconds,0);
+ assert.equal(env.replay.searchLines.length,0);
+ assert.ok(workers.every(w=>w.stopped))
+});
+
 test('a mixed replay follows the winning lane even without a search record',()=>{
  for(const [first,second] of [['jake','lisa'],['leo','jake'],['iris','leo'],['jake','iris']]){
    const {env,workers,task}=sameProof(2,{1:first,2:second});

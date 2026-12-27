@@ -1,0 +1,81 @@
+"""Exercise the interactive editor's import worker without a browser."""
+import json
+from unittest import TestCase, main
+from unittest.mock import patch
+
+from search_separation import ROOT, runtime, source
+from check_editions import KERNELS
+
+
+class ImportReplay(TestCase):
+    def test_editor_replay(self):
+        html = (ROOT / 'public/editor/index.html').read_text(encoding='utf-8')
+        worker = source(html, 'worker')
+        script = worker[worker.index('import json,gc\nimport ada'):].split('\n  `);', 1)[0]
+        for version in KERNELS:
+            with self.subTest(kernel=version), runtime(html, kernel=version) as engine:
+                env = dict(_look_ahead=False, _proof_counts=None, _search_event=None,
+                           _checking_line=None, _search_found=None)
+                exec(script, env)
+                self.check_replay(version, engine, env['check_document'])
+
+    def check_replay(self, version, engine, check_document):
+        def check(job, lines, imports, snapshot=None, **extra):
+            packet = dict(id=job, lines=lines, numbers=[str(i+1) for i in range(len(lines))],
+                          imports=imports, snapshot=snapshot, seconds=0, searchLines=[], **extra)
+            result = json.loads(check_document(json.dumps(packet)))
+            self.assertNotIn('importError', result)
+            return result
+
+        def prepare(imports, prefix=None):
+            result = check('inherit-prepare', [], imports, prefix, captureImports=True)
+            self.assertEqual(result['reusedImports'], len(prefix['bindings']) if prefix else 0)
+            snapshot = result['verifiedPrefix']
+            self.assertEqual(snapshot['editorReplay'], version)
+            return snapshot
+
+        lines = ['Theory Parent', 'Formulators P(), Q(), a', 'Axiom P(a)',
+                 'Axiom For any F(), if F(a) then Q(a)', 'Theorem Q(a)', 'Proof',
+                 'Conclude by @4 with P(): Q(a)', 'QED']
+        parent = dict(alias='Parent', title='Parent', lines=lines, numbers=list('12345678'))
+        second = dict(alias='Other', title='Other', lines=['Extension Other', 'Theorem Q(a)', 'QED'],
+                      numbers=['1', '2', '3'])
+        branch = dict(parent, branch='B', lines=lines+['Theory B', 'Inherit @1', 'Theorem Q(a)'],
+                      numbers=parent['numbers']+['9', '10', '11'])
+        extension = dict(parent, python=True, lines=['Theory Parent', 'Axiom [Q[]][a][Q[a]]'],
+                         numbers=['1', '2'])
+        local = ['Theory Child', 'Theorem Q(a)']
+        prefix = prepare([parent])
+        for imports, snapshot in (
+                ([dict(parent, alias='New', title='New')], prefix),
+                ([parent, second], prepare([parent, second], prefix)),
+                ([branch], prepare([branch])),
+                ([extension], prepare([extension]))):
+            expected = check('languages', local, imports, pythonReplay=True)
+            with patch.object(engine, '_prepare_import', side_effect=AssertionError('Reparsed an import')), \
+                    patch.object(engine, '_verify_import', side_effect=AssertionError('Rechecked an import')):
+                self.assertEqual(check('languages', local, imports, snapshot, pythonReplay=True), expected)
+                export = check(1, local, imports, snapshot, pythonReplay=True)
+                self.assertEqual(export['reusedImports'], len(imports))
+                self.assertEqual(export['pythonTheory'], expected['pythonTheory'])
+                ordinary = check(2, local, imports, snapshot)
+                self.assertEqual(ordinary['reusedImports'], len(imports))
+                self.assertNotIn('pythonTheory', ordinary)
+
+        expected = check('languages', local, [parent], pythonReplay=True)
+        for damaged in (dict(prefix, pythonImports=[]), dict(prefix, languageImports=[]),
+                        dict(prefix, editorReplay=''), dict(prefix, entries=None)):
+            with patch.object(engine, '_verify_import', wraps=engine._verify_import) as verify:
+                self.assertEqual(check('languages', local, [parent], damaged, pythonReplay=True), expected)
+                self.assertEqual(verify.call_count, 1)
+                self.assertEqual(check(1, local, [parent], damaged, pythonReplay=True)['reusedImports'], 0)
+
+        # A presentation failure may lose the rendering, never the checked scope.
+        with patch.object(engine, '_language_rows', side_effect=RuntimeError('Unavailable')):
+            plain = check('inherit-prepare', [], [parent], captureImports=True)['verifiedPrefix']
+            self.assertNotIn('editorReplay', plain)
+            self.assertEqual(check(1, local, [parent], plain)['reusedImports'], 1)
+
+
+if __name__ == '__main__':
+    main()

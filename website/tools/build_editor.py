@@ -421,7 +421,7 @@ function busy(flag){
     html = replace_once(html, 'function boot(){', '''function boot(){
  // A solo search can restart as a team while later searches continue.
  if(running?.batch&&running.batch!==forceRequest?.batch)closeParallelSearch(running.batch);''')
-    html = replace_once(html, 'function performCheck(){', """function performCheck(){
+    html = replace_once(html, 'function performCheck(){', """function dispatchCheck(){
  if(forceRequest?.batch){
    const {batch}=forceRequest;forceRequest=false;queued=false;
    runProofBatch(batch);return
@@ -446,16 +446,24 @@ function busy(flag){
  if(!timedOut&&batch?.inserted&&batchCurrent(batch))
    msg='Stopped. '+batchKept(batch)+' Undo restores the previous text.';
  forceRequest=false;""")
-    # Use seconds in saved settings and worker requests. Find proof and
-    # Compute all proofs share the full range of the slider.
+    # Use seconds in saved settings and worker requests. Explicit checks
+    # may need a search for a written instruction in the manuscript.
     start = html.index("store.seconds=Number.isInteger(store.seconds)")
     end = html.index("\nshowLimit();", start) + len("\nshowLimit();")
     html = html[:start] + (TOOLS / 'editor_limits.js').read_text(encoding='utf-8') + html[end:]
     html = replace_once(html, ' store.seconds=+limit.value;showLimit();',
                         ' setSearchTime(searchTimes[limit.valueAsNumber]);\n if(store.proofSeconds)changeBatchTime(store.proofSeconds);')
-    html = replace_once(html, ' if(store.seconds&&running&&running.seconds!==store.seconds){',
+    html = replace_once(html, 'manual:manualRequest,seconds:store.seconds',
+                        'manual:manualRequest,seconds:manualRequest?store.proofSeconds:store.seconds')
+    html = replace_once(html, ''' if(store.seconds&&running&&running.seconds!==store.seconds){
+   const manual=running.manual;
+   clearClock();boot();requestCheck(manual)''',
                         ''' if(running?.batch||forceRequest?.batch)return;
- if(store.seconds&&running&&running.seconds!==store.seconds){''')
+ if(running?.uniformOnly||running?.plan||running?.polish||running?.proposal?.compact)return;
+ const seconds=running?.manual?store.proofSeconds:store.seconds;
+ if(seconds&&running&&running.seconds!==seconds){
+   const {manual,fullCheck,pythonReplay}=running;
+   clearClock();boot();requestCheck(manual,fullCheck||pythonReplay,pythonReplay)''')
     html = replace_once(html, " busy(false);\n summary('dirty',msg);blink(msg)",
                         " busy(false);\n stoppedProofOutput(batch);\n summary('dirty',msg);blink(msg)")
     html = replace_once(html, 'function showProofView(view,loading=false){',
@@ -499,7 +507,7 @@ function busy(flag){
                         """ view.report=lastResult.response.pendingEdits?null:{doc:editor.state.doc,result:lastResult};
  steps.style.minHeight='';if(panel.scrollTop!==y)panel.scrollTop=y;""")
     html = replace_once(html, 'Set a limit of 1 to 600 seconds (10 minutes) for each search, including individual steps and whole proofs.',
-                        'Set up to 10 hours for Find proof or Compute all proofs. Automatic searches and individual steps can use up to 10 minutes.')
+                        'Set up to 10 hours for a search you start, including a step requested in a written proof. Automatic searches can use up to 10 minutes.')
     html = replace_once(html, ' <h3>Proof search</h3>', """ <h3>Proof search</h3>
  <p>Choose the default engine beside <b>Proof search time</b>. All engines use the same proof checker. <b>Leo</b> uses the v22 search order. <b>Anna v4</b> combines local rules, follows equations and can strengthen an induction predicate when an induction principle is available. <b>Cole</b> tries short proofs across several methods before searching deeper. <b>Lisa v1</b> uses Anna’s approach and tries Scoped rule chaining (Strategy 23) earlier. <b>Jake v1</b> searches for saturated proofs. He uses the structure of the goal and the number of places in each formulator to select relevant rules. Every use of a formulator must fill all its places. Declarations and substitution templates can still have open places. <b>Iris v2</b> recognises equality and disjunction by the structure of their inferences. She uses compressed expressions throughout automatic search and translates each solution into ordinary [ADA] steps for checking. Jake and Iris require saturated proofs. <b>Tess v1</b> uses kernel v60 to combine independent rewrites in one deduction. She can also derive several premises together on the way to one conclusion. To try another engine on the gaps, change engines after the current run and choose <b>Compute all proofs</b> again.</p>
  <p>Click the [ADA] portrait beside QED to open a proof certificate. It shows the engine, search time for that proof, deduction count, Fitch depth sum and recorded strategy tree. Milo’s suggestions appear separately. The proof check reflects the current verdict, including when you have deferred confirmation.</p>
@@ -611,6 +619,8 @@ def build(editor, theories, output):
     html = install_verified_replays(html)
     from editor_search_rewrite import install as install_search_rewrites
     html = install_search_rewrites(html)
+    from editor_inheritance_cache import install as install_inheritance_cache
+    html = install_inheritance_cache(html)
     output.write_text(html, encoding="utf-8")
     if output.resolve() == (SITE / "public/editor/index.html").resolve():
         from build_publication_export import build as build_export

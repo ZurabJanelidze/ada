@@ -23,11 +23,38 @@ function searchPreference(name,defaultValue){
 const uniformFilter=searchPreference('uniform',true);
 const saturatedFilter=searchPreference('saturated',false);
 const standardFilter=searchPreference('standard',false);
+const badgeChoice=$('#badgeSearch'),badgeBound=$('#badgeBound'),badgeHelp=$('#badgeSearchHelp');
+const badgePreference='ada-proof-editor-badge-search';
+try{
+ const saved=JSON.parse(localStorage.getItem(badgePreference));
+ if(saved&&[...badgeChoice.options].some(option=>option.value===saved.code)){
+   badgeChoice.value=saved.code;
+   if(Number.isSafeInteger(saved.bound)&&saved.bound>=0)badgeBound.value=saved.bound
+ }
+}catch{}
+function badgeLimit(){
+ return badgeBound.validity.valid&&Number.isSafeInteger(badgeBound.valueAsNumber)?badgeBound.valueAsNumber:null
+}
+function saveBadgeChoice(){
+ if(badgeBound.validity.badInput||badgeBound.value!==''&&badgeLimit()===null){
+   badgeBound.value=badgeBound.dataset.previous||'';
+   blink('Enter a whole number from zero upwards, or leave the limit empty.')
+ }
+ badgeBound.dataset.previous=badgeBound.value;
+ try{localStorage.setItem(badgePreference,JSON.stringify({code:badgeChoice.value,bound:badgeLimit()}))}catch{}
+ refreshSearchFilters()
+}
+badgeBound.dataset.previous=badgeBound.value;
+badgeChoice.onchange=badgeBound.oninput=saveBadgeChoice;
 function searchFilters(snapshot){
- const saturatedSearch=snapshot?.saturatedSearch??saturatedFilter.enabled;
+ const code=badgeChoice.value;
+ const saturatedSearch=snapshot?.saturatedSearch??(code.startsWith('S')||saturatedFilter.enabled);
+ // Preserve explicit nulls when replaying a request without a limit.
+ const badgeBound=snapshot&&'badgeBound' in snapshot?snapshot.badgeBound:code.startsWith('S')?badgeLimit():null;
+ const badgeInjection=snapshot&&'badgeInjection' in snapshot?snapshot.badgeInjection:code.includes('I')?Number(code.at(-1)):null;
  return {
    uniformSearch:saturatedSearch||(snapshot?.uniformSearch??uniformFilter.enabled),
-   saturatedSearch,
+   saturatedSearch,badgeBound,badgeInjection,
    standardSearch:supportsStandard()&&(snapshot?.standardSearch??standardFilter.enabled)
  }
 }
@@ -38,10 +65,22 @@ function refreshSearchFilters(busy=$('#searchEngine').disabled){
    item.button.disabled=busy||locked
  };
  reflect(uniformFilter,options.uniformSearch,options.saturatedSearch);
- reflect(saturatedFilter,options.saturatedSearch);
+ const saturatedBadge=badgeChoice.value.startsWith('S');
+ reflect(saturatedFilter,options.saturatedSearch,saturatedBadge);
+ badgeChoice.disabled=badgeBound.disabled=busy;
+ badgeBound.hidden=badgeBound.labels[0].hidden=!saturatedBadge;
+ const required=(saturatedBadge?'S'+(options.badgeBound??''):'')+
+   (options.badgeInjection===null?'':'I'+options.badgeInjection)+'A';
+ const constraint=['Use all arguments in order or none.','Keep the original order. Omissions are allowed.',
+   options.standardSearch?'The standard filter also requires the original order.':'Reordering is allowed. Repetitions are excluded.'][options.badgeInjection];
+ const n=options.badgeBound;
+ const limit=n===null?'':n===0?'Pass on no arguments. ':'Pass on at most '+n+' argument occurrence'+(n===1?'':'s')+'. ';
+ badgeHelp.replaceChildren(el('strong','',required),document.createTextNode(' · '+
+   (badgeChoice.value?limit+(constraint||'The proof must be saturated.'):'Ada generates the proof. The filters below still apply.')));
+ badgeChoice.title='S requires saturation. Each occurrence passed on by a replacement counts towards n. A is automatic.';
  reflect(standardFilter,options.standardSearch,!supportsStandard());
  $('#deleteNonstandardProofs').disabled=busy||!supportsStandard();
- uniformFilter.button.title=options.saturatedSearch?'Saturated proofs are always uniform. Turn off Saturated proofs only to change this setting.':
+ uniformFilter.button.title=options.saturatedSearch?'Saturated proofs are always uniform. The current search requires saturation.':
    'Require uniform steps and specialisation templates.';
  standardFilter.button.title=supportsStandard()?'Use formal inputs at most once each, in their original order. Unused inputs are allowed.':
    'Select kernel v57 or later to search for standard specialisations.';

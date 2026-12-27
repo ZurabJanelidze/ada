@@ -104,7 +104,9 @@ INTERACTIVE = '''            # Measure the successful search separately from man
                     row['economy']['searchMillis'] = search_millis
                     if suggestions:
                         row['economy']['milo'] = suggestions
-                value = request'''
+                value = request
+            elif monotonic() >= search_deadline:
+                raise _TimedOut(f"Time limit reached ({seconds:g} s). No step was added.")'''
 
 
 def search_tag(path, tag='search-source'):
@@ -690,7 +692,13 @@ def attach_search(html, path=SEARCH):
     extra = '\n'.join(search_tag(path if item == SEARCH else item, tag) for tag, item in MODULES)
     tag = '<script id="language-source" type="text/plain">'
     html = once(html, tag, extra + '\n' + tag)
+    # An engine can exhaust all its strategies before the wall deadline.
+    # Keep that outcome distinct from a search that actually ran out of time.
+    marker = '    with _search_clock(seconds, number, report) as budget:'
+    html = once(html, marker, marker + '\n        search_deadline = monotonic() + budget')
     html = once(html, ORIGINAL, INTERACTIVE)
+    html = html.replace('No proof found within ADA’s search limits. No step was added.',
+                        'The engine finished searching before the time limit and found no proof. No step was added.')
     # An uncommitted proof has no entries in the notebook registry. Record
     # its own child arguments so explicit witness selections survive replay.
     marker = "nested, local = child\n                if children is None:\n                    "

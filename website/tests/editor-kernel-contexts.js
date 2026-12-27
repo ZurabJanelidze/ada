@@ -11,81 +11,87 @@ const parent={title:'Earlier',filename:'Earlier.ada',alias:'Earlier',inherited:t
   ].join('\n')};
 const sample=['// @imports '+JSON.stringify([parent]),'Theory 2 (Child).',
   'Theorem 2.1. Q(a).','Conclude Q(a). QED.'].join('\n');
-const input=get('upload'),files=new DataTransfer();
-files.items.add(new File([sample],'Child.ada',{type:'text/plain'}));
-input.files=files.files;await input.onchange({target:input});await until(idle);
-const post=Worker.prototype.postMessage,original=window.adaContexts,checks=[],shared=[];
+const post=Worker.prototype.postMessage,checks=[],preparations=[],aux=[];
 const picker=get('proofKernel');
-let published,override;
-window.adaContexts={
-  resolve(){
-    shared.push(picker.value);
-    return published?[published]:[]
-  },
-  remember(items,mode,context){
-    shared.push(picker.value);
-    published={...context,length:items.length}
-  }
-};
+let override;
 Worker.prototype.postMessage=function(packet,...args){
-  if(packet.imports?.length&&typeof packet.id==='number'){
-    const check={kernel:picker.value,candidates:packet.contexts?.length||0,saved:packet.contexts?.[0]};
-    checks.push(check);
-    if(override)packet={...packet,contexts:[override]};
+  if(packet.imports?.length){
+    const record={kernel:picker.value,id:packet.id,candidates:packet.contexts?.length||0,saved:packet.contexts?.[0]};
+    if(packet.id==='inherit-prepare'){
+      assert(packet.seconds===0&&packet.captureImports,'Inheritance must never start a search');
+      preparations.push(record)
+    }else if(typeof packet.id==='number'){
+      checks.push(record);
+      if(override)packet={...packet,contexts:[override]}
+    }else aux.push(record);
     this.addEventListener('message',({data:m})=>{
       if(m.kind!=='result'||m.id!==packet.id)return;
-      check.reused=m.reusedImports;
+      record.reused=m.reusedImports;
+      record.failed=m.importError
     })
   }
   return post.call(this,packet,...args)
 };
-async function replay(version,candidates,reuse,forced){
-  const before=checks.length;
-  picker.value=version;picker.dispatchEvent(new Event('change',{bubbles:true}));
-  override=forced;get('run').click();await until(idle,30000);
+async function open(raw){
+  const input=get('upload'),files=new DataTransfer();
+  files.items.add(new File([raw],'Child.ada',{type:'text/plain'}));
+  input.files=files.files;await input.onchange({target:input});await until(idle)
+}
+async function replay(version,forced){
+  const before=checks.length,count=preparations.length;
+  const change=picker.value!==version;
+  if(change){picker.value=version;picker.dispatchEvent(new Event('change',{bubbles:true}))}
+  override=forced;get('run').click();await until(idle,30000);override=null;
   const check=checks[before];
-  assert(check?.kernel===version&&check.candidates===candidates&&check.reused===reuse&&
+  assert(check?.kernel===version&&check.candidates===1&&check.reused===(forced?0:1)&&
     document.querySelector('#editor .proofBadge')?.dataset.state==='confirmed',
     'Unexpected v'+version+' replay '+JSON.stringify(check, (k,v)=>k==='saved'?!!v:v)+' '+get('checkStatus').textContent);
+  if(change)assert(preparations.length===count+1,'Expected one new analysis after changing to v'+version);
   return check.saved
 }
 try{
-  await replay('53',0,0);
-  assert(published?.gzip,'No legacy import was recorded');
-  // Deliberately forward a correctly hashed v53 snapshot to v55. Its worker
-  // must still reject it and recalculate the entire import from source.
-  await replay('55',0,0,published);
-  await replay('54',1,1);
-  const local=await replay('55',1,1);
-  assert(local?.gzip,'No independent v55 import was recorded');
-  await replay('53',1,0,local);
-  await replay('57',0,0,local);
-  const current=await replay('57',1,1);
-  assert(current?.gzip,'No independent v57 import was recorded');
-  await replay('55',1,0,current);
-  await replay('57',1,0,published);
-  await replay('57',1,1);
-  await replay('58',0,0,current);
-  const previous=await replay('58',1,1);
-  assert(previous?.gzip,'No independent v58 import was recorded');
-  await replay('57',1,0,previous);
-  await replay('58',1,0,published);
-  await replay('58',1,1);
-  await replay('59',0,0,previous);
-  const latest=await replay('59',1,1);
-  assert(latest?.gzip,'No independent v59 import was recorded');
-  await replay('58',1,0,latest);
-  await replay('59',1,0,published);
-  await replay('59',1,1);
-  await replay('60',0,0,latest);
-  const unified=await replay('60',1,1);
-  assert(unified?.gzip,'No independent v60 import was recorded');
-  await replay('59',1,0,unified);
-  await replay('60',1,0,published);
-  await replay('60',1,1);
-  assert(!shared.some(k=>['55','57','58','59','60'].includes(k)),'Local contexts touched the shared publication cache');
-  return {kernels:checks.map(c=>c.kernel),reused:checks.map(c=>c.reused)}
-}finally{
-  Worker.prototype.postMessage=post;
-  window.adaContexts=original
-}
+  await open(sample);
+  await until(()=>preparations.length>0);
+  const current=await replay('60');
+  assert(preparations.length===1&&current?.gzip,'No shared background result');
+  const language=get('languageMode');
+  language.value='ada';language.dispatchEvent(new Event('change',{bubbles:true}));
+  await until(()=>document.querySelector('.explicitExpression'),30000);
+  assert(aux.some(r=>r.id==='languages'&&r.candidates===1),'Language view missed the shared analysis');
+  language.value='source';language.dispatchEvent(new Event('change',{bubbles:true}));
+  let download;
+  const click=HTMLAnchorElement.prototype.click;
+  try{
+    HTMLAnchorElement.prototype.click=function(){
+      if(this.download.endsWith('.py'))download=fetch(this.href).then(r=>r.text());
+      else click.call(this)
+    };
+    get('file').click();
+    [...document.querySelectorAll('#pop button')].find(b=>b.textContent.includes('Export Python theory')).click();
+    await until(()=>download,30000);
+    const python=await download;
+    assert(python.includes('imported_1 = ada.argument(')&&python.includes('imported_1.')&&
+           checks.at(-1).reused===1,'Python export lost the inherited argument or rechecked it')
+  }finally{HTMLAnchorElement.prototype.click=click}
+  get('run').click();await until(idle,30000);
+  await open(sample);
+  await replay('60');
+  assert(preparations.length===1,'Repeated analysis on an unchanged plan');
+  const legacy=await replay('53',current);
+  await replay('54');
+  const v55=await replay('55',legacy);
+  const v57=await replay('57',v55);
+  const v58=await replay('58',v57);
+  const v59=await replay('59',v58);
+  await replay('60',v59);
+  await open(sample.replace('"first"','"second"'));
+  await replay('60');
+  assert(preparations.length===9,'Changing edition with the same text must invalidate the cache');
+  await open(sample.replace('Q(a). QED.', 'P(a). QED.'));
+  await until(()=>get('inheritanceStatus')?.textContent.includes('Earlier'));
+  get('run').click();await until(idle);
+  assert(!document.querySelector('#editor .proofBadge[data-state="confirmed"]'),'Invalid inheritance borrowed a verified plan');
+  assert(preparations.length===10,'Changed premises need a new check');
+  assert(aux.every(record=>record.candidates===1),'Auxiliary worker missed the shared analysis');
+  return {kernels:checks.map(c=>c.kernel),reused:checks.map(c=>c.reused),independent:preparations.length,aux:aux.length}
+}finally{Worker.prototype.postMessage=post}

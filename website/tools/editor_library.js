@@ -203,36 +203,13 @@ function inheritancePlan(items){
  }
 }
 async function checkInheritance(items,signal,progress){
- const {imports,importProofs}=inheritancePlan(items);
- // Resolve the proposed plan, never the open editor's old set of imports.
- const selected=sources;
- const contexts=await editorContexts()?.resolve(items,false,{signal});
+ const job={items,signal,selected:sources,version:kernelVersion,boolean:false,...inheritancePlan(items)};
  signal.throwIfAborted();
- if(sources!==selected)throw Error('The proof kernel changed. Check inheritance again.');
- const instance=workerEngine();
- let cancel;
- try{
-   await new Promise((resolve,reject)=>{
-     cancel=()=>reject(Error('Check cancelled.'));
-     signal.addEventListener('abort',cancel,{once:true});
-     instance.onerror=instance.onmessageerror=()=>reject(Error('The proof checker stopped.'));
-     instance.onmessage=({data:m})=>{
-       if(m.kind==='ready')instance.postMessage({id:'inherit-check',pythonReplay:true,boolean:false,
-         seconds:0,searchLines:[],lines:[],numbers:[],imports,importProofs,contexts});
-       if(m.kind==='proof-progress'&&m.inherited)
-         progress(m.checked,importProofs.slice(m.reusedImports||0).reduce((n,p)=>n+p.length,0));
-       if(m.kind==='failed')reject(Error(m.message));
-       if(m.kind==='result'){
-         if(m.importError||!Array.isArray(m.rows))reject(Error(m.importError||'The proof checker did not finish.'));
-         else resolve()
-       }
-     };
-     instance.postMessage({packed,sources})
-   })
- }finally{
-   signal.removeEventListener('abort',cancel);
-   instance.terminate()
- }
+ await analyseImports(job,true,progress);
+ signal.throwIfAborted();
+ if(sources!==job.selected)throw Error('The proof kernel changed. Check inheritance again.');
+ if(job.failure)throw Error(job.failure.importError);
+ return job
 }
 
 function inheritedEdition(p,pack,reload,existing=importList()){
@@ -388,9 +365,10 @@ async function pickParent(reload=''){
        const invalid=records.find(r=>r.problem);
        if(invalid)throw Error(invalid.item.title+' — '+invalid.problem);
        if(!present())return;
-       await checkInheritance(branch,aborter.signal,(n,total)=>{
+       const checked=await checkInheritance(branch,aborter.signal,(n,total)=>{
          state.textContent=message+' · '+n+' of '+total+' proofs checked'
        });
+       if(branch.length===items.length)proposedAnalyses.set(items,checked);
        if(!present())return;
        guard()
      }

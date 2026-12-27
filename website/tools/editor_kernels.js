@@ -26,30 +26,6 @@ function replayKernel(version){
 function proofCheckContext(seal,version=kernelVersion){
  return replayKernel(version)==='53'?undefined:proofFingerprint(['ADA'+version+(version==='57'?'.3':'.1'),seal])
 }
-// Keep local imports separate for each kernel. Entries expire with the
-// import objects and are still checked against each worker's plan hash.
-function localContexts(){
- const checkedImports=new WeakMap();
- return {
-   resolve(items,boolean){
-     const entry=checkedImports.get(items.at(-1));
-     if(!entry||entry.boolean!==boolean||items.length!==entry.items.length||
-        items.some((item,i)=>item!==entry.items[i]))return [];
-     return [entry.context]
-   },
-   remember(items,boolean,context){
-     if(items.length)checkedImports.set(items.at(-1),{
-       items:items.slice(),boolean,context:{...context,length:items.length}
-     })
-   }
- }
-}
-const replayCaches=Object.fromEntries(kernelChoices
- .filter(([version])=>replayKernel(version)!=='53')
- .map(([version])=>[version,localContexts()]));
-function editorContexts(){
- return replayKernel(kernelVersion)==='53'?window.adaContexts:replayCaches[kernelVersion]
-}
 function kernelControl(){
  const row=el('div','kernelControl'),label=el('label','','Proof kernel'),picker=el('select');
  picker.id=label.htmlFor='proofKernel';
@@ -80,7 +56,7 @@ function kernelControl(){
    // No worker handles, checked rows or translated text cross versions.
    stopStructureWorker();
    languageJob?.terminate();languageJob=null;languageCache=null;
-   vocabulary=null;libraryEntries=[];libraryOrigins={};
+   refreshImports(true);
    renderSourceProofs([]);
    restoreProofs();
    editor.dispatch({effects:[validate.of([]),verificationEffect.of(null),structureEffect.of(null)]});

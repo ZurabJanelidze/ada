@@ -47,7 +47,7 @@ function requestDiscovery(i){
  if(running?.batch||forceRequest?.batch||running?.single||running?.discovery||forceRequest?.discovery){
    blink('Wait for the current search to finish or choose Stop.');return
  }
- const discovery={doc,owner:active,revision,importSet,boolean:active.boolean,i,seconds:store.seconds,
+ const discovery={doc,owner:active,revision,importSet,boolean:active.boolean,i,seconds:store.proofSeconds,
    engine:selectedSearchEngine(),rows,choices:[],exclude:[],base:currentBase()};
  forceRequest={discovery};queued=true;busy(true);
  summary('waiting','Reading the theory for a new theorem…');

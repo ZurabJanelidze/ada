@@ -70,25 +70,25 @@ test('free slots and standard specialisation are independent including hidden pr
   assert.ok(legacy.structureLines.every(line=>!('freeSlots' in line)));
 });
 
-test('proof index separates named inputs, unary duplication and unfinished proofs',()=>{
+test('proof index uses the strongest I qualifier for each proof and leaves unfinished proofs ungraded',()=>{
   const ui=readFileSync(new URL('../tools/editor_structure.js',import.meta.url),'utf8');
+  const badges=readFileSync(new URL('../public/assets/structure-badge.js',import.meta.url),'utf8');
+  const window={};
+  runInNewContext(badges,{window,URL,document:{currentScript:{src:'https://lab.example/assets/structure-badge.js'}}});
   const index=runInNewContext(ui.slice(ui.indexOf('function structureProofs('),
-    ui.indexOf('function showStructureReport('))+'\nstructureProofs',{unitHasWrittenProof:()=>true});
-  const units=[0,2,4,6].map(claim=>({claim,body:[claim+1],rows:[claim,claim+1]}));
-  const view={layout:{units,meta:Array.from({length:8},()=>({}))}};
-  const ok={value:'S',standard:true,freeSlots:true};
+    ui.indexOf('function showStructureReport('))+'\nstructureProofs',{window,unitHasWrittenProof:()=>true});
+  const units=[0,2,4,6,8].map((claim,index)=>({index,claim,body:[claim+1],rows:[claim,claim+1]}));
+  const view={layout:{units,meta:Array.from({length:10},()=>({}))}};
+  const ok={value:'S',saturationBadge:'S0I0'};
   const mixed=index({structureLines:[
-    ok,{...ok,freeSlots:false},ok,{...ok,standard:false},
-    {...ok,freeSlots:false},ok,ok,{value:'?'}
+    ok,{...ok,saturationBadge:'S2I1'},ok,{...ok,saturationBadge:'S2'},
+    {...ok,saturationBadge:'S3I2'},ok,ok,{value:'?'},ok,{value:'U',saturationBadge:'I2'}
   ]},view);
-  assert.deepEqual([...mixed.noFreeSlots],[0]);
-  assert.deepEqual([...mixed.freeSlots],[2,4]);
-  assert.deepEqual([...mixed.nonstandard],[2]);
-  assert.equal(mixed.unknown.noFreeSlots,1);
-  const complete=index({freeSlots:true,structureLines:Array(8).fill({value:'S'})},view);
-  assert.deepEqual([...complete.freeSlots],[0,2,4,6]);
-  const legacy=index({standard:true,structureLines:Array(8).fill({value:'S'})},view);
-  assert.equal(legacy.unknown.noFreeSlots,4);
-  assert.equal(legacy.noFreeSlots.size,0);
-  assert.equal(legacy.freeSlots.size,0);
+  assert.deepEqual(Array.from(mixed.codes,entry=>[...entry]),[[0,'S2I1'],[1,'S2'],[2,'S0I0'],[4,'I2']]);
+  assert.deepEqual([...mixed.nonstandard],[2,8]);
+  assert.deepEqual([...mixed.unsaturated],[8]);
+  assert.equal(mixed.unknown.nonstandard,1);
+  const legacy=index({standard:true,freeSlots:true,structureLines:Array(10).fill({value:'S'})},view);
+  assert.equal(legacy.unknown.nonstandard,5);
+  assert.equal(legacy.nonstandard.size,0);
 });

@@ -269,7 +269,12 @@ function replayTeam(t,winner,winnerEngine){
  // If the whole goal cannot be replayed, the selected engine may still
  // try it from scratch within the remainder of the same deadline.
  packet.seconds=left;
- if(!left)packet.searchLines=[];
+ if(!left){
+   // The final replay cannot search. Preserve the cause of any miss
+   // instead of reporting that the author switched off proof search.
+   packet.searchLines=[];
+   task.teamTimedOut=true
+ }
  proofLens.activity(task,winner?'Checking proposed proof':'Preparing context');
  worker.postMessage(packet)
 }

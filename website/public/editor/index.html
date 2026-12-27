@@ -2092,7 +2092,7 @@ body .editorMenu{position:fixed;z-index:2000;background:white;border-radius:11px
 #computeBar #proofFilterMenuPanel .filterCaption small{display:block;font-size:11px;font-weight:400;color:var(--sub);margin-top:2px}
 #computeBar #proofFilterMenuPanel [aria-pressed=false] svg{visibility:hidden}
 #computeBar #proofFilterMenuPanel [aria-pressed=true] :is(.filterCaption,svg){color:var(--green)}
-#proofOptionsPanel{width:min(278px,calc(100vw - 12px))}
+#proofOptionsPanel{width:min(322px,calc(100vw - 12px))}
 #proofOptionsPanel .kernelControl{display:flex;flex:none;align-items:center;justify-content:space-between;
  padding:5px 10px 9px;border-bottom:1px solid var(--line);margin-bottom:3px;color:var(--ink);font:500 13px system-ui}
 #proofOptionsPanel #proofKernel{min-width:0;height:30px;padding:0 5px;border:1px solid var(--line);
@@ -2245,6 +2245,8 @@ body .editorMenu{position:fixed;z-index:2000;background:white;border-radius:11px
  #computeBar .proofStatus{gap:2px}
  #computeBar #proofNavigation .proofCount{padding-inline:2px}
 }
+
+#inheritanceStatus{flex:none;background:var(--bg);padding:5px 12px;font-size:12px;line-height:1.4;overflow-wrap:anywhere;max-height:12vh;overflow:auto}
 
 #editorHeader #viewMenuPanel .languageOption[aria-pressed=true]{background:var(--mint);color:var(--green)}
 #editorHeader #viewMenuPanel .languageOption[aria-pressed=true]::after{content:"✓";margin-left:auto}
@@ -3022,6 +3024,19 @@ body.hideStructureBadges :is(.structureBadge,#manuscriptStructure){display:none!
 #editorHeader #proofOptionsPanel button[hidden],#editorHeader #viewMenuPanel button[hidden],
 #editorHeader #proofFilterMenuPanel button[hidden]{display:none!important}
 
+#proofOptionsPanel #badgeSearchControl {
+ display:grid;grid-template-columns:minmax(0,1fr) 94px;gap:6px 8px;align-items:center;
+ padding:6px 10px 9px;border-bottom:1px solid var(--line);margin-bottom:3px;
+ font:500 13px system-ui;color:var(--ink)
+}
+#badgeSearchControl :is(select,input) {
+ box-sizing:border-box;min-width:0;width:100%;height:30px;padding:0 6px;border:1px solid var(--line);
+ border-radius:6px;background:var(--mint);color:var(--green);font:inherit;font-size:12px
+}
+#badgeSearchControl [hidden]{display:none}
+#badgeSearchHelp{grid-column:1/-1;color:var(--sub);font:400 12px/1.4 system-ui;white-space:normal}
+#badgeSearchHelp strong{color:var(--green)}
+
 </style>
 <style data-editor-only>
 #miloOutput{margin:6px 2px 10px;font-size:13px;line-height:1.45;color:var(--sub);overflow-wrap:anywhere}
@@ -3253,7 +3268,7 @@ body:has(#source[data-language=notebook])>#toast{position:fixed;bottom:0;max-wid
       <span>Check <span id="checkTime"></span></span>
     </span>
   </span>
-  <input id="limit" type="range" min="0" max="600" step="1" value="60" aria-label="Proof search time" title="Allow up to 10 hours for Find proof or Compute all proofs. Slide to zero to stop.">
+  <input id="limit" type="range" min="0" max="600" step="1" value="60" aria-label="Proof search time" title="Manual searches can use up to 10 hours. Automatic searches can use up to 10 minutes. Slide to zero to stop.">
   <output id="duration" for="limit">60 s</output>
   <button id="computeAllProofs" title="Compute all proofs within one time limit, including checking" aria-label="Compute all proofs" aria-describedby="batchHelp"><i data-i="play"></i><span>Compute all proofs</span></button>
   <button id="deleteUnbadgedProofs" title="Delete only proofs without Ada generation credit" aria-haspopup="dialog"><i data-i="trash-2"></i><span>Delete proofs without A</span></button>
@@ -3265,6 +3280,23 @@ body:has(#source[data-language=notebook])>#toast{position:fixed;bottom:0;max-wid
   <div class="grow"></div>
   <button id="depGraph" data-icon="dependence" aria-haspopup="dialog" title="Dependence graph"><span>Dependence graph</span></button>
   <button id="checkEdit" hidden title="Check the pending edits and affected proofs" aria-keyshortcuts="Control+Enter Meta+Enter"><i data-i="circle-check"></i>Check edit</button>
+  <div id="badgeSearchControl">
+    <label for="badgeSearch">Required badge</label>
+    <select id="badgeSearch" autocomplete="off" aria-describedby="badgeSearchHelp">
+      <option value="">Any</option>
+      <option value="S">S</option>
+      <option value="SI0">S with I0</option>
+      <option value="SI1">S with I1</option>
+      <option value="SI2">S with I2</option>
+      <option value="I0">I0</option>
+      <option value="I1">I1</option>
+      <option value="I2">I2</option>
+    </select>
+    <label for="badgeBound" hidden>Maximum per replacement</label>
+    <input id="badgeBound" hidden type="number" min="0" step="1" inputmode="numeric" placeholder="Any"
+      title="Maximum number of argument occurrences passed on by each replacement. Leave blank for no limit.">
+    <div id="badgeSearchHelp"></div>
+  </div>
   <button id="uniformSearch" role="switch" aria-checked="true" aria-label="Uniform search"
     title="Require uniform steps and specialisation templates. Jake and Iris always require saturated proofs.">
     <span class="switch"></span><span>Uniform search</span></button>
@@ -3428,7 +3460,7 @@ async function readADAContext(items,boolean,candidates){
  const aliases=new Set();
  let limit=0;
  for(const item of items){
-   if(item.branch||item.python||!/^[A-Za-z_]\w*$/.test(item.alias)||aliases.has(item.alias))break;
+   if(!/^[A-Za-z_]\w*$/.test(item.alias)||aliases.has(item.alias))break;
    aliases.add(item.alias);limit++
  }
  for(let n=limit;n>0;n--){
@@ -3684,7 +3716,7 @@ def check_document(raw):
         if data['id']=='languages':
             # Recipes, when present, replay as real checked steps. A missing
             # or stale recipe must never start a new proof search in a view.
-            data.update(seconds=0, searchLines=[], snapshot=None)
+            data.update(seconds=0, searchLines=[])
             if cache.run is None:
                 cache.language_imports=[]
         local=data.get('local')
@@ -3708,6 +3740,8 @@ def check_document(raw):
         cache.search_lines=set(data['searchLines']) if 'searchLines' in data else None
         cache.uniform_search=data.get('uniformSearch',True) is not False
         cache.saturated_search=data.get('saturatedSearch') is True
+        cache.badge_bound=data.get('badgeBound')
+        cache.badge_injection=data.get('badgeInjection')
         cache.standard_search=data.get('standardSearch') is True and getattr(ada,'__version__',None) in ('57','58','59','60')
         cache.replay_lines=data.get('replayLines', {})
         stored = data.get('structureReplay') if getattr(ada, '__version__', None) in ('57', '58', '59', '60') else None
@@ -3737,6 +3771,8 @@ def check_document(raw):
         cache.import_snapshot=(snapshot if isinstance(snapshot, dict)
                                and snapshot.get('kernel', '53')==family else None)
         cache.capture_imports=data.get('captureImports',False)
+        cache.prepare_replay=cache.capture_imports and data['id'] in ('inherit-prepare','inherit-check')
+        cache.requested_replay=bool(data.get('pythonReplay'))
         cache.captured_imports=None
         cache.proof_progress=(data.get('proofGroups'),_proof_counts)
         cache.import_progress=(data['importProofs'],_proof_counts) if data.get('importProofs') else None
@@ -3918,6 +3954,7 @@ def check_document(raw):
        const snapshot=result.verifiedPrefix;
        delete result.verifiedPrefix;
        try{result.importContext=await writeADAContext(m.imports,m.boolean,snapshot)}catch{}
+       if(!result.importContext&&m.id==='inherit-prepare')result.checkedSnapshot=snapshot
      }
      emit({kind:'result',id:m.id,...result});
    }catch(err){
@@ -112761,7 +112798,7 @@ def propose(trial, request, hints, row, budget, *, similar, pattern, max_depth,
         finally:
             net._node_pool.reset(token)
 </script>
-<script id="tess-source" type="text/plain" data-version="d1232d291be5a5765ccbbcbb5d6a42c9a04d32d4f958f61715c891b869fe054d">"""Tess v1. Search for a short sequence of simultaneous rewrites in ADA v60.
+<script id="tess-source" type="text/plain" data-version="13a43e51b24c132ff7ca5e029bd37daabc26e4d6398110b8ef3f897d965389fb">"""Tess v1. Search for a short sequence of simultaneous rewrites in ADA v60.
 
 All goals at a boundary share one graph of possible rule applications.
 Work backwards to discover relevant instances and forwards to determine
@@ -112866,6 +112903,8 @@ class _Search:
         self.trial = trial
         self.remaining = attempts
         self.deadline = deadline
+        badge = getattr(ada, 'search_badge', None)
+        self.bound = badge[0] if badge else None
         # A graph holds entire candidate substitutions. Allow more on
         # longer searches, with a per-worker ceiling even without a timer.
         self.capacity = max(1024, int(512 * min(budget, 32)))
@@ -113044,6 +113083,14 @@ class _Search:
                 for binding in self.bindings(params, needs, env, index, terms):
                     key = law, tuple(binding[p] for p in params)
                     if key in uses:
+                        continue
+                    # A bare fixed head passes all its arguments. Drop it
+                    # before choosing a producer so a shorter admissible
+                    # map can still establish the same result. The editor
+                    # checks every actual map again on kernel replay.
+                    if self.bound is not None and any(
+                            isinstance(v, str) and v in self.pins and v.count('[]') > self.bound
+                            for v in key[1]):
                         continue
                     # Bound the size of recursive substitutions before
                     # inserting their proposed premises in the term index.
@@ -117888,7 +117935,59 @@ def _python_steps(A, start, stop=None, *, target=None, children=None, theorem=No
     return '\n'.join(code) if target or len(code) > 2 else ''
 
 
-def _python_theory(records, numbers, strict, visible, options, imports, *, preview=None):
+
+class _ReplayProjections(list):
+    """Optional renderings for the background import pass."""
+
+
+def _save_editor_replay(snapshot, imports, options, projections):
+    """Save display data separately from the checked public scope."""
+    if len(projections) != len(imports) or not all(projections):
+        return
+    replay = _python_theory([], [], [], [], options, imports, imports_only=True)
+    if 'pythonImports' in replay:
+        # _prepare_import normalizes extension headings and closing QEDs.
+        # Record the few changed lines instead of duplicating the source or
+        # reparsing each inherited command when reopening a language view.
+        edits = [[[i, line] for i, line in enumerate(view['lines']) if line != item['lines'][i]]
+                 for item, view in zip(imports, projections)]
+        snapshot.update(editorReplay=getattr(ada, '__version__', '53'),
+                        pythonImports=replay['pythonImports'],
+                        languageEdits=edits,
+                        languageImports=[item['rows'] for item in projections])
+
+
+def _restore_editor_replay(snapshot, imports, base):
+    """Use only editor snapshots of this kernel. Never evaluate Python text."""
+    if snapshot.get('editorReplay') != getattr(ada, '__version__', '53'):
+        raise ValueError('Missing editor replay.')
+    bodies, groups, edits = snapshot['pythonImports'], snapshot['languageImports'], snapshot['languageEdits']
+    if (not isinstance(bodies, list) or len(bodies) != len(snapshot['scopes'])
+            or not isinstance(edits, list) or len(edits) != len(imports)
+            or not isinstance(groups, list) or len(groups) != len(imports)):
+        raise ValueError('Incomplete editor replay.')
+    # A single branch can introduce several arguments. Each argument has
+    # a Python body, whereas the language view groups rows by source file.
+    for index in range(len(bodies), 0, -1):
+        body = bodies[index-1]
+        if not isinstance(body, str) or not body.startswith('imported_'+str(index)+' = ada.argument('):
+            raise ValueError('Missing Python replay.')
+        base._python_import_steps = body.partition('\n')[2]
+        base = base._parent
+    result = []
+    for item, rows, changes in zip(imports, groups, edits):
+        if (not isinstance(rows, list) or len(rows) != len(item['lines'])
+                or any(not isinstance(row, dict) or 'kind' not in row or 'status' not in row for row in rows)):
+            raise ValueError('Missing language rows.')
+        lines = item['lines'][:]
+        for index, value in changes:
+            lines[index] = value
+        result.append(dict(title=item['title'], alias=item['alias'], lines=lines,
+                           numbers=list(map(str, item['numbers'])), rows=rows))
+    return result
+
+
+def _python_theory(records, numbers, strict, visible, options, imports, *, preview=None, imports_only=False):
     """Replay the strict argument records. Never turn a deferred claim, a
     provisional proof or a proof-search result string into an assumption.
     """
@@ -117904,7 +118003,7 @@ def _python_theory(records, numbers, strict, visible, options, imports, *, previ
                 return unavailable('Line '+str(n)+' still needs verification. Check the complete proof before exporting.')
         # A draft may assign a different fresh spelling to a local binder.
         # Export exactly the checked branch, including its original pins.
-    if preview is None and not any(r['status']=='ok' for r in strict):
+    if not imports_only and preview is None and not any(r['status']=='ok' for r in strict):
         return unavailable('Enter a theory or argument and check it before exporting.')
 
     code = ['import ada', '']
@@ -117953,13 +118052,24 @@ def _python_theory(records, numbers, strict, visible, options, imports, *, previ
                 sources.append(item)
         if len(chain) != len(sources):
             return unavailable('The imported theory context cannot be exported.')
+        bodies = []
         for index, (item, arg) in enumerate(zip(sources, reversed(chain)), 1):
             name = 'imported_'+str(index)
             code.extend(['', '# Imported public premises from a trusted Python extension.'
                          if item.get('python') else '# Imported theory.'])
+            # Rebuild the header in case this child renamed its last parent.
+            first = len(code)
             argument(name, arg, parent, item['title'])
-            record(arg)
+            if getattr(arg, '_restored_import', False):
+                if arg._python_import_steps:
+                    code.append(arg._python_import_steps)
+            else:
+                record(arg)
+            if imports_only:
+                bodies.append('\n'.join(code[first:]))
             parent = name
+        if imports_only:
+            return dict(pythonImports=bodies)
 
         for index, (n, row, rec) in enumerate(zip(numbers, strict, records)):
             if row['status']=='idle':
@@ -121784,6 +121894,7 @@ def _search_goal_body(A, request, hints, row, seconds, number, report, similar, 
                 pass
     start = len(A._steps)
     with _search_clock(seconds, number, report) as budget:
+        search_deadline = monotonic() + budget
         value = None
         if rules:
             # Leave most of the same search budget for the selected engine.
@@ -121883,6 +121994,8 @@ def _search_goal_body(A, request, hints, row, seconds, number, report, similar, 
                     if suggestions:
                         row['economy']['milo'] = suggestions
                 value = request
+            elif monotonic() >= search_deadline:
+                raise _TimedOut(f"Time limit reached ({seconds:g} s). No step was added.")
     if strict and getattr(report, 'memory', None) is not None and value and value == request and len(A._steps) > start:
         try:
             row['checkedSteps'] = _proof_recipe(A, start)
@@ -122180,8 +122293,14 @@ def _verify_import(src, item, base, B, refs, named, origins, seconds, report, hi
             if not all(same(*pair) for pair in zip(rows,expected)):
                 raise ValueError('Line '+numbers[changed[0]]+' depends on a later proof. Move the proof before its first use and import again.')
     if language_imports is not None:
-        language_imports.append(dict(title=item['title'], alias=item['alias'], lines=src,
-                                     numbers=numbers, rows=_language_rows(records, rows, rows)))
+        try:
+            view = dict(title=item['title'], alias=item['alias'], lines=src,
+                        numbers=numbers, rows=_language_rows(records, rows, rows))
+        except Exception:
+            if not isinstance(language_imports, _ReplayProjections):
+                raise
+            view = None
+        language_imports.append(view)
     history.update(trial)
     return rows, frame
 
@@ -122392,6 +122511,8 @@ def _prepare_document(boolean, imports, seconds, report, import_progress=None, s
             if not 0 < start <= len(imports):
                 raise ValueError('Invalid context length.')
             data = _restore_import_context(snapshot, B, imports[:start])
+            if language_imports is not None:
+                language_imports.extend(_restore_editor_replay(snapshot, imports[:start], data['options']['base']))
             seed = (data['options'],data['entries'])
         except Exception:
             ada._Exp.clear()
@@ -122399,7 +122520,7 @@ def _prepare_document(boolean, imports, seconds, report, import_progress=None, s
             ada._notebook[:],ada._expNo = saved[1:]
             if outer is not None:
                 base._lineNo,base._lines = outer
-            return _prepare_document(boolean, imports, seconds, report, import_progress)
+            return _prepare_document(boolean, imports, seconds, report, import_progress, language_imports=language_imports)
     elif seed:
         start = len(imports)-1
     if seed:
@@ -122769,6 +122890,9 @@ class DocumentCache:
                 # the independent Lab check is pending. A search performed
                 # during import must never stand in for a written proof.
                 capture=getattr(self,'capture_imports',False)
+                projections=getattr(self,'language_imports',None)
+                if projections is None and (getattr(self,'prepare_replay',False) or getattr(self,'requested_replay',False)):
+                    projections=_ReplayProjections()
                 def import_search(number, limit):
                     nonlocal capture
                     capture=False
@@ -122778,7 +122902,7 @@ class DocumentCache:
                 data=_prepare_document(boolean,imports,0 if getattr(self,'search_lines',None) is not None else seconds,
                                        import_search if capture or import_search.check_sample is not None else report,
                                        getattr(self,'import_progress',None),getattr(self,'import_snapshot',None),
-                                       language_imports=getattr(self,'language_imports',None))
+                                       language_imports=projections)
                 self.import_snapshot=None
                 if 'importError' in data:
                     self.__init__()
@@ -122792,6 +122916,11 @@ class DocumentCache:
                         self.captured_imports=_dump_import_context(self.options,self.entries,imports)
                     except Exception:
                         self.captured_imports=None
+                    if self.captured_imports and getattr(self,'prepare_replay',False):
+                        try:
+                            _save_editor_replay(self.captured_imports,imports,self.options,projections)
+                        except Exception:
+                            pass  # The checked scope remains usable without either view.
                 self.run=_Run(self.options)
             run=self.run
             ada._expNo=run.expno
@@ -122805,8 +122934,9 @@ class DocumentCache:
             modes=getattr(self,'_uniform_modes',())
             requested=getattr(self,'search_lines',None)
             for old,new,row in zip(self.rows_key,keys,run.rows):
-                if (seconds>0 and row['kind'] in ('prove','compute') and
-                        (requested is None or str(new[0]) in requested) and
+                if (row['kind'] in ('prove','compute') and
+                        ((seconds>0 and (requested is None or str(new[0]) in requested)) or
+                         str(new[0]) in (getattr(self,'replay_lines',None) or {})) and
                         (start>=len(modes) or modes[start]!=mode)):
                     break
                 if new[0]==getattr(self,'conditional_line',None):
@@ -122864,7 +122994,7 @@ class DocumentCache:
             if getattr(self, 'language_imports', None) is not None:
                 return _language_view(run, numbers, audit, rows, options, imports, self.language_imports)
             result = dict(rows=rows,scopes=scopes,origins=options['origins'],entries=self.entries)
-            if getattr(self, 'export_python', True) and not self.reused_imports:
+            if getattr(self, 'export_python', True) and (not self.reused_imports or getattr(self, 'requested_replay', False)):
                 events = (getattr(step, 'event', None) for step in run.log)
                 result.update(_python_theory(events,numbers,audit,rows,options,imports))
             return result
@@ -123920,7 +124050,7 @@ def _run_lines(lines, numbers, base, B, imported, named, origins, seconds, repor
                         value, message = None, str(exc)
                     if not value:
                         frame.bad = True
-                        row.update(status='miss', message=message or 'No proof found within ADA’s search limits. No step was added.')
+                        row.update(status='miss', message=message or 'The engine finished searching before the time limit and found no proof. No step was added.')
                         continue
                 elif not body:
                     command = 'Prove' if kind == 'compute' else kind.capitalize()
@@ -124084,7 +124214,7 @@ def _run_lines(lines, numbers, base, B, imported, named, origins, seconds, repor
                         value, message = None, str(exc)
                     if not value:
                         frame.bad = True
-                        row.update(status='miss', message=message or "No proof found within ADA’s search limits. No step was added.")
+                        row.update(status='miss', message=message or "The engine finished searching before the time limit and found no proof. No step was added.")
                         continue
                 if not value:
                     raise ValueError("This line did not establish a result.")
@@ -124710,27 +124840,37 @@ def _search_policy(memory):
     else:
         mode = getattr(memory, 'uniform_search', True)
     # This value also identifies the policy in the editor's proof cache.
-    if getattr(memory, 'standard_search', False) and getattr(ada, '__version__', None) in ('57', '58', '59', '60'):
+    standard = (getattr(memory, 'standard_search', False) and
+                getattr(ada, '__version__', None) in ('57', '58', '59', '60'))
+    bound = getattr(memory, 'badge_bound', None)
+    injection = getattr(memory, 'badge_injection', None)
+    if bound is not None or injection is not None:
+        return (mode, standard, bound, injection)
+    if standard:
         return (mode, True)
     return mode
 
 
 @contextmanager
 def _proposal_scope(policy):
-    mode, standard = policy if isinstance(policy, tuple) else (policy, False)
+    mode, standard, *limits = policy if isinstance(policy, tuple) else (policy, False)
     if mode in ('jake', 'iris', 'saturated'):
         from ada_saturation import scope
         gate = scope()
     else:
         gate = _uniform_scope(mode)
     with gate:
-        previous = ada._instantiate_inference
+        previous = ada._instantiate_inference, ada.argument._record, ada.search_badge
         try:
             if standard:
                 ada._instantiate_inference = _standard_instance
+            if limits:
+                ada.search_badge = tuple(limits)
+                if not _uniform_active():
+                    ada.argument._record = _badge_record
             yield
         finally:
-            ada._instantiate_inference = previous
+            ada._instantiate_inference, ada.argument._record, ada.search_badge = previous
 
 
 def _uniform_target(goal, fixed, row, report=None):
@@ -124742,14 +124882,18 @@ def _uniform_target(goal, fixed, row, report=None):
     if mode in ('jake', 'iris', 'saturated'):
         from ada_saturation import saturated
         if not saturated(goal, fixed):
+            # A parallel recipe has not been replayed yet. A rejected goal
+            # must not return that proposal as a sequence of checked steps.
+            row.pop('checkedSteps', None)
             if mode == 'saturated':
-                raise _TimedOut('“Saturated proofs only” requires a saturated goal. Fill every place outside '
-                                'declarations or turn off “Saturated proofs only”.')
+                raise _TimedOut('This search requires a saturated goal. Fill the empty arguments outside '
+                                'declarations, or select a badge without S and turn off “Saturated proofs only”.')
             raise _TimedOut(f'{mode.title()} requires a saturated goal. Fill every place outside declarations '
                             'or choose another engine.')
         return
     issues = _uniform_issues(goal, fixed)
     if issues:
+        row.pop('checkedSteps', None)
         message = _uniform_message('goal', issues[0])
         row['uniformity'] = [message]
         raise _TimedOut(message + ' Revise the goal or turn off Uniform search.')
@@ -124814,6 +124958,24 @@ def _uniform_input(token, supplied, fixed):
     return value
 
 
+def _badge_record(self, kind, statement, name="", proof="", *, call=None, embedded=None):
+    # Check the same data used by the published badge before changing even a
+    # trial branch. A cited result can still have unused inputs. A rewrite or
+    # an embedded proof can supply several independent replacement maps.
+    if call or embedded:
+        bound, injection = ada.search_badge
+        measure = ada._replacement_grade if _ORDER_ZERO else _legacy_replacement_grade
+        try:
+            size, rank = measure(((kind, statement),), {0: (call, embedded)}, 0, 1)
+        except (ValueError, KeyError, TypeError, AttributeError, IndexError, RecursionError) as exc:
+            raise _NonUniform('Cannot determine the replacement maps of this proposal.') from exc
+        if bound is not None and size > bound:
+            raise _NonUniform(f'A replacement passes more than {bound} arguments.')
+        if injection is not None and rank > injection:
+            raise _NonUniform(f'A replacement does not satisfy I{injection}.')
+    return _normal_record(self, kind, statement, name, proof, call=call, embedded=embedded)
+
+
 def _uniform_record(self, kind, statement, name="", proof="", *, call=None, embedded=None):
     _require_uniform(statement, self._fixed_tokens, 'proof step')
     if ada.saturated_arguments_only:
@@ -124821,7 +124983,8 @@ def _uniform_record(self, kind, statement, name="", proof="", *, call=None, embe
             _require_uniform(proof, self._fixed_tokens, 'subargument')
         for value, scope in ada._recorded_replacements(call, embedded):
             _require_uniform(value, scope, 'replacement')
-    return _normal_record(self, kind, statement, name, proof, call=call, embedded=embedded)
+    record = _badge_record if ada.search_badge else _normal_record
+    return record(self, kind, statement, name, proof, call=call, embedded=embedded)
 
 
 _normal_instance = ada._instantiate_inference
@@ -124832,6 +124995,8 @@ ada.saturated_expression = _saturated_expression
 ada.uniform_expression = _uniform_expression
 ada.uniform_search_active = _uniform_active
 ada.saturated_arguments_only = False
+ada.search_badge = None
+DocumentCache.badge_bound = DocumentCache.badge_injection = None
 
 
 @contextmanager
@@ -126426,9 +126591,10 @@ function fileCopy(d){
  if(d===active&&editor)copy.source=editor.state.doc.toString();
  return copy
 }
-function downloadDraft(d){
+async function downloadDraft(d){
+ if(d.imports===inheritanceJob?.items&&inheritanceJob?.ready)await inheritanceJob.ready;
  const name=sourceName(d);
- download(name,theoryFile(d));blink('Download requested · '+name+' · '+sourceDetails(d.source))
+ download(name,fileWithAnalysis(d,theoryFile(d)));blink('Download requested · '+name+' · '+sourceDetails(d.source))
 }
 function offerProofSave(write){
  if(dialog.open||pendingPolish())return false;
@@ -126534,9 +126700,10 @@ async function saveTheory(asNew=false,skipReview=false,approved=null){
      copy=fileCopy(d);job.next=null
    }
    if(job.next){copy=job.next;job.next=null}
-   const text=theoryFile(copy);
-   await out.write(text);await out.close();out=null;
-   if(await (await handle.getFile()).text()!==text)throw Error('The written file did not match.');
+   if(copy.imports===inheritanceJob?.items&&inheritanceJob?.ready)await inheritanceJob.ready;
+   const text=theoryFile(copy),written=fileWithAnalysis(copy,text);
+   await out.write(written);await out.close();out=null;
+   if(await (await handle.getFile()).text()!==written)throw Error('The written file did not match.');
    if(d===active)flushDraft();
    if(d.id===id){
     fileTargets.set(id,{handle,text,details:sourceDetails(copy.source)});
@@ -127754,7 +127921,7 @@ function importData(item){
 function importList(){return active.imports||[]}
 const importedSource=new Map();
 let importSet=0,libraryEntries=[],libraryOrigins={},importPayload=[],importProofs=[];
-function refreshImports(){
+function refreshImports(force=false){
  docMaps=new WeakMap();
  completed.clear();pythonHistory=[];
  importSet++;vocabulary=null;libraryEntries=[];libraryOrigins={};
@@ -127775,7 +127942,7 @@ function refreshImports(){
    addPublicCitations(item,info);
    return data
  });
- renderImports()
+ renderImports();resetInheritance(force)
 }
 
 let docMaps=new WeakMap();
@@ -131278,7 +131445,7 @@ function requestOneProof(i,automatic=false){
  const single={owner:active,doc:editor.state.doc,revision,importSet,i,find,automatic,insert,naming,
    ...searchFilters(),
    pending:view.states[unit.index]==='dependent',
-   engine:selectedSearchEngine(),seconds:find&&!naming?oneProofSeconds(automatic):store.seconds};
+   engine:selectedSearchEngine(),seconds:oneProofSeconds(automatic)};
  forceRequest={single};queued=true;busy(true);
  const preparing=naming?'Preparing definition':'Preparing search';
  summary('waiting',find?preparing+'…':'Checking the written proof…');
@@ -134340,7 +134507,8 @@ function acceptProposal(done,m,allowExpansion=true){
      verifiedResult(m.rows[i])&&!m.importError;
  if(!valid||compact&&!expand){
    if(compact&&enabled&&store.seconds)return acceptProposal(compact.done,compact.m,false);
-   if(done.single)return failedOneProof(m.importError||m.rows?.[i]?.verdict?.message);
+   if(done.single)return failedOneProof(m.importError||(done.teamTimedOut?
+      'Time limit reached ('+limitText(done.single.seconds)+'). No step was added.':m.rows?.[i]?.verdict?.message));
    finishResult(original.done,original.m);
    return
  }
@@ -134430,7 +134598,7 @@ function requestDiscovery(i){
  if(running?.batch||forceRequest?.batch||running?.single||running?.discovery||forceRequest?.discovery){
    blink('Wait for the current search to finish or choose Stop.');return
  }
- const discovery={doc,owner:active,revision,importSet,boolean:active.boolean,i,seconds:store.seconds,
+ const discovery={doc,owner:active,revision,importSet,boolean:active.boolean,i,seconds:store.proofSeconds,
    engine:selectedSearchEngine(),rows,choices:[],exclude:[],base:currentBase()};
  forceRequest={discovery};queued=true;busy(true);
  summary('waiting','Reading the theory for a new theorem…');
@@ -146247,7 +146415,7 @@ function arrangeEditorTools(){
    };
    panel.onkeydown=e=>{
      // Preserve native slider and select keys, including Home and End.
-     if(e.target.matches('input[type=range],select')||!['ArrowUp','ArrowDown','Home','End'].includes(e.key))return;
+     if(e.target.matches('input,select')||!['ArrowUp','ArrowDown','Home','End'].includes(e.key))return;
      const entries=Array.from(panel.querySelectorAll('button:enabled,input[type=range]:enabled,select:enabled,a[href]'))
        .filter(entry=>!entry.closest('[hidden]'));
      const i=entries.indexOf(document.activeElement),n=entries.length;
@@ -146307,7 +146475,7 @@ function arrangeEditorTools(){
  let selectedInputs;
  const inspect=button('Show inferred inputs…','braces',()=>showInferredInputs(selectedInputs?.doc===editor.state.doc?selectedInputs.request:selectedInputRequest()));
  inspect.id='showInferredInputs';
- const proofOptions=group(menus,'proofOptions','Proof',[kernelControl(),'uniformSearch','saturatedSearch','standardSearch','checkUniformity','checkAfterSearch','autoRecheck','insertSteps',inspect,parallelSearchControl(),...miloControls(),strategies,'deleteUnbadgedProofs','deleteUnsaturatedProofs','deleteNonstandardProofs','deleteAllProofs'],'list-checks');
+ const proofOptions=group(menus,'proofOptions','Proof',[kernelControl(),'badgeSearchControl','uniformSearch','saturatedSearch','standardSearch','checkUniformity','checkAfterSearch','autoRecheck','insertSteps',inspect,parallelSearchControl(),...miloControls(),strategies,'deleteUnbadgedProofs','deleteUnsaturatedProofs','deleteNonstandardProofs','deleteAllProofs'],'list-checks');
  proofOptions.addEventListener('pointerdown',()=>{
    selectedInputs={doc:editor.state.doc,request:selectedInputRequest()}
  });
@@ -146715,30 +146883,6 @@ function replayKernel(version){
 function proofCheckContext(seal,version=kernelVersion){
  return replayKernel(version)==='53'?undefined:proofFingerprint(['ADA'+version+(version==='57'?'.3':'.1'),seal])
 }
-// Keep local imports separate for each kernel. Entries expire with the
-// import objects and are still checked against each worker's plan hash.
-function localContexts(){
- const checkedImports=new WeakMap();
- return {
-   resolve(items,boolean){
-     const entry=checkedImports.get(items.at(-1));
-     if(!entry||entry.boolean!==boolean||items.length!==entry.items.length||
-        items.some((item,i)=>item!==entry.items[i]))return [];
-     return [entry.context]
-   },
-   remember(items,boolean,context){
-     if(items.length)checkedImports.set(items.at(-1),{
-       items:items.slice(),boolean,context:{...context,length:items.length}
-     })
-   }
- }
-}
-const replayCaches=Object.fromEntries(kernelChoices
- .filter(([version])=>replayKernel(version)!=='53')
- .map(([version])=>[version,localContexts()]));
-function editorContexts(){
- return replayKernel(kernelVersion)==='53'?window.adaContexts:replayCaches[kernelVersion]
-}
 function kernelControl(){
  const row=el('div','kernelControl'),label=el('label','','Proof kernel'),picker=el('select');
  picker.id=label.htmlFor='proofKernel';
@@ -146769,7 +146913,7 @@ function kernelControl(){
    // No worker handles, checked rows or translated text cross versions.
    stopStructureWorker();
    languageJob?.terminate();languageJob=null;languageCache=null;
-   vocabulary=null;libraryEntries=[];libraryOrigins={};
+   refreshImports(true);
    renderSourceProofs([]);
    restoreProofs();
    editor.dispatch({effects:[validate.of([]),verificationEffect.of(null),structureEffect.of(null)]});
@@ -146785,34 +146929,229 @@ let sources={'ada.py':kernelSource(),'ada_editor_engine.py':$('#language-source'
 // Prefer a background checker. If file previews or browser settings prevent
 // starting a worker, the same bundled checker can run inside this page.
 let inPage=false,startupTimer;
-// Resolve trusted publication metadata in the host. The worker checks
-// the exact command plan independently before restoring anything. Keep
-// every message in order, including token queries queued during a fetch.
-function usePublishedTheories(instance){
- const contextStore=editorContexts();
- if(!contextStore)return instance;
- const send=instance.postMessage.bind(instance),stop=instance.terminate.bind(instance);
- const control=new AbortController(),{signal}=control;
- let pending=Promise.resolve();
- instance.terminate=()=>{control.abort();stop()};
- instance.postMessage=message=>{
-   const items=message.imports?.length&&!message.pythonReplay?importList().slice():null;
-   pending=pending.then(async()=>{
-     if(signal.aborted)return;
-     if(items){
-       try{
-         const contexts=await contextStore.resolve(items,message.boolean,{signal});
-         const captureImports=typeof message.id==='number'&&
-           items.every(i=>i.inherited&&i.publicationId&&!i.branch&&!i.python)&&
-           !contexts.some(c=>c.length===items.length);
-         if(contexts.length||captureImports)message={...message,contexts,captureImports}
-       }catch{}
+// The editor checks an import plan once. A worker may restore its public
+// scope, but it never accepts a proof verdict supplied by a document.
+const attachedAnalyses=new WeakMap(),proposedAnalyses=new WeakMap(),verifiedPlans=new Map(),checkerDigests=new WeakMap();
+let inheritanceJob,analysisStorage;
+const analysisBytes=text=>new TextEncoder().encode(text);
+async function analysisDigest(text){
+ const data=await crypto.subtle.digest('SHA-256',analysisBytes(text));
+ return Array.from(new Uint8Array(data),n=>n.toString(16).padStart(2,'0')).join('')
+}
+async function analysisKey(job){
+ const {selected,version,items,imports,boolean}=job;
+ if(!checkerDigests.has(selected)){
+   checkerDigests.set(selected,analysisDigest(JSON.stringify([
+     version,selected['ada.py'],selected['ada_editor_engine.py'],$('#worker').textContent
+   ])))
+ }
+ // Include the final alias and title, exact sources and edition bindings
+ // as well as the expanded commands, names, branch and replay operations.
+ const lineage=items.map(i=>[!!i.inherited,i.publicationId,i.parents,i.boundAncestors,i.source,!!i.useBoolean]);
+ return analysisDigest(JSON.stringify([1,await checkerDigests.get(selected),boolean,lineage,imports]))
+}
+
+// A file can be edited outside ADA. Authenticate its attachment with a
+// non-exportable browser key before letting any worker decompress it.
+// Loading the same file on another device simply checks its sources again.
+async function openAnalysisStorage(){
+ const fresh=await crypto.subtle.generateKey({name:'HMAC',hash:'SHA-256'},false,['sign','verify']);
+ return new Promise((resolve,reject)=>{
+   const request=indexedDB.open('ada-editor-inheritance',1);
+   request.onupgradeneeded=()=>{
+     const db=request.result;
+     db.createObjectStore('keys').add(fresh,'seal');
+     db.createObjectStore('plans',{keyPath:'key'}).createIndex('age','saved')
+   };
+   request.onblocked=request.onerror=()=>reject(Error('Storage unavailable.'));
+   request.onsuccess=()=>{
+     const db=request.result;
+     db.onversionchange=()=>db.close();
+     const read=db.transaction('keys').objectStore('keys').get('seal');
+     read.onerror=()=>reject(read.error);
+     read.onsuccess=()=>resolve({db,seal:read.result})
+   }
+ })
+}
+async function optionalStorage(work){
+ let timer;
+ try{
+   return await Promise.race([work(),new Promise(done=>{timer=setTimeout(done,1200)})])
+ }catch{}finally{clearTimeout(timer)}
+}
+function storedAnalysis(db,key,entry){
+ return new Promise((resolve,reject)=>{
+   const tx=db.transaction('plans',entry?'readwrite':'readonly'),store=tx.objectStore('plans');
+   const request=entry?store.put({...entry,saved:Date.now()}):store.get(key);
+   if(entry){
+     const keys=store.index('age').getAllKeys();
+     keys.onsuccess=()=>keys.result.slice(0,-8).forEach(id=>store.delete(id))
+   }
+   tx.oncomplete=()=>resolve(request.result);
+   tx.onabort=()=>reject(tx.error)
+ })
+}
+function analysisData(key,{planHash,gzip}){
+ return analysisBytes(JSON.stringify([key,planHash,gzip]))
+}
+async function trustedAnalysis(job,entry){
+ if(entry?.key!==job.key||typeof entry.mac!=='string'||entry.mac.length!==44||
+    typeof entry.planHash!=='string'||entry.planHash.length!==64||
+    typeof entry.gzip!=='string'||entry.gzip.length>10240000)return;
+ const {key,planHash,gzip,mac}=entry;
+ const signature=Uint8Array.from(atob(mac),ch=>ch.charCodeAt(0));
+ if(await crypto.subtle.verify('HMAC',job.storage.seal,signature,analysisData(key,entry)))
+   return {key,planHash,gzip,mac}
+}
+function keepAnalysis(job){
+ if(!job.key||!job.context)return;
+ verifiedPlans.set(job.key,{context:job.context,attachment:job.attachment});
+ if(verifiedPlans.size>3)verifiedPlans.delete(verifiedPlans.keys().next().value)
+}
+async function saveAnalysis(job){
+ if(!job.storage||!job.context?.gzip)return;
+ const {key,storage,context:{planHash,gzip}}=job;
+ const signature=await crypto.subtle.sign('HMAC',storage.seal,analysisData(key,job.context));
+ if(job.signal.aborted)return;
+ job.attachment={key,planHash,gzip,mac:btoa(String.fromCharCode(...new Uint8Array(signature)))};
+ keepAnalysis(job);
+ await storedAnalysis(storage.db,key,job.attachment)
+}
+function fileWithAnalysis(d,text){
+ const job=inheritanceJob;
+ if(!job?.attachment||d.imports!==job.items||job.selected!==sources||job.boolean!==!!d.boolean)return text;
+ const header=compactHeaders.get(d.imports);
+ if(!header||!text.startsWith('// @imports '+header+'\n'))return text;
+ return '// @imports '+headerJSON({...JSON.parse(header),analysis:job.attachment})+text.slice('// @imports '.length+header.length)
+}
+
+// Preparing a new plan uses a dedicated worker, with search disabled.
+// It never changes the editor's main worker session or proof history.
+async function analyseImports(job,force,progress){
+ const {items,selected,imports,importProofs,boolean,signal}=job;
+ try{job.key=await analysisKey(job)}catch{} // no Web Crypto: reuse only this live job
+ if(signal.aborted)return;
+ const checked=proposedAnalyses.get(items);
+ proposedAnalyses.delete(items);
+ if(checked&&checked.selected===selected&&job.key&&checked.key===job.key){
+   job.context=checked.context;job.snapshot=checked.snapshot;job.attachment=checked.attachment;return
+ }
+ if(!force&&verifiedPlans.has(job.key)){
+   Object.assign(job,verifiedPlans.get(job.key));return
+ }
+ if(job.key){
+   job.storage=await optionalStorage(()=>analysisStorage??=openAnalysisStorage());
+   if(!force&&job.storage){
+     const file=attachedAnalyses.get(items);
+     const entry=(file&&await optionalStorage(()=>trustedAnalysis(job,file)))||
+       await optionalStorage(async()=>trustedAnalysis(job,await storedAnalysis(job.storage.db,job.key)));
+     if(entry){
+       job.attachment=entry;
+       job.context={length:imports.length,planHash:entry.planHash,gzip:entry.gzip};
+       keepAnalysis(job);
+       return
      }
-     if(!signal.aborted)send(message)
-   }).catch(error=>{if(!signal.aborted)instance.onerror?.(error)})
+   }
+ }
+ if(signal.aborted)return;
+ let instance,cancel,watchdog;
+ const proofCount=importProofs.reduce((n,p)=>n+p.length,0);
+ try{
+   try{instance=inPage?pageEngine():workerEngine()}catch{instance=pageEngine()}
+   const result=await new Promise((resolve,reject)=>{
+     cancel=()=>reject(Error('Check cancelled.'));
+     signal.addEventListener('abort',cancel,{once:true});
+     instance.onerror=instance.onmessageerror=()=>reject(Error('The proof checker stopped.'));
+     // The browser can discard a worker without an error event. A worker
+     // that is still reporting progress has no total time limit.
+     function heartbeat(){
+       clearTimeout(watchdog);
+       watchdog=setTimeout(()=>reject(Error('The inheritance checker stopped responding.')),180000)
+     }
+     heartbeat();
+     instance.onmessage=({data:m})=>{
+       heartbeat();
+       if(m.kind==='ready')instance.postMessage({id:'inherit-prepare',captureImports:true,boolean,
+         seconds:0,searchLines:[],lines:[],numbers:[],imports,importProofs});
+       if(m.kind==='proof-progress'&&m.inherited)progress?.(m.checked,proofCount);
+       if(m.kind==='failed')reject(Error(m.message));
+       if(m.kind==='result')resolve(m)
+     };
+     instance.postMessage({packed,sources:selected})
+   });
+   if(signal.aborted)return;
+   if(result.importError){job.failure={importError:result.importError,alias:result.alias};return}
+   if(!Array.isArray(result.rows))throw Error('The proof checker did not finish.');
+   if(result.importContext)job.context={...result.importContext,length:imports.length};
+   else if(result.checkedSnapshot)job.snapshot=result.checkedSnapshot
+ }finally{
+   clearTimeout(watchdog);
+   if(cancel)signal.removeEventListener('abort',cancel);
+   instance?.terminate()
+ }
+ keepAnalysis(job);
+ await optionalStorage(()=>saveAnalysis(job))
+}
+function markInheritance(job,detail){
+ if(job!==inheritanceJob)return;
+ let note=$('#inheritanceStatus');
+ if(!detail){note?.remove();return}
+ if(!note){
+   note=el('div','muted');note.id='inheritanceStatus';note.setAttribute('role','status');
+   $('#imports').before(note)
+ }
+ note.classList.toggle('errorText',!!job.failure);
+ note.textContent=detail
+}
+function resetInheritance(force=false){
+ inheritanceJob?.controller.abort();
+ inheritanceJob=null;
+ $('#inheritanceStatus')?.remove();
+ if(!importPayload.length)return;
+ const controller=new AbortController(),items=importList();
+ const job=inheritanceJob={controller,signal:controller.signal,items,imports:importPayload,importProofs,
+   selected:sources,version:kernelVersion,boolean:!!active.boolean};
+ markInheritance(job,'Preparing inherited theories…');
+ // Allow the editor to finish opening the manuscript before hashing it.
+ job.ready=Promise.resolve().then(()=>analyseImports(job,force,(n,total)=>
+   markInheritance(job,'Checking inherited proofs · '+n+' of '+total)))
+   .catch(()=>{}) // Worker/storage failure leaves ordinary verification available.
+   .finally(()=>{
+     job.ready=null;
+     markInheritance(job,job.failure?.importError||'')
+   })
+}
+function prepareInheritance(){
+ if(!importPayload.length)return null;
+ if(inheritanceJob?.imports!==importPayload||inheritanceJob?.selected!==sources)resetInheritance();
+ return inheritanceJob?.ready||null
+}
+function withCheckedImports(instance){
+ const send=instance.postMessage.bind(instance),stop=instance.terminate.bind(instance);
+ let stopped=false,pending=Promise.resolve(),failure;
+ instance.terminate=()=>{stopped=true;stop()};
+ instance.postMessage=message=>{
+   const job=message.id!=='inherit-prepare'&&message.imports?.length&&message.imports===importPayload&&
+     !!message.boolean===!!active.boolean?inheritanceJob:null;
+   pending=pending.then(async()=>{
+     if(stopped)return;
+     if(message.imports)failure=null;
+     if(job){
+       if(job.ready)await job.ready;
+       if(stopped)return;
+       failure=job.failure;
+       if(job.context)message={...message,contexts:[job.context]};
+       else if(job.snapshot)message={...message,snapshot:job.snapshot}
+     }
+     if(failure&&!message.packed){
+       instance.onmessage?.({data:{kind:'result',id:message.id,...failure}});return
+     }
+     send(message)
+   }).catch(error=>{if(!stopped)instance.onerror?.(error)})
  };
  return instance
 }
+
 function pageEngine(){
  let alive=true,run;
  const endpoint={
@@ -146827,14 +147166,14 @@ function pageEngine(){
      },16)
    }
  };
- return usePublishedTheories(endpoint)
+ return withCheckedImports(endpoint)
 }
 function workerEngine(){
  if(!workerURL){
    const code=$('#worker').textContent+'\nconst processRequest=createADAEngine(m=>self.postMessage(m));\nself.onmessage=event=>processRequest(event.data);';
    workerURL=URL.createObjectURL(new Blob([code],{type:'text/javascript'}))
  }
- return usePublishedTheories(new Worker(workerURL))
+ return withCheckedImports(new Worker(workerURL))
 }
 function boot(){
  // A solo search can restart as a team while later searches continue.
@@ -146894,11 +147233,6 @@ function boot(){
    if(m.kind==='wording'){
      if(m.id===wordingQuery?.id)finishWording(m.words);
      return
-   }
-   if(m.importContext){
-     if(m.id===running?.id&&running.importSet===importSet&&running.boolean===active.boolean)
-       void editorContexts().remember(importList(),active.boolean,m.importContext,{sessionOnly:true});
-     delete m.importContext
    }
    if(m.kind==='result')receiveTail(m);
    if(typeof m.id==='string'&&m.id.startsWith('tokens-')){
@@ -147389,7 +147723,12 @@ function replayTeam(t,winner,winnerEngine){
  // If the whole goal cannot be replayed, the selected engine may still
  // try it from scratch within the remainder of the same deadline.
  packet.seconds=left;
- if(!left)packet.searchLines=[];
+ if(!left){
+   // The final replay cannot search. Preserve the cause of any miss
+   // instead of reporting that the author switched off proof search.
+   packet.searchLines=[];
+   task.teamTimedOut=true
+ }
  proofLens.activity(task,winner?'Checking proposed proof':'Preparing context');
  worker.postMessage(packet)
 }
@@ -148721,11 +149060,38 @@ function searchPreference(name,defaultValue){
 const uniformFilter=searchPreference('uniform',true);
 const saturatedFilter=searchPreference('saturated',false);
 const standardFilter=searchPreference('standard',false);
+const badgeChoice=$('#badgeSearch'),badgeBound=$('#badgeBound'),badgeHelp=$('#badgeSearchHelp');
+const badgePreference='ada-proof-editor-badge-search';
+try{
+ const saved=JSON.parse(localStorage.getItem(badgePreference));
+ if(saved&&[...badgeChoice.options].some(option=>option.value===saved.code)){
+   badgeChoice.value=saved.code;
+   if(Number.isSafeInteger(saved.bound)&&saved.bound>=0)badgeBound.value=saved.bound
+ }
+}catch{}
+function badgeLimit(){
+ return badgeBound.validity.valid&&Number.isSafeInteger(badgeBound.valueAsNumber)?badgeBound.valueAsNumber:null
+}
+function saveBadgeChoice(){
+ if(badgeBound.validity.badInput||badgeBound.value!==''&&badgeLimit()===null){
+   badgeBound.value=badgeBound.dataset.previous||'';
+   blink('Enter a whole number from zero upwards, or leave the limit empty.')
+ }
+ badgeBound.dataset.previous=badgeBound.value;
+ try{localStorage.setItem(badgePreference,JSON.stringify({code:badgeChoice.value,bound:badgeLimit()}))}catch{}
+ refreshSearchFilters()
+}
+badgeBound.dataset.previous=badgeBound.value;
+badgeChoice.onchange=badgeBound.oninput=saveBadgeChoice;
 function searchFilters(snapshot){
- const saturatedSearch=snapshot?.saturatedSearch??saturatedFilter.enabled;
+ const code=badgeChoice.value;
+ const saturatedSearch=snapshot?.saturatedSearch??(code.startsWith('S')||saturatedFilter.enabled);
+ // Preserve explicit nulls when replaying a request without a limit.
+ const badgeBound=snapshot&&'badgeBound' in snapshot?snapshot.badgeBound:code.startsWith('S')?badgeLimit():null;
+ const badgeInjection=snapshot&&'badgeInjection' in snapshot?snapshot.badgeInjection:code.includes('I')?Number(code.at(-1)):null;
  return {
    uniformSearch:saturatedSearch||(snapshot?.uniformSearch??uniformFilter.enabled),
-   saturatedSearch,
+   saturatedSearch,badgeBound,badgeInjection,
    standardSearch:supportsStandard()&&(snapshot?.standardSearch??standardFilter.enabled)
  }
 }
@@ -148736,10 +149102,22 @@ function refreshSearchFilters(busy=$('#searchEngine').disabled){
    item.button.disabled=busy||locked
  };
  reflect(uniformFilter,options.uniformSearch,options.saturatedSearch);
- reflect(saturatedFilter,options.saturatedSearch);
+ const saturatedBadge=badgeChoice.value.startsWith('S');
+ reflect(saturatedFilter,options.saturatedSearch,saturatedBadge);
+ badgeChoice.disabled=badgeBound.disabled=busy;
+ badgeBound.hidden=badgeBound.labels[0].hidden=!saturatedBadge;
+ const required=(saturatedBadge?'S'+(options.badgeBound??''):'')+
+   (options.badgeInjection===null?'':'I'+options.badgeInjection)+'A';
+ const constraint=['Use all arguments in order or none.','Keep the original order. Omissions are allowed.',
+   options.standardSearch?'The standard filter also requires the original order.':'Reordering is allowed. Repetitions are excluded.'][options.badgeInjection];
+ const n=options.badgeBound;
+ const limit=n===null?'':n===0?'Pass on no arguments. ':'Pass on at most '+n+' argument occurrence'+(n===1?'':'s')+'. ';
+ badgeHelp.replaceChildren(el('strong','',required),document.createTextNode(' · '+
+   (badgeChoice.value?limit+(constraint||'The proof must be saturated.'):'Ada generates the proof. The filters below still apply.')));
+ badgeChoice.title='S requires saturation. Each occurrence passed on by a replacement counts towards n. A is automatic.';
  reflect(standardFilter,options.standardSearch,!supportsStandard());
  $('#deleteNonstandardProofs').disabled=busy||!supportsStandard();
- uniformFilter.button.title=options.saturatedSearch?'Saturated proofs are always uniform. Turn off Saturated proofs only to change this setting.':
+ uniformFilter.button.title=options.saturatedSearch?'Saturated proofs are always uniform. The current search requires saturation.':
    'Require uniform steps and specialisation templates.';
  standardFilter.button.title=supportsStandard()?'Use formal inputs at most once each, in their original order. Unused inputs are allowed.':
    'Select kernel v57 or later to search for standard specialisations.';
@@ -148991,12 +149369,12 @@ function showLimit(){
  const duration=$('#duration');
  duration.textContent=limitText(store.proofSeconds);
  limit.setAttribute('aria-valuetext',description);
- duration.title=limit.title=description+'. Allow up to 10 hours for Find proof or Compute all proofs. Slide to zero to stop.';
+ duration.title=limit.title=description+'. Manual searches can use up to 10 hours. Automatic searches can use up to 10 minutes. Slide to zero to stop.';
  insertToggle.setAttribute('aria-checked',String(!!store.insertSteps))
 }
 function setSearchTime(seconds){
  store.proofSeconds=Math.max(0,Math.min(maximumProofTime,seconds));
- // Typing, automatic retries and individual steps retain their shorter limit.
+ // Only searches started by the editor have the shorter limit.
  store.seconds=Math.min(automaticSearchLimit,store.proofSeconds);
  showLimit()
 }
@@ -149008,6 +149386,25 @@ limit.max=searchTimes.length-1;
 setSearchTime(savedTime??60);
 limit.value=searchTimes.reduce((best,value,i)=>
  Math.abs(value-store.proofSeconds)<Math.abs(searchTimes[best]-store.proofSeconds)?i:best,0);
+
+// Leave the request in the normal queue until inheritance is ready. In
+// particular, do not start the batch alarm or the parallel workers yet.
+let waitingForInheritance;
+function performCheck(){
+ const pending=typeof prepareInheritance==='function'&&prepareInheritance();
+ if(!pending){dispatchCheck();return}
+ busy(true);
+ summary('waiting','Preparing inherited theories…');
+ if(waitingForInheritance===pending)return;
+ waitingForInheritance=pending;
+ pending.then(()=>{
+   if(waitingForInheritance!==pending)return;
+   waitingForInheritance=null;
+   // Stop, edits and kernel switches may have cancelled or replaced the
+   // request. Wake only the current queue and check its imports again.
+   if(queued&&ready&&!running&&!tokenQuery)performCheck()
+ })
+}
 
 // Per-draft display only. Never save timers with proof records or search inputs.
 const lastProofTimes=new WeakMap(),lastProofPhases=new WeakMap();
@@ -149859,10 +150256,20 @@ limit.oninput=()=>{
 limit.onchange=()=>{
  save();
  if(running?.batch||forceRequest?.batch)return;
+ const discovery=running?.discovery||forceRequest?.discovery;
+ if(discovery){
+   if(running?.edit||!store.proofSeconds||discovery.seconds===store.proofSeconds)return;
+   discovery.seconds=store.proofSeconds;
+   if(running?.discovery){
+     forceRequest={discovery};queued=true;
+     boot();busy(true)
+   }
+   return
+ }
  const single=running?.single||forceRequest?.single;
  if(single){
    const seconds=oneProofSeconds(single.automatic);
-   if(!seconds||!single.find||single.naming||running?.proposal?.compact||single.seconds===seconds)return;
+   if(!seconds||single.naming||running?.proposal?.compact||single.seconds===seconds)return;
    single.seconds=seconds;single.priorMillis=0;
    if(running){
      forceRequest={single};queued=true;
@@ -149872,9 +150279,11 @@ limit.onchange=()=>{
    }
    return
  }
- if(store.seconds&&running&&running.seconds!==store.seconds){
-   const manual=running.manual;
-   clearClock();boot();requestCheck(manual)
+ if(running?.uniformOnly||running?.plan||running?.polish||running?.proposal?.compact)return;
+ const seconds=running?.manual?store.proofSeconds:store.seconds;
+ if(seconds&&running&&running.seconds!==seconds){
+   const {manual,fullCheck,pythonReplay}=running;
+   clearClock();boot();requestCheck(manual,fullCheck||pythonReplay,pythonReplay)
  }else if(store.seconds&&store.auto&&!running&&!queued&&lastResult?.rows.some(r=>r.status==='miss'||r.steps?.some(s=>s.result.status==='miss')))requestCheck()
 };
 insertToggle.onclick=()=>{
@@ -150512,7 +150921,8 @@ function checkPayload(task,expand=false,plan=checkingPlan(task),key=null){
    task.proofTotal=message.proofGroups.length;
    task.inheritedTotal=message.imports?importProofs.reduce((n,proofs)=>n+proofs.length,0):0;
    if(task.inheritedTotal)message.importProofs=importProofs;
-   if(task.inheritedTotal&&editorContexts()&&!task.pythonReplay){
+   if(inheritanceJob?.context||inheritanceJob?.snapshot)task.inheritedTotal=0;
+   if(task.inheritedTotal){
      showProofProgress();
      summary('waiting','Loading inherited theories…')
    }else showProofProgress(task.inheritedTotal||task.proofTotal,0,0,!!task.inheritedTotal)
@@ -150584,7 +150994,7 @@ function receiveTail(m){
    else{m.rows=rows.slice();projectResult(m,sent?.plan)}
  }
 }
-function performCheck(){
+function dispatchCheck(){
  if(forceRequest?.discovery){
    const {discovery}=forceRequest;forceRequest=false;queued=false;
    runDiscovery(discovery);return
@@ -150598,7 +151008,7 @@ function performCheck(){
    runProofBatch(batch);return
  }
  queued=false;const meta=structure(editor.state.doc).rows;
- running={id:++seq,revision,meta,boolean:active.boolean,importSet,manual:manualRequest,seconds:store.seconds};
+ running={id:++seq,revision,meta,boolean:active.boolean,importSet,manual:manualRequest,seconds:manualRequest?store.proofSeconds:store.seconds};
  const plan=checkingPlan(running),key=JSON.stringify([selectedSearchEngine(),searchFilters(),plan.numbers,plan.lines]);
  const base=currentBase(),layout=running.layout=localLayout(meta,plan);
  const force=forceRequest;forceRequest=false;
@@ -150637,7 +151047,7 @@ function performCheck(){
      }
    }
  }
- const memory=proofMemory().versions,hit=memory.get(key);
+ const memory=proofMemory().versions,hit=!running.pythonReplay&&memory.get(key);
  if(hit){
    // No message was sent. Keep the worker's real previous id and row delta
    // untouched so a subsequent edit can still use its checked prefix.
@@ -150977,7 +151387,7 @@ function finishResult(done,m){
      (done.single.find?'Proof found and confirmed.':'Proof confirmed.'):
      r?.verdict?.message||r?.message||'Proof not confirmed. See Proof output.')
  }
- if(done.pythonReplay&&!m.partial&&!m.reusedImports)exportPython()
+ if(done.pythonReplay&&!m.partial)exportPython()
  if(dialog.open&&dialog.classList.contains('depDialog'))dialog.dispatchEvent(new Event('adaProofReady'))
 }
 
@@ -153683,7 +154093,7 @@ function changeImports(items){
  currentProofView();
  active.imports=items;cacheImports(items);
  visualCache=null;visualRevision++;
- revision++;expanded.clear();renderSourceProofs([]);refreshImports();refreshVisuals();chooseView('source');reviewImports()
+ revision++;expanded.clear();renderSourceProofs([]);refreshImports(true);refreshVisuals();chooseView('source');reviewImports()
 }
 // Imports form a verified, dependency-ordered chain. Keep the unchanged
 // source (including proofs) in the file. Only its storage is compressed.
@@ -153721,6 +154131,7 @@ async function unpackImports(header){
  // Do not reattach compressed legacy bytes to an upgraded import list.
  if(snapshot.some(item=>item.displays&&item.displays.templateSyntax===undefined))await cacheImports(list);
  else compactHeaders.set(list,headerJSON({gzip:header.gzip}));
+ if(header.analysis)attachedAnalyses.set(list,header.analysis);
  return list
 }
 function inheritedItems(){return importList().filter(x=>x.inherited)}
@@ -154768,7 +155179,7 @@ Theorem P({(a)(b)(c)}).</pre>
  <p>In Proof output, open <b>Proof</b> to read the computed steps as editor commands. Choose <b><span class="wordmark"><span>[</span>ADA<span>]</span></span> source</b> to inspect the formal expression and trace. After a successful automatic proof, choose <b>Computed proof</b> or <b>Computed remainder</b> in Source to read or copy the steps. Opening a preview leaves your manuscript unchanged.</p>
  <p>Use <code>Prove Q(a).</code> to search for a proof of a statement. Use <code>Prove Identity.</code> to prove a named statement or recall its proof. Both forms use the assumptions and notation available on the current line.</p>
  <p>For a goal such as <code>P(a) iff R(a)</code>, ADA can follow definitions and proved equivalences in either direction. If it finds <code>P(a) iff Q(a)</code>, it can try to prove <code>Q(a) iff R(a)</code> as an intermediate lemma. The computed proof shows how each direction follows. The search uses the same time limit as the rest of the proof.</p>
- <p>Set up to 10 hours for Find proof or Compute all proofs. Automatic searches and individual steps can use up to 10 minutes. The default is 60 seconds. A search can finish sooner. Press <b>Stop</b> to cancel the current check, or slide to zero to switch off proof search. Ordinary proof checking still works at zero. A time limit or an unsuccessful search adds no step.</p>
+ <p>Set up to 10 hours for a search you start, including a step requested in a written proof. Automatic searches can use up to 10 minutes. The default is 60 seconds. A search can finish sooner. Press <b>Stop</b> to cancel the current check, or slide to zero to switch off proof search. Ordinary proof checking still works at zero. A time limit or an unsuccessful search adds no step.</p>
  <p>With <b>Insert proof steps</b> on, finish a <b>Prove</b> line with a full stop. After a successful check, the editor writes the proof as an editable paragraph when possible. A proof inside an explicit argument keeps its command lines. Press <b>Recheck all</b> to include commands already in a document you opened. Turning the switch off keeps the commands. Choose <b>Insert proof</b> next to a command or in Proof output to insert just that proof.</p>
  <p>ADA checks the replacement before inserting it and updates later references. Use the statement labels or titles to cite the steps, and the − or + next to <b>Argument</b> to fold or open it. The steps are saved in the theory and included in the downloaded .ada file. Undo restores the original commands.</p>
  <p>In <b>Proof output</b>, open <b>Python proof</b> on the result to inspect or copy the recorded calls. They assume <code>A</code> is the open ADA argument immediately before the original proof. Changing a step or its earlier context clears that recording.</p>
@@ -154864,6 +155275,7 @@ in $#1$</pre>
  <p>A <b>uniform</b> expression fills the same places at every use of each formulator in its scope. For example, if <code>P()</code> is already declared, <code>M(P(),P())</code> is uniform but unsaturated. In <code>M(P(),P(a))</code> the two uses disagree, so the expression is neither. From v58 onward, the checker treats free slots in a plain template as filled by the supplied arguments. In v57, a positional template must reserve the same places consistently to be uniform.</p>
  <p>Use <b>Proof → Check saturation &amp; uniformity</b> to scan the current manuscript and its proofs, including folded proofs. In v60 an argument is saturated exactly when its complete expression and every replacement supplied in its deductions are saturated. This includes all subarguments. Proof verdicts stay unchanged. Click a marked line number for details, or use the <b>Unsaturated</b> and <b>Non-uniform</b> counts to move between lines. One line can appear in both counts.</p>
  <p>The badge combines three independent facts. <b>S</b> means saturated. Its number is the greatest number of argument occurrences passed on by one replacement, counting repetition. The number is zero when there are none. Read each replacement from left to right and list the original positions of the arguments it uses. <b>I0</b> means every list is empty or contains all argument positions once in their original order. Otherwise, <b>I1</b> means every list is strictly increasing. If that fails, <b>I2</b> means no list repeats a position. A repeated position removes the I qualifier. <b>A</b> means Ada generated every proof in question. Both the I qualifier and A can appear without S.</p>
+ <p>Use <b>Proof → Required badge</b> to set a requirement for new proofs. For <b>S2I1A</b>, select <b>S with I1</b> and enter <b>2</b> as the maximum. More restrictive proofs also qualify. Leave the maximum blank for no numerical limit. The displayed badge reports the proof that Ada actually generated. Choose <b>Any</b> to remove this requirement. The other search settings still apply.</p>
  <p>In <b>Proof</b>, turn on <b>Standard proofs only</b> to restrict new searches to standard specialisations under v57 or later. Turn on <b>Saturated proofs only</b> to require every step and specialisation template to be saturated. You can combine the two settings. They apply to all search streams and leave existing proofs and their checks unchanged.</p>
  <p><b>Uniform search</b> is on by default. All engines and parallel streams require uniform steps when finding new proofs. Saturation implies uniformity, so this setting stays on while <b>Saturated proofs only</b> is active. Otherwise, turn it off to allow non-uniform steps with Leo, Anna, Cole, Lisa or Tess. Jake and Iris always require saturation, even when the switch is off. Warnings remain visible in both modes. Your choice is saved in this browser.</p>
  <h3>Formulator clashes</h3>
@@ -159176,7 +159588,8 @@ function pythonTheoryFile(){
 function exportPython(){
  // A Python export includes each imported proof's procedural steps.
  // Request a fresh replay only for this explicit export.
- if((lastResult?.response.partial||lastResult?.response.reusedImports)&&!running&&!queued){
+ const response=lastResult?.response;
+ if((response?.partial||response?.reusedImports&&!response.pythonTheory&&!response.pythonTheoryError)&&!running&&!queued){
    requestCheck(false,true,true);return
  }
  try{
@@ -161361,36 +161774,13 @@ function inheritancePlan(items){
  }
 }
 async function checkInheritance(items,signal,progress){
- const {imports,importProofs}=inheritancePlan(items);
- // Resolve the proposed plan, never the open editor's old set of imports.
- const selected=sources;
- const contexts=await editorContexts()?.resolve(items,false,{signal});
+ const job={items,signal,selected:sources,version:kernelVersion,boolean:false,...inheritancePlan(items)};
  signal.throwIfAborted();
- if(sources!==selected)throw Error('The proof kernel changed. Check inheritance again.');
- const instance=workerEngine();
- let cancel;
- try{
-   await new Promise((resolve,reject)=>{
-     cancel=()=>reject(Error('Check cancelled.'));
-     signal.addEventListener('abort',cancel,{once:true});
-     instance.onerror=instance.onmessageerror=()=>reject(Error('The proof checker stopped.'));
-     instance.onmessage=({data:m})=>{
-       if(m.kind==='ready')instance.postMessage({id:'inherit-check',pythonReplay:true,boolean:false,
-         seconds:0,searchLines:[],lines:[],numbers:[],imports,importProofs,contexts});
-       if(m.kind==='proof-progress'&&m.inherited)
-         progress(m.checked,importProofs.slice(m.reusedImports||0).reduce((n,p)=>n+p.length,0));
-       if(m.kind==='failed')reject(Error(m.message));
-       if(m.kind==='result'){
-         if(m.importError||!Array.isArray(m.rows))reject(Error(m.importError||'The proof checker did not finish.'));
-         else resolve()
-       }
-     };
-     instance.postMessage({packed,sources})
-   })
- }finally{
-   signal.removeEventListener('abort',cancel);
-   instance.terminate()
- }
+ await analyseImports(job,true,progress);
+ signal.throwIfAborted();
+ if(sources!==job.selected)throw Error('The proof kernel changed. Check inheritance again.');
+ if(job.failure)throw Error(job.failure.importError);
+ return job
 }
 
 function inheritedEdition(p,pack,reload,existing=importList()){
@@ -161546,9 +161936,10 @@ async function pickParent(reload=''){
        const invalid=records.find(r=>r.problem);
        if(invalid)throw Error(invalid.item.title+' — '+invalid.problem);
        if(!present())return;
-       await checkInheritance(branch,aborter.signal,(n,total)=>{
+       const checked=await checkInheritance(branch,aborter.signal,(n,total)=>{
          state.textContent=message+' · '+n+' of '+total+' proofs checked'
        });
+       if(branch.length===items.length)proposedAnalyses.set(items,checked);
        if(!present())return;
        guard()
      }

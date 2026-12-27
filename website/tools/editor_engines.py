@@ -166,7 +166,7 @@ def engine_picker(html):
     # use the same label in the toolbar, the manual and command hints.
     html = once(html, 'Time limit per proof search, in seconds', 'Proof search time')
     html = once(html, 'Allow up to 10 minutes per step or whole proof. Slide to zero to stop.',
-                'Allow up to 10 hours for Find proof or Compute all proofs. Slide to zero to stop.')
+                'Manual searches can use up to 10 hours. Automatic searches can use up to 10 minutes. Slide to zero to stop.')
     html = once(html, '''// One budget per proof search. Runtime start-up, imports and ordinary proof
 // checks do not use the user's search time.''',
                 '''// Individual searches have their own budgets. Compute all proofs uses a shared deadline.''')
