@@ -31312,6 +31312,15 @@ function formulaRange(surface,from,to){
 // source name, argument order and any hidden parameters are immaterial.
 // A comparison, a set of braces or a unary wrapper needs no extra pair.
 const infixSetTemplate=/^\s*\$\s*#\d+\s*\\(?:cup|cap|times|sqcup|circ|setminus|smallsetminus|triangle|mathbin\s*\{\s*\\triangle\s*\})\s*#\d+\s*\$\s*$/;
+// Recognise the visible operation, irrespective of the author's name for
+// it. A sum inside a product needs grouping. An exponent or subscript
+// already has its own extent, so only the base of a power needs this test.
+function arithmeticRank(template){
+ const t=template.replace(/\s+|_\{\\mathrm\{c\}\}/g,'');
+ if(/^\$#\d+(?:[+-]|\\mathbin\{\\dot\{-\}\})#\d+\$$/.test(t))return 1;
+ if(/^\$#\d+(?:\\cdot|\\times|\\bmod|\\mathbin\{\\mathrm\{div\}\})#\d+\$$/.test(t))return 2;
+ return 0
+}
 // The function slot of f(x), f[X] and a postfix operation binds more
 // tightly than an infix expression. Determine the slot from its template
 // so an author can choose any formulator name or argument order.
@@ -31389,12 +31398,16 @@ function templateSpans(text,env,matches,paint,surface=text){
        // Keep the two bracketings in an associative law distinguishable.
        const inner=render(child,depth+1,null,fill);
        const slot=postfixSlot(template,index+1);
-       const postfix=slot==='postfix'&&/^\s*\$\s*\{?\s*#\d+\s*\}?\s*\^/.test(env.templates.get(child.token)||'');
-       const same=child.token===m.token&&slot!=='application';
+       const innerTemplate=env.templates.get(child.token)||'';
+       const postfix=slot==='postfix'&&/^\s*\$\s*\{?\s*#\d+\s*\}?\s*\^/.test(innerTemplate);
+       const same=child.token===m.token&&!['application','postfix'].includes(slot);
+       const unary=/^\s*\$\s*\\(?:bigcup|bigcap|sup|inf)\s*#\d+\s*\$\s*$/.test(template);
+       const level=arithmeticRank(innerTemplate);
+       const arithmetic=level&&(slot||unary||setOperation(m)||level<=arithmeticRank(template));
        const nested=rank(child)
          ? (rank(m)?rank(child)<=rank(m):!builtIn(m)&&env.templates.has(m.token))
-         : postfix||((same||alias&&env.logical?.has(child.token)||
-            (setOperation(m)||slot)&&setOperation(child))&&child.args.length>1);
+         : postfix||arithmetic||((same||alias&&env.logical?.has(child.token)||
+            (setOperation(m)||slot||unary)&&setOperation(child))&&child.args.length>1);
        const enclosed=nested&&child.from===from&&child.to===to&&
          (builder||delimitedTemplateInput(template,index+1));
        value+=groupedDisplay(inner,nested&&!enclosed);at=child.to

@@ -14,7 +14,7 @@ function help(lesson,work) {
     return 'This exercise checks the steps you give it. Write the conclusions explicitly. You can explore proof search in the full editor.';
   if(lesson.kind!=='free' && /\bQED\.\s*\S/i.test(work)) return 'QED closes the whole proof. Move any remaining proof steps before it.';
   if(lesson.kind==='free')return 'Check the first theorem that fails. Do your assumptions supply each premise of the rule you cite? Use a separate line for each declaration and finish each proof with `QED.`.';
-  const breakdown = str => str.trim().split(/(?<=\.)\s+(?=(?:\[|Assume |Let |Conclude |We |QED))/i);
+  const breakdown = str => str.trim().split(/(?<=\.)\s+(?=(?:\[|Assume |Let |Conclude |Deduce |We |QED))/i);
   const example = breakdown(lesson.solution), steps = breakdown(work);
   let same = 0;
   while(same<steps.length && same<example.length && compact(steps[same])===compact(example[same]))same++;
@@ -87,7 +87,8 @@ async function check(lesson,before,input,signal) {
   if(broken)return fail(broken.slice(16)+' '+help(lesson,work),'Check the citation');
   if(plan.unfinished)return fail('Look for a missing full stop, an unclosed proof or an unfinished declaration. Each new declaration starts on its own line.','Unfinished sentence');
   const master=window.adaMasterclass;
-  const report=master?await window.adaCheckPythonEdition(model,{signal}):await window.adaCheckEdition(plan,{signal});
+  const report=await window.adaCheckPythonEditionV60(model,{signal});
+  if(report.kernel!=='60')throw Error('Expected the v60 checker');
   if(!report.complete || report.confirmed!==plan.claims.length){
     const problem=plan.claims.find(claim=>report.verdicts[claim.stamp]!=='confirmed');
     const cmd=problem && rows[problem.index].cmd;

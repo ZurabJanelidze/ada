@@ -2,7 +2,10 @@
 const one = q => document.querySelector(q), all = q => [...document.querySelectorAll(q)];
 const check = (ok, message) => {if (!ok) throw Error(message)};
 check(one('#navLearn a[aria-current=page]')?.getAttribute('href')==='deduction.html', 'Learn > Deduction rules');
-check(all('#rules .schema .katex').length===4, 'The four rule schemas should render');
+check(all('#rules .schema .katex').length===2, 'The two v60 rule schemas should render');
+check(one('#rewriting .schema .katex') && one('#introduction .schema .katex'), 'Rewriting and introduction by equality');
+check(one('#rewriting pre').textContent.includes('taking 2, 1') && one('#replacements pre').textContent.includes('Deduce by'), 'Two editor examples');
+check(!one('#rules .katex-error'), 'All mathematical formulas render');
 check(all('#rules .witnessProof li').length===8, 'Eight steps of the witness proof');
 for (const a of all('main a[href^="#"]')) check(document.getElementById(a.hash.slice(1)), a.hash);
 const toggle = one('#ruleToggle');

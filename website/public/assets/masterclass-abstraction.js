@@ -42,7 +42,7 @@ window.adaAbstractionLab = (() => {
     ],
     mistakes:[
       ['with a, b, M\\(c,\\)','This pattern proves that M(c,a) equals M(c,b). The fixed input c belongs on the other side of the comma.'],
-      ['with a, b, M\\(,\\)','Lemma 1.1 needs a one-input pattern. Fix one of the two inputs of M before passing it to the lemma.']
+      ['with a, b, M\\(,\\)','The fixed c has disappeared. In v60 the pattern M(,) can repeat the same input in both positions. Put c in the second slot to keep it fixed.']
     ],
     why:'Fixing a single input made the general one-input lemma applicable. In a copy, swap the roles of the two slots throughout the statement and proof. The original draft’s pattern now has a use.'
   });
@@ -51,7 +51,7 @@ window.adaAbstractionLab = (() => {
     id:'binary-congruence',
     title:'Change both inputs',
     intro:'Two pairs of equal inputs should give equal outputs. You already know how to move one input at a time. The transitivity lemma from the tutorial is available to join the results.',
-    technique:'The order in a citation follows the order of the lemma’s parameters. In `Lemma 1.2 with M(,), a, b, c` the entire two-input pattern comes first. Lemma 1.1 instead takes two objects followed by a one-input pattern.',
+    technique:'With positional inputs, follow the order of the lemma’s parameters. In `Lemma 1.2 with M(,), a, b, c` the entire two-input pattern comes first. Lemma 1.1 instead takes two objects followed by a one-input pattern.',
     task:'Write the full proof of binary congruence. Choose an intermediate expression, obtain each equality and use transitivity to finish.',
     claim:'Lemma (two inputs) 1.4. For any M(,), a, b, c, d, if a = b, c = d then M(a,c) = M(b,d).',
     starter:'',
@@ -63,14 +63,14 @@ window.adaAbstractionLab = (() => {
     mistakes:[
       ['with c, d, M\\(,b\\)','For the second replacement, b should stay in the first slot. Leave the other slot open for c and d.']
     ],
-    why:'Each equality changed one input while preserving the other. Try a second proof through M(a,d). The two paths use the same assumptions in opposite orders.'
+    why:'Both equalities follow from the original premises. Try joining them with `and by` in one step. Transitivity must wait for the next step because it needs both results.'
   });
   manuscript += '\nFormulators 1.5. Mid(,).';
   const quarter = activity({
     id:'quarter-point',
     title:'A quarter without arithmetic',
     intro:'Imagine that Mid takes the midpoint of a segment. Halving again from its first endpoint gives a quarter point. Can you show that renaming both endpoints leaves this construction unchanged, without any axioms about geometry?',
-    technique:'An explicit abstraction gives names to the inputs. In `(u,v) ↦ (Mid(v,u))` they appear in reverse order. A name may also appear twice. Copy the arrow `↦` if needed.',
+    technique:'An explicit abstraction gives names to the inputs. In `(u,v) ↦ (Mid(v,u))` they appear in reverse order. A name may also appear twice. The arrow here introduces a positional input pattern. The next chapter will use `%` to name a replacement target.',
     task:'Write the proof from scratch. Aim for one application of Lemma 1.4 by passing it the entire quarter-point construction as a single binary pattern.',
     claim:'Theorem (quarter points) 1.6. For any a, b, c, d, if a = b, c = d then Mid(a,Mid(a,c)) = Mid(b,Mid(b,d)).',
     starter:'',

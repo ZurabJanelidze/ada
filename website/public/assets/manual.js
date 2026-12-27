@@ -70,9 +70,9 @@
  one('#manualPrint').onclick=()=>window.print();
  let engine;
  function ready(){
-   if(window.adaReadingModel&&window.adaCheckEdition)return Promise.resolve();
-   return engine??=Promise.all(['reader-model','publication-checker'].map(name=>new Promise((resolve,reject)=>{
-     const script=document.createElement('script');script.src='assets/'+name+'.js';
+   if(window.adaReadingModel&&window.adaCheckPythonEditionV60)return Promise.resolve();
+   return engine??=Promise.all(['reader-model','python-export-v60'].map(name=>new Promise((resolve,reject)=>{
+     const script=document.createElement('script');script.src='assets/'+name+'.js?v=60';
      script.onload=resolve;script.onerror=()=>reject(Error('The checker could not load. Please try again.'));
      document.head.append(script)
    }))).catch(error=>{engine=null;throw error})
@@ -89,7 +89,8 @@
    if(broken)throw Error(broken.slice(16));
    if(plan.unfinished)throw Error('A sentence is unfinished. Check full stops, brackets and QED.');
    if(!plan.claims.length)throw Error('No theorem to check. An axiom or conjecture does not require a proof.');
-   const report=await window.adaCheckEdition(plan,{signal});
+   const report=await window.adaCheckPythonEditionV60(model,{signal});
+   if(report.kernel!=='60')throw Error('The v60 checker is unavailable. Reload this page to try again.');
    if(!report.complete){
      const claim=plan.claims.find(c=>report.verdicts[c.stamp]!=='confirmed');
      if(!claim)throw Error('Check the declarations and the scope of each step. Use Proof output in the editor for details.');
@@ -97,7 +98,7 @@
      throw Error('Result '+claim.stamp+' · '+(state==='missing'?'Supply the missing steps and finish with QED.':
        state==='dependent'?'Check the earlier results it needs.':'Proof not confirmed. Check the rule, its inputs and the available premises.'))
    }
-   return report.confirmed+' proof'+(report.confirmed===1?'':'s')+' confirmed'
+   return report.confirmed+' proof'+(report.confirmed===1?'':'s')+' confirmed with v'+report.kernel
  }
  async function copy(text,button){
    try{await navigator.clipboard.writeText(text)}
@@ -124,7 +125,7 @@
    area.rows=Math.max(5,Math.min(14,original.split('\n').length+1));
    status.setAttribute('aria-live','polite');
    const head=element('div','practiceHead');
-   head.append(element('span','','Example '+String(i+1).padStart(2,'0')+'   /   Edit and check'),action('Copy',e=>copy(area.value,e.currentTarget)));
+   head.append(element('span','','Example '+String(i+1).padStart(2,'0')+'   /   Edit and check · v60'),action('Copy',e=>copy(area.value,e.currentTarget)));
    let job,channel,timer;
    function feedback(message,state=''){status.textContent=message;status.dataset.state=state}
    function cancel(){

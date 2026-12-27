@@ -72,7 +72,12 @@ INTERACTIVE = '''            # Measure the successful search separately from man
                 from ada_anna import propose
             else:
                 from ada_search import propose
-            priority = nearby() if nearby and not (hints or similar or pattern is not None) else ()
+            priority = ()
+            if nearby and not (hints or similar or pattern is not None):
+                if strict and engine != 'tess' and getattr(memory, 'milo_theorems', None):
+                    priority = nearby(memory)
+                else:
+                    priority = nearby()
             advice = None
             if (strict and engine != 'tess' and getattr(memory, 'milo_advice', None) and not hints
                     and not similar and pattern is None and seconds > 0):
@@ -674,7 +679,15 @@ def _result_kinds(html):
                 nearby = None
                 if kind in ('compute','prove') and seconds > 0 and draft is None and not prefix:
                     # Resolve on demand, inside the active search clock.
-                    nearby = lambda: _nearby_results(frame, rows, numbers, index, body)""")
+                    def nearby(milo=None):
+                        local = _nearby_results(frame, rows, numbers, index, body)
+                        if milo is None or hint_text or similar:
+                            return local
+                        from ada_milo import theorem_advice
+                        ref = re.fullmatch(_REF, body)
+                        ranked = theorem_advice(milo, search_number, frame, rows, numbers, index,
+                                                ref[1] if ref else None)
+                        return tuple(dict.fromkeys(ranked + local)) if ranked else local""")
     html = once(html, 'result = _search_goal(child, goal, hints, row, seconds, prefix+number, report, similar, pattern, strict)',
                 'result = _search_goal(child, goal, hints, row, seconds, prefix+number, report, similar, pattern, strict, nearby=nearby)')
     return once(html, 'pattern, draft is None, refs if choice is not None else None)',

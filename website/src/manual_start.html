@@ -41,6 +41,33 @@ Conclude by Axiom 1.2 with b, a: R(a,b). QED.</code></pre>
 </tbody></table>
 <p>For a first visit, continue with <a href="#language">the manuscript language</a> and <a href="#search">proof search</a>. To understand what the machine actually compares, start with <a href="#syntax">explicit syntax</a>, then study <a href="#semantics">binding and interpretation</a>. The <a href="#python">Python chapter</a> runs this first example independently.</p>
 </section>
+<section id="v60">
+<h2>What’s new in v60</h2>
+<p>Suppose <i>P</i>(<i>a</i>) gives us both <i>Q</i>(<i>a</i>) and <i>R</i>(<i>a</i>) by different rules. We need both facts to obtain <i>S</i>(<i>a</i>). How many deductions do we need?</p>
+<pre data-example><code>Theory 1 (Two premises).
+Formulators 1.1. a, P(), Q(), R(), S().
+Axiom 1.2. P(a).
+Axiom 1.3. For any x, if P(x) then Q(x).
+Axiom 1.4. For any x, if P(x) then R(x).
+Axiom 1.5. For any x, if Q(x), R(x) then S(x).
+Theorem 1.6. S(a).
+Conclude by Axiom 1.3 with a and by Axiom 1.4 with a: Q(a), R(a).
+Conclude by Axiom 1.5 with a: S(a). QED.</code></pre>
+<p><strong>Two deductions suffice.</strong> On the first line both selections use the same available fact, <code>P(a)</code>. Each can succeed independently. On the second line Axiom 1.5 can use the two new facts. The word <code>and</code> in <code>and by</code> joins selections within one rewrite. A comma separates the results.</p>
+<details><summary>Experiment · Can we put all three applications on one line?</summary>
+<p>Replace the two proof lines with the following line and choose <strong>Check</strong>.</p>
+<pre><code>Conclude by Axiom 1.3 with a and by Axiom 1.4 with a and by Axiom 1.5 with a: Q(a), R(a), S(a). QED.</code></pre>
+<p>The third selection still sees only the evidence available before the rewrite. Its result is conditional on <code>Q(a)</code> and <code>R(a)</code>. Writing <code>S(a)</code> after the colon cannot establish either premise. Choose <strong>Reset</strong> to restore the two deductions.</p></details>
+<h3>How to read an older proof</h3>
+<p>In v60 there are <a href="deduction.html">two deduction rules</a>. <strong>Rewriting</strong> lets you cite evidence, apply inferences and use checked subarguments, singly or together. <strong>Introduction by equality</strong> gives a fresh formulator its defining equation. It occupies its own step. Assumptions open up the context in which these rules operate.</p>
+<table><thead><tr><th>If you want to…</th><th>Try this in v60</th></tr></thead><tbody>
+<tr><td>Use just part of a result</td><td>Choose components with <code>taking</code>, retain a premise with <code>keeping</code> or arrange the joint result with <code>in order</code>. See <a href="#simultaneous-rewriting">simultaneous rewriting</a>.</td></tr>
+<tr><td>Say which input changes</td><td>Use <a href="#deductions-with-replacements"><code>Deduce</code> with a replacement</a> such as <code>[u]%[a]</code>. Positional <code>Conclude</code> also works.</td></tr>
+<tr><td>Return a fact about a new witness</td><td><a href="#closure-and-the-restoration-of-witnesses">Select the fact</a>. Closure can restore the declaration needed outside the proof.</td></tr>
+<tr><td>Read a badge such as <strong>S2I1A</strong></td><td>Check <a href="#saturation-badges">saturation, the largest replacement, the order of inputs and the origin of the proof</a>.</td></tr>
+</tbody></table>
+<p>Try <a href="tutorial.html#together">the first exercise on simultaneous rewriting</a>, or ask <a href="#choosing-a-search-engine">Tess</a> to find the proof above. For precise definitions, see <a href="kernel.html">the kernel guide</a>.</p>
+</section>
 <section id="language">
 <h2>The manuscript language</h2>
 <p>The source language mixes mathematical notation, short English clauses and instructions to the checker. An author can introduce new infix symbols and phrases. As a result the reading of an expression depends on earlier declarations. The tables below use the default logical readings. See <a href="#syntax">the explicit grammar</a> for the language after that ambiguity has been resolved.</p>

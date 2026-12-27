@@ -113,6 +113,20 @@ for (const choice of [...choices,choices[0]]) {
 }
 check(new Set(explanationsByPin.values()).size === choices.length, 'Each choice needs a distinct pin explanation');
 
+const rewrites = all('#rewriteLab button[data-rewrite]');
+check(visible(one('#rewriteLab')) && rewrites.length === 3, 'The rewrite experiment is available');
+const lines = {together:'[Q[a]][[Q[a]]:[R[a]]]',later:'[Q[a]]\n[R[a]]',given:'[Q[a]][R[a]]'};
+for (const choice of [...rewrites,rewrites[0]]) {
+  choice.click();
+  const mode = choice.dataset.rewrite;
+  check(one('#rewriteLines').textContent === lines[mode], 'Result of ' + mode);
+  check(one('#rewriteFacts').textContent === (mode === 'together' ? '[P[a]]' : '[P[a]][Q[a]]'), 'Earlier evidence for ' + mode);
+  check(rewrites.every(button => button.getAttribute('aria-pressed') === String(button === choice)), 'Exactly one example selected');
+  check(one('#rewriteResult').textContent.length > 0, 'Missing rewrite explanation');
+  fits();
+}
+const ids = all('#kernel [id]').map(node => node.id);
+check(ids.length === new Set(ids).size, 'Duplicate anchors');
 const details = all('#kernel details');
 check(details.length > 0, 'Expected worked answers');
 for (const item of details) {
@@ -140,4 +154,4 @@ for (const a of chapters) {
 scrollTo(0,0);
 await wait(150);
 fits();
-return {width:innerWidth, compact, chapters:chapters.length, words:words.length, pinChoices:choices.length, answers:details.length};
+return {width:innerWidth, compact, chapters:chapters.length, words:words.length, pinChoices:choices.length, rewrites:rewrites.length, answers:details.length};

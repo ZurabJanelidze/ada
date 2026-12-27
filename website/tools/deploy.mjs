@@ -13,7 +13,7 @@ import {checkAccess, staleSearchModules} from './release-checks.mjs';
 const mode = process.argv[2] || '';
 if (mode === '--pages-zip' && (process.argv.length !== 4 || !/\.zip$/i.test(process.argv[3])))
   throw Error('Usage: bash deploy.sh --pages-zip FILE.zip');
-if (mode !== '--pages-zip' && (process.argv.length > 3 || !['', '--check', '--github-only', '--cloudflare-only', '--migrate', '--structure-badges', '--standard-specialisations'].includes(mode)))
+if (mode !== '--pages-zip' && (process.argv.length > 3 || !['', '--check', '--github-only', '--cloudflare-only', '--migrate', '--structure-badges', '--standard-specialisations', '--check-revision', '--revise-theories'].includes(mode)))
   throw Error('Unexpected deploy option');
 const github = 'https://github.com/ZurabJanelidze/ada.git';
 const tmp = mkdtempSync(join(tmpdir(), 'ada-release-'));
@@ -95,7 +95,7 @@ function snapshot() {
     if (!file.isFile()) throw Error('Refusing to copy a link or device: ' + path);
     if (tree && !allowed[tree].split(' ').includes(extname(path).slice(1)) &&
         !/^public\/assets\/notebook-tex\/v1\/(?:core|compiler|packages)\.bin$/.test(path) &&
-        !['public/_headers', 'public/_redirects'].includes(path) &&
+        !['public/_headers', 'public/_redirects','tools/revision/vocabulary.json','tools/revision/templates.json'].includes(path) &&
         !(path === 'tests/benchmark_iris_report.html' && read(path).includes('id="data">/*DATA*/</script>')))
       throw Error('Unexpected release file. Review it before deploying: ' + path);
     if (tree === 'public' && file.size > 25 * 1024 * 1024)
@@ -106,7 +106,7 @@ function snapshot() {
   for (const tree of Object.keys(allowed)) include(tree, tree);
   for (const file of ['README.md', 'deploy.sh', 'preview.sh', 'wrangler.jsonc', '.gitignore']) include(file);
   for (const file of ['public/index.html', 'public/editor/index.html', 'public/workspace.html',
-      'public/milo.html', 'public/assets/milo.css', 'public/assets/milo-page.js', 'public/assets/milo.js', 'public/assets/milo-train.js',
+      'public/milo.html', 'public/assets/milo.css', 'public/assets/milo-page.js', 'public/assets/milo.js', 'public/assets/milo-train.js', 'public/assets/milo-theorems.js',
       'tools/milo.js', 'tools/editor_milo.py', 'tools/editor_milo.js', 'tools/build_milo_catalogue.py',
       'src/search/ada_milo.py', 'src/search/ada_milo_catalogue.py',
       'public/masterclass.html', 'public/assets/masterclass.js', 'public/assets/masterclass-ferries.js',
@@ -175,7 +175,10 @@ function snapshot() {
       'migrations/0004_publication_contexts.sql', 'migrations/0005_publication_covers.sql',
       'migrations/0006_publication_acknowledgements.sql', 'migrations/0007_publication_series.sql', 'public/assets/cover.css',
       'public/assets/checker-version.js','worker/checker.json','tools/deploy.mjs',
-      'tools/release-checks.mjs','tools/import_context.py']) {
+      'tools/release-checks.mjs','tools/import_context.py','tools/revision-deploy.mjs','tools/standard-deploy.mjs',
+      ...['automatic.py','certify.mjs','certify-runtime.mjs','certify-strategy.mjs','certify.py','revise.py','notation.py',
+        'shorten.py','shorten-plan.mjs','shorten-write.py','shorten-dependency.py','vocabulary.json','templates.json']
+        .map(file=>'tools/revision/'+file)]) {
     if (!existsSync(join(release, file))) throw Error('Missing release file: ' + file);
   }
   const reader = read(join(release, 'public/publication.html'));
@@ -426,13 +429,7 @@ async function deployStructureBadges(){
 
 // Explicit maintenance command. Neither the checked files nor the backups
 // belong in a website snapshot. Ordinary uploads never enter this path.
-async function standardSpecialisations(){
-  const {installStandards,readBundle}=await import('./standard-deploy.mjs');
-  const folder=join(process.cwd(),'..','ADA_Standard_Update');
-  const books=readBundle(join(folder,'ready'));
-  mkdirSync(pages,{recursive:true});
-  writePagesConfig();
-  configureCloudflare();
+function maintenanceDB(name){
   const call=args=>{
     try {
       const data=JSON.parse(wr(['d1','execute','DB','--remote',...args,'--json'],true,
@@ -440,18 +437,50 @@ async function standardSpecialisations(){
       if(data.length && data.every(row=>row.success===true && Array.isArray(row.results)))
         return data.map(row=>row.results);
     } catch { /* Do not echo SQL, paths containing credentials, or proof data. */ }
-    throw Error('D1 did not confirm this operation. Check connectivity and rerun --standard-specialisations to check the stored editions before retrying.');
+    throw Error('D1 did not confirm the operation. Check connectivity and conflicting editions. Rerun '+mode+' with the same files to verify the stored editions.');
   };
   const select=sql=>call(['--command',sql]);
   const apply=sql=>{
-    const file=join(tmp,'standard.sql');
+    const file=join(tmp,name+'.sql');
     writeFileSync(file,sql,{mode:0o600});
     call(['--file',file,'--yes']);
   };
-  await installStandards({books,select,apply,folder,tmp});
+  return {select,apply};
+}
+async function standardSpecialisations(){
+  const {installStandards,readBundle}=await import('./standard-deploy.mjs');
+  const folder=join(process.cwd(),'..','ADA_Standard_Update');
+  const books=readBundle(join(folder,'ready'));
+  mkdirSync(pages,{recursive:true});
+  writePagesConfig();
+  configureCloudflare();
+  await installStandards({books,...maintenanceDB('standard'),folder,tmp});
+}
+
+async function reviseTheories(){
+  const folder=join(process.cwd(),'..','ADA_Theory_Revision');
+  // Keep the submitted manuscripts outside both the website and Git.
+  // Run every validation against the same snapshot as the upcoming site.
+  snapshot();
+  const {checkRevision,installRevision}=await import(join(release,'tools/revision-deploy.mjs'));
+  const plans=await checkRevision(folder,tmp);
+  if(mode==='--check-revision'){
+    console.log('Local release files, editions and Python archives checked. No remote access or changes.');
+    return;
+  }
+  buildPages();
+  configureCloudflare();
+  await installRevision({plans,folder,...maintenanceDB('revision'),
+    publishSite:()=>deployCloudflare(true)});
+  try { pushGitHub(); }
+  catch(error){
+    console.error('The website and editions were published. GitHub sync is incomplete. Run bash deploy.sh --github-only.');
+    throw error;
+  }
 }
 
 async function main() {
+  if(['--check-revision','--revise-theories'].includes(mode))return reviseTheories();
   if (mode === '--standard-specialisations') return standardSpecialisations();
   if (mode === '--migrate') return migrate();
   snapshot();

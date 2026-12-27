@@ -300,7 +300,7 @@ function library(){
     <div title="${esc(window.adaEditionStats.formulatorTitle)}"><dt>Formulators:</dt><dd></dd></div>
     <div title="Includes axiom-definitions"><dt>Axioms:</dt><dd></dd></div>
     <div title="Theorems include lemmas, propositions, corollaries and theorem-definitions. A single number means every theorem has a confirmed proof."><dt>Theorems/Proofs:</dt><dd></dd></div>
-    <div title="Rule applications in the published proofs, excluding inherited proofs"><dt>Deductions:</dt><dd></dd></div>
+    <div title="Deductions in this edition’s proofs. In v60 a rewrite applying several rules counts once."><dt>Deductions:</dt><dd></dd></div>
    </dl>
   </div></div>
   ${adaPortrait('heroArt','A woman with a glowing graph on her face holds a diamond of connected points')}
@@ -637,6 +637,9 @@ function aboutPage(){
   <div><h1>${labName}</h1>
   <p class="lead">Read a proof, inspect its source or publish a theory that others can build on.</p>
   <p>${wordmark} stands for Assembler of Deductive Arguments, a proof system developed by Zurab Janelidze. Each theory introduces its own notation, definitions and results. The <a href="map.html">theory map</a> shows how one theory inherits results from another.</p>
+  <h2>Learning the v60 rules</h2>
+  <p>In <a href="manual.html#v60">the first joint deduction</a>, two rules use the same fact. Both can run in one rewrite. A third rule needs the two results, so it must wait. Try <a href="tutorial.html#together">the exercise</a>, then compare <a href="deduction.html#rewriting">rewriting</a> with introduction by equality.</p>
+  <p>Choose Ada’s portrait and ask “What’s new in v60?” or paste a badge such as <b>S2I1A</b>. To see where the numbers come from, <a href="structure.html#try-a-replacement">change the inputs of a replacement</a>.</p>
   <h2>Following a proof</h2>
   <p>Search the <a href="index.html#search">Lab</a> by title, author or keyword. Open an edition to read the typeset theory, search its statements and expand individual proofs. You can also inspect its source and see which theories it inherits. Choose <b>Open in editor</b> to check its proofs or <b>Download .ada</b> to keep a local copy.</p>
   <p>To replay the proofs offline, choose <b>Download → Python sources (.zip)</b>. The Lab prepares the ZIP at publication so you can download it immediately. It includes <b>ada.py</b> and a separate Python file for the selected edition and each edition it inherits. Extract the ZIP, keep the files together and run the Python 3 command in <b>README.txt</b>.</p>

@@ -129,6 +129,11 @@ function startTeamChannel(t,index,engine,slot={}){
        stepTeam(t);return
      }
      if(m.id!==slot.job||slot.done)return;
+     if(m.kind==='milo'){
+       t.advice={...m,id:t.task.id,line:t.line};
+       showMiloAdvice(t.advice);
+       return
+     }
      if(m.kind==='search'){
        proofLens.search(slot,m,t.task.id);
        if(m.seconds&&t.started==null){
@@ -263,7 +268,7 @@ function replayTeam(t,winner,winnerEngine){
      const economy={...winner.economy,searchMillis:Math.round(elapsed*1000)/1000};
      task.teamResult={line,economy};
      if(economy.milo?.length&&typeof showMiloAdvice==='function')
-       showMiloAdvice({id:task.id,line,picks:economy.milo})
+       showMiloAdvice({id:task.id,line,picks:economy.milo,theorems:t.advice?.theorems})
    }
  }
  // If the whole goal cannot be replayed, the selected engine may still

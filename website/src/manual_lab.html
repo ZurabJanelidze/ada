@@ -1,6 +1,6 @@
 <section id="editor">
 <h2>Editing a mathematical manuscript</h2>
-<p>Choose <a href="editor/">The Lab → Create</a> to open the editor. You can start with an empty document, use <strong>Help → Examples</strong> for complete manuscripts or open an existing file. <strong>Help → Guide</strong> includes a translation dictionary. Go from a sentence to its brackets and then reverse the direction to see what information the surrounding argument supplies.</p>
+<p>Choose <a href="editor/index.html">The Lab → Create</a> to open the editor. You can start with an empty document, use <strong>Help → Examples</strong> for complete manuscripts or open an existing file. <strong>Help → Guide</strong> includes a translation dictionary. Go from a sentence to its brackets and then reverse the direction to see what information the surrounding argument supplies.</p>
 
 <h3>A manuscript to explore</h3>
 <p>Read <code>R(x,y)</code> as “there is a route from x to y”. We assume three connections and a rule for joining two routes. Verify the example, save it as an .ada file and open it with <strong>File → Open file</strong> to try the editor controls below.</p>
@@ -146,13 +146,13 @@ We have shown that for any x, if P(x) then R(x). QED.</code></pre>
 <p>To revise the wording of existing proofs, try <strong>Editor settings → Polish current proof</strong> or <strong>Polish all proofs</strong>. Compare the proposed paragraphs. <strong>Check and apply</strong> verifies them before replacing text. During a save you may also choose <strong>Save as written</strong>. Undo restores the previous wording.</p>
 
 <h3>Deduction rules as search hints</h3>
-<p>In a proof, you can write <code>Conclude</code> followed by the assertion, <code>by</code> and a deduction rule. [ADA] tries the rule first and checks the resulting proof. Here are four independent examples with <i>x</i> and <code>P(x)</code> in scope and <i>b</i> fresh.</p>
+<p>The editor accepts hints for particular ways of applying the <a href="deduction.html">two v60 rules</a>. Citation, application of inference and closure of argument all suggest a rewrite. Introduction via equality suggests a separate naming step. Write a hint after <code>by</code> at the end of a request. Try these four requests independently with <i>x</i> and <code>P(x)</code> in scope and <i>b</i> fresh.</p>
 <pre><code>Conclude P(x) by citation.
 Conclude Q(x) by application of inference.
 Conclude if P(x) then P(x) by closure of argument.
 Conclude b and b = x by introduction via equality.</code></pre>
 <p>In the second example, <code>Conclude Q(x) by application of First.</code> suggests <i>First</i> as a starting point. Writing <code>Conclude Q(x) by First.</code> requires that inference.</p>
-<p>After <code>by</code>, you can name a <a href="deduction.html">deduction rule</a> on its own or combine it with an earlier result using <code>and</code> or a comma. In the example above, try the following requests separately. For the intermediate steps, start just after <code>Let x be such that P(x).</code></p>
+<p>After <code>by</code>, you can give a hint on its own or combine it with an earlier result using <code>and</code> or a comma. In the example above, try the following requests separately. For the intermediate steps, start just after <code>Let x be such that P(x).</code></p>
 <table>
 <thead><tr><th>Search request</th><th>What [ADA] tries first</th></tr></thead>
 <tbody>
@@ -211,7 +211,7 @@ Conclude by Axiom 1.3 with a: Q(a). QED.</code></pre>
 </tbody>
 </table>
 <details><summary>Exercise · A single goal with two independent premises</summary>
-<p>Copy this example into the editor. Select <strong>Proof → Proof kernel → v60</strong>, choose <strong>Tess v1</strong>, set one search stream to <strong>Default</strong> and click <strong>Find proof</strong> on Theorem 1.6.</p>
+<p>Start with the <a href="#v60">two-premise example</a> and delete the proof, or copy the following text into the editor. Select <strong>Proof → Proof kernel → v60</strong>, choose <strong>Tess v1</strong>, set one search stream to <strong>Default</strong> and click <strong>Find proof</strong> on Theorem 1.6.</p>
 <pre><code>Theory 1 (Two premises).
 Formulators 1.1. a, P(), Q(), R(), S().
 Axiom 1.2. P(a).
@@ -268,8 +268,17 @@ Theorem 1.6. S(a).</code></pre>
 </ul>
 <p>Review the counts of proofs to keep and remove before confirming. The editor removes folded proofs and their internal headings along with the other proofs in unticked groups. The editor keeps the statements, theory headings and inherited theories. It also keeps any command whose removal would erase a statement and reports how many it skipped. One <strong>Undo</strong> restores the whole batch.</p>
 
-<h3>Milo and theorem discovery</h3>
-<p>On <a href="milo.html">Train Milo</a>, train a model from eligible generated proofs in the latest public editions. It uses aggregate counts of goal features and recorded strategies. The model stays in this browser. The page compares predictions on held-out theories with frequent strategies. A match predicts a recorded method. To test whether it actually saves time, compare fresh searches on the same claims with identical settings and <strong>Proof → Milo suggestions</strong> off and on. Suggestions can reorder eligible strategies for Leo, Anna, Cole, Lisa, Jake and Iris. Tess works independently of Milo. The engine still has to produce a replayable derivation. <strong>Remove model</strong> clears the local model.</p>
+<h3>Choosing theorems and strategies with Milo</h3>
+<p>Open <a href="milo.html">Train Milo</a> and choose <strong>Train Milo</strong>. If your model suggests strategies only, choose <strong>Retrain Milo</strong> to include theorem citations. In the editor, turn on <strong>Proof → Milo suggestions</strong>. After starting a search, open <strong>Proof output</strong> to see which theorem references and strategies Milo recommends for the goal.</p>
+<p>Milo uses the latest public edition of each theory if all its proofs have passed the checker. He learns two things from these proofs.</p>
+<ul>
+<li><strong>Which theorems could help?</strong> Milo examines each proof’s direct citations of earlier local and inherited theorems. If a proof cites a lemma twice, the citation counts once. If the lemma itself cites another theorem, that theorem counts only if the proof also cites it directly. Handwritten proofs can contribute even when they have no strategy record. Milo groups the cited theorems by the structure of their statements. He also learns how often a proof cites a theorem that applies the same formulators as the goal. This helps him suggest theorems even when he has never seen their precise statement patterns. He considers only earlier theorems available at the current step.</li>
+<li><strong>Which methods could work together?</strong> Generated proofs with a strategy record show Milo which main and supporting methods the engine used. A proof can teach Milo a strategy even if it cites no earlier theorem.</li>
+</ul>
+<p>Leo, Anna, Cole, Lisa, Jake and Iris can use this advice. Tess works independently. Each engine still has to produce a proof that passes the checker. Training saves only anonymous statistics in this browser and excludes private drafts. <strong>Remove model</strong> clears the saved statistics.</p>
+<p>The training page tests each theory using what Milo learned from the other theories. It compares his top three suggestions with the three most common choices. A theorem match means that at least one directly cited theorem has a suggested pattern. A strategy match means that the list includes the recorded main strategy. To measure the effect on proof time, compare fresh searches on the same claims with identical settings and <strong>Milo suggestions</strong> off and on.</p>
+
+<h3>Discovering a new theorem</h3>
 <p>To ask for a new result, keep the axioms of Routes, omit the lemma and theorem, and type <code>Create a theorem.</code> on its own line outside a proof. Earlier evidence is available. A later statement can rule out a duplicate. The editor chat uses the end of the manuscript for the same command. Use <strong>View proof</strong>, ask for <strong>Another theorem</strong> when available, or choose <strong>Insert theorem and proof</strong>. Undo removes the pair. The search favours short claims with multi-step proofs. It can find no candidate, and a successful proposal carries no claim of novelty in the literature.</p>
 </section>
 
@@ -381,7 +390,7 @@ Conclude as in Start. QED.</code></pre>
 <h3>What the numbers and badges count</h3>
 <ul>
 <li><strong>Authors</strong> counts publishing accounts. <strong>Formulators</strong> shows two counts separated by a plus sign. The first counts newly introduced names outside theorem-definitions. The second counts names introduced by theorem-definitions. Spelling and arity distinguish names. Bound variables, private proof names and inherited names add nothing.</li>
-<li><strong>Axioms</strong> includes axiom-definitions. <strong>Theorems/Proofs</strong> counts local proof obligations and confirmed proofs. A single figure represents equal counts. <strong>Deductions</strong> counts rule applications, excluding inherited proofs, restatements and closures. A dash indicates unavailable information.</li>
+<li><strong>Axioms</strong> includes axiom-definitions. <strong>Theorems/Proofs</strong> counts local proof obligations and confirmed proofs. A single figure represents equal counts. <strong>Deductions</strong> counts local applications. A simultaneous rewrite with several applications contributes one. Restatements and closures alone contribute zero. A dash indicates unavailable information.</li>
 <li>For the original Routes example, expect <strong>5+0</strong> formulators, four axioms and two local proof obligations. The repeated statement of the lemma in the final proof adds no deduction. Both applications of Join together count as two.</li>
 <li>In v60, <a href="#saturation-badges">the badge</a> can include <strong>S</strong> followed by a number for saturation, <strong>I0</strong>, <strong>I1</strong> or <strong>I2</strong> for restrictions on replacement mappings, and <strong>A</strong> for generation by [ADA]. The theory badge covers all local formal lines and nested proof steps. Each inherited theory is assessed separately.</li>
 <li>For an earlier edition the Lab may know only that it is saturated, that [ADA] generated all its proofs, or both. These cases give <strong>S</strong>, <strong>A</strong> or <strong>SA</strong> respectively. A missing number means that the bound has yet to be established. Hover over a badge or open the <a href="structure.html">interactive guide</a>.</li>
@@ -403,7 +412,9 @@ Conclude as in Start. QED.</code></pre>
 <p>Choose a theory with an inherited parent. Record the parent version from the reader, then expand both theories in the map. Follow a pink citation if one is available and inspect the cited statement in the parent. If the map shows only an inheritance arrow, check whether the child uses inherited notation or implicit premises. An inheritance link alone does not identify a particular proof step. Finish by comparing the parent version you recorded with its current catalogue entry.</p></details>
 
 <h3>Practice and help</h3>
+<p>For a short route through v60, first <a href="tutorial.html#together">combine two selections</a>, then decide <a href="tutorial.html#next-step">which deduction has to wait</a>. In the Masterclass, <a href="masterclass.html#select-results">select just the results you need</a>, <a href="masterclass.html#keep-premise">keep a premise</a> and <a href="masterclass.html#deduce-replacements">give a replacement by name</a>. Finally, <a href="masterclass.html#repeat-input">repeat an input</a> and predict the badge before checking.</p>
 <p>The <a href="tutorial.html">Tutorial</a> provides short exercises, a greenhouse manuscript and a sequence of ferry problems. <strong>See steps</strong> reveals the parser’s grouping. <strong>Check proof</strong> checks the supplied work without searching. <strong>Reset</strong> restores the starter for the current exercise. Download the current theory to continue in the editor. Practice drafts and progress live in this browser.</p>
 <p>The <a href="masterclass.html">Masterclass</a> develops proof economy, naming, witnesses, abstraction and classical reasoning, and reaches a closure operator from a Galois connection. The opening exercises also set targets for proof size and depth. The returning ferry exercises can use checked tutorial answers or supplied proofs. For search policies and worked comparisons see <a href="team.html">Meet the team</a>.</p>
-<p>Click Ada’s portrait beside the Lab wordmark to ask a question. Choose a suggested reply or start a different query. Matching is local and the confidence describes the wording match. Test technical answers in the editor. For an unresolved issue choose <strong>Ask for a follow-up</strong>, review the text and choose <strong>Send question</strong> if you want to submit it. Support receives that text and your username. Include a small reproducible example if useful. Replies appear by the portrait and under <a href="workspace.html">Workspace → Messages</a>. Clearing the local conversation leaves correspondence saved in the account.</p>
+<p>Click Ada’s portrait beside the Lab wordmark and choose <strong>What’s new in v60?</strong> Follow the suggested replies or type your own question. Try “Can one selection use another?” and compare the answer with the <a href="#v60">two-premise proof</a>. Ask “How do I get S2I1A?” to move from the badge to the search settings. Ada matches your words against a local question library. The confidence score measures that match. Use <strong>Check</strong> or <strong>Confirm</strong> for a proof verdict.</p>
+<p>On the website, for an unresolved issue choose <strong>Ask for a follow-up</strong>, review the text and choose <strong>Send question</strong> if you want to submit it. Support receives that text and your username. Include a small reproducible example if useful. Replies appear by the portrait and under <a href="workspace.html">Workspace → Messages</a>. Clearing the local conversation leaves correspondence saved in the account.</p>
 </section>

@@ -20,10 +20,23 @@ const submit=async ok=>{
   await until(()=>!find('#check').disabled,20000);
   check(!!find('#feedback '+(ok?'.success':'.retry')),find('#feedback').innerText);
 };
+if(document.body.dataset.lab){
+  check(find('#adaChatToggle')&&!find('#adaChat .adaInbox'),'offline Ask Ada');
+  click('#adaChatToggle');
+  const question=find('#adaChat textarea');
+  question.value='What is simultaneous rewriting in v60?';
+  question.dispatchEvent(new Event('input',{bubbles:true}));
+  find('#adaChat .adaCompose').requestSubmit();
+  await until(()=>find('#adaChat .adaLog').children.length>=2,30000);
+  check(find('#adaChat .adaLog').innerText.includes('and by'),'missing offline v60 guidance');
+  click('#adaChatToggle');
+}
 const first=lessons[0];
 await go(first);
 click('[data-guide]');
 check(find('#guide').open,'guide');
+check(find('#guide').textContent.includes('Deduce by Axiom 1.2 with [x]%[a]'),'v60 quick guide');
+check(typeof window.adaCheckPythonEditionV60==='function','v60 checker');
 click('#guide button');
 if(innerWidth<921){
   click('#topics');

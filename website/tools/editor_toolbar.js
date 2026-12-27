@@ -205,7 +205,8 @@ function refreshMiloPicker(){
  toggle.setAttribute('aria-checked',String(enabled));
  $('#miloAdviceHelp').textContent=!ready?'Use the link below to train Milo for this site and browser.':
    picker.disabled?'You can change this setting when the current check or search finishes.':
-   'Milo suggests which strategies to try first. Tess works independently.';
+   miloModel?.theorems?(miloModel.proofs?'Milo suggests earlier theorems and strategies.':'Milo suggests earlier theorems.')+' Tess works independently.':
+   'Milo suggests strategies. Retrain Milo to add theorem suggestions. Tess works independently.';
  $('#miloTraining').textContent=ready?'Milo training ↗':'Train Milo ↗';
  const guided=enabled&&picker.value!=='tess';
  picker.classList.toggle('miloActive',guided);

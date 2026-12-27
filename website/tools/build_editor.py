@@ -60,7 +60,7 @@ LIBRARY_STYLE = "<style>\n" + STYLE + """
 <script src="../assets/structure-badge.js?v=5"></script>
 <link rel="stylesheet" href="../assets/ada-help/chat.css?v=3">
 <script defer src="../assets/ada-help/voice.js?v=1"></script>
-<script defer src="../assets/ada-help/chat.js?v=9"></script>"""
+<script defer src="../assets/ada-help/chat.js?v=11"></script>"""
 
 
 def replace_once(html, needle, new):

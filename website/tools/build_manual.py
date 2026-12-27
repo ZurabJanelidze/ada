@@ -5,6 +5,11 @@ import html
 from pathlib import Path
 import re
 
+if __package__:
+    from .build_tutorial import embed_offline_chat
+else:
+    from build_tutorial import embed_offline_chat
+
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / 'src'
 PUBLIC = ROOT / 'public'
@@ -33,6 +38,7 @@ def build():
     text = re.sub(r'<h3>(.*?)</h3>',subtitle,text)
     page = (SRC / 'manual.html').read_text(encoding='utf-8')
     page = page.replace('<!-- contents -->','\n'.join(contents)).replace('<!-- chapters -->',text)
+    page = page.replace('<!-- example-count -->',str(text.count('<pre data-example>')))
     for key in re.findall(r'href="#([^"]+)"', page):
         assert key in ids,key
     (PUBLIC / 'manual.html').write_text(page,encoding='utf-8')
@@ -44,8 +50,6 @@ def offline(page):
     # Bundle the very same reader and strict proof checker as the website.
     def include(m):
         path = m[1].split('?')[0]
-        if 'ada-help/' in path:
-            return ''
         source = (PUBLIC / path).read_text(encoding='utf-8')
         if path.endswith('.css'):
             return '<style>\n'+source+'\n</style>'
@@ -53,8 +57,9 @@ def offline(page):
             image=base64.b64encode((PUBLIC / 'assets/ada-logo.png').read_bytes()).decode('ascii')
             source=source.replace('${base}assets/ada-logo.png','data:image/png;base64,'+image)
         return '<script>\n'+re.sub(r'</script',lambda m:r'<\/script',source,flags=re.I)+'\n</script>'
+    page=embed_offline_chat(page)
     page=page.replace('<body data-page="manual">',f'<body data-page="manual" data-lab="{LAB}">')
-    page=page.replace('<script src="assets/manual.js', '<script src="assets/reader-model.js"></script>\n<script src="assets/publication-checker.js"></script>\n<script src="assets/manual.js')
+    page=page.replace('<script src="assets/manual.js', '<script src="assets/reader-model.js"></script>\n<script src="assets/python-export-v60.js"></script>\n<script src="assets/manual.js')
     page=re.sub(r'<link rel="stylesheet" href="([^"]+)">', include, page)
     return re.sub(r'<script (?:defer )?src="([^"]+)"></script>', include, page)
 

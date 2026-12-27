@@ -12,7 +12,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 ASSETS = ROOT / 'public' / 'assets'
 SCRIPTS = ('tutorial-logic.js', 'tutorial-project.js', 'tutorial-course.js',
-           'tutorial-check.js', 'reader-model.js', 'publication-checker.js')
+           'tutorial-check.js', 'reader-model.js', 'python-export-v60.js')
 
 
 def main():

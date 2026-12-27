@@ -10,7 +10,7 @@ for page in ['index','map','about',*RELEASES]:
  parent='../' if detail else ''
  revision=30
  styles=['assets/site.css?v=15','assets/wordmark.css',f'assets/ada-theme.css?v={revision}']
- scripts=['data/catalogue.js','assets/app.js?v=42']
+ scripts=['data/catalogue.js','assets/app.js?v=44']
  if page in ('index','map') or detail:
   styles.append('assets/proof-badge.css')
   scripts.insert(1,'assets/edition-stats.js?v=23')
@@ -36,7 +36,7 @@ for page in ['index','map','about',*RELEASES]:
 <title>'''+title+'''</title>
 '''+''.join(f'<link rel="stylesheet" href="{parent}{css}">\n' for css in styles)+'''<link rel="stylesheet" href="'''+parent+'''assets/ada-help/chat.css?v=3">
 <script defer src="'''+parent+'''assets/ada-help/voice.js?v=1"></script>
-<script defer src="'''+parent+'''assets/ada-help/chat.js?v=5"></script>
+<script defer src="'''+parent+'''assets/ada-help/chat.js?v=11"></script>
 </head>
 <body data-page="'''+page+'''">
 <a href="#content" class="skip">Skip to content</a>

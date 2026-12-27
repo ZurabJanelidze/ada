@@ -147,6 +147,23 @@
   choosePin(pinChoices[0]);
   byId('pinLab').hidden = false;
 
+  const rewriteChoices = [...document.querySelectorAll('#rewriteLab [data-rewrite]')];
+  function showRewrite(choice) {
+    for (const button of rewriteChoices) button.setAttribute('aria-pressed',String(button === choice));
+    const mode = choice.dataset.rewrite;
+    byId('rewriteFacts').textContent = mode === 'together' ? '[P[a]]' : '[P[a]][Q[a]]';
+    byId('rewriteLines').textContent = mode === 'together' ? '[Q[a]][[Q[a]]:[R[a]]]'
+      : mode === 'later' ? '[Q[a]]\n[R[a]]' : '[Q[a]][R[a]]';
+    byId('rewriteResult').textContent = {
+      together: 'Both selections see only P[a]. The second result is an inference. Its premise still asks for Q[a].',
+      later: 'The first line makes Q[a] available. The second line can therefore deliver R[a].',
+      given: 'The opening context already supplies Q[a]. Both applications can finish on the same line.'
+    }[mode];
+  }
+  for (const button of rewriteChoices) button.addEventListener('click',() => showRewrite(button));
+  showRewrite(rewriteChoices[0]);
+  byId('rewriteLab').hidden = false;
+
   byId('kernelPrint').hidden = false;
   byId('kernelPrint').addEventListener('click',() => window.print());
   const closed = new Set();

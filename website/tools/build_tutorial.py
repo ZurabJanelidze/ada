@@ -8,6 +8,38 @@ PUBLIC = Path(__file__).resolve().parents[1] / 'public'
 LAB = 'https://ada-library.pages.dev/'
 
 
+def embed_offline_chat(page):
+    """Attach the Lab's local Ask Ada after app.js creates the header."""
+    folder = PUBLIC / 'assets/ada-help'
+
+    def read(name):
+        return (folder / name).read_text(encoding='utf-8')
+
+    def remove(pattern):
+        nonlocal page
+        page, count = re.subn(pattern, '', page)
+        if count != 1:
+            raise ValueError('Expected one Ask Ada resource matching ' + pattern)
+
+    remove(r'<link rel="stylesheet" href="assets/ada-help/chat\.css[^"]*">')
+    for name in ('voice', 'chat'):
+        remove(r'<script defer src="assets/ada-help/' + name + r'\.js[^"]*"></script>')
+    # The same portrait is already embedded by the main navigation.
+    css = read('chat.css').replace('url("../ada-logo.png")', '')
+    page = page.replace('</head>', '<style>\n' + css + '\n</style>\n</head>', 1)
+    modules = ('search', 'casual', 'platform', 'technical', 'explain')
+    library = '\n;\n'.join(read(name + '.js') for name in modules)
+    script = (read('voice.js') + '\n;document.currentScript.adaHelpLibrary=()=>{\n'
+              + library + '\n};\n' + read('chat.js') + """
+{
+  const portrait=document.querySelector('#adaChatToggle img');
+  if(portrait)document.querySelector('#adaChat .adaFace').style.backgroundImage='url("'+portrait.src+'")';
+}
+""")
+    script = re.sub(r'</script', lambda m: r'<\/script', script, flags=re.I)
+    return page.replace('</body>', '<script>\n' + script + '\n</script>\n</body>', 1)
+
+
 def bundle(masterclass=False):
     def read(relative):
         path = (PUBLIC / relative.split('?')[0]).resolve()
@@ -31,6 +63,7 @@ def bundle(masterclass=False):
 
     course = 'masterclass' if masterclass else 'tutorial'
     page = read(course + '.html').replace('<body ', '<body data-lab="' + LAB + '" ')
+    page = embed_offline_chat(page)
     page = re.sub(r'<link rel="stylesheet" href="([^"]+)">', include, page)
     page = re.sub(r'<script (?:defer )?src="([^"]+)"></script>', include, page)
     # Keep chapter and exercise navigation in this file. Only explicit Lab

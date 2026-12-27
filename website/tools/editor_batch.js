@@ -386,6 +386,7 @@ function runProofBatch(b,proposal=null){
    packet.replayLines={...packet.replayLines,[packet.searchLines[0]]:recipe};
    task.probeEngine=engine;
    task.probeEconomy=economy;
+   if(target.candidate.advice)showMiloAdvice({...target.candidate.advice,id:task.id});
    target.candidate=null
  }
  if(target)syncParallelSearch(b);

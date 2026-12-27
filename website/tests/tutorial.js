@@ -6,7 +6,7 @@ function assert(condition,message){
   if(!condition)throw Error(message);
 }
 const counts={
-  'first-proof':1,'two-steps':1,'any-square':1,reuse:2,
+  'first-proof':1,'two-steps':1,together:1,'next-step':1,'any-square':1,reuse:2,
   'new-theory':0,formulators:0,observations:0,rule:0,theorem:1,
   definition:0,forward:1,reverse:1,warmth:1,inherit:2,
   'nested-assumptions':1,'missing-star':1,'two-cases':1,'flare-witness':1,
@@ -52,6 +52,13 @@ await reject(first,'Axiom 1.5. a is rectangular.\nTheorem 1.6. a is rectangular.
 await reject(first,first.solution+'\nTheorem 1.5. a is square.\nConclude a is square. QED.',
   'an extra declaration after the target');
 await reject(first,'// @use ADA_Boolean\n'+first.solution,'file directive');
+
+const pair=byId.get('together'), chain=byId.get('next-step');
+await reject(pair,pair.choices[0]+' QED.','using the same input twice');
+await reject(chain,chain.choices[0]+' QED.','stating the intended result without the premises');
+const mixed=await reject(chain,chain.choices[2]+' '+chain.solution,'using a sibling result as evidence');
+assert(mixed.text.includes('cannot see'),'Missing feedback about the evidence available at the start');
+await accept(chain,chain.solution.replace(' and by Axiom 1.2 with b: a is rectangular,',': a is rectangular. Conclude by Axiom 1.2 with b:'));
 
 const words=byId.get('formulators');
 await accept(words,'Formulators 1.1. t, s, Warm(), In(,), Damp(), Sprouts().');

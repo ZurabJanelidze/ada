@@ -178,7 +178,7 @@
   }
   async function loadLibrary(){
     if(offline)return offlineLibrary();
-    await Promise.all(['search','casual','platform','technical','explain'].map(x=>load(x+'.js?v='+(x==='platform'?8:x==='explain'?6:4))));
+    await Promise.all(['search','casual','platform','technical','explain'].map(x=>load(x+'.js?v=11')));
   }
   let engine,worker;
   async function inline(text) {
@@ -191,7 +191,7 @@
     if(offline||location.protocol==='file:'||!window.Worker||engine)return inline(text);
     let active;
     try {
-      active=worker ||= new Worker(new URL('worker.js?v=9',here));
+      active=worker ||= new Worker(new URL('worker.js?v=11',here));
       const id=++requestNumber;
       return await new Promise((resolve,reject)=>{
         function cleanup(){
@@ -335,7 +335,7 @@
       if(pass===generation){busy=false;resize();bottom(row)}
     }
   }
-  for(const q of ['How are you?','How do I start a theory?','How do I write a proof?','What is a formulator?']) {
+  for(const q of ['What’s new in v60?','How do I start a theory?','How do I write a proof?','What is a formulator?','How are you?']) {
     const b=button(q,'adaStarter',()=>ask(q));b.insertAdjacentHTML('beforeend',arrow);find('.adaStarters').append(b);
   }
   find('form').onsubmit=e=>{e.preventDefault();ask(input.value.trim())};

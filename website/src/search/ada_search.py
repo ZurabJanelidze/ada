@@ -99,7 +99,8 @@ def _checked_plan(trial, request, plan):
     branch = trial._branch()
     if not _reuse_proof(branch, request, plan):
         return None
-    return _proof_recipe(branch, 0) if _uniform_search() else plan
+    steps = _proof_recipe(branch, 0) if _uniform_search() else plan
+    return _share_applications(trial, request, steps, monotonic() + 0.05)
 
 
 class _SearchObserver:
@@ -177,6 +178,71 @@ def cost(operations, level=0):
             count += n
             total += d
     return count, total
+
+
+def _share_applications(context, request, plan, deadline):
+    """Share identical applications across subproofs only after a full replay."""
+    from ada_editor_engine import _reuse_proof
+
+    # The last application can supply a block's conclusion. Never delete
+    # it. Outputs that allocate local names must also stay in that block.
+    def locations(body, path=()):
+        for index, op in enumerate(body):
+            if op[0] == 'argument':
+                yield from locations(op[1], path + (index,))
+            elif (op[0] == 'apply' and len(op) == 4 and not op[3]
+                    and index + 1 < len(body)):
+                yield path + (index,), op
+
+    def share(groups):
+        inserts, drops = {}, set()
+        for group in groups:
+            # Depth-first order puts the first and last calls on opposite
+            # sides of the earliest split. Insert before the earlier branch.
+            paths = [path for path, _ in group]
+            first, last = paths[0], paths[-1]
+            depth = next(i for i, (left, right) in enumerate(zip(first, last)) if left != right)
+            inserts.setdefault(first[:depth + 1], []).append(group[0][1])
+            drops.update(paths)
+
+        def update(body, prefix=()):
+            revised = []
+            for i, op in enumerate(body):
+                path = prefix + (i,)
+                revised.extend(inserts.get(path, ()))
+                if op[0] == 'argument':
+                    revised.append(['argument', update(op[1], path), op[2]])
+                elif path not in drops:
+                    revised.append(op)
+            return revised
+
+        candidate = update(plan)
+        try:
+            if _reuse_proof(context._branch(), request, candidate):
+                return candidate
+        except (ValueError, _SearchLimit, RecursionError):
+            pass
+        return None
+
+    # Only inspect anonymous, already checked operations. Recheck the entire
+    # result in the same context and under the same badge constraints. An
+    # application may have needed facts local to each of its original uses.
+    groups = {}
+    for path, op in locations(plan):
+        groups.setdefault((op[1], repr(op[2])), []).append((path, op))
+    repeats = [group for group in groups.values() if len(group) > 1]
+    if repeats and monotonic() < deadline:
+        revised = share(repeats)
+        if revised:
+            return revised
+        if len(repeats) > 1:
+            for group in sorted(repeats, key=len, reverse=True)[:2]:
+                if monotonic() >= deadline:
+                    break
+                revised = share((group,))
+                if revised:
+                    return revised
+    return plan
 
 
 def _simplify(context, request, steps, source, deadline):
@@ -1127,6 +1193,8 @@ def _search_anonymous(
     if not direct and max_depth >= 3 and (symbols or inferences):
         shared = any(isInf(law) and not symbols.isdisjoint(_rule_tokens(law)) for law in trial._available())
         methods, scoped_methods = _structured_methods(trial, request, shared, inferences, scoped_first)
+        if inferences and any(d.token in symbols for d in trial._definitions):
+            methods = (_definition_join_proposals,) + methods
         # All policies reach this agenda. Register the five additional
         # planners after the original passes, preserving their relative order.
         # Import at search time since the planners use the shared tree index.
@@ -1215,6 +1283,7 @@ def _search_anonymous(
                 # A scoped search must check several local arguments before it
                 # can propose anything. Share the overall deadline across them.
                 if (scoped_first and method is _branch_proposals) or method in scoped_methods or method in (
+                    _definition_join_proposals,
                     _obligation_proposals,
                     _nested_conversion_proposals,
                     _prerequisite_lift_proposals,
@@ -2291,7 +2360,7 @@ class _WithTheorems(_FocusedSearch):
             raise _SearchLimit
         super()._try(cost)
 
-    def _bindings(self, pattern, target, params, fixed, assigned):
+    def _bindings(self, pattern, target, params, fixed, assigned, *, constant=False):
         """Match a pattern, tracking local binders separately from rule inputs."""
         from ada import _parsedExpression, Abstraction
         left, right = _parsedExpression(str(pattern)), _parsedExpression(str(target))
@@ -2307,6 +2376,10 @@ class _WithTheorems(_FocusedSearch):
                     value = target[b.start:b.end]
                     if not value or isInf(value):
                         return
+                elif constant:
+                    # Ignore every argument of this parameter. A nested binder
+                    # in the target must still survive the kernel's scope check.
+                    value = exp(target[b.start:b.end])
                 elif (len(a.children) == len(b.children) and not _fixedSemanticToken(b.token)
                       and not isinstance(free.get(token), Abstraction)):
                     value = b.token
@@ -2347,6 +2420,40 @@ class _WithTheorems(_FocusedSearch):
                     bound[token] = b.token
                 pairs.extend(reversed(list(zip(a.children, b.children))))
         yield free
+
+    def constant_projection(self, proof, goals, facts):
+        """Match a joint conclusion or one projection with constant predicates.
+
+        The arguments ignored by all matched predicates still need values.
+        Try an available nullary name, then check the actual premises and
+        conclusions. Nothing is added if this choice fails.
+        """
+        key = _root_key(goals[0])
+        entries = self.rules.get(('project', key) if len(goals) == 1 else key, ())
+        fixed = proof._fixed_tokens
+        dummy = next((v for v in facts if isVar(v) and v in fixed), None)
+        for rule, params, inputs, conditions, outputs in entries:
+            if len(outputs) != len(goals) or not conditions or not any('[]' in p for p in params):
+                continue
+            self._try()
+            seed = {}
+            for out, goal in zip(outputs, goals):
+                seed = next(self._bindings(out, goal, params, fixed, seed, constant=True), None)
+                if seed is None:
+                    break
+            if not seed or any(p not in seed and (not isVar(p) or not dummy) for p in params):
+                continue
+            args = tuple(seed.get(p, dummy) for p in inputs)
+            candidate = proof._branch()
+            try:
+                self._charge_application(rule, args, fixed)
+                candidate._apply(rule, *args, full_only=True)
+                if not _missing_components(goals, (), fixed, known=candidate._evidence()):
+                    proof._accept_branch(candidate)
+                    return True
+            except ValueError:
+                continue
+        return False
 
     def _complete(self, params, conditions, facts, fixed, bound):
         """Obtain remaining inputs from matching premises or visible declarations."""
@@ -2771,6 +2878,88 @@ def _transport_search(solver, proof, request, depth):
         return False
     search = _Transport(solver)
     return search.solve(proof, request, depth) and search.used
+
+
+def _definition_join_proposals(trial, request, deadline):
+    """Use the conclusions of a visible rule on a definition instance.
+
+    An implication may be wanted as a conclusion in its own right, or
+    its antecedent may already be assumed. Check the latter application
+    explicitly. The definition alone never grants an implication.
+    """
+    from ada_editor_engine import _proof_recipe
+    roots = components(request)
+    if len(roots) != 1 or not isInf(roots[0]):
+        return []
+    premise, result = _inference_parts(roots[0])
+    if not premise or not result or contextTokens(result):
+        return []
+    laws = {d.token: d.law for d in trial._definitions if d.law}
+    work = trial._branch()
+    names = set(reservedTokens(request))
+    work._name_history.reserve(names)
+    root = _freshen_local_groups(roots[0], work._fixed_tokens & names, history=work._name_history)
+    premise, result = _inference_parts(root)
+    goals = components(result)
+    if len(goals) > 1:
+        terms = dict.fromkeys(exp(result[n.start:n.end]) for n in _expressionStructure(result)
+                              if n.children and n.token in laws)
+    else:
+        # Open only definitions occurring immediately on a side of the
+        # requested implication. Avoid expanding every subterm in a large goal.
+        sides = components(premise) + goals
+        if isInf(goals[0]):
+            for part in _inference_parts(goals[0]):
+                sides += components(part)
+        terms = dict.fromkeys(t for t in sides if t and t.rootToken() in laws)
+    solver = None
+    for term in terms:
+        if monotonic() >= deadline:
+            break
+        try:
+            branch = work._branch()
+            body = _learned_child(branch, premise)
+            instance = body._apply(laws[term.rootToken()], *components(term), full_only=True)
+            wanted = goals
+            direction = None
+            label = 'Unfold definition'
+            if len(goals) == 1:
+                equation, = components(instance)
+                fixed = body._fixed_tokens
+                pair = _leibniz_sides(equation, fixed)
+                if not pair:
+                    continue
+                goal = _proof_signature(goals[0], fixed)
+                for source, target in (pair, pair[::-1]):
+                    arrow = _implication(source, target)
+                    if _proof_signature(arrow, fixed) == goal:
+                        break
+                    if (_proof_signature(target, fixed) == goal and
+                            _proof_signature(source, fixed) in body._evidence()):
+                        direction = arrow
+                        wanted = [arrow]
+                        break
+                else:
+                    continue
+                if target == term:
+                    label = 'Fold definition'
+            if solver is None:
+                solver = _WithTheorems(trial, 4096, deadline)
+            facts = tuple(components(premise)) + tuple(components(instance))
+            if not (solver.constant_projection(body, wanted, facts) or
+                    solver._shortcut(body, wanted, facts, chain=False)):
+                continue
+            if direction is not None:
+                body._apply(direction, full_only=True)
+            body._restate((result,), '')
+            body._end(())
+            branch._use(body)
+            if branch._steps[-1] != ('conclusion', request):
+                branch._restate((request,), '')
+            return [(label, _proof_recipe(branch, 0))]
+        except (ValueError, RecursionError):
+            continue
+    return []
 
 
 def _definition_proposals(trial, request, deadline):

@@ -16,20 +16,35 @@ def build_predictor(labels):
 def milo_adviser(html, code):
     # The worker factory also runs on the page when workers are unavailable.
     marker = 'function createADAEngine(emit){'
-    html = once(html, marker, code + '\n' + marker + '\n let miloRevision=null,rankMilo=null;')
+    html = once(html, marker, code + '\n' + marker + '\n let miloRevision=null,rankMilo=null,rankTheorems=null;')
     marker = "     py.globals.set('_request',JSON.stringify(m));"
     html = once(html, marker, """     const {miloModel,...packet}=m;
      if(miloModel&&(m.seconds>0||m.createTheorem>0)){
        if(miloRevision!==miloModel.trainedAt){
          rankMilo=adaMilo.predictor(miloModel.rows);
+         rankTheorems=miloModel.theorems?adaMilo.theoremPredictor(miloModel.theorems):null;
          miloRevision=miloModel.trainedAt
        }
        packet.miloRevision=miloRevision;
+       packet.miloTheorems=!!rankTheorems;
+       let advice;
+       function suggest(line,items){
+         if(typeof m.id!=='number'&&!/^(together|parallel)-/.test(m.id))return;
+         if(advice?.line!==line)advice={kind:'milo',id:m.id,line,picks:[],theorems:[]};
+         advice={...advice,...items};
+         emit(advice)
+       }
+       if(rankTheorems)py.globals.set('_milo_theorems',(line,number,candidates)=>{
+         try{
+           const refs=rankTheorems(line,JSON.parse(candidates));
+           if(refs.length)suggest(number,{theorems:refs.slice(0,3)});
+           return JSON.stringify(refs)
+         }catch{return '[]'}
+       });
        py.globals.set('_milo_advice',(line,number)=>{
          try{
            const picks=rankMilo(adaMilo.shape(line));
-           if(picks.length&&typeof m.id==='number')
-             emit({kind:'milo',id:m.id,line:number,picks:picks.slice(0,3)});
+           if(picks.length)suggest(number,{picks:picks.slice(0,3)});
            return JSON.stringify(picks)
          }catch{return '[]'}
        })
@@ -38,7 +53,8 @@ def milo_adviser(html, code):
     marker = "        cache.search_engine=data.get('searchEngine') if data.get('searchEngine') in ('anna','cole','lisa','jake','iris','tess') else 'leo'"
     html = once(html, marker, marker + """
         cache.milo_revision=data.get('miloRevision')
-        cache.milo_advice=_milo_advice if cache.milo_revision else None""")
+        cache.milo_advice=_milo_advice if cache.milo_revision else None
+        cache.milo_theorems=_milo_theorems if cache.milo_revision and data.get('miloTheorems') else None""")
     marker = "getattr(self,'search_engine','leo')!=getattr(self,'previous_engine','leo')):"
     html = once(html, marker, """getattr(self,'milo_revision',None)!=getattr(self,'previous_milo',None) or
                         """ + marker)
@@ -49,11 +65,12 @@ def milo_adviser(html, code):
     marker = "   if(m.kind==='search'){searchEvent(m);return}"
     html = once(html, marker, marker + "\n   if(m.kind==='milo'){showMiloAdvice(m);return}")
     marker = '<div id="banner"></div>'
-    html = once(html, marker, marker + '\n       <details id="miloOutput" hidden><summary></summary><ol></ol></details>')
+    html = once(html, marker, marker + '\n       <details id="miloOutput" hidden><summary></summary><div></div></details>')
     html = once(html, '</head>', """<style data-editor-only>
 #miloOutput{margin:6px 2px 10px;font-size:13px;line-height:1.45;color:var(--sub);overflow-wrap:anywhere}
 #miloOutput summary{cursor:pointer;color:var(--teal);font-weight:600}
-#miloOutput ol{margin:4px 0;padding-left:24px}
+#miloOutput h4{margin:7px 0 0;font:inherit;font-weight:600}
+#miloOutput ol{margin:2px 0;padding-left:24px}
 </style>\n</head>""")
     marker = 'function edited(update){'
     html = once(html, marker, marker + "\n if(!applying)$('#miloOutput').hidden=true;")
@@ -73,4 +90,4 @@ def milo_adviser(html, code):
    }""")
     marker = ' <h3>Proof search</h3>'
     return once(html, marker, marker + """
- <p>To guide Leo, Anna, Cole, Lisa, Jake or Iris, open <a href="/milo" target="_blank" rel="noopener">Train Milo</a> from The Lab. Training uses strategy records from the latest checked public editions. In this browser, turn on <b>Proof → Milo suggestions</b>. Milo ranks strategies by the shape of each goal and suggests combinations. Tess plans simultaneous rewrites independently. See <b>Proof output</b> for suggestions and <b>Proof strategies</b> for the methods that succeeded. Explicit directions take precedence.</p>""")
+ <p>To guide Leo, Anna, Cole, Lisa, Jake or Iris, open <a href="/milo" target="_blank" rel="noopener">Train Milo</a> from The Lab. Milo learns which earlier theorems were cited in proofs of similar statements. He also learns which strategies the engines used together. Training uses the latest fully checked public editions. If you have an older model, choose <b>Retrain Milo</b>. Turn on <b>Proof → Milo suggestions</b> in the same browser. Milo can then give priority to theorems available at the current step, including inherited theorems. Tess plans simultaneous rewrites independently. See <b>Proof output</b> for suggestions and <b>Proof strategies</b> for the methods that succeeded. Explicit directions take precedence.</p>""")

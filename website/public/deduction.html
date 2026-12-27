@@ -6,8 +6,8 @@
 <meta name="color-scheme" content="light">
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#fff8fb">
-<meta name="description" content="The four primitive deduction rules of [ADA] v57, their scope and specialisation conditions, derived rules and a proof of witness introduction.">
-<title>Deduction rules of [ADA] v57 · Mathematical Theory Lab</title>
+<meta name="description" content="Learn the two rules of [ADA] v60. Try simultaneous rewriting, name replacements with Deduce and use introduction by equality to prove a witness rule.">
+<title>Deduction rules of [ADA] v60 · Mathematical Theory Lab</title>
 <link rel="stylesheet" href="assets/site.css?v=15">
 <link rel="stylesheet" href="assets/wordmark.css">
 <link rel="stylesheet" href="assets/ada-theme.css?v=30">
@@ -15,7 +15,7 @@
 <link rel="stylesheet" href="assets/deduction.css?v=1">
 <link rel="stylesheet" href="assets/ada-help/chat.css?v=3">
 <script defer src="assets/ada-help/voice.js?v=1"></script>
-<script defer src="assets/ada-help/chat.js?v=9"></script>
+<script defer src="assets/ada-help/chat.js?v=11"></script>
 </head>
 <body data-page="deduction">
 <a class="skip" href="#rules">Skip to deduction rules</a>
@@ -28,23 +28,25 @@
     <a href="#reading">Reading an inference</a>
     <a href="#assumptions">Context and assumptions</a>
     <p>Primitive rules</p>
-    <a href="#citation"><span>I</span>Citation</a>
-    <a href="#application"><span>II</span>Full application</a>
+    <a href="#rewriting"><span>I</span>Rewriting</a>
+    <a href="#citation" class="subentry">Citation</a>
+    <a href="#application" class="subentry">Application</a>
     <a href="#specialisation" class="subentry">Specialisation</a>
-    <a href="#closure"><span>III</span>Closure of argument</a>
-    <a href="#introduction"><span>IV</span>Introduction by equality</a>
+    <a href="#replacements" class="subentry">Deduce and %</a>
+    <a href="#closure" class="subentry">Closure of argument</a>
+    <a href="#introduction"><span>II</span>Introduction by equality</a>
     <a href="#search-hints">Proof search hints</a>
     <p>Consequences</p>
     <a href="#derived">Derived rules</a>
-    <a href="#witness">A proof with all four rules</a>
+    <a href="#witness">Introducing a witness</a>
   </div>
   <button id="printRules" type="button" hidden>Print or save as PDF</button>
 </aside>
 <article id="rules" tabindex="-1">
   <header>
-    <p class="ruleLabel">Mathematical Theory Lab <span>Kernel v57</span></p>
+    <p class="ruleLabel">Mathematical Theory Lab <span>Kernel v60</span></p>
     <h1>Deduction rules of <span class="wordmark"><span>[</span>ADA<span>]</span></span></h1>
-    <p>The v57 kernel has four primitive rules. We can cite a fact, apply an inference, close an argument or introduce a formulator by equality.</p>
+    <p>The v60 kernel has two primitive rules. <a href="#rewriting">Rewriting</a> lets us cite facts, apply inferences and use completed arguments in one step. <a href="#introduction">Introduction by equality</a> gives a fresh formulator its defining equation.</p>
   </header>
 
   <section id="reading">
@@ -68,7 +70,7 @@
     <p>We group the declarations and assertions on each side of the colon and write</p>
     <div class="formula" data-tex="\mathbf f,\mathbf A \mathbin{:} \mathbf g,\mathbf B">f, A : g, B</div>
     <p>Bold letters stand for lists. The inputs <b>f</b> and hypotheses <b>A</b> form the premise. The fresh outputs <b>g</b> and resulting facts <b>B</b> form the conclusion. The written order still determines positional inputs. The premise may be empty. The conclusion must have at least one component. An assertion on either side may itself be an inference.</p>
-    <p>In explicit [ADA], <code>[x]:[P[x]]</code> is an inference. The extra brackets in <code>[[x]:[P[x]]]</code> make a statement asserting that inference. A leading colon gives an empty premise. In <code>[]:[P[a]]</code> the premise has one open position.</p>
+    <p>An inference is an argument with a single conclusion block, optionally preceded by one assumption block. The initial <code>!</code> may be implicit, so <code>![x]:[P[x]]</code> and <code>[x]:[P[x]]</code> express the same inference. The extra brackets in <code>[[x]:[P[x]]]</code> make a statement asserting that inference. A leading colon gives an empty premise. In <code>[]:[P[a]]</code> the premise has one open position.</p>
   </section>
 
   <section id="assumptions">
@@ -88,10 +90,35 @@
     <p class="ref"><a href="manual.html#semantics">More on pins and evidence in the manual →</a></p>
   </section>
 
+  <section id="rewriting">
+    <h2><span>I</span>Rewriting</h2>
+    <p>A rewrite makes one deduction from any number of independent selections. Each selection can <a href="#citation">cite</a> an available fact, <a href="#application">apply</a> an inference or take the <a href="#closure">closure</a> of a completed child argument. All selections see the same context <i>C</i> at the start of the line.</p>
+    <div class="formula schema" data-tex="\frac{s_i(C)=S_i\quad (1\le i\le k)}{C\vdash\pi(S_1\cdots S_k)}">If each selection sᵢ in C gives Sᵢ, infer π(S₁…Sₖ) in C.</div>
+    <p>Here <i>S</i><sub>i</sub> is the checked result of selection <i>s</i><sub>i</sub>. Join the results, keeping their fresh names distinct. The final choice <i>π</i> may reorder, omit or repeat components. By default we keep them all. A selected fact keeps every witness declaration it needs. The kernel checks the entire step before adding a conclusion.</p>
+    <h3>Try a rewrite in the editor</h3>
+    <p>Both selections below use <code>P(a)</code>. The rule gives two conclusions. We take the second and then the first, and include a citation of the original fact.</p>
+    <pre><code>Theory 1 (Two conclusions).
+Formulators 1.1. a, P(), Q(), R().
+Axiom 1.2. [x][P[x]]:[Q[x]][R[x]].
+Axiom 1.3. P(a).
+Theorem 1.4. P(a), R(a), Q(a).
+Conclude by Axiom 1.2 with a taking 2, 1 and by Axiom 1.3 in order 3, 1, 2: P(a), R(a), Q(a). QED.</code></pre>
+    <ul>
+      <li><code>taking 2, 1</code> selects <code>R(a), Q(a)</code> from the first application. Number conclusions from 1, counting declarations too.</li>
+      <li><code>and by Axiom 1.3</code> adds <code>P(a)</code> as the third component. To cite an inference intact, use <code>as in</code> with its reference.</li>
+      <li><code>in order 3, 1, 2</code> acts on the combined list. The expression after the colon asks the checker to compare the result with the stated goal.</li>
+    </ul>
+    <aside class="ruleNote">
+      <h3>Can one selection use another’s conclusion?</h3>
+      <p>Suppose the rules instead give <code>P(a) ⇒ Q(a)</code> and <code>Q(a) ⇒ R(a)</code>, and only <code>P(a)</code> is given. A single rewrite using both gives <code>[Q[a]][[Q[a]]:[R[a]]]</code>. The second selection still needs <code>Q(a)</code>. To obtain <code>R(a)</code>, put the second application on the next line. The same timing applies to a fresh name introduced by another selection.</p>
+    </aside>
+    <p class="ref"><a href="kernel.html#rewriting">Compare one step with two in the kernel guide →</a> <a href="manual.html#simultaneous-rewriting">Try simultaneous rewriting in Python →</a></p>
+  </section>
+
   <section id="citation">
-    <h2><span>I</span>Citation</h2>
+    <h2>Citation</h2>
     <p>Choose any finite list of available assertions. Cite them together in the chosen order, repeating an assertion as often as required.</p>
-    <div class="formula schema" data-tex="\frac{A_1,\ldots,A_m\ \text{available in }C}{C\vdash[A_1]\cdots[A_m]}">If A₁, …, Aₘ are available in C, then C ⊢ [A₁]…[Aₘ].</div>
+    <div class="formula" data-tex="\frac{A_1,\ldots,A_m\ \text{available in }C}{C\vdash[A_1]\cdots[A_m]}">If A₁, …, Aₘ are available in C, then C ⊢ [A₁]…[Aₘ].</div>
     <p>From <code>[P[a]][Q[a]]</code> we may cite <code>[Q[a]][P[a]][Q[a]]</code>. From the grouped statement <code>[[P[a]][Q[a]]]</code> alone we cannot cite <code>[P[a]]</code>. Citation selects whole components. It neither redeclares names nor supplies evidence for an empty position.</p>
     <h3>When does evidence match?</h3>
     <p>Resolve the pins on the complete expression. Consistent renaming of local bindings is allowed. Keep fixed references, arities, grouping and the pattern of shared bindings. At every inference, including those inside other formulas, apply these conventions.</p>
@@ -103,9 +130,12 @@
   </section>
 
   <section id="application">
-    <h2><span>II</span>Full application</h2>
+    <h2>Application</h2>
+    <p>Applying a rule can yield a fact or another inference. With <code>[x][P[x]]:[Q[x]]</code> available, supplying <code>a</code> gives <code>Q(a)</code> if <code>P(a)</code> is established. Otherwise the result retains the condition as <code>[P[a]]:[Q[a]]</code>. A parameter still needed but left unsupplied can also remain in the premise.</p>
+    <p>Write <code>keeping 2</code> to retain <code>P(a)</code> as a condition even if we have evidence for it. Count all written premises from 1, including the input declaration <code>[x]</code>. A retained parameter takes no positional input.</p>
+    <h3>Full application</h3>
     <p>Take an established inference. Specialise its inputs by <i>σ</i> and establish every remaining hypothesis. Introduce fresh names <b>h</b> for the outputs <b>g</b> and obtain all the resulting facts in the same step.</p>
-    <div class="formula schema wide" data-tex="\frac{C\vdash(\mathbf f,\mathbf A:\mathbf g,\mathbf B)\qquad C\vdash\sigma\mathbf A}{C\vdash\mathbf h,\,(\sigma\mathbf B)[\mathbf h/\mathbf g]}">From C ⊢ (f, A : g, B) and C ⊢ σA, obtain C ⊢ h, (σB)[h/g].</div>
+    <div class="formula wide" data-tex="\frac{C\vdash(\mathbf f,\mathbf A:\mathbf g,\mathbf B)\qquad C\vdash\sigma\mathbf A}{C\vdash\mathbf h,\,(\sigma\mathbf B)[\mathbf h/\mathbf g]}">From C ⊢ (f, A : g, B) and C ⊢ σA, obtain C ⊢ h, (σB)[h/g].</div>
     <p>In the <a href="#reading">opening example</a>, take <i>a</i> for <i>x</i>. With evidence for <i>P</i>(<i>a</i>), the result is <code>[b][R[a][b]]</code> for fresh <i>b</i>.</p>
     <h3>What must be supplied?</h3>
     <ul>
@@ -117,13 +147,13 @@
   </section>
 
   <section id="specialisation">
-    <h2>Specialisation in v57</h2>
+    <h2>Specialisation in v60</h2>
     <p>A specialisation is part of application. The same inference in the same context admits the same replacements, however it was established. Replace all uses of the chosen input together, including uses in nested inferences.</p>
     <h3>Positional templates</h3>
     <p>Let <i>F</i> have arity <i>n</i> and let the replacement template <i>E</i> have <i>m</i> free positions. For each position of <i>E</i>, choose the index of the argument of <i>F</i> that fills it. This gives a map</p>
     <div class="formula" data-tex="\varphi:\{1,\ldots,m\}\longrightarrow\{1,\ldots,n\}.">φ ∶ {1,…,m} → {1,…,n}.</div>
     <div class="formula wide" data-tex="F(a_1,\ldots,a_n)\longmapsto E(a_{\varphi(1)},\ldots,a_{\varphi(m)}).">F(a₁,…,aₙ) ↦ E(aφ₍₁₎,…,aφ₍ₘ₎).</div>
-    <p>By default <i>m</i> ≤ <i>n</i> and the first <i>m</i> arguments are used in order. Explicit positions allow skips, permutations and repetitions. The classes below overlap. The first applicable row gives the kernel’s classification.</p>
+    <p>For <i>m</i> ≤ <i>n</i>, a plain template takes the first <i>m</i> arguments in order. There is one more case. A unary input can supply its argument to two free positions. Explicit positions allow skips, permutations and repetitions. The classes below overlap. The first applicable row gives the kernel’s classification.</p>
     <table>
       <caption>Replacing <i>F</i>(<i>x</i>, <i>y</i>, <i>z</i>)</caption>
       <thead><tr><th scope="col">Class</th><th scope="col">Map</th><th scope="col">Example</th></tr></thead>
@@ -135,7 +165,8 @@
       </tbody>
     </table>
     <p>The first bare declaration of each local pin reserves its own slots. Thus <code>[s[]]:[s[b]]</code> has zero free positions when <code>s[]</code> is local, and one when it is fixed outside. A bare replacement formulator must already be available.</p>
-    <p>All free slots of a positional template must share one immediate parent. None may be a direct conclusion of an inference. Dropping an argument must preserve every pin needed by a retained argument.</p>
+    <p>An explicit list of positions requires the free slots to share one immediate parent. A plain template can put slots under different parents when it uses all arguments in order or duplicates a unary argument. For instance, with all the names fixed, replacing <code>F[][]</code> by <code>G[P[]][Q[]]</code> takes <code>F[a][b]</code> to <code>G[P[a]][Q[b]]</code>. For this extension and for plain unary duplication, every original use must have filled arguments and bind none of them.</p>
+    <p>No free slot may be a direct conclusion of an inference. Dropping an argument must preserve every pin needed by a retained argument.</p>
     <aside class="ruleNote" id="constant">
       <h3>When may we omit <i>z</i>?</h3>
       <p>Consider <code>[z][Z[]]:[Z[z]]</code>. The replacement <code>false</code> has no free positions. With <code>false for Z()</code>, the use <i>Z</i>(<i>z</i>) becomes <code>false</code>. No use of <i>z</i> survives, so we need no value for it.</p>
@@ -149,23 +180,42 @@
     <p class="ref"><a href="manual.html#supplying-positional-templates">Try the manual’s specialisation examples →</a></p>
   </section>
 
+  <section id="replacements">
+    <h2>Naming replacements with Deduce</h2>
+    <p>Use <code>Deduce</code> to specify the replacements explicitly. Each <code>%</code> instruction identifies an input by its name and arity. In this example the rule declares <code>x</code> first, but we can give the replacement for <code>F[]</code> first.</p>
+    <pre><code>Theory 1 (Named replacements).
+Formulators 1.1. a, V(,), P().
+Axiom 1.2. [x][F[]]:[F[x]].
+Theorem 1.3. V(a,P(a)).
+Deduce by Axiom 1.2 with [[t][F[t]]%[V[t][P[t]]]][[x]%[a]]: V(a,P(a)). QED.</code></pre>
+    <div class="comparisons">
+      <p><code>[t][F[t]]%[V[t][P[t]]]</code> <span>Give the argument of <code>F[]</code> a temporary name <code>t</code>. Use it twice in the body.</span></p>
+      <p><code>[x]%[a]</code> <span>Supply <code>a</code> for the nullary input <code>x</code>. It has no arguments to name.</span></p>
+    </div>
+    <p>Enclose each instruction in brackets to form one statement. Apply them together to the original inference. The argument of <code>F[x]</code> becomes <code>a</code>, so the body gives <code>V[a][P[a]]</code>.</p>
+    <p>Use distinct formal names and repeat them in order in the target. The body can rearrange, omit or repeat them. Give at most one instruction for each local input. The checker supplies no missing replacement from the goal. An instruction provides no evidence for a hypothesis.</p>
+    <p class="ref"><a href="kernel.html#replacements">See how replacements affect proof badges →</a> <a href="manual.html#deductions-with-replacements">Try Deduce in Python →</a></p>
+  </section>
+
   <section id="closure">
-    <h2><span>III</span>Closure of argument</h2>
+    <h2>Closure of argument</h2>
     <p>Open a subargument in context <i>C</i>. Introduce arbitrary formulators <b>f</b> and assume <b>A</b>. If the subargument produces fresh outputs <b>g</b> and facts <b>B</b>, closing it gives an inference in the parent.</p>
-    <div class="formula schema" data-tex="\frac{C,\mathbf f,\mathbf A\vdash\mathbf g,\mathbf B}{C\vdash(\mathbf f,\mathbf A:\mathbf g,\mathbf B)}">From C, f, A ⊢ g, B obtain C ⊢ (f, A : g, B).</div>
+    <div class="formula" data-tex="\frac{C,\mathbf f,\mathbf A\vdash\mathbf g,\mathbf B}{C\vdash(\mathbf f,\mathbf A:\mathbf g,\mathbf B)}">From C, f, A ⊢ g, B obtain C ⊢ (f, A : g, B).</div>
     <p>For example, fix <i>P</i>(). Let <i>x</i> be such that <i>P</i>(<i>x</i>). Cite <i>P</i>(<i>x</i>) and close. We obtain <code>[x][P[x]]:[P[x]]</code>.</p>
     <ul>
       <li>A child inherits the context available when it opens. Only its direct parent can receive the finished result. The private steps stay inside the child.</li>
-      <li>Collect local assumptions in order. Count each new parameter once. Inherited names remain fixed. A local witness must occur nowhere in the discharged premise.</li>
+      <li>Collect local assumptions in order. Count each new parameter once. Inherited names remain fixed. For a nonempty result, a local witness must occur nowhere in the discharged premise, even if it is absent from the selected facts.</li>
       <li>By default select the last local conclusion. An explicit selection can take available facts in any order, with repetitions. Only witnesses introduced in this block may be exported as bare names.</li>
       <li>Restore missing declarations of witnesses used by selected facts in order of first use, preserving the relative order of explicitly selected names.</li>
     </ul>
+    <p>For example, let <code>w</code> and <code>z</code> be fresh outputs in a child with no local premises. Selecting <code>R[w][z]</code> gives <code>[w][z][R[w][z]]</code>. Selecting <code>z</code>, then <code>w</code>, then the same fact gives <code>[z][w][R[w][z]]</code>. Selecting just <code>w</code> returns <code>[w]</code>.</p>
+    <p>A witness can itself take arguments. After <code>[F[]][F[a]]</code>, selecting the fact alone restores the unary declaration in the result. The private replay can record just <code>@[F[a]]</code> because <code>F[]</code> is already in scope there. This avoids an extra open position. The kernel shortens that private selection only when it can reconstruct the exact result, including the order of the chosen names.</p>
     <p>The displayed rule assumes a nonempty premise and result. With no local premises, closure returns the selected statement directly. With an empty selection it exports nothing.</p>
     <p class="ref"><a href="manual.html#closure-and-the-restoration-of-witnesses">Inspect a closure with two witnesses →</a></p>
   </section>
 
   <section id="introduction">
-    <h2><span>IV</span>Introduction by equality</h2>
+    <h2><span>II</span>Introduction by equality</h2>
     <p>Let <i>E</i> be a single well-scoped formula, possibly a name, in the current vocabulary extended by distinct nullary parameters <b>x</b>. Introduce a fresh formulator <i>F</i> with one place per parameter and conclude its defining equation.</p>
     <div class="formula schema" data-tex="\frac{E\ \text{admissible in }C,\mathbf x\quad F\ \text{fresh}}{C\vdash F,\;(\mathbf x:F(\mathbf x)=E)}">From admissible E in C, x and fresh F, obtain C ⊢ F, (x : F(x) = E).</div>
     <p>The parameters may be repeated, permuted or omitted in <i>E</i>. The new formulator must be absent from <i>E</i>. For arity zero, the rule gives a fresh name and its equation directly, for example <i>b</i> = <i>a</i>.</p>
@@ -180,7 +230,7 @@
 
   <section id="search-hints">
     <h2>Proof search hints</h2>
-    <p>In the editor, write <code>by</code> and a rule name to suggest how to prove a statement. For example, <code>Then P(a) by citation.</code> asks [ADA] to look for <i>P</i>(<i>a</i>) among the available facts first.</p>
+    <p>The editor offers four search hints for the two primitive rules. The first three suggest different uses of rewriting. Write <code>by</code> and a rule name to suggest how to prove a statement. For example, <code>Then P(a) by citation.</code> asks [ADA] to look for <i>P</i>(<i>a</i>) among the available facts first.</p>
     <ul>
       <li><code>by citation</code> asks for a <a href="#citation">citation</a> of established facts.</li>
       <li><code>by application of inference</code> asks [ADA] to <a href="#application">apply an inference</a> whose hypotheses it can justify.</li>
@@ -215,19 +265,19 @@
   <section id="witness">
     <p class="ruleLabel">Worked proof</p>
     <h2>Introducing a witness</h2>
-    <p>For any <i>P</i>() and <i>a</i>, if <i>P</i>(<i>a</i>), we can let <i>b</i> be such that <i>P</i>(<i>b</i>). This uses all four primitive rules and requires no axiom.</p>
+    <p>For any <i>P</i>() and <i>a</i>, if <i>P</i>(<i>a</i>), we can let <i>b</i> be such that <i>P</i>(<i>b</i>). This proof needs both primitive rules and no axiom. Each use of Rule I is labelled by the selection it makes.</p>
     <p>Introducing <i>b</i> = <i>a</i> lets us transfer a test from <i>b</i> to <i>a</i>. We want to transfer <i>P</i> the other way. Choose the test</p>
     <div class="formula" data-tex="H(t)\;=\;\bigl(P(t)\Rightarrow P(b)\bigr).">H(t) = (P(t) ⇒ P(b)).</div>
     <p>At <i>b</i> the test is an identity inference. At <i>a</i> it gives exactly the implication we need.</p>
     <ol class="witnessProof" aria-label="Eight steps of the proof">
       <li>Let <i>P</i>() and <i>a</i> be such that <i>P</i>(<i>a</i>).<small>Assumption</small></li>
-      <li>Introduce <i>b</i> = <i>a</i>.<small><a href="#introduction">IV · Introduction</a></small></li>
+      <li>Introduce <i>b</i> = <i>a</i>.<small><a href="#introduction">II · Introduction</a></small></li>
       <li class="inner">Assume <i>P</i>(<i>b</i>).<small>Assumption</small></li>
       <li class="inner">Conclude <i>P</i>(<i>b</i>).<small><a href="#citation">I · Citation</a> of step 3</small></li>
-      <li>We have shown <i>P</i>(<i>b</i>) ⇒ <i>P</i>(<i>b</i>).<small><a href="#closure">III · Closure of argument</a> (steps 3–4)</small></li>
-      <li>Conclude <i>P</i>(<i>a</i>) ⇒ <i>P</i>(<i>b</i>).<small><a href="#application">II · Apply</a> step 2 with <i>H</i> using step 5</small></li>
-      <li>Conclude <i>P</i>(<i>b</i>).<small><a href="#application">II · Apply</a> step 6 using step 1</small></li>
-      <li>Close the argument, exporting <i>b</i> with <i>P</i>(<i>b</i>).<small><a href="#closure">III · Closure of argument</a> (steps 1–7)</small></li>
+      <li>We have shown <i>P</i>(<i>b</i>) ⇒ <i>P</i>(<i>b</i>).<small><a href="#closure">I · Closure of argument</a> (steps 3–4)</small></li>
+      <li>Conclude <i>P</i>(<i>a</i>) ⇒ <i>P</i>(<i>b</i>).<small><a href="#application">I · Apply</a> step 2 with <i>H</i> using step 5</small></li>
+      <li>Conclude <i>P</i>(<i>b</i>).<small><a href="#application">I · Apply</a> step 6 using step 1</small></li>
+      <li>Close the argument, exporting <i>b</i> with <i>P</i>(<i>b</i>).<small><a href="#closure">I · Closure of argument</a> (steps 1–7)</small></li>
     </ol>
     <p>The resulting statement records both the fresh declaration and its property.</p>
     <pre><code>[[P[]][a][P[a]]:[b][P[b]]]</code></pre>
@@ -238,7 +288,7 @@
 </main>
 <footer id="footer"></footer>
 <script src="data/catalogue.js"></script>
-<script src="assets/app.js?v=40"></script>
+<script src="assets/app.js?v=44"></script>
 <script src="assets/katex.js"></script>
 <script src="assets/deduction.js?v=1"></script>
 </body>

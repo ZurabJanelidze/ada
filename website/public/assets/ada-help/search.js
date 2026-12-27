@@ -69,6 +69,9 @@ globalThis.AdaHelpSearch = (() => {
     'write writing compose composing', 'save saving saved saves', 'recheck rechecking revalidate', 'explain explanation describe',
     'theory theories', 'result results', 'theorem theorems', 'axiom axioms', 'definition definitions',
     'lemma lemmas', 'proof proofs', 'prove proving', 'deduction deductions', 'line lines', 'statement statements',
+    'rewrite rewrites rewriting', 'replace replacing replacement replacements', 'deduce deducing',
+    'badge badges', 'saturation saturated', 'selection selections', 'witness witnesses', 'slot slots',
+    'specialise specialize specialisation specialization', 'kernel kernels', 'v60 60',
     'command commands', 'problem problems issue issues', 'error errors', 'strategy strategies',
     'formulator formulators', 'variable variables', 'argument arguments', 'assumption assumptions',
     'section sections', 'subsection subsections', 'relation relations', 'set sets', 'number numbers',
@@ -81,7 +84,7 @@ globalThis.AdaHelpSearch = (() => {
   const weak = new Set('a an the for to in on of with by as at about and or if is are was be does do i am can should could would will may my me we our it this that please ada help like want need your you show tell how what where why when get use using'.split(' '));
   function words(s) {
     return s.replace(/\b(what|who|how|where|when|why)'s\b/g,'$1 is').replace(/\b(sign|log) (in|up|out)\b/g,'$1$2')
-      .replace(/'/g,'').match(/[\p{L}\p{N}]+|[∀∃⇒⇔≠≤≥=<>+×↔→⊆∈∅¬∧∨:@#$]/gu) || [];
+      .replace(/'/g,'').match(/[\p{L}\p{N}]+|[∀∃⇒⇔≠≤≥=<>+×↔→↦⊆∈∅¬∧∨:@#$%]/gu) || [];
   }
   function oneEdit(a,b) {
     if (Math.abs(a.length-b.length)>1) return false;
@@ -97,6 +100,38 @@ globalThis.AdaHelpSearch = (() => {
     return {kind:'support',key,score,handoff:true,
       a:'I can’t answer this on my own right now. '+(advice ||
         'Send me your question and I’ll give it some thought and get back to you here.')};
+  }
+  // A learner can paste a badge directly. Its numerical bound is open-ended,
+  // so decode it instead of guessing the nearest prewritten example.
+  function readBadge(text) {
+    const phrase=text.match(/^(?:(?:what does|what is|explain|can you explain|how do i read) )?(?:the )?(?:v60 )?(?:badge )?((?:s(?:0|[1-9]\d{0,14})(?:i[012])?|i[012])a?)(?: badge)?(?: mean)?$/);
+    if(!phrase)return;
+    const value=phrase[1].toUpperCase();
+    const [,bound,i,credit]=/^(?:S(\d+))?(?:I([012]))?(A?)$/.exec(value);
+    const parts=[];
+    if(bound!=null){
+      parts.push('S'+bound+' means the proof is saturated.');
+      parts.push(bound==='0'?'No replacement passes on any arguments.':
+        'The largest number of argument occurrences passed by a single replacement is '+bound+'. Copies count separately.');
+    }
+    if(bound==='0' && i==='1' || Number(bound)<2 && i==='2') {
+      parts.push('This combination cannot be a complete v60 badge. '+(i==='1' ?
+        'I1 needs at least one nonempty partial selection.' : 'I2 needs at least two arguments to change order.'));
+    }else if(i!=null){
+      parts.push([
+        'I0 means every replacement passes all arguments once in order or none.',
+        'I1 means the arguments stay in order without repetition. At least one replacement passes some but not all of its arguments.',
+        'I2 means at least one replacement changes the order. No replacement repeats an argument.'
+      ][i]);
+    }else if(Number(bound)>=2){
+      parts.push('If this is the full badge, the missing I means some replacement repeats an argument.');
+    }
+    if(credit)parts.push('A records generation by [ADA].');
+    const scan=['Check my manuscript','Choose Proof → Assign badges to scan existing proofs. Open a badge to see the details.'];
+    const maps=['How do I read a map?', 'For inputs x, y, z, the body R(x,z) uses positions 1, 3 and meets I1. R(z,x) meets I2. R(x,x) repeats an argument and loses I.'];
+    return {kind:'technical',key:'What does '+value+' mean?',score:1,a:parts.join(' '),replies:[
+      [...maps,[scan]], [...scan,[maps]]
+    ]};
   }
   function requestsPerson(s) {
     return /\b(?:talk|speak|chat|connect|contact|message|ask|email|reach|put me (?:in touch|through)|help from|need|want) (?:to |with )?(?:a |an |the )?(?:human|real (?:person|human)|person|administrator|maintainer|prof(?:essor)?\.?|someone|zurab|janelidze|support(?: team| agent)?)\b|\b(?:send|forward|pass on|escalate|refer) (?:this|my|the|it) (?:.{0,55} )?to (?:a human|support|prof|zurab|the team)|\b(?:get back to me|human support|human help|report a bug|report an issue|someone to (?:help|reply)|you (?:didn't|did not|don't) (?:answer|understand)|that (?:didn't|did not|doesn't) help)\b/i.test(s);
@@ -218,6 +253,10 @@ globalThis.AdaHelpSearch = (() => {
           if(score>best){win=i;best=score}
         }
         if(support && best<1.01) return contact('Can you get back to me about my question?',.99);
+        if(best<1.01){
+          const badge=readBadge(raw);
+          if(badge)return badge;
+        }
         if(win<0||best<.48)return contact(contactKey,best);
         const link=links[win],{card,kind,forms}=lookup(Math.floor(link/32));
         let key=forms[link%32];

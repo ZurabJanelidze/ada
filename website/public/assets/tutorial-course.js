@@ -13,6 +13,9 @@ Axiom 1.2. For any x, if x is square then x is rectangular.
 Axiom 1.3. For any x, if x is rectangular then x has four sides.`;
 const rectangle = 'Conclude by Axiom 1.2 with a: a is rectangular.';
 const sides = 'Conclude by Axiom 1.3 with a: a has four sides.';
+const pair = shapes.replace('1.1. a,','1.1. a, b,')+'\nAxiom 1.4. a is square.\nAxiom 1.5. b is square.';
+const rectangles = 'Conclude by Axiom 1.2 with a and by Axiom 1.2 with b: a is rectangular, b is rectangular.';
+const bothSides = 'Conclude by Axiom 1.3 with a and by Axiom 1.3 with b: a has four sides, b has four sides.';
 const general = 'Lemma (four sides) 1.4. For any x, if x is square then x has four sides.';
 const arbitrary = 'Let x be such that x is square.';
 const applySquare = 'Conclude by Axiom 1.2 with x: x is rectangular.';
@@ -40,6 +43,28 @@ const tiles = [
     hints:['What must be true of a tile before Axiom 1.3 applies?', 'Use Axiom 1.2 to obtain `a is rectangular`. That conclusion becomes available to your very next step.'],
     mistakes:[['^Conclude by Axiom 1.3','Axiom 1.3 needs a rectangle. First use the square rule to supply one.'],['1.2 with a: a has','Axiom 1.2 only gives you a rectangle. Save the count for the next step.']],
     why:'A conclusion can serve as a premise for the next rule. Finding a proof often starts with asking what would justify the final sentence.'
+  },
+  {
+    id:'together',title:'Two tiles in one step',
+    intro:'Tiles `a` and `b` are both square. You can apply the same rule to each tile in one step. In v60 this is called simultaneous rewriting.',
+    task:'Join two applications with `and by`. Read the inputs before the colon and check that the results cover both tiles.',
+    before:pair+'\nTheorem 1.6. a is rectangular, b is rectangular.',
+    starter:'',solution:rectangles+' QED.',
+    choices:[rectangles.replace('with b:', 'with a:'),rectangles,'QED.'],
+    hints:['Axiom 1.2 takes one tile at a time. Give each application its own input.', 'Read the two `with` phrases. One should name `a` and the other `b`.'],
+    mistakes:[['with a and by Axiom 1.2 with a','Both applications use tile a. Which input would produce the second rectangle?']],
+    why:'Each application had its own evidence when the step began. The statement after the colon tells [ADA] which results to check. Writing b in the result cannot turn a second application to a into evidence about b.'
+  },
+  {
+    id:'next-step',title:'Which facts are ready?',
+    intro:'Count the sides of both tiles. The square rule gives you two rectangles. Can the rule about sides use those rectangles in the very same step?',
+    task:'Try the sentence that mixes the two rules. Read the feedback, reset and group the applications that can run together.',
+    before:pair+'\nTheorem 1.6. a has four sides, b has four sides.',
+    starter:'',solution:rectangles+' '+bothSides+' QED.',
+    choices:[bothSides,rectangles,'Conclude by Axiom 1.2 with a and by Axiom 1.3 with a: a is rectangular, a has four sides.','QED.'],
+    hints:['Axiom 1.3 needs a rectangle. List the facts you have before the first step.', 'First establish both rectangles together. In a second sentence apply Axiom 1.3 to both tiles.'],
+    mistakes:[['^Conclude by Axiom 1.2 with a and by Axiom 1.3','The second application cannot see the rectangle produced beside it. Start a new sentence to use that result.'],['^Conclude by Axiom 1.3','You know both tiles are square. What must you establish before counting sides?']],
+    why:'Every selection sees the facts available at the start of its step. A missing condition stays in the result as a premise. The next step can use both new facts, even when the sentences share one line.'
   },
   {
     id:'any-square',title:'Prove it for every square',

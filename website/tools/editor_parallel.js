@@ -124,12 +124,13 @@ function startSearchSlot(b,slot){
      }
      const job=slot.job;
      if(!job||m.id!==job.id)return;
+     if(m.kind==='milo'){job.advice=m;return}
      if(m.kind==='search')proofLens.search(job,m);
      if(m.kind==='search-sample')proofLens.sample(m.expression,probeLane(b,slot));
      if(m.kind==='search'&&m.findMillis!=null)addProbeTime(b,m.findMillis);
      if(m.kind!=='result')return;
      if(m.recipe?.length&&job.index>b.index){
-       job.target.candidate={recipe:m.recipe,economy:m.economy,engine:job.engine};
+       job.target.candidate={recipe:m.recipe,economy:m.economy,engine:job.engine,advice:job.advice};
        if(m.writing)insertPendingProof(b,job,m);
        proofLens.found(probeLane(b,slot))
      }

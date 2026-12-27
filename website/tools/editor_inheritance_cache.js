@@ -197,7 +197,7 @@ function prepareInheritance(){
 }
 function withCheckedImports(instance){
  const send=instance.postMessage.bind(instance),stop=instance.terminate.bind(instance);
- let stopped=false,pending=Promise.resolve(),failure;
+ let stopped=false,pending=Promise.resolve(),failure,sentModel;
  instance.terminate=()=>{stopped=true;stop()};
  instance.postMessage=message=>{
    const job=message.id!=='inherit-prepare'&&message.imports?.length&&message.imports===importPayload&&
@@ -214,6 +214,13 @@ function withCheckedImports(instance){
      }
      if(failure&&!message.packed){
        instance.onmessage?.({data:{kind:'result',id:message.id,...failure}});return
+     }
+     // A worker retains the trained predictor. Send the large table only
+     // once per revision, including during batch and cooperative searches.
+     const model=message.miloModel;
+     if(model&&(message.seconds>0||message.createTheorem>0)){
+       if(sentModel===model.trainedAt)message={...message,miloModel:{trainedAt:sentModel}};
+       sentModel=model.trainedAt
      }
      send(message)
    }).catch(error=>{if(!stopped)instance.onerror?.(error)})

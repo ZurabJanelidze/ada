@@ -14,10 +14,12 @@
   }
 
   function combinations(model) {
-    el('Paired').textContent = count(model.paired,'proof')+' out of '+number.format(model.proofs)+
-      ' used a combination of strategies.';
+    el('Paired').textContent = model.proofs
+      ? 'Milo found '+count(model.strategies,'main strategy','main strategies')+' in '+count(model.proofs,'generated proof')+
+        '. '+(model.paired ? count(model.paired,'proof')+' used a combination of strategies.' : 'Each proof has a single recorded strategy.')
+      : 'No eligible proofs had a recorded strategy. Milo can still suggest theorems.';
     const table = el('Pairs'), rows = table.tBodies[0];
-    table.hidden = !model.pairs.length;
+    el('Combinations').hidden = !model.pairs.length;
     rows.replaceChildren();
     for (const pair of model.pairs) {
       const row = rows.insertRow(), names = row.insertCell();
@@ -30,15 +32,14 @@
     }
   }
 
-  function evaluation(test) {
-    const scores = el('Scores');
+  function evaluation(prefix, available, test, match) {
+    const scores = el(prefix+'Scores'), caption = el(prefix+'Validation');
+    caption.hidden = !available;
     scores.hidden = !test?.size;
-    if (scores.hidden) {
-      el('Validation').textContent = 'Testing requires proofs from at least two theories. Train again when more examples are available.';
-      return;
-    }
-    el('Validation').textContent = 'For each theory in turn, Milo trained on the others. Across '+
-      count(test.size,'proof')+', how often did the top three suggestions include the recorded main strategy?';
+    caption.textContent = scores.hidden
+      ? 'Testing requires eligible proofs from at least two theories.'
+      : match;
+    if (scores.hidden) return;
     for (const [index, hits] of [test.hits,test.baseline].entries()) {
       const line = scores.children[index], meter = line.querySelector('meter');
       line.querySelector('strong').textContent = number.format(hits)+' / '+number.format(test.size)+
@@ -49,20 +50,31 @@
   }
 
   function show(model) {
-    el('Example').hidden = el('Source').hidden = !!model;
+    el('Example').hidden = !!model;
+    el('Upgrade').hidden = !model || !!model.theorems;
     el('Stats').hidden = el('Report').hidden = el('Saved').hidden = clear.hidden = !model;
     train.textContent = model ? 'Retrain Milo' : 'Train Milo';
     if (!model) return;
     el('Saved').textContent = 'Trained in this browser on '+trained.format(new Date(model.trainedAt))+'.'+
       (model.skipped ? ' Milo skipped '+count(model.skipped,'edition')+' without eligible proofs.' : '')+
       (model.failed ? ' Milo could not read '+count(model.failed,'edition')+'.' : '');
-    for (const key of ['Proofs','Editions','Strategies'])
-      el(key).textContent = number.format(model[key.toLowerCase()]);
+    const graph = model.theorems;
+    el('Editions').textContent = number.format(model.editions);
+    el('Citations').textContent = number.format(graph?.edges || 0);
+    el('Proofs').textContent = number.format(model.proofs);
+    el('Theorems').textContent = graph?.edges
+      ? 'Milo grouped the cited theorems by the structure of their statements. He found '+
+        count(graph.rows.length,'pattern')+' in '+count(graph.proofs,'proof')+' from '+
+        count(graph.editions,'theory','theories')+'. Each proof counts once per pattern.'
+      : 'Theorem suggestions require direct citations to earlier local or inherited theorems. Handwritten proofs count too.';
+    evaluation('Theorem',graph?.edges,graph?.validation,
+      'Both lists use only patterns available for the goal. A match means that a suggested pattern fits at least one theorem cited directly in the proof.');
     combinations(model);
-    evaluation(model.validation);
+    evaluation('',model.proofs,model.validation,
+      'A match means that the list includes the main strategy recorded for that proof.');
   }
 
-  function progress({done,total,title,proofs,skipped,failed}) {
+  function progress({done,total,title,proofs,dependencies,skipped,failed}) {
     if (!controller || controller.signal.aborted) return;
     const bar = el('Progress');
     if (total) {
@@ -70,7 +82,7 @@
       bar.value = done;
     }
     el('Counts').textContent = [number.format(done)+' of '+count(total,'theory','theories'),
-      count(proofs,'proof'),skipped ? number.format(skipped)+' skipped' : '',
+      count(dependencies || 0,'citation'),count(proofs,'strategy record'),skipped ? number.format(skipped)+' skipped' : '',
       failed ? number.format(failed)+' unreadable' : ''].filter(Boolean).join(' · ');
     notice(title || 'Training Milo…');
   }
@@ -92,7 +104,9 @@
     try {
       const saved = await window.adaMiloTrain.train(progress,signal);
       show(saved);
-      notice('Training complete. Milo is ready to suggest strategies.');
+      const advice = saved.theorems?.edges
+        ? (saved.proofs ? 'theorems and strategies' : 'theorems') : 'strategies';
+      notice('Training complete. Milo is ready to suggest '+advice+'.');
     } catch (error) {
       show(window.adaMilo.load());
       if (signal.aborted) notice('Training cancelled.');

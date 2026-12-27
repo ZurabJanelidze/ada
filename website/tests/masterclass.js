@@ -60,6 +60,9 @@ const lessons=window.adaTutorialChapters.flatMap(c=>c.lessons);
 const [first,second]=lessons,last=lessons.at(-1);
 check(new Set(lessons.map(l=>l.id)).size===lessons.length,'Duplicate lesson IDs');
 check(first.id==='shorter-crossing' && second.id==='shallow-crossing','Missing ferry challenges');
+const rewriteIds=['select-results','keep-premise','deduce-replacements','repeat-input'];
+check(typeof window.adaCheckPythonEditionV60==='function','Load the v60 kernel');
+check(rewriteIds.every(id=>lessons.some(l=>l.id===id)),'Missing v60 practice');
 check(last.kind==='extension','Expected an independent project at the end');
 await go(first);
 check(find('progress').value===0 && find('progress').max===lessons.length,'Initial progress');
@@ -164,7 +167,17 @@ for(const [i,l] of lessons.entries()){
     fits();
     click('#trace');
   }
-  const solved=l===first?{deductions:2,depth:2}:l===second?{deductions:2,depth:3}:null;
+  const solved=l===first?{deductions:2,depth:2}:l===second?{deductions:2,depth:3}:
+    rewriteIds.includes(l.id)?{deductions:1,depth:1}:null;
+  if(l.id==='deduce-replacements'){
+    const swaps=l.solution.replace('[[t][G[t]]%[Seen[t]]][[u]%[a]]','[[u]%[a]][[t][G[t]]%[Seen[t]]]');
+    check(swaps!==l.solution,'Missing replacement statement');
+    type(swaps.replace('[[u]%[a]]','[[u]%[a]][[u]%[b]]'));
+    await submit(false);
+    type(swaps);
+    await submit(true,solved);
+    type(l.solution);
+  }
   await submit(true,solved);
   check(find('progress').value===i+1,'Wrong completion count');
   if(l.limit){

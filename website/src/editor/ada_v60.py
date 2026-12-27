@@ -8567,6 +8567,20 @@ class argument():
         # declaration, or is no longer the last line because of a later premise.
         later_premise = bool(self._steps) and self._steps[-1][0] == "assumption"
         selection = output if conclusions or output != statement or (output and later_premise) else None
+        # Inside the proof, a witness is already fixed. Writing its empty
+        # slots again would turn the replay into an unsaturated expression.
+        # Keep the declaration in the exported result. Omit it from the
+        # private selection only if the selected facts recover the exact
+        # same result, including the order of all explicitly chosen names.
+        if selection and self._witness_tokens and "[]" in selection:
+            witnesses = set(self._witness_tokens)
+            items = components(selection)
+            reduced = [c for c in items if c not in witnesses or "[]" not in c]
+            if reduced and len(reduced) < len(items):
+                candidate = _state(reduced)
+                retained = set(contextTokens(candidate))
+                if _state(_complete_outputs(reduced, retained, witnesses)) == output:
+                    selection = candidate
         return proposition, output, selection
 
     def _finish_closure(self, proposition, output, selection, fixed):

@@ -402,9 +402,9 @@ async function verify(){
   const run=checking=new AbortController();
   busy(true);
   const work=input.value.trim();
-  $('#feedback').innerHTML='<div class="loading">Checking this manuscript on your device…</div>';
+  $('#feedback').innerHTML='<div class="loading">Checking this manuscript with v60 on your device…</div>';
   try{
-    const ready=()=>window.adaReadingModel&&(master?window.adaCheckPythonEdition:window.adaCheckEdition);
+    const ready=()=>window.adaReadingModel&&window.adaCheckPythonEditionV60;
     if(!ready()){
       if(document.readyState==='loading'||document.readyState==='interactive')
         await new Promise(resolve=>window.addEventListener('load',resolve,{once:true}));
@@ -458,9 +458,10 @@ guide.innerHTML=`
   <div class="guideTop"><h2 id="guideTitle">Quick guide</h2><button class="square" aria-label="Close guide">${icon('x',21)}</button></div>
   <div class="guideBody">
     <details open><summary>How to practise</summary>
+      <p>Both courses use the v60 kernel. To ask about a rule, open <b>Ask Ada</b> from the portrait and type a question such as “Can one selection use a result from the same step?” Include the step you want to discuss. Ada cannot read your draft.</p>
       ${master?`<p>Start with the ferry problem or choose any chapter. Edit the proof and select <b>Check proof</b>. The checker verifies the whole theory without proof search. Your last successful proof carries forward. Skipped exercises use the supplied proofs.</p>
       <p>Choose <b>All results</b> to see the earlier statements or <b>Show source</b> to read the manuscript. <b>Technique</b> explains a move you can try. Use <b>Insert citation</b> on a fresh line to start a deduction, or inside a sentence to insert only the reference.</p>
-      <p><b>Proof economy.</b> The two measures apply to the new proof alone. Each application of a rule costs one deduction. Its contribution to the depth sum equals the number of local arguments around it, with a minimum of one. Two applications at depths 1 and 2 score two deductions and a depth sum of 3. Assumptions, restatements, naming and closing subproofs are free. Only the first two exercises set limits.</p>`:
+      <p><b>Proof economy.</b> The two measures apply to the new proof alone. A step applying one or more rules costs one deduction, including a simultaneous rewrite. A step that only cites facts is free. Its contribution to the depth sum equals the number of local arguments around it, with a minimum of one. Two such steps at depths 1 and 2 score two deductions and a depth sum of 3. Assumptions, restatements, naming and closing subproofs are free. Only the first two exercises set limits.</p>`:
       '<p>Start anywhere. Use the + buttons to append sentences or type directly. Some suggestions are deliberately wrong. Edit a word, use Undo or reset just this exercise. Check proof tests your work in [ADA] without proof search.</p>'}
       <p>Ask for hints one at a time, then a worked example if you need one. Try closing the example and reconstructing the argument. A tick beside a lesson means you completed it at least once.</p>
       <p>Practice stays in this browser. Save .ada downloads the whole current manuscript, including unfinished work. Keep a copy before clearing browser data.</p>
@@ -477,12 +478,22 @@ guide.innerHTML=`
       <p>Choose <b>See steps</b> above the proof to see how [ADA] groups your sentences. Each indented line down the left marks the scope of an argument.</p>
       <p><code>Let x be such that P(x).</code> starts a local argument for an arbitrary x satisfying P. <code>Assume Q(x).</code> starts another inside it. Use <code>We have shown</code> with the conclusion of each subproof, closing the inner one first. End the entire proof with <code>QED.</code></p>
       <p><code>Conclude by Axiom 1.2 with a: Q(a).</code> applies a rule to a particular object. You may also cite a declaration by its name. In a definition choose the forward or reverse direction.</p>
-      <p>Use brackets to mark a local step. In <code>[1.3.1] Let x be such that P(x).</code> the first component is x and the second is P(x). Use <code>[1.3.1]#2</code> for that second component. In the full editor type <code>[</code> to see earlier marked steps.</p>
+      <p>Use brackets to mark a local step. In <code>[1.3.1] Let x be such that P(x).</code> the first component is x and the second is P(x). Use <code>[1.3.1]#2</code> for that second component. In the full editor, type <code>[]</code> before a step to mark it. When all inputs are visible, you can cite this example as <code>Step 1#2</code>. The course uses the stored address.</p>
+    </details>
+    <details><summary>Rewrite and deduce in v60</summary>
+      <p>Use <code>and by</code> to combine independent selections. If a rule gives Q(x) from P(x) and you already have P(a) and P(b), you can apply it twice in a single step.</p>
+      <pre>Conclude by Axiom 1.2 with a and by Axiom 1.2 with b: Q(a), Q(b).</pre>
+      <p>Every selection sees the same starting facts. To use Q(a) in another application, begin a new step. A missing condition remains a premise. The result after the colon supplies no evidence.</p>
+      <p><code>taking 2, 1</code> picks results from one application. <code>keeping 2</code> retains its second premise, counting parameter declarations too. Use <code>in order</code> at the end to arrange the combined results. Counting starts at 1.</p>
+      <p>With <code>Deduce</code> you can name the formulator to replace. For the same rule declaring x, try the following.</p>
+      <pre>Deduce by Axiom 1.2 with [x]%[a]: Q(a).</pre>
+      <p>For a one-input formulator G, write <code>[t][G[t]]%[P[t]]</code>. For several replacements, put each in its own pair of brackets. Each target must be declared by the rule and may appear as a target only once. The instructions act simultaneously.</p>
     </details>
     <details id="transfer"><summary>Continue in the editor</summary>
-      <p>Choose <b>Save .ada</b> in the lesson. Open a fresh editor tab and choose <b>File → Open file…</b>. Select your download and use <b>Recheck all</b>. The editor can keep a local draft. Use <b>File → Save as…</b> for a separate copy.</p>
+      <p>Choose <b>Save .ada</b> in the lesson. Open a fresh editor tab and choose <b>File → Open file…</b>. Select your download, set <b>Proof → Proof kernel → v60</b> and use <b>Recheck all</b>. The editor can keep a local draft. Use <b>File → Save as…</b> for a separate copy.</p>
       <a class="btn dark" href="editor/index.html?new=1" target="_blank" rel="noopener">Open fresh editor ${icon('out',16)}</a>
       <p>Use <b>Fitch</b> to inspect the nested argument. In <b>Proof output</b>, find the first step that fails and check its premises. To explore proof search, increase <b>Proof search time</b> and try <code>The proof is easy.</code> below an unproved theorem. Insert any steps you want to keep and recheck with the limit at zero.</p>
+      <p>Use <b>Proof → Assign badges</b> to inspect checked proofs. This leaves your steps intact. <b>Proof → Required badge</b> sets conditions for future searches. A saturated proof earns <b>S</b>. The following number counts the largest number of argument occurrences passed by any single replacement. Repeated inputs count each time. <b>A</b> records generation by [ADA].</p>
       <p>In <b>Formulators</b>, explore how expressions appear to a reader. For a relation <code>R(,)</code> try the display <code>$#1 \\sim #2$</code>. This changes how readers see the expression.</p>
     </details>
     <details><summary>Inherit, save and publish</summary>

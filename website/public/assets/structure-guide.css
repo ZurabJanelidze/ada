@@ -43,3 +43,20 @@
   .slotDemo .structureBadge{width:36px;height:36px;font-size:22px}
   .slotDemo{margin:27px auto 32px}
 }
+#try-a-replacement{scroll-margin-top:5rem}
+.mappingDemo{margin:1.2em auto;border:1px solid var(--line);border-radius:18px;overflow:hidden;background:#fff}
+.mappingDemo .slotStage{padding:24px 12px}
+.mappingKeys,.mappingPresets,.mappingLine{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px}
+.mappingKeys{margin:20px auto 14px}
+.mappingDemo button{border:1px solid #aba7cb;color:#fff;background:transparent;border-radius:9px;cursor:pointer;font:500 14px/1.4 var(--ui);padding:8px 12px;min-height:40px}
+.mappingKeys button{min-width:44px;min-height:44px}
+.mappingKeys [data-arg]{background:#b0f4e5;color:#0a353b;border-color:#b0f4e5;font:italic 23px/1 var(--serif)}
+.mappingDemo button:is(:hover,:focus-visible):enabled{outline:2px solid white;outline-offset:2px}
+.mappingDemo button:disabled{cursor:default;opacity:.45}
+.mappingDemo [aria-pressed=true]{background:#f8def0;border-color:#f8def0;color:var(--ink)}
+.mappingDemo figcaption{padding:20px 6%;font:16px/1.5 var(--ui);color:var(--muted)}
+.mappingLine{justify-content:space-between;gap:10px;margin-bottom:10px}
+.mappingLine strong{color:var(--ink);font:500 clamp(21px,3vw,28px)/1.35 var(--serif)}
+.mappingDemo [data-instruction]{display:block;padding:.8em;background:#f7f5fb;border-radius:6px;font-size:15px;margin-top:14px}
+@media(max-width:480px){.mappingDemo button{padding:7px 9px}.mappingKeys,.mappingPresets{gap:6px}.mappingDemo .slotStage{padding:20px 6px}}
+@media print{.mappingDemo .slotStage{display:none}}

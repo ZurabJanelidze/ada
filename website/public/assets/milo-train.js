@@ -29,19 +29,163 @@ globalThis.adaMiloTrain=(()=>{
    if(record.tree!==undefined&&!visit(record.tree,0))return null;
    return {features:shape(line),label:record.strategy,related:[...related]}
  }
- async function examples(p,id){
+ async function verified(p,id){
    const s=p?.proofStats;
    if(p?.id!==id||p.latestId!==id||!complete(p)||!Array.isArray(s.stamps)||
-      s.stamps.length!==s.theorems||new Set(s.stamps).size!==s.theorems||
-      !Array.isArray(p.adaProofs)||!p.adaProofs.length||!p.adaStrategies)return [];
+      s.stamps.length!==s.theorems||new Set(s.stamps).size!==s.theorems)return;
    const {verification:v}=await window.adaReadingModel(p.raw,p.ancestors);
    if(v.unfinished||v.boolean||v.claims.length!==s.stamps.length||
-      !v.claims.every((c,i)=>c.stamp===s.stamps[i]))return [];
+      !v.claims.every((c,i)=>c.stamp===s.stamps[i]))return;
+   return v
+ }
+ // Very large publications keep their method trees only in the sealed
+ // manuscript. Ask the reader's worker for the missing records. Never add
+ // credits to an indexed edition or load a previous edition for training.
+ const originScript=globalThis.document?.currentScript?.src;
+ async function withMethods(item,signal){
+   if(!originScript||typeof Worker!=='function'||typeof item.raw!=='string')return item;
+   const {raw,proofStats:report}=item;
+   const confirmed=new Set(report.stamps);
+   const credited=Array.isArray(item.adaProofs)?item.adaProofs.filter(s=>confirmed.has(s))
+     :item.adaGenerated===true?report.stamps:[];
+   const recoverProofOrigins=item.recoverProofOrigins===true&&!credited.length;
+   const missing=credited.filter(s=>!item.adaStrategies?.[s]);
+   if(!recoverProofOrigins&&!missing.length)return item;
+   signal.throwIfAborted();
+   const data=await new Promise(resolve=>{
+     let worker,timer;
+     const done=value=>{
+       clearTimeout(timer);
+       signal.removeEventListener('abort',cancel);
+       worker?.terminate();
+       resolve(value)
+     };
+     const cancel=()=>done(null);
+     try{
+       worker=new Worker(new URL('reader-origins.js?v=9',originScript));
+       worker.onmessage=event=>done(event.data);
+       worker.onerror=worker.onmessageerror=cancel;
+       signal.addEventListener('abort',cancel,{once:true});
+       timer=setTimeout(cancel,60000);
+       worker.postMessage({raw,report,missing,recoverProofOrigins})
+     }catch{cancel()}
+   });
+   signal.throwIfAborted();
+   if(!data?.adaStrategies)return item;
+   const adaProofs=recoverProofOrigins&&Array.isArray(data.adaProofs)
+      ? data.adaProofs.filter(s=>confirmed.has(s)):credited;
+   const adaStrategies={...item.adaStrategies};
+   for(const stamp of recoverProofOrigins?adaProofs:missing){
+     if(data.adaStrategies[stamp])adaStrategies[stamp]=data.adaStrategies[stamp]
+   }
+   return {...item,adaProofs,adaStrategies}
+ }
+ function recorded(p){
+   return Array.isArray(p?.adaProofs)&&p.adaProofs.length&&p.adaStrategies
+ }
+ function strategies(p,v){
+   if(!v||!recorded(p))return [];
    const credited=new Set(p.adaProofs),result=[];
    for(const {stamp,at} of v.claims){
      if(!credited.has(stamp)||!Object.hasOwn(p.adaStrategies,stamp))continue;
      const row=example(v.lines[at],p.adaStrategies[stamp]);
      if(row)result.push(row)
+   }
+   return result
+ }
+ async function examples(p,id){
+   if(!recorded(p))return [];
+   return strategies(p,await verified(p,id))
+ }
+ const theorem=/^\s*(?:Theorem|Lemma|Proposition|Corollary|Conclude|Conclusion)(?=[:\s])/i;
+ // The reader resolves titles and displayed numbers to canonical addresses.
+ // Its unit.refs covers local addresses only. Recover qualified addresses
+ // and named import calls from the same commands, skipping raw ADA literals.
+ function importedReferences(line,names,add){
+   if(!line||!line.includes('@')&&!line.includes('$')||/^\s*(?:#|\/\/)/.test(line))return;
+   let depth=0;
+   for(const [token,ref,name] of line.matchAll(/[\[\]]|(?<![\p{L}\p{N}_@\\])(?:@([A-Za-z_]\w*\.\d+)|\$([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)?))(?![\p{L}\p{N}_]|\.[\p{L}\p{N}_])/gu)){
+     if(token==='[')depth++;
+     else if(token===']')depth=Math.max(0,depth-1);
+     else if(!depth)add(ref||names.get(name))
+   }
+ }
+ function candidate(line){
+   return {key:adaMilo.theoremKey(line),operators:adaMilo.theoremOperators(line)}
+ }
+ function scope(parent){
+   // Share the list of distinct available patterns. Each proof uses only
+   // the prefix present before its own claim was added.
+   const addresses=new Map(),groups=new Map(),available=[];
+   function add(ref,item){
+     if(addresses.has(ref))return;
+     addresses.set(ref,item);
+     if(!groups.has(item.key)){groups.set(item.key,[]);available.push(item.key)}
+     groups.get(item.key).push(item.operators)
+   }
+   for(const [ref,item] of parent)add(ref,item);
+   return {addresses,available,groups,add}
+ }
+ function dependencyExample(line,keys,{available,groups}){
+   const end=available.length,ops=adaMilo.theoremOperators(line);
+   // Score exactly the representative the predictor would offer for this
+   // pattern. Later additions to the same group cannot affect this example.
+   const context=Uint8Array.from(groups.values(),group=>{
+     let best=0;
+     for(const item of group)best=Math.max(best,adaMilo.theoremOverlap(ops,item));
+     return best
+   });
+   return {features:adaMilo.theoremFeatures(line),keys:[...keys],context,
+     get available(){return available.slice(0,end)}}
+ }
+ function dependencies(v){
+   if(!v||v.unfinished||v.boolean||!Array.isArray(v.units)||!Array.isArray(v.claims)||
+      !Array.isArray(v.lines)||v.lines.length!==v.numbers?.length)return [];
+   const imported=new Map(),names=new Map(),theories=new Map(),result=[];
+   for(const item of v.imports||[]){
+     if(item.python||item.useBoolean||!item.alias||!item.lines||item.lines.length!==item.numbers?.length)continue;
+     // The proof may precede its claim in an import. Its first group
+     // position is nevertheless always the claim, in checker coordinates.
+     const heads=item.proofs?.filter(([,closed])=>closed).map(([at])=>at[0])??item.lines.keys();
+     for(const at of heads){
+       const line=item.lines[at],number=item.numbers[at];
+       if(!/^\d+$/.test(number)||!theorem.test(line))continue;
+       imported.set(item.alias+'.'+number,candidate(line))
+     }
+     for(const [name,number] of Object.entries(item.names||{})){
+       const ref=item.alias+'.'+number;
+       names.set(item.alias+'.'+name,ref);
+       names.set(name,names.has(name)?null:ref)
+     }
+   }
+   const claims=new Map(v.claims.map(c=>[c.at,c]));
+   let current=scope(imported);
+   for(const unit of v.units){
+     const head=unit.at[0],line=v.lines[head],number=String(v.numbers[head]);
+     if(/^\s*(?:Theory|Argument)\b/i.test(line)){
+       current=scope(imported);
+       theories.set(number,current.addresses);
+       continue
+     }
+     const base=/^\s*Inherit\s+@(\d+)\s*$/i.exec(line);
+     if(base){
+       for(const [ref,item] of theories.get(base[1])||[])current.add(ref,item);
+       continue
+     }
+     const claim=claims.get(head);
+     if(!claim||claim.stamp!==unit.stamp||!theorem.test(line)||!/^\d+$/.test(number)||
+        claim.paragraph&&(!claim.paragraph.closed||claim.paragraph.unfinished))continue;
+     // Only theorem headings can be targets. In particular, the enclosing
+     // proof, its substeps and its own Proof of ... by ... link add no edge.
+     const keys=new Set();
+     function add(ref){
+       const key=current.addresses.get(ref)?.key;
+       if(key)keys.add(key)
+     }
+     for(const ref of unit.refs||[])add(String(ref).replace(/^@/,''));
+     for(const at of unit.at)importedReferences(v.lines[at],names,add);
+     if(keys.size)result.push(dependencyExample(line,keys,current));
+     current.add(number,candidate(line))
    }
    return result
  }
@@ -80,21 +224,26 @@ globalThis.adaMiloTrain=(()=>{
  }
  async function train(progress=()=>{},signal=new AbortController().signal){
    const {publications}=await read('',signal);
-   const ids=new Set(),groups=[];
-   let proofs=0,done=0,skipped=0,failed=0;
+   const ids=new Set(),groups=[],graphs=[];
+   let proofs=0,theoremProofs=0,edges=0,done=0,skipped=0,failed=0;
    const editions=publications.filter(p=>{
      if(p.builtin||!p.id||p.id!==p.latestId||ids.has(p.id))return false;
      ids.add(p.id);return true
    });
-   const report=title=>progress({done,total:editions.length,title,proofs,skipped,failed});
+   const report=title=>progress({done,total:editions.length,title,proofs,theoremProofs,dependencies:edges,skipped,failed});
    for(const p of editions){
      signal.throwIfAborted();
      report(p.title);
      try{
-       const rows=complete(p)?
-         await examples((await read('/'+encodeURIComponent(p.id),signal)).publication,p.id):[];
+       const item=complete(p)?(await read('/'+encodeURIComponent(p.id),signal)).publication:null;
+       const v=item&&await verified(item,p.id);
+       const rows=v?strategies(await withMethods(item,signal),v):[],graph=dependencies(v);
        if(rows.length){groups.push(rows);proofs+=rows.length}
-       else skipped++
+       if(graph.length){
+         graphs.push(graph);theoremProofs+=graph.length;
+         for(const row of graph)edges+=row.keys.length
+       }
+       if(!rows.length&&!graph.length)skipped++
      }catch(err){
        signal.throwIfAborted();
        failed++
@@ -102,21 +251,23 @@ globalThis.adaMiloTrain=(()=>{
      done++
    }
    signal.throwIfAborted();
-   if(!proofs)throw Error(failed?'Could not read the published strategy records. Please retry.':
-     'No current, fully checked editions with recorded proof strategies were found.');
    report('Testing suggestions');
+   const theorems=graphs.length?await adaMiloTrainTheorems.fit(graphs,signal):null;
+   if(!proofs&&!theorems)throw Error(failed?'Could not read the published proofs. Please retry.':
+     'No current, fully checked editions with proof strategies or theorem citations were found.');
    const validation=await evaluate(groups,signal);
    const all=groups.flat(),rows=fit(all);
    const pairs=rows.flatMap(([first,,,links])=>links.map(([second,count])=>({first,second,count})))
      .sort((a,b)=>b.count-a.count).slice(0,6);
-   const model={version:1,trainedAt:new Date().toISOString(),proofs,editions:groups.length,skipped,failed,
+   const model={version:1,trainedAt:new Date().toISOString(),proofs,editions:done-skipped-failed,skipped,failed,
      strategies:rows.length,paired:all.filter(ex=>ex.related.length).length,pairs,validation,rows};
+   if(theorems)model.theorems=theorems;
    const raw=JSON.stringify(model);
-   if(raw.length>1500000||!valid(model))throw Error('The new strategy model could not be validated.');
+   if(raw.length>1500000||!valid(model))throw Error('The new Milo model could not be validated.');
    signal.throwIfAborted();
    try{localStorage.setItem(key,raw)}
    catch{throw Error('Milo needs browser storage to save the model. Check the available space and site permissions.')}
    return model
  }
- return {train,examples,example,fit,evaluate}
+ return {train,examples,example,dependencies,fit,evaluate}
 })();

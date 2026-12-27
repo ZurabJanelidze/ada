@@ -282,6 +282,135 @@
   yield card('How do I prove the unit of an adjunction?','How can I prove x ≤ G(F(x))|How do I apply a Galois connection|How can I write the adjunction axiom|How do I formalize a Galois connection',
     'Given ~F(x) ≤ y iff x ≤ G(y)~, take ~y~ to be ~F(x)~. Reflexivity supplies the left side, so the forward implication gives the unit.',manuscript('Let x be arbitrary.','Conclude by reflexivity with F(x): F(x) ≤ F(x).','Conclude by the forward direction of adjunction with x, F(x): x ≤ G(F(x)).','We have shown that for any x, we have x ≤ G(F(x)).','QED.'),'This proof uses the named rules ~reflexivity~ and ~adjunction~ from the closure Masterclass. For the counit start with reflexivity at ~G(y)~ and apply the reverse direction.');
 
+  // Each entry point below is also a short conversation. Reuse the same
+  // worked examples and explanations when a learner arrives by another path.
+  const branch = (label,answer,...more) => more.length ? [label,txt(answer),more] : [label,txt(answer)];
+  const discussion = (questions,answer,...replies) => {
+    const [q,...aliases]=questions.split('|').map(s=>s+'?');
+    return {q,aliases,a:txt(answer),replies};
+  };
+  const setup='Open Proof → Proof kernel and choose v60 · Simultaneous rewriting. Select Recheck all to refresh Proof output. The editor remembers your choice in this browser.';
+  const rules='The v60 kernel has two deduction rules. Rewriting can cite a fact, apply an inference or close a checked subargument. Introduction by equality gives a fresh name to an expression. Use a separate step for that introduction.';
+  const signals=['Theory 1 (Two signals).','Formulators 1.1. a, P(), Q(), R(), S().','Axiom 1.2. P(a).',
+    'Axiom 1.3. For any x, if P(x) then Q(x).','Axiom 1.4. For any x, if P(x) then R(x).',
+    'Axiom 1.5. For any x, if Q(x), R(x) then S(x).','Theorem 1.6. S(a).'];
+  const both='Conclude by Axiom 1.3 with a and by Axiom 1.4 with a: Q(a), R(a).';
+  const signalsProof=manuscript(...signals,both,'Conclude by Axiom 1.5 with a: S(a).','QED.');
+  const shared='Axioms 1.3 and 1.4 each need only ~P(a)~, already available from Axiom 1.2. The first deduction produces ~Q(a)~ and ~R(a)~ together. Only then can Axiom 1.5 use both to give ~S(a)~.';
+  const dependent='Every selection in a simultaneous rewrite starts with the same earlier evidence. If the second needs a new fact or witness from the first, move it to the next line. Reordering the selections cannot make that evidence available sooner.';
+  const count=branch('How many deductions?', 'Two. The two independent applications joined by ~and by~ count as one deduction. The application that consumes their results counts as a second.');
+  const readSignals=branch('Why does this take two lines?',shared,count);
+  const trySignals=branch('Show the complete proof',signalsProof,readSignals);
+  const tryTess='Select Proof → Proof kernel → v60 and choose Tess v1 beside Proof search time. Use a positive time budget. Paste this into a new theory and click Find proof beside Theorem 1.6.\n'+manuscript(...signals);
+  const inspectTess=branch('What should I look for?', 'In Python view look for one ~rewrite~ containing two ~ada.use~ selections. Search can find other proofs. Compare the steps with this two-deduction solution.',trySignals);
+  const selectors=['Theory 1 (Choosing outputs).','Formulators 1.1. a, b, P(), Q(), R().',
+    'Axiom 1.2. [x][P[x]]:[Q[x]][R[x]].','Axiom 1.3. P(a).','Axiom 1.4. P(b).'];
+  const selected=manuscript(...selectors,'Theorem 1.5. Q(b), R(a), Q(a), R(a).',
+    'Conclude by Axiom 1.2 with a taking 2, 1, 2 and by Axiom 1.2 with b taking 1 in order 4, 1, 2, 3: Q(b), R(a), Q(a), R(a).','QED.');
+  const ordering='Number from 1. ~taking~ picks conclusions of one application and allows repetition. ~in order~ acts on the combined list after all selections. Put it just before the colon.';
+  const trace=branch('Trace the four positions','At ~a~, taking 2, 1, 2 gives ~R(a), Q(a), R(a)~. At ~b~, taking 1 adds ~Q(b)~ as item 4. Putting 4 first gives ~Q(b), R(a), Q(a), R(a)~.');
+  const kept=manuscript(...selectors,'Theorem 1.5. [P[a]]:[R[a]], P(a).',
+    'Conclude by Axiom 1.2 with a taking 2 keeping 2 and by Axiom 1.3: [P[a]]:[R[a]], P(a).','QED.');
+  const keeping='Use ~keeping~ to keep a premise even when you have evidence for it. Count every premise from 1, including parameter declarations. If you keep a parameter, omit its input.';
+  const whyKeep=branch('Why does P(a) remain?', 'In ~[x][P[x]]:[Q[x]][R[x]]~, premise 1 declares ~x~ and premise 2 requires ~P(x)~. At ~a~, ~taking 2~ picks ~R(a)~. Adding ~keeping 2~ makes that conclusion conditional on ~P(a)~. The final citation returns ~P(a)~ separately.');
+  const pythonRewrite=manuscript('import ada','ada.notebook(printing=False)','A = ada.argument()',
+    'A.assume("a", "P[]", "Q[]", "R[]")','first = A.assume("[x][P[x]]:[Q[x]]")',
+    'second = A.assume("[x][P[x]]:[R[x]]")','A.assume("P[a]")',
+    'step = A.rewrite(ada.use(first, "a"), ada.use(second, "a"))','assert step == "[Q[a]][R[a]]"');
+  const restored='Select the fact that uses the witness. If a step gives ~[F[]][F[a]]~, closing on ~F[a]~ restores the declaration ~F[]~ in the exported result. Inside the subargument the formulator is already fixed. Writing ~F[]~ there a second time would leave an open slot.';
+  const witnessCode=manuscript('import ada','ada.notebook(printing=False)','T = ada.argument()',
+    'T.assume("a")','rule = T.assume(":[F[]][F[a]]")','B = ada.argument(T)',
+    'witness, fact = ada.components(B.conclude(rule))','result = B.end(fact)',
+    'assert ada.components(result) == [witness, fact]','assert B.replacementBadge() == "S0I0"',
+    'assert ada.semanticEquivalence(T.rewrite(ada.close(B)), "[F[]][F[a]]", ("a",))');
+  const witnessOrder=branch('When must the declaration stay?', 'The shorter selection must restore the exact result in the chosen order. For ~[F[a]][F[]]~, selecting only the fact would put the declaration first. The checker therefore keeps the explicit order. It also keeps a witness selected on its own.');
+  const witnessDemo=branch('Run the witness example',witnessCode,branch('Why S0I0?', 'Closure restores the declaration outside the proof. Inside, the selection uses a filled input. The argument is saturated and there are no replacements.',witnessOrder));
+  const child=branch('What if I have a subargument?', 'For a completed direct child ~D~, ~ada.close(D)~ exports its checked result. If that result is an inference, ~ada.use(D, "a")~ applies it directly. ~ada.cite(D)~ keeps the transcript intact.',branch('Do I repeat a witness?',restored,witnessDemo,witnessOrder));
+  const replacements=manuscript('Theory 1 (A named replacement).','Formulators 1.1. a, b, R(,).',
+    'Axiom 1.2. [F[][]]:[F[a][b]].','Theorem 1.3. R(b,a).',
+    'Deduce by Axiom 1.2 with [x][y][F[x][y]]%[R[y][x]]: R(b,a).','QED.');
+  const deduce='Use ~Deduce by~ to specialise an available inference by name. In ~[x][y][F[x][y]]%[R[y][x]]~, the first two names stand for the arguments of ~F~. The body after ~%~ puts them in reverse order. So ~F[a][b]~ becomes ~R[b][a]~.';
+  const many=manuscript('Theory 1 (Two replacements).','Formulators 1.1. a, P().',
+    'Axiom 1.2. [u][G[]]:[G[u]].','Theorem 1.3. P(a).',
+    'Deduce by Axiom 1.2 with [[t][G[t]]%[P[t]]][[u]%[a]]: P(a).','QED.');
+  const multiple='Enclose each replacement in its own brackets and put the blocks side by side. ~[[t][G[t]]%[P[t]]][[u]%[a]]~ replaces ~G[]~ and the nullary ~u~. Both act on the original inference. Their order in the list is immaterial.';
+  const pythonDeduce=manuscript('import ada','ada.notebook(printing=False)','A = ada.argument()',
+    'A.assume("a", "P[]")','rule = A.assume("[u][G[]]:[G[u]]")',
+    'changes = "[[t][G[t]]%[P[t]]][[u]%[a]]"','assert A.deduce(rule, changes) == "[P[a]]"',
+    'assert A.replacementBadge() == "S1I0"');
+  const pythonMaps=branch('Why S1I0?', 'Passing ~t~ once through ~P[t]~ is the full identity on one argument. The nullary replacement passes none. The maximum is one and both maps meet I0. The kernel reports structural grades. The Lab tracks generation credit separately.');
+  const paired=branch('Try two replacements',many,branch('Read the bracket groups',multiple));
+  const howDeduce=branch('Try a named replacement',replacements,branch('Read the % instruction',deduce),paired);
+  const fixTarget=branch('Which name goes before %?', 'Find the local input in the cited inference. For ~[F[][]]:[F[a][b]]~ use two distinct names, for example ~[x][y][F[x][y]]~. To swap the inputs, write ~R[y][x]~ in the body and leave ~F[x][y]~ in declaration order.',howDeduce);
+  const fixEvidence=branch('Why is the result conditional?', 'If the rule requires ~P(a)~ and you have no evidence for it, that condition remains. Establish it earlier or state the conditional result. The text after the colon is checked against what you derived.',trySignals);
+  const order='In v60, an expression is saturated when its order is zero in context. Disregard the empty slots of one bare declaration of each local formulator at its pin. Count every remaining ~[]~. For a proof, also check every supplied replacement, even unused ones, and all subarguments.';
+  const fixed=branch('Does a declaration count?', 'Suppose ~K[]~ is fixed. In ~K[P[]]~ a local declaration of ~P[]~ has order zero. When ~P[]~ is already fixed, the same expression has order one. In ~[P[]][P[]]:[P[a]]~ with local ~P[]~, only one declaration is exempt.');
+  const uniform='Uniformity compares which slots are filled at every use of the same pin. With ~P[]~ and ~M[][]~ fixed, ~M[P[]][P[]]~ is uniform but unsaturated. In ~M[P[]][P[a]]~ the two uses differ. Filling both, as in ~M[P[a]][P[b]]~, gives saturation and uniformity.';
+  const scan='Choose Proof → Assign badges to scan existing work, including folded proofs. Use the Unsaturated or Non-uniform counter to jump to an affected line. Select its marked margin number for details. This leaves your proof text and verdicts intact.';
+  const scanMore=branch('Find the affected line',scan,branch('Count the empty slots',order,fixed));
+  const bound='S means saturated. The number is the largest number of argument occurrences passed by any one replacement, including copies. A proof with no replacements has bound zero. Repeating the same application does not add to the bound.';
+  const qualifier='I0 allows the full list once in order or no arguments. I1 also allows omissions in order. I2 also allows reordering. A repeated argument loses every I qualifier. The badge shows the strongest shared qualifier, independently of S.';
+  const compareMaps=branch('Compare four maps', 'For three formal inputs ~x, y, z~, read just their occurrences in the body. ~T(x,y,z)~ gives I0, ~R(x,z)~ gives I1, ~R(z,x)~ gives I2, and ~R(x,x)~ has no I. The last three all pass two arguments.');
+  const copies=branch('Does copying change S?', 'A body ~R(x,y,y,z)~ passes four arguments. A saturated proof with this as its only replacement earns S4. The repeated ~y~ rules out I. Using the replacement at two occurrences of the target still gives S4.',compareMaps);
+  const credit='A records that [ADA] generated the proof. A theory needs at least one local proof, with generation credit for all required local proofs, including theorem-definitions. A confirmed handwritten proof can earn S and I on its own.';
+  const locate=branch('Which proof lacks A?', 'Use No A beside Proof output to visit each written proof without [ADA] credit. In a published theory, use Next proof without [ADA] credit. An inherited proof belongs to its own theory.');
+  const requirement='Before Find proof or Compute all proofs, choose Proof → Required badge. Turn on S for saturation, optionally set Maximum per replacement, and choose Off, I0, I1 or I2 on the I slider. These settings constrain new searches. They leave existing proofs intact.';
+  const exampleGrade=branch('How do I request S2I1A?', 'Turn on S, enter 2 and select I1. A generated proof earning S1I0A also qualifies. Its largest map is smaller and its I condition is stronger. A comes from generation.',compareMaps);
+  const grade='Read ~S2I1A~ in three parts. The proof is saturated and its largest replacement passes two arguments. Every map preserves order without repetition and at least one omits some but not all inputs. [ADA] generated the proof.';
+  const readGrades=branch('Read a v60 badge',grade,branch('Compare I0, I1 and I2',qualifier,compareMaps),branch('Set a search requirement',requirement,exampleGrade),scanMore);
+
+  yield discussion('What’s new in v60|What is the v60 kernel|What changed in ADA 60|How does v60 work|Show me v60|What is new in v60|What changed from v59 to v60|Teach me the new kernel|v60',
+    'In v60 you can combine independent applications in one rewrite and name replacements with ~Deduce~. Tess can search for simultaneous rewrites. Badges describe saturation, argument use and generation. Choose an example or try one in the editor.',
+    trySignals,howDeduce,readGrades,branch('Set up v60',setup,branch('Try Tess',tryTess,inspectTess),branch('What are the rules?',rules,child)));
+  yield discussion('How do I switch to kernel v60|How do I change the proof kernel|How do I select v60|Where is Proof kernel|Which kernel am I using|Why is the kernel selector disabled|What is the default kernel|Why is Tess disabled|Why is Tess missing',
+    'Check Proof → Proof kernel. The default is v60, but the browser remembers earlier choices. Switch to v60 to enable Tess v1 and run Recheck all to refresh the results.',
+    branch('Why is the selector locked?', 'Finish or stop the running check first. A publication can fix its kernel. To experiment, open a separate editable copy.',trySignals),
+    branch('Can I still use an older kernel?', 'The picker offers v53, v54, v55, v57, v58 and v59 as well. Use v60 for simultaneous deductions, named replacement instructions and Tess.',readGrades));
+  yield discussion('What are the two deduction rules|What are the rules of deduction in v60|How many deduction rules are there|What is rewriting|What is introduction by equality|Is Deduce a third rule',
+    rules,branch('How does rewriting work?',signalsProof,readSignals),branch('Introduce a name',name,branch('Why is this allowed?', 'The fresh ~Square~ abbreviates ~M(x,x)~. Its equation lets you transport facts about the expression. No additional axiom is needed.')));
+  yield discussion('What is simultaneous rewriting|How do I combine deductions|How do I use and by|What is and by|How do I write a simultaneous rewrite|Can I use two axioms in one step|How do simultaneous deductions work|Can I apply the same rule twice|How do I combine independent applications',
+    'Join independent selections with ~and by~. Each uses only evidence already available before the line. If ~P(a)~ supports both applications, you can write\n'+code(both),
+    trySignals,branch('Can one selection use another?',dependent,trySignals),branch('Try it with Tess',tryTess,inspectTess),branch('Where can I practise?', 'In Learn → Tutorial try “Two tiles in one step” and “Which facts are ready?”. Then open Chapter 3 of the Masterclass, “Rewriting in v60”.'));
+  yield discussion('Why did my simultaneous rewrite fail|Can one selection use another|Can one selection use a result from the same step|Can I use a new witness on the same line|Why is a premise still in my result|Why can’t I chain rules with and by|Why can’t I use results of two rewrites together|What evidence is available in a rewrite',
+    dependent,fixEvidence,branch('Show where to split the line',signalsProof,readSignals));
+  yield discussion('What does taking mean|How do I reorder conclusions|What does in order do|How do I select outputs in a rewrite|Can taking repeat a conclusion|What is the difference between taking and in order',
+    ordering,branch('Apply the same rule twice',selected,trace),branch('Can I select premises?',keeping,branch('See a retained premise',kept,whyKeep)));
+  yield discussion('What does keeping mean|How do I retain a premise|How do I use keeping 2|What is the difference between taking and keeping|How do I keep a parameter',
+    keeping,branch('Keep a known premise',kept,whyKeep),branch('How are outputs numbered?',ordering,branch('Try a repeated output',selected,trace)));
+  yield discussion('How do I use A.rewrite in Python|What is the difference between cite and use|How do I use ada.close|How do I close a subargument in Python|How do I cite an inference without applying it|What does ada.use do',
+    'In ~A.rewrite~ use ~ada.cite(rule)~ to keep an inference intact and ~ada.use(rule, "a")~ to apply it at ~a~. In the editor, start a citation with ~Conclude as in~ and an application with ~Conclude by~.',
+    branch('Run a Python rewrite',pythonRewrite,branch('Where do the options go?', 'Put ~take=(2, 1)~ and ~keep=(2,)~ on an individual ~ada.use~. Put ~order=(2, 1)~ on ~A.rewrite~ to exchange two combined results. Indices start at 1.')),child);
+  yield discussion('Do I have to repeat a witness when closing a subargument|Why did my witness disappear|How does closure restore a witness|Why is a witness declaration missing from the last line|How do I close on a fact alone|How does B.end work|Why is a repeated witness unsaturated|Can I omit a witness declaration|What does ada.close do',
+    restored,witnessDemo,witnessOrder,child);
+  yield discussion('How do I use Deduce|What does % mean|What is a replacement in v60|How do I write a named replacement|What is the percent sign for|How does the percent symbol work|What does Deduce by mean|How does Deduce differ from Conclude|How do I use replacements|Deduce|%',
+    deduce+' Use ~Conclude by~ for ordinary positional inputs. Both commands use rewriting.',howDeduce,paired,branch('Where can I practise?','Open Learn → Masterclass and choose Chapter 3, “Rewriting in v60”. Try selecting results, then keep a premise and write replacements.'),branch('Which symbols are reserved?', 'The complete pattern of one or more boxes followed by ~%~ and one box is reserved. The characters ~↦~ and ~;~ remain available to theories.',fixTarget));
+  yield discussion('How do I supply several replacements|How do I replace a nullary input|Can I use two replacements at once|How do I use A.deduce in Python|What is a replacement statement|How do I combine replacements',
+    multiple,paired,branch('Run this in Python',pythonDeduce,pythonMaps,branch('Does argument order matter?', 'The inference and replacement statement may be passed to ~A.deduce~ in either order. ~A.rewrite~ keeps positional inputs.')));
+  yield discussion('Why does Deduce fail|Why is my replacement rejected|Can I replace the same target twice|Why does the conclusion not match|What does the colon after Deduce mean|Does Deduce infer a missing replacement',
+    'Use each declared input of the inference at most once as a target. Give it distinct formal names in declaration order. Check the body in scope. The expected result after the colon supplies neither missing replacements nor evidence.',
+    fixTarget,fixEvidence,paired);
+  yield discussion('Can Tess prove one goal|Show me a Tess example|Can I try Tess|How do I use Tess|How does Tess get two premises|Why did Tess use two steps|Does Tess need Milo|Does Tess use parallel searches',
+    'Tess v1 can derive several independent premises for one goal in a single rewrite. This can happen with one search stream. She plans independently of Milo. The same v60 checker verifies each engine’s proof.',
+    branch('Try an unproved theorem',tryTess,inspectTess),trySignals,branch('Why two deductions?',shared,count));
+  yield discussion('What is a saturated proof|What is saturation in v60|How do I compute the order of an expression|What does order zero mean|When is an argument saturated|Do unused replacements count|Why is my proof unsaturated',
+    order,fixed,scanMore,branch('Check in Python','Use ~ada.order(E, context)~ or ~ada.isSaturated(E, context)~ for an expression. ~A.isSaturated()~ checks the recorded argument and its replacements. ~A.replacementBadge()~ reports its structural grades.',pythonMaps));
+  yield discussion('What is uniformity|How is uniform different from saturated|What does non-uniform mean|Can an unsaturated proof be uniform|What does the Non-uniform counter show',
+    uniform,branch('Why does scope matter?',order,fixed),scanMore);
+  yield discussion('Where is the FS badge|What does FS mean|How do I get FS S and Ada badges|What happened to free slots|Is FS the same as I0|Does v60 use FS|What replaced the FS badge|Can I earn FS in v60',
+    'FS was a test for plain free-slot templates in earlier kernels. In v60 read S, I and A separately. FS and I0 measure different things. A plain unary template copying its input twice could pass the earlier FS test. That repetition rules out every I grade.',
+    readGrades,branch('Can I keep a named replacement?', 'Yes. A named replacement that passes all arguments once in order can earn I0. Check saturation separately and use the editor to see whether the proof has generation credit.',scanMore));
+  yield discussion('What does the number after S mean|What does S mean|How do I count replacement arguments|What does S0 mean|How is the S bound calculated|What does S2 mean|What is the saturation bound|Are replacement counts added together',
+    bound,copies,branch('How does this work for a theory?', 'For a saturated theory whose only replacements occur in proofs marked S3I0 and S2I2, the result is S3I2. Take the largest bound and the strongest I condition they satisfy together.',readGrades));
+  yield discussion('What is the difference between I0 I1 and I2|What does I0 mean|What does I1 mean|What does I2 mean|Why is the I badge missing|Can I repeat an argument|What is a replacement map|What are the I grades|What does I mean|Is S independent of I',
+    qualifier,compareMaps,branch('Grade a swapped pair',replacements,branch('Check the map', 'The body ~R[y][x]~ uses positions 2, 1. It passes two arguments exactly once in reverse order. This handwritten proof earns S2I2.')),copies);
+  yield discussion('How do I earn the A badge|What does A mean|Why did my proof lose A|Does Confirm give me A|Does a theorem-definition count toward A|Why do I have S and I but no A|How do I get ADA credit|Can a handwritten proof earn A',
+    credit,locate,branch('How do I search for a new proof?', 'Keep a copy of your original proof. Try Find proof on an unproved version of the theorem in a separate draft and save the generated steps.',exampleGrade));
+  yield discussion('How do I check badges on existing proofs|How do I assign badges|What does Assign badges do|Why did Assign badges leave a blank|How do I find an unsaturated line|Where are the saturation details|Why is there no S badge|Why is my badge blank|How do I diagnose a missing badge',
+    scan,branch('Why might the badge be blank?', 'A scan can be incomplete. A fully assessed handwritten proof can also have no badge if it is unsaturated and repeats an argument in a replacement. Check the proof verdict separately.',scanMore),readGrades);
+  yield discussion('How do I request S2I1A|How do I get S2I1A|What does Maximum per replacement mean|What are the Required badge settings|How can I earn an S badge|How do I get all three badges|Can I use I without S|How do I turn off badge requirements|Why did I get a stronger badge|How do I limit replacement size',
+    requirement,exampleGrade,branch('What do blank and zero mean?', 'With S on, a blank field sets no numerical limit. Zero allows only empty maps. The I slider works with S on or off.',copies),
+    branch('Remove the requirements', 'Switch S off and move the I slider to Off. Jake and Iris still require saturation. Try Leo, Anna, Cole, Lisa or Tess for a goal with unfilled slots.',scanMore));
+
   // Worked proof cards. Every input term is a concrete expression in the
   // indicated vocabulary. Each question asks for a specific mathematical step.
   // Branches let a learner inspect its prerequisites and check the substitution.
@@ -306,8 +435,19 @@
     const environment='Declare the pattern and its inputs, for example '+vocab;
     const slot='In ~'+fact+'~, the whole term ~'+u+'~ fills the one slot of ~'+pat+'~.';
     yield step('declare the symbols in '+fact,'write the vocabulary for '+fact,'the expression '+fact,'Use '+vocab+' You can then form ~'+fact+'~.','Start the theory on its own line, for instance ~Theory 1 (Properties).~',slot);
-    yield step('state '+fact+' as an axiom','give '+fact+' as a starting fact','the axiom '+fact,'After the vocabulary line, write ~Axiom 1.2. '+fact+'.~',environment,slot+' This assertion commits your theory to that particular fact.');
-    yield step('leave '+fact+' as an open conjecture','record the question whether '+fact,'a conjecture about '+fact,'Use ~Conjecture 1.2. '+fact+'.~ You can keep developing other results while the question is open.',environment,'To use ~'+fact+'~ as a proved consequence later, supply a proof and change the heading.');
+    const startingFact=step('state '+fact+' as an axiom','give '+fact+' as a starting fact','the axiom '+fact,'After the vocabulary line, write ~Axiom 1.2. '+fact+'.~',environment,slot+' This assertion commits your theory to that particular fact.');
+    const conjecture=step('leave '+fact+' as an open conjecture','record the question whether '+fact,'a conjecture about '+fact,'Use ~Conjecture 1.2. '+fact+'.~ You can keep developing other results while the question is open.',environment,'To use ~'+fact+'~ as a proved consequence later, supply a proof and change the heading.');
+    // For selected nested inputs, compare the two headings side by
+    // side. Both sets of questions still reach the concrete lines. Sharing
+    // these entries keeps the bank at 10,000 with the v60 discussions above.
+    if(u==='M(F(a),b)' || u==='M(a,G(b))' || (p==='P' && u==='F(G(a))')){
+      yield {...startingFact,aliases:[...startingFact.aliases,conjecture.q,...conjecture.aliases],
+        a:startingFact.a+' To leave the question open instead, write '+code('Conjecture 1.2. '+fact+'.'),
+        replies:[...startingFact.replies,['Can I use the conjecture?', 'First supply a proof of '+code(fact)+' and change the heading to Theorem.']]};
+    }else{
+      yield startingFact;
+      yield conjecture;
+    }
     yield step('assume '+fact+' temporarily','open a subproof with '+fact,'a temporary assumption of '+fact,'Inside a proof write ~Assume '+fact+'.~',environment,'For example, if you derive ~Done('+u+')~, discharge the assumption with ~We have shown that if '+fact+' then Done('+u+').~');
     yield step('extend a premise with '+fact,'keep '+fact+' at the current proof depth','an additional hypothesis '+fact,'At the same level write ~Suppose '+fact+'.~','Open a block whose target allows the extra hypothesis. '+environment,'Using ~Assume '+fact+'.~ here would instead start another nested argument.');
     yield step('refute '+fact+' in a proof','prove that '+fact+' is false','a refutation of '+fact,'Start with ~Assume '+fact+'.~ Derive a contradiction, then write ~We have shown '+fact+' is false.~',environment+' You need evidence incompatible with the extra assumption.','The refutation closes the block you opened for ~'+fact+'~. The contradiction must have been derived inside that block.');

@@ -8,7 +8,7 @@ Use **The Lab → Browse** to return to the start screen and **The Lab → Creat
 
 ## Documentation and editor languages
 
-**Learn → Documentation** and **Help → Documentation** open the [manual](https://ada-library.pages.dev/manual). The numbered examples use the publication checker with no search. You can edit, check, reset, copy or save each one. The online manual can also open the example in a fresh editor tab. Choose **View → Notebook** to edit words and mathematics directly in the PDF layout. Beside **+ Paragraph** choose **Auto**, **Sections**, **Expressions**, **Raw [ADA]**, **LaTeX** or **Deductions**. Auto recognises declarations, prose, scoped formulators and argument steps. Type `$\frac{1}{2}$` in prose, or complete a symbol such as `\alpha` with Tab. Raw [ADA] keeps bracket expressions literal. Start a handwritten proof with `Proof.` and finish with `QED.`. Notebook prefixes ordinary prose with `# ` in Source and explicit [ADA]. The marker appears in the left margin on the page. Double quotes in prose become “typographic quotes”. Confirm, find proofs and inspect diagnostics in the margins. The editor uses the same document and cover in all views.
+**Learn → Documentation** and **Help → Documentation** open the [manual](https://ada-library.pages.dev/manual). The [v60 walkthrough](https://ada-library.pages.dev/manual#v60) shows which applications can share a rewrite. All 26 editable examples use the strict v60 checker with search disabled. You can edit, check, reset, copy or save each one. The online manual can also open the example in a fresh editor tab. Choose **View → Notebook** to edit words and mathematics directly in the PDF layout. Beside **+ Paragraph** choose **Auto**, **Sections**, **Expressions**, **Raw [ADA]**, **LaTeX** or **Deductions**. Auto recognises declarations, prose, scoped formulators and argument steps. Type `$\frac{1}{2}$` in prose, or complete a symbol such as `\alpha` with Tab. Raw [ADA] keeps bracket expressions literal. Start a handwritten proof with `Proof.` and finish with `QED.`. Notebook prefixes ordinary prose with `# ` in Source and explicit [ADA]. The marker appears in the left margin on the page. Double quotes in prose become “typographic quotes”. Confirm, find proofs and inspect diagnostics in the margins. The editor uses the same document and cover in all views.
 
 **Inferring inputs in Source and Notebook** works when you finish a sentence such as `Conclude by reverse: R(b,a).` with a full stop. The editor matches the result and available premises against the cited rule. From v57 onward the checker tries dropping trailing arguments before filling them and stops at the first valid application. When the step needs inferred inputs, the editor inserts `with a, b` in declaration order. This works independently of Auto recheck and leaves explicit input lists alone.
 
@@ -40,11 +40,13 @@ A new declaration must avoid earlier occurrences, even inside private subproofs.
 
 The v54 source lives in `src/editor/ada_v54.py`. In Python, call `A.proof_source()` for a compact formal transcript of the argument, including its closing selection. `A()` still returns the exact transcript. The editor uses `ada.ProofSource` with the scope of each checked line. A shortening must preserve structural signatures, pin positions, fixed names up to the manuscript's aliases, witness scope and ordered rule inputs. The source pass leaves the checked steps, name reservations, certificates and Python replay alone. A failed check keeps the original spellings together.
 
-Edit the chapters in `src/manual_*.html` and the page in `src/manual.html`. Rebuild the manual after changes to the reader or publication checker to update the optional self-contained copy. To rebuild both from the website directory, then run the practice and language tests, use the following commands with Python 3 and PySide6.
+Edit the chapters in `src/manual_*.html` and the page in `src/manual.html`. Rebuild the manual after changes to the reader, v60 verification worker or Ask Ada library to update the optional self-contained copy. To rebuild both from the website directory, then run the practice and language tests, use the following commands with Python 3 and PySide6.
 
 ```sh
 python3 -B tools/build_editor.py
-python3 -B tools/build_manual.py --offline /tmp/ADA_Manual.html
+python3 -B tools/build_manual.py --offline /tmp/ADA_Manual_v60.html
+python3 -B tests/manual-v60.py
+python3 -B tools/build_learning.py /tmp/ADA_Learning_v60.zip
 python3 -B tests/editor_language_views.py
 python3 -B tests/kernel_source.py
 python3 -B tests/kernel_freshness.py
@@ -65,6 +67,8 @@ TIMEOUT=180000 python3 -B tools/preview_test.py public/editor/index.html /tmp/ad
 python3 -B tools/preview_test.py 'public/editor/index.html?new=1&example=00000000-0000-4000-b000-000000000001' /tmp/ada-draft.png 1280 900 tests/manual-editor.js
 ```
 
+The learning archive links the six learning pages locally. It includes the standalone proof editor, proof strategies and the manual’s Python examples beside the matching v60 kernel. Extract the ZIP before opening `manual.html`.
+
 ## Meet the team
 
 Open **The Lab → Meet the team** or **Proof → Meet the team** in the hosted editor. The page has seven shareable portraits, for example [Anna](https://ada-library.pages.dev/team#anna). Select a portrait or use the arrow keys to move between profiles. The large portraits react to touch or a pointer. **Pause animations** controls the whole gallery and motion starts paused when the browser requests reduced motion. Expand **One theorem, seven perspectives** for a worked example.
@@ -82,6 +86,8 @@ python3 -B tools/preview_test.py public/editor/index.html /tmp/ada-channels.png 
 ## Ask Ada and Messages
 
 Select the portrait beside the [ADA] wordmark to chat. The wordmark still goes home. Choose one of Ada’s replies to follow a branch, or type a new question to search again. Clearing chat or leaving the page ends that local conversation.
+
+Choose **What’s new in v60?** for a guided discussion. Try “Can one selection use another?”, “How do I supply several replacements?” and “How do I request S2I1A?”. The portable courses and manual include the local conversation library. Account messages and follow-up requests are available on the website.
 
 The four scripts under `public/assets/ada-help/` generate 10,000 entries each for casual conversation, using the Lab, writing mathematics and explanations. The first three offer reply trees. The entries combine authored answers, reusable situations, worked examples and computed examples. The technical examples illustrate syntax and reasoning. The editor remains responsible for checking a manuscript.
 
@@ -104,31 +110,31 @@ bash deploy.sh --check
 
 ## Interactive tutorial
 
-Open **Learn → Tutorial** or choose **Try your first proof** on the Lab homepage. The 26 short lessons include a complete greenhouse theory, five linked ferry problems and an independent manuscript. You can work without signing in. The browser stores practice drafts, completed answers and the last lesson under `ada-tutorial-v1`. **Reset** restores the starter for the current exercise. **Save .ada** downloads the complete current source, which you can open and recheck in a fresh editor tab.
+Open **Learn → Tutorial** or choose **Try your first proof** on the Lab homepage. The 28 short lessons include a complete greenhouse theory, five linked ferry problems, two exercises on independent and dependent deductions, and an independent manuscript. You can work without signing in. The browser stores practice drafts, completed answers and the last lesson under `ada-tutorial-v1`. **Reset** restores the starter for the current exercise. **Save .ada** downloads the complete current source, which you can open and recheck in a fresh editor tab.
 
-**See steps** shows the parser's subproof boundaries. **Check proof** verifies the actual manuscript with the publication checker and no search. Several short exercises ask for specific declarations and check the given vocabulary or conditions before verification. In proof exercises the target and prior assumptions are fixed. Different valid derivations are welcome. The ferry project includes earlier verified answers when available, using model proofs for skipped steps.
+**See steps** shows the parser's subproof boundaries. **Check proof** verifies the actual manuscript with the v60 publication checker and no search. Several short exercises ask for specific declarations and check the given vocabulary or conditions before verification. In proof exercises the target and prior assumptions are fixed. Different valid derivations are welcome. The ferry project includes earlier verified answers when available, using model proofs for skipped steps.
 
 The course uses the existing reader and checker assets. Editing lesson text does not change the checker version. Build an offline copy and run the checks from the website directory. The browser tests use PySide6 with network requests blocked.
 
 ```sh
-python3 -B tools/build_tutorial.py /tmp/ADA_Tutorial_v1.html
+python3 -B tools/build_tutorial.py /tmp/ADA_Tutorial_v60.html
 python3 -B tests/tutorial.py
 TIMEOUT=240000 python3 -B tools/preview_test.py public/tutorial.html /tmp/tutorial.png 1366 900 tests/tutorial_ui.js
-TIMEOUT=240000 python3 -B tools/preview_test.py /tmp/ADA_Tutorial_v1.html /tmp/tutorial-mobile.png 390 900 tests/tutorial_ui.js
+TIMEOUT=240000 python3 -B tools/preview_test.py /tmp/ADA_Tutorial_v60.html /tmp/tutorial-mobile.png 390 900 tests/tutorial_ui.js
 ```
 
 ## Masterclass
 
-Choose **Learn → Masterclass** or continue from the tutorial. The 28 activities build five manuscripts across six chapters. The ferry project returns in Chapter 5. The final project develops a closure operator from a Galois connection and ends with a theorem chosen by the learner.
+Choose **Learn → Masterclass** or continue from the tutorial. The 32 activities build six manuscripts across seven chapters. In **Rewriting in v60**, learners choose results, retain a premise and practise explicit replacements, including a repeated argument. The ferry project returns in Chapter 6. The final project develops a closure operator from a Galois connection and ends with a theorem chosen by the learner.
 
 Each chapter stands on its own. In a returning browser, the two ferry chapters can carry forward checked proofs from the introductory tutorial. A checkbox lets learners switch back to supplied proofs. The masterclass keeps its own drafts and completion history under `ada-masterclass-v1`. Downloads include the complete current theory.
 
-The checker runs the strict publication check with search disabled. The masterclass reads the verified replay from `python-export.js` to count rule applications and sum their Fitch depths in the current proof. This follows `cost` in `src/search/ada_search.py`. Only the two opening drafts set economy targets. The other lessons accept alternative confirmed proofs, including a learner's own final claim.
+The checker runs the strict publication check with search disabled. All three learning pages use `python-export-v60.js`. The Masterclass reads the verified replay to count deductions and sum their Fitch depths in the current proof. A rewrite that applies several inferences contributes once. This follows `cost` in `src/search/ada_search.py`. Only the two opening drafts set economy targets. The other lessons accept alternative confirmed proofs, including a learner's own final claim.
 
 ```sh
-python3 -B tools/build_tutorial.py --masterclass /tmp/ADA_Masterclass_v1.html
+python3 -B tools/build_tutorial.py --masterclass /tmp/ADA_Masterclass_v60.html
 TIMEOUT=300000 python3 -B tools/preview_test.py public/masterclass.html /tmp/masterclass.png 1366 900 tests/masterclass.js
-TIMEOUT=300000 python3 -B tools/preview_test.py /tmp/ADA_Masterclass_v1.html /tmp/masterclass-mobile.png 390 844 tests/masterclass.js
+TIMEOUT=300000 python3 -B tools/preview_test.py /tmp/ADA_Masterclass_v60.html /tmp/masterclass-mobile.png 390 844 tests/masterclass.js
 ```
 
 ## Writing and publishing
@@ -362,23 +368,32 @@ Assume that P() and M(,) have been declared.
 
 In v60 an argument is saturated if and only if its complete expression and every replacement supplied in its deductions are saturated. This includes every subargument. Even an unused replacement counts. In particular, the resulting expression alone cannot establish that a deduction is saturated. A theory is an argument, so the same definition applies.
 
+A witness is a fresh formulator introduced by a deduction. When a subargument closes, its result must declare the witnesses used in the selected facts. Inside the subargument those witnesses have already been declared. In v60 the closing selection can therefore cite just the facts that use them. The kernel omits a repeated declaration with empty slots only when it can recover the exact result, including the order of the declarations. A declaration that is itself the only selected result stays explicit. The same order test applies to every occurrence left in the proof.
+
 An axiom, definition or theorem statement receives the test in its incoming context. An inference includes its premises and conclusions together. Earlier kernels also check the cited inference and its full specialisation before discharging premises. From v58 onward the checker inspects positional templates with their free slots filled by the arguments they represent. In a named replacement, the checker reads the supplied formula with the argument names fixed.
 
 A proof has the property when all of its deductions have it. A theorem combines its statement with its proof. A theory badge requires all of its own formal lines, including folded proof steps and nested subarguments, to have the property in their respective scopes. Inherited declarations supply context. Each inherited theory receives its own independent assessment. Comments, headings and blank lines do not enter the calculation. A statement can have a proof that lacks one of the properties.
 
 In the v60 kernel, `ada.isSaturated(expression, context)` tests whether `ada.order(expression, context) == 0`. For an argument `A`, use `A.isSaturated()` to include all replacements and `A.replacementBadge()` for the S and I parts of the badge. This returns the empty string for an unsaturated argument that repeats an input in a replacement. The editor exposes `ada.expression_structure(expression, fixed)` with two Boolean fields, `saturated` and `uniform`. Supply the formulator tokens fixed before the expression. Jake, Iris and the line diagnostics share the same binding and slot analysis. Run `python3 -B tests/saturation_v60.py` and `python3 -B tests/editor_structure.py` for the regression tests.
 
-### Milo · optional strategy suggestions
+### Milo · theorem and strategy suggestions
 
-Open **The Lab → Train Milo** and choose **Train Milo**. This page reads the latest public edition of each theory. It accepts a local proof only if the edition’s current proof report is complete, every theorem is confirmed, the proof inventory agrees with the reader, and a strategy record exists for that generated proof. Inherited proofs count in their own editions. Unlabelled proofs and automatic introductions supply no training examples.
+Open **The Lab → Train Milo** and choose **Train Milo**. An older model can continue to suggest strategies. Choose **Retrain Milo** to include theorem citations. In the hosted editor, turn on **Proof → Milo suggestions** and open **Proof output** during a search to see the recommended theorem references and strategies. Leo, Anna, Cole, Lisa, Jake and Iris can use the advice. Tess plans simultaneous rewrites independently of Milo.
 
-The browser fits a categorical naive Bayes classifier from 16 binned counts describing a goal, including nesting, quantification, equality and repeated arguments. Each main strategy also has counts of supporting strategies used with it. Multiple uses of the same supporting strategy in a proof count once. The model keeps aggregate statistics in local browser storage. It contains no statements, proof text, names of formulators or private drafts. Retraining replaces the model after a successful run. Cancellation leaves the previous model in place. **Remove model** clears it in this browser.
+Training runs in the browser on the separate training page. It considers each theory’s latest public edition, provided its current proof report is complete, every theorem is confirmed and the proof inventory agrees with the reader. Each local proof can provide two kinds of evidence.
 
-The training page tests each theory with a model fitted to the other theories. It compares top-three main-strategy matches with the three most frequent main strategies in that training set. These scores measure prediction of a recorded strategy. To measure changes in proof success or speed, compare fresh searches using the same premises, engine and time limit. The final model uses all eligible examples.
+- **Theorem selection.** The direct dependency graph links each proof to the earlier local or inherited theorems it cites. The direct citation total counts each distinct statement pattern once per proof, even if several citations share that pattern. A theorem used only inside a cited lemma contributes to the lemma’s dependencies. Handwritten proofs can supply citations without a strategy record. Inherited proofs contribute as training examples in their own editions.
+- **Strategy selection.** Generated proofs with recorded methods identify a main strategy and, where available, supporting strategies. Multiple uses of the same supporting strategy count once per proof. A proof with no theorem citations can still provide a strategy record.
 
-In the hosted editor, turn on **Proof → Milo suggestions**. Leo, Anna, Cole, Lisa, Jake and Iris can use the same model. Tess plans simultaneous rewrites independently of Milo. A batch takes one snapshot for the lead and all parallel searches. **Proof output** shows the top suggestions. Within each eligible search phase, matching methods move earlier, with preference for a planner that can implement both members of a suggested pair. The engine retains its other methods, time limit, explicit author directions and independent replay. If no model is available, normal search continues. Training runs exclusively on the separate page.
+To represent a theorem pattern, Milo replaces each ordinary name in the statement with its position in the order of first occurrence. Repeated names get the same number. Milo stores a compact key for the resulting pattern and counts how often proofs of goals with different features cite it. For each goal he also compares the formulators applied in its statement with those applied in each available theorem. He learns how often proofs cite patterns with a given number of shared and additional formulators, relative to how often those patterns were available. This comparison can bring a previously unseen pattern into consideration. If several theorems have the same pattern, he prefers the one with more formulators in common with the goal. The references shown in **Proof output** come from the current manuscript and its inherited theories.
 
-The editor build regenerates the shared predictor and strategy catalogue from `tools/milo.js`, `tools/build_milo_catalogue.py` and the registered methods. After changing the catalogue, run `python3 -B tools/build_editor.py`. Run `node --test tests/milo.test.mjs`, `python3 -B tests/milo_catalogue.py`, `python3 -B tests/search_milo.py` and the browser test `tests/editor-milo.js`.
+The strategy predictor uses a categorical naive Bayes classifier with 16 counts grouped into ranges. They describe features of the goal such as nesting, quantification, equality and repeated arguments. The theorem predictor also distinguishes individual logical connectives and quantifiers. The saved model holds aggregate statistics and anonymous pattern keys. It contains no statements, proof text, theorem references, formulator names or private drafts. Retraining replaces the previous model only after a successful run. **Remove model** clears it in this browser.
+
+The training page tests each theory in turn using a model fitted to the others. It compares Milo’s top three suggestions with the three most frequent choices in those other theories. For theorem selection, both rankings use only patterns available for that goal. A match means that at least one directly cited theorem has a suggested pattern. For strategies, a match means that the list includes the recorded main strategy. The two tests can cover different sets of proofs. The final model uses all eligible examples. To measure changes in proof success or speed, compare fresh searches using the same premises, engine and time limit.
+
+A batch takes one snapshot of the model for the lead and all parallel searches. Within each eligible search phase, matching methods move earlier, with preference for a planner that can implement both members of a suggested pair. The engine retains its other methods, time limit, explicit author directions and independent replay. If no model is available, normal search continues.
+
+The editor build regenerates the shared predictor and strategy catalogue from `tools/milo.js`, `tools/build_milo_catalogue.py` and the registered methods. After changing the catalogue, run `python3 -B tools/build_editor.py`. Run `node --test tests/milo*.test.mjs`, `python3 -B tests/milo_catalogue.py`, `python3 -B tests/search_milo.py` and the browser tests `tests/editor-milo.js` and `tests/editor-milo-theorems.js`.
 
 ### Strategy catalogue
 
@@ -871,6 +886,8 @@ The script uses Node.js, npm, Wrangler and Git. Sign in to the Cloudflare accoun
 
 | Command | Purpose |
 | --- | --- |
+| `bash deploy.sh --check-revision` | Check the local website snapshot, the 11 revised editions, their inheritance and their Python archives offline. |
+| `bash deploy.sh --revise-theories` | Deploy the website and install the reviewed editions, then sync the website to GitHub. |
 | `bash deploy.sh --structure-badges` | Install the badge columns, upload to Cloudflare and populate missing or incomplete readings. |
 | `bash deploy.sh --cloudflare-only` | Upload to Cloudflare Pages only. |
 | `bash deploy.sh --github-only` | Sync GitHub only, for instance after an interrupted GitHub push. |
@@ -879,6 +896,18 @@ The script uses Node.js, npm, Wrangler and Git. Sign in to the Cloudflare accoun
 | `bash deploy.sh --pages-zip ada-pages.zip` | Build a Pages archive for offline testing. |
 
 The D1 binding is `DB` and the production database name is `ada-library`. The checked-in UUID is for local use only. The deployment script resolves the real database by name and uses a temporary Pages configuration. Keep all credentials outside this folder. The production database, passwords, user drafts and session data are never included in the distribution. Draft source is limited to 1,800,000 UTF-8 bytes.
+
+### Publishing the revised catalogue
+
+The December 2026 revision uses the eleven checked manuscripts in the sibling folder `ADA_Theory_Revision/ready`. Keep this folder beside `ADA_Website`. The deployer checks their sources, v60 reports, badges, proof credits and embedded imports. The manuscripts and local backups stay outside the website source repository.
+
+Run `bash deploy.sh --check-revision` for the local checks. When publishing, use `bash deploy.sh --revise-theories`. The script compares every current public download, including cover edits, with the reviewed original. A new public edition, a changed manuscript or a change in ownership stops the revision. The script backs up the prior public files before uploading the site and submitting the new editions together. It verifies the inserted records and Python archives. Previous editions and private drafts remain available. A second run with the same inputs recognises a completed revision and avoids adding another edition.
+
+The same command can refresh the certificates of the eleven reviewed editions already online. Keep the previous submissions in `ADA_Theory_Revision/prior-closure/ready`. The refresh checks the stored manuscripts and archives, preserves the existing identifiers, publication dates and statement numbering, and updates the proof records and Python downloads. A later edit or an unfamiliar edition stops the operation.
+
+During offline certification, `ADA_VERIFY_AUTOMATIC=1` makes `tools/revision/certify.mjs` reproduce the archived proof conversions. It can carry an existing ADA origin through a verified conversion and a change of notation. The proof and its recorded deductions must agree with the transformed source. Confirming a proof alone never establishes that ADA generated it.
+
+After publication, choose **The Lab → Train Milo → Retrain Milo** to learn the new statement patterns and their citations. Each browser keeps its own model. Enable **Milo suggestions** under **Proof** to use that model in searches.
 
 ## Local preview and checks
 

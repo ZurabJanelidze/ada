@@ -1,5 +1,5 @@
 'use strict';
-importScripts('search.js?v=2','casual.js','platform.js?v=9','technical.js?v=2','explain.js?v=7');
+importScripts('search.js?v=11','casual.js?v=11','platform.js?v=11','technical.js?v=11','explain.js?v=11');
 const library = AdaHelpSearch.build(AdaSources);
 self.onmessage = async ({data})=>{
   try {
