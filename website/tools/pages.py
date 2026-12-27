@@ -13,10 +13,10 @@ for page in ['index','map','about',*RELEASES]:
  scripts=['data/catalogue.js','assets/app.js?v=42']
  if page in ('index','map') or detail:
   styles.append('assets/proof-badge.css')
-  scripts.insert(1,'assets/edition-stats.js?v=21')
+  scripts.insert(1,'assets/edition-stats.js?v=22')
  if page in ('index','map'):
   styles.extend(['assets/structure-badge.css?v=3','assets/catalogue-badges.css?v=4'])
-  scripts.insert(-1,'assets/structure-badge.js?v=3')
+  scripts.insert(-1,'assets/structure-badge.js?v=4')
  if page=='map':
   styles.append('assets/map-space.css?v=5')
   scripts[-1:-1]=['assets/map-sections.js?v=1','assets/map-routes.js?v=1','assets/map-space.js?v=6']

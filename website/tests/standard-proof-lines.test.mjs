@@ -59,8 +59,8 @@ test('physical lines cover implicit closures, skip notes and exclude uninspected
   assert.ok(!legacy.structureLines.some(line=>line&&'standard' in line))
 });
 
-test('v58 certifies the notation used in a proof, independently of the argument map',async()=>{
-  const scan=(rule,template,goal,kernel='58')=>inspectStructure([
+for(const version of ['58','59'])test('v'+version+' certifies proof notation independently of the argument map',async()=>{
+  const scan=(rule,template,goal,kernel=version)=>inspectStructure([
     'Theory 1 (Free slots).',
     'Formulators 1.1. a, b, V(,), d, T(,,).',
     'Axiom 1.2. For any '+rule+'.',

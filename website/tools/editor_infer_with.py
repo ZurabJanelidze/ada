@@ -173,7 +173,7 @@ def _checked_conclusion(A, body, refs, B, named, annotation, *, report=None):
 '''
 
 
-# The v57 and v58 editor and publication workers share this reader. Keep the older
+# Editors and publication workers from v57 share this reader. Keep the older
 # verification bundles byte-for-byte stable for existing certificates.
 FIRST_MATCH = r'''
 _FIRST_VALID = getattr(ada, '__version__', None) == '57'
@@ -249,10 +249,9 @@ def _candidate_inputs(matcher, params, supplied, results, goals, conditions,
 def first_match(code, once, *, kernel):
     """Use the first valid application from v57 onward, including for input suggestions."""
     from textwrap import indent
+    from check_editions import kernel_guard
     signature = 'def _word_match(A, rule, provided, target=None, premises=None, outputs=()):'
-    first = FIRST_MATCH
-    if kernel == '58':
-        first = once(first, "== '57'", "in ('57', '58')")
+    first = once(FIRST_MATCH, "== '57'", kernel_guard('57', kernel))
     code = once(code, signature, first + signature.replace('outputs=()', 'outputs=(), *, accept=None'))
     start = code.index('        for goal in goals:\n            options = constrain(')
     end = code.index('        for assigned in options:', start)

@@ -146,14 +146,14 @@ def _standard_diagnostics(row, argument, start, ending):
     # A pending claim receives its final status only after its proof. The
     # manuscript projection requires both the claim and that proof to pass.
     version = getattr(ada, '__version__', None)
-    if (version not in ('57', '58') or row.get('restored') or
+    if (version not in ('57', '58', '59') or row.get('restored') or
             row.get('status') not in ('ok', 'note') and not row.get('pending')):
         return
     try:
         if argument is None:
             if row.get('kind') in ('theory', 'argument', 'inherit'):
                 row['standard'] = True
-                if version == '58':
+                if version in ('58', '59'):
                     row['freeSlots'] = True
             return
         end = len(argument._steps)
@@ -167,7 +167,7 @@ def _standard_diagnostics(row, argument, start, ending):
                 parent = ending.parent.arg
                 return test(parent._steps, parent._display_notes, *row['exchangeSteps'])
             return True
-        if version == '58':
+        if version in ('58', '59'):
             row['freeSlots'] = inspect(ada._free_slot_steps)
         row['standard'] = inspect(_standard_steps)
     except (ValueError, KeyError, TypeError, AttributeError, IndexError, RecursionError):
@@ -231,7 +231,7 @@ def _uniform_diagnostics(row, argument, start, fixed, body, ending, rows):
                 for value in inputs:
                     if isinstance(value, ada.Abstraction):
                         check(value.body, scope.union(value.parameters), 'named template')
-                    elif (getattr(ada, '__version__', None) == '58' and
+                    elif (getattr(ada, '__version__', None) in ('58', '59') and
                           isinstance(value, str) and '[]' in value):
                         # Inspect the template with the actual free leaves filled.
                         # Literal [] inside a local declaration stays untouched.
@@ -308,7 +308,7 @@ def _search_policy(memory):
     else:
         mode = getattr(memory, 'uniform_search', True)
     # This value also identifies the policy in the editor's proof cache.
-    if getattr(memory, 'standard_search', False) and getattr(ada, '__version__', None) in ('57', '58'):
+    if getattr(memory, 'standard_search', False) and getattr(ada, '__version__', None) in ('57', '58', '59'):
         return (mode, True)
     return mode
 
@@ -367,11 +367,11 @@ def _uniform_active():
 # additional gates only for its duration, including candidate replays.
 # The kernel in exports, publication verification and normal checks is unchanged.
 def _standard_instance(rule, inputs, fixed, occupied, **kwargs):
-    # In v58 a plain unary template with two free slots is diagonal.
+    # From v58 a plain unary template with two free slots is diagonal.
     # A single slot or no slots still selects a prefix.
     def needs_check(v):
         return (not isinstance(v, str) or
-                getattr(ada, '__version__', None) == '58' and v.count('[]') >= 2)
+                getattr(ada, '__version__', None) in ('58', '59') and v.count('[]') >= 2)
     if any(needs_check(v) for v in inputs):
         parameter = kwargs.get('parameter')
         tokens = [parameter] if parameter is not None else ada._inference_parameters(rule, fixed)
@@ -394,7 +394,7 @@ def _uniform_instance(rule, inputs, fixed, occupied, **kwargs):
 
 def _uniform_input(token, supplied, fixed):
     value = _normal_input(token, supplied, fixed)
-    if (getattr(ada, '__version__', None) == '58' and isinstance(supplied, str)
+    if (getattr(ada, '__version__', None) in ('58', '59') and isinstance(supplied, str)
             and '[]' in supplied):
         text = ada._input_body(value)
         slots = ada._free_slot_indices(text, fixed)

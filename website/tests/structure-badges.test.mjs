@@ -309,16 +309,16 @@ test('FS, standard and saturation are independent, including partial proof readi
   assert.equal(readStructure({structure_lines:'S|S,S|1'}).freeSlots,undefined);
 });
 
-test('only v58 publications with matching archives expose free-slot readings',async t=>{
+for(const kernel of ['58','59'])test('v'+kernel+' publications need matching archives to expose free-slot readings',async t=>{
   const {send,add,publish,env}=await fixture(t);
-  const report=plain(await inspectStructure(uniform,python,tmpdir(),'58'));
+  const report=plain(await inspectStructure(uniform,python,tmpdir(),kernel));
   assert.equal(report.freeSlots,true);
   assert.equal(report.standard,true);
   assert.equal(report.structure,'U');
   const draft=await add(uniform,report);
   assert.equal(draft.freeSlots,true);
   assert.equal((await send('drafts')).drafts[0].freeSlots,true);
-  const fresh=await publish(draft,'58');
+  const fresh=await publish(draft,kernel);
   assert.equal(fresh.freeSlots,true);
   assert.equal(fresh.standard,true);
   for(const query of ['', '?history=1','?map=1']){

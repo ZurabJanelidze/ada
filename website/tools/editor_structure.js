@@ -8,7 +8,8 @@ const structureState=StateField.define({
    return effect?effect.value:tr.docChanged||old?.imports!==importSet?null:old
  }
 });
-function supportsStandard(){return kernelVersion==='57'||kernelVersion==='58'}
+function supportsFreeSlots(version=kernelVersion){return version==='58'||version==='59'}
+function supportsStandard(version=kernelVersion){return version==='57'||supportsFreeSlots(version)}
 function liveStructure(state=editor?.state){
  const record=state?.field(structureState,false);
  return record?.imports===importSet?record:null
@@ -158,7 +159,7 @@ window.adaRestoreStructure=record=>{
  if(!shape.content||shape.incomplete)values.push('?');
  const summary=structureJoin(values);
  if(!known(record.structure)||record.structure!==summary&&record.structure!=='?')return false;
- const report={structure:record.structure,structureLines:kernelVersion==='58'?lines:
+ const report={structure:record.structure,structureLines:supportsFreeSlots()?lines:
    lines.map(line=>{
      if(!line)return null;
      const {standard,freeSlots,...grade}=line;
@@ -167,7 +168,7 @@ window.adaRestoreStructure=record=>{
    })};
  if(shape.content&&!shape.incomplete&&record.structure!=='?'&&!lines.some(r=>r?.value==='?'||r?.steps?.includes('?'))){
    if(supportsStandard()&&typeof record.standard==='boolean')report.standard=record.standard;
-   if(kernelVersion==='58'&&typeof record.freeSlots==='boolean')report.freeSlots=record.freeSlots
+   if(supportsFreeSlots()&&typeof record.freeSlots==='boolean')report.freeSlots=record.freeSlots
  }
  showStructureReport(report,layout,false);
  return true

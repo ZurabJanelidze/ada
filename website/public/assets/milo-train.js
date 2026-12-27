@@ -4,7 +4,7 @@ globalThis.adaMiloTrain=(()=>{
  const {allowed,bins,shape,predictor,key,valid}=adaMilo;
  function complete(p){
    const s=p?.proofStats,kernel=s?.kernel===undefined?'53':s.kernel;
-   if(!s||!['53','54','55','57','58'].includes(kernel)||(p.kernel!==undefined&&p.kernel!==kernel))return false;
+   if(!s||!['53','54','55','57','58','59'].includes(kernel)||(p.kernel!==undefined&&p.kernel!==kernel))return false;
    const version=window.adaCheckerVersions?.[kernel]??(kernel==='53'?window.adaCheckerVersion:undefined);
    return !!version&&s.version===version&&
      (s.provenance==='publisher'&&(s.complete===undefined||s.complete===true)||

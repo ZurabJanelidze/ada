@@ -2,6 +2,7 @@
 // cannot select a kernel or supply any part of the Python implementation.
 const kernelPreference='ada-proof-editor-kernel';
 const kernelChoices=[
+ ['59','v59 · Inferences as arguments','ada.py v59 treats inferences as arguments. The initial ! before the assumptions is implicit.'],
  ['58','v58 · Free-slot badge','ada.py v58 checks free-slot specialisations separately and keeps named abstractions available.'],
  ['57','v57 · Free slots','ada.py v57 counts free slots and allows a replacement to drop trailing arguments.'],
  ['55','v55 · Short in proofs','ada.py v55 uses shorter names for local formulators in proofs.'],
@@ -42,7 +43,9 @@ function localContexts(){
    }
  }
 }
-const replayCaches={'55':localContexts(),'57':localContexts(),'58':localContexts()};
+const replayCaches=Object.fromEntries(kernelChoices
+ .filter(([version])=>replayKernel(version)!=='53')
+ .map(([version])=>[version,localContexts()]));
 function editorContexts(){
  return replayKernel(kernelVersion)==='53'?window.adaContexts:replayCaches[kernelVersion]
 }

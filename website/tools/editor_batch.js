@@ -56,7 +56,7 @@ function confirmProofDeletion(scope='all'){
  const selective=scope!=='all',snapshot=selective?currentProofView():null;
  const structural=scope==='unsaturated'||scope==='nonstandard';
  const reading=structural?liveStructure():null;
- if(scope==='nonstandard'&&!supportsStandard()){blink('Select kernel v57 or v58 to check specialisations.');return}
+ if(scope==='nonstandard'&&!supportsStandard()){blink('Select kernel v57 or later to check specialisations.');return}
  if(structural&&!reading){scheduleStructure(0);blink('Waiting for the structure scan. Try again when the proof counts appear.');return}
  if(selective&&!snapshot){blink('Proof badges are unavailable. No proofs were removed.');return}
  // Use precisely the same selection as the navigation counter, even for

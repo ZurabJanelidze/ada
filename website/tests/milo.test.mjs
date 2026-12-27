@@ -109,7 +109,7 @@ test('Holding a theory out prevents training on its own strategy',async()=>{
 });
 test('Milo uses the checker build for each edition and accepts unmarked v53 records',async()=>{
   const {trainer:t,ctx,add,requests}=fixture();
-  ctx.window.adaCheckerVersions={'53':'current','54':'check-54','55':'check-55','57':'check-57','58':'check-58'};
+  ctx.window.adaCheckerVersions={'53':'current','54':'check-54','55':'check-55','57':'check-57','58':'check-58','59':'check-59'};
   function edition(id,kernel,version){
     const item=add(id,'Rule matching',first);
     item.kernel=kernel;
@@ -120,14 +120,15 @@ test('Milo uses the checker build for each edition and accepts unmarked v53 reco
   edition('alternate','54','check-54');
   edition('prior','55','check-55');
   edition('previous','57','check-57');
-  edition('latest','58','check-58');
+  edition('fs','58','check-58');
+  edition('latest','59','check-59');
   edition('stale','55','current');
   edition('incorrect','54','check-55');
   edition('mismatch','54','check-54').kernel='55';
   const model=await t.train();
-  assert.equal(model.proofs,5);
+  assert.equal(model.proofs,6);
   assert.equal(model.skipped,3);
-  assert.equal(requests.length,6);
+  assert.equal(requests.length,7);
 });
 test('A cancelled, empty or failed training run preserves the previous model',async()=>{
   const {model:m,trainer:t,ctx,add,store}=fixture();

@@ -131,7 +131,7 @@ def _redundant(hs, goal):
     """Avoid contradictory assumptions and implications with idle hypotheses."""
     for item in (*hs, goal):
         for t in search._r_expand(item):
-            kind = _r_head(t)
+            kind = search._head_key(_r_head(t))
             if kind == _R_EQ and t[1] == t[2]:
                 return True
             if isinstance(kind, str) and ':' in kind:
@@ -141,12 +141,12 @@ def _redundant(hs, goal):
                     return True
                 if set(before).intersection(after):
                     return True
-                if any(_r_head(part) == '[]:[]' and part[1] in before for part in after):
+                if any(search._head_key(_r_head(part)) == '[]:[]' and part[1] in before for part in after):
                     return True
                 if item == goal and t == goal and (set(hs).intersection(before) or set(hs).intersection(after)):
                     return True
     for h in hs:
-        if _r_head(h) == '[]:[]' and h[1] in hs:
+        if search._head_key(_r_head(h)) == '[]:[]' and h[1] in hs:
             return True
     return False
 
@@ -209,7 +209,7 @@ def _candidates(arg, refs, deadline):
         rank = 10 * min(span, 4) + 28 * bool(ps) - 3 * len(hs) - len(raw) / 4
         if not support:
             rank += 12
-        if _r_head(goal) == '[]:[]' and isinstance(goal[2], str):
+        if search._head_key(_r_head(goal)) == '[]:[]' and isinstance(goal[2], str):
             rank += 9
         if isinstance(_r_head(goal), str) and ':' not in _r_head(goal) and len(goal) > 2 and goal[1] == goal[2]:
             rank -= 22

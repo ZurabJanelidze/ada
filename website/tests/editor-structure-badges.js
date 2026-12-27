@@ -60,18 +60,29 @@ replace([
 ]);
 const closing=await ready();
 assert(closing.structureLines.slice(-3).map(r=>r.steps[0]).join('')==='SUN',JSON.stringify(closing));
-// Every statement is saturated. Only the unreduced positional template
-// in the deduction has a conflict between the uses of V().
+// v58 and later inspect V() as a free slot. In v57 the unreduced
+// template has a conflict between the empty and filled uses of V().
 replace([
  'Theory 1 (Templates).','Formulators 1.1. a, V(), d.',
  'Axiom 1.2. For any F(), if F(d) then F(a).','Axiom 1.3. V(d) implies V(d).',
  'Theorem 1.4. V(a) implies V(d).',
  'Conclude by Axiom 1.2 with (V() implies V(d)): V(a) implies V(d). QED.'
 ]);
+const slots=await ready();
+assert(slots.structure==='S'&&slots.freeSlots&&slots.structureLines.at(-1).steps.join('')==='SS',
+ JSON.stringify(slots));
+function switchKernel(version){
+ const picker=one('#proofKernel');
+ picker.value=version;
+ picker.dispatchEvent(new Event('change',{bubbles:true}))
+}
+switchKernel('57');
 const mixed=await ready();
 assert(mixed.structure==='N'&&!badge('#manuscriptStructure')&&
  mixed.structureLines.at(-2).value==='S'&&mixed.structureLines.at(-1).steps.join('')==='NS'&&
  one('.cm-line a[title^="Theorem"]').dataset.structure==='N',JSON.stringify(mixed));
+switchKernel('59');
+await ready();
 replace([...source.slice(0,2),'Axiom 1.2. P(a).','Theorem 1.3. P(a).',
  'Assume M(P(),P(a)).','# Note',
  'Conclude P(a). We have shown that M(P(),P(a)) implies P(a). Conclude P(a). QED.'

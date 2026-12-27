@@ -27,6 +27,17 @@ from ada import (
 )
 
 
+def _head_key(token):
+    """Index an inference by its short head, preserving the source for proof replay."""
+    if isinstance(token, str) and token.startswith('!') and ada._premise_count(token) is not None:
+        return token[1:]
+    return token
+
+
+def _root_key(expression):
+    return _head_key(expression.rootToken())
+
+
 def _syntax_cache(maxsize):
     """Keep syntax returned by different node backends in separate caches."""
     def decorate(fn):
@@ -338,7 +349,7 @@ class _AnonymousScope:
             _sample(request)
             observer.reverse = self.reverse
         self.created = {}
-        if getattr(ada, '__version__', None) in ('55', '57', '58'):
+        if getattr(ada, '__version__', None) in ('55', '57', '58', '59'):
             # A goal's local pins are not necessarily in the proof history.
             # Reserve them too before translating a tactic's private names.
             self.created_literals = {t.replace('[]', '') for t in reservedTokens(request)}
@@ -1393,7 +1404,7 @@ class _RuleDemands:
             return
         params = _inference_parameters(rule, fixed)
         for out in components(right):
-            if not out or (out.rootToken() not in params and out.rootToken() != goal.rootToken()):
+            if not out or (out.rootToken() not in params and _root_key(out) != _root_key(goal)):
                 continue
             if not params:
                 if _proof_signature(out, fixed) == _proof_signature(goal, fixed):
@@ -2221,12 +2232,12 @@ class _WithTheorems(_FocusedSearch):
                 continue
             pins = set(contextTokens(right))
             key = ('witness' if pins else None if outputs[0].rootToken() in params
-                   else outputs[0].rootToken())
+                   else _root_key(outputs[0]))
             item = (rule, set(params), params, needed, outputs)
             self.rules.setdefault(key, []).append(item)
             if not pins and len(outputs) > 1:
                 for part in outputs:
-                    outkey = None if part.rootToken() in params else part.rootToken()
+                    outkey = None if part.rootToken() in params else _root_key(part)
                     self.rules.setdefault(('project',outkey), []).append((*item[:-1], [part]))
             # Some theorems conclude a quantified rule conditional on a
             # hypothesis. Index the second application by its result too.
@@ -2236,7 +2247,7 @@ class _WithTheorems(_FocusedSearch):
                 premise, result = _inference_parts(inner)
                 parts = components(result)
                 if names and parts and parts[0] and len(names) == len(components(premise)):
-                    self.specialisations.setdefault(parts[0].rootToken(), []).append(
+                    self.specialisations.setdefault(_root_key(parts[0]), []).append(
                         (rule, names, parts)
                     )
 
@@ -2296,7 +2307,7 @@ class _WithTheorems(_FocusedSearch):
                 if len(a.children) != len(b.children):
                     return
                 if token in fixed or _fixedSemanticToken(token):
-                    if token != b.token:
+                    if _head_key(token) != _head_key(b.token):
                         return
                 else:
                     # Separate inner inferences may reuse the same binder
@@ -2376,7 +2387,7 @@ class _WithTheorems(_FocusedSearch):
                 # Each application establishes all its outputs. Keep the
                 # position of the rule to follow at the next level.
                 path = levels + ((params, index),)
-                if levels and names and (part.rootToken() in names or part.rootToken() == goal.rootToken()):
+                if levels and names and (part.rootToken() in names or _root_key(part) == _root_key(goal)):
                     self._try()
                     seed = next(self._bindings(part, goal, names, fixed, {}), None)
                     if seed and len(seed) == len(names):
@@ -2404,7 +2415,7 @@ class _WithTheorems(_FocusedSearch):
 
     def _shortcut(self, proof, goals, pool, *, witness=False, chain=True, lift=False):
         fixed = proof._fixed_tokens
-        key = 'witness' if witness else goals[0].rootToken()
+        key = 'witness' if witness else _root_key(goals[0])
         facts = tuple(dict.fromkeys(pool))
         entries = self.rules.get(key, ())
         if not witness and not isInf(goals[0]):
@@ -2427,7 +2438,7 @@ class _WithTheorems(_FocusedSearch):
                 # More than one projection may have the same outer shape.
                 groups = ([x] for x in parts) if len(goals) == 1 else (parts,)
                 for group in groups:
-                    if len(group) == len(goals) and group[0] and group[0].rootToken() == key:
+                    if len(group) == len(goals) and group[0] and _root_key(group[0]) == key:
                         local.append((fact, set(params), params, needed, group))
             entries = [*local, *entries]
         deferred = []
@@ -2584,7 +2595,7 @@ class _WitnessSearch(_WithTheorems):
     def _supply_inputs(self, proof, goal, pool, depth, trail):
         """Match visible outputs and try terms in scope for any remaining input."""
         fixed = proof._fixed_tokens
-        for rule, params, inputs, _, outputs in self.rules.get(goal.rootToken(), ()):
+        for rule, params, inputs, _, outputs in self.rules.get(_root_key(goal), ()):
             self._try()
             for output in outputs:
                 for seed in self._bindings(output, goal, params, fixed, {}):
@@ -2722,7 +2733,7 @@ class _Transport(_FocusedSearch):
 def _transport_search(solver, proof, request, depth):
     """Try equality substitution before descending."""
     if depth < 2 or not any(
-        node.token == '[][]:[]' and _leibniz_sides(request[node.start:node.end], proof._fixed_tokens)
+        _head_key(node.token) == '[][]:[]' and _leibniz_sides(request[node.start:node.end], proof._fixed_tokens)
         for node in _expressionStructure(request)
     ):
         return False
@@ -3232,7 +3243,7 @@ def _forward_proposals(trial, request, deadline):
                     yield env
                 return
             first, *rest = premises
-            head = first.rootToken()
+            head = _root_key(first)
             for fact in indexed.get(head, ()) if head in fixed else facts:
                 check()
                 for subst in search._match(first, fact, names, fixed, env):
@@ -3246,7 +3257,7 @@ def _forward_proposals(trial, request, deadline):
                 check()
                 if not fact or _bare_symbol(fact):
                     continue
-                indexed.setdefault(fact.rootToken(), []).append(fact)
+                indexed.setdefault(_root_key(fact), []).append(fact)
                 facts.append(fact)
                 if isInf(fact):
                     rules.append(fact)
@@ -3319,7 +3330,7 @@ def _schema_proposals(trial, request, deadline):
     library = _WithTheorems(trial, 12000, deadline)
 
     def instances(body, goal, top=False):
-        for entry in library.rules.get(goal.rootToken(), ()):
+        for entry in library.rules.get(_root_key(goal), ()):
             law, params, inputs, _, outputs = entry
             library._try()
             if top and not any(order(p) for p in inputs):
@@ -3417,7 +3428,7 @@ def _schema_proposals(trial, request, deadline):
                         return True
         else:
             for atom in reversed(body._available()):
-                if not _bare_symbol(atom) and atom.rootToken() == goal.rootToken():
+                if not _bare_symbol(atom) and _root_key(atom) == _root_key(goal):
                     if substitute(body, atom, goal, depth):
                         return True
         return False
@@ -4918,7 +4929,7 @@ def _joint_parts(law):
         if not contextTokens(right):
             outputs = tuple(components(right))
             if outputs and all(outputs):
-                return tuple(components(left)), outputs, frozenset(t.rootToken() for t in outputs)
+                return tuple(components(left)), outputs, frozenset(_root_key(t) for t in outputs)
 
 
 class _JointSearch(_FocusedSearch):
@@ -5011,7 +5022,7 @@ class _JointSearch(_FocusedSearch):
 
     def _rules(self, body, goals, facts):
         fixed = body._fixed_tokens
-        root = goals[0].rootToken()
+        root = _root_key(goals[0])
         for group in (facts, self.outer):
             for law in group:
                 self._try()
@@ -42962,9 +42973,9 @@ class _DefinedOutputs(_ScopeCompletion):
             if len(nodes) not in sizes or tuple(len(n.children) for n in nodes) not in shapes:
                 cut = ada._premise_count(nodes[0].token)
                 children = nodes[0].children
-                if not any(nodes[i].token == '[][]:[]' for i in children[:cut]):
+                if not any(_head_key(nodes[i].token) == '[][]:[]' for i in children[:cut]):
                     continue
-                if not any(nodes[i].token == '[]:[]' for i in children[cut:]):
+                if not any(_head_key(nodes[i].token) == '[]:[]' for i in children[cut:]):
                     continue
             if self.pins & _rule_tokens(raw):
                 continue

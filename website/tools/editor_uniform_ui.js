@@ -44,7 +44,7 @@ function refreshSearchFilters(busy=$('#searchEngine').disabled){
  uniformFilter.button.title=options.saturatedSearch?'Saturated proofs are always uniform. Turn off Saturated proofs only to change this setting.':
    'Require uniform steps and specialisation templates.';
  standardFilter.button.title=supportsStandard()?'Use formal inputs at most once each, in their original order. Unused inputs are allowed.':
-   'Select kernel v57 or v58 to search for standard specialisations.';
+   'Select kernel v57 or later to search for standard specialisations.';
 }
 refreshSearchFilters();
 $('#checkUniformity').onclick=()=>requestCheck(true,true,false,true);
@@ -182,7 +182,7 @@ function showUniformity(issues,details,clash){
      report.append(el('span',standard==null?'unknown':standard?'pass':'mixed',
        standard==null?'Specialisation undetermined':standard?'Standard specialisation':'Non-standard specialisation'))
    }
-   if(kernelVersion==='58'){
+   if(supportsFreeSlots()){
      const fs=details.freeSlots;
      report.append(el('span',fs==null?'unknown':fs?'pass':'mixed',
        fs==null?'Free slots undetermined':fs?'Free slots only':'Outside the free-slot convention'))
@@ -207,9 +207,9 @@ function showUniformity(issues,details,clash){
  const hint=el('details','structureHint');
  hint.append(el('summary','','What do these checks mean?'),
    el('p','','A standard specialisation uses each formal input at most once and keeps the original order. For example, selecting inputs 1 and 3 is standard. Selecting 3 and 1, or 1 twice, is not.'),
-   el('p','','FS (v58) requires plain templates. Free slots receive arguments in order, skipping declarations. A unary argument may occur zero, one or two times. Every other argument must occur exactly once. Named abstractions and explicit position lists are excluded. Choose No FS in the proof dropdown to find exceptions.'),
+   el('p','','FS (v58 and later) requires plain templates. Free slots receive arguments in order, skipping declarations. A unary argument may occur zero, one or two times. Every other argument must occur exactly once. Named abstractions and explicit position lists are excluded. Choose No FS in the proof dropdown to find exceptions.'),
    el('p','','A declaration P() reserves a place. A saturated expression fills every place at each use. A uniform expression fills the same places at each use of a given formulator in the same scope.'),
-   el('p','','For an already declared P(), M(P(),P()) is uniform but unsaturated. M(P(),P(a)) is neither. In a plain v58 template, the checker treats free slots as filled by the supplied arguments. In v57, a positional template must reserve the same places consistently to be uniform. A deduction also depends on its templates, cited rule and full specialisation.'));
+   el('p','','For an already declared P(), M(P(),P()) is uniform but unsaturated. M(P(),P(a)) is neither. From v58 onward, the checker treats free slots in a plain template as filled by the supplied arguments. In v57, a positional template must reserve the same places consistently to be uniform. A deduction also depends on its templates, cited rule and full specialisation.'));
  body.append(hint)
 }
 function finishUniformity(task,m){

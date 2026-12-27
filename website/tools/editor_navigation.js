@@ -48,11 +48,11 @@ function setProofCount(scope,count,extra=''){
 function refreshProofCounts(reading){
  for(const scope of ['unsaturated','nonstandard','noFreeSlots']){
    if(scope==='nonstandard'&&!supportsStandard()){
-     setProofCount(scope,'–',' · Select kernel v57 or v58 to check specialisations.');
+     setProofCount(scope,'–',' · Select kernel v57 or later to check specialisations.');
      continue
    }
-   if(scope==='noFreeSlots'&&kernelVersion!=='58'){
-     setProofCount(scope,'–',' · Select kernel v58 to check for free-slot specialisations.');
+   if(scope==='noFreeSlots'&&!supportsFreeSlots()){
+     setProofCount(scope,'–',' · Select kernel v58 or later to check for free-slot specialisations.');
      continue
    }
    if(!reading){setProofCount(scope,'…',' · Awaiting the structure scan.');continue}

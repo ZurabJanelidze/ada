@@ -20,7 +20,7 @@ const result = r`(?:result_${number}|p\d+_result)`;
 const options = r`(?:name=${str}, )?theme='(?:theory|fitch)', auto_declare=(?:True|False)`;
 const start = line(r`(${root}) = ada\.argument\((?:(${root}), )?${options}\)`);
 const child = line(r`(${proof}) = ada\.argument\((${owner})(?:, (?:theme='fitch'|${options}))?\)`);
-// v57 and v58 can leave an unused parameter between supplied inputs. Its serializer
+// From v57 a parameter between supplied inputs can be unused. The serializer
 // writes the constant ada.N only in the input list following the rule.
 const application = input => r`${literal}(?:, ${input})*`;
 const calls = args => line(r`(${owner})\.(?:` +
@@ -144,7 +144,7 @@ function moduleFormulators(source,roots) {
 // Index is zero-based in the ordered list of ancestors followed by the
 // selected edition. A module can open a child of its parent, never edit it.
 export function validateReplay(body, index, isMain, kernel='53') {
-  const call = ['57','58'].includes(kernel) ? omissibleCall : legacyCall;
+  const call = ['57','58','59'].includes(kernel) ? omissibleCall : legacyCall;
   if (typeof body !== 'string' || /[\0-\x09\x0b-\x1f\x7f-\x9f\u2028\u2029\ud800-\udfff]/u.test(body)) invalid();
   // Keep the memory cost independent of the number of blank or comment lines.
   let offset = 0;

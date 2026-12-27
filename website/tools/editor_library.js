@@ -658,7 +658,7 @@ function workspaceAPI(resolvedParents){
        proofRecord.view.replayLines=record.replayLines=stats.replayLines;
        save()
      }
-     if((kernel==='57'||kernel==='58') && liveStructure()?.replay!==JSON.stringify(record?.replayLines??{})){
+     if(supportsStandard(kernel) && liveStructure()?.replay!==JSON.stringify(record?.replayLines??{})){
        stopStructureWorker();
        editor.dispatch({effects:structureEffect.of(null)});
        scheduleStructure(0)
@@ -820,7 +820,7 @@ function applyStoredStructure(record,isDraft){
  // Rescan them instead of treating every proof as non-standard.
  const known=field=>record[field]===true||
     record[field]===false&&record.structureLines?.some(r=>r?.[field]===false);
- if((!supportsStandard()||known('standard'))&&(kernelVersion!=='58'||known('freeSlots'))&&
+ if((!supportsStandard()||known('standard'))&&(!supportsFreeSlots()||known('freeSlots'))&&
     record.structure!=='?'&&record.structureLines&&!record.structureLines.some(r=>
     r?.value==='?'||r?.steps?.includes('?'))&&window.adaRestoreStructure?.(record))return;
  scheduleStructure(350);

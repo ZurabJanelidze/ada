@@ -12,7 +12,7 @@ const ready=()=>until(()=>idle()&&read(),30000);
 const count=name=>id(name)?.querySelector('.badgeCount')?.textContent;
 await until(()=>document.querySelector('.cm-content')&&idle());
 if(id('autoRecheck').getAttribute('aria-checked')==='true')click('autoRecheck');
-assert(id('proofKernel').value==='58','Expected v58');
+assert(id('proofKernel').value==='59','Expected v59');
 const lines=[
   'Theory 1 (Proof filters).',
   'Formulators 1.1. a, b, V(,), d, M(,), P().',

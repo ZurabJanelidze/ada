@@ -9,7 +9,7 @@ const fs=()=>find('#manuscriptStructure .freeSlotsBadge');
 const sat=()=>find('#manuscriptStructure [data-structure="S"]');
 const visible=node=>!!node?.getClientRects().length;
 await until(()=>find('.cm-content')&&idle(),30000);
-assert(id('proofKernel').value==='58','Expected v58');
+assert(id('proofKernel').value==='59','Expected v59');
 if(id('autoRecheck').getAttribute('aria-checked')==='true')id('autoRecheck').click();
 
 function proof(body,goal){
@@ -93,6 +93,12 @@ assert(slotRecord.freeSlots===true&&visible(fs())&&visible(find('#editor .freeSl
  'Missing free-slot badges on manuscript or proof');
 assert(window.adaStructureForFile(plain)?.freeSlots===true,'Lost FS at save');
 assert(id('nextNoFreeSlotsProof').disabled,'Unexpected No FS match');
+switchKernel('58');
+verify(await ready(),true);
+assert(read().freeSlots===true&&visible(fs()),'v58 must still inspect FS');
+switchKernel('59');
+verify(await ready(),true);
+assert(read().freeSlots===true&&visible(fs()),'v59 must preserve FS');
 replace(first);
 assert(window.adaRestoreStructure(saved),'Could not restore the matching reading');
 verify(read(),true);
@@ -134,4 +140,4 @@ for(const [body,standard] of [['V[u][v]',true],['V[u][u]',false],['V[u][w]',unde
    assert(!window.adaStructureForFile(replay('V[u][w]')),'Reused a reading with different recorded steps')
  }
 }
-return {kernels:['58','55','57'],named:6,nestedReplays:4,manual:true,visibility:true,restore:true};
+return {kernels:['59','58','55','57'],named:6,nestedReplays:4,manual:true,visibility:true,restore:true};

@@ -46,7 +46,7 @@
   }
   function freeSlotsBadge(freeSlots,scope='Theory'){
     if (freeSlots!==true || !(whole.test(scope) || scope==='Proof')) return null;
-    return guideLink('freeSlotsBadge',scope+' · Free slots only · All specialisations use the v58 free-slot convention. No named abstractions or explicit position lists occur. Learn more.',
+    return guideLink('freeSlotsBadge',scope+' · Free slots only · All specialisations use free slots in reading order. No named abstractions or explicit position lists occur. Learn more.',
       page.href+'#free-slots');
   }
   function combine(values){

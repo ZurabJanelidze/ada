@@ -1,10 +1,10 @@
-// Check a complete proof under v57 and the same source under its predecessor.
+// Check a complete proof across kernels with and without free slots.
 // The first result is the rule used by both the explicit and implicit steps.
 const get=id=>document.getElementById(id),find=s=>document.querySelector(s);
 const idle=()=>get('stopCompute').disabled;
 await until(()=>get('proofKernel')&&find('.cm-content')&&idle());
 const picker=get('proofKernel');
-if(picker.value!=='58')throw Error('Wrong default '+picker.value);
+if(picker.value!=='59')throw Error('Wrong default '+picker.value);
 if(get('autoRecheck').getAttribute('aria-checked')==='true')get('autoRecheck').click();
 const sample=['Theory 1 (Specialisation).',
 'Theorem 1.1 (disjunction elimination). If we are given (X(x) or Y(y) implies Z(z)) then (X(x) implies Z(z)), (Y(y) implies Z(z)).',
@@ -18,7 +18,7 @@ files.items.add(new File([sample],'Specialisation.ada',{type:'text/plain'}));
 input.files=files.files;await input.onchange({target:input});
 await until(()=>idle()&&find('.proofBadge'));
 const result=[];
-for(const v of ['58','57','55','58']){
+for(const v of ['59','58','57','55','59']){
  if(picker.value!==v){picker.value=v;picker.dispatchEvent(new Event('change',{bubbles:true}))}
  if(picker.value!==v||!get('about').textContent.includes('ADA '+v))throw Error('Wrong version');
  get('run').click();await until(idle,60000);
@@ -40,8 +40,8 @@ await until(()=>document.querySelectorAll('.nbVerdict[data-state="confirmed"],.n
 const states=[...document.querySelectorAll('.nbVerdict')].map(b=>b.dataset.state);
 const warnings=[...document.querySelectorAll('.nbWarning')].map(n=>n.title);
 if(states.join()!=='confirmed,confirmed,confirmed'||warnings.length)
- throw Error('Interior z in v58 (rule, named, inferred) '+states.join()+' '+warnings.join(' '));
+ throw Error('Interior z in v59 (rule, named, inferred) '+states.join()+' '+warnings.join(' '));
 if(view.state.doc.toString()!==ordered)throw Error('Checking changed the written proofs');
-result.push(['58-interior',...states]);
+result.push(['59-interior',...states]);
 get('proofOptions').click();
 return result

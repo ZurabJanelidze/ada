@@ -702,18 +702,19 @@ const displayTitle = "COALESCE(json_extract(c.cover,'$.title'),p.title)";
 const standardFields = `substr(p.structure_lines,-3) AS standardCode,
   json_extract(p.proof_stats,'$.sourceHash') AS standardSource,
   json_extract(p.proof_stats,'$.kernel') AS structureKernel,
-  CASE WHEN json_extract(p.proof_stats,'$.kernel') IN ('57','58') AND ${completedProofReport}
+  CASE WHEN json_extract(p.proof_stats,'$.kernel') IN ('57','58','59') AND ${completedProofReport}
     THEN (SELECT a.payload_hash FROM publication_python a WHERE ${matchingArchive}) END AS standardArchive`;
 function editionStructure({standardCode,standardSource,standardArchive,structureKernel,standard,freeSlots,...row}) {
   const verified=structureKernel==='57' && Object.hasOwn(standardEditions,standardSource) && standardEditions[standardSource]===standardArchive;
   // A draft scan can use a newer kernel than its publication. Only expose
   // evidence supported by the actual edition and its matching archive.
   const flags=standardArchive ? specialisationFlags(standardCode) : {};
-  if (structureKernel!=='58') delete flags.freeSlots;
+  const hasFreeSlots=standardArchive && ['58','59'].includes(structureKernel);
+  if (!hasFreeSlots) delete flags.freeSlots;
   if (verified) flags.standard=true;
   for (const line of row.structureLines||[]) if (line) {
     if (!standardArchive || verified) delete line.standard;
-    if (!standardArchive || structureKernel!=='58') delete line.freeSlots;
+    if (!hasFreeSlots) delete line.freeSlots;
   }
   return {...row,...flags};
 }
@@ -1229,7 +1230,7 @@ async function publish(request, url, env, user, updateId=null) {
   const [saved]=await env.DB.batch([insert,...archiveStatements(env.DB,id,archive)]);
   const row=saved.results[0];
   requireValue(row,stale,409);
-  if (['57','58'].includes(report.kernel)) {
+  if (['57','58','59'].includes(report.kernel)) {
     row.structureKernel=report.kernel;
     row.standardArchive=archive.digest;
     row.standardSource=report.sourceHash;

@@ -13,6 +13,7 @@ from core_runtime import core_editor
 from editor_checks import live_checks
 from editor_engines import engine_picker
 from editor_kernels import kernel_picker
+from check_editions import KERNELS
 import editor_fresh_names
 from editor_discovery import theorem_creation
 from editor_strategies import strategy_records
@@ -98,7 +99,7 @@ def build(output):
     html = notebook_editor(html, once)
     from step_numbers import proof_steps
     html = proof_steps(html, once)
-    html = kernel_picker(editor_fresh_names.apply(html, kernel='58'))
+    html = kernel_picker(editor_fresh_names.apply(html, kernel=KERNELS[-1]))
     from build_checker import install_verified_replays
     html = install_verified_replays(html)
     with output.open('x', encoding='utf-8') as f:

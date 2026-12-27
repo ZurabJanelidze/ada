@@ -70,7 +70,7 @@ Conclude by reverse with a, b: R(b,a). QED.</code></pre>
 <p>To suggest a deduction rule, write <code>Conclude R(b,a) by application of inference.</code> This lets [ADA] try any available inference. Writing <code>Conclude R(b,a) by reverse.</code> requires the particular inference <i>reverse</i>.</p>
 <p>Try typing <code>Conclude R(b,a) by reverse:</code> in Source or Notebook. Notice the colon in place of the full stop. This time we are asking [ADA] to supply the inputs in the text of the proof.</p>
 <pre><code>Conclude R(b,a) by reverse with a, b.</code></pre>
-<p>We can also write <code>Conclude by reverse: R(b,a).</code> Here [ADA] first applies the rule as written and compares the entire result with the one after the colon. If this fails, [ADA] looks for a substitution and checks the deduction again. When you type the full stop, the editor inserts the inputs only if this second check was needed. In v57 and v58, [ADA] tries dropping trailing arguments before filling them. It stops at the first application that satisfies the deduction, including any premises you specified with <code>from</code>.</p>
+<p>We can also write <code>Conclude by reverse: R(b,a).</code> Here [ADA] first applies the rule as written and compares the entire result with the one after the colon. If this fails, [ADA] looks for a substitution and checks the deduction again. When you type the full stop, the editor inserts the inputs only if this second check was needed. From v57 onward, [ADA] tries dropping trailing arguments before filling them. It stops at the first application that satisfies the deduction, including any premises you specified with <code>from</code>.</p>
 <p>Place the cursor in a completed deduction and choose <strong>Show inferred inputs</strong> in <strong>Proof</strong> to see the inputs without changing your proof. Opening, pasting and rechecking a proof leave its wording intact. To select a different application, supply the inputs after <code>with</code>. [ADA] checks the inputs you supply.</p>
 <h3 id="read-the-six-lines">Read the six lines</h3>
 <ol>
@@ -421,7 +421,7 @@ We have shown that for any x, if Bright(x) then (Near(x) implies Listed(x)). QED
 <li><strong>Addresses.</strong> The printed numbers identify declarations and labelled steps. An <code>@</code> address identifies an internal line. A single paragraph expands to several commands. Implicit openings and closures can have their own dotted addresses. The reference beside a local row takes you to the source sentence responsible for it.</li>
 <li><strong>Expressions.</strong> Matching brackets have the same depth colour. A bright empty <code>[]</code> is a slot. The colon separates the two sides of an inference. A pattern's literal pieces keep a consistent tint when you fill the slots. Typeset substitutions give way to the actual arguments, including any that a display template suppressed.</li>
 <li><strong>Justification.</strong> Read <code>Apply</code> with the rule below the result. In <code>F[] ← P[Q[]]</code>, the right-hand template supplies the left-hand parameter. <code>Restate</code> records evidence that was already present. A proof heading may also display the complete returned statement.</li>
-<li><strong>Names.</strong> Choose <strong>Proof → Proof kernel</strong>. In v55, if an application introduces a witness and <code>x</code> is taken, the kernel can record <code>[x₁][P[x₁]]</code>. The [ADA] view shows this actual step. In a specialisation such as <code>x ← x₁</code>, the left side names the rule’s input and the right side supplies its value. Version 54 shortens a copy for the [ADA] view while keeping the original names in Python. Version 53 retains the original spellings in both views.</li>
+<li><strong>Names.</strong> Choose <strong>Proof → Proof kernel</strong>. From v55 onward, if an application introduces a witness and <code>x</code> is taken, the kernel can record <code>[x₁][P[x₁]]</code>. The [ADA] view shows this actual step. In a specialisation such as <code>x ← x₁</code>, the left side names the rule’s input and the right side supplies its value. Version 54 shortens a copy for the [ADA] view while keeping the original names in Python. Version 53 retains the original spellings in both views.</li>
 <li><strong>Inherited material.</strong> Expand an inherited argument above the local Fitch rows. Python shows inherited arguments before the local one. Opening either view can take longer in a large chain because the editor reconstructs its written deductions.</li>
 </ul>
 <p><strong>Draft preview.</strong> Opening a view does not run a new proof search. Unfinished text, missing proofs and failed applications can leave gaps. Review the highlighted lines and the comments in Python. A partial listing cannot certify a theorem. Insert any compact search results as written steps and recheck the source for a complete replay. If new proof text arrives while you are reading, the editor returns to the changed source.</p>
@@ -442,7 +442,7 @@ We have shown that for any x, if Bright(x) then (Near(x) implies Listed(x)). QED
 <p>The <strong>expressions</strong> form the least class containing every word of the following shape, where <i>n</i> ≥ 0, each <i>u</i><sub>i</sub> is a finite string of literals, possibly empty, and each <i>E</i><sub>i</sub> is an expression.</p>
 <p><code>u₀[E₁]u₁ … [Eₙ]uₙ</code></p>
 <p>For <i>n</i> = 0 this gives every literal word, including <i>ε</i>. Equivalently, count an opening bracket as +1 and a closing bracket as −1. Every prefix must have nonnegative count and the final count must be zero. Thus <code>][</code> fails even though its final count is zero.</p>
-<p>The outermost bracket pairs determine the decomposition uniquely. Their contents, in order, are the immediate <strong>children</strong> or components. Recursing gives a finite rooted ordered tree. Emptying the immediate children gives the root <strong>head</strong>, also called its <strong>token</strong>. Its <strong>arity</strong> is the number of these children. A <strong>slot</strong> is a child equal to <i>ε</i>, at any depth. Count literal pairs <code>[]</code> throughout the word to find the number of written slots. In v57 and v58, the <strong>order</strong> used in specialisation counts only the free slots.</p>
+<p>The outermost bracket pairs determine the decomposition uniquely. Their contents, in order, are the immediate <strong>children</strong> or components. Recursing gives a finite rooted ordered tree. Emptying the immediate children gives the root <strong>head</strong>, also called its <strong>token</strong>. Its <strong>arity</strong> is the number of these children. A <strong>slot</strong> is a child equal to <i>ε</i>, at any depth. Count literal pairs <code>[]</code> throughout the word to find the number of written slots. From v57 onward, the <strong>order</strong> used in specialisation counts only the free slots.</p>
 <table>
 <thead><tr><th>Word</th><th>Root head</th><th>Children</th><th>Arity</th><th>Written slots</th></tr></thead>
 <tbody>
@@ -459,14 +459,37 @@ We have shown that for any x, if Bright(x) then (Near(x) implies Listed(x)). QED
 <p>Classify a node by its complete head in the order below. A run of boxes means a sequence of adjacent <code>[]</code> pairs.</p>
 <ol>
 <li>A <strong>list head</strong> or <strong>conjunctor</strong> consists of zero or more boxes and nothing else. Its expression is a <strong>statement</strong>, written <code>[E₁]…[Eₙ]</code>. One enclosing pair around a whole expression gives a single <strong>value</strong>. A statement occurring as one component of another statement is a group.</li>
-<li>An <strong>inference head</strong> consists of zero or more boxes, a single literal <code>:</code>, and one or more boxes. An inference must also meet the scope conditions below.</li>
-<li>A <strong>transcript head</strong> consists of one or more runs of boxes, each preceded by exactly one of <code>@</code>, <code>!</code> or <code>:</code>. Each run is nonempty. The preceding case takes priority for a lone initial colon.</li>
+<li>An <strong>argument formulator</strong> consists of one or more nonempty runs of boxes, each preceded by a marker <code>@</code>, <code>!</code> or <code>:</code>. In an inference the initial <code>!</code> is implicit. In v59 the argument formulators are the only reserved formulators.</li>
 <li>Every remaining head is an <strong>ordinary formulator</strong>. Its complete pattern is its name. The three names <code>f</code>, <code>f[]</code> and <code>[]f</code> are distinct. A formulator is <strong>bare</strong> when every immediate child is empty. At arity zero it is a variable. A variable can serve as a fixed name or a parameter depending on scope.</li>
 </ol>
 <p>Every expression other than a statement is a <strong>formula</strong>. In the specialisation interface, a <strong>proposition</strong> is a formula other than a bare ordinary formulator. Such a formula may contain slots. The word <code>P[a]</code> is a formula, <code>[P[a]]</code> states it, and <code>[[P[a]]]</code> states a group. Adding one bracket pair can therefore change what you can cite.</p>
 <details><summary>Exercise · Classify four similar words</summary>
 <p>Compare <code>[x]:[y]</code>, <code>[x] : [y]</code>, <code>[[x]:[y]]</code> and <code>[x]:</code>. Their heads are respectively <code>[]:[]</code>, <code>[] : []</code>, <code>[]</code> and <code>[]:</code>. Only the first has inference shape at the root. The spaces in the second create an ordinary formulator. The third states the inference. The last has an ordinary head because an inference requires a right side.</p>
 </details>
+
+<h3 id="inferences-as-arguments">Inferences as arguments</h3>
+<p>In v59 an <strong>inference</strong> is an argument with at most one initial block of assumptions, one final block of conclusions and no intermediate deductions. It must also meet the scope conditions below. Compare the two spellings of a formulator with three assumptions and three conclusions.</p>
+<pre><code>[][][]:[][][]
+![][][]:[][][]</code></pre>
+<p>The initial <code>!</code> marks the assumptions. Writing it explicitly leaves the six children, their order and their pins unchanged. With no assumptions, write just <code>:</code> followed by the conclusions, for example <code>:[P[a]]</code>. This differs from <code>[]:[P[a]]</code>, which has one open premise.</p>
+<p>The following v59 checks use <code>ada.isArg</code> to recognise the argument shape and <code>ada.isInf</code> to recognise an inference whose witnesses have valid scope. Neither check establishes that a conclusion follows.</p>
+<pre><code>import ada
+short = "[P[a]]:[Q[a]]"
+full = "![P[a]]:[Q[a]]"
+assert ada.isArg(short) and ada.isInf(short)
+assert ada.isArg(full) and ada.isInf(full)
+assert ada.semanticEquivalence(short, full, ("P[]", "Q[]", "a"))
+assert ada.isArg(":[Q[a]]")
+steps = "![P[a]]:[Q[a]]:[R[a]]"
+assert ada.isArg(steps) and not ada.isInf(steps)</code></pre>
+<p>The last argument has two conclusion blocks. The first records an intermediate deduction. To apply an inference, you still need evidence for that inference and must discharge its conditions. Existing manuscripts can keep their usual spelling. In v58 and earlier, the syntax tests for arguments and inferences are separate.</p>
+
+<p>To inspect the blocks of a root argument, use <code>ada.argumentBlocks</code>. It supplies the implicit <code>!</code> while preserving the text of each bracketed component.</p>
+<pre><code>import ada
+blocks = (("!", "[][][]"), (":", "[][][]"))
+assert ada.argumentBlocks("[][][]:[][][]") == blocks
+assert ada.argumentBlocks("![][][]:[][][]") == blocks
+assert ada.argumentBlocks(":[P[a]]") == ((":", "[P[a]]"),)</code></pre>
 
 <h3 id="what-each-side-of-a-colon-can-contain">What each side of a colon can contain</h3>
 <p>Write an inference as <code>L:R</code> where <i>L</i> and <i>R</i> are statements and <i>R</i> has at least one component. A declaration is <em>owned here</em> when its binding starts at this very colon. The <a href="#semantics">binding rule</a> below determines ownership.</p>
@@ -516,7 +539,7 @@ We have shown that for any x, if Bright(x) then (Near(x) implies Listed(x)). QED
 <p>For a nested example fix <code>P[]</code>, <code>Q[]</code>, <code>a</code> and <code>b</code>. In <code>[x][[x]:[P[a]]]:[Q[x]]</code> the outer colon owns <i>x</i>. Supply <code>Q[b]</code> for that parameter. The instance is <code>[[Q[b]]:[P[a]]]:[Q[Q[b]]]</code>. To get <code>Q[Q[b]]</code> you need the whole inner inference <code>[Q[b]]:[P[a]]</code> as evidence. You cannot independently choose a second value for its <i>x</i>.</p>
 
 <h3 id="two-comparisons-used-by-the-checker">Two comparisons used by the checker</h3>
-<p><strong>Structural semantic equivalence.</strong> Visit the root before its children, taking children left to right. At each node record its arity and one of four labels. Record the exact structural head, the exact fixed reference, an independent unpinned mark, or the number of a local binding. Number bindings in order of first encounter and reuse the number on every subsequent encounter with the same binding. Compare the two records produced with separate numberings. This preserves sharing while allowing a consistent change of local names.</p>
+<p><strong>Structural semantic equivalence.</strong> Visit the root before its children, taking children left to right. At each node record its arity and one of four labels. Read both spellings of an inference as the same head in v59. Record the structural head, the exact fixed reference, an independent unpinned mark, or the number of a local binding. Number bindings in order of first encounter and reuse the number on every subsequent encounter with the same binding. Compare the two records produced with separate numberings. This preserves sharing while allowing a consistent change of local names.</p>
 <p><strong>Evidence equivalence.</strong> First resolve the pins on each complete expression. At every inference, even inside another term, perform the following comparison adjustments.</p>
 <ol>
 <li>Keep the first declaration of each locally owned input and output. Omit an input entirely if it has no occurrences beyond its direct declarations. An inner bare condition counts as a use. Keep unused outputs.</li>
@@ -544,7 +567,7 @@ assert not ada.evidenceEquivalence(a, b, scope + ("x",))</code></pre>
 <p>Here is one mathematical interpretation of the calculus. It makes the quantifiers and the role of shared pins precise. The checker works with expressions and deductions. It does not enumerate these sets or test validity in every model.</p>
 <p>Take a set <i>D</i> with distinct elements 0 and 1. A value counts as true exactly when it equals 1. A nullary name ranges over <i>D</i>. For <i>n</i> &gt; 0 an <i>n</i>-ary name ranges over <em>all</em> functions from the power set of <i>D</i><sup>n</sup> to <i>D</i>. Denote the value of such a function <i>f</i> on a singleton tuple set by <i>f</i>⟨<i>d</i>₁, …, <i>d</i>ₙ⟩. Start with an assignment to the ambient names, resolve pins, and evaluate recursively.</p>
 <ul>
-<li>The empty expression, a group taken as one item, a transcript and an unpinned ordinary occurrence each receive 1 in this interpretation. A fixed or bound nullary occurrence has its assigned value.</li>
+<li>The empty expression, a group taken as one item, an argument outside the inference case and an unpinned ordinary occurrence each receive 1 in this interpretation. A fixed or bound nullary occurrence has its assigned value.</li>
 <li>For a positive-arity head with operation <i>f</i>, vary the assignments to its own local bindings together. For each assignment form a tuple of child values. Use 1 at an empty child or a declaration owned here. Evaluate every other child under that same assignment, including bare children fixed from outside. Apply <i>f</i> to the set of all resulting tuples. With no local bindings there is a single tuple.</li>
 <li>At an inference remove the direct declarations owned here. Let <i>X</i> be its distinct inputs, <i>Y</i> its distinct outputs, <i>A</i> the remaining left components and <i>B</i> the remaining right components. Give it value 1 precisely when the following condition holds, and 0 otherwise.</li>
 </ul>
@@ -559,7 +582,7 @@ assert not ada.evidenceEquivalence(a, b, scope + ("x",))</code></pre>
 
 <section id="arguments">
 <h2><span class="chapterNo">06</span>Theories and proofs as arguments</h2>
-<p>An <strong>argument</strong> is a finite history of assumptions and justified conclusions in a starting context. It can contain smaller arguments. Closing one of them computes a statement that its parent may receive. The same construction organises a whole theory, a proof within it and a temporary calculation inside that proof.</p>
+<p>A <strong>checked argument</strong> is a finite history of assumptions and justified conclusions in a starting context. It can contain smaller arguments. Closing one of them computes a statement that its parent may receive. The same construction organises a whole theory, a proof within it and a temporary calculation inside that proof.</p>
 <h3 id="what-is-available-at-a-line">What is available at a line?</h3>
 <p>A context (<i>Σ</i>, <i>Γ</i>) contains the fixed vocabulary and the available assertions. A line contributes its direct ordinary declarations to <i>Σ</i> and its direct assertions to <i>Γ</i>. The declarations take effect together on that line. An empty statement changes nothing. An empty position supplies no evidence. Keep track of how each name entered the context.</p>
 <table>
@@ -600,7 +623,7 @@ Let a be such that P(a). Conclude by Axiom 1.2 with a: Q(a). Conclude by Axiom 1
 <p>The inner block above has the following transcript, up to local names.</p>
 <pre><code>@[![a][P[a]]:[Q[a]]:[R[a]]]</code></pre>
 <p>The outer <code>@[…]</code> encloses an argument. Inside it, <code>!</code> precedes an assumption statement and <code>:</code> precedes a conclusion statement. A returned subargument appears before the colon that records its result. A terminal <code>@</code> followed by a selection can record the chosen output for replay. The kernel may leave an implicit final selection out of the transcript. A number in an editor citation such as <code>@3</code> belongs to the editor's input language.</p>
-<p>Read the transcript and its result separately. The transcript contains the intermediate <code>Q[a]</code>. The result <code>[[a][P[a]]:[R[a]]]</code> omits that calculation. A word with the right transcript shape passes a syntax test only. Checking also needs the starting context, the justifications for conclusions, the supplied inputs and any child derivations.</p>
+<p>The transcript contains the intermediate <code>Q[a]</code>. The result <code>[[a][P[a]]:[R[a]]]</code> states the inference <code>[a][P[a]]:[R[a]]</code>. In v59 you can read this inference as the argument <code>![a][P[a]]:[R[a]]</code> with no intermediate deduction. A word with the right transcript shape passes a syntax test only. Checking also needs the starting context, the justifications for conclusions, the supplied inputs and any child derivations.</p>
 
 <h3 id="closure-and-the-restoration-of-witnesses">Closure and the restoration of witnesses</h3>
 <ol>
@@ -642,7 +665,7 @@ assert ada.semanticEquivalence(result, expected, ("R[][]",))</code></pre>
 <p><strong>Citation</strong> selects facts already available, using <a href="#semantics">evidence equivalence</a> in the current vocabulary. You may repeat facts or cite them in another order. Citation keeps a group intact. Citing a rule gives the rule itself. To obtain its consequences use <strong>full application</strong>.</p>
 <ol>
 <li>Choose a well-scoped inference matching available evidence. List its distinct locally owned inputs in order of first direct declaration.</li>
-<li>Supply replacements in declaration order, or name individual inputs. Check every supplied input, even an unused one. Compute the simultaneous instance and check scope again. In v57 and v58 an omitted input may occur anywhere in the list if no use of its pin survives. For example, replacing <code>Z()</code> by <code>false</code> removes the argument of <code>Z(z)</code>. If this was the only use of <code>z</code>, no value for <code>z</code> is needed.</li>
+<li>Supply replacements in declaration order, or name individual inputs. Check every supplied input, even an unused one. Compute the simultaneous instance and check scope again. From v57 onward, an omitted input may occur anywhere in the list if no use of its pin survives. For example, replacing <code>Z()</code> by <code>false</code> removes the argument of <code>Z(z)</code>. If this was the only use of <code>z</code>, no value for <code>z</code> is needed.</li>
 <li>At the root only, remove repeated local declarations and unused input declarations. Choose fresh spellings for distinct output bindings, avoiding the context, prior history and supplied expressions.</li>
 <li>Every remaining left component must be supported by a fact. A used unsupplied input, a fixed bare condition or a direct open position blocks the application. There must also be no direct empty output.</li>
 <li>Add the entire right side together. Its output declarations and facts enter the context in one step.</li>
@@ -661,9 +684,9 @@ Conclude by Axiom 1.3 with P(): Q(a). QED.</code></pre>
 <h3 id="supplying-positional-templates">Supplying positional templates</h3>
 <p>In v57, a plain replacement for a formulator of arity <i>n</i> is a well-scoped formula with at most <i>n</i> free slots. A bare ordinary name must already be declared. A bare transcript pattern such as <code>@[]</code> is reserved.</p>
 <p>The first declaration of each local pin reserves all its slots. Count the remaining slots from left to right, including those in later occurrences of that pin. A name already fixed in the surrounding context is a reference, so its slots are available. In Python, <code>ada.order(expression, context)</code> gives the free count and <code>ada.writtenOrder(expression)</code> gives the literal count.</p>
-<p>In v57 and v58, if the replacement has <i>m</i> free slots and <i>m</i> ≤ <i>n</i>, fill them from the first <i>m</i> arguments in order. Drop the remaining arguments. For example, substituting <code>S[][]</code> for <code>R[][][]</code> changes <code>R[a][b][c]</code> into <code>S[a][b]</code>. Substituting <code>false</code> for <code>Z()</code> discards every argument of <code>Z()</code>.</p>
+<p>From v57 onward, if the replacement has <i>m</i> free slots and <i>m</i> ≤ <i>n</i>, fill them from the first <i>m</i> arguments in order. Drop the remaining arguments. For example, substituting <code>S[][]</code> for <code>R[][][]</code> changes <code>R[a][b][c]</code> into <code>S[a][b]</code>. Substituting <code>false</code> for <code>Z()</code> discards every argument of <code>Z()</code>.</p>
 <ul>
-<li>In v57 all free slots must have the same immediate parent. In v58 they may have different parents under the <a href="#free-slots-only">FS conditions</a>. Both kernels preserve shared pins.</li>
+<li>In v57 all free slots must have the same immediate parent. From v58 onward they may have different parents under the <a href="#free-slots-only">FS conditions</a>. All these kernels preserve shared pins.</li>
 <li>No free slot may be a direct output of an inference. Filling such a slot could turn a fixed name into an apparent fresh witness.</li>
 </ul>
 <p>Transform the original children first. At a supplied head, insert the retained children into a fresh copy of the replacement, keeping the brackets around every slot. Remove the direct declarations of the supplied parameters. Do not run the substitution over a newly inserted head. Keep shared outside references together and freshen private bindings separately in each copy.</p>
@@ -671,7 +694,7 @@ Conclude by Axiom 1.3 with P(): Q(a). QED.</code></pre>
 <thead><tr><th>Replacement</th><th>Test</th></tr></thead>
 <tbody>
 <tr><td><code>R[H[][]]</code></td><td>Admissible for a binary input with these names fixed. Both slots have parent <code>H[][]</code>.</td></tr>
-<tr><td><code>H[P[]][Q[]]</code></td><td>With these names fixed, v58 takes <i>a</i> and <i>b</i> to <code>H[P[a]][Q[b]]</code> under the FS conditions. In v57 the two different parents prevent a positional supply.</td></tr>
+<tr><td><code>H[P[]][Q[]]</code></td><td>With these names fixed, v58 and v59 take <i>a</i> and <i>b</i> to <code>H[P[a]][Q[b]]</code> under the FS conditions. In v57 the two different parents prevent a positional supply.</td></tr>
 <tr><td><code>K[G[]][G[a]]</code></td><td>With <code>K[][]</code> and <i>a</i> fixed, the first child declares <code>G[]</code>. Its slot is protected, so the order is zero. Fixing <code>G[]</code> outside instead gives order one.</td></tr>
 <tr><td><code>Q[]</code> filled with <code>[x][P[x]]</code></td><td>The result is <code>Q[[x][P[x]]]</code>. The group keeps its own binding.</td></tr>
 </tbody>
@@ -688,7 +711,7 @@ assert context.apply(rule, "P[R[]]") == "[H[P[R[]]]][P[R[b]]]"</code></pre>
 </details>
 
 <h3 id="free-slots-only">Free slots only</h3>
-<p>In v58 the <a href="structure.html#free-slots"><strong>FS</strong> badge</a> records how a proof specialised each formulator. Supply a plain template. Read its free <code>[]</code> slots from left to right, even at different depths and under different parents. Skip the slots reserved by the first declaration of each local pin.</p>
+<p>From v58 onward, the <a href="structure.html#free-slots"><strong>FS</strong> badge</a> records how a proof specialised each formulator. Supply a plain template. Read its free <code>[]</code> slots from left to right, even at different depths and under different parents. Skip the slots reserved by the first declaration of each local pin.</p>
 <ul>
 <li>A nullary formulator takes a template with no free slots.</li>
 <li>A unary formulator takes zero, one or two free slots. Zero discards the argument. Two copies it into both slots. For example, supplying <code>M[][]</code> for <code>F[]</code> takes <code>F[a]</code> to <code>M[a][a]</code>.</li>
@@ -698,7 +721,7 @@ assert context.apply(rule, "P[R[]]") == "[H[P[R[]]]][P[R[b]]]"</code></pre>
 <p>Named abstractions and explicit lists of positions remain available. Either excludes FS, even for an identity map. With two inputs and <code>M[][]</code> fixed, the plain template <code>M[][]</code> can earn both <strong>FS</strong> and <strong>Std</strong>. The Python input <code>("M[][]", [1, 2])</code> earns only <strong>Std</strong>. In the unary example above, copying the same argument earns only <strong>FS</strong>.</p>
 
 <h3 id="supplying-a-named-abstraction">Supplying a named abstraction</h3>
-<p>To repeat, permute or ignore arguments, use an abstraction such as <code>(u) ↦ (G(u,u))</code>. The list must have exactly one distinct nullary parameter per place and be nonempty. Its parameters are local to the body and may shadow ambient names there. The body must be a single nonbare formula other than a transcript. Every ordinary head in it must be fixed, a parameter or locally pinned.</p>
+<p>To repeat, permute or ignore arguments, use an abstraction such as <code>(u) ↦ (G(u,u))</code>. The list must have exactly one distinct nullary parameter per place and be nonempty. Its parameters are local to the body and may shadow ambient names there. The body must be a single nonbare formula. An inference is allowed. Other argument forms are excluded. Every ordinary head in it must be fixed, a parameter or locally pinned.</p>
 <p>Inspect every original use of the input, apart from consumed declarations, even a use that another substitution will erase. Each immediate child must be nonempty, and the use must own no pin for its own arguments. Replace the formal leaves simultaneously by the transformed children, with a fresh copy of private bindings for each repetition.</p>
 <pre><code>import ada
 rule = "[F[]]:[F[a]]"
@@ -936,7 +959,7 @@ Conclude b and b = x by introduction via equality.</code></pre>
 
 <h3 id="diagnosing-a-gap-or-a-pending-result">Diagnosing a gap or a pending result</h3>
 <p>The up and down arrows beside <strong>Proof output</strong> go to the previous or next unchecked or unproved result, unfolding enclosing sections. They skip confirmed results and conjectures and wrap at the ends.</p>
-<p>Open the <strong>No badge</strong> dropdown beside the arrows to see the proof counts. Select a filter, then click the count to its right to open the next matching proof. The search wraps to the first match after the last one. <strong>No badge</strong> counts written proofs without recorded [ADA] generation, including unchecked paragraphs. <strong>No S</strong> counts non-saturated proofs. <strong>No Std</strong> counts proofs using non-standard specialisations under v57 or v58. In v58, <strong>No FS</strong> counts proofs outside the <a href="#free-slots-only">free-slot convention</a>, including any proof that uses named abstraction. Each proof counts once in each applicable category. A proof with three unsaturated steps contributes one to No S. The separate line counts can take you to the individual lines.</p>
+<p>Open the <strong>No badge</strong> dropdown beside the arrows to see the proof counts. Select a filter, then click the count to its right to open the next matching proof. The search wraps to the first match after the last one. <strong>No badge</strong> counts written proofs without recorded [ADA] generation, including unchecked paragraphs. <strong>No S</strong> counts non-saturated proofs. <strong>No Std</strong> counts proofs using non-standard specialisations under v57 or later. From v58 onward, <strong>No FS</strong> counts proofs outside the <a href="#free-slots-only">free-slot convention</a>, including any proof that uses named abstraction. Each proof counts once in each applicable category. A proof with three unsaturated steps contributes one to No S. The separate line counts can take you to the individual lines.</p>
 <p>The counters skip gaps and inherited proofs. No S, No Std and No FS exclude unassessed proofs and ignore issues confined to a separate theorem statement. An ellipsis means the scan is pending. A dash means the property is unavailable or undetermined. Hover over a counter for details.</p>
 <table>
 <thead><tr><th>What you see</th><th>What to inspect</th></tr></thead>
@@ -980,7 +1003,7 @@ Conclude by Axiom 1.3 with a: Q(a). QED.</code></pre>
 </table>
 <p>Two switches in the <strong>Proof</strong> menu apply to new searches, including parallel streams and <strong>Compute all proofs</strong>. Both start off. The browser remembers each choice. Changing the switches leaves written proofs and existing confirmations intact.</p>
 <ul>
-<li>In v57 and v58, <strong>Standard proofs only</strong> requires every specialisation to use its formal inputs in their original order, each at most once. You can skip inputs. For example, <code>(x,y,z) ↦ M(x,z)</code> qualifies. Neither <code>(x,y,z) ↦ M(z,x)</code> nor <code>(x,y,z) ↦ M(x,x)</code> qualifies.</li>
+<li>From v57 onward, <strong>Standard proofs only</strong> requires every specialisation to use its formal inputs in their original order, each at most once. You can skip inputs. For example, <code>(x,y,z) ↦ M(x,z)</code> qualifies. Neither <code>(x,y,z) ↦ M(z,x)</code> nor <code>(x,y,z) ↦ M(x,x)</code> qualifies.</li>
 <li><strong>Saturated proofs only</strong> requires saturation throughout the proof, including specialisation templates and intermediate deductions. This also enforces uniformity. Turning it off restores your previous uniform search preference. Jake and Iris always require saturation.</li>
 </ul>
 <p>For a saturated proof with only standard specialisations, turn on both switches.</p>
@@ -1115,7 +1138,7 @@ Conclude as in Start. QED.</code></pre>
 <li><strong>Authors</strong> counts publishing accounts. <strong>Formulators</strong> shows two counts separated by a plus sign. The first counts newly introduced names outside theorem-definitions. The second counts names introduced by theorem-definitions. Spelling and arity distinguish names. Bound variables, private proof names and inherited names add nothing.</li>
 <li><strong>Axioms</strong> includes axiom-definitions. <strong>Theorems/Proofs</strong> counts local proof obligations and confirmed proofs. A single figure represents equal counts. <strong>Deductions</strong> counts rule applications, excluding inherited proofs, restatements and closures. A dash indicates unavailable information.</li>
 <li>For the original Routes example, expect <strong>5+0</strong> formulators, four axioms and two local proof obligations. The repeated statement of the lemma in the final proof adds no deduction. Both applications of Join together count as two.</li>
-<li><strong>FS</strong> means that a v58 check found only <a href="#free-slots-only">free-slot specialisations</a> throughout the proof or local manuscript, including subproofs. The badge reports the checked steps. It leaves the search settings unchanged. A missing badge may mean the proof has yet to be assessed.</li>
+<li><strong>FS</strong> means that the kernel (v58 or later) found only <a href="#free-slots-only">free-slot specialisations</a> throughout the proof or local manuscript, including subproofs. The badge reports the checked steps. It leaves the search settings unchanged. A missing badge may mean the proof has yet to be assessed.</li>
 <li><strong>Std</strong> means that every specialisation in the local proofs and subproofs is standard. This is independent of saturation. A complete scan is required, even if you enabled a search filter.</li>
 <li><strong>S</strong> denotes saturation and thus uniformity. <strong>U</strong> denotes uniformity with some unfilled places. Individual lines can show <strong>N</strong> for non-uniformity and <strong>?</strong> when undetermined. A positive whole-theory badge includes all local formal lines and nested proof steps. Each inherited theory is assessed separately. Hover over a badge or open the <a href="structure.html">interactive guide</a>. The [ADA] portrait records the origin of proofs separately.</li>
 </ul>
@@ -1144,9 +1167,9 @@ Conclude as in Start. QED.</code></pre>
 <section id="python">
 <h2><span class="chapterNo">13</span>Python commands and replay</h2>
 <p>The editor translates a written derivation into a sequence of calls to <code>ada.py</code>. You can read them in <strong>View → Python commands</strong>. For a runnable version of your entire manuscript choose <strong>File → Export Python theory</strong> after checking it. For a published theory use the Python ZIP in the reader. It contains the matching runtime, parent theories and a README with the command to run.</p>
-<p>Open <strong>Proof</strong> after <strong>Theory</strong> in the main menu. Use <strong>Proof kernel</strong> to select <code>ada.py</code> for all search streams, checks, the [ADA] and Python views, and the editor’s Python export. A new browser starts with <strong>v58 · Free-slot badge</strong>. You can also select v57, v55, v54 or v53. Kernels v58, v57 and v55 keep the original name where possible and use subscripts to separate local formulators. In Python, use the name returned by the step. The browser remembers your selection. After changing kernels, use <strong>Recheck all</strong> to refresh proof results. Your manuscript stays intact.</p>
-<p>In v57 and v58, a plain template protects the slots of a local pin’s first declaration. If it has fewer free slots than the original formulator, it takes the first arguments in order and drops the rest. For example, <code>with false for Z()</code> replaces every <code>Z(z)</code> by <code>false</code>, since <code>false</code> has no free slots.</p>
-<p>In v58, you can inspect the <a href="#free-slots-only">FS convention</a> in Python. Call <code>A.freeSlotsOnly()</code> to check all applications recorded in argument <code>A</code>, including subproofs. In this example, both deductions give the same conclusion. The second uses a named abstraction, so the argument no longer qualifies for FS.</p>
+<p>Open <strong>Proof</strong> after <strong>Theory</strong> in the main menu. Use <strong>Proof kernel</strong> to select <code>ada.py</code> for all search streams, checks, the [ADA] and Python views, and the editor’s Python export. A new browser starts with <strong>v59 · Inferences as arguments</strong>. In this version <a href="#inferences-as-arguments">the initial <code>!</code> in an inference is implicit</a>. You can also select v58, v57, v55, v54 or v53. Kernels v59, v58, v57 and v55 keep the original name where possible and use subscripts to separate local formulators. In Python, use the name returned by the step. The browser remembers your selection. After changing kernels, use <strong>Recheck all</strong> to refresh proof results. Your manuscript stays intact.</p>
+<p>From v57 onward, a plain template protects the slots of a local pin’s first declaration. If it has fewer free slots than the original formulator, it takes the first arguments in order and drops the rest. For example, <code>with false for Z()</code> replaces every <code>Z(z)</code> by <code>false</code>, since <code>false</code> has no free slots.</p>
+<p>From v58 onward, you can inspect the <a href="#free-slots-only">FS convention</a> in Python. Call <code>A.freeSlotsOnly()</code> to check all applications recorded in argument <code>A</code>, including subproofs. In this example, both deductions give the same conclusion. The second uses a named abstraction, so the argument no longer qualifies for FS.</p>
 <pre><code>import ada
 ada.notebook(printing=False)
 A = ada.argument()

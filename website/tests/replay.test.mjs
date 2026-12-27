@@ -33,13 +33,14 @@ test('accepts the Python emitted for proofs, definitions, witnesses and abstract
   );
   assert.equal(validateReplay(text, 0, true), text);
   assert.equal(validateReplay(text, 0, true, '58'), text);
+  assert.equal(validateReplay(text, 0, true, '59'), text);
   assert.equal(countDeductions(text),2);
 });
 
-test('v57 and v58 permit the omitted input constant only among application inputs', () => {
+test('v57 and later permit the omitted input constant only among application inputs', () => {
   const replay=body("theory.conclude('rule', 'x', ada.N, 'y', ada.N, 'z')",
     "theory._apply('rule', ada.N, 'y', full_only=True, outputs=('w',))");
-  for (const kernel of ['57','58']) assert.equal(validateReplay(replay,0,true,kernel),replay);
+  for (const kernel of ['57','58','59']) assert.equal(validateReplay(replay,0,true,kernel),replay);
   assert.equal(countDeductions(replay),2);
   for (const kernel of ['53','54','55']) reject(replay,0,true,kernel);
   for (const bad of [
@@ -47,7 +48,7 @@ test('v57 and v58 permit the omitted input constant only among application input
     "theory.conclude('rule', ada.N())", "theory.conclude('rule', ada.N.extra)",
     "theory.conclude('rule', adaXN)", "theory.conclude('rule', ada.other)",
     "theory._apply('rule', full_only=True, outputs=(ada.N,))"
-  ]) for (const kernel of ['57','58']) reject(body(bad),0,true,kernel);
+  ]) for (const kernel of ['57','58','59']) reject(body(bad),0,true,kernel);
 });
 
 test('count only public declarations and ignore private proof names and local binders', () => {

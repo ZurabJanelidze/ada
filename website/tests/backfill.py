@@ -55,7 +55,7 @@ class BackfillTest(unittest.TestCase):
 
     def test_manual_backfill_never_checks_other_kernels(self):
         with patch.object(backfill, 'check') as check:
-            for kernel in ('54', '55', '56', '57', '58', 53, None):
+            for kernel in ('54', '55', '56', '57', '58', '59', 53, None):
                 entry = dict(self.base, proofStats={'kernel': kernel})
                 self.assertEqual(list(backfill.updates(catalogue(entry))), [])
                 for python_only in (False, True):
@@ -81,7 +81,7 @@ class BackfillTest(unittest.TestCase):
         query = "SELECT proof_stats FROM publications WHERE id='base'"
         stats = json.loads(self.db.execute(query).fetchone()[0])
         self.assertEqual(stats['kernel'], '53')
-        for kernel in ('54', '55', '57', '58'):
+        for kernel in ('54', '55', '57', '58', '59'):
             state = {'adaProofs': ['1.1'], 'adaStrategies': {'1.1': {'engine': 'Leo'}}}
             report = json.dumps(dict(stats, kernel=kernel, version='d'*64, editionState=state))
             self.db.execute("UPDATE publications SET proof_stats=? WHERE id='base'", (report,))
@@ -166,7 +166,7 @@ class BackfillTest(unittest.TestCase):
         parent = dict(self.snapshot, version=backfill.version(), id='base', ancestors=[], provenance='library')
         self.child['context'] = parent  # Untrusted catalogue input.
         for candidate in (None, dict(parent, id='other'), dict(parent, version='old'),
-                          dict(parent, kernel='54'), dict(parent, kernel='55'), dict(parent, kernel='57'), dict(parent, kernel='58'),
+                          dict(parent, kernel='54'), dict(parent, kernel='55'), dict(parent, kernel='57'), dict(parent, kernel='58'), dict(parent, kernel='59'),
                           dict(parent, provenance='publisher'), dict(parent, ancestors=['other']), parent):
             with patch.object(backfill, 'check', return_value=result) as check:
                 list(backfill.updates(catalogue(self.child), certified=candidate))

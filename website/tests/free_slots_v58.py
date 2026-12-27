@@ -5,13 +5,15 @@ from search_separation import ROOT, runtime, source
 
 
 class FreeSlotBadge(TestCase):
+    kernel = '58'
+
     @classmethod
     def setUpClass(cls):
         stack = ExitStack()
         cls.addClassCleanup(stack.close)
         html = (ROOT / 'public/editor/index.html').read_text()
         cls.editor = stack.enter_context(runtime(html.replace(
-            source(html, 'ada-source'), source(html, 'ada-source-v58'), 1)))
+            source(html, 'ada-source'), source(html, 'ada-source-v' + cls.kernel), 1)))
         cls.ada = cls.editor.ada
 
     def setUp(self):

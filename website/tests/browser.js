@@ -921,15 +921,15 @@ if(step===15) {
   const {publications}=await ADACloud.api('publications');
   const v2=await edition(publications.find(p=>p.title===second.title).id);
   assert(!select('#docname .adaProofBadge'),'private copy marked as public');
-  assert(select('#proofKernel').value==='58','use the new default after clearing preferences');
+  assert(select('#proofKernel').value==='59','use the new default after clearing preferences');
   const v3=await publishCover(third,v2.id);
   const archive=await fetch('/api/publications/'+encodeURIComponent(v3.id)+'/python.zip');
-  assert(archive.ok,'missing v58 Python archive');
+  assert(archive.ok,'missing v59 Python archive');
   const pythonZip=await downloadData(await archive.blob());
   checkBadge(select('.cloud-form'));
   const record=JSON.parse(v3.raw.match(/^\/\/ @proofs v1 (.+)$/m)[1]);
   assert(record.generated.endsWith('1')&&record.checkContext&&testEditor.verdicts.join()==='confirmed',
-    'published .ada lost its generation record or the v58 verdict');
+    'published .ada lost its generation record or the v59 verdict');
   const old=await edition(v2.id);
   assert(v3.adaGenerated&&!old.adaGenerated,'automatic generation is specific to the published version');
   assert(old.raw===v2.raw&&old.publishedAt===v2.publishedAt&&old.version==='v2','v2 snapshot preserved');

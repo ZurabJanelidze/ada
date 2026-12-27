@@ -16,7 +16,19 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 ASSETS = ROOT / 'public/assets'
 FILES = ('reader-model.js', 'publication-checker.js')
-KERNELS = ('53', '54', '55', '57', '58')
+KERNELS = ('53', '54', '55', '57', '58', '59')
+
+
+def kernel_guard(first, kernel):
+    """Emit the exact version test used when this publication worker shipped.
+
+    A new interactive engine understands the whole series up to its kernel.
+    Extending the guard inside an older worker would change its fingerprint.
+    """
+    versions = KERNELS[KERNELS.index(first):KERNELS.index(kernel) + 1]
+    if not versions:
+        raise ValueError(f'Feature introduced in v{first}, unavailable in v{kernel}')
+    return f"== {first!r}" if len(versions) == 1 else f"in {versions!r}"
 
 
 def assets(kernel, produce_python=False):
