@@ -820,9 +820,14 @@ function applyStoredStructure(record,isDraft){
  // Rescan them instead of treating every proof as non-standard.
  const known=field=>record[field]===true||
     record[field]===false&&record.structureLines?.some(r=>r?.[field]===false);
- if((!supportsStandard()||known('standard'))&&(!supportsFreeSlots()||known('freeSlots'))&&
+ const complete=(!supportsStandard()||known('standard'))&&(!supportsFreeSlots()||known('freeSlots'))&&
     record.structure!=='?'&&record.structureLines&&!record.structureLines.some(r=>
-    r?.value==='?'||r?.steps?.includes('?'))&&window.adaRestoreStructure?.(record))return;
+    r?.value==='?'||r?.steps?.includes('?'));
+ // Saved grades have no record of which saturation test produced them.
+ // Recheck complete readings locally under v60's order-zero definition.
+ // Opening a draft alone must not overwrite a completed edition's grades.
+ if(complete&&kernelVersion==='60'){scheduleStructure(350);return}
+ if(complete&&window.adaRestoreStructure?.(record))return;
  scheduleStructure(350);
  // A tab could have closed before the previous scan finished.
  if(isDraft)window.ADACloud?.rememberStructure?.({draft:{id:record.id,revision:record.revision,raw:record.raw}})

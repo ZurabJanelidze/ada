@@ -373,7 +373,10 @@ class _AnonymousScope:
         # Discard mixed rules before building the strategy indexes. Inspect
         # components individually so a sibling declaration or independent
         # rule in the same recorded statement stays visible.
-        strict = _uniform_search()
+        # A v60 proof can apply an earlier rule without copying it into
+        # the new argument. Check what is actually recorded, including
+        # replacements, even when some evidence is itself unsaturated.
+        strict = _uniform_search() and not getattr(ada, 'saturated_arguments_only', False)
         self.omitted = set()
 
         def eligible(fact):

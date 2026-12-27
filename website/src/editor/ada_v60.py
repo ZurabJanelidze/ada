@@ -18,6 +18,10 @@ for a nullary replacement. A statement can contain several such formulas.
 The form []…[]%[] is reserved for these instructions. Both ↦ and ;
 remain available to theories. A.rewrite keeps its positional inputs.
 
+In v60 isSaturated(E, context) means order(E, context) == 0. A.isSaturated()
+also checks all replacements in the recorded argument and its subarguments.
+Neither predicate changes which deductions are valid.
+
 Version 59 has one class of reserved formulators, the argument formulators.
 An inference is an argument with one conclusion block and at most one
 initial assumption block. Its initial ! is implicit. Both [P[a]]:[Q[a]]
@@ -627,7 +631,18 @@ def order(expr, context=()):
     """
     if not isExp(expr):
         return -1
-    return len(_free_slot_indices(expr, _context_tokens(context)))
+    fixed = context if isinstance(context, _ScopedNames) else _context_tokens(context)
+    return len(_free_slot_indices(expr, fixed))
+
+
+def isSaturated(expression, context=()):
+    """An expression is saturated exactly when it has order zero in context.
+
+    Each local pin may introduce a formulator once with all its slots empty.
+    Every other slot must be filled. For an argument with its justifications
+    use A.isSaturated() instead of inspecting only its written expression A().
+    """
+    return order(expression, context) == 0
 
 
 def var(var="x"):
@@ -3248,32 +3263,39 @@ def _fill_slots(template, arguments):
     return exp("".join(result))
 
 
-def _free_slot_indices(template, fixed):
-    """Preorder indices of the original holes that are not declaration slots.
+@_expression_cache
+def _slot_origins(text):
+    """Pair each empty slot with the name whose first declaration owns it.
 
-    Only a bare child at its own local pin declares a name. An ambient
-    reference or a use below a more distant pin does not declare it here.
-    Resolve pins on the whole template, never on an isolated subexpression.
+    None denotes a slot that always contributes to order. Ignore the ambient
+    vocabulary here so the same parse works in each scope. The editor also
+    uses these exact declarations for its per-position diagnostics.
     """
-    if NN not in template:
-        return ()
-    nodes = _expressionStructure(template)
-    pins = _pinBindings(template)
+    nodes = _expressionStructure(text)
+    pins = _pinBindings(text)
     # A use may precede its actual declaration in a different subtree.
     # Scan only direct bare children of their controlling pin. Reserve the
     # entire first such child, even when it has several slots.
-    seen, protected, free = set(), set(), []
+    seen, protected, slots = set(), {}, []
     for i, node in enumerate(nodes):
         if node.start == node.end:
-            if node.parent >= 0 and node.parent not in protected:
-                free.append(i)
+            if node.parent >= 0:
+                slots.append((i, protected.get(node.parent)))
         elif (node.bare and node.children and node.parent >= 0
-              and pins[i] == node.parent and node.token not in fixed):
+              and pins[i] == node.parent):
             key = (node.parent, node.token)
             if key not in seen:
                 seen.add(key)
-                protected.add(i)
-    return tuple(free)
+                protected[i] = node.token
+    return tuple(slots)
+
+
+def _free_slot_indices(template, fixed):
+    """Empty slots in reading order, except those at a first local declaration."""
+    if NN not in template:
+        return ()
+    return tuple(i for i, name in _slot_origins(str(template))
+                 if name is None or name in fixed)
 
 
 def freeOrder(expression, context=()):
@@ -4389,6 +4411,41 @@ def _merge_rewrites(parts, fixed, history):
                                           occupied, collisions, history=history)
         material.append(value)
     return exp("".join(material))
+
+
+def _recorded_replacements(note, embedded=None):
+    """Yield each supplied replacement with the vocabulary in which it was used.
+
+    A replacement may be unused, or the resulting conditional may have been
+    justified by citation. Neither fact removes an input from the deduction.
+    Keep the original % expressions. For older calls, name the formal slots
+    of positional inputs before measuring order.
+    """
+    pending = [(note, embedded)]
+    while pending:
+        call, child = pending.pop()
+        if child:
+            pending.extend(child[0].values())
+        if isinstance(call, _DeduceNote):
+            for item, part in zip(call.selections, call.parts):
+                if part.embedded:
+                    pending.extend(part.embedded[0].values())
+                if item.kind == "use" and item.inputs:
+                    yield item.inputs[0], part.call.fixed
+        elif isinstance(call, _RewriteNote):
+            pending.extend((part.call, part.embedded) for part in reversed(call.parts))
+        elif isinstance(call, _ApplicationNote):
+            for value in call.values:
+                if isinstance(value, Abstraction):
+                    yield value.body, call.fixed.union(value.parameters)
+                elif value:
+                    text = _input_body(value)
+                    slots = _free_slot_indices(text, call.fixed)
+                    if slots:
+                        text, _, fixed = _slot_preview(text, call.fixed, slots)
+                        yield text, fixed
+                    else:
+                        yield text, call.fixed
 
 
 def _free_slot_steps(steps, notes, begin, end):
@@ -6895,8 +6952,8 @@ class argument():
         self._name_history = _NameHistory(parent._name_history if parent is not None else None)
         self._transcript_history = None
         self._citation_index = None
-        # Presentation only. An application can consume an unused input
-        # whose value is irrecoverable from the formal result.
+        # Keep the checked inputs for proof display and classification. An
+        # unused input is irrecoverable from the formal result.
         self._display_notes = {}
         self._abbreviations = _ScopedNames(parent._abbreviations if parent is not None else None)
         self._display_names = _ScopedNames(parent._display_names if parent is not None else None)
@@ -8255,6 +8312,21 @@ class argument():
         note = record(tuple(instructions), order, tuple(parts))
         proof = exp("".join(p.proof for p in parts if p.proof))
         return self._commit_rewrite(_CheckedRewrite(result, proof, note), name)
+
+    def isSaturated(self):
+        """Check the argument expression and every replacement in its proof.
+
+        Only names inherited when this argument opened are fixed outside
+        the expression. The transcript contains the actual embedded proofs,
+        while the application records preserve their replacement expressions.
+        """
+        text = self._stat
+        if NN in text and any(name is None or self._fixed_tokens.inherited(name)
+                              for _, name in _slot_origins(str(text))):
+            return False
+        return all(not _free_slot_indices(value, fixed)
+                   for note, child in self._display_notes.values()
+                   for value, fixed in _recorded_replacements(note, child))
 
     def freeSlotsOnly(self):
         """Whether all recorded applications, including subproofs, use FS."""

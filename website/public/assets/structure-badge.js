@@ -3,7 +3,7 @@
   'use strict';
   const page = new URL('../structure.html', document.currentScript.src);
   const labels = {
-    S: 'Saturated · Every required place is filled. This also implies uniformity.',
+    S: 'Saturated · In v60 the expression and every replacement have order zero. Saturation implies uniformity.',
     U: 'Uniform but unsaturated · Within each expression the filled places agree, but some places remain open.',
     N: 'Non-uniform · Within an expression, two uses of the same binding fill different places.',
     '?': 'Undetermined · ADA could not inspect every required expression or deduction.'
@@ -12,11 +12,11 @@
   function title(value,scope='Line'){
     let detail=labels[value];
     if (whole.test(scope) && value==='S')
-      detail='Saturated · Every local line, including every proof and subproof, is saturated and therefore uniform.';
+      detail='Saturated · Every local line, including all proofs, subproofs and their replacements, is saturated and therefore uniform.';
     if (whole.test(scope) && value==='U')
       detail='Uniform but unsaturated · Every local line, including every proof and subproof, is uniform. At least one line is unsaturated.';
     if (/proof|theorem/i.test(scope) && value==='S')
-      detail='Saturated · All included statements and deductions are saturated and therefore uniform.';
+      detail='Saturated · All included statements, deductions and their replacements are saturated and therefore uniform.';
     if (/proof|theorem/i.test(scope) && value==='U')
       detail='Uniform but unsaturated · Every included statement and deduction is uniform. At least one is unsaturated.';
     return scope+' · '+detail+' Learn about saturation and uniformity.';

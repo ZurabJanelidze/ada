@@ -2,6 +2,8 @@
 # for checking a manuscript, a published result or a Python export.
 from functools import lru_cache as _uniform_cache
 
+_ORDER_ZERO = getattr(ada, '__version__', None) == '60'
+
 
 @_uniform_cache(maxsize=4096)
 def _slot_patterns(text):
@@ -10,7 +12,7 @@ def _slot_patterns(text):
     A slot is empty exactly when its child node has zero width. For each
     ordinary token retain two readings. An ambient binding connects all its
     occurrences, even bare repetitions. Otherwise compare actual local pins
-    and omit only declarations at their own statement or inference boundary.
+    and omit only the declarations reserved by the selected kernel.
     Unpinned occurrences are independent. Structural slots must be filled,
     but are never ordinary formulator uses.
     """
@@ -19,6 +21,11 @@ def _slot_patterns(text):
         raise ValueError('Expected an ADA expression.')
     pins = ada._pinBindings(text)
     statement = ada.isSta(text)
+    if _ORDER_ZERO:
+        # Match order exactly, even for a local pin inside an ordinary formula.
+        # Keep the ambient reading as well, since a fixed name cannot be
+        # declared again by an occurrence inside this expression.
+        first = {nodes[j].parent for j, name in ada._slot_origins(text) if name is not None}
     groups, open_places, declarations = {}, {}, {}
     for i, node in enumerate(nodes):
         if not node.children:
@@ -33,8 +40,12 @@ def _slot_patterns(text):
         ambient, local = groups.setdefault(token, (set(), {}))
         ambient.add(mask)
         owner = pins[i]
-        if (owner is not None and node.parent == owner and node.bare and
-                (owner == 0 and statement or ada._premise_count(nodes[owner].token) is not None)):
+        if _ORDER_ZERO:
+            declares = i in first
+        else:
+            declares = (owner is not None and node.parent == owner and node.bare and
+                        (owner == 0 and statement or ada._premise_count(nodes[owner].token) is not None))
+        if declares:
             declarations[token] = empty
             continue
         if empty:
@@ -84,6 +95,8 @@ def _saturated_expression(expr, fixed=()):
     """Fast predicate for already parsed expressions in the interactive engine."""
     if '[]' not in expr:
         return True
+    if _ORDER_ZERO:
+        return not ada._free_slot_indices(expr, fixed)
     _, opened, declarations = _slot_patterns(str(expr))
     return not opened and not any(token in fixed for token, _ in declarations)
 
@@ -220,6 +233,24 @@ def _uniform_diagnostics(row, argument, start, fixed, body, ending, rows):
             for issue in _saturation_issues(value, names):
                 report('saturation', issue, where, _saturation_message(where, issue))
 
+    def inspect_v60(proof, begin, end, incoming):
+        # A step records its embedded proof, a marker and its statement.
+        # Check the actual text in its incoming vocabulary. A declaration on
+        # this line becomes a fixed reference for each later line. Inspect
+        # replacements independently, including those lost from the result.
+        names = set(incoming)
+        for i in range(begin, end):
+            statement = proof._steps[i][1]
+            nested = proof._transcript_parts[3*i]
+            if nested:
+                check(nested, names, 'subargument')
+            check(statement, names, 'statement')
+            note, child = proof._display_notes.get(i, (None, None))
+            for value, scope in ada._recorded_replacements(note, child):
+                check(value, scope, 'replacement')
+            if i + 1 < end:
+                names.update(ada.contextTokens(statement))
+
     def inspect(steps, notes, begin, incoming):
         names = set(incoming)
         for i in range(begin, len(steps)):
@@ -269,13 +300,31 @@ def _uniform_diagnostics(row, argument, start, fixed, body, ending, rows):
         if row.get('restored'):
             row['structureIncomplete'] = True
         if argument is not None and row.get('status') == 'ok' and start < len(argument._steps):
-            inspect(argument._steps, argument._display_notes, start, fixed)
+            if _ORDER_ZERO:
+                inspect_v60(argument, start, len(argument._steps), fixed)
+            else:
+                inspect(argument._steps, argument._display_notes, start, fixed)
         if kind == 'qed':
             if not ending or row.get('status') != 'ok':
                 return
             # Closed parameters cease to be ambient. Use the vocabulary
             # inherited by this block, before its result enters its parent.
             fixed = {t for t in ada.reservedTokens(row['value']) if ending.arg._fixed_tokens.inherited(t)}
+            if _ORDER_ZERO and ending.parent is not None:
+                # The child's lines and their replacements already have
+                # their own diagnostics. Attribute only new text to QED.
+                check(ending.arg._closing_selection, ending.arg._fixed_tokens, 'closing selection')
+                parent = ending.parent.arg
+                begin, stop = row.get('exchangeSteps', (len(parent._steps),) * 2)
+                result = parent._steps[begin-1][1]
+                scope = {t for t in ada.reservedTokens(result) if ending.arg._fixed_tokens.inherited(t)}
+                check(result, scope, 'statement')
+                if begin < stop:
+                    # Reordering a result can add further deductions.
+                    scope.update(ada.contextTokens(result))
+                    scope.update(t for t in ada.reservedTokens(''.join(parent._transcript_parts[3*begin:]))
+                                 if ending.arg._fixed_tokens.inherited(t))
+                    inspect_v60(parent, begin, stop, scope)
         displayed = None
         for key in ('value', 'targetValue', 'preview', 'requestedExpression'):
             expr = row.get(key)
@@ -398,6 +447,8 @@ def _standard_instance(rule, inputs, fixed, occupied, **kwargs):
 
 
 def _uniform_instance(rule, inputs, fixed, occupied, **kwargs):
+    if ada.saturated_arguments_only:
+        return _normal_instance(rule, inputs, fixed, occupied, **kwargs)
     _require_uniform(rule, fixed, 'cited rule')
     result = _normal_instance(rule, inputs, fixed, occupied, **kwargs)
     _require_uniform(result, fixed, 'specialisation')
@@ -422,9 +473,14 @@ def _uniform_input(token, supplied, fixed):
     return value
 
 
-def _uniform_record(self, kind, statement, *args, **kwargs):
+def _uniform_record(self, kind, statement, name="", proof="", *, call=None, embedded=None):
     _require_uniform(statement, self._fixed_tokens, 'proof step')
-    return _normal_record(self, kind, statement, *args, **kwargs)
+    if ada.saturated_arguments_only:
+        if proof:
+            _require_uniform(proof, self._fixed_tokens, 'subargument')
+        for value, scope in ada._recorded_replacements(call, embedded):
+            _require_uniform(value, scope, 'replacement')
+    return _normal_record(self, kind, statement, name, proof, call=call, embedded=embedded)
 
 
 _normal_instance = ada._instantiate_inference
@@ -434,6 +490,7 @@ ada.expression_structure = _expression_structure
 ada.saturated_expression = _saturated_expression
 ada.uniform_expression = _uniform_expression
 ada.uniform_search_active = _uniform_active
+ada.saturated_arguments_only = False
 
 
 @contextmanager

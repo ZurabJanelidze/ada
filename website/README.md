@@ -321,10 +321,11 @@ The editor updates line readings automatically and drops stale readings on an ed
 
 Choose **Show [ADA] expression** for the two properties of one expression. Choose **Proof → Check saturation & uniformity** for a read-only scan of the current manuscript and its proofs. Each count jumps to the next affected line. The scan includes folded steps and does not start proof searches, change confirmations or recheck the manuscripts behind imports. An incomplete scan leaves any property without a counterexample undetermined.
 
-For a formulator with arity *n*, record the subset of positions from 1 through *n* that are filled at each use. The same spelling can have different bindings. A declaration introduces a binding and gives its arity. It contributes no use. A bare repetition of an already fixed formulator is a use with no places filled.
+In v60, an expression is **saturated** if and only if its order is zero. To compute the order, look at each formulator declared locally. Its declaration gives the number of arguments by leaving them all empty. At the expression that pins this formulator, disregard the empty brackets in just one occurrence that declares it. Count all remaining `[]` pairs, including empty components of statements and inferences. If the formulator is already fixed in the surrounding context, all its empty brackets count.
 
-* **Uniform** means that the sets of filled positions agree for all uses of each binding within the expression.
-* **Saturated** means that every such set is the full set of positions and that no structural cell is left empty. Saturation implies uniformity.
+A declaration can occur inside an ordinary formula. In `K[P[]]`, the order is zero if `P[]` is declared here and one if `P[]` is already fixed. In `[P[]][P[]]:[P[a]]`, both premises declare the same local `P[]`. One pair of brackets still counts, so the order is one. Earlier kernels exempt the empty slots of local declarations directly on a statement line or directly among the premises or conclusions of an inference.
+
+An expression is **uniform** if all uses of each formulator referring to the same declaration fill the same argument positions. Saturation implies uniformity.
 
 Assume that P() and M(,) have been declared.
 
@@ -334,11 +335,13 @@ Assume that P() and M(,) have been declared.
 | M(P(),P()) | ∅, ∅ | Yes | No |
 | M(P(),P(b)) | ∅, {1} | No | No |
 
-An axiom, definition or theorem statement receives the test in its incoming context. An inference includes its premises and conclusions together. For a deduction, inspect the actual rule, the specialisation inputs, the full instance before discharging premises, and the recorded statements and closed subarguments. The written form of a positional template may leave a position consistently open for a formal input. A mixed template such as `V() implies V(d)` can be made explicit as `(u) ↦ (V(u) implies V(d))`. Its completed instance may already be saturated. A named template is checked on its body with its parameters in scope.
+In v60 an argument is saturated if and only if its complete expression and every replacement supplied in its deductions are saturated. This includes every subargument. Even an unused replacement counts. In particular, the resulting expression alone cannot establish that a deduction is saturated. A theory is an argument, so the same definition applies.
+
+An axiom, definition or theorem statement receives the test in its incoming context. An inference includes its premises and conclusions together. Earlier kernels also check the cited inference and its full specialisation before discharging premises. From v58 onward the checker inspects positional templates with their free slots filled by the arguments they represent. In a named replacement, the checker reads the supplied formula with the argument names fixed.
 
 A proof has the property when all of its deductions have it. A theorem combines its statement with its proof. A theory badge requires all of its own formal lines, including folded proof steps and nested subarguments, to have the property in their respective scopes. Inherited declarations supply context. Each inherited theory receives its own independent assessment. Comments, headings and blank lines do not enter the calculation. A statement can have a proof that lacks one of the properties.
 
-The editor exposes `ada.expression_structure(expression, fixed)` with two Boolean fields, `saturated` and `uniform`. Supply the formulator tokens fixed before the expression. Jake, Iris and the line diagnostics share the same binding and slot analysis. Run `python3 -B tests/editor_structure.py` for the regression tests.
+In the v60 kernel, `ada.isSaturated(expression, context)` tests whether `ada.order(expression, context) == 0`. For an argument `A`, use `A.isSaturated()` to include all replacements. The editor exposes `ada.expression_structure(expression, fixed)` with two Boolean fields, `saturated` and `uniform`. Supply the formulator tokens fixed before the expression. Jake, Iris and the line diagnostics share the same binding and slot analysis. Run `python3 -B tests/saturation_v60.py` and `python3 -B tests/editor_structure.py` for the regression tests.
 
 ### Milo · optional strategy suggestions
 

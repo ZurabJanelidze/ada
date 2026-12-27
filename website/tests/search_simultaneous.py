@@ -256,21 +256,31 @@ class SimultaneousSearch(TestCase):
             self.assertEqual(rejected['status'], status)
             self.assertFalse(rejected.get('checkedSteps') or rejected.get('value'))
 
-    def test_saturation_is_checked_for_each_rule(self):
+    def test_saturation_distinguishes_the_proof_from_its_enclosing_theory(self):
         prefix = ['Theory R', 'Formulators T(), P(), Q(), R(), a',
                   'Axiom T(P())', 'Axiom T(P()) implies Q(a)', 'Axiom P(a)',
                   'Axiom For any x, if P(x) then R(x)', 'Theorem Q(a), R(a)']
         row = self.search(prefix)
-        self.assertTrue(row['saturation'])
+        # The unsaturated premise belongs to the theory. It is discharged
+        # without writing it in the proof, whose only replacement is [x]%[a].
+        self.assertFalse(row.get('saturation') or row.get('structureIncomplete'))
         self.assertEqual(row['checkedSteps'][0][0], 'rewrite')
         for engine in ('leo', 'jake', 'iris', 'tess'):
             with self.subTest(engine=engine):
                 cache = self.cache(engine)
                 cache.saturated_search = engine in ('leo', 'tess')  # Implicit for Jake and Iris.
                 cache.replay_lines = {'8': row['checkedSteps']}
-                blocked = self.search(prefix, cache, .5)
-                self.assertEqual(blocked['status'], 'miss')
-                self.assertFalse(blocked.get('checkedSteps'))
+                result = self.document(prefix + ['Prove @7'], .5, cache)
+                for premise in result['rows'][2:4]:
+                    self.assertTrue(premise['saturation'])
+                proof = result['rows'][-1]
+                self.assertEqual(proof['status'], 'ok', proof['message'])
+                self.assertEqual(proof['checkedSteps'], row['checkedSteps'])
+                self.assertFalse(proof.get('saturation') or proof.get('structureIncomplete'))
+                scope = {'__name__': 'v60_replay'}
+                exec(result['pythonTheory'], scope)
+                self.assertFalse(scope['theory'].isSaturated())
+                self.assertTrue(scope['p1'].isSaturated())
 
     def test_v59_generates_and_replays_separate_steps(self):
         proposal = self.search(self.mixed)['checkedSteps']

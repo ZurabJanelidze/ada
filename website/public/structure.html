@@ -25,7 +25,7 @@
   <header>
     <p class="guideKicker">Reading the badges</p>
     <h1>Saturation <em>and</em> uniformity</h1>
-    <p class="guideLead">A formulator has places for inputs. Saturation asks whether every place is filled. Uniformity asks whether the same places are filled at every use. Two independent badges describe how proofs specialise formulators. They mark <a href="#standard-specialisation">standard specialisation</a> and <a href="#free-slots">free slots only</a>.</p>
+    <p class="guideLead">A formulator has places for inputs. Declaring it can leave these places empty. Saturation asks whether any other places are empty. Uniformity asks whether the same places are filled at every use. Two independent badges describe how proofs specialise formulators. They mark <a href="#standard-specialisation">standard specialisation</a> and <a href="#free-slots">free slots only</a>.</p>
   </header>
   <figure class="slotDemo" aria-labelledby="demoLabel">
     <div class="slotStage">
@@ -43,23 +43,25 @@
   <div class="guideText">
     <section>
       <h2>Reading an expression</h2>
-      <p>For each use of an <i>n</i>-place formulator, record the subset of positions 1 through <i>n</i> that are filled. Compare uses of the same binding within the expression. A new declaration starts a fresh binding, even if its name has appeared before.</p>
+      <p>In v60 the <strong>order</strong> of an expression counts the empty bracket pairs <code>[]</code> left after allowing for declarations. A declaration gives a formulator its name and shows how many arguments it takes by leaving all its inputs empty. For each formulator declared in a given scope, disregard the empty brackets of just one occurrence that declares it there. Count all other empty brackets, including an empty premise or conclusion.</p>
+      <p>A formulator can be declared inside an ordinary formula. In <code>K[P[]]</code>, if <code>P[]</code> is declared here, the expression has order zero. If <code>P[]</code> was already declared outside, its argument is missing and the order is one. Earlier kernels allow the empty brackets of a declaration only when it appears directly on a statement line or directly among the premises or conclusions of an inference.</p>
       <dl class="guideLegend">
         <dt><span class="structureBadge" data-structure="S" aria-hidden="true"></span>Saturated</dt>
-        <dd>Every use fills all its places, and no structural cell is empty. In <code>M(P(a),P(b))</code> both uses of <i>P</i> fill position 1. Every saturated expression is uniform.</dd>
+        <dd>In v60 the expression has order zero. In <code>M(P(a),P(b))</code> both uses of <i>P</i> fill position 1. Every saturated expression is uniform.</dd>
         <dt><span class="structureBadge" data-structure="U" aria-hidden="true"></span>Uniform only</dt>
-        <dd>The filled positions agree for each binding, but saturation fails. In <code>M(P(),P())</code> both uses of <i>P</i> leave position 1 open. ADA displays only the strongest applicable badge.</dd>
+        <dd>All uses referring to the same declaration fill the same positions, but saturation fails. In the diagram, both uses of <i>P</i> in <code>M(P(),P())</code> leave position 1 open. ADA displays only the strongest applicable badge.</dd>
         <dt><span class="structureBadge" data-structure="N" aria-hidden="true"></span>Non-uniform</dt>
         <dd>Two uses disagree. In <code>M(P(),P(b))</code> the first use leaves position 1 open and the second fills it. The expression has neither property.</dd>
         <dt><span class="structureBadge" data-structure="?" aria-hidden="true"></span>Undetermined</dt>
         <dd>ADA could not inspect the whole line or deduction. You might see this while a proof is unfinished.</dd>
       </dl>
-      <aside><strong>Why can a declaration be saturated?</strong> Declaring <code>P()</code> reserves a place. It contributes no use. Once <i>P</i> is fixed, writing <code>P()</code> again counts as a use with no places filled.</aside>
+      <aside><strong>What if the same declaration appears twice?</strong> In <code>[P[]][P[]]:[P[a]]</code>, suppose the two premises declare the same local formulator. Only one of them can reserve its empty brackets. The other contributes one to the order, so the inference is unsaturated in v60.</aside>
     </section>
     <section>
       <h2>From a line to a theory</h2>
       <p><strong>Statements.</strong> ADA reads each axiom, definition or theorem statement with the names already in scope. For an inference, the premises and conclusions form one expression. A formulator may fill different places in two separate expressions while each remains uniform.</p>
-      <p><strong>Deductions.</strong> ADA inspects the rule, the specialisation inputs, the full instance before discharging premises and the statements produced. One written sentence can stand for several deductions. Its badge includes them all.</p>
+      <p><strong>Arguments.</strong> In v60 an argument is saturated if its complete expression has order zero and every replacement supplied in its deductions has order zero. A replacement tells ADA how to substitute for a formulator in an inference. Even when the substitution leaves the result unchanged, the replacement itself counts. Both checks extend to every subargument.</p>
+      <p><strong>Deductions.</strong> One written sentence can stand for several deductions. Its badge includes them all. In earlier kernels the scan also inspects the cited rule and the full specialised inference before its premises are discharged.</p>
       <details>
         <summary>How do specialisation templates count?</summary>
         <p>As an ordinary expression, <code>V() implies V(d)</code> uses <i>V</i> inconsistently. In a plain specialisation template under v58 or later, the first place stands for an input. ADA checks the template with that place filled, just as it checks the named body <code>V(u) implies V(d)</code> with <i>u</i> in scope. In v57 a plain template must leave each formal place open consistently to qualify as uniform.</p>

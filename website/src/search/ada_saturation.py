@@ -1,4 +1,4 @@
-"""Lexical saturation test and temporary search policy for Jake and Iris.
+"""Saturation test and temporary policy for searches restricted to saturation.
 
 Every empty place in a completed expression must belong to a declaration.
 An ordinary specialisation template may additionally have formal holes. ADA
@@ -44,13 +44,16 @@ def _input(token, supplied, fixed):
 def scope():
     """Apply the policy for one synchronous search or replay in this worker."""
     with editor._uniform_scope(True):
-        # The shared hooks consult _require_uniform on the original rule,
-        # the full instance before discharging premises and each stored step.
+        # In v60 the argument and its replacements determine saturation.
+        # Earlier versions also check each rule and its full instance.
         prior = editor._require_uniform, ada.uniform_expression, ada._prepare_specialisation
+        previous = ada.saturated_arguments_only
         try:
+            ada.saturated_arguments_only = editor._ORDER_ZERO
             editor._require_uniform = _require
             ada.uniform_expression = _eligible
             ada._prepare_specialisation = _input
             yield
         finally:
+            ada.saturated_arguments_only = previous
             editor._require_uniform, ada.uniform_expression, ada._prepare_specialisation = prior

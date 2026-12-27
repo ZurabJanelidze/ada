@@ -208,8 +208,8 @@ function showUniformity(issues,details,clash){
  hint.append(el('summary','','What do these checks mean?'),
    el('p','','A standard specialisation uses each formal input at most once and keeps the original order. For example, selecting inputs 1 and 3 is standard. Selecting 3 and 1, or 1 twice, is not.'),
    el('p','','FS (v58 and later) requires plain templates. Free slots receive arguments in order, skipping declarations. A unary argument may occur zero, one or two times. Every other argument must occur exactly once. Named abstractions and explicit position lists are excluded. Choose No FS in the proof dropdown to find exceptions.'),
-   el('p','','A declaration P() reserves a place. A saturated expression fills every place at each use. A uniform expression fills the same places at each use of a given formulator in the same scope.'),
-   el('p','','For an already declared P(), M(P(),P()) is uniform but unsaturated. M(P(),P(a)) is neither. From v58 onward, the checker treats free slots in a plain template as filled by the supplied arguments. In v57, a positional template must reserve the same places consistently to be uniform. A deduction also depends on its templates, cited rule and full specialisation.'));
+   el('p','','In v60, disregard the empty brackets of one declaration of each local formulator in its scope, wherever it is declared. The number of remaining empty bracket pairs is the order. An expression is saturated exactly when its order is zero. An argument is saturated when its complete expression and every replacement in its deductions, including all subarguments, are saturated.'),
+   el('p','','A uniform expression fills the same places at every use of a given formulator in the same scope. For an already declared P(), M(P(),P()) is uniform but unsaturated. M(P(),P(a)) is neither. From v58 onward, the checker treats free slots in a plain template as filled by the supplied arguments. In v57, a positional template must reserve the same places consistently to be uniform.'));
  body.append(hint)
 }
 function finishUniformity(task,m){
