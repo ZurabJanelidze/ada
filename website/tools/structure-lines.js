@@ -100,7 +100,7 @@ function structureReport(layout,rawRows){
  const report={structure:structureJoin(all),structureLines};
  // A neutral command (null) has no specialisations to check. A missing
  // verdict (undefined) cannot certify a line, even when it is saturated.
- const checks=Array.from(rawRows,row=>{
+ const inspected=Array.from(rawRows,row=>{
    if(!row||row.deferred||row.restored||row.structureIncomplete||row.searchDeferred||
       row.pending||row.provisional||row.dependencies?.length||row.proofOpen)return;
    if(row.status==='idle'&&['comment','blank'].includes(row.kind))return null;
@@ -108,30 +108,33 @@ function structureReport(layout,rawRows){
    // Headers and links check scope and attachment. The actual proof commands
    // (including the QED) carry their own positive or negative inspections.
    if(['proof','prooflink'].includes(row.kind))return null;
-   if(typeof row.standard==='boolean')return row.standard
+   return row
  });
- if(!checks.some(v=>typeof v==='boolean'))return report;
- // Check the full stream for the manuscript badge, even when a line
- // already decides its expression grade. A positive badge covers all lines.
- if(!incomplete&&layout.content&&completeRanges&&!checks.includes(undefined))
-   report.standard=!checks.includes(false);
- if(report.standard===true)return report;
- // Keep the local evidence for navigation even when another proof is
- // unfinished. All commands of a paragraph belong to its physical line.
- for(const [i,line] of layout.lines.entries()){
-   if(!line)continue;
-   let standard=true;
-   for(const span of line.steps??[[line.at,line.at]]){
-     if(!span)continue;
-     const [from,to]=span;
-     if(from<0||to<from){standard=undefined;continue}
-     for(let k=from;k<=to;k++){
-       if(checks[k]===false){standard=false;break}
-       if(checks[k]===undefined)standard=undefined
+ for(const field of ['standard','freeSlots']){
+   const checks=inspected.map(row=>row===null?null:typeof row?.[field]==='boolean'?row[field]:undefined);
+   if(!checks.some(v=>typeof v==='boolean'))continue;
+   // Check the full stream independently for each badge. Named inputs in
+   // order may be standard while a doubled unary slot may qualify only for FS.
+   if(!incomplete&&layout.content&&completeRanges&&!checks.includes(undefined))
+     report[field]=!checks.includes(false);
+   if(report[field]===true)continue;
+   // Keep the local evidence for navigation when another proof is
+   // unfinished. All commands of a paragraph belong to its physical line.
+   for(const [i,line] of layout.lines.entries()){
+     if(!line)continue;
+     let verdict=true;
+     for(const span of line.steps??[[line.at,line.at]]){
+       if(!span)continue;
+       const [from,to]=span;
+       if(from<0||to<from){verdict=undefined;continue}
+       for(let k=from;k<=to;k++){
+         if(checks[k]===false){verdict=false;break}
+         if(checks[k]===undefined)verdict=undefined
+       }
+       if(verdict===false)break
      }
-     if(standard===false)break
+     if(verdict!==undefined)structureLines[i][field]=verdict
    }
-   if(standard!==undefined)structureLines[i].standard=standard
  }
  return report
 }

@@ -288,3 +288,64 @@ test('legacy readings require the exact verified source, v57 report and matching
     assert.equal(full.editions[0].standard,expected);
   }
 });
+
+test('FS, standard and saturation are independent, including partial proof readings',()=>{
+  const rows=[{value:'S',standard:true,freeSlots:false},null,
+    {value:'N',steps:['S',null,'N'],standard:false,freeSlots:true}];
+  const report={structure:'N',standard:false,freeSlots:false,structureLines:rows};
+  const unpack=record=>readStructure({structure_lines:packStructure(record)});
+  assert.deepEqual(unpack(report),report);
+  assert.equal(packStructure({...report,freeSlots:true}),null);
+  assert.equal(packStructure({...report,freeSlots:'true'}),null);
+  assert.equal(packStructure({structure:'S',structureLines:[{value:'S',freeSlots:'false'}]}),null);
+  const incomplete={structure:'?',structureLines:[...rows,{value:'?'}]};
+  assert.equal(packStructure({...incomplete,freeSlots:true,standard:true}),null);
+  assert.deepEqual(unpack({...incomplete,freeSlots:false,standard:false}),incomplete);
+  for (const fs of [true,false]) for (const std of [true,false,undefined]) {
+    const record={structure:'U',structureLines:[{value:'U'}],freeSlots:fs,
+      ...(std===undefined?{}:{standard:std})};
+    assert.deepEqual(unpack(record),record);
+  }
+  assert.equal(readStructure({structure_lines:'S|S,S|1'}).freeSlots,undefined);
+});
+
+test('only v58 publications with matching archives expose free-slot readings',async t=>{
+  const {send,add,publish,env}=await fixture(t);
+  const report=plain(await inspectStructure(uniform,python,tmpdir(),'58'));
+  assert.equal(report.freeSlots,true);
+  assert.equal(report.standard,true);
+  assert.equal(report.structure,'U');
+  const draft=await add(uniform,report);
+  assert.equal(draft.freeSlots,true);
+  assert.equal((await send('drafts')).drafts[0].freeSlots,true);
+  const fresh=await publish(draft,'58');
+  assert.equal(fresh.freeSlots,true);
+  assert.equal(fresh.standard,true);
+  for(const query of ['', '?history=1','?map=1']){
+    const row=(await send('publications'+query)).publications.find(p=>p.id===fresh.id);
+    assert.equal(row.freeSlots,true);
+    assert.equal(row.standard,true);
+    assert.equal(row.structureKernel,undefined);
+  }
+  const read=async id=>(await send('publications/'+id)).publication;
+  const current=await read(fresh.id);
+  assert.equal(current.freeSlots,true);
+  assert.equal(current.editions[0].freeSlots,true);
+  const mixed=structuredClone(report);
+  mixed.freeSlots=false;
+  mixed.structureLines.at(-1).freeSlots=false;
+  const late=await send('drafts/'+draft.id+'/structure','PUT',
+    {revision:draft.revision,sourceHash:hash(uniform),report:mixed});
+  assert.equal(late.freeSlots,false);
+  const updated=await read(fresh.id);
+  assert.equal(updated.freeSlots,false);
+  assert.equal(updated.structureLines.at(-1).freeSlots,false);
+  const older=await publish(await add(uniform,mixed),'57');
+  assert.equal(older.freeSlots,undefined);
+  assert.equal(older.standard,true);
+  assert.equal((await read(older.id)).structureLines.at(-1).freeSlots,undefined);
+  env.DB.prepare("UPDATE publication_python SET source_hash=? WHERE publication_id=?").bind(hash('stale'),fresh.id).run();
+  const stale=await read(fresh.id);
+  assert.equal(stale.freeSlots,undefined);
+  assert.equal(stale.structureLines.at(-1).freeSlots,undefined);
+});

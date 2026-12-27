@@ -640,7 +640,7 @@ class Notebook{
    const units=this.marginUnits;
    const endings=generatedEndings(state.doc);
    const verdicts=state.field(theoremBadges).verdicts,checks=state.field(statuses);
-   const report=liveStructure(state)?.report,activity=state.field(verification);
+   const reading=liveStructure(state),report=reading?.report,activity=state.field(verification);
    // Some lines (e.g. Reserve directives) generate no printed paragraph.
    // Attach their diagnostics to the nearest margin without changing layout.
    if(this.pages.length&&this.mapped===state.doc&&(all||checks!==this.marginChecks)){
@@ -690,7 +690,7 @@ class Notebook{
          problem?prefix+(message||'Check the justification of this line.'):'',
          issue?((issue.uniformity!=null?'Non-uniform':'Unsaturated')+' expression. '+issue.text):''
        ].filter(Boolean).join('\n');
-       const cert=endings?.get(i)?.index;
+       const cert=endings?.get(i)?.index,freeSlots=reading?.proofs.freeSlots.has(i);
        if(!r.left){
          r.left=el('div','nbSide nbLeft');r.right=el('div','nbSide nbRight');
          r.page.element.append(r.left,r.right)
@@ -701,7 +701,7 @@ class Notebook{
        r.left.toggleAttribute('data-current',i===this.edit?.key);
        const tex=nbTeXSource(raw)!==null;
        const comment=!!row.cluster?.title||nbProseLine(raw);
-       const sig=JSON.stringify([i,row.n,tex,comment,structureValue,code,verdict?.message,reason,phase,cert]);
+       const sig=JSON.stringify([i,row.n,tex,comment,structureValue,code,verdict?.message,reason,phase,cert,freeSlots]);
        if(r.signature===sig)continue;
        r.signature=sig;
        r.left.replaceChildren();r.right.replaceChildren();
@@ -741,7 +741,8 @@ class Notebook{
        }else if(phase==='confirmed'){
          const mark=el('span','nbVerified','✓');mark.title='Verified line '+row.n;r.right.append(mark)
        }
-       if(cert!=null)r.right.append(proofUnitBadge(cert))
+       if(cert!=null)r.right.append(proofUnitBadge(cert));
+       if(freeSlots)setFreeSlotsBadge(r.right,true,'Proof')
      }
    }
  }

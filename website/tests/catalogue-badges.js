@@ -9,10 +9,11 @@ const logic=book('logic','Basic Logic',[],true);
 const sets=book('sets','Basic Theory of Sets',['old'],false);
 logic.structure='S';
 logic.standard=true;
+logic.freeSlots=true;
 sets.structure='U';
 const editions=[
   {...logic,id:'old',latestId:'logic'},
-  logic,sets,{...book('numbers','Numbers',['sets'],'true'),structure:'N',standard:'true'}
+  logic,sets,{...book('numbers','Numbers',['sets'],'true'),structure:'N',standard:'true',freeSlots:'true'}
 ];
 let render;
 window.liveCatalogue=show=>{
@@ -39,6 +40,19 @@ function checkStructure(selector,value){
   const box=badge.getBoundingClientRect();
   assert(box.width>=20&&box.height>=20&&badge.contains(document.elementFromPoint(box.x+box.width/2,box.y+box.height/2)),
     selector+' structure badge obscured');
+}
+function checkSlots(selector){
+  const badge=find(selector+' ~ .freeSlotsBadge');
+  assert(badge?.hash==='#free-slots'&&badge.target==='_blank'&&badge.title===badge.getAttribute('aria-label'),
+    selector+' FS guide');
+  badge.scrollIntoView({block:'center',inline:'center',behavior:'instant'});
+  const box=badge.getBoundingClientRect();
+  assert(box.width>=30&&box.height>=20&&badge.contains(document.elementFromPoint(box.x+box.width/2,box.y+box.height/2)),
+    selector+' FS badge obscured');
+  for(const other of badge.parentElement.querySelectorAll(':scope > :is(.adaProofBadge,.structureBadge,.standardBadge)')){
+    const r=other.getBoundingClientRect();
+    assert(r.bottom<=box.top||r.top>=box.bottom||r.right<=box.left||r.left>=box.right,selector+' overlapping FS badges');
+  }
 }
 function checkStandard(selector){
   const badge=find(selector+' ~ .standardBadge');
@@ -70,6 +84,8 @@ function checkEditions(selector){
   checkStructure(selector+'[href$="id=sets"]','U');
   assert(document.querySelectorAll(selector+' ~ .standardBadge').length===1,'Only explicit standard claims');
   checkStandard(selector+'[href$="id=logic"]');
+  assert(document.querySelectorAll(selector+' ~ .freeSlotsBadge').length===1,'Only explicit FS claims');
+  checkSlots(selector+'[href$="id=logic"]');
 }
 if(document.body.dataset.page==='index'){
   library();
@@ -88,6 +104,7 @@ if(document.body.dataset.page==='index'){
   assert(!find('#cards .adaProofBadge'),'Stale catalogue badge');
   render([{...logic,standard:undefined}]);
   assert(!find('#cards .standardBadge'),'Stale standard badge');
+  checkSlots('#cards.single .card');
 }else{
   mapPage();
   checkEditions('.mapnode');
@@ -98,6 +115,7 @@ if(document.body.dataset.page==='index'){
   checkBadge('#scope');
   checkStructure('#scope','S');
   checkStandard('#scope');
+  checkSlots('#scope');
   checkBadge('.mapnode.chosen');
   find('#tableView').click();
   checkEditions('.mapTitle');
@@ -106,7 +124,7 @@ if(document.body.dataset.page==='index'){
   focus.dispatchEvent(new Event('change'));
   assert(!find('#scope + .adaProofBadge'),'Stale focus badge');
   checkStructure('#scope','U');
-  assert(!find('#scope ~ .standardBadge'),'Stale focus standard badge');
+  assert(!find('#scope ~ .standardBadge,#scope ~ .freeSlotsBadge'),'Stale focus specialisation badge');
   render([logic]);
   assert(find('#mapDescription .adaProofBadge'),'Missing single theory badge');
   assert(find('#mapDescription .standardBadge'),'Missing single theory standard badge');

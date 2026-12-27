@@ -12,7 +12,7 @@ const ready=()=>until(()=>idle()&&read(),30000);
 const count=name=>id(name)?.querySelector('.badgeCount')?.textContent;
 await until(()=>document.querySelector('.cm-content')&&idle());
 if(id('autoRecheck').getAttribute('aria-checked')==='true')click('autoRecheck');
-assert(id('proofKernel').value==='57','Expected v57');
+assert(id('proofKernel').value==='58','Expected v58');
 const lines=[
   'Theory 1 (Proof filters).',
   'Formulators 1.1. a, b, V(,), d, M(,), P().',
@@ -48,7 +48,8 @@ const selected=()=>view.state.doc.lineAt(view.state.selection.main.head).number;
 const home=()=>view.dispatch({selection:{anchor:0}});
 const disclosure=n=>document.querySelector('#editor .proofDisclosure[data-line="'+n+'"]');
 const sat='nextUnsaturatedProof',std='nextNonstandardProof';
-const jumps={unbadged:'nextUnbadged',unsaturated:sat,nonstandard:std};
+const fs='nextNoFreeSlotsProof';
+const jumps={unbadged:'nextUnbadged',unsaturated:sat,nonstandard:std,noFreeSlots:fs};
 const menu=id('proofFilterMenuPanel');
 const option=scope=>menu.querySelector('button[data-scope="'+scope+'"]');
 function counts(noBadge,unsaturated,nonstandard){
@@ -81,6 +82,13 @@ assert(evidence[8].standard===false&&evidence[13].standard===false&&
   evidence[10].value==='N'&&evidence[11].value==='N'&&evidence[15].value==='U'&&
   evidence[18].value==='?'&&evidence[18].standard===undefined,JSON.stringify(evidence));
 counts(6,2,2);
+assert(count(fs)==='3'&&option('noFreeSlots').querySelector('.badgeCount').textContent==='3',
+ 'FS must exclude all three named abstractions, including the standard one');
+assert(evidence[6].freeSlots===false&&evidence[10].freeSlots===true&&evidence[18].freeSlots===undefined,
+ 'FS line verdicts disagree with proofs');
+home();
+select('noFreeSlots');
+move(fs,6);move(fs,8);move(fs,13);move(fs,6);
 home();
 await until(()=>disclosure(8));
 if(disclosure(8).getAttribute('aria-expanded')==='true')disclosure(8).click();
@@ -141,7 +149,7 @@ assert(window.adaRestoreStructure(prior),'Could not restore the original reading
 counts(6,2,2);
 click('deleteUnsaturatedProofs');
 view.dispatch({changes:{from:0,insert:'// New note\n'}});
-assert(!read()&&id(sat).disabled&&id(std).disabled,'An edit left stale navigation active');
+assert(!read()&&id(sat).disabled&&id(std).disabled&&id(fs).disabled,'An edit left stale navigation active');
 click('confirmDeleteUnsaturatedProofs');
 assert(source()==='// New note\n'+original,'Stale dialog removed text after an edit');
 await ready();

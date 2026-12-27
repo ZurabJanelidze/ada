@@ -11,6 +11,7 @@ function combine(values) {
 
 export function packStructure(report, expectedLength) {
   if (!report || !valid(report.structure) || !Array.isArray(report.structureLines)) return null;
+  if (report.freeSlots!==undefined && typeof report.freeSlots!=='boolean') return null;
   const rows=report.structureLines;
   if (!rows.length || rows.length>90000 || (expectedLength!=null && rows.length!==expectedLength)) return null;
   const codes=[];
@@ -30,6 +31,10 @@ export function packStructure(report, expectedLength) {
       if (typeof line.standard!=='boolean' || (report.standard===true && !line.standard)) return null;
       code+=line.standard?'+':'!';
     }
+    if (line.freeSlots!==undefined) {
+      if (typeof line.freeSlots!=='boolean' || (report.freeSlots===true && !line.freeSlots)) return null;
+      code+=line.freeSlots?'f':'x';
+    }
     codes.push(code);
   }
   const summary=combine(codes.map(c=>c[0]));
@@ -39,13 +44,22 @@ export function packStructure(report, expectedLength) {
   // The optional final field describes a separate property of the local
   // deductions. Older readings have no such field, even when saturated.
   const lines=report.structure+'|'+codes.join(',');
-  const known=typeof report.standard==='boolean' && !lines.includes('?');
-  const result=known ? lines+(report.standard?'|1':'|0') : lines;
+  // The old |0 or |1 field is unchanged when FS was not inspected.
+  // A second bit records FS. A dash means Std is unknown.
+  const standard=typeof report.standard==='boolean' ? Number(report.standard) : '-';
+  const flags=typeof report.freeSlots==='boolean' ? '|'+standard+Number(report.freeSlots)
+    : standard==='-' ? '' : '|'+standard;
+  const result=lines.includes('?') ? lines : lines+flags;
   return result.length<=90000 ? result : null;
 }
 
-export function standardFlag(flag) {
-  return flag==='|1' || flag==='|0' ? {standard:flag==='|1'} : {};
+// Catalogue queries need only the last three characters of a reading.
+export function specialisationFlags(tail) {
+  const match=/\|([01-])([01])?$/.exec(tail);
+  if (!match) return {};
+  const result=match[1]==='-' ? {} : {standard:match[1]==='1'};
+  if (match[2]) result.freeSlots=match[2]==='1';
+  return result;
 }
 
 export function readStructure(record) {
@@ -53,10 +67,15 @@ export function readStructure(record) {
   if (packed) {
     const [,lines,flag]=packed.split('|');
     rest.structure=packed[0];
-    if (!packed.includes('?')) Object.assign(rest,standardFlag('|'+flag));
+    if (!packed.includes('?')) Object.assign(rest,specialisationFlags('|'+flag));
     rest.structureLines=lines.split(',').map(code=>{
       if (!code) return null;
-      const line={value:code[0]}, suffix=code.at(-1);
+      const line={value:code[0]};
+      if (code.endsWith('f') || code.endsWith('x')) {
+        line.freeSlots=code.endsWith('f');
+        code=code.slice(0,-1);
+      }
+      const suffix=code.at(-1);
       if (suffix==='+' || suffix==='!') {
         line.standard=suffix==='+';
         code=code.slice(0,-1);

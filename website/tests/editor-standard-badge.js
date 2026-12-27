@@ -5,10 +5,11 @@ const idle=()=>id('stopCompute').disabled;
 const read=()=>window.adaCurrentStructure();
 const ready=async()=>{await until(read,25000);return read()};
 const std=()=>find('#manuscriptStructure .standardBadge');
+const fs=()=>find('#manuscriptStructure .freeSlotsBadge');
 const sat=()=>find('#manuscriptStructure [data-structure="S"]');
 const visible=node=>!!node?.getClientRects().length;
 await until(()=>find('.cm-content')&&idle(),30000);
-assert(id('proofKernel').value==='57','Expected v57');
+assert(id('proofKernel').value==='58','Expected v58');
 if(id('autoRecheck').getAttribute('aria-checked')==='true')id('autoRecheck').click();
 
 function proof(body,goal){
@@ -42,7 +43,7 @@ function switchKernel(version){
  const picker=id('proofKernel');
  picker.value=version;
  picker.dispatchEvent(new Event('change',{bubbles:true}));
- assert(picker.value===version&&!read()&&!std(),'Stale reading on switching to v'+version)
+ assert(picker.value===version&&!read()&&!std()&&!fs(),'Stale reading on switching to v'+version)
 }
 function verify(record,standard){
  assert(record.structure==='S'&&!!sat()&&record.standard===standard&&!!std()===standard,JSON.stringify(record));
@@ -56,10 +57,12 @@ await upload(first);
 const cm=find('.cm-content'),view=cm.cmView?.view||cm.cmView?.rootView?.view||cm.cmTile?.root?.view;
 function replace(text){
  view.dispatch({changes:{from:0,to:view.state.doc.length,insert:text}});
- assert(!read()&&!std()&&!sat(),'Stale badge after an edit')
+ assert(!read()&&!std()&&!sat()&&!fs(),'Stale badge after an edit')
 }
 const saved=await ready();
 verify(saved,true);
+assert(saved.freeSlots===false&&!fs()&&find('#nextNoFreeSlotsProof .badgeCount').textContent==='1',
+ 'A named abstraction earned FS');
 assert(std().hash==='#standard-specialisation'&&std().title===std().getAttribute('aria-label'),'Missing guide link');
 assert(window.adaStructureForFile(first)?.standard===true,'Lost standard flag on save');
 assert(visible(std())&&visible(sat()),'Hidden manuscript badges');
@@ -81,6 +84,15 @@ for(const [body,goal,standard] of [
  verify(await ready(),standard);
  if(body==='V(u,u)')await dialog('Non-standard specialisation')
 }
+// Both inputs yield exactly the same result. Only the plain form earns FS.
+const plain=proof('T(u,v,w)','T(a,b,d)').replace('(u,v,w) ↦ (T(u,v,w))','T(,,)');
+replace(plain);
+const slotRecord=await ready();
+verify(slotRecord,true);
+assert(slotRecord.freeSlots===true&&visible(fs())&&visible(find('#editor .freeSlotsBadge')),
+ 'Missing free-slot badges on manuscript or proof');
+assert(window.adaStructureForFile(plain)?.freeSlots===true,'Lost FS at save');
+assert(id('nextNoFreeSlotsProof').disabled,'Unexpected No FS match');
 replace(first);
 assert(window.adaRestoreStructure(saved),'Could not restore the matching reading');
 verify(read(),true);
@@ -90,6 +102,8 @@ assert(id('nextNonstandardProof').disabled&&id('deleteNonstandardProofs').disabl
 assert(window.adaRestoreStructure(saved)&&read().standard===undefined&&!std(),'Legacy restore awarded Std');
 switchKernel('57');
 verify(await ready(),true);
+assert(!fs()&&read().freeSlots===undefined&&id('nextNoFreeSlotsProof').disabled,
+ 'v57 must not infer FS from a Std badge');
 
 // Keep the displayed proof fixed while changing its nested, recorded deduction.
 // Inputs 1 and 2 have equal values, but they still occupy separate slots.
@@ -120,4 +134,4 @@ for(const [body,standard] of [['V[u][v]',true],['V[u][u]',false],['V[u][w]',unde
    assert(!window.adaStructureForFile(replay('V[u][w]')),'Reused a reading with different recorded steps')
  }
 }
-return {kernels:['57','55','57'],named:6,nestedReplays:4,manual:true,visibility:true,restore:true};
+return {kernels:['58','55','57'],named:6,nestedReplays:4,manual:true,visibility:true,restore:true};

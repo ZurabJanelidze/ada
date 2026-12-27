@@ -22,8 +22,8 @@ await ready();
 // Changing the local x' to x also requires changing the rule's independent
 // parameter and the corresponding input label. Reuse the open translation.
 const kernel=get('proofKernel');
-assert(kernel.value==='57','Expected v57 as the editor default');
-for(const version of ['57','55','54','53','57']){
+assert(kernel.value==='58','Expected v58 as the editor default');
+for(const version of ['58','57','55','54','53','58']){
   if(kernel.value!==version){
     kernel.value=version;
     kernel.dispatchEvent(new Event('change',{bubbles:true}));
@@ -35,10 +35,10 @@ for(const version of ['57','55','54','53','57']){
     '53':"Conclude[Listed[x']]Apply [x][Bright[x]][Near[x]]:[Listed[x]] x ← x'",
     '54':'Conclude[Listed[x]]Apply [y][Bright[y]][Near[y]]:[Listed[y]] y ← x'
   };
-  // v55 and v57 choose the spelling in the proof. Both occurrences of the input
+  // Kernels from v55 onward choose the spelling in the proof. Both occurrences of the input
   // and all five uses of the independent parameter must still agree.
   const pair=step?.match(/Conclude\[Listed\[([a-z][₀-₉]*)\]\]Apply \[([a-z][₀-₉]*)\]\[Bright\[\2\]\]\[Near\[\2\]\]:\[Listed\[\2\]\] \2 ← \1$/);
-  assert(['55','57'].includes(version)?pair&&pair[1]!==pair[2]:step?.endsWith(expected[version]),
+  assert(['55','57','58'].includes(version)?pair&&pair[1]!==pair[2]:step?.endsWith(expected[version]),
     'Wrong local binding in v'+version+' · '+step)
 }
 const colour=b=>getComputedStyle(b).backgroundColor;

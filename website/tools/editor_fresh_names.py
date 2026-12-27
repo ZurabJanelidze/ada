@@ -1,6 +1,6 @@
 """Keep fresh kernel spellings distinct from manuscript names.
 
-The interactive editor and v55 and v57 publication workers share this adapter. They
+The editor and publication workers from v55 onward share this adapter. They
 resolve aliases before kernel operations. Display names cannot supply evidence.
 """
 from build_reader import once
@@ -120,13 +120,16 @@ def _separate_aliases(value, refs, aliases):
 """
 
 
-def apply(html, *, include_v57=False):
+def apply(html, *, kernel='55'):
     tag = '<script id="language-source" type="text/plain">'
     before, tail = html.split(tag)
     code, after = tail.split('</script>', 1)
     marker = 'def _resolve_names(value, refs):'
-    # Keep the archived v55 publication worker byte-for-byte stable.
-    runtime = once(RUNTIME, "== '55'", "in ('55', '57')") if include_v57 else RUNTIME
+    # Preserve the exact Python source of historical publication workers.
+    runtime = RUNTIME
+    if kernel in ('57', '58'):
+        compatible = ('55', '57', '58') if kernel == '58' else ('55', '57')
+        runtime = once(RUNTIME, "== '55'", f"in {compatible!r}")
     code = once(code, marker, runtime + marker)
     code = once(code, '    protected = None\n    hint_sources = None',
                 '    protected = None\n    template_slots = template_values = None\n    hint_sources = None')
@@ -215,8 +218,8 @@ def _conclude''')
                 r'''    suffix = r"'(?:'|\d)*(?=\[|$)" if not _SHORT_KERNEL else r"(?:'(?:'|\d)*|[₀-₉]+)(?=\[|$)"
     matches = [i for i,p in enumerate(params)
                if re.sub(suffix, '', p, count=1) == token]''')
-    if include_v57:
+    if kernel in ('57', '58'):
         from editor_infer_with import first_match
-        code = first_match(code, once)
+        code = first_match(code, once, kernel=kernel)
     compile(code, 'ada_editor_engine.py', 'exec')
     return before + tag + code + '</script>' + after

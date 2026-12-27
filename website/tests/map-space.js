@@ -19,6 +19,7 @@ const books=[
 books[0].structure='U';
 books[1].structure='S';
 books[1].standard=true;
+books[1].freeSlots=true;
 books[1].adaGenerated=true;
 books[2].structure='N';
 const earlier={...book('old','Earlier Logic',[],'v1'),structure:'S',standard:true};
@@ -59,7 +60,8 @@ assert(count('.spTheory .structureBadge')===2&&node('logic').querySelector('[dat
   'The 3D overview needs the current edition badge independently of proof credits');
 const standard=node('sets').querySelector('a.standardBadge');
 assert(count('.spTheory .standardBadge')===1&&standard?.hash==='#standard-specialisation','Missing 3D standard badge');
-for(const other of node('sets').querySelectorAll('.structureBadge,.adaProofBadge')){
+assert(count('.spTheory .freeSlotsBadge')===1&&node('sets').querySelector('.freeSlotsBadge').hash==='#free-slots','Missing 3D FS badge');
+for(const other of node('sets').querySelectorAll('.structureBadge,.adaProofBadge,.freeSlotsBadge')){
   const box=standard.getBoundingClientRect(),r=other.getBoundingClientRect();
   assert(r.bottom<=box.top||r.top>=box.bottom||r.right<=box.left||r.left>=box.right,'Overlapping 3D badges');
 }

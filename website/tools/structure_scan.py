@@ -12,12 +12,13 @@ def scan(plan):
     if plan.get('boolean') or any(i.get('python') or i.get('useBoolean') for i in plan['imports']):
         return None
     # Only code shipped inside the editor is loaded. A manuscript supplies
-    # ADA statements and, for v57, data replayed by the checked-operation
+    # ADA statements and, from v57 onwards, data replayed by the checked-operation
     # reader. No extension or saved proof verdict is loaded.
-    v57 = plan.get('kernel') == '57'
+    kernel = plan.get('kernel')
+    replay = kernel in ('57', '58')
     html = (Path(__file__).resolve().parents[1] / 'public/editor/index.html').read_text(encoding='utf8')
     with tempfile.TemporaryDirectory() as folder:
-        for name, tag in [('ada', 'ada-source-v57' if v57 else 'ada-source'), ('ada_editor_engine', 'language-source'),
+        for name, tag in [('ada', f'ada-source-v{kernel}' if replay else 'ada-source'), ('ada_editor_engine', 'language-source'),
                           ('ada_saturation', 'saturation-source')]:
             src = html.split(f'<script id="{tag}"', 1)[1].split('>', 1)[1].split('</script>', 1)[0]
             (Path(folder) / (name + '.py')).write_text(src, encoding='utf8')
@@ -26,7 +27,7 @@ def scan(plan):
         cache = editor.DocumentCache()
         cache.uniform_search = False
         cache.search_lines = set()
-        if v57 and plan.get('replayLines'):
+        if replay and plan.get('replayLines'):
             cache.structure_replay = plan['replayLines']
             cache.strict_insertion = True
         result = editor.run_document(plan['lines'], plan['numbers'], imports=plan['imports'],
@@ -40,8 +41,9 @@ def scan(plan):
         rows = []
         for row in result['rows']:
             data = {k: row[k] for k in fields if row.get(k)}
-            if isinstance(row.get('standard'), bool):
-                data['standard'] = row['standard']
+            for key in ('standard', 'freeSlots'):
+                if isinstance(row.get(key), bool):
+                    data[key] = row[key]
             for key in ('dependencies', 'saturation', 'uniformity'):
                 if row.get(key):
                     data[key] = [True]

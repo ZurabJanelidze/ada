@@ -8,6 +8,7 @@ const structureState=StateField.define({
    return effect?effect.value:tr.docChanged||old?.imports!==importSet?null:old
  }
 });
+function supportsStandard(){return kernelVersion==='57'||kernelVersion==='58'}
 function liveStructure(state=editor?.state){
  const record=state?.field(structureState,false);
  return record?.imports===importSet?record:null
@@ -17,7 +18,7 @@ window.adaCurrentStructure=()=>{
  return data?{...data.report,source:editor.state.doc.toString()}:null
 };
 function editorStructureBadge(value,scope){
- const mark=window.ADAStructure?.badge(value,scope);
+ const mark=value==='FS'?window.ADAStructure?.freeSlotsBadge?.(true,scope):window.ADAStructure?.badge(value,scope);
  if(!mark)return null;
  mark.contentEditable='false';
  mark.onmousedown=e=>e.stopPropagation();
@@ -31,6 +32,14 @@ function setStructureBadge(node,value,scope){
  prior?.remove();
  const mark=editorStructureBadge(value,scope);
  if(mark)node.append(mark)
+}
+function setFreeSlotsBadge(node,eligible,scope){
+ const prior=node.querySelector(':scope > .freeSlotsBadge');
+ if(!eligible)prior?.remove();
+ else if(!prior){
+   const badge=editorStructureBadge('FS',scope);
+   if(badge)node.append(badge)
+ }
 }
 class StructureMark extends WidgetType{
  constructor(value,scope){super();this.value=value;this.scope=scope}
@@ -50,7 +59,8 @@ function manuscriptStructureMarks(state,row,i,visible,ranges){
  // multi-sentence line show the individual readings beside the sentences.
  if(line.steps?.filter(Boolean).length>1)
    row.steps.forEach((step,k)=>put(step.to,line.steps[k],'Step'));
- if(snapshot.theorems.has(i))put(row.line.to,snapshot.theorems.get(i),'Theorem')
+ if(snapshot.theorems.has(i))put(row.line.to,snapshot.theorems.get(i),'Theorem');
+ if(snapshot.proofs.freeSlots.has(i))put(row.line.to,'FS','Proof')
 }
 function refreshStructureMarks(state){
  const snapshot=liveStructure(state);
@@ -63,6 +73,7 @@ function refreshStructureMarks(state){
    const badge=window.ADAStructure?.standardBadge?.(true);
    if(badge)holder.append(badge)
  }
+ setFreeSlotsBadge(holder,snapshot?.report.freeSlots===true,'Theory');
  for(const page of editor.dom.querySelectorAll('.fitchPage'))page.refreshStructure?.();
  for(const bar of document.querySelectorAll('#steps .stepbar[data-structure-line]')){
    const line=snapshot?.report.structureLines[+bar.dataset.structureLine];
@@ -74,7 +85,8 @@ function refreshStructureMarks(state){
 // arguments. The theorem seal also covers the statement. Proof actions
 // concern only the deduction, so a defect in the claim cannot erase a proof.
 function structureProofs(report,view){
- const index={unsaturated:new Set(),nonstandard:new Set(),total:0,unknown:{unsaturated:0,nonstandard:0}};
+ const index={unsaturated:new Set(),nonstandard:new Set(),noFreeSlots:new Set(),freeSlots:new Set(),
+   total:0,unknown:{unsaturated:0,nonstandard:0,noFreeSlots:0}};
  if(!view)return index;
  const {structureLines:lines}=report,{meta,units}=view.layout;
  for(const u of units){
@@ -92,13 +104,16 @@ function structureProofs(report,view){
    const body=rows.map(j=>lines[j]);
    const open=g?.closed===false||rows.some(j=>meta[j].cmd==='proof'&&meta[meta[j].end]?.cmd!=='qed');
    if(open||!body.length||body.some(r=>!r||r.value==='?'||r.steps?.includes('?'))){
-     index.unknown.unsaturated++;index.unknown.nonstandard++;continue
+     index.unknown.unsaturated++;index.unknown.nonstandard++;index.unknown.noFreeSlots++;continue
    }
    if(body.some(r=>r.value==='U'||r.value==='N'))index.unsaturated.add(claim);
    if(report.standard!==true){
      if(body.some(r=>r.standard===false))index.nonstandard.add(claim);
      else if(body.some(r=>r.standard!==true))index.unknown.nonstandard++
    }
+   if(report.freeSlots===true||body.every(r=>r.freeSlots===true))index.freeSlots.add(claim);
+   else if(body.some(r=>r.freeSlots===false))index.noFreeSlots.add(claim);
+   else index.unknown.noFreeSlots++
  }
  return index
 }
@@ -129,8 +144,10 @@ window.adaRestoreStructure=record=>{
  for(const [i,entry] of shape.lines.entries()){
    const line=lines[i];
    if(!entry){if(line!=null)return false;continue}
-   if(!known(line?.value)||line.standard!==undefined&&typeof line.standard!=='boolean'||
-      record.standard===true&&line.standard===false)return false;
+   if(!known(line?.value))return false;
+   for(const key of ['standard','freeSlots']){
+     if(line[key]!==undefined&&typeof line[key]!=='boolean'||record[key]===true&&line[key]===false)return false
+   }
    if(entry.steps){
      if(!Array.isArray(line.steps)||entry.steps.length!==line.steps.length||
         entry.steps.some((step,k)=>step?!known(line.steps[k]):line.steps[k]!=null)||
@@ -141,11 +158,17 @@ window.adaRestoreStructure=record=>{
  if(!shape.content||shape.incomplete)values.push('?');
  const summary=structureJoin(values);
  if(!known(record.structure)||record.structure!==summary&&record.structure!=='?')return false;
- const report={structure:record.structure,structureLines:kernelVersion==='57'?lines:
-   lines.map(line=>{if(!line)return null;const {standard,...grade}=line;return grade})};
- if(kernelVersion==='57'&&typeof record.standard==='boolean'&&shape.content&&!shape.incomplete&&
-    record.structure!=='?'&&!lines.some(r=>r?.value==='?'||r?.steps?.includes('?')))
-   report.standard=record.standard;
+ const report={structure:record.structure,structureLines:kernelVersion==='58'?lines:
+   lines.map(line=>{
+     if(!line)return null;
+     const {standard,freeSlots,...grade}=line;
+     if(kernelVersion==='57'&&typeof standard==='boolean')grade.standard=standard;
+     return grade
+   })};
+ if(shape.content&&!shape.incomplete&&record.structure!=='?'&&!lines.some(r=>r?.value==='?'||r?.steps?.includes('?'))){
+   if(supportsStandard()&&typeof record.standard==='boolean')report.standard=record.standard;
+   if(kernelVersion==='58'&&typeof record.freeSlots==='boolean')report.freeSlots=record.freeSlots
+ }
  showStructureReport(report,layout,false);
  return true
 };
@@ -173,7 +196,7 @@ function captureStructure(m){
 // never the saved verdict. Both scans replay them under the current
 // assumptions with search disabled and without a provisional draft pass.
 function structureScanOptions(plan){
- if(kernelVersion!=='57')return {};
+ if(!supportsStandard())return {};
  const stored=currentProofView()?.replayLines;
  if(stored&&Object.keys(stored).length)return {structureReplay:stored,strictInsertion:true};
  // An open manuscript can also have strictly checked steps from this

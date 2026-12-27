@@ -51,7 +51,7 @@ def check_python_zip(encoded, version):
     main, kernel = {
         'v1': ('Order_and_equality_I_v1.py', '54'),
         'v2': ('Order_and_equality_II_v2.py', '53'),
-        'v3': ('A_fresh_look_at_equality_v3.py', '57'),
+        'v3': ('A_fresh_look_at_equality_v3.py', '58'),
     }[version]
     parent='Logic_v1.py'
     with ZipFile(BytesIO(b64decode(encoded,validate=True))) as bundle, tempfile.TemporaryDirectory() as folder:

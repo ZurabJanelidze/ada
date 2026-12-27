@@ -148,14 +148,14 @@ function snapshot() {
       'public/assets/map-sections.js','public/assets/map-routes.js',
       'public/assets/edition-stats.js', 'public/assets/publication-reader.js', 'public/assets/reader-origins.js', 'public/assets/fitch.css', 'public/assets/contexts.js',
       'public/assets/publication-checker.js', 'public/assets/reader-model.js', 'public/assets/publication-export.js', 'public/assets/ada-logo.png',
-      'public/assets/python-export-v54.js', 'public/assets/python-export-v55.js', 'public/assets/python-export-v57.js',
+      'public/assets/python-export-v54.js', 'public/assets/python-export-v55.js', 'public/assets/python-export-v57.js', 'public/assets/python-export-v58.js',
       'public/assets/python-export.js', 'tools/build_python_export.py', 'tools/python_archive.py',
       'src/search/ada_search.py', 'src/search/ada_anna.py', 'src/search/ada_cole.py', 'src/search/ada_lisa.py',
       'src/search/ada_jake.py', 'src/search/ada_iris.py',
       'public/assets/iris-avatar.png', 'public/assets/portraits/iris.webp', 'public/assets/portraits/iris-sm.webp', 'public/assets/portraits/iris-smile.webp',
       'src/search/ada_saturation.py', 'src/search/ada_cooperate.py', 'tools/editor_cooperate.js', 'tools/build_search.py', 'tools/core_runtime.py',
       'tools/editor_engines.py', 'tools/editor_engines.css', 'tools/editor_timer.js',
-      'tools/editor_kernels.py', 'tools/editor_kernels.js', 'tools/editor_fresh_names.py', 'src/editor/ada_v54.py', 'src/editor/ada_v55.py', 'src/editor/ada_v57.py',
+      'tools/editor_kernels.py', 'tools/editor_kernels.js', 'tools/editor_fresh_names.py', 'src/editor/ada_v54.py', 'src/editor/ada_v55.py', 'src/editor/ada_v57.py', 'src/editor/ada_v58.py',
       'tools/editor_lens.js', 'tools/editor_lens.css', 'src/editor/proof_lens.html',
       'tools/editor_discovery.py', 'tools/editor_discovery.js', 'tools/editor_discovery.css',
       'tools/editor_checks.py', 'tools/editor_checks.js', 'tools/editor_without_boolean.py',
@@ -225,7 +225,7 @@ function snapshot() {
     return bytes;
   };
   const model = checkAsset('reader-model');
-  for (const version of ['53','54','55','57']) {
+  for (const version of ['53','54','55','57','58']) {
     const legacy = version==='53';
     const tag = '<script id="ada-source-v'+version+'" type="text/plain">';
     const embedded = legacy ? core : editor.split(tag)[1]?.split('</script>')[0];

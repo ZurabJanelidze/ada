@@ -73,8 +73,8 @@
   // This includes explicit arguments, nested proofs and a separate proof link.
   // The typesetter can omit an address (in particular the final QED).
   function structureIndex({rows,verification},lines){
-    const proofs=new Map(),links=new Map(),unsaturated=new Set(),nonstandard=new Set();
-    if(!window.ADAStructure || !Array.isArray(lines) || lines.length!==rows.length)return {proofs,links,unsaturated,nonstandard};
+    const proofs=new Map(),links=new Map(),unsaturated=new Set(),nonstandard=new Set(),freeSlots=new Map();
+    if(!window.ADAStructure || !Array.isArray(lines) || lines.length!==rows.length)return {proofs,links,unsaturated,nonstandard,freeSlots};
     const positions=new Map();
     for(const [i,r] of rows.entries()){
       positions.set(r.num,i);
@@ -98,9 +98,15 @@
       if(value==='U'||value==='N')unsaturated.add(stamp);
       // A negative verdict on the whole edition cannot identify which proof
       // uses a non-standard specialisation. Require evidence in this body.
-      if(body.some(line=>line.standard===false))nonstandard.add(stamp)
+      if(body.some(line=>line.standard===false))nonstandard.add(stamp);
+      // A positive summary covers every proof. Otherwise require per-line
+      // evidence on the entire body, including nested and folded steps.
+      if(body.some(line=>line.freeSlots===false))freeSlots.set(stamp,false);
+      // Implicit Proof and QED commands have private addresses. Their
+      // checks are already included in the owning sentence's line reading.
+      else if(body.every(line=>line.freeSlots===true))freeSlots.set(stamp,true)
     }
-    return {proofs,lines,links,unsaturated,nonstandard}
+    return {proofs,lines,links,unsaturated,nonstandard,freeSlots}
   }
   function structureBadge(value,scope){
     return value?window.ADAStructure?.badge(value,scope)?.outerHTML||'':''
@@ -482,6 +488,7 @@
         '<div class="math readingText">'+(e.statementValue!==e.value?structureBadge(e.statementValue,'Statement'):'')+
         prose(e.body)+'</div><div class="entryFoot">'+
         (e.proof.length?'<span class="proofControl">'+control('proof','Proof')+structureBadge(e.proofValue,'Proof')+
+          (window.ADAStructure?.freeSlotsBadge?.(structure.freeSlots.get(e.stamp)??item.freeSlots,'Proof')?.outerHTML||'')+
           '</span>'+control('fitch','Fitch'):'')+(e.notes.length?control('notes','Notation guide'):'')+
         (e.cited.size?control('cites','Cited by '+e.cited.size):'')+
         (e.kind==='Conjecture'?'<span>'+icon('clock',14)+' Open conjecture</span>':'')+
@@ -706,7 +713,8 @@
     const proofFilters=[
       {key:'unbadged',label:'unbadged',detail:'without an [ADA] badge',matches:e=>!generated.has(e.stamp)},
       {key:'unsaturated',label:'non-saturated',detail:'with unsaturated deductions',matches:e=>structure.unsaturated.has(e.stamp)},
-      {key:'nonstandard',label:'non-standard',detail:'with non-standard specialisations',matches:e=>item.standard!==true&&structure.nonstandard.has(e.stamp)}
+      {key:'nonstandard',label:'non-standard',detail:'with non-standard specialisations',matches:e=>item.standard!==true&&structure.nonstandard.has(e.stamp)},
+      {key:'no-fs',label:'non-FS',detail:'outside the free-slot convention',matches:e=>structure.freeSlots.get(e.stamp)===false}
     ];
     outline.innerHTML='<div class="sideTitle">Contents</div>'+
       '<div id="axiom-contents" hidden><a href="#axioms">Axioms and axiom-definitions</a></div>'+sections.map(s=>
@@ -782,6 +790,18 @@
           tail.append(badge)
         }
       })
+    }
+    function refreshFreeSlots(){
+      for(const control of article.querySelectorAll('.proofControl')){
+        const stamp=control.closest('.entry').dataset.entry;
+        const eligible=structure.freeSlots.get(stamp)??item.freeSlots;
+        const old=control.querySelector('.freeSlotsBadge');
+        if(eligible!==true)old?.remove();
+        else if(!old){
+          const badge=window.ADAStructure?.freeSlotsBadge?.(true,'Proof');
+          if(badge)control.append(badge)
+        }
+      }
     }
     function updateProofCount(){
       for(const {key,label,detail,matches} of proofFilters){
@@ -869,6 +889,7 @@
     function refreshCredits(rechecked=false){
       const before=generated;
       generated=credits();
+      refreshFreeSlots();
       updateProofCount();
       updateSubsectionBadges();
       for(const panel of article.querySelectorAll('.drawer:not([hidden])')){

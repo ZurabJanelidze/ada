@@ -7,7 +7,7 @@
 <p>The <strong>expressions</strong> form the least class containing every word of the following shape, where <i>n</i> ≥ 0, each <i>u</i><sub>i</sub> is a finite string of literals, possibly empty, and each <i>E</i><sub>i</sub> is an expression.</p>
 <p><code>u₀[E₁]u₁ … [Eₙ]uₙ</code></p>
 <p>For <i>n</i> = 0 this gives every literal word, including <i>ε</i>. Equivalently, count an opening bracket as +1 and a closing bracket as −1. Every prefix must have nonnegative count and the final count must be zero. Thus <code>][</code> fails even though its final count is zero.</p>
-<p>The outermost bracket pairs determine the decomposition uniquely. Their contents, in order, are the immediate <strong>children</strong> or components. Recursing gives a finite rooted ordered tree. Emptying the immediate children gives the root <strong>head</strong>, also called its <strong>token</strong>. Its <strong>arity</strong> is the number of these children. A <strong>slot</strong> is a child equal to <i>ε</i>, at any depth. Count literal pairs <code>[]</code> throughout the word to find the number of written slots. In v57, the <strong>order</strong> used in specialisation counts only the free slots.</p>
+<p>The outermost bracket pairs determine the decomposition uniquely. Their contents, in order, are the immediate <strong>children</strong> or components. Recursing gives a finite rooted ordered tree. Emptying the immediate children gives the root <strong>head</strong>, also called its <strong>token</strong>. Its <strong>arity</strong> is the number of these children. A <strong>slot</strong> is a child equal to <i>ε</i>, at any depth. Count literal pairs <code>[]</code> throughout the word to find the number of written slots. In v57 and v58, the <strong>order</strong> used in specialisation counts only the free slots.</p>
 <table>
 <thead><tr><th>Word</th><th>Root head</th><th>Children</th><th>Arity</th><th>Written slots</th></tr></thead>
 <tbody>
@@ -207,7 +207,7 @@ assert ada.semanticEquivalence(result, expected, ("R[][]",))</code></pre>
 <p><strong>Citation</strong> selects facts already available, using <a href="#semantics">evidence equivalence</a> in the current vocabulary. You may repeat facts or cite them in another order. Citation keeps a group intact. Citing a rule gives the rule itself. To obtain its consequences use <strong>full application</strong>.</p>
 <ol>
 <li>Choose a well-scoped inference matching available evidence. List its distinct locally owned inputs in order of first direct declaration.</li>
-<li>Supply replacements in declaration order, or name individual inputs. Check every supplied input, even an unused one. Compute the simultaneous instance and check scope again. In v57 an omitted input may occur anywhere in the list if no use of its pin survives. For example, replacing <code>Z()</code> by <code>false</code> removes the argument of <code>Z(z)</code>. If this was the only use of <code>z</code>, no value for <code>z</code> is needed.</li>
+<li>Supply replacements in declaration order, or name individual inputs. Check every supplied input, even an unused one. Compute the simultaneous instance and check scope again. In v57 and v58 an omitted input may occur anywhere in the list if no use of its pin survives. For example, replacing <code>Z()</code> by <code>false</code> removes the argument of <code>Z(z)</code>. If this was the only use of <code>z</code>, no value for <code>z</code> is needed.</li>
 <li>At the root only, remove repeated local declarations and unused input declarations. Choose fresh spellings for distinct output bindings, avoiding the context, prior history and supplied expressions.</li>
 <li>Every remaining left component must be supported by a fact. A used unsupplied input, a fixed bare condition or a direct open position blocks the application. There must also be no direct empty output.</li>
 <li>Add the entire right side together. Its output declarations and facts enter the context in one step.</li>
@@ -224,11 +224,11 @@ Conclude by Axiom 1.3 with P(): Q(a). QED.</code></pre>
 </details>
 
 <h3>Supplying positional templates</h3>
-<p>In v57, a standard replacement for a formulator of arity <i>n</i> is a well-scoped formula with at most <i>n</i> free slots. A bare ordinary name must already be declared. A bare transcript pattern such as <code>@[]</code> is reserved.</p>
+<p>In v57, a plain replacement for a formulator of arity <i>n</i> is a well-scoped formula with at most <i>n</i> free slots. A bare ordinary name must already be declared. A bare transcript pattern such as <code>@[]</code> is reserved.</p>
 <p>The first declaration of each local pin reserves all its slots. Count the remaining slots from left to right, including those in later occurrences of that pin. A name already fixed in the surrounding context is a reference, so its slots are available. In Python, <code>ada.order(expression, context)</code> gives the free count and <code>ada.writtenOrder(expression)</code> gives the literal count.</p>
-<p>If the replacement has <i>m</i> free slots, fill them from the first <i>m</i> arguments in order. Drop the remaining arguments. For example, substituting <code>S[][]</code> for <code>R[][][]</code> changes <code>R[a][b][c]</code> into <code>S[a][b]</code>. Substituting <code>false</code> for <code>Z()</code> discards every argument of <code>Z()</code>.</p>
+<p>In v57 and v58, if the replacement has <i>m</i> free slots and <i>m</i> ≤ <i>n</i>, fill them from the first <i>m</i> arguments in order. Drop the remaining arguments. For example, substituting <code>S[][]</code> for <code>R[][][]</code> changes <code>R[a][b][c]</code> into <code>S[a][b]</code>. Substituting <code>false</code> for <code>Z()</code> discards every argument of <code>Z()</code>.</p>
 <ul>
-<li>All free slots must have the same immediate parent. This keeps any pin shared among incoming arguments intact.</li>
+<li>In v57 all free slots must have the same immediate parent. In v58 they may have different parents under the <a href="#free-slots-only">FS conditions</a>. Both kernels preserve shared pins.</li>
 <li>No free slot may be a direct output of an inference. Filling such a slot could turn a fixed name into an apparent fresh witness.</li>
 </ul>
 <p>Transform the original children first. At a supplied head, insert the retained children into a fresh copy of the replacement, keeping the brackets around every slot. Remove the direct declarations of the supplied parameters. Do not run the substitution over a newly inserted head. Keep shared outside references together and freshen private bindings separately in each copy.</p>
@@ -236,7 +236,7 @@ Conclude by Axiom 1.3 with P(): Q(a). QED.</code></pre>
 <thead><tr><th>Replacement</th><th>Test</th></tr></thead>
 <tbody>
 <tr><td><code>R[H[][]]</code></td><td>Admissible for a binary input with these names fixed. Both slots have parent <code>H[][]</code>.</td></tr>
-<tr><td><code>H[P[]][Q[]]</code></td><td>Two slots under different parents. A binary positional supply fails.</td></tr>
+<tr><td><code>H[P[]][Q[]]</code></td><td>With these names fixed, v58 takes <i>a</i> and <i>b</i> to <code>H[P[a]][Q[b]]</code> under the FS conditions. In v57 the two different parents prevent a positional supply.</td></tr>
 <tr><td><code>K[G[]][G[a]]</code></td><td>With <code>K[][]</code> and <i>a</i> fixed, the first child declares <code>G[]</code>. Its slot is protected, so the order is zero. Fixing <code>G[]</code> outside instead gives order one.</td></tr>
 <tr><td><code>Q[]</code> filled with <code>[x][P[x]]</code></td><td>The result is <code>Q[[x][P[x]]]</code>. The group keeps its own binding.</td></tr>
 </tbody>
@@ -251,6 +251,16 @@ assert context.apply(rule, "P[R[]]") == "[H[P[R[]]]][P[R[b]]]"</code></pre>
 <details><summary>Exercise · Substitute two inputs at once</summary>
 <p>In <code>[F[]][G[]]:[F[G[]]]</code> supply <code>P[Q[]]</code> and <code>Q[R[]]</code> respectively, with <i>P</i>, <i>Q</i> and <i>R</i> fixed unary. The transformed inner expression is <code>Q[R[]]</code>. The outer replacement takes that whole expression, giving the instance <code>:[P[Q[Q[R[]]]]]</code>.</p>
 </details>
+
+<h3>Free slots only</h3>
+<p>In v58 the <a href="structure.html#free-slots"><strong>FS</strong> badge</a> records how a proof specialised each formulator. Supply a plain template. Read its free <code>[]</code> slots from left to right, even at different depths and under different parents. Skip the slots reserved by the first declaration of each local pin.</p>
+<ul>
+<li>A nullary formulator takes a template with no free slots.</li>
+<li>A unary formulator takes zero, one or two free slots. Zero discards the argument. Two copies it into both slots. For example, supplying <code>M[][]</code> for <code>F[]</code> takes <code>F[a]</code> to <code>M[a][a]</code>.</li>
+<li>For arity two or higher, supply exactly as many free slots as arguments. For example, <code>M[P[]][]</code> takes <i>a</i> and <i>b</i> to <code>M[P[a]][b]</code>.</li>
+</ul>
+<p>Each use of the specialised formulator in the original rule must have filled arguments and must own no pin for those arguments. The witness and scope checks still apply. Some older templates remain valid outside FS. For example, dropping the last argument of a ternary formulator is standard and falls outside FS.</p>
+<p>Named abstractions and explicit lists of positions remain available. Either excludes FS, even for an identity map. With two inputs and <code>M[][]</code> fixed, the plain template <code>M[][]</code> can earn both <strong>FS</strong> and <strong>Std</strong>. The Python input <code>("M[][]", [1, 2])</code> earns only <strong>Std</strong>. In the unary example above, copying the same argument earns only <strong>FS</strong>.</p>
 
 <h3>Supplying a named abstraction</h3>
 <p>To repeat, permute or ignore arguments, use an abstraction such as <code>(u) ↦ (G(u,u))</code>. The list must have exactly one distinct nullary parameter per place and be nonempty. Its parameters are local to the body and may shadow ambient names there. The body must be a single nonbare formula other than a transcript. Every ordinary head in it must be fixed, a parameter or locally pinned.</p>

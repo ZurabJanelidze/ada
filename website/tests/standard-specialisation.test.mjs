@@ -45,3 +45,50 @@ test('partial inspection, a legacy result or a restored proof supplies no verdic
   unknown({...layout,lines:[{at:0},{steps:[[-1,5]]}]},rows());
   unknown({...layout,lines:[{at:-1},{steps:[[1,5]]}]},rows());
 });
+
+test('free slots and standard specialisation are independent including hidden proof commands',()=>{
+  const checked=rows().map(r=>'standard' in r?{...r,freeSlots:true}:r);
+  for(const standard of [true,false]){
+    for(const freeSlots of [true,false]){
+      const result=report(layout,checked.with(4,{...checked[4],standard,freeSlots}));
+      assert.equal(result.freeSlots,freeSlots);
+      assert.equal(result.standard,standard);
+      // A whole-document pass is compact. Otherwise proofs retain local evidence.
+      if(!freeSlots){
+        assert.equal(result.structureLines[0].freeSlots,true);
+        assert.equal(result.structureLines[1].freeSlots,false);
+      }
+    }
+  }
+  for(const change of [{freeSlots:undefined},{restored:true},{pending:true},{status:'error'}]){
+    const result=report(layout,checked.with(3,{...checked[3],...change}));
+    assert.equal(result.freeSlots,undefined);
+    assert.equal(result.structureLines[1].freeSlots,undefined);
+  }
+  const legacy=report(layout,rows());
+  assert.equal(legacy.freeSlots,undefined);
+  assert.ok(legacy.structureLines.every(line=>!('freeSlots' in line)));
+});
+
+test('proof index separates named inputs, unary duplication and unfinished proofs',()=>{
+  const ui=readFileSync(new URL('../tools/editor_structure.js',import.meta.url),'utf8');
+  const index=runInNewContext(ui.slice(ui.indexOf('function structureProofs('),
+    ui.indexOf('function showStructureReport('))+'\nstructureProofs',{unitHasWrittenProof:()=>true});
+  const units=[0,2,4,6].map(claim=>({claim,body:[claim+1],rows:[claim,claim+1]}));
+  const view={layout:{units,meta:Array.from({length:8},()=>({}))}};
+  const ok={value:'S',standard:true,freeSlots:true};
+  const mixed=index({structureLines:[
+    ok,{...ok,freeSlots:false},ok,{...ok,standard:false},
+    {...ok,freeSlots:false},ok,ok,{value:'?'}
+  ]},view);
+  assert.deepEqual([...mixed.noFreeSlots],[0]);
+  assert.deepEqual([...mixed.freeSlots],[2,4]);
+  assert.deepEqual([...mixed.nonstandard],[2]);
+  assert.equal(mixed.unknown.noFreeSlots,1);
+  const complete=index({freeSlots:true,structureLines:Array(8).fill({value:'S'})},view);
+  assert.deepEqual([...complete.freeSlots],[0,2,4,6]);
+  const legacy=index({standard:true,structureLines:Array(8).fill({value:'S'})},view);
+  assert.equal(legacy.unknown.noFreeSlots,4);
+  assert.equal(legacy.noFreeSlots.size,0);
+  assert.equal(legacy.freeSlots.size,0);
+});

@@ -4,7 +4,8 @@ const previousResult=$('#prevUnproved'),nextResult=$('#nextUnproved');
 const proofFilters={
  unbadged:{button:$('#nextUnbadged'),caption:'No badge',detail:'Without [ADA] credit',description:'proof without an ADA badge',label:'unbadged'},
  unsaturated:{button:$('#nextUnsaturatedProof'),caption:'No S',detail:'Non-saturated proofs',description:'non-saturated proof',label:'non-saturated'},
- nonstandard:{button:$('#nextNonstandardProof'),caption:'No Std',detail:'Non-standard specialisations',description:'proof with a non-standard specialisation',label:'non-standard'}
+ nonstandard:{button:$('#nextNonstandardProof'),caption:'No Std',detail:'Non-standard specialisations',description:'proof with a non-standard specialisation',label:'non-standard'},
+ noFreeSlots:{button:$('#nextNoFreeSlotsProof'),caption:'No FS',detail:'Outside the FS convention',description:'proof outside the free-slot convention',label:'outside the free-slot convention'}
 };
 function unitHasWrittenProof(view,u){
  if(!view.states[u.index])return false;
@@ -45,9 +46,13 @@ function setProofCount(scope,count,extra=''){
  button.setAttribute('aria-label',label)
 }
 function refreshProofCounts(reading){
- for(const scope of ['unsaturated','nonstandard']){
-   if(scope==='nonstandard'&&kernelVersion!=='57'){
-     setProofCount(scope,'–',' · Select kernel v57 to check specialisations.');
+ for(const scope of ['unsaturated','nonstandard','noFreeSlots']){
+   if(scope==='nonstandard'&&!supportsStandard()){
+     setProofCount(scope,'–',' · Select kernel v57 or v58 to check specialisations.');
+     continue
+   }
+   if(scope==='noFreeSlots'&&kernelVersion!=='58'){
+     setProofCount(scope,'–',' · Select kernel v58 to check for free-slot specialisations.');
      continue
    }
    if(!reading){setProofCount(scope,'…',' · Awaiting the structure scan.');continue}

@@ -42,6 +42,7 @@ def proof_navigation(html):
         <button type="button" disabled id="nextUnbadged" class="proofCount" title="Next proof without an ADA badge" aria-label="Next proof without an ADA badge"><span class="badgeCount">0</span><i data-i="chevron-down"></i></button>
         <button type="button" disabled hidden id="nextUnsaturatedProof" class="proofCount" aria-label="Next non-saturated proof"><span class="badgeCount">…</span><i data-i="chevron-down"></i></button>
         <button type="button" disabled hidden id="nextNonstandardProof" class="proofCount" aria-label="Next proof with a non-standard specialisation"><span class="badgeCount">…</span><i data-i="chevron-down"></i></button>
+        <button type="button" disabled hidden id="nextNoFreeSlotsProof" class="proofCount" aria-label="Next proof outside the free-slot convention"><span class="badgeCount">…</span><i data-i="chevron-down"></i></button>
       </div>
       <div class="grow"></div>
       <button id="exportPDF"''')

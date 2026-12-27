@@ -10,16 +10,16 @@ for page in ['index','map','about',*RELEASES]:
  parent='../' if detail else ''
  revision=30
  styles=['assets/site.css?v=15','assets/wordmark.css',f'assets/ada-theme.css?v={revision}']
- scripts=['data/catalogue.js','assets/app.js?v=41']
+ scripts=['data/catalogue.js','assets/app.js?v=42']
  if page in ('index','map') or detail:
   styles.append('assets/proof-badge.css')
-  scripts.insert(1,'assets/edition-stats.js?v=20')
+  scripts.insert(1,'assets/edition-stats.js?v=21')
  if page in ('index','map'):
-  styles.extend(['assets/structure-badge.css?v=2','assets/catalogue-badges.css?v=3'])
-  scripts.insert(-1,'assets/structure-badge.js?v=2')
+  styles.extend(['assets/structure-badge.css?v=3','assets/catalogue-badges.css?v=4'])
+  scripts.insert(-1,'assets/structure-badge.js?v=3')
  if page=='map':
-  styles.append('assets/map-space.css?v=4')
-  scripts[-1:-1]=['assets/map-sections.js?v=1','assets/map-routes.js?v=1','assets/map-space.js?v=5']
+  styles.append('assets/map-space.css?v=5')
+  scripts[-1:-1]=['assets/map-sections.js?v=1','assets/map-routes.js?v=1','assets/map-space.js?v=6']
  if page=='index':
   scripts.extend('assets/ada-'+part+'.js' for part in ('streams','face','hands','gem','motion'))
  if detail:

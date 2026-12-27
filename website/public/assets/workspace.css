@@ -20,13 +20,15 @@
 .document-list:has(.adaProofBadge){--proof-width:38px}
 .document-list:has(.structureBadge){--structure-width:calc(1.45rem + 8px)}
 .document-list:has(.standardBadge){--standard-width:calc(2.15rem + 8px)}
+.document-list:has(.freeSlotsBadge){--slots-width:calc(2.15rem + 8px)}
 .draft-document,.published-document{display:grid;align-items:center;
-  grid-template-columns:minmax(0,1fr) var(--proof-width,0px) var(--structure-width,0px) var(--standard-width,0px)}
-.document-list:has(.structureBadge,.standardBadge) .draft-document{padding-right:8px}
+  grid-template-columns:minmax(0,1fr) var(--proof-width,0px) var(--structure-width,0px) var(--standard-width,0px) var(--slots-width,0px)}
+.document-list:has(.structureBadge,.standardBadge,.freeSlotsBadge) .draft-document{padding-right:8px}
 .document-list .adaProofBadge{grid-column:2}
 .document-list .structureBadge{grid-column:3}
 .document-list .standardBadge{grid-column:4}
-.cloud-dialog :is(.structureBadge,.standardBadge){margin-left:6px}
+.document-list .freeSlotsBadge{grid-column:5}
+.cloud-dialog :is(.structureBadge,.standardBadge,.freeSlotsBadge){margin-left:6px}
 .cloud-dialog .adaProofBadge{--ada-badge-size:24px;margin-left:6px;vertical-align:middle}
 .document-list .ico{color:var(--berry)}
 .document-list .doc-title{color:var(--ink);font:400 24px/1.25 var(--serif);letter-spacing:-.022em;overflow-wrap:anywhere}
@@ -67,7 +69,7 @@
  .document-list .doc-version{grid-column:2}
  .document-list time{font-size:13px}
  @media(max-width:420px){
-  .document-list:has(.standardBadge) :is(.doc-version,time){grid-column:2/-1;text-align:left}
+  .document-list:has(.standardBadge,.freeSlotsBadge) :is(.doc-version,time){grid-column:2/-1;text-align:left}
  }
  .document-list .ico:last-child{display:none}
  .pub-grid{grid-template-columns:minmax(0,1fr);gap:32px}
@@ -95,7 +97,7 @@
 .published-work .edition-history{margin:20px 0 0;padding:16px 0 0;border-top:1px solid var(--line);border-bottom:0}
 .published-work .edition-history h3{margin:0 0 8px 12px;font:600 12px/1.35 var(--ui);text-transform:uppercase;letter-spacing:.09em;color:var(--muted)}
 .published-work #outline .edition-history a:first-child{display:flex;gap:3px 9px;align-items:baseline}
-.published-work #outline :is(.structureBadge,.standardBadge){display:inline-flex;padding:0;margin:4px}
+.published-work #outline :is(.structureBadge,.standardBadge,.freeSlotsBadge){display:inline-flex;padding:0;margin:4px}
 .published-work #outline .adaProofBadge{--ada-badge-size:24px;display:inline-flex;padding:0;margin:4px;border-radius:50%}
 .published-work #outline .parent-links{margin:0 0 8px;padding:0;border:0;display:block}
 .published-work #original-file{margin:28px 0 15px}

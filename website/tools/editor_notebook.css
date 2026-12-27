@@ -47,6 +47,7 @@
 .nbPaper .nbRight{right:3px;width:60px;justify-content:flex-start}
 #languageView .nbSide button:not(.adaQedBadge),#languageView .nbCoverTools button,#languageView .nbAdd{display:inline-flex;align-items:center;justify-content:center;font:inherit;line-height:1.2;color:inherit;white-space:nowrap;padding:2px 3px;height:auto;width:auto;min-width:0;min-height:0;background:none;border:none;border-radius:3px;gap:0;cursor:pointer}
 #languageView .nbSide button:not(.adaQedBadge):is(:hover,:focus-visible),#languageView .nbCoverTools button:is(:hover,:focus-visible),#languageView .nbAdd:is(:hover,:focus-visible){color:var(--green);background:var(--mint)}
+.nbPaper .nbSide .freeSlotsBadge{height:12px;width:17px;min-width:17px;font-size:7px}
 .nbPaper .nbSide .structureBadge,.nbPaper .nbSide .adaQedBadge{height:12px;width:12px;min-width:12px;flex:none;font-size:7px;vertical-align:middle}
 #languageView .nbSide .nbNumber{font:8px/1.2 system-ui;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums;max-width:35px}
 #languageView .nbSide[data-current] .nbNumber{font-weight:750;color:var(--green)}

@@ -1,5 +1,5 @@
 import {pythonArchive, archiveStatements, matchingArchive, storedPython} from './python.mjs';
-import {packStructure, readStructure, standardFlag} from './structure.mjs';
+import {packStructure, readStructure, specialisationFlags} from './structure.mjs';
 import standardEditions from './standard-editions.json' with {type:'json'};
 import {messages} from './messages.mjs';
 import {countFormulators} from './replay.mjs';
@@ -327,7 +327,7 @@ function draftStructure(raw,report) {
     const packed=packStructure(report,body.split('\n').length);
     if(!packed)return null;
     const shape=structureShape(body);
-    const positive=report.structure==='S'||report.structure==='U'||report.standard===true;
+    const positive=report.structure==='S'||report.structure==='U'||report.standard===true||report.freeSlots===true;
     if(positive && (!shape.content||shape.incomplete))return null;
     if(shape.lines.length!==report.structureLines.length)return null;
     for(const [index,line] of shape.lines.entries()){
@@ -360,7 +360,7 @@ async function finishStructure(request,db,user,id) {
         AND d.raw=publications.raw) RETURNING id`).bind(packed,id,revision,id,user.id,revision)
   ]);
   requireValue(saved.results.length,conflict,409);
-  return json({structure:packed[0],...standardFlag(packed.slice(-2)),published:!!published.results.length});
+  return json({structure:packed[0],...specialisationFlags(packed.slice(-3)),published:!!published.results.length});
 }
 const conflict = 'This draft has changed. Reopen it or save your edits as a new draft.';
 function optionalId(id) {
@@ -693,25 +693,29 @@ export async function generatedSourceHash(raw, report, manuscript) {
   }
 }
 
-const publicationFields = 'id, title, author, edition, parents, ancestors, summary, published_at AS publishedAt, substr(structure_lines,1,1) AS structure, substr(structure_lines,-2) AS standardCode';
+const publicationFields = 'id, title, author, edition, parents, ancestors, summary, published_at AS publishedAt, substr(structure_lines,1,1) AS structure, substr(structure_lines,-3) AS standardCode';
 const publicRows = 'publications p LEFT JOIN publication_covers c ON c.publication_id=p.id';
 const displayTitle = "COALESCE(json_extract(c.cover,'$.title'),p.title)";
 // For the editions verified before the editor recorded the property, require
 // both the exact source and its independently replayed archive. The same ID
 // may later hold a different proof. Never pass these lookup keys to clients.
-const standardFields = `substr(p.structure_lines,-2) AS standardCode,
+const standardFields = `substr(p.structure_lines,-3) AS standardCode,
   json_extract(p.proof_stats,'$.sourceHash') AS standardSource,
-  CASE WHEN json_extract(p.proof_stats,'$.kernel')='57' AND ${completedProofReport}
+  json_extract(p.proof_stats,'$.kernel') AS structureKernel,
+  CASE WHEN json_extract(p.proof_stats,'$.kernel') IN ('57','58') AND ${completedProofReport}
     THEN (SELECT a.payload_hash FROM publication_python a WHERE ${matchingArchive}) END AS standardArchive`;
-function editionStructure({standardCode,standardSource,standardArchive,standard,...row}) {
-  const verified=Object.hasOwn(standardEditions,standardSource) && standardEditions[standardSource]===standardArchive;
-  if (!standardArchive || verified) {
-    // As for the summary, never surface line verdicts from an unsupported
-    // edition or let a draft scan contradict an independently verified copy.
-    for (const line of row.structureLines||[]) if (line) delete line.standard;
-    return verified ? {...row,standard:true} : row;
+function editionStructure({standardCode,standardSource,standardArchive,structureKernel,standard,freeSlots,...row}) {
+  const verified=structureKernel==='57' && Object.hasOwn(standardEditions,standardSource) && standardEditions[standardSource]===standardArchive;
+  // A draft scan can use a newer kernel than its publication. Only expose
+  // evidence supported by the actual edition and its matching archive.
+  const flags=standardArchive ? specialisationFlags(standardCode) : {};
+  if (structureKernel!=='58') delete flags.freeSlots;
+  if (verified) flags.standard=true;
+  for (const line of row.structureLines||[]) if (line) {
+    if (!standardArchive || verified) delete line.standard;
+    if (!standardArchive || structureKernel!=='58') delete line.freeSlots;
   }
-  return {...row,...standardFlag(standardCode)};
+  return {...row,...flags};
 }
 const displayFields = `p.id, ${displayTitle} AS title, p.author, p.edition, p.parents, p.ancestors, ${generatedField},
   p.manuscript_hash AS manuscriptHash, substr(p.structure_lines,1,1) AS structure, ${standardFields},
@@ -1225,7 +1229,8 @@ async function publish(request, url, env, user, updateId=null) {
   const [saved]=await env.DB.batch([insert,...archiveStatements(env.DB,id,archive)]);
   const row=saved.results[0];
   requireValue(row,stale,409);
-  if (report.kernel==='57') {
+  if (['57','58'].includes(report.kernel)) {
+    row.structureKernel=report.kernel;
     row.standardArchive=archive.digest;
     row.standardSource=report.sourceHash;
   }
@@ -1470,9 +1475,9 @@ async function route(request, env) {
   if (kind === 'publications' && method === 'PUT' && id) return publish(request,url,env,user,id);
   if (kind === 'drafts') {
     if (method === 'GET' && !id) {
-      const rows = await db.prepare(`SELECT ${draftFields}, substr(structure_lines,1,1) AS structure, substr(structure_lines,-2) AS standardCode FROM drafts WHERE owner=? ORDER BY updated_at DESC`)
+      const rows = await db.prepare(`SELECT ${draftFields}, substr(structure_lines,1,1) AS structure, substr(structure_lines,-3) AS standardCode FROM drafts WHERE owner=? ORDER BY updated_at DESC`)
         .bind(user.id).all();
-      return json({ drafts: rows.results.map(({standardCode,...row})=>({...row,...standardFlag(standardCode)})) });
+      return json({ drafts: rows.results.map(({standardCode,...row})=>({...row,...specialisationFlags(standardCode)})) });
     }
     if (method === 'GET') {
       // Recovery reads are owner-only. An exact draft/revision receipt

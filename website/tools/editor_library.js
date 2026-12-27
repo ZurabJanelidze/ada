@@ -53,7 +53,9 @@ function appendEditionBadge(node,publication){
  // The open manuscript has its own live summary, which changes on edits.
  if(node.id!=='docname'){
    const standard=window.ADAStructure?.standardBadge?.(publication.standard);
-   if(standard)node.append(standard)
+   if(standard)node.append(standard);
+   const freeSlots=window.ADAStructure?.freeSlotsBadge?.(publication.freeSlots);
+   if(freeSlots)node.append(freeSlots)
  }
 }
 async function inheritedBadges(desk,items){
@@ -529,7 +531,8 @@ window.adaStructureForFile=raw=>{
  const steps=log?JSON.parse(log[1])?.replayLines:null;
  if(JSON.stringify(steps??{})!==liveStructure()?.replay)return;
  return {structure:data.structure,structureLines:data.structureLines,
-   ...(typeof data.standard==='boolean'?{standard:data.standard}:{})}
+   ...(typeof data.standard==='boolean'?{standard:data.standard}:{}),
+   ...(typeof data.freeSlots==='boolean'?{freeSlots:data.freeSlots}:{})}
 };
 
 // Fill only explicit requests inside a written proof. Candidates do not
@@ -655,7 +658,7 @@ function workspaceAPI(resolvedParents){
        proofRecord.view.replayLines=record.replayLines=stats.replayLines;
        save()
      }
-     if(kernel==='57' && liveStructure()?.replay!==JSON.stringify(record?.replayLines??{})){
+     if((kernel==='57'||kernel==='58') && liveStructure()?.replay!==JSON.stringify(record?.replayLines??{})){
        stopStructureWorker();
        editor.dispatch({effects:structureEffect.of(null)});
        scheduleStructure(0)
@@ -815,8 +818,9 @@ function applyStoredStructure(record,isDraft){
  if(!record)return;
  // Older negative summaries never identified the offending proofs.
  // Rescan them instead of treating every proof as non-standard.
- if((kernelVersion!=='57'||record.standard===true||
-    record.standard===false&&record.structureLines?.some(r=>r?.standard===false))&&
+ const known=field=>record[field]===true||
+    record[field]===false&&record.structureLines?.some(r=>r?.[field]===false);
+ if((!supportsStandard()||known('standard'))&&(kernelVersion!=='58'||known('freeSlots'))&&
     record.structure!=='?'&&record.structureLines&&!record.structureLines.some(r=>
     r?.value==='?'||r?.steps?.includes('?'))&&window.adaRestoreStructure?.(record))return;
  scheduleStructure(350);

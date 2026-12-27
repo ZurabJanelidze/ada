@@ -46,7 +46,7 @@
 /* The gutter dedicates a lane to the line reading. Place it before the
    existing marks, so changing a property never shifts the source. */
 #manuscriptStructure:not(:empty){display:inline-flex;align-items:center;gap:5px;margin-inline:6px 2px}
-body.hideStructureBadges :is(.structureBadge,#manuscriptStructure){display:none!important}
+body.hideStructureBadges :is(.structureBadge,.freeSlotsBadge,#manuscriptStructure){display:none!important}
 :where(body:not(.hideStructureBadges)) #editor .gutterbox{min-width:calc(88px + var(--digits,2)*.63em);padding-left:24px}
 #editor .gutterbox>.structureBadge{
  position:absolute;left:3px;top:50%;transform:translateY(-50%);margin:0;
@@ -59,6 +59,9 @@ body.hideStructureBadges :is(.structureBadge,#manuscriptStructure){display:none!
  width:18px;height:18px;font-size:12px;vertical-align:middle
 }
 #editor .cm-line .structureBadge{margin-inline:.3em .12em}
+#editor .cm-line .freeSlotsBadge,#editor .fitchPage .freeSlotsBadge{
+ height:18px;width:26px;font-size:11px;vertical-align:middle;margin-inline:.2em
+}
 @media (max-height:805px){
  #editorHeader #proofOptionsPanel>button{height:31px}
 }

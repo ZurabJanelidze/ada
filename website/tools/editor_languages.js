@@ -17,7 +17,7 @@ function badgeControls(){
  // The editor can suppress the marks without changing the structure report,
  // proof status, or the independent checks and warnings in the margin.
  const structure=toggle('hideStructureBadges','Hide structure badges',
-   'Hide saturation, uniformity and standard specialisation badges in the editor. Checks and warnings stay active.');
+   'Hide saturation, uniformity, standard specialisation and free-slot badges in the editor. Checks and warnings stay active.');
  const key='ada-editor-hide-structure-badges';
  function showPreference(hidden){
    document.body.classList.toggle('hideStructureBadges',hidden);

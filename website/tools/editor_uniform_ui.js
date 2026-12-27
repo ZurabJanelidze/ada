@@ -28,7 +28,7 @@ function searchFilters(snapshot){
  return {
    uniformSearch:saturatedSearch||(snapshot?.uniformSearch??uniformFilter.enabled),
    saturatedSearch,
-   standardSearch:kernelVersion==='57'&&(snapshot?.standardSearch??standardFilter.enabled)
+   standardSearch:supportsStandard()&&(snapshot?.standardSearch??standardFilter.enabled)
  }
 }
 function refreshSearchFilters(busy=$('#searchEngine').disabled){
@@ -39,12 +39,12 @@ function refreshSearchFilters(busy=$('#searchEngine').disabled){
  };
  reflect(uniformFilter,options.uniformSearch,options.saturatedSearch);
  reflect(saturatedFilter,options.saturatedSearch);
- reflect(standardFilter,options.standardSearch,kernelVersion!=='57');
- $('#deleteNonstandardProofs').disabled=busy||kernelVersion!=='57';
+ reflect(standardFilter,options.standardSearch,!supportsStandard());
+ $('#deleteNonstandardProofs').disabled=busy||!supportsStandard();
  uniformFilter.button.title=options.saturatedSearch?'Saturated proofs are always uniform. Turn off Saturated proofs only to change this setting.':
    'Require uniform steps and specialisation templates.';
- standardFilter.button.title=kernelVersion==='57'?'Use formal inputs at most once each, in their original order. Unused inputs are allowed.':
-   'Select kernel v57 to search for standard specialisations.';
+ standardFilter.button.title=supportsStandard()?'Use formal inputs at most once each, in their original order. Unused inputs are allowed.':
+   'Select kernel v57 or v58 to search for standard specialisations.';
 }
 refreshSearchFilters();
 $('#checkUniformity').onclick=()=>requestCheck(true,true,false,true);
@@ -177,10 +177,15 @@ function showUniformity(issues,details,clash){
        details.incomplete?(name==='Saturated'?'Saturation':'Uniformity')+' undetermined':name;
      report.append(el('span',count?kind:details.incomplete?'unknown':'pass',text))
    }
-   if(kernelVersion==='57'){
+   if(supportsStandard()){
      const standard=details.standard;
      report.append(el('span',standard==null?'unknown':standard?'pass':'mixed',
        standard==null?'Specialisation undetermined':standard?'Standard specialisation':'Non-standard specialisation'))
+   }
+   if(kernelVersion==='58'){
+     const fs=details.freeSlots;
+     report.append(el('span',fs==null?'unknown':fs?'pass':'mixed',
+       fs==null?'Free slots undetermined':fs?'Free slots only':'Outside the free-slot convention'))
    }
    body.append(report);
    if(details.incomplete)body.append(el('p','structurePartial','Scan incomplete. Some statements or steps are unfinished or could not be inspected. Counts cover only the lines ADA could read.'));
@@ -202,8 +207,9 @@ function showUniformity(issues,details,clash){
  const hint=el('details','structureHint');
  hint.append(el('summary','','What do these checks mean?'),
    el('p','','A standard specialisation uses each formal input at most once and keeps the original order. For example, selecting inputs 1 and 3 is standard. Selecting 3 and 1, or 1 twice, is not.'),
+   el('p','','FS (v58) requires plain templates. Free slots receive arguments in order, skipping declarations. A unary argument may occur zero, one or two times. Every other argument must occur exactly once. Named abstractions and explicit position lists are excluded. Choose No FS in the proof dropdown to find exceptions.'),
    el('p','','A declaration P() reserves a place. A saturated expression fills every place at each use. A uniform expression fills the same places at each use of a given formulator in the same scope.'),
-   el('p','','For an already declared P(), M(P(),P()) is uniform but unsaturated. M(P(),P(a)) is neither. A positional template may leave a place for a formal input if it does so consistently. Use named parameters to make mixed templates explicit. A deduction also depends on its templates, cited rule and full specialisation.'));
+   el('p','','For an already declared P(), M(P(),P()) is uniform but unsaturated. M(P(),P(a)) is neither. In a plain v58 template, the checker treats free slots as filled by the supplied arguments. In v57, a positional template must reserve the same places consistently to be uniform. A deduction also depends on its templates, cited rule and full specialisation.'));
  body.append(hint)
 }
 function finishUniformity(task,m){
@@ -218,7 +224,7 @@ function finishUniformity(task,m){
    body.append(el('p','',m.importError||'The scan could not finish. Please try again.'));
    return
  }
- const standard=captureStructure(m)?.standard;
+ const {standard,freeSlots}=captureStructure(m)??{};
  const prior=editor.state.field(statuses);
  // Preserve confirmation states, pending proofs and unrelated warnings.
  const next=m.rows.map((r,i)=>{
@@ -234,5 +240,5 @@ function finishUniformity(task,m){
  const text=incomplete?'Scan incomplete.':issues.all.length?
    saturation+' unsaturated · '+uniformity+' non-uniform':'Saturated and uniform.';
  summary(issues.all.length||incomplete?'incomplete':'good',text);
- showUniformity(issues.all,{incomplete,saturation,uniformity,standard})
+ showUniformity(issues.all,{incomplete,saturation,uniformity,standard,freeSlots})
 }

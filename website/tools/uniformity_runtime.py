@@ -145,23 +145,31 @@ def _standard_steps(steps, notes, begin, end):
 def _standard_diagnostics(row, argument, start, ending):
     # A pending claim receives its final status only after its proof. The
     # manuscript projection requires both the claim and that proof to pass.
-    if (getattr(ada, '__version__', None) != '57' or row.get('restored') or
+    version = getattr(ada, '__version__', None)
+    if (version not in ('57', '58') or row.get('restored') or
             row.get('status') not in ('ok', 'note') and not row.get('pending')):
         return
     try:
         if argument is None:
             if row.get('kind') in ('theory', 'argument', 'inherit'):
                 row['standard'] = True
+                if version == '58':
+                    row['freeSlots'] = True
             return
         end = len(argument._steps)
         if row.get('kind') in ('compute', 'prove') and end == start:
             return
-        standard = _standard_steps(argument._steps, argument._display_notes, start, end)
-        if standard and row.get('exchangeSteps'):
-            # Closing a proof can also establish a reordered goal in its parent.
-            parent = ending.parent.arg
-            standard = _standard_steps(parent._steps, parent._display_notes, *row['exchangeSteps'])
-        row['standard'] = standard
+        def inspect(test):
+            if not test(argument._steps, argument._display_notes, start, end):
+                return False
+            if row.get('exchangeSteps'):
+                # Closing a proof can establish a reordered goal in its parent.
+                parent = ending.parent.arg
+                return test(parent._steps, parent._display_notes, *row['exchangeSteps'])
+            return True
+        if version == '58':
+            row['freeSlots'] = inspect(ada._free_slot_steps)
+        row['standard'] = inspect(_standard_steps)
     except (ValueError, KeyError, TypeError, AttributeError, IndexError, RecursionError):
         # A missing verdict is unknown. It must not affect saturation or checking.
         return
@@ -171,6 +179,10 @@ def _uniform_diagnostics(row, argument, start, fixed, body, ending, rows):
     """Inspect only recorded deductions, using each step's incoming scope."""
     kind = row.get('kind')
     if kind in ('proof', 'prooflink', 'blank', 'comment'):
+        return
+    # A draft replay copies the strictly checked row, then records just its
+    # result. That stand-in has no application notes and cannot be graded.
+    if kind in ('compute', 'prove') and row.get('staged'):
         return
     _standard_diagnostics(row, argument, start, ending)
     seen = {'saturation': set(), 'uniformity': set()}
@@ -219,6 +231,13 @@ def _uniform_diagnostics(row, argument, start, fixed, body, ending, rows):
                 for value in inputs:
                     if isinstance(value, ada.Abstraction):
                         check(value.body, scope.union(value.parameters), 'named template')
+                    elif (getattr(ada, '__version__', None) == '58' and
+                          isinstance(value, str) and '[]' in value):
+                        # Inspect the template with the actual free leaves filled.
+                        # Literal [] inside a local declaration stays untouched.
+                        slots = ada._free_slot_indices(value, scope)
+                        preview, _, pins = ada._slot_preview(value, scope, slots)
+                        check(preview, pins, 'template')
                     else:
                         check(ada._input_body(value), scope, 'template', positional=True)
                 check(rule, scope, 'cited rule')
@@ -289,7 +308,7 @@ def _search_policy(memory):
     else:
         mode = getattr(memory, 'uniform_search', True)
     # This value also identifies the policy in the editor's proof cache.
-    if getattr(memory, 'standard_search', False) and getattr(ada, '__version__', None) == '57':
+    if getattr(memory, 'standard_search', False) and getattr(ada, '__version__', None) in ('57', '58'):
         return (mode, True)
     return mode
 
@@ -348,13 +367,16 @@ def _uniform_active():
 # additional gates only for its duration, including candidate replays.
 # The kernel in exports, publication verification and normal checks is unchanged.
 def _standard_instance(rule, inputs, fixed, occupied, **kwargs):
-    # Plain templates always select a prefix. Classify the named or explicitly
-    # positioned inputs before spending time deriving their conditions.
-    if any(not isinstance(v, str) for v in inputs):
+    # In v58 a plain unary template with two free slots is diagonal.
+    # A single slot or no slots still selects a prefix.
+    def needs_check(v):
+        return (not isinstance(v, str) or
+                getattr(ada, '__version__', None) == '58' and v.count('[]') >= 2)
+    if any(needs_check(v) for v in inputs):
         parameter = kwargs.get('parameter')
         tokens = [parameter] if parameter is not None else ada._inference_parameters(rule, fixed)
         for token, value in zip(tokens, inputs):
-            if isinstance(value, str):
+            if not needs_check(value):
                 continue
             scope = fixed & set(ada.reservedTokens(ada._input_body(value)))
             if ada.specialisationKind(token, value, scope) != 'standard':
@@ -372,6 +394,13 @@ def _uniform_instance(rule, inputs, fixed, occupied, **kwargs):
 
 def _uniform_input(token, supplied, fixed):
     value = _normal_input(token, supplied, fixed)
+    if (getattr(ada, '__version__', None) == '58' and isinstance(supplied, str)
+            and '[]' in supplied):
+        text = ada._input_body(value)
+        slots = ada._free_slot_indices(text, fixed)
+        preview, _, pins = ada._slot_preview(text, fixed, slots)
+        _require_uniform(preview, pins, 'template')
+        return value
     if _uniform_issues(ada._input_body(value), fixed):
         from ada_search import uniform_input
         revised = uniform_input(value, fixed)

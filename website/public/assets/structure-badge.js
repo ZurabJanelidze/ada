@@ -44,6 +44,11 @@
     return guideLink('standardBadge',scope+' · Standard specialisation · Each specialisation in local proofs and subproofs keeps formal inputs in order without repetition. Learn more.',
       page.href+'#standard-specialisation');
   }
+  function freeSlotsBadge(freeSlots,scope='Theory'){
+    if (freeSlots!==true || !(whole.test(scope) || scope==='Proof')) return null;
+    return guideLink('freeSlotsBadge',scope+' · Free slots only · All specialisations use the v58 free-slot convention. No named abstractions or explicit position lists occur. Learn more.',
+      page.href+'#free-slots');
+  }
   function combine(values){
     let result;
     for (const v of values){
@@ -54,5 +59,5 @@
     }
     return result||'?';
   }
-  window.ADAStructure=Object.freeze({badge,standardBadge,combine,title});
+  window.ADAStructure=Object.freeze({badge,standardBadge,freeSlotsBadge,combine,title});
 })();

@@ -13,7 +13,7 @@ def kernel_picker(html):
     # This remains the default for historical publications.
     tag = '<script id="ada-source" type="text/plain">'
     sources = {'53': html.split(tag, 1)[1].split('</script>', 1)[0]}
-    for version in ('54', '55', '57'):
+    for version in ('54', '55', '57', '58'):
         path = tools.parent / f'src/editor/ada_v{version}.py'
         source = path.read_text(encoding='utf-8')
         compile(source, path.name, 'exec')
@@ -40,14 +40,14 @@ def kernel_picker(html):
     html = once(html, "'proofOptions','Proof',[", "'proofOptions','Proof',[kernelControl(),")
     html = once(html, " $('#searchEngine').disabled=flag;",
                 " if($('#proofKernel'))$('#proofKernel').disabled=flag||!!publicationKernel;\n $('#searchEngine').disabled=flag;")
-    html = once(html, 'includes ada.py version 53.', 'includes ada.py versions 53, 54, 55 and 57.')
+    html = once(html, 'includes ada.py version 53.', 'includes ada.py versions 53, 54, 55, 57 and 58.')
     html = once(html, 'Editor version 133. ADA 53 by', "Editor version 133. ADA '+kernelVersion+' by")
     html = once(html, 'Open or download the source files used by this editor.',
                 'The ada.py download uses the kernel selected in the Proof menu.')
 
     html = index_history(html)
 
-    # v55 changes actual names and v57 changes slot filling. Reuse checked
+    # v55 changes actual names. Both v57 and v58 change slot filling. Reuse checked
     # imports for those kernels only in this tab, with distinct caches.
     html = once(html, ' if(!window.adaContexts)return instance;',
                 ' const contextStore=editorContexts();\n if(!contextStore)return instance;')
@@ -59,7 +59,7 @@ def kernel_picker(html):
     # Reject a snapshot from a different replay format even if it has the
     # same import plan. Unmarked public snapshots are v53-compatible.
     html = once(html, "        cache.import_snapshot=data.get('snapshot')",
-                """        family=ada.__version__ if getattr(ada, '__version__', None) in ('55','57') else '53'
+                """        family=ada.__version__ if getattr(ada, '__version__', None) in ('55','57','58') else '53'
         snapshot=data.get('snapshot')
         cache.import_snapshot=(snapshot if isinstance(snapshot, dict)
                                and snapshot.get('kernel', '53')==family else None)""")

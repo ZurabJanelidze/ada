@@ -26,7 +26,7 @@
     await loadReader();
     signal.throwIfAborted();
     const model=await window.adaReadingModel(p.raw,p.ancestors);
-    return {...window.adaMapSections(model,p.ancestors||[]),version:p.version,title:p.title,proofStats:p.proofStats,parents:p.parents,adaGenerated:p.adaGenerated===true,structure:p.structure,standard:p.standard};
+    return {...window.adaMapSections(model,p.ancestors||[]),version:p.version,title:p.title,proofStats:p.proofStats,parents:p.parents,adaGenerated:p.adaGenerated===true,structure:p.structure,standard:p.standard,freeSlots:p.freeSlots};
   }
 
   const clamp=(v,min,max)=>Math.max(min,Math.min(max,v));
@@ -263,7 +263,7 @@
       display=books.map(t=>{
         const slug=pin(t.slug),index=indexes.get(slug);
         const edition=slug===t.slug?{}:{id:slug,v:index?.version||'Earlier edition',title:index?.title||t.title,
-          proofStats:index?.proofStats,adaGenerated:index?.adaGenerated,structure:index?.structure,standard:index?.standard};
+          proofStats:index?.proofStats,adaGenerated:index?.adaGenerated,structure:index?.structure,standard:index?.standard,freeSlots:index?.freeSlots};
         const parents=Array.isArray(index?.parents)?index.parents.map(latest):t.parentIds;
         return {...t,...edition,slug,parentIds:parents.map(pin)};
       });
@@ -321,7 +321,7 @@
       if(disposed)return;
       const opened=new Set(Array.from(expanded,pin));
       const phone=portrait();
-      const id=phone+JSON.stringify(display.map(t=>[t.slug,t.title,t.v,t.adaGenerated,t.structure,t.standard,t.proofStats?.axioms,
+      const id=phone+JSON.stringify(display.map(t=>[t.slug,t.title,t.v,t.adaGenerated,t.structure,t.standard,t.freeSlots,t.proofStats?.axioms,
         t.proofStats?.theorems,t.proofStats?.formulators,t.proofStats?.theoremFormulators,
         opened.has(t.slug),isOpen(t.slug)||0,t.parentIds,chosen]));
       if(shape!==id){
@@ -491,8 +491,8 @@
       let left=Infinity,right=-Infinity,top=Infinity,bottom=-Infinity;
       for(const n of nodes.values()){
         const p=n.projection=cam.project(n.position);
-        // The wide Std seal projects past the left edge of its theory.
-        const overhang=!n.section&&n.book.standard===true?24:0;
+        // The wide seals project past the left edge of their theory.
+        const overhang=n.section?0:n.book.standard&&n.book.freeSlots?62:n.book.standard||n.book.freeSlots?24:0;
         left=Math.min(left,p.x-(n.w/2+overhang)*p.k);
         right=Math.max(right,p.x+n.w*p.k/2);
         top=Math.min(top,p.y-n.h*p.k/2);

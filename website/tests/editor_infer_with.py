@@ -12,6 +12,30 @@ CASES = ['Theory Cases', 'Formulators x, A(), B()', 'Axiom A(x) or B(x)',
 
 
 class InferInputs(TestCase):
+    def test_publication_preserves_free_and_named_inputs(self):
+        for kernel in ('57', '58'):
+            _, bundle, _ = build_checker.engine_parts(build_checker.EDITOR, kernel)
+            sources = bundle['sources']
+            html = ''.join(f'<script id="{tag}">{sources[module]}</script>' for tag, module in
+                           [('ada-source', 'ada.py'), ('language-source', 'ada_editor_engine.py')])
+            with self.subTest(kernel=kernel), runtime(html) as engine:
+                for words, goal, literal in [
+                    ('V(,)', 'V(a,a)', "'V[][]'"),
+                    ('V(P(),Q())', 'V(P(a),Q(a))', "'V[P[]][Q[]]'"),
+                    ('(x) ↦ (V(x,x))', 'V(a,a)', "ada.abstract(('x',), 'V[x][x]')"),
+                ]:
+                    lines = ['Theory Replacements', 'Formulators a, V(,), P(), Q()',
+                             'Axiom For any F(), F(a)', 'Theorem ' + goal, 'Proof !checking @4',
+                             f'Conclude by @3 with {words}: {goal}', 'QED']
+                    engine.ada.notebook(printing=False, mode='console')
+                    result = engine.run_document(lines, list('1234567'), seconds=0)
+                    if kernel == '57' and words.startswith('V'):
+                        self.assertEqual(result['rows'][-2]['status'], 'error')
+                        self.assertFalse(result.get('pythonTheory'))
+                    else:
+                        self.assertEqual(result['rows'][-1]['status'], 'ok')
+                        self.assertIn(".conclude('[F[]]:[F[a]]', " + literal + ")", result['pythonTheory'])
+
     def test_contradiction_by_cases(self):
         for version in build_checker.KERNELS:
             _, bundle, _ = build_checker.engine_parts(build_checker.EDITOR, version)
@@ -31,7 +55,7 @@ class InferInputs(TestCase):
                     rows = result['rows']
                     self.assertTrue(all(r['status'] == 'ok' for r in rows), (step, rows[-2]))
                     self.assertTrue(ada.semanticEquivalence(rows[-2]['value'], reference[-2]['value']))
-                    if version == '57' and step == 'by @3: contradiction':
+                    if version in ('57', '58') and step == 'by @3: contradiction':
                         # Inference can supply the closed assertion directly in v57.
                         self.assertNotIn('ada.abstract(', result['pythonTheory'])
                     else:
@@ -53,8 +77,8 @@ class InferInputs(TestCase):
                 # u is used independently in P(u), so its value cannot be discarded.
                 other = ['Theory Inputs', 'Formulators x, P()',
                          'Axiom For any R(), u, if P(u) then R(u)', 'Axiom P(x)']
-                # Only v57 can bind R() directly to false and infer u from P(x).
-                self.assertEqual(run(engine, *other, step)[-1]['status'], 'ok' if version == '57' else 'error')
+                # v57 and v58 can bind R() directly to false and infer u from P(x).
+                self.assertEqual(run(engine, *other, step)[-1]['status'], 'ok' if version in ('57', '58') else 'error')
                 self.assertEqual(run(engine, *other[:-1], step)[-1]['status'], 'error')
                 self.assertEqual(run(engine, *other, long)[-1]['status'], 'ok')
 
@@ -202,7 +226,7 @@ class InferInputs(TestCase):
                     return read(lines, proposeInputs='inspect')['expression'].get('inputProposal')
 
                 # Printed inputs must retain the gaps when replayed.
-                if version == '57':
+                if version in ('57', '58'):
                     disjunction = ['Theory Cases',
                         'Axiom For any x, y, z, X(), Y(), Z(), if (X(x) or Y(y) implies Z(z)) '
                         'then (X(x) implies Z(z)), (Y(y) implies Z(z))',
@@ -217,7 +241,7 @@ class InferInputs(TestCase):
                 # v57 checks the written step directly, so it needs no proposal.
                 by_cases = CASES+['Conclude by @3: contradiction']
                 self.assertEqual(last(by_cases)['status'], 'ok')
-                self.assertEqual(infer(by_cases), None if version == '57' else 'contradiction')
+                self.assertEqual(infer(by_cases), None if version in ('57', '58') else 'contradiction')
                 self.assertEqual(inspect(CASES+['Conclude by @3: contradiction']), 'contradiction')
                 self.assertIsNone(infer(CASES+['Conclude by @3 with contradiction: contradiction']))
                 self.assertIsNone(infer(CASES[:4]+['Conclude by @3: contradiction']))
@@ -234,7 +258,7 @@ class InferInputs(TestCase):
 
                 ambiguous = proof('Q(c)','@10: Q(c)')
                 self.assertIsNone(infer(ambiguous))
-                if version == '57':
+                if version in ('57', '58'):
                     self.assertEqual(last(ambiguous)['status'], 'ok')
                     self.assertEqual(inspect(ambiguous), 'a')
                 else:
@@ -254,7 +278,7 @@ class InferInputs(TestCase):
                     'specialising @7: If P(c) then Q(c)')), 'c')
                 flip = proof('R(b,a)','@5: R(b,a)')
                 # In v57 the first valid application already yields R(b,a).
-                self.assertEqual(infer(flip), None if version == '57' else 'a, b')
+                self.assertEqual(infer(flip), None if version in ('57', '58') else 'a, b')
                 self.assertEqual(inspect(flip), 'a, b')
                 self.assertEqual(infer(proof('Q(b)','@7')), True)
                 self.assertIsNone(infer(proof('Q(b)','@7 with b')))
@@ -291,7 +315,7 @@ class InferInputs(TestCase):
                     'Theorem For any a, b, F(), if a = b then F(a) = F(b)',
                     'Proof !checking @2','Proof','Assume a, b, F(), a = b',
                     'Proof','Assume P(), P(F(a))','Conclude by @5#4: P(F(b))']
-                self.assertEqual(infer(template), 'P(F())' if version == '57' else None)
+                self.assertEqual(infer(template), 'P(F())' if version in ('57', '58') else None)
                 self.assertEqual(last(template)['status'], 'ok')
                 self.assertEqual(inspect(template), 'P(F())')
                 symmetry = ['Theory Symmetry',

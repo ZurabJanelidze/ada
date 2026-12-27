@@ -39,7 +39,7 @@ function checkClosedMenu(){
 }
 checkClosedMenu();
 let openAppearance;
-const filterJumps={unbadged:'nextUnbadged',unsaturated:'nextUnsaturatedProof',nonstandard:'nextNonstandardProof'};
+const filterJumps={unbadged:'nextUnbadged',unsaturated:'nextUnsaturatedProof',nonstandard:'nextNonstandardProof',noFreeSlots:'nextNoFreeSlotsProof'};
 function layout(scope='unbadged'){
   for(const row of rows)assert(row.scrollWidth<=row.clientWidth+1,'Toolbar overflow '+row.id+' '+row.scrollWidth);
   for(const [key,name] of Object.entries(filterJumps))
@@ -64,13 +64,13 @@ assert(filter.innerText.includes('No badge')&&choices.hidden,'Expected No badge 
 press(filter,'ArrowDown');
 assert(choices.contains(document.activeElement),'Keyboard did not enter the proof filter');
 press(document.activeElement,'End');
-assert(document.activeElement.dataset.scope==='nonstandard','Could not reach No Std from keyboard');
+assert(document.activeElement.dataset.scope==='noFreeSlots','Could not reach No FS from keyboard');
 press(document.activeElement,'Escape');
 assert(choices.hidden&&document.activeElement===filter&&filter.innerText.includes('No badge'),
   'Escape should preserve the filter and restore focus');
-for(const [scope,label] of [['unsaturated','No S'],['nonstandard','No Std'],['unbadged','No badge']]){
+for(const [scope,label] of [['unsaturated','No S'],['nonstandard','No Std'],['noFreeSlots','No FS'],['unbadged','No badge']]){
   const panel=open('proofFilterMenu'),items=Array.from(panel.querySelectorAll('button[data-scope]'));
-  assert(panel===choices&&items.length===3&&panel.scrollWidth<=panel.clientWidth+1&&
+  assert(panel===choices&&items.length===4&&panel.scrollWidth<=panel.clientWidth+1&&
     box(panel).top>=box(filter).bottom&&box(panel).bottom<=innerHeight,'Clipped proof filter menu');
   for(const item of items){
     const r=box(item);

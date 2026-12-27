@@ -58,3 +58,25 @@ test('physical lines cover implicit closures, skip notes and exclude uninspected
   assert.equal(legacy.standard,undefined);
   assert.ok(!legacy.structureLines.some(line=>line&&'standard' in line))
 });
+
+test('v58 certifies the notation used in a proof, independently of the argument map',async()=>{
+  const scan=(rule,template,goal,kernel='58')=>inspectStructure([
+    'Theory 1 (Free slots).',
+    'Formulators 1.1. a, b, V(,), d, T(,,).',
+    'Axiom 1.2. For any '+rule+'.',
+    'Theorem 1.3. '+goal+'.',
+    'Conclude by Axiom 1.2 with '+template+': '+goal+'. QED.'
+  ].join('\n'),python,tmpdir(),kernel);
+  const rule='F(,,), F(a,b,d)';
+  const plain=await scan(rule,'T(,,)','T(a,b,d)');
+  const named=await scan(rule,'(u,v,w) ↦ (T(u,v,w))','T(a,b,d)');
+  const diagonal=await scan('F(), F(a)','V(,)','V(a,a)');
+  const prefix=await scan(rule,'V(,)','V(a,b)');
+  for(const proof of [plain,named,diagonal,prefix])assert.equal(proof.structure,'S');
+  assert.deepEqual([plain.standard,plain.freeSlots],[true,true]);
+  assert.deepEqual([named.standard,named.freeSlots],[true,false]);
+  assert.equal(named.structureLines.at(-1).freeSlots,false);
+  assert.deepEqual([diagonal.standard,diagonal.freeSlots],[false,true]);
+  assert.deepEqual([prefix.standard,prefix.freeSlots],[true,false]);
+  assert.equal((await scan(rule,'T(,,)','T(a,b,d)','57')).freeSlots,undefined);
+});

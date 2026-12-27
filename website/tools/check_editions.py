@@ -16,7 +16,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 ASSETS = ROOT / 'public/assets'
 FILES = ('reader-model.js', 'publication-checker.js')
-KERNELS = ('53', '54', '55', '57')
+KERNELS = ('53', '54', '55', '57', '58')
 
 
 def assets(kernel, produce_python=False):

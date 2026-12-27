@@ -7,12 +7,12 @@
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#fff8fb">
 <meta name="description" content="Explore the places of a formulator and how ADA classifies expressions, deductions, theorems and theories.">
-<title>Saturation, uniformity and standard specialisation · Mathematical Theory Lab [ADA]</title>
+<title>Saturation, uniformity and specialisation · Mathematical Theory Lab [ADA]</title>
 <link rel="stylesheet" href="assets/site.css?v=15">
 <link rel="stylesheet" href="assets/wordmark.css">
 <link rel="stylesheet" href="assets/ada-theme.css?v=30">
-<link rel="stylesheet" href="assets/structure-badge.css?v=2">
-<link rel="stylesheet" href="assets/structure-guide.css?v=2">
+<link rel="stylesheet" href="assets/structure-badge.css?v=3">
+<link rel="stylesheet" href="assets/structure-guide.css?v=3">
 <link rel="stylesheet" href="assets/ada-help/chat.css?v=3">
 <script defer src="assets/ada-help/voice.js?v=1"></script>
 <script defer src="assets/ada-help/chat.js?v=5"></script>
@@ -25,7 +25,7 @@
   <header>
     <p class="guideKicker">Reading the badges</p>
     <h1>Saturation <em>and</em> uniformity</h1>
-    <p class="guideLead">A formulator has places for inputs. Saturation asks whether every place is filled. Uniformity asks whether the same places are filled at every use. A separate badge shows whether the proofs use <a href="#standard-specialisation">standard specialisation</a>.</p>
+    <p class="guideLead">A formulator has places for inputs. Saturation asks whether every place is filled. Uniformity asks whether the same places are filled at every use. Two independent badges describe how proofs specialise formulators. They mark <a href="#standard-specialisation">standard specialisation</a> and <a href="#free-slots">free slots only</a>.</p>
   </header>
   <figure class="slotDemo" aria-labelledby="demoLabel">
     <div class="slotStage">
@@ -62,7 +62,7 @@
       <p><strong>Deductions.</strong> ADA inspects the rule, the specialisation inputs, the full instance before discharging premises and the statements produced. One written sentence can stand for several deductions. Its badge includes them all.</p>
       <details>
         <summary>How do specialisation templates count?</summary>
-        <p>A positional template may leave a place consistently open for a formal input. In <code>V() implies V(d)</code> the two uses disagree. The named template <code>(u) ↦ (V(u) implies V(d))</code> makes the parameter explicit and fills both places. ADA checks the body with <i>u</i> in scope.</p>
+        <p>As an ordinary expression, <code>V() implies V(d)</code> uses <i>V</i> inconsistently. In a plain v58 specialisation template, the first place stands for an input. ADA checks the template with that place filled, just as it checks the named body <code>V(u) implies V(d)</code> with <i>u</i> in scope. In v57 a plain template must leave each formal place open consistently to qualify as uniform.</p>
       </details>
       <p><strong>Proofs and theorems.</strong> A proof includes every step, closed subargument and nested subproof, even when folded. The theorem badge combines its statement and proof. A saturated statement can have a uniform but unsaturated proof. Such a theorem receives <span class="structureBadge" data-structure="U" aria-label="U"></span>.</p>
       <p><strong>Theories and drafts.</strong> The theory receives <span class="structureBadge" data-structure="S" aria-label="S"></span> if all its own formal lines are saturated. It receives <span class="structureBadge" data-structure="U" aria-label="U"></span> if all are uniform and at least one is unsaturated. A non-uniform line or an incomplete scan leaves the theory without an S or U badge.</p>
@@ -73,7 +73,15 @@
       <p>A theory or draft earns <strong>Std</strong> when every specialisation in its own proofs, including nested subproofs, is standard. Read the formal inputs from left to right in each replacement. They must occur in their original order, each at most once. You may skip any or all of them.</p>
       <p>For example, <code>(x,y,z) ↦ M(x,z)</code> uses positions 1 and 3 in order. The constant replacement <code>(x,y,z) ↦ a</code> uses none. Both are standard. The replacement <code>M(x,x)</code> repeats an input (diagonal) and <code>M(z,x)</code> reverses the order (permuting).</p>
       <p>The same test applies whether inputs are named or positional. Saturation is checked separately, so a theory can carry both <strong>S</strong> and <strong>Std</strong>. An incomplete check earns no <strong>Std</strong> badge.</p>
-      <p>In the editor’s <strong>Proof</strong> menu, choose <strong>Standard proofs only</strong> under v57 to restrict new searches. Add <strong>Saturated proofs only</strong> to require both properties. Switches guide search. The badge reflects the steps actually checked.</p>
+      <p>In the editor’s <strong>Proof</strong> menu, choose <strong>Standard proofs only</strong> under v57 or v58 to restrict new searches. Add <strong>Saturated proofs only</strong> to require both properties. Switches guide search. The badge reflects the steps actually checked.</p>
+    </section>
+    <section id="free-slots">
+      <h2><span class="freeSlotsBadge" aria-hidden="true"></span> Free slots only</h2>
+      <p>In v58, a proof earns <strong>FS</strong> when every specialisation in the proof and its subproofs uses the free-slot convention. A theory or draft earns it when the check succeeds throughout its own lines. A pending check leaves the badge blank.</p>
+      <p>Write the replacement as a plain template. Each free <code>[]</code> takes an argument. Slots that declare a local formulator are reserved. The free slots can occur at different depths or in different branches of the expression.</p>
+      <p>For a unary formulator, use zero, one or two free slots. With two slots the argument is inserted twice. For example, specialising <code>F[a]</code> with <code>M[][]</code> yields <code>M[a][a]</code>. This earns <strong>FS</strong>, while the repetition rules out <strong>Std</strong>.</p>
+      <p>For two or more arguments, use exactly one free slot per argument, in order from left to right. With <code>M[P[]][]</code>, the inputs <i>a</i> and <i>b</i> give <code>M[P[a]][b]</code>. A nullary formulator takes a replacement with no free slots. Every original use of the specialised formulator must have filled arguments and must not pin its own arguments. The usual witness conditions still apply.</p>
+      <p>Named abstractions and explicit lists of positions remain available. Either excludes <strong>FS</strong>, even if a plain template would give the same result. For example, <code>(x,y) ↦ M(x,y)</code> earns <strong>Std</strong> alone, while the plain template <code>M[][]</code> for two inputs earns both badges.</p>
     </section>
     <section class="guideEnd">
       <h2>Find a line in the editor</h2>
@@ -86,7 +94,7 @@
 </main>
 <footer id="footer"></footer>
 <script src="data/catalogue.js"></script>
-<script src="assets/app.js?v=41"></script>
+<script src="assets/app.js?v=42"></script>
 <script src="assets/structure-guide.js?v=1"></script>
 </body>
 </html>

@@ -87,6 +87,7 @@ body #computeBar #limit{flex:1 1 110px;min-width:44px;max-width:190px}
 #computeBar #proofNavigation .proofCount svg{transform:rotate(-90deg)}
 #computeBar :is(#nextUnsaturatedProof:enabled,[data-scope="unsaturated"]) .badgeCount{color:#514498;background:#ebeaff}
 #computeBar :is(#nextNonstandardProof:enabled,[data-scope="nonstandard"]) .badgeCount{color:#225687;background:#e8f2ff}
+#computeBar :is(#nextNoFreeSlotsProof:enabled,[data-scope="noFreeSlots"]) .badgeCount{color:#814311;background:#fff1dc}
 body .editorMenu{position:fixed;z-index:2000;background:white;border-radius:11px;border:1px solid var(--line);
   box-shadow:var(--shadow);padding:5px;width:min(227px,calc(100vw - 12px));max-height:calc(100dvh - 16px);
   overflow:auto;display:flex;flex-direction:column;gap:1px;align-items:stretch}

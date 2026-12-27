@@ -19,7 +19,7 @@ VERIFICATION = (
     "public/assets/reader-model.js", "public/assets/publication-checker.js",
     "public/assets/python-export.js", "public/assets/checker-version.js",
     "public/assets/python-export-v54.js", "public/assets/python-export-v55.js",
-    "public/assets/python-export-v57.js",
+    "public/assets/python-export-v57.js", "public/assets/python-export-v58.js",
     "worker/checker.json", "worker/runtime.json", "worker/kernel-sources.json", "worker/declarations.mjs",
 )
 
@@ -76,10 +76,10 @@ class Boundaries(unittest.TestCase):
                 self.assertEqual(expected, version)
                 versions = json.loads((site / "worker/checker.json").read_text())["kernels"]
                 self.assertEqual(versions["53"], version)
-                self.assertEqual(set(versions), {"53", "54", "55", "57"})
+                self.assertEqual(set(versions), {"53", "54", "55", "57", "58"})
                 self.assertEqual(len(set(versions.values())), len(versions))
                 sources = json.loads((site / "worker/kernel-sources.json").read_text())
-                for k in ("54", "55", "57"):
+                for k in ("54", "55", "57", "58"):
                     worker = (assets / f"python-export-v{k}.js").read_bytes()
                     digest = sha256((assets / "reader-model.js").read_bytes() + worker).hexdigest()
                     self.assertEqual(versions[k], digest)

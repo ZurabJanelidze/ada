@@ -14,7 +14,7 @@ export async function verifyScanner(python,folder){
 
 function quote(value){
   // Only bounded identifiers, digests and packed codes enter SQL.
-  if(typeof value!=='string'||!/^[\w|,?\-]*$/.test(value)) throw Error('Unexpected snapshot metadata.');
+  if(typeof value!=='string'||!/^[\w|,?+!\-]*$/.test(value)) throw Error('Unexpected snapshot metadata.');
   return "'"+value+"'";
 }
 const pending="(structure_lines IS NULL OR instr(structure_lines,'?')>0)";
@@ -44,7 +44,7 @@ export async function backfillStructure({execute,python,folder,log=console.log,i
         if(typeof row.raw!=='string'||!Number.isSafeInteger(row.revision)) throw Error('Invalid snapshot.');
         // V57 can have two distinct checked derivations for identical text.
         // Include the saved derivations, imports and kernel in the cache key.
-        const kernel=row.kernel==='57'?'57':'53';
+        const kernel=['57','58'].includes(row.kernel)?row.kernel:'53';
         const key=createHash('sha256').update(kernel).update(row.raw).digest('hex');
         if(!cache.has(key))cache.set(key,Promise.resolve().then(()=>inspect(row.raw,python,folder,kernel))
           .then(report=>packStructure(report)).catch(()=>null));

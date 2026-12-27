@@ -23,7 +23,7 @@ def uniform_ui(html):
     <span class="switch"></span><span>Saturated proofs only</span></button>
   <button id="standardSearch" role="switch" aria-checked="false" aria-label="Standard proofs only">
     <span class="switch"></span><span>Standard proofs only</span></button>
-  <button id="checkUniformity" title="Check saturation, uniformity and standard specialisation (v57) without changing proof verdicts."><i data-i="list-checks"></i><span>Check saturation &amp; uniformity</span></button>
+  <button id="checkUniformity" title="Check saturation, uniformity, standard specialisation and free slots without changing proof verdicts."><i data-i="list-checks"></i><span>Check saturation &amp; uniformity</span></button>
 """)
     insert("'proofOptions','Proof',[", after="'uniformSearch','saturatedSearch','standardSearch','checkUniformity',")
     insert('        <button type="button" disabled id="nextUnbadged"', before="""        <button type="button" hidden id="nextUnsaturated" aria-label="Next unsaturated line"><i data-i="circle-dashed"></i><span class="uniformLabel">Unsaturated</span><span class="uniformCount"></span></button>
@@ -45,7 +45,7 @@ def uniform_ui(html):
     # response to the isolated read-only worker's background request.
     insert("        prev=_session['result']", before="""        if data['id']=='structure' and 'rows' in output:
             fields=('kind','status','expressionStructure','uniformity','saturation',
-                    'structureIncomplete','deferred','restored','searchDeferred','standard',
+                    'structureIncomplete','deferred','restored','searchDeferred','standard','freeSlots',
                     'pending','provisional','dependencies','proofOpen')
             return json.dumps(dict(rows=[{k:r[k] for k in fields if k in r}
                                          for r in output['rows']]), ensure_ascii=True)
@@ -67,7 +67,8 @@ def uniform_ui(html):
      setStructureBadge(box.querySelector('summary'),value,'Step')
    }
    if(!group.closed)values.push('?');
-   setStructureBadge(headline,lines?structureJoin(values):null,'Proof')
+   setStructureBadge(headline,lines?structureJoin(values):null,'Proof');
+   setFreeSlotsBadge(headline,group.attached&&liveStructure(view.state)?.proofs.freeSlots.has(group.claim),'Proof')
  };
  page.refreshStructure();
 """)
@@ -82,10 +83,11 @@ def uniform_ui(html):
     insert(" $('#checkAfterSearch').disabled=flag;", after="""
  refreshSearchFilters(flag);$('#checkUniformity').disabled=flag;""")
     insert(' <h3>Formulator clashes</h3>', before=""" <h3>Saturation and uniformity</h3>
- <p>Use <b>Show [ADA] expression</b> to inspect the current expression. A declaration such as <code>P()</code> reserves a place. A <b>saturated</b> expression fills every place at every use. A <b>uniform</b> expression fills the same places at every use of each formulator in its scope. For example, if <code>P()</code> is already declared, <code>M(P(),P())</code> is uniform but unsaturated. In <code>M(P(),P(a))</code> the two uses disagree, so the expression is neither. A positional template may leave a place for a formal input if it does so consistently. Use named parameters to make mixed templates explicit.</p>
+ <p>Use <b>Show [ADA] expression</b> to inspect the current expression. A declaration such as <code>P()</code> reserves a place. A <b>saturated</b> expression fills every place at every use. A <b>uniform</b> expression fills the same places at every use of each formulator in its scope. For example, if <code>P()</code> is already declared, <code>M(P(),P())</code> is uniform but unsaturated. In <code>M(P(),P(a))</code> the two uses disagree, so the expression is neither. In a plain v58 template, the checker treats free slots as filled by the supplied arguments. In v57, a positional template must reserve the same places consistently to be uniform.</p>
  <p>Use <b>Proof → Check saturation &amp; uniformity</b> to scan the current manuscript and its proofs, including folded proofs. A step includes its templates and the full specialised inference. Proof verdicts stay unchanged. Click a marked line number for details, or use the <b>Unsaturated</b> and <b>Non-uniform</b> counts to move between lines. One line can appear in both counts.</p>
- <p>With kernel v57, <b>Std</b> means that each specialisation in this manuscript’s proofs and subproofs uses its formal inputs in order, at most once each. Inputs may be omitted. Saturation is checked separately. Select the badge for examples.</p>
- <p>In <b>Proof</b>, turn on <b>Standard proofs only</b> to restrict new searches to standard specialisations under v57. Turn on <b>Saturated proofs only</b> to require every step and specialisation template to be saturated. You can combine the two settings. They apply to all search streams and leave existing proofs and their checks unchanged.</p>
+ <p>With kernels v57 and v58, <b>Std</b> means that each specialisation in this manuscript’s proofs and subproofs uses its formal inputs in order, at most once each. Inputs may be omitted. Saturation is checked separately. Select the badge for examples.</p>
+ <p>With kernel v58, <b>FS</b> means that every specialisation uses a plain template. Free slots receive arguments from left to right, including across nested expressions. Declaration slots are reserved. A unary argument may occur zero, one or two times. Other arities require exactly one slot per argument. Named abstractions and explicit lists of positions are allowed but do not earn FS. The badge applies to the proof beside its theorem, or to all local proofs and subproofs beside the manuscript title.</p>
+ <p>In <b>Proof</b>, turn on <b>Standard proofs only</b> to restrict new searches to standard specialisations under v57 or v58. Turn on <b>Saturated proofs only</b> to require every step and specialisation template to be saturated. You can combine the two settings. They apply to all search streams and leave existing proofs and their checks unchanged.</p>
  <p><b>Uniform search</b> is on by default. All engines and parallel streams require uniform steps when finding new proofs. Saturation implies uniformity, so this setting stays on while <b>Saturated proofs only</b> is active. Otherwise, turn it off to allow non-uniform steps with Leo, Anna, Cole or Lisa. Jake and Iris always require saturation, even when the switch is off. Warnings remain visible in both modes. Your choice is saved in this browser.</p>
 """)
 
@@ -105,7 +107,7 @@ def uniform_ui(html):
            after="""
         cache.uniform_search=data.get('uniformSearch',True) is not False
         cache.saturated_search=data.get('saturatedSearch') is True
-        cache.standard_search=data.get('standardSearch') is True and getattr(ada,'__version__',None)=='57'""")
+        cache.standard_search=data.get('standardSearch') is True and getattr(ada,'__version__',None) in ('57','58')""")
     # Invalidate a previous *successful* search as well as a miss. Remember
     # each prefix row's mode, since selective checks can retain a mixed prefix.
     insert('            for old,new,row in zip(self.rows_key,keys,run.rows):',
@@ -142,7 +144,7 @@ def uniform_ui(html):
     insert("'commands','unboundEquality','hintRefs'", after=",'uniformity','saturation'")
 
     insert(" if(!stepFields.every(k=>prev[k]===r[k]))return false;", after="""
- if(prev.standard!==r.standard||prev.structureIncomplete!==r.structureIncomplete||
+ if(prev.standard!==r.standard||prev.freeSlots!==r.freeSlots||prev.structureIncomplete!==r.structureIncomplete||
     prev.expressionStructure?.saturated!==r.expressionStructure?.saturated||
     prev.expressionStructure?.uniform!==r.expressionStructure?.uniform)return false;""")
 

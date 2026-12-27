@@ -11,7 +11,7 @@ const read=path=>readFileSync(new URL('../public/'+path,import.meta.url),'utf8')
 const pins=JSON.parse(read('editor/index.html').match(/window\.adaCheckerIntegrity=(\{[^;]+\});/)[1]);
 const source=read('assets/cloud-editor.js').replace('window.ADACloud =',
   'window.testing={publicationChecker,loadCheckerScript,checkRelease}; window.ADACloud =');
-function tab() {
+function tab(kernel='57') {
   const window={adaCheckerVersions:checker.kernels,adaCheckerIntegrity:{...pins}};
   const scripts=[],messages=[],timers=new Set();
   const document={
@@ -21,10 +21,26 @@ function tab() {
   };
   runInNewContext(source,{window,document,setTimeout(fn){timers.add(fn);return fn},clearTimeout:fn=>timers.delete(fn)});
   const {publicationChecker,loadCheckerScript,checkRelease}=window.testing;
-  const current=()=>publicationChecker({getPublicationKernel:()=>'57'});
+  const current=()=>publicationChecker({getPublicationKernel:()=>kernel});
   const load=(signal=new AbortController().signal)=>loadCheckerScript(current().asset,current(),signal,m=>messages.push(m));
   return {scripts,messages,timers,load,current,window,checkRelease};
 }
+
+test('v58 uses a separate pinned worker and retains the v57 checker',async()=>{
+  for(const kernel of ['57','58']){
+    const {current,load,scripts}=tab(kernel);
+    const asset='python-export-v'+kernel;
+    const id=current();
+    assert.equal(id.kernel,kernel);
+    assert.equal(id.version,checker.kernels[kernel]);
+    assert.equal(id.entry,'adaCheckPythonEditionV'+kernel);
+    assert.equal(id.asset,asset);
+    const loading=load();
+    assert.equal(scripts[0].integrity,'sha256-'+createHash('sha256').update(read('assets/'+asset+'.js')).digest('base64'));
+    scripts[0].onload();
+    await loading;
+  }
+});
 
 test('v57 retries a failed download once with a fresh URL and unchanged integrity',async()=>{
   const {scripts,messages,timers,load}=tab();

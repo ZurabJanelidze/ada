@@ -34,6 +34,10 @@ const stamps=['1.3','1.4','1.5','1.7'];
 // A legacy edition can have an overall negative verdict without a local
 // reading. Only the second fixture identifies a particular nested step.
 if(uniform){
+  structureLines[4].freeSlots=true;
+  structureLines[6].freeSlots=true;
+  structureLines[7].freeSlots=true;
+  structureLines[11].freeSlots=false;
   structureLines[5].standard=false;
   structureLines[11].standard=false
 }
@@ -60,6 +64,9 @@ const badges=(element,selector='')=>Array.from(element.querySelectorAll(selector
   check(b.getBoundingClientRect().width>11&&getComputedStyle(b,'::before').content!=='none','Invisible badge');
   return b.dataset.structure;
 }).join('');
+check(document.querySelectorAll('.proofControl .freeSlotsBadge').length===(uniform?2:0),'Wrong proof-specific FS badges');
+check(!entry(5).querySelector('.freeSlotsBadge')&&!entry(7).querySelector('.freeSlotsBadge'),'A nested counterexample or unknown proof received FS');
+check(document.querySelector('#next-no-fs-proof').hidden!==uniform,'Incorrect non-FS proof filter');
 check(badges(document,'.articleHeader')===(uniform?'U':''),'Wrong theory badge');
 check(document.querySelector('.edition-history li:last-child [data-structure=S]'),'Missing previous edition badge');
 check(badges(document,'.entryHeader')===expected('SUUUN?'),'Wrong theorem or declaration summaries');

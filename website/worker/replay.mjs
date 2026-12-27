@@ -20,7 +20,7 @@ const result = r`(?:result_${number}|p\d+_result)`;
 const options = r`(?:name=${str}, )?theme='(?:theory|fitch)', auto_declare=(?:True|False)`;
 const start = line(r`(${root}) = ada\.argument\((?:(${root}), )?${options}\)`);
 const child = line(r`(${proof}) = ada\.argument\((${owner})(?:, (?:theme='fitch'|${options}))?\)`);
-// v57 can leave an unused parameter between supplied inputs. Its serializer
+// v57 and v58 can leave an unused parameter between supplied inputs. Its serializer
 // writes the constant ada.N only in the input list following the rule.
 const application = input => r`${literal}(?:, ${input})*`;
 const calls = args => line(r`(${owner})\.(?:` +
@@ -29,7 +29,7 @@ const calls = args => line(r`(${owner})\.(?:` +
   r`conclude\((?:(${proof})|${args})\)|_apply\(${args}, full_only=True, outputs=${tuple}\)|` +
   r`learn_definition\((?:\1\.assume\(${literal}\), origin='axiom'|${result}, origin='theorem')\))`);
 const legacyCall = calls(application(literal));
-const v57Call = calls(application(r`(?:${literal}|ada\.N)`));
+const omissibleCall = calls(application(r`(?:${literal}|ada\.N)`));
 const conclude = line(r`${result} = (${owner})\.conclude\((${proof})\)`);
 const claim = line(r`claim_${number} = ${literal}`);
 const note = line(r`ada\.note\(${str}, '(?:Goal|Conjecture)'\)`);
@@ -144,7 +144,7 @@ function moduleFormulators(source,roots) {
 // Index is zero-based in the ordered list of ancestors followed by the
 // selected edition. A module can open a child of its parent, never edit it.
 export function validateReplay(body, index, isMain, kernel='53') {
-  const call = kernel==='57' ? v57Call : legacyCall;
+  const call = ['57','58'].includes(kernel) ? omissibleCall : legacyCall;
   if (typeof body !== 'string' || /[\0-\x09\x0b-\x1f\x7f-\x9f\u2028\u2029\ud800-\udfff]/u.test(body)) invalid();
   // Keep the memory cost independent of the number of blank or comment lines.
   let offset = 0;

@@ -98,7 +98,7 @@ def build(output):
     html = notebook_editor(html, once)
     from step_numbers import proof_steps
     html = proof_steps(html, once)
-    html = kernel_picker(editor_fresh_names.apply(html, include_v57=True))
+    html = kernel_picker(editor_fresh_names.apply(html, kernel='58'))
     from build_checker import install_verified_replays
     html = install_verified_replays(html)
     with output.open('x', encoding='utf-8') as f:

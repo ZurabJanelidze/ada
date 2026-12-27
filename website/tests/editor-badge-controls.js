@@ -25,6 +25,7 @@ function check(hideS,hideP){
    assert(id(toggle).getAttribute('aria-checked')===String(hidden),'Wrong switch state '+toggle);
  }
  assert(all('.structureBadge').some(visible)===!hideS,'Wrong structure visibility');
+ assert(all('.freeSlotsBadge').some(visible)===!hideS,'Wrong FS visibility');
  assert(all('.adaQedBadge').some(visible)===!hideP,'Wrong QED visibility');
  assert(before===view.state.doc&&report===JSON.stringify(window.adaCurrentStructure()),'Manuscript or report changed')
 }
@@ -47,6 +48,7 @@ q('.fitchButton').click();
 await until(()=>q('.fitchHeading .structureBadge')&&q('.fitchStep .structureBadge'));
 assert(!all('.fitchPage .structureBadge,.fitchPage .adaQedBadge').some(visible),'Fitch badges leaked');
 click(structure);
+assert(visible(q('.fitchHeading .freeSlotsBadge')),'Missing Fitch FS badge');
 assert(visible(q('.fitchHeading .structureBadge'))&&visible(q('.fitchStep .structureBadge')),'Missing Fitch marks');
 click(structure);
 id('languageMode').value='notebook';id('languageMode').dispatchEvent(new Event('change'));
@@ -57,6 +59,7 @@ click(proof);check(true,false);
 assert(visible(q('.nbRight .adaQedBadge')),'Notebook proof badge not restored');
 click(structure);check(false,false);
 assert(visible(q('.nbLeft .structureBadge')),'Notebook saturation badge not restored');
+assert(visible(q('.nbRight .freeSlotsBadge')),'Notebook FS badge not restored');
 window.dispatchEvent(new StorageEvent('storage',{key:'ada-editor-hide-structure-badges',newValue:'true'}));
 check(true,false);
 click('viewMenu');

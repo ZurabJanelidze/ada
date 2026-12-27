@@ -152,10 +152,11 @@ function editionDetails(t){
  return '<div class="edition-data">'+date+'<div class="edition-counts" data-edition="'+esc(t.slug)+'"></div></div>'
 }
 const proofBadgeHTML=t=>window.adaProofBadge?.(t)?.outerHTML||'';
-// The strongest structural classification and standard specialisation are independent.
+// The expression grade and the two specialisation badges are independent.
 function structureBadgeHTML(record,scope='Theory'){
  return (window.ADAStructure?.badge(record?.structure,scope)?.outerHTML||'')+
-   (window.ADAStructure?.standardBadge?.(record?.standard,scope)?.outerHTML||'')
+   (window.ADAStructure?.standardBadge?.(record?.standard,scope)?.outerHTML||'')+
+   (window.ADAStructure?.freeSlotsBadge?.(record?.freeSlots,scope)?.outerHTML||'')
 }
 function publicationBadgesHTML(t){
  return proofBadgeHTML(t)+structureBadgeHTML(t)
@@ -196,7 +197,7 @@ function catalogue(publications=[]){
   const date=new Date(p.publishedAt);
   const dateLabel=p.publishedAt&&Number.isFinite(date.getTime())?editionDate.format(date):'';
   const dateCode=dateLabel?editionDay.format(date).split('/').reverse().join(''):'';
-  books.push({id:p.id,slug:p.id,community:true,adaGenerated:p.adaGenerated===true,structure:p.structure,standard:p.standard,title:p.title.trim(),v:/^\d+$/.test(version)?'v'+version:version,
+  books.push({id:p.id,slug:p.id,community:true,adaGenerated:p.adaGenerated===true,structure:p.structure,standard:p.standard,freeSlots:p.freeSlots,title:p.title.trim(),v:/^\d+$/.test(version)?'v'+version:version,
    parentIds:[...new Set(parents)],ancestorIds:Array.isArray(p.ancestors)?p.ancestors.filter(id=>typeof id==="string"):[],
    publishedAt:p.publishedAt,dateLabel,dateCode,proofStats:p.proofStats,deductions:p.deductions,desc:String(p.summary||''),author:String(p.author||'')});
   seen.add(p.id)
@@ -407,7 +408,7 @@ function mapPage(){
  function update(){
   observer?.disconnect();
   if(space&&(mode!=='spaceView'||!books.length)){space.dispose();space=null}
-  for(const badge of $$('.mapControls > :is(.adaProofBadge,.structureBadge,.standardBadge)'))badge.remove();
+  for(const badge of $$('.mapControls > :is(.adaProofBadge,.structureBadge,.standardBadge,.freeSlotsBadge)'))badge.remove();
   $('.mapPage').classList.toggle('spatial',mode==='spaceView'&&!!books.length);
   if(!books.length){el.replaceChildren();return}
   for(const button of $$('.mapControls .viewSwitch button'))button.setAttribute('aria-pressed',button.id===mode);

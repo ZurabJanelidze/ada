@@ -45,9 +45,11 @@ const std=()=>find('.articleHeader .overline .standardBadge');
 const historyStd=()=>find('.edition-history [aria-current] ~ .standardBadge');
 assert(!std()&&!historyStd()&&find('.edition-history a[href$="id=early"] ~ .standardBadge'),
   'Specialisation badge leaked across editions');
-current={...current,standard:true};
+current={...current,standard:true,freeSlots:true};
 notify();
 await until(std);
+assert(find('.articleHeader .freeSlotsBadge')&&find('.edition-history [aria-current] ~ .freeSlotsBadge')&&
+       document.querySelectorAll('.proofControl .freeSlotsBadge').length===2,'FS badges did not update in place');
 assert(historyStd()&&std().hash==='#standard-specialisation'&&!find('.entry .standardBadge'),
   'Missing or misplaced standard badge');
 const before=requests;
@@ -77,9 +79,10 @@ await until(()=>!edition());
 assert(!find('.articleHeader .overline .structureBadge')&&!find('.edition-history [aria-current] ~ .structureBadge'),
   'Stale positive badge for a mixed edition');
 assert(std()&&historyStd(),'Specialisation depends on saturation or proof credits');
-current={...current,standard:false};
+current={...current,standard:false,freeSlots:false};
 notify();
 await until(()=>!std());
+assert(!find('.freeSlotsBadge'),'Stale FS badges after summary update');
 assert(!historyStd()&&find('.edition-history a[href$="id=early"] ~ .standardBadge'),'Stale specialisation badge');
 assert(!historyBadge()&&!first.isConnected&&entry('2.3').querySelector('.drawer').hidden===false,
   'Stale badge after removal');
