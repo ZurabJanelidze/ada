@@ -73,20 +73,20 @@ body #computeBar #limit{flex:1 1 110px;min-width:44px;max-width:190px}
 }
 #computeBar #proofNavigation{margin:0}
 #computeBar #proofNavigation button{height:28px;padding:0;width:27px}
-#computeBar #proofNavigation .proofCount{order:3;border-left:1px solid var(--line);border-radius:0;gap:4px;white-space:nowrap;
-  width:auto;padding-inline:6px;font-size:12px}
-#computeBar #proofNavigation .proofCount:last-of-type{border-radius:0 6px 6px 0}
+#proofNavigation .proofPicker{display:inline-flex;align-items:center;order:3;flex:none;border-left:1px solid var(--line)}
+#computeBar #proofNavigation #proofFilterMenu{gap:4px;width:auto;min-width:80px;justify-content:space-between;
+  padding:0 6px 0 8px;font-size:12px;border-radius:0;white-space:nowrap}
+#computeBar #proofFilterMenu>span{display:inline}
+#computeBar #proofNavigation .proofCount{border-left:1px solid var(--line);border-radius:0 6px 6px 0;
+  gap:3px;width:auto;padding-inline:6px;font-size:12px}
 #computeBar #proofNavigation .proofCount:disabled{opacity:1;color:var(--quiet)}
-#proofNavigation .proofCount .badgeCount{font-weight:650;font-variant-numeric:tabular-nums;min-width:17px;
-  line-height:18px;border-radius:5px;padding:0 4px;background:var(--mint)}
-#proofNavigation .proofCount:disabled .badgeCount{background:var(--bg)}
-#computeBar #proofNavigation .proofCount svg{height:13px;width:13px}
-#nextUnsaturatedProof:enabled .badgeCount{color:#514498;background:#ebeaff}
-#nextNonstandardProof:enabled .badgeCount{color:#225687;background:#e8f2ff}
-@media(max-width:1460px){
- #computeBar #proofNavigation .proofCount svg{display:none}
- #computeBar #proofNavigation .proofCount{padding-inline:4px;gap:3px}
-}
+#computeBar .badgeCount{font-weight:650;font-variant-numeric:tabular-nums;min-width:18px;
+  text-align:center;line-height:18px;border-radius:5px;padding:0 4px;background:var(--mint)}
+#computeBar .proofCount:disabled .badgeCount{background:var(--bg)}
+#computeBar #proofNavigation .proofPicker svg{height:13px;width:13px}
+#computeBar #proofNavigation .proofCount svg{transform:rotate(-90deg)}
+#computeBar :is(#nextUnsaturatedProof:enabled,[data-scope="unsaturated"]) .badgeCount{color:#514498;background:#ebeaff}
+#computeBar :is(#nextNonstandardProof:enabled,[data-scope="nonstandard"]) .badgeCount{color:#225687;background:#e8f2ff}
 body .editorMenu{position:fixed;z-index:2000;background:white;border-radius:11px;border:1px solid var(--line);
   box-shadow:var(--shadow);padding:5px;width:min(227px,calc(100vw - 12px));max-height:calc(100dvh - 16px);
   overflow:auto;display:flex;flex-direction:column;gap:1px;align-items:stretch}
@@ -97,6 +97,12 @@ body .editorMenu{position:fixed;z-index:2000;background:white;border-radius:11px
 :is(#editorHeader,#computeBar,#source) .editorMenu>button:enabled:hover{background:var(--mint);color:var(--green)}
 :is(#editorHeader,#computeBar,#source) .editorMenu>button svg{width:16px;height:16px;color:var(--sub)}
 :is(#editorHeader,#computeBar,#source) .editorMenu>button span:not(.switch){display:inline;width:auto;white-space:nowrap;font-size:inherit}
+#proofFilterMenuPanel{width:min(252px,calc(100vw - 12px))}
+#computeBar #proofFilterMenuPanel>button{height:48px;gap:8px;padding-inline:8px}
+#computeBar #proofFilterMenuPanel .filterCaption{flex:1;font-weight:600}
+#computeBar #proofFilterMenuPanel .filterCaption small{display:block;font-size:11px;font-weight:400;color:var(--sub);margin-top:2px}
+#computeBar #proofFilterMenuPanel [aria-pressed=false] svg{visibility:hidden}
+#computeBar #proofFilterMenuPanel [aria-pressed=true] :is(.filterCaption,svg){color:var(--green)}
 #proofOptionsPanel{width:min(278px,calc(100vw - 12px))}
 #proofOptionsPanel .kernelControl{display:flex;flex:none;align-items:center;justify-content:space-between;
  padding:5px 10px 9px;border-bottom:1px solid var(--line);margin-bottom:3px;color:var(--ink);font:500 13px system-ui}
@@ -222,8 +228,7 @@ body .editorMenu{position:fixed;z-index:2000;background:white;border-radius:11px
  #computeBar .proofActions>button:is(#computeAllProofs,#run,#stopCompute,#checkEdit){width:26px;min-width:26px;padding:0}
  #computeBar #proofNavigation .proofCount{gap:2px;padding-inline:3px;font-size:11px}
  #computeBar #proofNavigation .badgeCount{min-width:13px;padding-inline:2px}
- #computeBar #nextUnbadged .badgeLabel{display:none}
- #computeBar #nextUnbadged:before{content:'No ADA'}
+ #computeBar #proofNavigation #proofFilterMenu{min-width:70px;padding-inline:4px;gap:2px;font-size:11px}
  #computeBar #proofNavigation button{width:23px}
  #source .toolbar .ic{width:24px;flex:none}
  #source .toolbar .sep{display:none}
@@ -235,7 +240,7 @@ body .editorMenu{position:fixed;z-index:2000;background:white;border-radius:11px
 }
 
 /* Let proof timings and multi-digit counters share the available width.
-   Keep all three proof filters together when the line warnings also appear. */
+   Keep the filter and count together when the line warnings also appear. */
 @media(min-width:781px){
  #computeBar:has(#proofTimes:not([hidden])){flex-wrap:wrap}
  #computeBar:has(#proofTimes:not([hidden])) #limit{flex-basis:44px}
@@ -250,8 +255,4 @@ body .editorMenu{position:fixed;z-index:2000;background:white;border-radius:11px
  #computeBar #proofNavigation button{width:19px}
  #computeBar .proofStatus{gap:2px}
  #computeBar #proofNavigation .proofCount{padding-inline:2px}
- #computeBar #proofNavigation .proofCount .badgeLabel{display:none}
- #computeBar #nextUnbadged:before{content:'−A'}
- #computeBar #nextUnsaturatedProof:before{content:'−S'}
- #computeBar #nextNonstandardProof:before{content:'−Std'}
 }

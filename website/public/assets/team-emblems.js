@@ -15,6 +15,8 @@
       cover:'M389 935 C387 806 503 821 607 824 C741 833 868 777 860 945 Q828 980 769 1025 Q635 1052 490 1023 Q426 975 389 935Z'},
     jake:{render:cube,x:626,y:896,rx:191,ry:184,ink:'#bd5cff',cloth:['#100828','#180d34','#25113d'],
       cover:'M428 835 Q464 765 629 736 Q803 753 830 846 L803 992 L647 1081 L574 1063 L455 987Z'},
+    iris:{render:flower,x:626,y:904,rx:146,ry:149,ink:'#ff433e',cloth:['#130913','#1a0b19','#280f19'],
+      cover:'M467 845 Q487 786 566 792 Q577 741 626 735 Q679 741 686 792 Q761 786 786 845 L786 976 Q767 1012 685 1010 Q660 1068 626 1070 Q588 1067 567 1010 Q481 1012 467 976Z'},
     milo:{render:network,x:626,y:923,rx:168,ry:151,ink:'#ffb117',cloth:['#0f080c','#211313','#2b1c14'],
       cover:'M440 849 L625 794 L808 847 L810 991 L699 1059 L578 1075 L516 1013 L469 996Z'}
   };
@@ -113,6 +115,41 @@
     for(let i=0;i<7;i++)segment(points[i],points[(i+1)%7],m.ink,1.24,1);
     lattice(points,[[1,7],[7,2],[1,6],[2,6],[6,3],[3,5],[3,8],[8,9],[9,4]],m.ink,.72,.53,
       [6,5,5,5,6,5,5,1.4,1.4,1.4]);
+  }
+  // The six petals are two continuous contours with shared points of
+  // light. Reflect each quarter before projecting so that the lower
+  // petals end just above the resting fingertips.
+  function flower(m,t){
+    const project=camera(m,t,.52,.06);
+    const outer=new Path2D(),inner=new Path2D();
+    const xy=([x,y])=>[x,y];
+    for(const side of [-1,1])for(const end of [-1,1]){
+      const at=(x,y)=>project(m.x+side*x,906+(end<0?-y:y*136/142));
+      const tip=at(0,142),corner=at(127,68);
+      outer.moveTo(...xy(tip));
+      outer.bezierCurveTo(...xy(at(29,132)),...xy(at(61,86)),...xy(at(29,60)));
+      outer.bezierCurveTo(...xy(at(56,92)),...xy(at(95,92)),...xy(corner));
+      outer.bezierCurveTo(...xy(at(129,36)),...xy(at(113,-3)),...xy(at(74,0)));
+      inner.moveTo(...xy(tip));
+      inner.bezierCurveTo(...xy(at(17,130)),...xy(at(44,84)),...xy(at(19,47)));
+      inner.bezierCurveTo(...xy(at(50,81)),...xy(at(91,77)),...xy(corner));
+      inner.bezierCurveTo(...xy(at(119,35)),...xy(at(93,0)),...xy(at(56,0)));
+      if(side<0)star(tip,m.ink,7.6,1.13);
+      star(corner,m.ink,7.6,1.13);
+    }
+    beam(outer,m.ink,1.22,1);
+    beam(inner,m.ink,.95,.92);
+    for(const y of [891,918]){
+      segment(project(595,y),project(658,y),m.ink,2.9,1.24);
+      const bar=new Path2D();
+      for(const [u,v] of [[593,-4],[660,-4],[660,4],[593,4]]){
+        const [x,b]=project(u,y+v);
+        bar.lineTo(x,b);
+      }
+      g.globalAlpha=1;
+      g.fillStyle='#fff';
+      g.fill(bar);
+    }
   }
   function network(m,t){
     const project=camera(m,t,.57);

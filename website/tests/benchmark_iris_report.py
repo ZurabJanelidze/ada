@@ -7,6 +7,7 @@ Expects the two exported manuscripts, checking plans and .labels.json files
 produced by benchmark_iris_plans.py in the corpus directory.
 """
 import argparse
+from base64 import b64encode
 from collections import Counter
 from hashlib import sha256
 from pathlib import Path
@@ -84,8 +85,8 @@ def main():
     version = data['irisVersion']
     template = template.replace('{{IRIS}}', f'Iris v{version}' if version else 'Iris')
     raw = json.dumps(data, ensure_ascii=False, separators=(',', ':')).replace('<', r'\u003c')
-    symbol = (Path(__file__).resolve().parents[1] / 'public/assets/portraits/iris-sm.svg').read_text()
-    html = template.replace('<!-- emblem -->', symbol).replace('/*DATA*/', raw)
+    portrait = Path(__file__).resolve().parents[1] / 'public/assets/portraits/iris-sm.webp'
+    html = template.replace('{{PORTRAIT}}', b64encode(portrait.read_bytes()).decode('ascii')).replace('/*DATA*/', raw)
     with args.out.open('x', encoding='utf-8') as out:
         out.write(html)
 

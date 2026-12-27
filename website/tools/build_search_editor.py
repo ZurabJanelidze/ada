@@ -28,9 +28,8 @@ def offline_chat(html):
     # Embed only the compact portraits, once per available character.
     portraits = {}
     for key in ('ada', 'leo', 'anna', 'cole', 'lisa', 'jake', 'iris'):
-        ext, mime = ('svg', 'image/svg+xml') if key == 'iris' else ('webp', 'image/webp')
-        icon = assets.parent / 'portraits' / f'{key}-sm.{ext}'
-        portraits[key] = f'data:{mime};base64,' + b64encode(icon.read_bytes()).decode('ascii')
+        icon = assets.parent / 'portraits' / f'{key}-sm.webp'
+        portraits[key] = 'data:image/webp;base64,' + b64encode(icon.read_bytes()).decode('ascii')
     html = once(html, 'const embeddedPortraits=null;', 'const embeddedPortraits=' + json.dumps(portraits) + ';')
 
     def read(filename):

@@ -12,7 +12,7 @@ const proofLens=(()=>{
  function portrait(key){
    const image=document.createElement('img');
    image.className='lensPortrait';image.alt='';image.draggable=false;
-   image.src=embeddedPortraits?embeddedPortraits[key]:'../assets/portraits/'+key+(key==='iris'?'-sm.svg':'-sm.webp');
+   image.src=embeddedPortraits?embeddedPortraits[key]:'../assets/portraits/'+key+'-sm.webp';
    return image
  }
  function showProfile(link,key){

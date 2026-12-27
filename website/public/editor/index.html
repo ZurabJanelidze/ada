@@ -2061,20 +2061,20 @@ body #computeBar #limit{flex:1 1 110px;min-width:44px;max-width:190px}
 }
 #computeBar #proofNavigation{margin:0}
 #computeBar #proofNavigation button{height:28px;padding:0;width:27px}
-#computeBar #proofNavigation .proofCount{order:3;border-left:1px solid var(--line);border-radius:0;gap:4px;white-space:nowrap;
-  width:auto;padding-inline:6px;font-size:12px}
-#computeBar #proofNavigation .proofCount:last-of-type{border-radius:0 6px 6px 0}
+#proofNavigation .proofPicker{display:inline-flex;align-items:center;order:3;flex:none;border-left:1px solid var(--line)}
+#computeBar #proofNavigation #proofFilterMenu{gap:4px;width:auto;min-width:80px;justify-content:space-between;
+  padding:0 6px 0 8px;font-size:12px;border-radius:0;white-space:nowrap}
+#computeBar #proofFilterMenu>span{display:inline}
+#computeBar #proofNavigation .proofCount{border-left:1px solid var(--line);border-radius:0 6px 6px 0;
+  gap:3px;width:auto;padding-inline:6px;font-size:12px}
 #computeBar #proofNavigation .proofCount:disabled{opacity:1;color:var(--quiet)}
-#proofNavigation .proofCount .badgeCount{font-weight:650;font-variant-numeric:tabular-nums;min-width:17px;
-  line-height:18px;border-radius:5px;padding:0 4px;background:var(--mint)}
-#proofNavigation .proofCount:disabled .badgeCount{background:var(--bg)}
-#computeBar #proofNavigation .proofCount svg{height:13px;width:13px}
-#nextUnsaturatedProof:enabled .badgeCount{color:#514498;background:#ebeaff}
-#nextNonstandardProof:enabled .badgeCount{color:#225687;background:#e8f2ff}
-@media(max-width:1460px){
- #computeBar #proofNavigation .proofCount svg{display:none}
- #computeBar #proofNavigation .proofCount{padding-inline:4px;gap:3px}
-}
+#computeBar .badgeCount{font-weight:650;font-variant-numeric:tabular-nums;min-width:18px;
+  text-align:center;line-height:18px;border-radius:5px;padding:0 4px;background:var(--mint)}
+#computeBar .proofCount:disabled .badgeCount{background:var(--bg)}
+#computeBar #proofNavigation .proofPicker svg{height:13px;width:13px}
+#computeBar #proofNavigation .proofCount svg{transform:rotate(-90deg)}
+#computeBar :is(#nextUnsaturatedProof:enabled,[data-scope="unsaturated"]) .badgeCount{color:#514498;background:#ebeaff}
+#computeBar :is(#nextNonstandardProof:enabled,[data-scope="nonstandard"]) .badgeCount{color:#225687;background:#e8f2ff}
 body .editorMenu{position:fixed;z-index:2000;background:white;border-radius:11px;border:1px solid var(--line);
   box-shadow:var(--shadow);padding:5px;width:min(227px,calc(100vw - 12px));max-height:calc(100dvh - 16px);
   overflow:auto;display:flex;flex-direction:column;gap:1px;align-items:stretch}
@@ -2085,6 +2085,12 @@ body .editorMenu{position:fixed;z-index:2000;background:white;border-radius:11px
 :is(#editorHeader,#computeBar,#source) .editorMenu>button:enabled:hover{background:var(--mint);color:var(--green)}
 :is(#editorHeader,#computeBar,#source) .editorMenu>button svg{width:16px;height:16px;color:var(--sub)}
 :is(#editorHeader,#computeBar,#source) .editorMenu>button span:not(.switch){display:inline;width:auto;white-space:nowrap;font-size:inherit}
+#proofFilterMenuPanel{width:min(252px,calc(100vw - 12px))}
+#computeBar #proofFilterMenuPanel>button{height:48px;gap:8px;padding-inline:8px}
+#computeBar #proofFilterMenuPanel .filterCaption{flex:1;font-weight:600}
+#computeBar #proofFilterMenuPanel .filterCaption small{display:block;font-size:11px;font-weight:400;color:var(--sub);margin-top:2px}
+#computeBar #proofFilterMenuPanel [aria-pressed=false] svg{visibility:hidden}
+#computeBar #proofFilterMenuPanel [aria-pressed=true] :is(.filterCaption,svg){color:var(--green)}
 #proofOptionsPanel{width:min(278px,calc(100vw - 12px))}
 #proofOptionsPanel .kernelControl{display:flex;flex:none;align-items:center;justify-content:space-between;
  padding:5px 10px 9px;border-bottom:1px solid var(--line);margin-bottom:3px;color:var(--ink);font:500 13px system-ui}
@@ -2210,8 +2216,7 @@ body .editorMenu{position:fixed;z-index:2000;background:white;border-radius:11px
  #computeBar .proofActions>button:is(#computeAllProofs,#run,#stopCompute,#checkEdit){width:26px;min-width:26px;padding:0}
  #computeBar #proofNavigation .proofCount{gap:2px;padding-inline:3px;font-size:11px}
  #computeBar #proofNavigation .badgeCount{min-width:13px;padding-inline:2px}
- #computeBar #nextUnbadged .badgeLabel{display:none}
- #computeBar #nextUnbadged:before{content:'No ADA'}
+ #computeBar #proofNavigation #proofFilterMenu{min-width:70px;padding-inline:4px;gap:2px;font-size:11px}
  #computeBar #proofNavigation button{width:23px}
  #source .toolbar .ic{width:24px;flex:none}
  #source .toolbar .sep{display:none}
@@ -2223,7 +2228,7 @@ body .editorMenu{position:fixed;z-index:2000;background:white;border-radius:11px
 }
 
 /* Let proof timings and multi-digit counters share the available width.
-   Keep all three proof filters together when the line warnings also appear. */
+   Keep the filter and count together when the line warnings also appear. */
 @media(min-width:781px){
  #computeBar:has(#proofTimes:not([hidden])){flex-wrap:wrap}
  #computeBar:has(#proofTimes:not([hidden])) #limit{flex-basis:44px}
@@ -2238,10 +2243,6 @@ body .editorMenu{position:fixed;z-index:2000;background:white;border-radius:11px
  #computeBar #proofNavigation button{width:19px}
  #computeBar .proofStatus{gap:2px}
  #computeBar #proofNavigation .proofCount{padding-inline:2px}
- #computeBar #proofNavigation .proofCount .badgeLabel{display:none}
- #computeBar #nextUnbadged:before{content:'−A'}
- #computeBar #nextUnsaturatedProof:before{content:'−S'}
- #computeBar #nextNonstandardProof:before{content:'−Std'}
 }
 
 #editorHeader #viewMenuPanel .languageOption[aria-pressed=true]{background:var(--mint);color:var(--green)}
@@ -3275,9 +3276,9 @@ body:has(#source[data-language=notebook])>#toast{position:fixed;bottom:0;max-wid
         <button type="button" disabled id="nextUnproved" data-icon="chevron-down" title="Next unchecked or unproved result"></button>
         <button type="button" hidden id="nextUnsaturated" aria-label="Next unsaturated line"><i data-i="circle-dashed"></i><span class="uniformLabel">Unsaturated</span><span class="uniformCount"></span></button>
         <button type="button" hidden id="nextNonuniform" aria-label="Next non-uniform line"><i data-i="triangle-alert"></i><span class="uniformLabel">Non-uniform</span><span class="uniformCount"></span></button>
-        <button type="button" disabled id="nextUnbadged" class="proofCount" title="Next proof without an ADA badge" aria-label="Next proof without an ADA badge"><span class="badgeLabel">No badge</span><span class="badgeCount">0</span><i data-i="chevron-down"></i></button>
-        <button type="button" disabled id="nextUnsaturatedProof" class="proofCount" aria-label="Next non-saturated proof"><span class="badgeLabel">No S</span><span class="badgeCount">…</span><i data-i="chevron-down"></i></button>
-        <button type="button" disabled id="nextNonstandardProof" class="proofCount" aria-label="Next proof with a non-standard specialisation"><span class="badgeLabel">No Std</span><span class="badgeCount">…</span><i data-i="chevron-down"></i></button>
+        <button type="button" disabled id="nextUnbadged" class="proofCount" title="Next proof without an ADA badge" aria-label="Next proof without an ADA badge"><span class="badgeCount">0</span><i data-i="chevron-down"></i></button>
+        <button type="button" disabled hidden id="nextUnsaturatedProof" class="proofCount" aria-label="Next non-saturated proof"><span class="badgeCount">…</span><i data-i="chevron-down"></i></button>
+        <button type="button" disabled hidden id="nextNonstandardProof" class="proofCount" aria-label="Next proof with a non-standard specialisation"><span class="badgeCount">…</span><i data-i="chevron-down"></i></button>
       </div>
       <div class="grow"></div>
       <button id="exportPDF" data-icon="download" title="Export PDF" aria-label="Export PDF"><span><span class="verb">Export </span>PDF</span></button>
@@ -112321,9 +112322,9 @@ function projectProofView(base,layout){
 // need not have a badge in the DOM. Empty states belong to non-results.
 const previousResult=$('#prevUnproved'),nextResult=$('#nextUnproved');
 const proofFilters={
- unbadged:{button:$('#nextUnbadged'),description:'proof without an ADA badge',label:'unbadged'},
- unsaturated:{button:$('#nextUnsaturatedProof'),description:'non-saturated proof',label:'non-saturated'},
- nonstandard:{button:$('#nextNonstandardProof'),description:'proof with a non-standard specialisation',label:'non-standard'}
+ unbadged:{button:$('#nextUnbadged'),caption:'No badge',detail:'Without [ADA] credit',description:'proof without an ADA badge',label:'unbadged'},
+ unsaturated:{button:$('#nextUnsaturatedProof'),caption:'No S',detail:'Non-saturated proofs',description:'non-saturated proof',label:'non-saturated'},
+ nonstandard:{button:$('#nextNonstandardProof'),caption:'No Std',detail:'Non-standard specialisations',description:'proof with a non-standard specialisation',label:'non-standard'}
 };
 function unitHasWrittenProof(view,u){
  if(!view.states[u.index])return false;
@@ -112351,10 +112352,14 @@ function unresolvedResult(state){
  return !!state&&state!=='confirmed'
 }
 function setProofCount(scope,count,extra=''){
- const {button,description}=proofFilters[scope],counter=button.querySelector('.badgeCount');
+ const {button,description,option}=proofFilters[scope],counter=button.querySelector('.badgeCount');
  button.disabled=!(count>0);
  const text=String(count);
- if(counter.textContent!==text)counter.textContent=text;
+ if(counter.textContent!==text){
+   counter.textContent=text;
+   if(option)option.querySelector('.badgeCount').textContent=text
+ }
+ if(option)option.title=extra.replace(/^ · /,'');
  const label='Next '+description+(typeof count==='number'?' · '+count+' in this theory':'')+extra;
  button.title=label;
  button.setAttribute('aria-label',label)
@@ -117595,6 +117600,38 @@ function arrangeEditorTools(){
    if(opened&&e.key==='Escape'){e.preventDefault();e.stopPropagation();closeGroup(true)}
  },true);
  window.addEventListener('resize',()=>closeGroup());
+ // The filter is available even when the current count is zero. Changing
+ // the selection leaves the cursor alone until the count is clicked.
+ const filters=Object.entries(proofFilters);
+ function selectProofFilter(scope){
+   const {caption,detail}=proofFilters[scope];
+   filterMenu.querySelector('span').textContent=caption;
+   filterMenu.title='Choose proof filter · '+detail;
+   filterMenu.setAttribute('aria-label','Choose proof filter · '+caption+' · '+detail);
+   for(const [key,{button,option}] of filters){
+     button.hidden=key!==scope;
+     option.setAttribute('aria-pressed',String(key===scope))
+   }
+ }
+ const choices=filters.map(([scope,filter])=>{
+   const option=button('',null,()=>{
+     selectProofFilter(scope);
+     closeGroup(true)
+   });
+   option.type='button';
+   option.dataset.scope=scope;
+   const label=el('span','filterCaption',filter.caption);
+   label.append(el('small','',filter.detail));
+   option.append(icon('check'),label,filter.button.querySelector('.badgeCount').cloneNode(true));
+   filter.option=option;
+   return option
+ });
+ const filterMenu=group(proofStatus,'proofFilterMenu','Choose proof filter',choices);
+ // Keep the menu panel outside the compact navigation row.
+ const picker=el('div','proofPicker');
+ proofFilters.unbadged.button.before(picker);
+ picker.append(filterMenu,...filters.map(([,filter])=>filter.button));
+ selectProofFilter('unbadged');
  group(menus,'theoryMenu','Theory',['editCover','importFolder','depGraph'],'layers');
  const strategies=button('Proof strategies…','history',openProofStrategies);
  let selectedInputs;
@@ -120372,7 +120409,7 @@ const proofLens=(()=>{
  function portrait(key){
    const image=document.createElement('img');
    image.className='lensPortrait';image.alt='';image.draggable=false;
-   image.src=embeddedPortraits?embeddedPortraits[key]:'../assets/portraits/'+key+(key==='iris'?'-sm.svg':'-sm.webp');
+   image.src=embeddedPortraits?embeddedPortraits[key]:'../assets/portraits/'+key+'-sm.webp';
    return image
  }
  function showProfile(link,key){
@@ -125962,7 +125999,7 @@ Theorem P({(a)(b)(c)}).</pre>
  <p>Type <b>Create a theorem.</b> on its own line in a theory. Ada looks for a short consequence of the preceding axioms, definitions and proved results, including inherited results. In the editor chat the same command uses the end of the manuscript. The selected engine and <b>Proof search time</b> apply. Ada excludes direct applications and favours proofs with more deductions. This estimates difficulty within this theory. Review the checked proof, ask for another proposal or insert the theorem and proof together. Undo removes the insertion.</p>
  <p>Choose the default engine beside <b>Proof search time</b>. All engines use the same proof checker. <b>Leo</b> uses the v22 search order. <b>Anna v4</b> combines local rules, follows equations and can strengthen an induction predicate when an induction principle is available. <b>Cole</b> tries short proofs across several methods before searching deeper. <b>Lisa v1</b> uses Anna’s approach and tries Scoped rule chaining (Strategy 23) earlier. <b>Jake v1</b> searches for saturated proofs. He uses the structure of the goal and the number of places in each formulator to select relevant rules. Every use of a formulator must fill all its places. Declarations and substitution templates can still have open places. <b>Iris v2</b> recognises equality and disjunction by the structure of their inferences. She uses compressed expressions throughout automatic search and translates each solution into ordinary [ADA] steps for checking. Both engines require saturated proofs. To try another engine on the gaps, change engines after the current run and choose <b>Compute all proofs</b> again.</p>
  <p>Click the [ADA] portrait beside QED to open a proof certificate. It shows the engine, search time for that proof, deduction count, Fitch depth sum and recorded strategy tree. Milo’s suggestions appear separately. The proof check reflects the current verdict, including when you have deferred confirmation.</p>
- <p>Beside <b>Proof output</b>, choose <b>No badge</b> for proofs without [ADA] credit, <b>No S</b> for non-saturated proofs, or <b>No Std</b> for proofs with non-standard specialisations (v57). Each counter visits matching proofs and wraps to the start. A proof counts once per category, even if several steps fail. Gaps and inherited proofs are skipped. The two structural counts exclude unassessed proofs.</p>
+ <p>Open the <b>No badge</b> dropdown beside <b>Proof output</b> to see all three counts. Choose <b>No badge</b> for proofs without [ADA] credit, <b>No S</b> for non-saturated proofs, or <b>No Std</b> for proofs with non-standard specialisations (v57). Click the count beside the dropdown to open the next match. After the last match, the search wraps to the first. A proof counts once per category, even if several steps fail. Gaps and inherited proofs are skipped. The two structural counts exclude unassessed proofs.</p>
  <p>Open <b>Proof</b> for automatic checking, inserting steps, proof strategies and deleting proofs. <b>Check after search</b> is on initially. Turn it off to insert generated steps as unchecked text. Choose <b>Confirm</b> beside a theorem or <b>Recheck all</b> when ready. Publication still requires verification. <b>Find</b> and <b>Check</b> show the time spent searching and checking generated text. For one theorem, Find shows elapsed search time. For parallel searches on different theorems, it adds the time spent by each worker.</p>
  <p><b>Compute all proofs</b> looks for missing proofs in manuscript order and keeps written proofs and conjectures. <b>Proof search time</b> sets a shared limit of up to 10 hours, including local checking. The slider moves in seconds up to one minute, then in progressively larger steps. <b>Find proof</b> gives one theorem the full selected time, up to 10 hours. Changing the time during an individual search restarts that search. Moving the slider during a batch changes its total allowance and keeps the time already spent. The countdown starts after inherited theories are ready. The main search works in order with no individual timeout. It moves on when the engine finds a proof or exhausts its methods.</p>
  <p>In <b>Proof</b>, set <b>Parallel searches</b> from 1 to 8. Under <b>Engines by stream</b>, choose a different engine for each stream or leave it on <b>Default</b>. <b>Find proof</b> uses every stream on the selected theorem. With different engines, each first tries the entire theorem briefly. Iris v2 continues to search the complete goal independently. The other streams can tackle subgoals and exchange deductions. The editor checks the combined result. If several searches contributed, the certificate shows how many. Raising the slider from one restarts a solo search with the remaining time. For <b>Compute all proofs</b>, use <b>On the same proof</b> to choose how many slots work together on the current theorem, including the lead. For example, with four slots and two on the same proof, two can search ahead.</p>
@@ -125971,7 +126008,7 @@ Theorem P({(a)(b)(c)}).</pre>
  <p>Each stream shows its engine, goal and current activity between expressions. Click the engine name to switch that stream to another engine for the same proof with the time left. <b>Skip</b> ends that stream’s attempt. Other streams working on the same goal can continue. If no one is left on that goal, it stays open and the batch moves on. Click outside the visualizer or press Escape to dismiss it.</p>
  <p>A flash means a search has found a proposed proof. The badge shows whether the written proof has been checked. The editor inserts each written proof beside its theorem, even when <b>Insert proof steps</b> is off. If time runs out or you choose <b>Stop</b>, those insertions stay in place. Choose <b>Compute all proofs</b> again to retry the gaps or <b>Find proof</b> to give one statement its own time limit. <b>Undo</b> removes all proofs inserted by that run in one step.</p>
  <p>Choose <b>View → Axioms first</b> for a list of axioms and axiom-definitions at the start of each theory. Follow an arrow to the original line. This view leaves the source and line numbers unchanged.</p>
- <p>The <b>Proof</b> menu offers <b>Delete unbadged proofs</b>, <b>Delete non-saturated proofs</b> and <b>Delete non-standard proofs</b> for the three counters. The last two can remove [ADA]-generated proofs. <b>Delete all proofs</b> starts a fresh draft of the proofs. Review the count before confirming. Sections and subsections inside the selected proofs are removed with them. The editor keeps theory headings, theorem statements, axioms and inherited theories. Undo reverses each bulk action in one step.</p>
+ <p>The <b>Proof</b> menu offers <b>Delete unbadged proofs</b>, <b>Delete non-saturated proofs</b> and <b>Delete non-standard proofs</b> for the three filters. The last two can remove [ADA]-generated proofs. <b>Delete all proofs</b> starts a fresh draft of the proofs. Review the count before confirming. Sections and subsections inside the selected proofs are removed with them. The editor keeps theory headings, theorem statements, axioms and inherited theories. Undo reverses each bulk action in one step.</p>
  <p>In Proof output, open <b>Proof</b> to read the computed steps as editor commands. Choose <b><span class="wordmark"><span>[</span>ADA<span>]</span></span> source</b> to inspect the formal expression and trace. After a successful automatic proof, choose <b>Computed proof</b> or <b>Computed remainder</b> in Source to read or copy the steps. Opening a preview leaves your manuscript unchanged.</p>
  <p>Use <code>Prove Q(a).</code> to search for a proof of a statement. Use <code>Prove Identity.</code> to prove a named statement or recall its proof. Both forms use the assumptions and notation available on the current line.</p>
  <p>For a goal such as <code>P(a) iff R(a)</code>, ADA can follow definitions and proved equivalences in either direction. If it finds <code>P(a) iff Q(a)</code>, it can try to prove <code>Q(a) iff R(a)</code> as an intermediate lemma. The computed proof shows how each direction follows. The search uses the same time limit as the rest of the proof.</p>

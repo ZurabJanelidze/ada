@@ -10,7 +10,7 @@
   const status = root.querySelector('.teamAnnouncement');
   const name = profile => profile.querySelector('h2 b').textContent;
   const pageTitle = document.title;
-  const thumbnail = key => 'assets/portraits/' + key + (key === 'iris' ? '-sm.svg' : '-sm.webp?v=2');
+  const thumbnail = key => 'assets/portraits/' + key + '-sm.webp?v=2';
   const tabs = profiles.map(profile => {
     const key = profile.dataset.member;
     const tab = document.createElement('button');

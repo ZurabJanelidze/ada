@@ -48,13 +48,27 @@ const selected=()=>view.state.doc.lineAt(view.state.selection.main.head).number;
 const home=()=>view.dispatch({selection:{anchor:0}});
 const disclosure=n=>document.querySelector('#editor .proofDisclosure[data-line="'+n+'"]');
 const sat='nextUnsaturatedProof',std='nextNonstandardProof';
+const jumps={unbadged:'nextUnbadged',unsaturated:sat,nonstandard:std};
+const menu=id('proofFilterMenuPanel');
+const option=scope=>menu.querySelector('button[data-scope="'+scope+'"]');
 function counts(noBadge,unsaturated,nonstandard){
-  for(const [name,n] of [['nextUnbadged',noBadge],[sat,unsaturated],[std,nonstandard]]){
+  for(const [scope,n] of Object.entries({unbadged:noBadge,unsaturated,nonstandard})){
+    const name=jumps[scope];
     assert(count(name)===String(n)&&id(name).disabled===!n,
-      name+' expected '+n+', got '+count(name)+' '+id(name)?.title)
+      name+' expected '+n+', got '+count(name)+' '+id(name)?.title);
+    assert(option(scope).querySelector('.badgeCount').textContent===String(n),'Stale dropdown count for '+scope)
   }
 }
+function select(scope){
+  const cursor=view.state.selection.main.head,doc=view.state.doc;
+  click('proofFilterMenu');
+  assert(!menu.hidden&&!option(scope).disabled,'Cannot select '+scope);
+  option(scope).click();
+  assert(menu.hidden&&option(scope).getAttribute('aria-pressed')==='true','Filter not selected '+scope);
+  assert(view.state.doc===doc&&view.state.selection.main.head===cursor,'Changing filter edited or navigated the document')
+}
 function move(name,line){
+  assert(id(name).getClientRects().length,'Jump button hidden '+name);
   click(name);
   assert(selected()===line,name+' landed on '+selected()+' instead of '+line)
 }
@@ -73,10 +87,14 @@ if(disclosure(8).getAttribute('aria-expanded')==='true')disclosure(8).click();
 click('fold');
 await until(()=>!disclosure(8));
 counts(6,2,2);
+select('nonstandard');
 move(std,8);
 await until(()=>disclosure(8)?.getAttribute('aria-expanded')==='true');
 move(std,13);move(std,8);
+select('unsaturated');
 move(sat,10);move(sat,15);move(sat,10);
+select('unbadged');
+move('nextUnbadged',13);
 assert(source()===original,'Navigation changed the source');
 
 async function removeAndUndo(scope,removed,after){
@@ -95,6 +113,11 @@ async function removeAndUndo(scope,removed,after){
   assert(source()===expected,scope+' deletion changed the wrong lines.\n'+source());
   await ready();
   counts(4,...after);
+  // A count of zero disables jumping but must leave the selector usable.
+  const empty=scope.toLowerCase();
+  select(empty);
+  assert(id(jumps[empty]).getClientRects().length&&id(jumps[empty]).disabled,'Missing zero-count filter');
+  select('unbadged');
   click('undo');
   await until(()=>source()===original);
   await ready();
@@ -123,4 +146,4 @@ click('confirmDeleteUnsaturatedProofs');
 assert(source()==='// New note\n'+original,'Stale dialog removed text after an edit');
 await ready();
 counts(6,2,2);
-return {unsaturated:2,nonstandard:2,folded:true,wrap:true,cancel:true,undo:true,unknownPreserved:true,staleGuard:true};
+return {dropdown:true,unsaturated:2,nonstandard:2,folded:true,wrap:true,cancel:true,undo:true,unknownPreserved:true,staleGuard:true};

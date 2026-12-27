@@ -1,4 +1,4 @@
-/* Articulated hands for the six portraits. Units are pixels in the original
+/* Articulated hands for the engine portraits. Units are pixels in the original
    1254-square drawings. Mirror the right hand before locating its joints. */
 (() => {
   'use strict';
@@ -30,6 +30,11 @@
       left:[[306,938,124],[349,1045],[471,1076],[552,1120],[594,1168]],
       right:[[315,940,122],[357,1049],[469,1077],[549,1121],[592,1168]],
       paint:['#291320','#632e2b','#ae6650','#f49b7e','#d699ff','#fff5ff','#0e0921']
+    },
+    iris:{
+      left:[[308,932,122],[358,1034],[472,1058],[551,1104],[594,1150]],
+      right:[[318,932,121],[358,1036],[474,1061],[551,1106],[591,1152]],
+      paint:['#240e13','#542114','#a64b31','#ed8467','#ffb29c','#fff1e0','#110817']
     },
     milo:{
       left:[[309,929,115],[356,1033],[473,1066],[551,1110],[594,1155]],

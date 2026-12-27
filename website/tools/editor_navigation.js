@@ -2,9 +2,9 @@
 // need not have a badge in the DOM. Empty states belong to non-results.
 const previousResult=$('#prevUnproved'),nextResult=$('#nextUnproved');
 const proofFilters={
- unbadged:{button:$('#nextUnbadged'),description:'proof without an ADA badge',label:'unbadged'},
- unsaturated:{button:$('#nextUnsaturatedProof'),description:'non-saturated proof',label:'non-saturated'},
- nonstandard:{button:$('#nextNonstandardProof'),description:'proof with a non-standard specialisation',label:'non-standard'}
+ unbadged:{button:$('#nextUnbadged'),caption:'No badge',detail:'Without [ADA] credit',description:'proof without an ADA badge',label:'unbadged'},
+ unsaturated:{button:$('#nextUnsaturatedProof'),caption:'No S',detail:'Non-saturated proofs',description:'non-saturated proof',label:'non-saturated'},
+ nonstandard:{button:$('#nextNonstandardProof'),caption:'No Std',detail:'Non-standard specialisations',description:'proof with a non-standard specialisation',label:'non-standard'}
 };
 function unitHasWrittenProof(view,u){
  if(!view.states[u.index])return false;
@@ -32,10 +32,14 @@ function unresolvedResult(state){
  return !!state&&state!=='confirmed'
 }
 function setProofCount(scope,count,extra=''){
- const {button,description}=proofFilters[scope],counter=button.querySelector('.badgeCount');
+ const {button,description,option}=proofFilters[scope],counter=button.querySelector('.badgeCount');
  button.disabled=!(count>0);
  const text=String(count);
- if(counter.textContent!==text)counter.textContent=text;
+ if(counter.textContent!==text){
+   counter.textContent=text;
+   if(option)option.querySelector('.badgeCount').textContent=text
+ }
+ if(option)option.title=extra.replace(/^ · /,'');
  const label='Next '+description+(typeof count==='number'?' · '+count+' in this theory':'')+extra;
  button.title=label;
  button.setAttribute('aria-label',label)

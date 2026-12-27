@@ -1,5 +1,5 @@
 /* Resting lips are part of each portrait, including the static and paused
-   versions. Seven 328 x 200 detail tiles supply the open poses. */
+   versions. Each open pose uses a 328 x 200 detail tile. */
 (() => {
   'use strict';
   // Tile number, upper lip travel, jaw travel and contact lines at full
@@ -11,10 +11,13 @@
     lisa:[3, 10,11,'M62 77 Q170 113 259 70', 'M62 77 Q174 155 259 70'],
     jake:[4,  9, 7,'M72 76 Q166 99 249 72',  'M72 76 Q166 130 249 72'],
     milo:[5, 13,18,'M62 64 Q173 74 276 51',  'M62 64 Q169 138 276 51'],
-    ada: [6, 16, 7,'M44 78 Q167 104 291 76', 'M44 78 Q168 155 291 76']
+    ada: [6, 16, 7,'M44 78 Q167 104 291 76', 'M44 78 Q168 155 291 76'],
+    iris:[7,  4, 5,'M66 78 Q161 109 258 73', 'M66 78 Q162 128 258 73']
   };
   const atlas=new Image();
   atlas.src=new URL('portraits/team-smiles.webp',document.currentScript.src);
+  const irisSmile=new Image();
+  irisSmile.src=new URL('portraits/iris-smile.webp',document.currentScript.src);
   const tile=document.createElement('canvas');
   tile.width=328;tile.height=200;
   const g=tile.getContext('2d');
@@ -41,12 +44,14 @@
     pose[4]=new Path2D(pose[4]+' L328 200 H0Z');
   }
   function draw({host,g:ctx,smile}){
-    if(!atlas.naturalWidth||!g||!smile)return;
     const name=host.dataset.teamPortrait;
+    const source=name==='iris'?irisSmile:atlas;
+    if(!source.naturalWidth||!g||!smile)return;
     const [id,upper,lower,top,bottom]=poses[name];
-    const sx=id%4*328,sy=Math.floor(id/4)*200;
+    const index=source===atlas?id:0;
+    const sx=index%4*328,sy=Math.floor(index/4)*200;
     function paint(target){
-      target.drawImage(atlas,sx,sy,328,200,0,0,328,200);
+      target.drawImage(source,sx,sy,328,200,0,0,328,200);
     }
     function lip(path,offset){
       surface.save();
@@ -82,7 +87,7 @@
   }
   function hit({host},x,y){
     const id=poses[host.dataset.teamPortrait]?.[0];
-    const centre=[550,578,536,557,550,537][id];
+    const centre=[550,578,536,557,550,537,null,555][id];
     return ((x-638)/145)**2+((y-centre)/68)**2<=1;
   }
   window.teamSmiles={draw,hit};

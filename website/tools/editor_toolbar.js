@@ -317,6 +317,38 @@ function arrangeEditorTools(){
    if(opened&&e.key==='Escape'){e.preventDefault();e.stopPropagation();closeGroup(true)}
  },true);
  window.addEventListener('resize',()=>closeGroup());
+ // The filter is available even when the current count is zero. Changing
+ // the selection leaves the cursor alone until the count is clicked.
+ const filters=Object.entries(proofFilters);
+ function selectProofFilter(scope){
+   const {caption,detail}=proofFilters[scope];
+   filterMenu.querySelector('span').textContent=caption;
+   filterMenu.title='Choose proof filter · '+detail;
+   filterMenu.setAttribute('aria-label','Choose proof filter · '+caption+' · '+detail);
+   for(const [key,{button,option}] of filters){
+     button.hidden=key!==scope;
+     option.setAttribute('aria-pressed',String(key===scope))
+   }
+ }
+ const choices=filters.map(([scope,filter])=>{
+   const option=button('',null,()=>{
+     selectProofFilter(scope);
+     closeGroup(true)
+   });
+   option.type='button';
+   option.dataset.scope=scope;
+   const label=el('span','filterCaption',filter.caption);
+   label.append(el('small','',filter.detail));
+   option.append(icon('check'),label,filter.button.querySelector('.badgeCount').cloneNode(true));
+   filter.option=option;
+   return option
+ });
+ const filterMenu=group(proofStatus,'proofFilterMenu','Choose proof filter',choices);
+ // Keep the menu panel outside the compact navigation row.
+ const picker=el('div','proofPicker');
+ proofFilters.unbadged.button.before(picker);
+ picker.append(filterMenu,...filters.map(([,filter])=>filter.button));
+ selectProofFilter('unbadged');
  group(menus,'theoryMenu','Theory',['editCover','importFolder','depGraph'],'layers');
  const strategies=button('Proof strategies…','history',openProofStrategies);
  let selectedInputs;

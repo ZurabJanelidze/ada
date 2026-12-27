@@ -60,6 +60,17 @@
       ],
       motif:[[480,803],[628,745],[773,802],[628,861],[480,803],[480,984],[628,1051],[628,861],[773,802],[773,983],[628,1051]]
     },
+    iris:{
+      hue:'#ff4b56', lids:['#210e17','#9b482f','#4b1b13'], lashes:true,
+      eyes:[[473,349,582,368,325,372],[791,346,682,369,324,372]],
+      traces:[
+        [[737,152],[817,203],[796,250],[694,250],[737,152]],
+        [[448,399],[512,437],[463,477],[448,399]],
+        [[694,250],[817,203],[840,280],[837,384],[810,446],[766,412],[837,384]],
+        [[796,250],[840,280]]
+      ],
+      symbol:blossom
+    },
     milo:{
       hue:'#ffcf21', lids:['#281015','#854022','#522216'],
       eyes:[[473,347,583,358,324,362],[789,342,683,358,322,362]],
@@ -196,6 +207,21 @@
         const x=625+210*Math.sin(u), y=926-(68-7*Math.cos(u))*Math.sin(2*u);
         glow(p,x,y,33-i,(1-i/17)*(.49+.15*Math.cos(u)));
       }
+    }
+  }
+
+  // A travelling highlight on the six petal tips meets a pair of
+  // simultaneous strokes on the equality sign.
+  const petals=[[626,764],[754,838],[753,970],[627,1042],[500,971],[499,838]];
+  function blossom(p,time) {
+    const phase=(time%3.6)/3.6;
+    for(const [i,tip] of petals.entries()){
+      const age=(phase-i*.115+1)%1;
+      if(age<.23)glow(p,...tip,44,Math.sin(age/.23*Math.PI)**2);
+    }
+    if(phase>.76){
+      const u=(phase-.76)/.24;
+      for(const y of [891,918])glow(p,593+67*ease(u),y,28,.74*Math.sin(u*Math.PI));
     }
   }
 

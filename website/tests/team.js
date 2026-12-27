@@ -15,7 +15,10 @@ const assertProfile=key=>{
   assert(panels[0].getAttribute('aria-labelledby')===tab.id,'Profile name');
   const portrait=panels[0].querySelector('[data-team-portrait]');
   const photo=portrait.querySelector('img');
-  assert(photo.naturalWidth>=700&&photo.naturalWidth===photo.naturalHeight&&photo.alt,'Missing portrait for '+key);
+  assert(photo.naturalWidth===(key==='ada'?712:768)&&photo.naturalWidth===photo.naturalHeight&&photo.alt,
+    'Missing portrait for '+key);
+  const filename=new URL(photo.src).pathname.split('/').pop();
+  assert([key+'.webp',key+'-closed.webp'].includes(filename),'Wrong full-size portrait for '+key);
   assert(visible(portrait)&&portrait.dataset.teamPortrait===key,'Wrong illustration');
   assert([previous,next,...tabs,portrait,panels[0].querySelector('h2')].every(fits),'Horizontal overflow');
   const bounds=portrait.getBoundingClientRect();
@@ -24,7 +27,11 @@ const assertProfile=key=>{
   return Math.floor(panels[0].getBoundingClientRect().bottom);
 };
 assert(tabs.map(t=>t.dataset.member).join()===keys.join(),'All eight characters in order');
-assert(tabs.every(t=>t.querySelector('img').naturalWidth===(t.dataset.member==='iris'?768:256)),'Small avatars');
+for(const tab of tabs){
+  const img=tab.querySelector('img'),key=tab.dataset.member;
+  assert(img.naturalWidth===256&&img.naturalHeight===256&&new URL(img.src).pathname.endsWith('/'+key+'-sm.webp'),
+    'Wrong thumbnail for '+key);
+}
 assert(one('#navLab [aria-current=page]').getAttribute('href')==='team.html','The Lab navigation');
 assertProfile(location.hash.slice(1)||'ada');
 const bottoms=[];
@@ -50,5 +57,9 @@ location.hash='cole';
 await until(()=>visible(one('#profile-cole')));assertProfile('cole');
 one('.teamExample summary').click();
 assert(all('.teamExample dt').filter(visible).length===8,'Missing blackboard speakers');
+for(const speaker of all('.teamExample dt')){
+  const key=speaker.textContent.trim().toLowerCase();
+  assert(speaker.querySelector('img')?.src===one('#choose-'+key+' img').src,'Wrong blackboard portrait for '+key);
+}
 assert(document.documentElement.scrollWidth<=innerWidth+1,'Example too wide');
 return {width:innerWidth,characters:tabs.length,bottoms,example:one('.teamExample').open};

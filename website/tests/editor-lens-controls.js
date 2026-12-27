@@ -13,7 +13,7 @@ async function checkFaces(...keys){
  await until(()=>faces.every(face=>face.complete),3500);
  for(const [i,face] of faces.entries()){
    const row=face.closest('.lensChoice'),r=face.getBoundingClientRect();
-   assert(row.dataset.character===keys[i]&&face.naturalWidth>=128&&r.width>0&&r.width<lens.offsetWidth*.09&&
+   assert(row.dataset.character===keys[i]&&face.naturalWidth===256&&face.naturalHeight===256&&r.width>0&&r.width<lens.offsetWidth*.09&&
      row.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)),'Wrong portrait on stream '+(i+1));
  }
 }

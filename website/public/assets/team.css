@@ -6,7 +6,7 @@
 .team [data-member="cole"] {--ink-tone:#a84104;--light:#ffb673;--glow:#ff760e}
 .team [data-member="lisa"] {--ink-tone:#006b7b;--light:#75eff6;--glow:#00cee8}
 .team [data-member="jake"] {--ink-tone:#793cb1;--light:#d8aaff;--glow:#ac66ff}
-.team [data-member="iris"] {--ink-tone:#b43a46;--light:#ffccad;--glow:#ff746e}
+.team [data-member="iris"] {--ink-tone:#b43a46;--light:#ffb5b1;--glow:#ff545e}
 .team [data-member="milo"] {--ink-tone:#895700;--light:#ffdb69;--glow:#ffc217}
 .teamIntro{text-align:center}
 .teamIntro h1{font:400 clamp(35px,4.45vw,64px)/1.1 var(--serif);letter-spacing:-.043em;text-wrap:balance}
@@ -160,8 +160,6 @@
  .teamStory h2 em{font-size:18px}
 }
 @media(prefers-reduced-motion:no-preference){
- @keyframes irisOpen{50%{transform:scale(.88) rotate(30deg);filter:brightness(1.22)}}
- .teamStage:has([data-team-motion][data-paused="false"]) [data-team-portrait="iris"] img{animation:irisOpen 6s ease-in-out infinite}
  @keyframes teamAppear{from{opacity:.45;transform:translateY(4px)}}
  .teamProfile:not([inert]) .teamStory{animation:teamAppear .22s ease-out}
 }

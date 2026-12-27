@@ -37,7 +37,7 @@ function moving(a,b){
   return changed>8;
 }
 const checked=[];
-for(const [name,mouthY] of Object.entries({ada:.465,leo:.438,anna:.455,cole:.43,lisa:.44,jake:.44,milo:.43})){
+for(const [name,mouthY] of Object.entries({ada:.465,leo:.438,anna:.455,cole:.43,lisa:.44,jake:.44,iris:555/1254,milo:.43})){
   document.querySelector('.teamPicker [data-member="'+name+'"]').click();
   const host=document.querySelector('[data-team-portrait="'+name+'"]');
   host.scrollIntoView({block:'center'});

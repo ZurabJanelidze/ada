@@ -11,7 +11,7 @@ const thumbnail=document.createElement('canvas');
 thumbnail.width=thumbnail.height=64;
 const g=thumbnail.getContext('2d',{willReadFrequently:true});
 const results=[];
-for(const name of ['ada','leo','anna','cole','lisa','jake','milo']){
+for(const name of ['ada','leo','anna','cole','lisa','jake','iris','milo']){
   document.querySelector('.teamPicker [data-member="'+name+'"]').click();
   const host=document.querySelector('[data-team-portrait="'+name+'"]');
   host.scrollIntoView({block:'center'});
@@ -37,14 +37,25 @@ for(const name of ['ada','leo','anna','cole','lisa','jake','milo']){
     button.click();
   }
   await changed();
+  check(getComputedStyle(host.querySelector('img')).animationName==='none',name+' moves the whole portrait');
   // The bridge of the nose is clear of both the travelling points of light
   // and the blinking lids. Only the pointer should light up this area.
-  const alpha=()=>{
+  const alpha=(x=.5,y=.365)=>{
     g.clearRect(0,0,1,1);
-    g.drawImage(canvas,canvas.width*.5,canvas.height*.365,1,1,0,0,1,1);
+    g.drawImage(canvas,canvas.width*x,canvas.height*y,1,1,0,0,1,1);
     return g.getImageData(0,0,1,1).data[3];
   };
   const rect=host.getBoundingClientRect();
+  if(name==='iris'){
+    // A pointer over one pupil should close both lids. Sample the solid
+    // overlays to distinguish the blink from ambient pointer illumination.
+    const lids=()=>[530,731].map(x=>alpha(x/1254,353/1254));
+    host.dispatchEvent(new PointerEvent('pointermove',{pointerType:'mouse',
+      clientX:rect.left+rect.width*530/1254,clientY:rect.top+rect.height*353/1254}));
+    await until(()=>lids().every(a=>a>180),1500);
+    host.dispatchEvent(new PointerEvent('pointerleave'));
+    await until(()=>lids().every(a=>a<12),1500);
+  }
   const point={clientX:rect.x+rect.width*.5,clientY:rect.y+rect.height*.365,pointerType:'mouse'};
   host.dispatchEvent(new PointerEvent('pointerleave'));
   await until(()=>alpha()<8,3000);
