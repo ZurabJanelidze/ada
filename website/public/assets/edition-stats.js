@@ -112,23 +112,3 @@
   }
   window.adaEditionStats={cards,reader,totals,formulators,formulatorTitle}
 })();
-
-// A publication's generation record is independent of its checker verdict.
-(() => {
-  'use strict';
-  if (typeof document==='undefined'||!document.currentScript?.src) return;
-  const guide=new URL('../strategies/',document.currentScript.src);
-  if(guide.protocol==='file:')guide.pathname+='index.html';
-  const label='[ADA] generated every proof in this published edition. Open the proof search strategies guide.';
-  window.adaProofBadge=edition=>{
-    if(!edition?.id||edition.adaGenerated!==true)return null;
-    const link=document.createElement('a');
-    link.className='adaProofBadge';
-    link.href=guide.href;
-    link.target='_blank';
-    link.rel='noopener';
-    link.title=label;
-    link.setAttribute('aria-label',label);
-    return link;
-  };
-})();

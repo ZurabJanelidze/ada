@@ -25,7 +25,8 @@ def subsection_ranges(html):
    if(content?.range){
      node.append(subsectionLabel(content.range));
      if(content.wrapped)node.append(')');
-     if(!prefix&&subsectionBadged(editor.state.doc,content))node.append(subsectionBadge())
+     const code=!prefix&&subsectionCode(editor.state,content);
+     if(code)node.append(subsectionBadge(code))
    }""")
     # A cached result can be restored without a new checker response. Let
     # the existing debounced proof projection refresh the visible marks.
@@ -52,8 +53,6 @@ def subsection_ranges(html):
          subsectionRange(previous,at+e.offset)!==subsectionRange(next,at+e.offset)||""")
     return once(html, '</head>', """<style data-editor-only>
 .subsectionRange{white-space:pre;font-variant-numeric:tabular-nums;font-weight:500}
-.adaBadgePortrait.adaSubsectionBadge{--ada-badge-size:1.05em;vertical-align:-.15em;margin-inline:.45em .18em;
- box-shadow:0 0 0 1px #fff,0 0 0 2px #e98eaf}
 @media print{.adaSubsectionBadge{display:none}}
 </style>
 </head>""")

@@ -3,18 +3,23 @@
 <p>The editor translates a written derivation into a sequence of calls to <code>ada.py</code>. You can read them in <strong>View → Python commands</strong>. For a runnable version of your entire manuscript choose <strong>File → Export Python theory</strong> after checking it. For a published theory use the Python ZIP in the reader. It contains the matching runtime, parent theories and a README with the command to run.</p>
 <p>Open <strong>Proof</strong> after <strong>Theory</strong> in the main menu. Use <strong>Proof kernel</strong> to select <code>ada.py</code> for all search streams, checks, the [ADA] and Python views, and the editor’s Python export. A new browser starts with <a href="#simultaneous-rewriting"><strong>v60 · Simultaneous rewriting</strong></a>. You can also select v59, v58, v57, v55, v54 or v53. From v59 onward <a href="#inferences-as-arguments">the initial <code>!</code> in an inference is implicit</a>. Kernels v60, v59, v58, v57 and v55 keep the original name where possible and use subscripts to separate local formulators. In Python, use the name returned by the step. The browser remembers your selection. After changing kernels, use <strong>Recheck all</strong> to refresh proof results. Your manuscript stays intact.</p>
 <p>From v57 onward, a plain template protects the slots of a local pin’s first declaration. If it has fewer free slots than the original formulator, it takes the first arguments in order and drops the rest. For example, <code>with false for Z()</code> replaces every <code>Z(z)</code> by <code>false</code>, since <code>false</code> has no free slots.</p>
-<p>From v58 onward, you can inspect the <a href="#free-slots-only">FS convention</a> in Python. Call <code>A.freeSlotsOnly()</code> to check all applications recorded in argument <code>A</code>, including subproofs. In this example, both deductions give the same conclusion. The second uses a named abstraction, so the argument no longer qualifies for FS.</p>
+<p>In v60, <code>A.isSaturated()</code> tests the whole argument and its replacements, including subproofs. Use <code>A.replacementBadge()</code> for the <a href="#saturation-badges">S and I parts of the badge</a>. The editor determines A separately from its record of proof generation. The older <a href="#free-slots-only">free-slot convention</a> can still be tested with <code>A.freeSlotsOnly()</code>.</p>
 <pre><code>import ada
 ada.notebook(printing=False)
 A = ada.argument()
 A.assume("G[][]", "a")
 rule = "[F[]]:[F[a]]"
 A.assume(rule)
+assert A.replacementBadge() == "S0I0"
 assert A.conclude(rule, "G[][]") == "[G[a][a]]"
 assert A.freeSlotsOnly()
+assert A.replacementBadge() == "S2"
 diagonal = ada.abstract(("u",), "G[u][u]")
 assert A.conclude(rule, diagonal) == "[G[a][a]]"
-assert not A.freeSlotsOnly()</code></pre>
+assert not A.freeSlotsOnly()
+assert A.isSaturated()
+assert A.replacementBadge() == "S2"</code></pre>
+<p>Before the first deduction there are no replacements. Each deduction then passes the same argument twice. The second uses a named abstraction and so leaves the free-slot convention. Both produce the same mapping with values <code>(1,1)</code>. Its domain has two elements and it repeats an argument, which explains the badge <strong>S2</strong>.</p>
 <p><strong>Publish</strong> and <strong>Update</strong> check the saved revision with the kernel shown in the review. The publication records that version and the Python ZIP includes the same <code>ada.py</code>. For example, if you publish with v55 and later switch to v53, readers still download v55 for that edition. Earlier publications keep their original certificates and downloads.</p>
 <h3>Reproduce the first theorem</h3>
 <p>Extract the Python ZIP and put the following short example in a new file called <code>reverse_example.py</code> beside <code>ada.py</code>. Use the Python 3 interpreter for the downloaded edition. Do not call your example <code>ada.py</code>, which is the name of the module it imports. The code in the grey view uses systematic names and additional checks. This abbreviated script makes the same rule application.</p>

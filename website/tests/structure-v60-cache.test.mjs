@@ -24,12 +24,12 @@ function open(kernelVersion,record,isDraft){
   return calls
 }
 
-test('v60 recomputes saved grades on open without writing completed readings',()=>{
+test('every kernel recomputes saved grades on open without writing completed readings',()=>{
   for(const value of ['S','U','N']){
     const record={structure:value,structureLines:[{value}],standard:true,freeSlots:true};
     for(const draft of [true,false]){
       assert.deepEqual(open('60',record,draft),['scan']);
-      assert.deepEqual(open('59',record,draft),['restore'])
+      assert.deepEqual(open('59',record,draft),['scan'])
     }
   }
 });

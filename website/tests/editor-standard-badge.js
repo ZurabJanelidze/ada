@@ -32,8 +32,8 @@ async function dialog(expected){
  const source=read().source;
  id('checkUniformity').click();
  await until(()=>idle()&&id('dialog').open,25000);
- const verdicts=Array.from(document.querySelectorAll('#dialog .structureVerdict span'),el=>el.textContent);
- assert(verdicts[2]===expected,id('dialog').innerText);
+ const mark=find('#dialog .structureVerdict .structureBadge');
+ assert((mark?.dataset.saturationBadge??null)===expected,id('dialog').innerText);
  id('close').click();
  await wait(60);
  assert(read().source===source&&find('#editor .proofBadge')?.dataset.state!=='confirmed',
@@ -45,11 +45,12 @@ function switchKernel(version){
  picker.dispatchEvent(new Event('change',{bubbles:true}));
  assert(picker.value===version&&!read()&&!std()&&!fs(),'Stale reading on switching to v'+version)
 }
-function verify(record,standard){
- assert(record.structure==='S'&&!!sat()&&record.standard===standard&&!!std()===standard,JSON.stringify(record));
- assert(find('#nextNonstandardProof .badgeCount').textContent===(standard?'0':'1')&&
-   find('#nextUnsaturatedProof .badgeCount').textContent==='0','Proof counter and specialisation scan disagree');
- assert(!find('#editor .standardBadge,#steps .standardBadge'),'Std appeared beside an individual line')
+function verify(record,code){
+ const badge=find('#manuscriptStructure .structureBadge');
+ assert(record.saturationBadge===code&&!std()&&!fs()&&badge?.dataset.saturationBadge===code,JSON.stringify(record));
+ assert(record.saturationKernel===id('proofKernel').value,'Wrong kernel');
+ assert(!find('.standardBadge,.freeSlotsBadge,.adaBadgePortrait.adaQedBadge'),'Old badge appeared');
+ assert(!record.adaGenerated&&badge.title===badge.getAttribute('aria-label'),'Reading changed authorship or lost its title')
 }
 
 const first=proof('V(u,w)','V(a,d)');
@@ -60,66 +61,45 @@ function replace(text){
  assert(!read()&&!std()&&!sat()&&!fs(),'Stale badge after an edit')
 }
 const saved=await ready();
-verify(saved,true);
-assert(saved.freeSlots===false&&!fs()&&find('#nextNoFreeSlotsProof .badgeCount').textContent==='1',
- 'A named abstraction earned FS');
-assert(std().hash==='#standard-specialisation'&&std().title===std().getAttribute('aria-label'),'Missing guide link');
-assert(window.adaStructureForFile(first)?.standard===true,'Lost standard flag on save');
-assert(visible(std())&&visible(sat()),'Hidden manuscript badges');
+verify(saved,'S2I1');
+assert(sat().hash==='#saturation-badges','Missing guide link');
+assert(window.adaStructureForFile(first)?.saturationBadge==='S2I1','Lost grade on save');
 id('viewMenu').click();
 id('hideStructureBadges').click();
-assert(!visible(std())&&!visible(sat())&&read().standard===true,'Hide switch changed the reading or left a badge visible');
+assert(!visible(sat())&&read().saturationBadge==='S2I1','Hide switch changed the reading or left a badge visible');
 id('hideStructureBadges').click();
 if(!id('viewMenuPanel').hidden)id('viewMenu').click();
-assert(visible(std())&&visible(sat()),'Badges did not return');
-await dialog('Standard specialisation');
+assert(visible(sat()),'Badges did not return');
+await dialog('S2I1');
 
-// These replacements all remain saturated, including the non-standard ones.
-for(const [body,goal,standard] of [
- ['V(u,u)','V(a,a)',false],['V(v,u)','V(b,a)',false],['T(v,u,u)','T(b,a,a)',false],
- ['V(a,b)','V(a,b)',true],['T(u,v,w)','T(a,b,d)',true]
+for(const [body,goal,code] of [
+ ['V(u,u)','V(a,a)','S2'],['V(v,u)','V(b,a)','S2I2'],['T(v,u,u)','T(b,a,a)','S3'],
+ ['V(a,b)','V(a,b)','S0I0'],['T(u,v,w)','T(a,b,d)','S3I0'],['V(u,v)','V(a,b)','S2I1']
 ]){
  replace(proof(body,goal));
  assert(!window.adaRestoreStructure(saved),'Accepted a report for different text');
- verify(await ready(),standard);
- if(body==='V(u,u)')await dialog('Non-standard specialisation')
+ verify(await ready(),code);
+ if(body==='V(u,u)')await dialog('S2');
+ // The same replacement map still supplies an I qualifier in an unsaturated theory.
+ const unsat=proof(body,goal).replace('Theorem 1.3.', 'Axiom 1.3. T[a][b][].\nTheorem 1.4.');
+ replace(unsat);
+ const reading=await ready(),suffix=code.replace(/^S[0-9]+/,'');
+ assert(reading.structure!=='S'&&reading.saturationBadge===suffix&&
+   (find('#manuscriptStructure .structureBadge')?.dataset.saturationBadge??'')===suffix,JSON.stringify(reading));
 }
-// Both inputs yield exactly the same result. Only the plain form earns FS.
 const plain=proof('T(u,v,w)','T(a,b,d)').replace('(u,v,w) ↦ (T(u,v,w))','T(,,)');
 replace(plain);
-const slotRecord=await ready();
-verify(slotRecord,true);
-assert(slotRecord.freeSlots===true&&visible(fs())&&visible(find('#editor .freeSlotsBadge')),
- 'Missing free-slot badges on manuscript or proof');
-assert(window.adaStructureForFile(plain)?.freeSlots===true,'Lost FS at save');
-assert(id('nextNoFreeSlotsProof').disabled,'Unexpected No FS match');
-switchKernel('58');
-verify(await ready(),true);
-assert(read().freeSlots===true&&visible(fs()),'v58 must still inspect FS');
-switchKernel('59');
-verify(await ready(),true);
-assert(read().freeSlots===true&&visible(fs()),'v59 must preserve FS');
-switchKernel('60');
-verify(await ready(),true);
-assert(read().freeSlots===true&&visible(fs()),'v60 must preserve FS');
-replace(first);
-assert(window.adaRestoreStructure(saved),'Could not restore the matching reading');
-verify(read(),true);
-switchKernel('55');
-assert((await ready()).standard===undefined&&!std(),'Legacy kernel awarded Std');
-assert(id('nextNonstandardProof').disabled&&id('deleteNonstandardProofs').disabled,'Legacy specialisation actions still enabled');
-assert(window.adaRestoreStructure(saved)&&read().standard===undefined&&!std(),'Legacy restore awarded Std');
-switchKernel('57');
-verify(await ready(),true);
-assert(!fs()&&read().freeSlots===undefined&&id('nextNoFreeSlotsProof').disabled,
- 'v57 must not infer FS from a Std badge');
-
+verify(await ready(),'S3I0');
+for(const version of ['58','59','55','54','53','57','60']){
+ switchKernel(version);
+ verify(await ready(),'S3I0')
+}
 // Keep the displayed proof fixed while changing its nested, recorded deduction.
 // Inputs 1 and 2 have equal values, but they still occupy separate slots.
 const brief=first.replace('F(a,b,d)','F(a,a,d)').replace('V(a,d).','V(a,a).')
   .replace(/Conclude .+$/,'Conclude V(a,a) by citation. QED.');
 replace(brief);
-assert((await ready()).standard===undefined&&!std(),'An unresolved citation earned Std');
+assert((await ready()).saturationBadge===null&&!sat(),'An unresolved citation earned a grade');
 const store=JSON.parse(localStorage.getItem('ada-proof-editor-v1'));
 const draft=store.docs.find(d=>d.id===store.current);
 assert(draft.source===brief&&draft.proofs,'Missing proof metadata for the abbreviated proof');
@@ -128,19 +108,19 @@ function replay(body){
  const proofs={...draft.proofs,replayLines:{'5.1':[['argument',[operation],null]]}};
  return '// @proofs v1 '+JSON.stringify(proofs)+'\n'+brief
 }
-for(const [body,standard] of [['V[u][v]',true],['V[u][u]',false],['V[u][w]',undefined],['V[u][v]',true]]){
+for(const [body,code] of [['V[u][v]','S2I1'],['V[u][u]','S2'],['V[u][w]',null],['V[u][v]','S2I1']]){
  const file=replay(body);
  await upload(file);
  const record=await ready();
- assert(record.source===brief&&record.standard===standard&&!!std()===(standard===true),body+' '+JSON.stringify(record));
- if(standard===undefined){
-   assert(!sat()&&record.structure==='?'&&id('nextNonstandardProof').disabled&&
-     id('nextUnsaturatedProof').disabled,'A failed replay earned a structural badge or entered the selection');
-   await dialog('Specialisation undetermined')
+ assert(record.source===brief&&record.saturationBadge===code,body+' '+JSON.stringify(record));
+ if(code===null){
+   assert(!sat()&&record.structure==='?'&&id('nextUnsaturatedProof').disabled,
+     'A failed replay earned a structural badge or entered the selection');
+   await dialog(null)
  }else{
-   verify(record,standard);
-   assert(window.adaStructureForFile(file)?.standard===standard,'Matching replay lost its reading');
+   verify(record,code);
+   assert(window.adaStructureForFile(file)?.saturationBadge===code,'Matching replay lost its reading');
    assert(!window.adaStructureForFile(replay('V[u][w]')),'Reused a reading with different recorded steps')
  }
 }
-return {kernels:['60','59','58','55','57'],named:6,nestedReplays:4,manual:true,visibility:true,restore:true};
+return {kernels:7,named:7,unsaturated:6,nestedReplays:4,manual:true,visibility:true};

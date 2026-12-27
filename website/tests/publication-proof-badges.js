@@ -57,7 +57,7 @@ for(const stamp of stamps){
     assert(end&&(stamp==='1.6'?end.querySelector('.formula'):end.textContent.trim()==='QED'),
       'Missing closing mark '+stamp+' '+kind);
     assert(badge.tagName==='BUTTON'&&badge.getAttribute('aria-label').includes('[ADA]')&&
-      getComputedStyle(badge).backgroundImage.includes('ada-logo.png')&&badge.getBoundingClientRect().width>10,
+      badge.dataset.saturationBadge==='A'&&!badge.matches('.adaBadgePortrait')&&badge.getBoundingClientRect().width>10,
       'Badge is invisible or unlabelled '+stamp);
     assert(!badge.closest('a,pre,code,.fitchDetail')&&
       (kind==='fitch'?badge.closest('.fitchSentence'):badge.closest('p')),'Unexpected badge location');

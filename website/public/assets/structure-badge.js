@@ -2,24 +2,42 @@
 (() => {
   'use strict';
   const page = new URL('../structure.html', document.currentScript.src);
-  const labels = {
-    S: 'Saturated · In v60 the expression and every replacement have order zero. Saturation implies uniformity.',
-    U: 'Uniform but unsaturated · Within each expression the filled places agree, but some places remain open.',
-    N: 'Non-uniform · Within an expression, two uses of the same binding fill different places.',
-    '?': 'Undetermined · ADA could not inspect every required expression or deduction.'
-  };
   const whole=/^(theory|draft|manuscript)$/i;
+  const graded=/^(?:S(0|[1-9]\d{0,14})?)?(?:I([012]))?(A?)$/;
+  // The largest domain and the weakest restriction can occur in different
+  // deductions. Authorship is assigned separately for the enclosing work.
+  function combineBadges(values){
+    let n=0,i=0,seen=false,saturated=true,known=true;
+    for(const value of values){
+      const m=typeof value==='string'&&graded.exec(value);
+      if(!m)return null;
+      seen=true;
+      if(!value.startsWith('S'))saturated=false;
+      else if(!m[1])known=false;
+      else n=Math.max(n,Number(m[1]));
+      i=Math.max(i,Number(m[2]??3))
+    }
+    return seen?(saturated?'S'+(known?n:''):'')+(i===3?'':'I'+i):null
+  }
   function title(value,scope='Line'){
-    let detail=labels[value];
-    if (whole.test(scope) && value==='S')
-      detail='Saturated · Every local line, including all proofs, subproofs and their replacements, is saturated and therefore uniform.';
-    if (whole.test(scope) && value==='U')
-      detail='Uniform but unsaturated · Every local line, including every proof and subproof, is uniform. At least one line is unsaturated.';
-    if (/proof|theorem/i.test(scope) && value==='S')
-      detail='Saturated · All included statements, deductions and their replacements are saturated and therefore uniform.';
-    if (/proof|theorem/i.test(scope) && value==='U')
-      detail='Uniform but unsaturated · Every included statement and deduction is uniform. At least one is unsaturated.';
-    return scope+' · '+detail+' Learn about saturation and uniformity.';
+    if(value==='A')return scope+' · '+(whole.test(scope)||/section/i.test(scope)?
+      '[ADA] generated every local proof.':'[ADA] generated this proof.')+' Learn about proof generation.';
+    const m=value&&graded.exec(value);
+    if(m&&value!=='S'){
+      const bound=m[1]==null?'':m[1]==='0'?' No replacement passes on any arguments.':
+        ' The largest domain of a replacement mapping has '+m[1]+' element'+(m[1]==='1'?'':'s')+'.';
+      const restrictions=[
+        ' Every replacement mapping is the identity or empty.',
+        ' Every replacement mapping is strictly increasing. At least one nonempty mapping is not the identity.',
+        ' Every replacement mapping is injective. At least one is not strictly increasing.',
+        ' Some replacement mapping passes on the same argument more than once.'
+      ];
+      const credit=m[3]?(whole.test(scope)||/section/i.test(scope)?
+        ' [ADA] generated every local proof.':' [ADA] generated this proof.'):'';
+      return scope+' ·'+(value.startsWith('S')?' Saturated.':'')+bound+
+        (m[1]||m[2]?restrictions[m[2]??3]:'')+credit+' Learn about saturation badges.'
+    }
+    return scope+' · Saturated. Learn about saturation badges.';
   }
   function guideLink(className,label,href=page.href){
     const link=document.createElement('a');
@@ -33,21 +51,16 @@
     return link;
   }
   function badge(value, scope='Line'){
-    if (!Object.hasOwn(labels,value)) return null;
-    if (whole.test(scope) && !['S','U'].includes(value)) return null;
-    const link=guideLink('structureBadge',title(value,scope));
-    link.dataset.structure=value;
-    return link;
+    if(!value||!graded.test(value))return null;
+    const link=guideLink('structureBadge',title(value,scope),page.href+'#saturation-badges');
+    link.dataset.structure=value[0];
+    link.dataset.saturationBadge=value;
+    return link
   }
-  function standardBadge(standard,scope='Theory'){
-    if (standard!==true || !whole.test(scope)) return null;
-    return guideLink('standardBadge',scope+' · Standard specialisation · Each specialisation in local proofs and subproofs keeps formal inputs in order without repetition. Learn more.',
-      page.href+'#standard-specialisation');
-  }
-  function freeSlotsBadge(freeSlots,scope='Theory'){
-    if (freeSlots!==true || !(whole.test(scope) || scope==='Proof')) return null;
-    return guideLink('freeSlotsBadge',scope+' · Free slots only · All specialisations use free slots in reading order. No named abstractions or explicit position lists occur. Learn more.',
-      page.href+'#free-slots');
+  function editionBadge(record,scope='Theory'){
+    if(!record)return null;
+    const mark=record.saturationVersion===60?(record.saturationBadge??''):record.structure==='S'?'S':'';
+    return badge(mark+(record.adaGenerated===true?'A':''),scope)
   }
   function combine(values){
     let result;
@@ -59,5 +72,5 @@
     }
     return result||'?';
   }
-  window.ADAStructure=Object.freeze({badge,standardBadge,freeSlotsBadge,combine,title});
+  window.ADAStructure=Object.freeze({badge,editionBadge,combine,combineBadges,title});
 })();

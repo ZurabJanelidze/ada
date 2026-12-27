@@ -72,6 +72,12 @@
 .structureSource .sourceRow{position:relative}
 .structureSource .sourceRow .structureBadge{position:absolute;inset-inline-start:-1.7rem;top:.75em;transform:translateY(-50%)}
 
+.published-work .structureSource:has([data-saturation-badge]){padding-inline-start:4.5rem}
+.structureSource .sourceRow .structureBadge[data-saturation-badge]{inset-inline-start:auto;inset-inline-end:calc(100% + .55rem)}
+.published-work .subsectionTail .structureBadge,.published-work .structureBadge.adaQedBadge{margin-inline:.45em .1em}
+.published-work .structureBadge.adaQedBadge{vertical-align:middle;cursor:pointer}
+.published-work .structureBadge.adaQedBadge:focus-visible{outline:2px solid var(--berry);outline-offset:2px}
+
 /* Inline citations in the published paragraph and Fitch readers. */
 #referencePreview{
   position:fixed;z-index:10000;width:max-content;max-width:min(32rem,100vw - 20px);

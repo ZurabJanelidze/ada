@@ -4,6 +4,7 @@
   const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({
     '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'
   })[c]);
+  const creditBadge=record=>window.ADAStructure?.editionBadge?.(record);
   async function api(path, method = 'GET', data, signal) {
     if (location.protocol === 'file:') throw Error('Open the hosted Lab to use your workspace. You can still save an .ada file on this device.');
     const options = {method, credentials:'same-origin', cache:'no-store', headers:{Accept:'application/json'}};
@@ -312,7 +313,7 @@
         action.textContent = 'Review publication';
         next.textContent = change.textContent = '';
         submit.textContent = 'Publish';
-        previous.parentElement.querySelector('.adaProofBadge')?.remove();
+        previous.parentElement.querySelector('.structureBadge')?.remove();
         previous.hidden = !current;
         let update;
         const nextEdition = current && (current.nextVersion || 'v'+(Number(current.version.slice(1))+1));
@@ -320,7 +321,7 @@
           note.textContent = 'Current edition ';
           previous.href = '../publication.html?id='+encodeURIComponent(current.id);
           previous.textContent = current.title+' '+current.version+' ↗';
-          const badge=window.adaProofBadge?.(current);
+          const badge=creditBadge(current);
           if(badge)previous.after(badge);
           submit.textContent = 'Comparing statements…';
           try {
@@ -393,7 +394,7 @@
         link.textContent='Edit the published '+p.version+' cover without changing version ↗';
         const section=host.querySelector('.cloud-cover');
         section.append(link);
-        const badge=window.adaProofBadge?.(p);
+        const badge=creditBadge(p);
         if(badge)section.append(badge);
         if(p.cover?.acknowledgements&&!editor.hasAcknowledgements()){
           const help=document.createElement('p');
@@ -635,11 +636,15 @@
 
   function publicationCredit(publication,stats) {
     if (publication.adaGenerated===true) {
-      const badge=window.adaProofBadge?.(publication);
+      const badge=creditBadge(publication);
       return '<p class="publicationCredit">'+(badge?.outerHTML||'')+'[ADA] generated every proof in this edition.</p>';
     }
+    if(publication.saturationVersion===60){
+      const badge=creditBadge(publication);
+      return badge?'<p class="publicationCredit">'+badge.outerHTML+' This edition was checked.</p>':'';
+    }
     if (publication.adaGenerated===false && stats.theorems>0)
-      return '<p class="cloud-help">This edition has no [ADA] badge because its saved record does not attribute every proof to [ADA].</p>';
+      return '<p class="cloud-help">The saved record does not attribute every proof to [ADA].</p>';
     return '';
   }
 

@@ -23,8 +23,8 @@ window.ADACloud={api:async path=>{
 }};
 const channel=new BroadcastChannel('ada-library-publications');
 const notify=()=>channel.postMessage('published');
-const edition=()=>find('.articleHeader .overline .adaProofBadge');
-const historyBadge=()=>find('.edition-history [aria-current="page"] + .adaProofBadge');
+const edition=()=>find('.articleHeader .overline [data-saturation-badge$="A"]');
+const historyBadge=()=>find('.edition-history [aria-current="page"] + [data-saturation-badge$="A"]');
 const entry=stamp=>document.getElementById('item-'+stamp);
 const boot=document.createElement('script');
 boot.src='assets/workspace.js';
@@ -39,19 +39,15 @@ const kernel=()=>find('#reading-status .edition-kernel');
 assert(kernel()?.textContent==='ada.py v53'&&kernel().title.includes(historical),
   'Legacy verification was replaced by the current checker');
 assert(first&&!edition()&&!historyBadge(),'Initial mixed edition');
-assert(find('.articleHeader .overline [data-structure="S"]')&&find('.edition-history [aria-current] ~ [data-structure="S"]')&&
-       find('.edition-history a[href$="id=early"] ~ [data-structure="U"]'),'Missing edition-specific badges');
-const std=()=>find('.articleHeader .overline .standardBadge');
-const historyStd=()=>find('.edition-history [aria-current] ~ .standardBadge');
-assert(!std()&&!historyStd()&&find('.edition-history a[href$="id=early"] ~ .standardBadge'),
-  'Specialisation badge leaked across editions');
+assert(find('.articleHeader .overline [data-saturation-badge="S"]')&&
+       find('.edition-history [aria-current] ~ [data-saturation-badge="S"]')&&
+       !find('.edition-history a[href$="id=early"] ~ .structureBadge'),'Missing edition-specific badge');
+const oldBadges=()=>find('.standardBadge,.freeSlotsBadge,.adaProofBadge,[data-structure="U"]');
+const initial=requests;
 current={...current,standard:true,freeSlots:true};
 notify();
-await until(std);
-assert(find('.articleHeader .freeSlotsBadge')&&find('.edition-history [aria-current] ~ .freeSlotsBadge')&&
-       document.querySelectorAll('.proofControl .freeSlotsBadge').length===2,'FS badges did not update in place');
-assert(historyStd()&&std().hash==='#standard-specialisation'&&!find('.entry .standardBadge'),
-  'Missing or misplaced standard badge');
+await until(()=>requests>initial);
+assert(!oldBadges(),'Legacy badges were displayed');
 const before=requests;
 find('#edit-cover').click();
 const title=find('#publication-cover [name=title]');
@@ -63,7 +59,7 @@ assert(requests===before&&title.isConnected&&title.value==='Do not discard this'
 title.value='Sets';
 find('#cancel-cover').click();
 await until(edition);
-assert(find('.articleHeader .overline [data-structure="U"]')&&find('.edition-history [aria-current] ~ [data-structure="U"]'),
+assert(find('.articleHeader .overline [data-saturation-badge="A"]')&&find('.edition-history [aria-current] ~ [data-saturation-badge="A"]'),
   'Structure badge was not refreshed');
 assert(historyBadge()&&article===find('#article')&&first.isConnected,'Changed unrelated content');
 assert(entry('2.4').querySelector('.fitchStep').open&&entry('2.4').querySelector('.adaQedBadge'),'Lost expanded Fitch step');
@@ -78,12 +74,7 @@ window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true}));
 await until(()=>!edition());
 assert(!find('.articleHeader .overline .structureBadge')&&!find('.edition-history [aria-current] ~ .structureBadge'),
   'Stale positive badge for a mixed edition');
-assert(std()&&historyStd(),'Specialisation depends on saturation or proof credits');
-current={...current,standard:false,freeSlots:false};
-notify();
-await until(()=>!std());
-assert(!find('.freeSlotsBadge'),'Stale FS badges after summary update');
-assert(!historyStd()&&find('.edition-history a[href$="id=early"] ~ .standardBadge'),'Stale specialisation badge');
+assert(!oldBadges(),'Retired badges appeared after summary update');
 assert(!historyBadge()&&!first.isConnected&&entry('2.3').querySelector('.drawer').hidden===false,
   'Stale badge after removal');
 delay=true;

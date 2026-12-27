@@ -331,14 +331,14 @@ assert context.apply(rule, "P[R[]]") == "[H[P[R[]]]][P[R[b]]]"</code></pre>
 </details>
 
 <h3>Free slots only</h3>
-<p>From v58 onward, the <a href="structure.html#free-slots"><strong>FS</strong> badge</a> records how a proof specialised each formulator. Supply a plain template. Read its free <code>[]</code> slots from left to right, even at different depths and under different parents. Skip the slots reserved by the first declaration of each local pin.</p>
+<p>The <strong>free-slot convention</strong> (FS) uses a plain template for every specialisation. Read its free <code>[]</code> slots from left to right, even at different depths and under different parents. Skip the slots reserved by the first declaration of each local pin.</p>
 <ul>
 <li>A nullary formulator takes a template with no free slots.</li>
 <li>A unary formulator takes zero, one or two free slots. Zero discards the argument. Two copies it into both slots. For example, supplying <code>M[][]</code> for <code>F[]</code> takes <code>F[a]</code> to <code>M[a][a]</code>.</li>
 <li>For arity two or higher, supply exactly as many free slots as arguments. For example, <code>M[P[]][]</code> takes <i>a</i> and <i>b</i> to <code>M[P[a]][b]</code>.</li>
 </ul>
 <p>Each use of the specialised formulator in the original rule must have filled arguments and must own no pin for those arguments. The witness and scope checks still apply. Some older templates remain valid outside FS. For example, dropping the last argument of a ternary formulator is standard and falls outside FS.</p>
-<p>Named abstractions and explicit lists of positions remain available. Either excludes FS, even for an identity map. With two inputs and <code>M[][]</code> fixed, the plain template <code>M[][]</code> can earn both <strong>FS</strong> and <strong>Std</strong>. The Python input <code>("M[][]", [1, 2])</code> earns only <strong>Std</strong>. In the unary example above, copying the same argument earns only <strong>FS</strong>.</p>
+<p>Named abstractions and explicit lists of positions fall outside the free-slot convention, even for an identity map. For a binary formulator and a fixed <code>M[][]</code>, the plain template <code>M[][]</code> and the Python input <code>("M[][]", [1, 2])</code> both select the two arguments in order. Both therefore contribute the same mapping to the <a href="#saturation-badges">badge</a>.</p>
 
 <h3>Supplying a named abstraction</h3>
 <p>To repeat, permute or ignore arguments, use an abstraction such as <code>(u) ↦ (G(u,u))</code>. The list must have exactly one distinct nullary parameter per place and be nonempty. Its parameters are local to the body and may shadow ambient names there. The body must be a single nonbare formula. An inference is allowed. Other argument forms are excluded. Every ordinary head in it must be fixed, a parameter or locally pinned.</p>
@@ -409,4 +409,22 @@ assert A.end() == "[[F[]][x][F[x]]:[b][F[b]]]"</code></pre>
 <p>In v60 an <strong>argument</strong> is saturated if and only if its complete expression is saturated and every replacement supplied in its deductions is saturated. Both requirements include all subarguments. A <a href="#deductions-with-replacements">replacement statement</a> is itself an expression, so the same order test applies. The checker must examine even a replacement that has no effect on the result. The result alone cannot reveal whether such a replacement was saturated.</p>
 <p>A theory is an argument, so the same definition applies. Its badge covers its own formal lines, including nested proofs. Inherited vocabulary affects scope, while each parent's lines count towards its own badge. The theorem badge covers the statement and its entire proof. An incomplete scan can leave a badge undetermined. Proof confirmation and proof generation are assessed separately.</p>
 <p>In earlier kernels the saturation test allows empty brackets in local declarations directly on a statement line or directly among the premises or conclusions of an inference. For positional specialisations from v58 onward, the checker treats the free slots of the template as filled by the arguments they represent. For named specialisations it examines the formula supplied, with the argument names fixed.</p>
+
+<h3>Saturation badges</h3>
+<p>In v60 a proof or theory can carry a single badge with up to three parts. The first records saturation and a bound on the number of arguments passed in a replacement. The second describes how replacements select arguments. The third records whether [ADA] generated the proofs. Each part can occur independently.</p>
+<p>To define the <strong>replacement mapping</strong>, number the arguments of the formulator being replaced from 1 to <i>k</i>. Let <i>W</i> be the formula supplied in its place. Read the occurrences in <i>W</i> of the names standing for these arguments from left to right. Suppose there are <i>m</i> such occurrences. The mapping sends each number <i>j</i> from 1 to <i>m</i> to the number of the argument used at the <i>j</i>th occurrence. If <i>m</i> is zero, the mapping is empty. The same definition applies to positional replacements once the arguments are given distinct names.</p>
+<p>Consider <code>[x][y][z][F[x][y][z]]%[R[x][y][y][z]]</code> from <a href="#deductions-with-replacements">Deductions with replacements</a>. Here <i>k</i> is 3. The values of the mapping, in order, are <code>(1,2,2,3)</code>. Its domain has four elements because the argument named <i>y</i> occurs twice. Replacing several occurrences of <i>F</i> with this one instruction leaves the domain size unchanged.</p>
+<p><strong>S<i>n</i></strong> appears exactly when the proof or theory is saturated. The number <i>n</i> is the least nonnegative integer for which the domain of every replacement mapping has at most <i>n</i> elements. Take the largest <i>m</i> over the individual replacements, including those supplied together and those in subarguments. If there are no replacements, take zero.</p>
+<p>The <strong>I</strong> qualifier is determined by all the mappings together, regardless of saturation. In the table, the lists in the last column give the values of one mapping for a formulator with three arguments.</p>
+<table>
+<thead><tr><th>Qualifier</th><th>Condition on the proof or theory</th><th>Example</th></tr></thead>
+<tbody>
+<tr><td><strong>I0</strong></td><td>Every mapping is empty or the identity. The identity passes all the arguments exactly once, in their original order.</td><td><code>()</code> or <code>(1,2,3)</code></td></tr>
+<tr><td><strong>I1</strong></td><td>I0 fails, but every mapping is strictly increasing. The selected arguments occur in their original order, each at most once.</td><td><code>(1,2)</code> or <code>(1,3)</code></td></tr>
+<tr><td><strong>I2</strong></td><td>Every mapping is injective, meaning that no argument is repeated. At least one mapping changes the order of the arguments.</td><td><code>(3,1)</code></td></tr>
+<tr><td>None</td><td>At least one mapping passes the same argument more than once.</td><td><code>(1,2,2,3)</code></td></tr>
+</tbody>
+</table>
+<p>A saturated proof with no replacements, or with only empty mappings, therefore receives <strong>S0I0</strong>. If a saturated theory has two proofs marked <strong>S3I0</strong> and <strong>S2I2</strong> and no further replacements, its badge is <strong>S3I2</strong>. The first proof determines the bound and the second determines the qualifier.</p>
+<p>A final <strong>A</strong> records that [ADA] generated the proof. A theory receives A if it has at least one local proof and [ADA] generated every required local proof. For an unsaturated proof, <strong>I1A</strong> records both the condition I1 and generation by [ADA]. If the proof instead repeats an argument in some replacement, only <strong>A</strong> remains. A handwritten proof in this last case has no badge. A pending assessment can also leave part of the badge undetermined.</p>
 </section>

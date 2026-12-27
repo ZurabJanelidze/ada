@@ -2,7 +2,7 @@
 // structure diagnostics with the editor's own proof checker switched off.
 const one=q=>document.querySelector(q),all=q=>[...document.querySelectorAll(q)];
 const assert=(ok,msg)=>{if(!ok)throw Error(msg)};
-const badge=q=>one(q+' .structureBadge')?.dataset.structure;
+const badge=q=>one(q+' .structureBadge')?.dataset.saturationBadge;
 const read=()=>window.adaCurrentStructure();
 const ready=async()=>{await until(()=>read(),25000);return read()};
 await until(()=>one('.cm-content')&&one('#stopCompute').disabled);
@@ -31,22 +31,22 @@ await input.onchange({target:input});
 const e=one('.cm-content'),view=e.cmView?.view||e.cmView?.rootView?.view||e.cmTile?.root?.view;
 const replace=lines=>view.dispatch({changes:{from:0,to:view.state.doc.length,insert:lines.join('\n')}});
 const record=await ready();
-assert(record.structure==='N'&&!badge('#manuscriptStructure'),JSON.stringify(record));
+assert(record.structure==='N'&&badge('#manuscriptStructure')==='I0',JSON.stringify(record));
 assert(record.structureLines.map(r=>r?.value||'-').join('')==='SS-SUN',JSON.stringify(record));
 assert(window.adaStructureForFile(record.source)?.structure==='N'&&
  !window.adaStructureForFile('// @imports []\n'+record.source),'File binding mismatch');
-assert(all('.gutterbox>.structureBadge').map(n=>n.dataset.structure).join('')==='SSSUN','Missing gutter badges');
+assert(all('.gutterbox>.structureBadge').map(n=>n.dataset.structure).join('')==='SSS','Missing gutter badges');
 assert(all('.structureBadge').every(n=>n.title&&n.href.includes('structure.html')&&n.target==='_blank'),'Missing link or hover text');
 replace(source.slice(0,-1));
 assert(!read()&&!badge('#manuscriptStructure'),'Stale structure visible after edit');
 assert(!window.adaRestoreStructure(record),'Accepted outdated report');
 const uniform=await ready();
-assert(uniform.structure==='U'&&badge('#manuscriptStructure')==='U',JSON.stringify(uniform));
+assert(uniform.structure==='U'&&badge('#manuscriptStructure')==='I0',JSON.stringify(uniform));
 replace(source.slice(0,-2));
 const saturated=await ready();
-assert(saturated.structure==='S'&&badge('#manuscriptStructure')==='S',JSON.stringify(saturated));
+assert(saturated.structure==='S'&&badge('#manuscriptStructure')==='S0I0',JSON.stringify(saturated));
 replace(source.slice(0,-1));
-assert(window.adaRestoreStructure(uniform)&&badge('#manuscriptStructure')==='U','Restore failed');
+assert(window.adaRestoreStructure(uniform)&&badge('#manuscriptStructure')==='I0','Lost local reading on undo');
 const draft=[...source.slice(0,-2),'Theorem 1.3. P(a).'];
 replace(draft);
 const incomplete=await ready();
@@ -69,7 +69,7 @@ replace([
  'Conclude by Axiom 1.2 with (V() implies V(d)): V(a) implies V(d). QED.'
 ]);
 const slots=await ready();
-assert(slots.structure==='S'&&slots.freeSlots&&slots.structureLines.at(-1).steps.join('')==='SS',
+assert(slots.structure==='S'&&slots.saturationBadge==='S1I0'&&slots.structureLines.at(-1).steps.join('')==='SS',
  JSON.stringify(slots));
 function switchKernel(version){
  const picker=one('#proofKernel');
@@ -78,9 +78,9 @@ function switchKernel(version){
 }
 switchKernel('57');
 const mixed=await ready();
-assert(mixed.structure==='N'&&!badge('#manuscriptStructure')&&
+assert(mixed.structure==='N'&&badge('#manuscriptStructure')==='I0'&&
  mixed.structureLines.at(-2).value==='S'&&mixed.structureLines.at(-1).steps.join('')==='NS'&&
- one('.cm-line a[title^="Theorem"]').dataset.structure==='N',JSON.stringify(mixed));
+ one('.cm-line a[title^="Theorem"]').dataset.saturationBadge==='I0',JSON.stringify(mixed));
 switchKernel('60');
 await ready();
 replace([...source.slice(0,2),'Axiom 1.2. P(a).','Theorem 1.3. P(a).',
@@ -92,10 +92,10 @@ assert(nested.structure==='N'&&nested.structureLines.map(r=>r?.value||'-').join(
  nested.structureLines.at(-1).steps.join('')==='SNSS',JSON.stringify(nested));
 one('.fitchButton').click();
 await until(()=>one('.fitchPage'));
-assert(badge('.fitchHeading')==='N'&&one('.fitchScope .structureBadge[data-structure="N"]'),'Missing nested badges');
+assert(badge('.fitchHeading')==='I0'&&one('.fitchScope .structureBadge[data-structure="I"]'),'Missing nested badges');
 one('.proofDisclosure').click();
 await until(()=>!one('.fitchPage'));
-assert(read().structure==='N'&&!badge('#manuscriptStructure'),'Folding excluded a nonuniform subproof');
+assert(read().structure==='N'&&badge('#manuscriptStructure')==='I0','Folding excluded a nonuniform subproof');
 one('.proofDisclosure').click();
 replace([...source.slice(0,2),'Axiom 1.2. P(a).','Theorem 1.3. P(a).',
  'Proof 1.4.','Proof 1.4.1.','Assume 1.4.1.1. M(P(),P(a)).',
@@ -111,10 +111,10 @@ replace([...source.slice(0,2),
 const theorem=await ready();
 assert(theorem.structure==='U'&&theorem.structureLines.at(-1)?.steps.length===3,JSON.stringify(theorem));
 assert(one('.proofBadge').dataset.state!=='confirmed','Inspection altered proof confirmation');
-assert(one('.cm-line a[title^="Theorem"]')&&all('.cm-line a[title^="Step"]').length===3,'Missing step or theorem badge');
+assert(one('.cm-line a[title^="Theorem"]')&&all('.cm-line a[title^="Step"]').length===0,'Missing step or theorem badge');
 one('.fitchButton').click();
 await until(()=>one('.fitchPage'));
-assert(all('.fitchStep .structureBadge').length===3&&badge('.fitchHeading')==='U','Missing Fitch badges');
+assert(all('.fitchStep .structureBadge').length===3&&badge('.fitchHeading')==='I0','Missing Fitch badges');
 assert(view.state.doc.toString()===theorem.source,'Inspection changed text');
 assert(requests>0&&one('#stopCompute').disabled,'Inspection triggered an ordinary check');
 Worker.prototype.postMessage=send;

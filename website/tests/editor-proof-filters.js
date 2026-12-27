@@ -47,13 +47,12 @@ const original=source();
 const selected=()=>view.state.doc.lineAt(view.state.selection.main.head).number;
 const home=()=>view.dispatch({selection:{anchor:0}});
 const disclosure=n=>document.querySelector('#editor .proofDisclosure[data-line="'+n+'"]');
-const sat='nextUnsaturatedProof',std='nextNonstandardProof';
-const fs='nextNoFreeSlotsProof';
-const jumps={unbadged:'nextUnbadged',unsaturated:sat,nonstandard:std,noFreeSlots:fs};
+const sat='nextUnsaturatedProof';
+const jumps={unbadged:'nextUnbadged',unsaturated:sat};
 const menu=id('proofFilterMenuPanel');
 const option=scope=>menu.querySelector('button[data-scope="'+scope+'"]');
-function counts(noBadge,unsaturated,nonstandard){
-  for(const [scope,n] of Object.entries({unbadged:noBadge,unsaturated,nonstandard})){
+function counts(noBadge,unsaturated){
+  for(const [scope,n] of Object.entries({unbadged:noBadge,unsaturated})){
     const name=jumps[scope];
     assert(count(name)===String(n)&&id(name).disabled===!n,
       name+' expected '+n+', got '+count(name)+' '+id(name)?.title);
@@ -78,27 +77,18 @@ function move(name,line){
 // contains two N lines, while 1.8 has just one U step. Ignore the axiom,
 // the missing proof at 1.9 and the unresolved citation at 1.10.
 const evidence=read().structureLines;
-assert(evidence[8].standard===false&&evidence[13].standard===false&&
+assert(evidence[8].saturationBadge==='S2'&&evidence[13].saturationBadge==='S2I2'&&
   evidence[10].value==='N'&&evidence[11].value==='N'&&evidence[15].value==='U'&&
-  evidence[18].value==='?'&&evidence[18].standard===undefined,JSON.stringify(evidence));
-counts(6,2,2);
-assert(count(fs)==='3'&&option('noFreeSlots').querySelector('.badgeCount').textContent==='3',
- 'FS must exclude all three named abstractions, including the standard one');
-assert(evidence[6].freeSlots===false&&evidence[10].freeSlots===true&&evidence[18].freeSlots===undefined,
- 'FS line verdicts disagree with proofs');
-home();
-select('noFreeSlots');
-move(fs,6);move(fs,8);move(fs,13);move(fs,6);
+  evidence[18].value==='?'&&evidence[18].saturationBadge===null,JSON.stringify(evidence));
+counts(6,2);
+assert(!option('noFreeSlots')&&!option('nonstandard')&&
+  option('unbadged').textContent.startsWith('No A'),'Obsolete choices in the badge menu');
 home();
 await until(()=>disclosure(8));
 if(disclosure(8).getAttribute('aria-expanded')==='true')disclosure(8).click();
 click('fold');
 await until(()=>!disclosure(8));
-counts(6,2,2);
-select('nonstandard');
-move(std,8);
-await until(()=>disclosure(8)?.getAttribute('aria-expanded')==='true');
-move(std,13);move(std,8);
+counts(6,2);
 select('unsaturated');
 move(sat,10);move(sat,15);move(sat,10);
 select('unbadged');
@@ -113,45 +103,39 @@ async function removeAndUndo(scope,removed,after){
     document.activeElement===id(cancel),'Expected confirmation for two '+scope+' proofs');
   click(cancel);
   assert(!id('dialog').open&&source()===original,'Cancelling deletion changed the draft');
-  counts(6,2,2);
+  counts(6,2);
   click(request);
   click(confirm);
   await until(idle);
   const expected=lines.filter((_,i)=>!removed.includes(i+1)).join('\n');
   assert(source()===expected,scope+' deletion changed the wrong lines.\n'+source());
   await ready();
-  counts(4,...after);
+  counts(4,after);
   // A count of zero disables jumping but must leave the selector usable.
   const empty=scope.toLowerCase();
-  select(empty);
-  assert(id(jumps[empty]).getClientRects().length&&id(jumps[empty]).disabled,'Missing zero-count filter');
+  if(jumps[empty]){
+    select(empty);
+    assert(id(jumps[empty]).getClientRects().length&&id(jumps[empty]).disabled,'Missing zero-count filter')
+  }
   select('unbadged');
   click('undo');
   await until(()=>source()===original);
   await ready();
-  counts(6,2,2)
+  counts(6,2)
 }
-await removeAndUndo('Nonstandard',[9,14],[2,0]);
-await removeAndUndo('Unsaturated',[11,12,16],[0,2]);
-// Changing a scan while the confirmation is open must invalidate its list.
-// Here one previously standard proof becomes non-standard as well as N.
-// A statement-only issue on 1.4 must never select its sound proof.
-const prior=read(),updated=structuredClone(prior);
-updated.structureLines[5].value='U';
-updated.structureLines[5].standard=false;
-updated.structureLines[10].standard=false;
+await removeAndUndo('Nonstandard',[9,14],2);
+await removeAndUndo('Unsaturated',[11,12,16],0);
+// A saved reading cannot override the checked proof inputs.
+assert(!window.adaRestoreStructure(structuredClone(read())),'Accepted a serialised reading without replay');
 click('deleteNonstandardProofs');
-assert(window.adaRestoreStructure(updated),'Could not restore mixed readings');
-counts(6,2,3);
+assert(window.adaRestoreStructure(read()),'The current reading was lost');
 click('confirmDeleteNonstandardProofs');
-assert(!id('dialog').open&&source()===original,'Stale selection removed proofs');
-assert(window.adaRestoreStructure(prior),'Could not restore the original reading');
-counts(6,2,2);
+assert(!id('dialog').open&&source()===original,'A superseded selection removed proofs');
 click('deleteUnsaturatedProofs');
 view.dispatch({changes:{from:0,insert:'// New note\n'}});
-assert(!read()&&id(sat).disabled&&id(std).disabled&&id(fs).disabled,'An edit left stale navigation active');
+assert(!read()&&id(sat).disabled,'An edit left stale navigation active');
 click('confirmDeleteUnsaturatedProofs');
 assert(source()==='// New note\n'+original,'Stale dialog removed text after an edit');
 await ready();
-counts(6,2,2);
+counts(6,2);
 return {dropdown:true,unsaturated:2,nonstandard:2,folded:true,wrap:true,cancel:true,undo:true,unknownPreserved:true,staleGuard:true};

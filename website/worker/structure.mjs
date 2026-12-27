@@ -9,11 +9,40 @@ function combine(values) {
   return values.includes('S') ? 'S' : '?';
 }
 
+// A v60 reading separates the largest domain (only when saturated) and
+// the weakest injection condition (even when unsaturated). Empty means
+// neither applies. Null means the scan is incomplete, not a counterexample.
+const grade=/^(?:S(0|[1-9]\d{0,14}))?(?:I([012]))?$/;
+function gradeOf(rows) {
+  let n=0,i=0,saturated=true,complete=true;
+  for(const line of rows){
+    if(!line)continue;
+    const value=line.saturationBadge;
+    if(value===null){complete=false;continue}
+    const m=typeof value==='string'&&grade.exec(value);
+    if(!m||line.value==='?'||(Array.isArray(line.steps)&&line.steps.includes('?'))||(line.value==='S')!==!!m[1])return false;
+    if(m[1]){
+      if(m[1]==='0'&&m[2]!=='0'||m[1]==='1'&&!['0','1'].includes(m[2]))return false;
+      n=Math.max(n,Number(m[1]))
+    }else saturated=false;
+    i=Math.max(i,Number(m[2]??3));
+  }
+  return complete?(saturated?'S'+n:'')+(i===3?'':'I'+i):null;
+}
+
 export function packStructure(report, expectedLength) {
   if (!report || !valid(report.structure) || !Array.isArray(report.structureLines)) return null;
   if (report.freeSlots!==undefined && typeof report.freeSlots!=='boolean') return null;
   const rows=report.structureLines;
   if (!rows.length || rows.length>90000 || (expectedLength!=null && rows.length!==expectedLength)) return null;
+  const graded=report.saturationVersion===60;
+  if(graded){
+    if(report.saturationKernel!==undefined&&!['53','54','55','57','58','59','60'].includes(report.saturationKernel))return null;
+    if(report.adaGenerated!==undefined&&typeof report.adaGenerated!=='boolean')return null;
+    const aggregate=gradeOf(rows);
+    if(aggregate===false||report.saturationBadge!==null&&
+       (report.structure==='?'||aggregate!==report.saturationBadge))return null;
+  }
   const codes=[];
   for (const line of rows) {
     if (line===null) { codes.push(''); continue; }
@@ -24,6 +53,13 @@ export function packStructure(report, expectedLength) {
       if (!Array.isArray(steps) || !steps.length || steps.some(s=>s!==null&&!valid(s)) ||
           combine(steps)!==line.value) return null;
       code+=steps.map(s=>s??'-').join('');
+    }
+    if(graded){
+      // The vast majority of saturated lines pass on no arguments.
+      // Implicit S0I0 is restricted to versioned, successfully read lines.
+      if(line.saturationBadge!=='S0I0')code+='~'+(line.saturationBadge??'?');
+      codes.push(code);
+      continue;
     }
     // A line can contain several steps. Its optional suffix describes
     // their specialisations together, independently of the S/U/N grade.
@@ -44,6 +80,12 @@ export function packStructure(report, expectedLength) {
   // The optional final field describes a separate property of the local
   // deductions. Older readings have no such field, even when saturated.
   const lines=report.structure+'|'+codes.join(',');
+  if(graded){
+    const credit=report.adaGenerated===undefined?'-':Number(report.adaGenerated);
+    const kernel=report.saturationKernel??'';
+    const packed=lines+'|v60:'+kernel+':'+(report.saturationBadge??'?')+':'+credit;
+    return packed.length<=90000?packed:null;
+  }
   // The old |0 or |1 field is unchanged when FS was not inspected.
   // A second bit records FS. A dash means Std is unknown.
   const standard=typeof report.standard==='boolean' ? Number(report.standard) : '-';
@@ -53,8 +95,14 @@ export function packStructure(report, expectedLength) {
   return result.length<=90000 ? result : null;
 }
 
-// Catalogue queries need only the last three characters of a reading.
+// Catalogue queries need only the last 32 characters of a reading.
 export function specialisationFlags(tail) {
+  const m=/\|v60:(5[345789]|60)?:([^:]*):([01-])$/.exec(tail);
+  if(m&&(m[2]==='?'||grade.test(m[2])))return {
+    saturationVersion:60,saturationBadge:m[2]==='?'?null:m[2],
+    ...(m[1]?{saturationKernel:m[1]}:{}),
+    ...(m[3]==='-'?{}:{adaGenerated:m[3]==='1'})
+  };
   const match=/\|([01-])([01])?$/.exec(tail);
   if (!match) return {};
   const result=match[1]==='-' ? {} : {standard:match[1]==='1'};
@@ -67,10 +115,19 @@ export function readStructure(record) {
   if (packed) {
     const [,lines,flag]=packed.split('|');
     rest.structure=packed[0];
-    if (!packed.includes('?')) Object.assign(rest,specialisationFlags('|'+flag));
+    const flags=specialisationFlags('|'+flag);
+    // Never let advisory authorship from a private draft confer credit
+    // on a publication. Its own proof record supplies that separately.
+    if(Object.hasOwn(rest,'adaGenerated'))delete flags.adaGenerated;
+    if(flags.saturationVersion===60||!packed.includes('?'))Object.assign(rest,flags);
     rest.structureLines=lines.split(',').map(code=>{
       if (!code) return null;
       const line={value:code[0]};
+      if(flags.saturationVersion===60){
+        const [base,mark='S0I0']=code.split('~');
+        line.saturationBadge=mark==='?'?null:mark;
+        code=base;
+      }
       if (code.endsWith('f') || code.endsWith('x')) {
         line.freeSlots=code.endsWith('f');
         code=code.slice(0,-1);

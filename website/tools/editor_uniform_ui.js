@@ -177,16 +177,7 @@ function showUniformity(issues,details,clash){
        details.incomplete?(name==='Saturated'?'Saturation':'Uniformity')+' undetermined':name;
      report.append(el('span',count?kind:details.incomplete?'unknown':'pass',text))
    }
-   if(supportsStandard()){
-     const standard=details.standard;
-     report.append(el('span',standard==null?'unknown':standard?'pass':'mixed',
-       standard==null?'Specialisation undetermined':standard?'Standard specialisation':'Non-standard specialisation'))
-   }
-   if(supportsFreeSlots()){
-     const fs=details.freeSlots;
-     report.append(el('span',fs==null?'unknown':fs?'pass':'mixed',
-       fs==null?'Free slots undetermined':fs?'Free slots only':'Outside the free-slot convention'))
-   }
+   if(details.badge)report.append(editorStructureBadge(details.badge,'Theory'));
    body.append(report);
    if(details.incomplete)body.append(el('p','structurePartial','Scan incomplete. Some statements or steps are unfinished or could not be inspected. Counts cover only the lines ADA could read.'));
    body.append(el('p','muted','This scan covers the current manuscript and its proofs. Inherited manuscripts were not rescanned. Proof verdicts are unchanged.'));
@@ -207,7 +198,7 @@ function showUniformity(issues,details,clash){
  const hint=el('details','structureHint');
  hint.append(el('summary','','What do these checks mean?'),
    el('p','','A standard specialisation uses each formal input at most once and keeps the original order. For example, selecting inputs 1 and 3 is standard. Selecting 3 and 1, or 1 twice, is not.'),
-   el('p','','FS (v58 and later) requires plain templates. Free slots receive arguments in order, skipping declarations. A unary argument may occur zero, one or two times. Every other argument must occur exactly once. Named abstractions and explicit position lists are excluded. Choose No FS in the proof dropdown to find exceptions.'),
+   el('p','','S means saturated. Its number counts the most argument occurrences passed on in a single replacement. Repeated occurrences count separately. I0 means each replacement passes on all its arguments in order or none. I1 allows omissions but requires strictly increasing positions. I2 allows reordering but excludes repetition. Only the strongest applicable I qualifier appears. A means Ada generated all local proofs. The I qualifier and A are independent of saturation.'),
    el('p','','In v60, disregard the empty brackets of one declaration of each local formulator in its scope, wherever it is declared. The number of remaining empty bracket pairs is the order. An expression is saturated exactly when its order is zero. An argument is saturated when its complete expression and every replacement in its deductions, including all subarguments, are saturated.'),
    el('p','','A uniform expression fills the same places at every use of a given formulator in the same scope. For an already declared P(), M(P(),P()) is uniform but unsaturated. M(P(),P(a)) is neither. From v58 onward, the checker treats free slots in a plain template as filled by the supplied arguments. In v57, a positional template must reserve the same places consistently to be uniform.'));
  body.append(hint)
@@ -224,7 +215,8 @@ function finishUniformity(task,m){
    body.append(el('p','',m.importError||'The scan could not finish. Please try again.'));
    return
  }
- const {standard,freeSlots}=captureStructure(m)??{};
+ const report=captureStructure(m);
+ const badge=qualifiedBadge(report?.saturationBadge,generatedTheory(badgeView(editor.state.doc)));
  const prior=editor.state.field(statuses);
  // Preserve confirmation states, pending proofs and unrelated warnings.
  const next=m.rows.map((r,i)=>{
@@ -240,5 +232,5 @@ function finishUniformity(task,m){
  const text=incomplete?'Scan incomplete.':issues.all.length?
    saturation+' unsaturated · '+uniformity+' non-uniform':'Saturated and uniform.';
  summary(issues.all.length||incomplete?'incomplete':'good',text);
- showUniformity(issues.all,{incomplete,saturation,uniformity,standard,freeSlots})
+ showUniformity(issues.all,{incomplete,saturation,uniformity,badge})
 }

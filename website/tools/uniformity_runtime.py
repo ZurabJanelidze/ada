@@ -160,22 +160,76 @@ def _standard_steps(steps, notes, begin, end):
     return True
 
 
+def _legacy_replacement_grade(steps, notes, begin, end):
+    """Read the checked replacement maps recorded by v53–59."""
+    if not 0 <= begin <= end <= len(steps):
+        raise ValueError('Incomplete deduction range.')
+    pending = [notes[i] for i in range(begin, end) if i in notes]
+    n = restriction = 0
+    while pending:
+        note, child = pending.pop()
+        if child:
+            pending.extend(child[0].values())
+        # A conditional justified by citation can still carry explicit inputs.
+        if not isinstance(note, ada._ApplicationNote) or not note.values:
+            continue
+        if len(note.values) > len(note.positions):
+            raise ValueError('Missing input positions.')
+        nodes = ada._expressionStructure(note.rule)
+        for (index, _), value in zip(note.positions, note.values):
+            if isinstance(value, str) and not value:
+                continue  # N skips a declaration without supplying a map.
+            token = nodes[index].token
+            arity = len(nodes[index].children)
+            if hasattr(ada, 'specialisationPositions'):
+                positions = ada.specialisationPositions(token, value, note.fixed)
+            elif isinstance(value, ada.Abstraction):
+                names = {name: i for i, name in enumerate(value.parameters, 1)}
+                positions = tuple(names[node.token] for node in ada._expressionStructure(value.body)
+                                  if node.token in names)
+            elif isinstance(value, str) and ada.order(value) == arity:
+                # v53–55 accept only the full identity for a positional input.
+                positions = range(1, arity + 1)
+            else:
+                raise ValueError('Unavailable replacement map.')
+            n = max(n, len(positions))
+            if len(set(positions)) < len(positions):
+                restriction = 3
+            elif any(a > b for a, b in zip(positions, positions[1:])):
+                restriction = max(restriction, 2)
+            elif positions and len(positions) < arity:
+                restriction = max(restriction, 1)
+    return n, restriction
+
+
 def _standard_diagnostics(row, argument, start, ending):
     # A pending claim receives its final status only after its proof. The
     # manuscript projection requires both the claim and that proof to pass.
-    version = getattr(ada, '__version__', None)
-    if (version not in ('57', '58', '59', '60') or row.get('restored') or
+    # The original v53 module has no __version__ attribute.
+    version = getattr(ada, '__version__', '53')
+    if (version not in ('53', '54', '55', '57', '58', '59', '60') or row.get('restored') or
             row.get('status') not in ('ok', 'note') and not row.get('pending')):
         return
     try:
         if argument is None:
             if row.get('kind') in ('theory', 'argument', 'inherit'):
-                row['standard'] = True
+                row['replacementGrade'] = (0, 0)
+                if version in ('57', '58', '59', '60'):
+                    row['standard'] = True
                 if version in ('58', '59', '60'):
                     row['freeSlots'] = True
             return
         end = len(argument._steps)
         if row.get('kind') in ('compute', 'prove') and end == start:
+            return
+        measure = ada._replacement_grade if version == '60' else _legacy_replacement_grade
+        grade = measure(argument._steps, argument._display_notes, start, end)
+        if row.get('exchangeSteps'):
+            parent = ending.parent.arg
+            extra = measure(parent._steps, parent._display_notes, *row['exchangeSteps'])
+            grade = tuple(map(max, grade, extra))
+        row['replacementGrade'] = grade
+        if version not in ('57', '58', '59', '60'):
             return
         def inspect(test):
             if not test(argument._steps, argument._display_notes, start, end):
@@ -187,7 +241,9 @@ def _standard_diagnostics(row, argument, start, ending):
             return True
         if version in ('58', '59', '60'):
             row['freeSlots'] = inspect(ada._free_slot_steps)
-        row['standard'] = inspect(_standard_steps)
+        # Preserve the raw diagnostics used by search tools. Only the
+        # replacement grade is shown in the editor and shared as a badge.
+        row['standard'] = grade[1] <= 1 if version == '60' else inspect(_standard_steps)
     except (ValueError, KeyError, TypeError, AttributeError, IndexError, RecursionError):
         # A missing verdict is unknown. It must not affect saturation or checking.
         return

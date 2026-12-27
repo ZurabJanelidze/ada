@@ -44,14 +44,7 @@ body.spaceEnlarged{overflow:hidden}
 .spNode i,.spNode>a:first-of-type{display:grid;place-items:center;width:26px;height:26px;position:absolute;right:5px;top:6px;color:var(--berry);border-radius:6px;font:20px/1 var(--ui)}
 .spNode>a:first-of-type{bottom:5px;top:auto;color:#635778}
 .spNode>a:first-of-type:hover{background:#f9e4ef;color:var(--berry)}
-.spNode>:is(.adaProofBadge,.structureBadge,.standardBadge,.freeSlotsBadge){position:absolute;margin:0;transform:scale(var(--map-badge-scale,1))}
-.spNode>.adaProofBadge{top:-5px;left:-11px;transform-origin:90% top;--ada-badge-size:22px}
-.spNode>.structureBadge{bottom:-4px;left:-12px;transform-origin:90% bottom}
-.spNode>:is(.standardBadge,.freeSlotsBadge){top:50%;right:calc(100% - 10px);transform-origin:right center;
-  transform:translateY(-50%) scale(min(var(--map-badge-scale,1),1.25))}
-.spNode:has(>.standardBadge,>.freeSlotsBadge)>.adaProofBadge{transform-origin:90% 60%}
-.spNode:has(>.standardBadge,>.freeSlotsBadge)>.structureBadge{transform-origin:90% 40%}
-.spNode>.standardBadge+.freeSlotsBadge{right:calc(100% - 6px + 2.15rem * min(var(--map-badge-scale,1),1.25))}
+.spNode>.structureBadge{position:absolute;bottom:-4px;left:-12px;margin:0;transform:scale(var(--map-badge-scale,1));transform-origin:90% bottom}
 .spNode .spBookTitle,.spSection button span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
 .spBookTitle{font:20px/1.08 var(--serif);letter-spacing:-.023em}
 .spMeta{display:flex;align-items:baseline;gap:9px;margin-top:5px;max-width:100%}

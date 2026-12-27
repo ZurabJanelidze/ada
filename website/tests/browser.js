@@ -77,13 +77,12 @@ const second = {version:'v2',title:'Order and equality II',summary:'A revision w
 const third = {...first,version:'v3',title:'A fresh look at equality',summary:'A revision based on the original edition.'};
 const savedCover=raw=>JSON.parse(raw.match(/^\/\/ @cover v1 (.+)$/m)[1]);
 function checkBadge(container) {
-  const badge=container?.querySelector('a.adaProofBadge');
+  const badge=container?.querySelector('a.structureBadge[data-saturation-badge$="A"]');
   assert(badge&&!badge.parentElement.closest('a'),'badge must be a separate link');
-  assert(badge.title.includes('[ADA]')&&badge.title.includes('every proof')&&
+  assert(badge.title.includes('[ADA]')&&badge.title.includes('every local proof')&&
     badge.getAttribute('aria-label')===badge.title,'proof generation explanation');
-  assert(badge.pathname.endsWith('/strategies/index.html'),'link to proof strategies');
-  const style=getComputedStyle(badge);
-  assert(style.backgroundImage.includes('ada-logo.png')&&style.borderRadius==='50%','circular ADA logo');
+  assert(badge.pathname.endsWith('/structure.html')&&badge.hash==='#saturation-badges','link to the badge guide');
+  assert(getComputedStyle(badge,'::before').content.includes('A'),'visible generation qualifier');
 }
 function checkEditionCode(link, publications) {
   const id=new URL(link.href).searchParams.get('id');
@@ -356,8 +355,8 @@ if(step===3) {
   select('#editCover').click();
   await applyCover(first);
   const v1=await publishCover(first);
-  assert(!select('#docname .adaProofBadge,.cloud-form .adaProofBadge')&&
-    select('.cloud-form .cloud-help')?.textContent.includes('no [ADA] badge'),
+  assert(!select('#docname [data-saturation-badge$="A"],.cloud-form [data-saturation-badge$="A"]')&&
+    select('.cloud-form .cloud-help,.cloud-form .publicationCredit'),
     'a checked manual proof gets an explanation and no generation badge');
   assert(v1.parents.length===1 && v1.parents[0]===publication.id,'snapshot includes the correct parent');
   return {step:'published',next:'../workspace.html'};
@@ -474,7 +473,7 @@ if(step===6 || step===7) {
   assert(entry.querySelector('.tag')?.textContent.trim()===label,'reader numbering for '+current.version);
   assert(entry.querySelector('h4')?.textContent.toLowerCase()===current.theorem,'formatted theorem title');
   assert(select('#chapter-label').textContent===(step===6?'Theory 1':'Theory'),'reader chapter numbering');
-  assert(!select('.published-work .adaProofBadge'),'manual proofs and empty parents have no generation badge');
+  assert(!select('.published-work [data-saturation-badge$="A"]'),'manual proofs and empty parents have no generation badge');
   assert(entry.querySelector('.readingText').textContent.includes('For any'),'formatted theorem text');
   assert(new URL(entry.querySelector('.entryTools a').href).searchParams.get('item')==='1.1','canonical editor link');
   const proof=entry.querySelector('.entryFoot [data-tool=proof]');
@@ -610,9 +609,9 @@ if(step===6 || step===7) {
   assert(box.left>=0&&box.right<=innerWidth,'download menu fits within the viewport');
   // History now also contains separate links to the badge guides.
   const link=select('.edition-history li > a:first-child:not([aria-current])');
-  if(current.structure==='S'||current.structure==='U'){
+  if(current.structure==='S'){
     const seal=select('.edition-history [aria-current] ~ .structureBadge');
-    assert(seal?.dataset.structure===current.structure&&seal.href.endsWith('/structure.html'),'current version badge');
+    assert(seal?.dataset.structure===current.structure&&seal.href.endsWith('/structure.html#saturation-badges'),'current version badge');
   }
   assert(link?.textContent.includes(other.version),'other version link');
   const linked=await edition(new URL(link.href).searchParams.get('id'));
@@ -920,7 +919,7 @@ if(step===15) {
   await appear('.cm-content');
   const {publications}=await ADACloud.api('publications');
   const v2=await edition(publications.find(p=>p.title===second.title).id);
-  assert(!select('#docname .adaProofBadge'),'private copy marked as public');
+  assert(!select('#docname [data-saturation-badge$="A"]'),'private copy marked as public');
   assert(select('#proofKernel').value==='60','use the new default after clearing preferences');
   const v3=await publishCover(third,v2.id);
   const archive=await fetch('/api/publications/'+encodeURIComponent(v3.id)+'/python.zip');
@@ -949,7 +948,7 @@ if(step===16) {
   assert(newest?.textContent.includes('v3')&&(await edition(new URL(newest.href).searchParams.get('id'))).title===third.title,
     'the previous publication links to the latest revision from another draft');
   checkBadge(newest.closest('li'));
-  assert(document.querySelectorAll('.published-work .adaProofBadge').length===1,'only v3 earned the badge');
+  assert(document.querySelectorAll('.edition-history [data-saturation-badge$="A"]').length===1,'only v3 earned the badge');
   await appear('.byline .delete-edition');
   select('.byline .delete-edition').click();
   await appear('#confirm-delete:enabled');
@@ -962,24 +961,22 @@ if(step===17) {
   await appear('#edit-cover');
   checkBadge(select('.published-work .overline'));
   checkBadge(select('.edition-history [aria-current="page"]').closest('li'));
-  assert(!select('.parent-links .adaProofBadge'),'generation does not transfer to the inherited edition');
+  assert(!select('.parent-links [data-saturation-badge$="A"]'),'generation does not transfer to the inherited edition');
   select('#edit-cover').click();
   checkBadge(select('#cover-heading'));
   select('#cancel-cover').click();
   await until(()=>!select('#publication-cover'));
-  const guide=select('.published-work .overline .adaProofBadge').href;
+  const guide=select('.published-work .overline [data-saturation-badge$="A"]').href;
   return {step:'generated-edition',next:guide};
 }
 if(step===18) {
-  const intro=select('h1 + #proof-badge');
-  assert(intro?.textContent.includes('every proof')&&intro.textContent.includes('subsections')&&
-    getComputedStyle(intro.querySelector('.adaBadgePortrait')).backgroundImage.includes('ada-logo.png'),
-    'guide opens with the generation badge and heading policy');
-  return {step:'badge-documentation',next:'../editor/index.html?new=1'};
+  const intro=select('#saturation-badges');
+  assert(intro?.textContent.includes('I0')&&intro.textContent.includes('I2'),'guide explains combined badges');
+  return {step:'badge-documentation',next:'editor/index.html?new=1'};
 }
 if(step===19) {
   await appear('.cm-content');
-  assert(!select('#docname .adaProofBadge'),'new manuscript marked as published');
+  assert(!select('#docname [data-saturation-badge$="A"]'),'new manuscript marked as published');
   const {publications}=await ADACloud.api('publications');
   const latest=publications.find(p=>p.title===third.title);
   select('#importFolder').click();
@@ -987,22 +984,23 @@ if(step===19) {
   await appear(choice);
   const row=select(choice).closest('.editionChoice');
   checkBadge(row);
-  assert(!row.querySelector('label a')&&document.querySelectorAll('.editionChoice .adaProofBadge').length===1,
+  assert(!row.querySelector('label a')&&document.querySelectorAll('.editionChoice [data-saturation-badge$="A"]').length===1,
     'badge must be independent of the Inherit action and limited to eligible publications');
   select(choice).click();
   select('.editionFoot .primary').click();
   await until(()=>!select('#dialog').open);
   select('#importFolder').click();
-  await appear('.inheritLine .adaProofBadge');
+  await appear('.inheritLine [data-saturation-badge$="A"]');
   checkBadge([...document.querySelectorAll('.inheritLine')].find(el=>el.textContent.includes(third.title)));
-  assert(!select('#docname .adaProofBadge'),'inheriting a generated edition labelled the draft');
+  assert(!select('#docname [data-saturation-badge$="A"]'),'inheriting a generated edition labelled the draft');
   return {step:'badge-inheritance',next:'index.html?publication='+latest.id};
 }
 if(step===20) {
   await appear('.cm-content');
-  checkBadge(select('#docname'));
+  await appear('#manuscriptStructure [data-saturation-badge$="A"]');
+  checkBadge(select('#manuscriptStructure'));
   testEditor.view.dispatch({changes:{from:testEditor.view.state.doc.length,insert:'\n// Editing the draft.'},userEvent:'input.type'});
-  assert(!select('#docname .adaProofBadge'),'publication badge remained on a modified draft');
+  assert(!select('#docname [data-saturation-badge$="A"]'),'publication badge remained on a modified draft');
   return {step:'badge-publication-in-editor',next:'../why.html'};
 }
 if(step===21) {
@@ -1037,8 +1035,8 @@ if(step===22) {
   const newest=books.find(p=>p.title===third.title);
   const generatedRow=select('.published-row .delete-edition[data-publication="'+newest.id+'"]').closest('li');
   checkBadge(generatedRow);
-  assert(document.querySelectorAll('.document-list .adaProofBadge').length===1,
-    'drafts and older editions do not receive the badge');
+  assert(document.querySelectorAll('.published-row [data-saturation-badge$="A"]').length===1,
+    'older editions do not receive the latest edition’s badge');
   const review=async p=>{
     const button=select('.published-row .delete-edition[data-publication="'+p.id+'"]');
     assert(button,'Deletion action for '+p.title);
@@ -1096,7 +1094,7 @@ if(step===23) {
   await applyCover(cover);
   select('#computeAllProofs').click();
   await until(()=>select('#stopCompute').disabled,30000);
-  assert(!select('#docname .adaProofBadge'),'a generated draft is still private');
+  assert(!select('#docname [data-saturation-badge$="A"]'),'a generated draft is still private');
   assert(JSON.stringify((await ADACloud.api('drafts')).drafts)===JSON.stringify(beforeDrafts),
     'proof generation on an unbound document must not create a private draft');
   const channel=new BroadcastChannel('ada-library-publications');
@@ -1116,17 +1114,19 @@ if(step===23) {
     'the first confirmation should explicitly identify the generated proofs');
   select('.cloud-form .cloud-submit').click();
   await appear('#workspacePublish:enabled');
-  checkBadge(select('#docname'));
+  await appear('#manuscriptStructure [data-saturation-badge$="A"]');
+  checkBadge(select('#manuscriptStructure'));
   select('#title').focus();
   select('#title').blur();
-  checkBadge(select('#docname'));
+  await appear('#manuscriptStructure [data-saturation-badge$="A"]');
+  checkBadge(select('#manuscriptStructure'));
   await until(()=>notified,2000);
   channel.close();
   // Update in the same tab with the earlier checker still loaded.
   usePublicationKernel('55');
   assert(testEditor.verdicts.join()==='review','reusing the v54 publication verdict in v55');
   view.dispatch({changes:{from:view.state.doc.length,insert:'\n// New draft'},userEvent:'input.type'});
-  assert(!select('#docname .adaProofBadge'),'a changed draft must lose the published badge');
+  assert(!select('#docname [data-saturation-badge$="A"]'),'a changed draft must lose the published badge');
   assert(select('#workspacePublish').textContent==='Review publication','The launcher must wait for review before promising an update');
   const extra='\nConclude P(a). QED.';
   view.dispatch({changes:{from:view.state.doc.length,insert:'\nFormulators 1.5. X().\nAxiom 1.6. X(a).\nTheorem 1.7. P(a).'+extra},userEvent:'input.type'});
@@ -1263,7 +1263,7 @@ if(step===23) {
 }
 if(step>=24&&step<=26) {
   const selector=['#cards','#mapContent','#published-editions'][step-24];
-  await appear(selector+' .adaProofBadge');
+  await appear(selector+' [data-saturation-badge$="A"]');
   // A catalogue request begun before publication must not overwrite a
   // newer response or make the page ignore the publication notification.
   const fetchOriginal=window.fetch;
@@ -1327,12 +1327,13 @@ if(step===27) {
   assert(!altered.complete&&!altered.python&&!altered.stamps.includes('1.1'),'rejected an extra premise');
   // The independent local scan may complete after the manuscript upload.
   let savedReading=published;
-  for(let i=0;i<30&&savedReading.standard==null;i++){
+  for(let i=0;i<30&&savedReading.saturationBadge==null;i++){
     await wait(300);
     savedReading=await edition(published.id)
   }
-  assert(savedReading.standard===true&&savedReading.structure==='S'&&savedReading.editions[0].standard===true,
-    'The saved v57 publication needs both structure badges. '+JSON.stringify([savedReading.structure,savedReading.standard]));
+  assert(savedReading.saturationKernel==='57'&&savedReading.saturationBadge?.startsWith('S')&&
+    savedReading.editions[0].saturationBadge===savedReading.saturationBadge,
+    'The saved v57 publication needs a matching grade. '+JSON.stringify([savedReading.structure,savedReading.saturationBadge]));
   select('.cloud-submit').click();
   await appear('#workspacePublish:enabled');
   // A comment shifts both stored command numbers. Confirmations should
@@ -1355,7 +1356,7 @@ if(step===28) {
   assert(verdicts==='confirmed,confirmed','load both published proofs');
   const complete=()=>{
     const current=window.adaCurrentStructure();
-    return current?.structure==='S'&&current.standard===true&&select('#manuscriptStructure .standardBadge')&&current.structureLines.every(line=>
+    return current?.structure==='S'&&current.saturationKernel==='57'&&select('#manuscriptStructure [data-structure=S]')&&current.structureLines.every(line=>
       !line||line.value==='S'&&!line.steps?.includes('?'));
   };
   await until(()=>window.adaCurrentStructure(),30000);
@@ -1369,7 +1370,7 @@ if(step===28) {
     select('#checkUniformity').click();
     await until(()=>select('#dialog').open&&select('#stopCompute').disabled,30000);
     const report=select('#dialog').innerText;
-    assert(report.includes('Saturated')&&report.includes('Uniform')&&report.includes('Standard specialisation')&&!report.includes('Scan incomplete'),report);
+    assert(report.includes('Saturated')&&report.includes('Uniform')&&select('#dialog [data-structure=S]')&&!report.includes('Scan incomplete'),report);
     assert(complete()&&scans.some(p=>p.seconds===0&&p.searchLines?.length===0&&p.strictInsertion&&
        Object.keys(p.structureReplay).length===2),'scan the recorded deductions without searching');
     assert(testEditor.saveSource()===before&&testEditor.verdicts.join(',')===verdicts,

@@ -20,7 +20,10 @@ remain available to theories. A.rewrite keeps its positional inputs.
 
 In v60 isSaturated(E, context) means order(E, context) == 0. A.isSaturated()
 also checks all replacements in the recorded argument and its subarguments.
-Neither predicate changes which deductions are valid.
+A.replacementBadge() reports the strongest restriction shared by all the
+replacement maps. For a saturated argument it also reports the greatest
+number of arguments passed to any replacement body. These tests do not
+change which deductions are valid.
 
 Version 59 has one class of reserved formulators, the argument formulators.
 An inference is an argument with one conclusion block and at most one
@@ -3056,6 +3059,11 @@ def specialisationPositions(token, supplied, context=()):
         raise ValueError("Supply an ordinary formulator as the parameter.")
     fixed = _context_tokens(context)
     value = _prepare_specialisation(token, supplied, fixed)
+    return _checked_positions(token, value, fixed)
+
+
+def _checked_positions(token, value, fixed):
+    """Read a checked input without validating or applying the rule again."""
     if isinstance(value, Abstraction):
         indices = {p: i for i, p in enumerate(value.parameters, 1)}
         return tuple(indices[n.token] for n in _expressionStructure(value.body)
@@ -4413,14 +4421,8 @@ def _merge_rewrites(parts, fixed, history):
     return exp("".join(material))
 
 
-def _recorded_replacements(note, embedded=None):
-    """Yield each supplied replacement with the vocabulary in which it was used.
-
-    A replacement may be unused, or the resulting conditional may have been
-    justified by citation. Neither fact removes an input from the deduction.
-    Keep the original % expressions. For older calls, name the formal slots
-    of positional inputs before measuring order.
-    """
+def _recorded_applications(note, embedded=None):
+    """Yield checked applications and, for deduce, their written % statements."""
     pending = [(note, embedded)]
     while pending:
         call, child = pending.pop()
@@ -4431,21 +4433,76 @@ def _recorded_replacements(note, embedded=None):
                 if part.embedded:
                     pending.extend(part.embedded[0].values())
                 if item.kind == "use" and item.inputs:
-                    yield item.inputs[0], part.call.fixed
+                    yield part.call, item.inputs[0]
         elif isinstance(call, _RewriteNote):
             pending.extend((part.call, part.embedded) for part in reversed(call.parts))
         elif isinstance(call, _ApplicationNote):
-            for value in call.values:
-                if isinstance(value, Abstraction):
-                    yield value.body, call.fixed.union(value.parameters)
-                elif value:
-                    text = _input_body(value)
-                    slots = _free_slot_indices(text, call.fixed)
-                    if slots:
-                        text, _, fixed = _slot_preview(text, call.fixed, slots)
-                        yield text, fixed
-                    else:
-                        yield text, call.fixed
+            yield call, None
+
+
+def _recorded_replacements(note, embedded=None):
+    """Yield each supplied replacement with the vocabulary in which it was used.
+
+    A replacement may be unused, or the resulting conditional may have been
+    justified by citation. Neither fact removes an input from the deduction.
+    Keep the original % expressions. For older calls, name the formal slots
+    of positional inputs before measuring order.
+    """
+    for call, statement in _recorded_applications(note, embedded):
+        if statement is not None:
+            yield statement, call.fixed
+            continue
+        for value in call.values:
+            if isinstance(value, Abstraction):
+                yield value.body, call.fixed.union(value.parameters)
+            elif value:
+                text = _input_body(value)
+                slots = _free_slot_indices(text, call.fixed)
+                if slots:
+                    text, _, fixed = _slot_preview(text, call.fixed, slots)
+                    yield text, fixed
+                else:
+                    yield text, call.fixed
+
+
+def _replacement_grade(steps, notes, begin, end):
+    """Return the largest domain size and least common restriction in [begin, end).
+
+    Count each argument occurrence in the replacement body, including copies.
+    The two maxima may come from different deductions. The second is 0 for
+    identity or empty maps, 1 for strictly increasing maps, 2 for injections
+    and 3 when some map repeats an argument. Saturation is checked separately.
+    """
+    if not 0 <= begin <= end <= len(steps):
+        raise ValueError("Incomplete deduction range.")
+    n = restriction = 0
+    for i in range(begin, end):
+        note, child = notes.get(i, (None, None))
+        for call, _ in _recorded_applications(note, child):
+            if not call.values:
+                continue
+            if len(call.values) > len(call.positions):
+                raise ValueError("Missing input positions.")
+            nodes = _expressionStructure(call.rule)
+            for (j, _), value in zip(call.positions, call.values):
+                if not value:  # N leaves a parameter untouched.
+                    continue
+                token = nodes[j].token
+                positions = _checked_positions(token, value, call.fixed)
+                n = max(n, len(positions))
+                if restriction == 3 or not positions:
+                    continue
+                kind = _map_kind(positions)
+                if kind == "standard":
+                    # A strictly increasing self-map of a finite chain is
+                    # the identity. A proper selection has smaller domain.
+                    if len(positions) != writtenOrder(token):
+                        restriction = max(restriction, 1)
+                elif kind == "permuting":
+                    restriction = 2
+                else:
+                    restriction = 3
+    return n, restriction
 
 
 def _free_slot_steps(steps, notes, begin, end):
@@ -8327,6 +8384,23 @@ class argument():
         return all(not _free_slot_indices(value, fixed)
                    for note, child in self._display_notes.values()
                    for value, fixed in _recorded_replacements(note, child))
+
+    def replacementBadge(self):
+        """Report the saturation and replacement restrictions of this argument.
+
+        A saturated argument receives Sn, where n is the greatest number
+        of arguments passed to any one replacement body, counting copies.
+        Independently of saturation, I0 means each selection takes all
+        arguments once in order or takes none of them. Otherwise I1 means
+        all are strictly increasing, and failing that, I2 means all are
+        injective. A repeated argument rules out every I qualifier.
+
+        Without replacements the bound is zero and I0 holds. Return an
+        empty string only for an unsaturated argument with a repeated input.
+        """
+        n, restriction = _replacement_grade(self._steps, self._display_notes, 0, len(self._steps))
+        prefix = f"S{n}" if self.isSaturated() else ""
+        return prefix + (f"I{restriction}" if restriction < 3 else "")
 
     def freeSlotsOnly(self):
         """Whether all recorded applications, including subproofs, use FS."""

@@ -18,7 +18,7 @@ def scan(plan):
     replay = kernel in ('57', '58', '59', '60')
     html = (Path(__file__).resolve().parents[1] / 'public/editor/index.html').read_text(encoding='utf8')
     with tempfile.TemporaryDirectory() as folder:
-        for name, tag in [('ada', f'ada-source-v{kernel}' if replay else 'ada-source'), ('ada_editor_engine', 'language-source'),
+        for name, tag in [('ada', f'ada-source-v{kernel}' if replay or kernel in ('54', '55') else 'ada-source'), ('ada_editor_engine', 'language-source'),
                           ('ada_saturation', 'saturation-source')]:
             src = html.split(f'<script id="{tag}"', 1)[1].split('>', 1)[1].split('</script>', 1)[0]
             (Path(folder) / (name + '.py')).write_text(src, encoding='utf8')
@@ -35,7 +35,7 @@ def scan(plan):
         if 'importError' in result:
             return None
         fields = ('status', 'kind', 'expressionStructure', 'structureIncomplete', 'pending',
-                  'provisional', 'deferred', 'restored', 'searchDeferred', 'proofOpen')
+                  'provisional', 'deferred', 'restored', 'searchDeferred', 'proofOpen', 'replacementGrade')
         # Return only structural data. Neither manuscript text nor error
         # messages should appear in a Terminal transcript.
         rows = []

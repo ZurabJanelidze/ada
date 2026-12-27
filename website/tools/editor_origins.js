@@ -6,7 +6,6 @@ function markGenerated(view,i){
  (view.generated??=new Set()).add(i);
  view.formerOrigins?.delete(i);
  view.formerCertificates?.delete(i);
- delete view.qedPositions
 }
 function applyPublishedOrigins(view,adaProofs){
  if(!Array.isArray(adaProofs)||!adaProofs.length)return view;
@@ -171,13 +170,22 @@ function recordNamingClaims(claims){
 
 // Read-only adornments. Neither the editor document, the proof transcript,
 // nor the export routines ever receive badge markup or extra source text.
-function adaQedBadge(record,context){
- const badge=el('button','adaBadgePortrait adaQedBadge');
+function adaQedBadge(record,context,code='A'){
+ const badge=el('button','structureBadge adaQedBadge');
  badge.contentEditable='false';
  badge.onkeydown=e=>{if(e.key==='Enter'||e.key===' ')e.stopPropagation()};
- return window.ADAProofBadge.attach(badge,record,context)
+ window.ADAProofBadge.attach(badge,record,context);
+ badge.dataset.structure=code[0];
+ badge.dataset.saturationBadge=code;
+ const detail=window.ADAStructure.title(code,'Proof').split(' Learn about')[0];
+ badge.title=detail+' Open the proof certificate.';
+ badge.setAttribute('aria-label',code+' · '+badge.title)
+ return badge
 }
-function proofUnitBadge(index){
+function proofUnitBadge(index,code=proofCode(liveStructure(),badgeView(editor.state.doc),index)){
+ if(!code.endsWith('A')){
+   return editorStructureBadge(code,'Proof')||el('span')
+ }
  // Rechecking or restoring metadata can update the record without
  // rebuilding visible CodeMirror widgets. Resolve it only on activation.
  const badge=adaQedBadge(()=>{
@@ -190,21 +198,25 @@ function proofUnitBadge(index){
    const row=view.layout.meta[view.layout.units[index].claim];
    const label=displayNumbering(view.layout.meta).citation(row,resultLabel(row));
    return {label:label+(row.name?' · '+row.name:''),state:view.states[index]}
- });
+ },code);
  badge.dataset.proofUnit=index;
  return badge
 }
 class GeneratedProofMark extends WidgetType{
- constructor(index){super();this.index=index}
- eq(other){return other.index===this.index}
- toDOM(){return proofUnitBadge(this.index)}
+ constructor(index,state){
+   super();this.index=index;
+   this.code=proofCode(liveStructure(state),badgeView(state.doc),index)
+ }
+ eq(other){return other.index===this.index&&other.code===this.code}
+ toDOM(){return proofUnitBadge(this.index,this.code)}
 }
 function generatedEndings(doc){
  const view=proofRecord?.doc===doc&&proofRecord.view;
- if(!view?.generated?.size)return;
- if(view.qedPositions)return view.qedPositions;
+ if(!view)return;
+ if(view.proofEndings)return view.proofEndings;
  const {meta,units}=view.layout,positions=new Map();
- for(const index of view.generated){
+ for(const index of units.keys()){
+   if(!view.states[index])continue;
    const u=units[index],g=meta[u.claim].proofGroup;
    if(g){
      const end=g.closed&&g.steps.findLast(s=>s.cmd==='qed'&&!s.waiting);
@@ -214,7 +226,7 @@ function generatedEndings(doc){
      if(end!=null)positions.set(end,{to:meta[end].line.to,index})
    }
  }
- return view.qedPositions=positions
+ return view.proofEndings=positions
 }
 function generatedPreview(box,physical){
  const view=proofRecord?.doc===editor.state.doc&&proofRecord.view;

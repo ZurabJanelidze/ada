@@ -82,12 +82,13 @@ test('the same engine handles free text, spelling errors, multiword keys and hel
     ['How do I confirm a single proof?', 'platform', /Confirm/],
     ['How do I prove the next line?', 'platform', /Then/],
     ['How do I jump to the next unproved result?', 'platform', /arrows beside Proof output/i],
-    ['How do I find the next non-ADA generated proof?', 'platform', /No badge beside Proof output/i],
-    ['How do I find the next unbadged proof?', 'platform', /Next unbadged proof in the reader/i],
+    ['How do I find the next non-ADA generated proof?', 'platform', /No A beside Proof output/i],
+    ['How do I find the next unbadged proof?', 'platform', /Next proof without \[ADA\] credit in the reader/i],
     ['Where do I see your reply?', 'platform', /Messages/],
     ['How do I write a proof?', 'technical', /Conclude by/],
     ['What is a formulator?', 'technical', /pattern/],
     ['How do I start a theory?', 'technical', /Theory 1/],
+    ['What does S2I1A mean?', 'explain', /I1 means arguments stay in order/i],
     ['What is ADA?', 'explain', /Assembler of Deductive Arguments/],
     ['What is a theory?', 'explain', /vocabulary/]
   ]){

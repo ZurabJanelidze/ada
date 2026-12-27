@@ -38,12 +38,12 @@ const check=(selector,want)=>{
 };
 check('#theory-contents .subnav a',expected);
 check('#article .subsection h3',expected.slice(0,3));
-const badgeFlags=selector=>Array.from(document.querySelectorAll(selector),n=>Number(!!n.querySelector('.adaSubsectionBadge'))).join('');
+const badgeFlags=selector=>Array.from(document.querySelectorAll(selector),n=>Number(!!n.querySelector('[data-saturation-badge$="A"]'))).join('');
 const checkBadges=(all,section)=>{
   assert(badgeFlags('#theory-contents .subnav a')===all,'Wrong contents badges '+badgeFlags('#theory-contents .subnav a'));
   assert(badgeFlags('#article .subsection h3')===section,'Wrong subsection badges');
-  for(const badge of document.querySelectorAll('.adaSubsectionBadge'))
-    assert(badge.title.includes('subsection')&&badge.getAttribute('role')==='img'&&!badge.matches('.adaQedBadge,.adaProofBadge'),
+  for(const badge of document.querySelectorAll('.subnav .structureBadge,.subsection h3 .structureBadge'))
+    assert(/subsection/i.test(badge.title)&&(badge.getAttribute('role')==='img'||badge.matches('a'))&&!badge.matches('.adaQedBadge,.adaProofBadge'),
       'A subsection badge changed a proof or publication count')
 };
 checkBadges('110000','110');

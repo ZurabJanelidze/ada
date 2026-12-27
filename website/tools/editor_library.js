@@ -48,15 +48,10 @@ async function publishedEdition(id,signal){
 // Resolve badges from the exact public edition, never from an editable
 // file's local flags or a more recent member of the same version history.
 function appendEditionBadge(node,publication){
- const badge=window.adaProofBadge?.(publication);
- if(badge)node.append(badge);
  // The open manuscript has its own live summary, which changes on edits.
- if(node.id!=='docname'){
-   const standard=window.ADAStructure?.standardBadge?.(publication.standard);
-   if(standard)node.append(standard);
-   const freeSlots=window.ADAStructure?.freeSlotsBadge?.(publication.freeSlots);
-   if(freeSlots)node.append(freeSlots)
- }
+ if(node.id==='docname')return;
+ const mark=window.ADAStructure?.editionBadge(publication);
+ if(mark)node.append(mark)
 }
 async function inheritedBadges(desk,items){
  if(offlineLibrary)return;
@@ -530,9 +525,13 @@ window.adaStructureForFile=raw=>{
  const log=prefix.match(/^\/\/ @proofs v1 (.*)$/m);
  const steps=log?JSON.parse(log[1])?.replayLines:null;
  if(JSON.stringify(steps??{})!==liveStructure()?.replay)return;
- return {structure:data.structure,structureLines:data.structureLines,
-   ...(typeof data.standard==='boolean'?{standard:data.standard}:{}),
-   ...(typeof data.freeSlots==='boolean'?{freeSlots:data.freeSlots}:{})}
+ const {structure,saturationBadge,saturationVersion,saturationKernel,adaGenerated}=data;
+ const structureLines=data.structureLines.map(line=>{
+   if(!line)return null;
+   const {stepBadges,...stored}=line;
+   return stored
+ });
+ return {structure,structureLines,saturationBadge,saturationVersion,saturationKernel,adaGenerated}
 };
 
 // Fill only explicit requests inside a written proof. Candidates do not
@@ -816,19 +815,11 @@ function linkLocalDraft(route,url=location.href){
 }
 function applyStoredStructure(record,isDraft){
  if(!record)return;
- // Older negative summaries never identified the offending proofs.
- // Rescan them instead of treating every proof as non-standard.
- const known=field=>record[field]===true||
-    record[field]===false&&record.structureLines?.some(r=>r?.[field]===false);
- const complete=(!supportsStandard()||known('standard'))&&(!supportsFreeSlots()||known('freeSlots'))&&
-    record.structure!=='?'&&record.structureLines&&!record.structureLines.some(r=>
-    r?.value==='?'||r?.steps?.includes('?'));
- // Saved grades have no record of which saturation test produced them.
- // Recheck complete readings locally under v60's order-zero definition.
- // Opening a draft alone must not overwrite a completed edition's grades.
- if(complete&&kernelVersion==='60'){scheduleStructure(350);return}
- if(complete&&window.adaRestoreStructure?.(record))return;
+ // Recompute from the selected kernel and exact proof records. Never
+ // upgrade a legacy grade by interpreting its standard or free-slot flag.
  scheduleStructure(350);
+ if(record.structure&&record.structure!=='?'&&record.structureLines&&
+    !record.structureLines.some(r=>r?.value==='?'||r?.steps?.includes('?')))return;
  // A tab could have closed before the previous scan finished.
  if(isDraft)window.ADACloud?.rememberStructure?.({draft:{id:record.id,revision:record.revision,raw:record.raw}})
 }

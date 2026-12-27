@@ -8,7 +8,9 @@ const records=[
   {...common,id:'first',title:'Basic Theory of Sets',structure:'S',standard:true,freeSlots:true,adaGenerated:true},
   {...common,id:'second',title:'Basic Logic',structure:'S',standard:false,freeSlots:true},
   {...common,id:'third',title:'Relations',standard:true},
-  {...common,id:'fourth',title:'Numbers'}
+  {...common,id:'fourth',title:'Numbers',structure:'U',adaGenerated:true},
+  {...common,id:'fifth',title:'Arithmetic',structure:'S',saturationVersion:60,saturationBadge:'S12I2',adaGenerated:true},
+  {...common,id:'sixth',title:'Functions',structure:'N',saturationVersion:60,saturationBadge:'I1'}
 ];
 window.ADACloud={api:async path=>{
   if(path==='session')return {user};
@@ -22,12 +24,15 @@ new Function('location',workspace)({protocol:'https:'});
 await until(()=>find('.published-document'));
 for(const type of ['draft','published']){
   const rows=document.querySelectorAll('.'+type+'-document');
-  assert(rows.length===4,'Missing '+type+' rows');
-  const slots=['.structureBadge','.standardBadge','.adaProofBadge','.freeSlotsBadge'];
-  const expected=type==='draft'?['1101','1001','0100','0000']:['1111','1001','0100','0000'];
+  assert(rows.length===records.length,'Missing '+type+' rows');
+  const expected=['SA','S','','A','S12I2A','I1'];
   for(const [i,row] of rows.entries()){
-    assert(slots.map(s=>+!!row.querySelector(s)).join('')===expected[i],type+' badges in row '+i);
-    const badge=row.querySelector('a.freeSlotsBadge')||row.querySelector('a.standardBadge');
+    assert(!row.querySelector('.adaProofBadge,.standardBadge,.freeSlotsBadge'),'Retired badge in row '+i);
+    const badges=row.querySelectorAll('a.structureBadge');
+    const badge=badges[0];
+    assert(badges.length===Number(!!expected[i]),type+' expected one combined badge or none in row '+i);
+    assert((badge?.dataset.saturationBadge||badge?.dataset.structure||'')===expected[i],
+      type+' expected '+expected[i]+' in row '+i+' found '+badge?.outerHTML);
     if(!badge)continue;
     assert(!badge.parentElement.closest('a')&&badge.title.startsWith(type==='draft'?'Draft':'Theory'),'Badge scope');
     badge.scrollIntoView({block:'center',inline:'center',behavior:'instant'});

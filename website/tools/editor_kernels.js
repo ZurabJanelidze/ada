@@ -4,7 +4,7 @@ const kernelPreference='ada-proof-editor-kernel';
 const kernelChoices=[
  ['60','v60 · Simultaneous rewriting','ada.py v60 can rewrite several selections in one deduction. Introduction by equality remains a separate rule.'],
  ['59','v59 · Inferences as arguments','ada.py v59 treats inferences as arguments. The initial ! before the assumptions is implicit.'],
- ['58','v58 · Free-slot badge','ada.py v58 checks free-slot specialisations separately and keeps named abstractions available.'],
+ ['58','v58 · Free slots','ada.py v58 checks free-slot specialisations separately and keeps named abstractions available.'],
  ['57','v57 · Free slots','ada.py v57 counts free slots and allows a replacement to drop trailing arguments.'],
  ['55','v55 · Short in proofs','ada.py v55 uses shorter names for local formulators in proofs.'],
  ['54','v54 · Short in [ADA]','ada.py v54 shortens names in the [ADA] view.'],

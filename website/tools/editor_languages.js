@@ -16,8 +16,8 @@ function badgeControls(){
  }
  // The editor can suppress the marks without changing the structure report,
  // proof status, or the independent checks and warnings in the margin.
- const structure=toggle('hideStructureBadges','Hide structure badges',
-   'Hide saturation, uniformity, standard specialisation and free-slot badges in the editor. Checks and warnings stay active.');
+ const structure=toggle('hideStructureBadges','Hide badges',
+   'Hide all badges in the editor. Checks, warnings and saved certificates stay active.');
  const key='ada-editor-hide-structure-badges';
  function showPreference(hidden){
    document.body.classList.toggle('hideStructureBadges',hidden);
@@ -35,10 +35,7 @@ function badgeControls(){
  window.addEventListener('storage',event=>{
    if(event.key===key||event.key===null)showPreference(event.newValue==='true')
  });
- const proof=toggle('hideCertificates','Hide [ADA] proof badges',
-   'Hide [ADA]-generated proof badges in the editor and reader. Saved certificates are kept.');
- window.ADAProofBadge.visibility(proof,()=>editor?.requestMeasure());
- return [structure,proof]
+ return [structure]
 }
 function languageControls(toolbar){
  const title=toolbar.querySelector('h1'),select=el('select');

@@ -1,50 +1,26 @@
-/* The first child is the publication link. Keep each seal a separate link. */
+/* Keep the manuscript and its badge as separate links. */
 .badgedPublication{position:relative;display:grid;grid-template-columns:minmax(0,1fr)}
 .badgedPublication:nth-child(even)>.community{--wash:#fceaf0}
-.badgedPublication>:is(.adaProofBadge,.structureBadge,.standardBadge,.freeSlotsBadge){position:absolute;z-index:1;margin:0;--index:0}
-.badgedPublication>:nth-child(3){--index:1}
-.badgedPublication>:nth-child(4){--index:2}
-.badgedPublication>:nth-child(5){--index:3}
-.badgedPublication:has(>.adaProofBadge){--generation:36px}
-.badgedPublication:has(>.structureBadge){--grade:calc(1.45rem + 6px)}
-.badgedPublication:has(>.standardBadge){--standard:calc(2.15rem + 6px)}
-.badgedPublication>.standardBadge{--offset:var(--grade,0px)}
-.badgedPublication>.freeSlotsBadge{--offset:calc(var(--grade,0px) + var(--standard,0px))}
-#cards .badgedPublication>.adaProofBadge{top:10px;left:10px}
-#cards .badgedPublication>:is(.structureBadge,.standardBadge,.freeSlotsBadge){
- top:10px;left:calc(10px + var(--generation,0px) + var(--offset,0px))
-}
-#cards.grid .badgedPublication>:is(.structureBadge,.standardBadge,.freeSlotsBadge){left:auto;right:calc(10px + var(--offset,0px))}
+.badgedPublication>.structureBadge{position:absolute;z-index:1;margin:0}
+#cards .badgedPublication>.structureBadge{top:10px;left:10px}
+#cards.grid .badgedPublication>.structureBadge{left:auto;right:10px}
 #cards.list .badgedPublication .thumb{padding-top:30px}
-.list .badgedPublication>.adaProofBadge{--ada-badge-size:26px}
 @media(max-width:680px){
- .list .badgedPublication .cardbody{padding-left:48px}
- .list .badgedPublication:has(>.standardBadge,>.freeSlotsBadge) .cardbody{padding-left:calc(24px + 2.15rem)}
- .list .badgedPublication:has(>:nth-child(4)) .cardbody{min-height:112px}
- .list .badgedPublication:has(>:nth-child(5)) .cardbody{min-height:142px}
- #cards.list .badgedPublication>:is(.adaProofBadge,.structureBadge,.standardBadge,.freeSlotsBadge){
-   top:calc(18px + var(--index)*30px);left:12px
- }
+ .list .badgedPublication .cardbody{padding-left:calc(24px + 4.2rem)}
+ #cards.list .badgedPublication>.structureBadge{top:18px;left:12px}
 }
 
 /* The diagram measures the wrapper so the edges still meet the node. */
 .mapCanvas>.badgedPublication{position:absolute}
-.badgedPublication>.mapnode{position:relative;min-width:0;padding-right:40px}
-.badgedPublication:has(>.standardBadge,>.freeSlotsBadge)>.mapnode{padding-right:calc(16px + 2.15rem)}
-.badgedPublication:has(>:nth-child(4))>.mapnode{min-height:104px}
-.badgedPublication:has(>:nth-child(5))>.mapnode{min-height:134px}
+.badgedPublication>.mapnode{position:relative;min-width:0;padding-right:calc(16px + 4.2rem)}
 .badgedPublication>.mapnode>.ico{display:none}
-.mapCanvas .adaProofBadge{--ada-badge-size:26px}
-.mapCanvas :is(.adaProofBadge,.structureBadge,.standardBadge,.freeSlotsBadge){top:calc(9px + var(--index)*30px);right:9px}
-.compact .badgedPublication>.mapnode{padding:7px}
-.compact .badgedPublication:has(>.standardBadge,>.freeSlotsBadge)>.mapnode{padding:24px 7px 7px}
-.compact .adaProofBadge{--ada-badge-size:24px;top:-4px;right:-4px}
-.compact .badgedPublication>:is(.structureBadge,.standardBadge,.freeSlotsBadge){top:-4px;left:calc(-4px + var(--offset,0px));right:auto}
+.mapCanvas .structureBadge{top:9px;right:9px}
+.compact .badgedPublication>.mapnode{padding:24px 7px 7px}
+.compact .badgedPublication>.structureBadge{top:-4px;left:-4px;right:auto}
 .mapPublication{display:flex;align-items:flex-start;gap:8px}
-.mapRow .adaProofBadge,#mapDescription .adaProofBadge{--ada-badge-size:24px}
-.mapRow div :is(.adaProofBadge,.structureBadge,.standardBadge,.freeSlotsBadge),#mapDescription :is(.adaProofBadge,.structureBadge,.standardBadge,.freeSlotsBadge){margin-left:6px;vertical-align:middle}
-.mapRow div a:is(.structureBadge,.standardBadge,.freeSlotsBadge){color:white}
+.mapRow div .structureBadge,#mapDescription .structureBadge{margin-left:6px;vertical-align:middle}
+.mapRow div a.structureBadge{color:white}
 .mapControls{flex-wrap:wrap}
 @media(max-width:680px){
- .mapControls:has(>.standardBadge,>.freeSlotsBadge) select{min-width:108px}
+ .mapControls:has(>.structureBadge) select{min-width:108px}
 }

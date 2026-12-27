@@ -6,13 +6,13 @@
 <meta name="color-scheme" content="light">
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#fff8fb">
-<meta name="description" content="Explore the places of a formulator and how ADA classifies expressions, deductions, theorems and theories.">
-<title>Saturation, uniformity and specialisation · Mathematical Theory Lab [ADA]</title>
+<meta name="description" content="Explore saturation in [ADA] and read the v60 badges for replacement mappings and proof generation.">
+<title>Saturation badges · Mathematical Theory Lab [ADA]</title>
 <link rel="stylesheet" href="assets/site.css?v=15">
 <link rel="stylesheet" href="assets/wordmark.css">
 <link rel="stylesheet" href="assets/ada-theme.css?v=30">
-<link rel="stylesheet" href="assets/structure-badge.css?v=3">
-<link rel="stylesheet" href="assets/structure-guide.css?v=3">
+<link rel="stylesheet" href="assets/structure-badge.css?v=4">
+<link rel="stylesheet" href="assets/structure-guide.css?v=4">
 <link rel="stylesheet" href="assets/ada-help/chat.css?v=3">
 <script defer src="assets/ada-help/voice.js?v=1"></script>
 <script defer src="assets/ada-help/chat.js?v=5"></script>
@@ -24,8 +24,8 @@
 <article class="structureGuide wrap">
   <header>
     <p class="guideKicker">Reading the badges</p>
-    <h1>Saturation <em>and</em> uniformity</h1>
-    <p class="guideLead">A formulator has places for inputs. Declaring it can leave these places empty. Saturation asks whether any other places are empty. Uniformity asks whether the same places are filled at every use. Two independent badges describe how proofs specialise formulators. They mark <a href="#standard-specialisation">standard specialisation</a> and <a href="#free-slots">free slots only</a>.</p>
+    <h1>Saturation <em>badges</em></h1>
+    <p class="guideLead">A <a href="#saturation-badges">v60 badge</a> answers three questions. Is the proof or theory saturated? How do its deductions use arguments? Did [ADA] generate the proofs?</p>
   </header>
   <figure class="slotDemo" aria-labelledby="demoLabel">
     <div class="slotStage">
@@ -43,52 +43,54 @@
   <div class="guideText">
     <section>
       <h2>Reading an expression</h2>
-      <p>In v60 the <strong>order</strong> of an expression counts the empty bracket pairs <code>[]</code> left after allowing for declarations. A declaration gives a formulator its name and shows how many arguments it takes by leaving all its inputs empty. For each formulator declared in a given scope, disregard the empty brackets of just one occurrence that declares it there. Count all other empty brackets, including an empty premise or conclusion.</p>
-      <p>A formulator can be declared inside an ordinary formula. In <code>K[P[]]</code>, if <code>P[]</code> is declared here, the expression has order zero. If <code>P[]</code> was already declared outside, its argument is missing and the order is one. Earlier kernels allow the empty brackets of a declaration only when it appears directly on a statement line or directly among the premises or conclusions of an inference.</p>
-      <dl class="guideLegend">
-        <dt><span class="structureBadge" data-structure="S" aria-hidden="true"></span>Saturated</dt>
-        <dd>In v60 the expression has order zero. In <code>M(P(a),P(b))</code> both uses of <i>P</i> fill position 1. Every saturated expression is uniform.</dd>
-        <dt><span class="structureBadge" data-structure="U" aria-hidden="true"></span>Uniform only</dt>
-        <dd>All uses referring to the same declaration fill the same positions, but saturation fails. In the diagram, both uses of <i>P</i> in <code>M(P(),P())</code> leave position 1 open. ADA displays only the strongest applicable badge.</dd>
-        <dt><span class="structureBadge" data-structure="N" aria-hidden="true"></span>Non-uniform</dt>
-        <dd>Two uses disagree. In <code>M(P(),P(b))</code> the first use leaves position 1 open and the second fills it. The expression has neither property.</dd>
-        <dt><span class="structureBadge" data-structure="?" aria-hidden="true"></span>Undetermined</dt>
-        <dd>ADA could not inspect the whole line or deduction. You might see this while a proof is unfinished.</dd>
-      </dl>
+      <p>A declaration gives a formulator its name and shows how many arguments it takes by leaving all its inputs empty. In v60, for each formulator declared in a given scope, disregard the empty brackets of just one occurrence that declares it there. Count all other empty bracket pairs <code>[]</code>, including an empty premise or conclusion. This count is the <strong>order</strong> of the expression. An expression is <strong>saturated</strong> if its order is zero.</p>
+      <p>A formulator can be declared inside an ordinary formula. In <code>K[P[]]</code>, if <code>P[]</code> is declared here, the expression has order zero. If <code>P[]</code> was already declared outside, its argument is missing and the order is one.</p>
       <aside><strong>What if the same declaration appears twice?</strong> In <code>[P[]][P[]]:[P[a]]</code>, suppose the two premises declare the same local formulator. Only one of them can reserve its empty brackets. The other contributes one to the order, so the inference is unsaturated in v60.</aside>
+      <p>An expression is <strong>uniform</strong> if all uses of each declared formulator fill the same argument positions. Every saturated expression is uniform. In the diagram, emptying both inputs gives a uniform expression of order two. It receives no v60 badge.</p>
     </section>
     <section>
       <h2>From a line to a theory</h2>
-      <p><strong>Statements.</strong> ADA reads each axiom, definition or theorem statement with the names already in scope. For an inference, the premises and conclusions form one expression. A formulator may fill different places in two separate expressions while each remains uniform.</p>
-      <p><strong>Arguments.</strong> In v60 an argument is saturated if its complete expression has order zero and every replacement supplied in its deductions has order zero. A replacement tells ADA how to substitute for a formulator in an inference. Even when the substitution leaves the result unchanged, the replacement itself counts. Both checks extend to every subargument.</p>
-      <p><strong>Deductions.</strong> One written sentence can stand for several deductions. Its badge includes them all. In earlier kernels the scan also inspects the cited rule and the full specialised inference before its premises are discharged.</p>
+      <p>[ADA] reads each axiom, definition or theorem statement with the names already in scope. For an inference, the premises and conclusions form one expression.</p>
+      <p>A <strong>replacement</strong> tells [ADA] how to substitute for a formulator in an inference. In v60 an argument is saturated if and only if its complete expression and every replacement supplied in its deductions have order zero. This includes all subarguments, even in folded proofs. A replacement counts even when it leaves the result unchanged.</p>
       <details>
         <summary>How do specialisation templates count?</summary>
         <p>As an ordinary expression, <code>V() implies V(d)</code> uses <i>V</i> inconsistently. In a plain specialisation template under v58 or later, the first place stands for an input. ADA checks the template with that place filled, just as it checks the named body <code>V(u) implies V(d)</code> with <i>u</i> in scope. In v57 a plain template must leave each formal place open consistently to qualify as uniform.</p>
       </details>
-      <p><strong>Proofs and theorems.</strong> A proof includes every step, closed subargument and nested subproof, even when folded. The theorem badge combines its statement and proof. A saturated statement can have a uniform but unsaturated proof. Such a theorem receives <span class="structureBadge" data-structure="U" aria-label="U"></span>.</p>
-      <p><strong>Theories and drafts.</strong> The theory receives <span class="structureBadge" data-structure="S" aria-label="S"></span> if all its own formal lines are saturated. It receives <span class="structureBadge" data-structure="U" aria-label="U"></span> if all are uniform and at least one is unsaturated. A non-uniform line or an incomplete scan leaves the theory without an S or U badge.</p>
-      <p>Inherited declarations supply the context for local expressions. The lines of each inherited theory count towards its own badge. Comments, headings and blank lines do not enter the calculation.</p>
+      <p>A theorem’s badge covers its statement and its proof. A theory is itself an argument. Its badge covers all its own formal lines. Inherited declarations determine which names are in scope, and each inherited theory receives its own assessment. Comments, headings and blank lines do not enter the calculation.</p>
+      <p>A proof or theory receives <strong>S</strong> only when saturation is established. The other parts of the badge can still appear when saturation fails. Proof confirmation is a separate check.</p>
     </section>
-    <section id="standard-specialisation">
-      <h2><span class="standardBadge" aria-hidden="true"></span> Standard specialisation</h2>
-      <p>A theory or draft earns <strong>Std</strong> when every specialisation in its own proofs, including nested subproofs, is standard. Read the formal inputs from left to right in each replacement. They must occur in their original order, each at most once. You may skip any or all of them.</p>
-      <p>For example, <code>(x,y,z) ↦ M(x,z)</code> uses positions 1 and 3 in order. The constant replacement <code>(x,y,z) ↦ a</code> uses none. Both are standard. The replacement <code>M(x,x)</code> repeats an input (diagonal) and <code>M(z,x)</code> reverses the order (permuting).</p>
-      <p>The same test applies whether inputs are named or positional. Saturation is checked separately, so a theory can carry both <strong>S</strong> and <strong>Std</strong>. An incomplete check earns no <strong>Std</strong> badge.</p>
-      <p>In the editor’s <strong>Proof</strong> menu, choose <strong>Standard proofs only</strong> under v57 or later to restrict new searches. Add <strong>Saturated proofs only</strong> to require both properties. Switches guide search. The badge reflects the steps actually checked.</p>
+    <section id="saturation-badges">
+      <h2>How to read a v60 badge</h2>
+      <p>Suppose a deduction replaces <code>F(x,y,z)</code> by a formula <i>W</i>. Number the arguments <i>x</i>, <i>y</i> and <i>z</i> from 1 to 3. Read their occurrences in <i>W</i> from left to right. The <strong>replacement mapping</strong> sends each occurrence to the number of the argument it uses.</p>
+      <p>For <code>W = R(x,y,y,z)</code> the list of values is <code>(1,2,2,3)</code>. The mapping has four elements in its domain because <i>y</i> occurs twice. The same rule applies when the argument names are implicit.</p>
+      <p>A saturated proof or theory receives <strong>S<i>n</i></strong>, where <i>n</i> is the largest number of such occurrences in any one replacement. Equivalently, it is the least nonnegative integer that bounds the sizes of all the domains. If no replacement passes an argument to <i>W</i>, including when there are no replacements, <i>n</i> is zero.</p>
+      <p>The <strong>I</strong> qualifier describes the replacement mappings whether or not the proof is saturated. For the illustrations below, assume the proof is saturated and uses just the indicated replacement for <code>F(x,y,z)</code>.</p>
+      <dl class="guideLegend">
+        <dt><span class="structureBadge" data-structure="S" data-saturation-badge="S3I0" aria-label="S3I0"></span>Identity</dt>
+        <dd><strong>I0</strong> means that every mapping is either empty or the identity. The identity uses all arguments exactly once, in order. For <code>W = R(x,y,z)</code> the values are <code>(1,2,3)</code>.</dd>
+        <dt><span class="structureBadge" data-structure="S" data-saturation-badge="S0I0" aria-label="S0I0"></span>Empty</dt>
+        <dd>When <i>W</i> contains none of the arguments, the mapping is empty. If all mappings are empty, the badge is <strong>S0I0</strong>. This also covers a proof with no replacements.</dd>
+        <dt><span class="structureBadge" data-structure="S" data-saturation-badge="S2I1" aria-label="S2I1"></span>Increasing</dt>
+        <dd><strong>I1</strong> means that I0 fails and every mapping is strictly increasing. Each argument occurs at most once and the order is preserved. Both <code>R(x,z)</code> and <code>R(x,y)</code> omit an argument, so neither mapping is the identity.</dd>
+        <dt><span class="structureBadge" data-structure="S" data-saturation-badge="S2I2" aria-label="S2I2"></span>Injective</dt>
+        <dd><strong>I2</strong> means that no mapping repeats an argument and at least one changes the order. For <code>W = R(z,x)</code> the values are <code>(3,1)</code>.</dd>
+        <dt><span class="structureBadge" data-structure="S" data-saturation-badge="S4" aria-label="S4"></span>Repetition</dt>
+        <dd>As soon as one mapping repeats an argument the badge has no I qualifier. The replacement <code>R(x,y,y,z)</code> above gives <strong>S4</strong>.</dd>
+      </dl>
+      <aside>Two different replacements can determine the two numbers. Suppose a theory has one proof marked <strong>S3I0</strong> and another marked <strong>S2I2</strong>. If the rest of the theory is saturated and uses no further replacements, its badge is <strong>S3I2</strong>.</aside>
+      <p>A final <strong>A</strong> records that [ADA] generated the proof. For a theory, this requires at least one local proof and generation by [ADA] of every local proof, including proofs of theorem-definitions. Checking a handwritten proof alone gives no generation credit.</p>
+      <p>Thus <strong>S2I1A</strong> describes a saturated proof generated by [ADA] whose largest mapping has two elements in its domain. If saturation fails, the same mappings and proof origin give <strong>I1A</strong>. If a mapping also repeats an argument, only <strong>A</strong> remains. A completed assessment can leave the badge blank if none of the three conditions holds.</p>
+      <p>See <a href="manual.html#deductions-with-replacements">Deductions with replacements</a> for the exact spelling of a replacement in [ADA].</p>
     </section>
-    <section id="free-slots">
-      <h2><span class="freeSlotsBadge" aria-hidden="true"></span> Free slots only</h2>
-      <p>From v58 onward, a proof earns <strong>FS</strong> when every specialisation in the proof and its subproofs uses the free-slot convention. A theory or draft earns it when the check succeeds throughout its own lines. A pending check leaves the badge blank.</p>
-      <p>Write the replacement as a plain template. Each free <code>[]</code> takes an argument. Slots that declare a local formulator are reserved. The free slots can occur at different depths or in different branches of the expression.</p>
-      <p>For a unary formulator, use zero, one or two free slots. With two slots the argument is inserted twice. For example, specialising <code>F[a]</code> with <code>M[][]</code> yields <code>M[a][a]</code>. This earns <strong>FS</strong>, while the repetition rules out <strong>Std</strong>.</p>
-      <p>For two or more arguments, use exactly one free slot per argument, in order from left to right. With <code>M[P[]][]</code>, the inputs <i>a</i> and <i>b</i> give <code>M[P[a]][b]</code>. A nullary formulator takes a replacement with no free slots. Every original use of the specialised formulator must have filled arguments and must not pin its own arguments. The usual witness conditions still apply.</p>
-      <p>Named abstractions and explicit lists of positions remain available. Either excludes <strong>FS</strong>, even if a plain template would give the same result. For example, <code>(x,y) ↦ M(x,y)</code> earns <strong>Std</strong> alone, while the plain template <code>M[][]</code> for two inputs earns both badges.</p>
+    <section id="earlier-kernels">
+      <h2>Reading earlier editions</h2>
+      <p>The Lab shows only the information established for the edition you are reading. A stored record may establish saturation without giving the replacement mappings. In that case the badge shows <strong>S</strong> without a number. If the record also credits [ADA] with all the proofs, it shows <strong>SA</strong>. A record that establishes generation alone gives <strong>A</strong>.</p>
+      <p>Earlier kernels allow the empty brackets of a declaration directly on a statement line or directly among the premises or conclusions of an inference. They also inspect the cited rule and its full specialisation before discharging premises.</p>
     </section>
     <section class="guideEnd">
       <h2>Find a line in the editor</h2>
       <p>Choose <strong>Proof → Check saturation &amp; uniformity</strong>. Select either count to jump to an affected line. Use <strong>Show [ADA] expression</strong> to inspect the expression itself.</p>
-      <p>These badges describe the structure of the mathematics. Proof confirmation and the [ADA] proof-generation badge are recorded separately.</p>
+      <p>Use the proof certificate to inspect the recorded method of a proof generated by [ADA]. The proof check gives the verdict on the written deductions.</p>
       <div><a class="btn dark" href="editor/index.html" target="_blank" rel="noopener">Open editor ↗</a><a href="map.html">Explore the theory map →</a></div>
     </section>
   </div>
@@ -97,6 +99,6 @@
 <footer id="footer"></footer>
 <script src="data/catalogue.js"></script>
 <script src="assets/app.js?v=42"></script>
-<script src="assets/structure-guide.js?v=1"></script>
+<script src="assets/structure-guide.js?v=2"></script>
 </body>
 </html>

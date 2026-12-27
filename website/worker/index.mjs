@@ -360,7 +360,7 @@ async function finishStructure(request,db,user,id) {
         AND d.raw=publications.raw) RETURNING id`).bind(packed,id,revision,id,user.id,revision)
   ]);
   requireValue(saved.results.length,conflict,409);
-  return json({structure:packed[0],...specialisationFlags(packed.slice(-3)),published:!!published.results.length});
+  return json({structure:packed[0],...specialisationFlags(packed.slice(-32)),published:!!published.results.length});
 }
 const conflict = 'This draft has changed. Reopen it or save your edits as a new draft.';
 function optionalId(id) {
@@ -693,27 +693,37 @@ export async function generatedSourceHash(raw, report, manuscript) {
   }
 }
 
-const publicationFields = 'id, title, author, edition, parents, ancestors, summary, published_at AS publishedAt, substr(structure_lines,1,1) AS structure, substr(structure_lines,-3) AS standardCode';
+const publicationFields = 'id, title, author, edition, parents, ancestors, summary, published_at AS publishedAt, substr(structure_lines,1,1) AS structure, substr(structure_lines,-32) AS standardCode';
 const publicRows = 'publications p LEFT JOIN publication_covers c ON c.publication_id=p.id';
 const displayTitle = "COALESCE(json_extract(c.cover,'$.title'),p.title)";
 // For the editions verified before the editor recorded the property, require
 // both the exact source and its independently replayed archive. The same ID
 // may later hold a different proof. Never pass these lookup keys to clients.
-const standardFields = `substr(p.structure_lines,-3) AS standardCode,
+const standardFields = `substr(p.structure_lines,-32) AS standardCode,
   json_extract(p.proof_stats,'$.sourceHash') AS standardSource,
-  json_extract(p.proof_stats,'$.kernel') AS structureKernel,
-  CASE WHEN json_extract(p.proof_stats,'$.kernel') IN ('57','58','59','60') AND ${completedProofReport}
+  COALESCE(json_extract(p.proof_stats,'$.kernel'),'53') AS structureKernel,
+  CASE WHEN ${completedProofReport}
     THEN (SELECT a.payload_hash FROM publication_python a WHERE ${matchingArchive}) END AS standardArchive`;
-function editionStructure({standardCode,standardSource,standardArchive,structureKernel,standard,freeSlots,...row}) {
+function editionStructure({standardCode,standardSource,standardArchive,structureKernel,standard,freeSlots,saturationVersion,saturationBadge,saturationKernel,...row}) {
   const verified=structureKernel==='57' && Object.hasOwn(standardEditions,standardSource) && standardEditions[standardSource]===standardArchive;
   // A draft scan can use a newer kernel than its publication. Only expose
   // evidence supported by the actual edition and its matching archive.
-  const flags=standardArchive ? specialisationFlags(standardCode) : {};
+  const flags=specialisationFlags(standardCode);
+  if(flags.saturationVersion===60 && (!standardArchive||structureKernel!==(flags.saturationKernel??'60'))){
+    delete row.structure;
+    delete row.structureLines;
+    return row;
+  }
+  // A private draft may retain its own credit. A publication always takes
+  // credit from its proof records, independently of the structure report.
+  delete flags.adaGenerated;
+  const oldStandard=standardArchive&&['57','58','59','60'].includes(structureKernel);
+  if(!oldStandard)delete flags.standard;
   const hasFreeSlots=standardArchive && ['58','59','60'].includes(structureKernel);
   if (!hasFreeSlots) delete flags.freeSlots;
   if (verified) flags.standard=true;
   for (const line of row.structureLines||[]) if (line) {
-    if (!standardArchive || verified) delete line.standard;
+    if (!oldStandard || verified) delete line.standard;
     if (!hasFreeSlots) delete line.freeSlots;
   }
   return {...row,...flags};
@@ -933,13 +943,14 @@ async function publicationOptions(request, db, user) {
   requireValue(!draftId || draft, 'Draft not found.', 404);
   // A source edition can itself be historical. Resolve it to the latest
   // edition of this author's series before previewing the next number.
-  const rows = await db.prepare(`SELECT p.id, ${displayTitle} AS title, 'v'||p.edition AS version, p.next_edition, ${generatedField},
+  const rows = await db.prepare(`SELECT p.id, ${displayTitle} AS title, 'v'||p.edition AS version, p.next_edition, ${generatedField}, substr(p.structure_lines,1,1) AS structure, ${standardFields},
       ${series('p')} AS family, ${series('p')}=(SELECT ${series('src')} FROM publications src WHERE src.id=?) AS origin
     FROM ${publicRows} JOIN drafts owner ON owner.id=p.draft_id
     WHERE owner.owner=? AND p.id=${latestId} ORDER BY p.published_at DESC, p.id`)
     .bind(draft?.source || sourceId, user.id).all();
-  const choices = rows.results.map(({id, title, version, next_edition, adaGenerated}) =>
-    ({id,title,version,adaGenerated:!!adaGenerated,...(next_edition ? {nextVersion:'v'+next_edition} : {})}));
+  const choices = rows.results.map(editionStructure).map(({id, title, version, next_edition, adaGenerated,structure,saturationVersion,saturationBadge,saturationKernel}) =>
+    ({id,title,version,adaGenerated:!!adaGenerated,...(saturationVersion?{saturationVersion,saturationBadge,saturationKernel}:structure==='S'?{structure}:{}),
+      ...(next_edition ? {nextVersion:'v'+next_edition} : {})}));
   const linked = choices[rows.results.findIndex(row => row.family === draft?.linked)] || null;
   const source = rows.results.find(row => row.origin);
   const key = titleKey(data.title);
@@ -996,13 +1007,15 @@ function effectiveCover(headers, {title, summary, overlay}) {
 // Offer the latest public front matter to its author without changing their
 // working copy or exposing the private draft-to-publication link to readers.
 async function publishedCoverForDraft(db, id, user) {
-  const row = await db.prepare(`SELECT p.id, p.edition, p.title, p.summary, p.raw, c.cover AS overlay, ${generatedField}
+  const row = await db.prepare(`SELECT p.id, p.edition, p.title, p.summary, p.raw, c.cover AS overlay, ${generatedField}, substr(p.structure_lines,1,1) AS structure, ${standardFields}
     FROM drafts d LEFT JOIN publications p ON ${series('p')}=COALESCE(${linkedSeries}, ${sourceSeries})
     LEFT JOIN publication_covers c ON c.publication_id=p.id
     WHERE d.id=? AND d.owner=? ORDER BY p.edition DESC LIMIT 1`).bind(id, user.id).first();
   requireValue(row, 'Draft not found.', 404);
   if (!row.id) return json({ publication:null });
-  return json({ publication:{id:row.id, version:'v'+row.edition, adaGenerated:!!row.adaGenerated, cover:effectiveCover(fileHeaders(row.raw), row)} });
+  const {structure,saturationVersion,saturationBadge,saturationKernel}=editionStructure(row);
+  return json({ publication:{id:row.id, version:'v'+row.edition, adaGenerated:!!row.adaGenerated,
+    ...(saturationVersion?{saturationVersion,saturationBadge,saturationKernel}:structure==='S'?{structure}:{}), cover:effectiveCover(fileHeaders(row.raw), row)} });
 }
 
 function withCover(raw, {coverStart, coverEnd}, cover) {
@@ -1230,8 +1243,8 @@ async function publish(request, url, env, user, updateId=null) {
   const [saved]=await env.DB.batch([insert,...archiveStatements(env.DB,id,archive)]);
   const row=saved.results[0];
   requireValue(row,stale,409);
-  if (['57','58','59','60'].includes(report.kernel)) {
-    row.structureKernel=report.kernel;
+  if (supportedKernels.includes(reportKernel(report))) {
+    row.structureKernel=reportKernel(report);
     row.standardArchive=archive.digest;
     row.standardSource=report.sourceHash;
   }
@@ -1476,7 +1489,7 @@ async function route(request, env) {
   if (kind === 'publications' && method === 'PUT' && id) return publish(request,url,env,user,id);
   if (kind === 'drafts') {
     if (method === 'GET' && !id) {
-      const rows = await db.prepare(`SELECT ${draftFields}, substr(structure_lines,1,1) AS structure, substr(structure_lines,-3) AS standardCode FROM drafts WHERE owner=? ORDER BY updated_at DESC`)
+      const rows = await db.prepare(`SELECT ${draftFields}, substr(structure_lines,1,1) AS structure, substr(structure_lines,-32) AS standardCode FROM drafts WHERE owner=? ORDER BY updated_at DESC`)
         .bind(user.id).all();
       return json({ drafts: rows.results.map(({standardCode,...row})=>({...row,...specialisationFlags(standardCode)})) });
     }

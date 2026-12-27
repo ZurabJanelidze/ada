@@ -309,7 +309,7 @@ test('FS, standard and saturation are independent, including partial proof readi
   assert.equal(readStructure({structure_lines:'S|S,S|1'}).freeSlots,undefined);
 });
 
-for(const kernel of ['58','59','60'])test('v'+kernel+' publications need matching archives to expose free-slot readings',async t=>{
+for(const kernel of ['58','59'])test('v'+kernel+' publications need matching archives to expose free-slot readings',async t=>{
   const {send,add,publish,env}=await fixture(t);
   const report=plain(await inspectStructure(uniform,python,tmpdir(),kernel));
   assert.equal(report.freeSlots,true);
@@ -348,4 +348,95 @@ for(const kernel of ['58','59','60'])test('v'+kernel+' publications need matchin
   const stale=await read(fresh.id);
   assert.equal(stale.freeSlots,undefined);
   assert.equal(stale.structureLines.at(-1).freeSlots,undefined);
+});
+
+
+test('v60 stores domain and injection independently and keeps uncertainty distinct from a repeated input',()=>{
+  const roundTrip=report=>{
+    const packed=packStructure(report);
+    assert.ok(packed);
+    assert.deepEqual(readStructure({structure_lines:packed}),report)
+  };
+  const base={structure:'S',saturationVersion:60,saturationBadge:'S12I2',structureLines:[
+    {value:'S',saturationBadge:'S0I0'},null,{value:'S',steps:['S',null,'S'],saturationBadge:'S12I1'},
+    {value:'S',saturationBadge:'S2I2'}
+  ]};
+  roundTrip(base);
+  for(const [value,saturationBadge,summary] of [
+      ['S','S2','S12'],['U','I0','I2'],['N','',''],['?',null,null]]){
+    roundTrip({...base,structure:value,saturationBadge:summary,adaGenerated:true,
+      structureLines:[...base.structureLines,{value,saturationBadge}]})
+  }
+  for(const bad of ['S2I2','S12I0','S12I2A','S12','I2',false])
+    assert.equal(packStructure({...base,saturationBadge:bad}),null);
+  for(const bad of ['S0I2','S1I2','I0','S0I0A',undefined])
+    assert.equal(packStructure({...base,structureLines:[{value:'S',saturationBadge:bad}]}),null)
+});
+
+test('v60 draft credit stays private and public saturation badges require a matching edition archive',async t=>{
+  const {send,add,publish,env}=await fixture(t);
+  const report={structure:'S',saturationVersion:60,saturationBadge:'S0I0',adaGenerated:true,
+    structureLines:[{value:'S',saturationBadge:'S0I0'},{value:'S',saturationBadge:'S0I0'},null,
+      {value:'S',saturationBadge:'S0I0'}]};
+  const draft=await add(sat,report);
+  assert.equal(draft.saturationBadge,'S0I0');
+  assert.equal(draft.adaGenerated,true);
+  assert.equal((await send('drafts')).drafts[0].adaGenerated,true);
+  const fresh=await publish(draft,'60');
+  assert.equal(fresh.adaGenerated,false);
+  assert.equal(fresh.saturationBadge,'S0I0');
+  const read=async id=>(await send('publications/'+id)).publication;
+  for(const query of ['', '?history=1','?map=1']){
+    const row=(await send('publications'+query)).publications.find(p=>p.id===fresh.id);
+    assert.equal(row.saturationBadge,'S0I0');
+    assert.equal(row.adaGenerated,false);
+    assert.equal(row.standard,undefined);
+    assert.equal(row.freeSlots,undefined)
+  }
+  const wiki=await read(fresh.id);
+  assert.equal(wiki.adaGenerated,false);
+  assert.equal(wiki.editions[0].saturationBadge,'S0I0');
+  assert.deepEqual(wiki.structureLines,report.structureLines);
+  const other=await publish(await add(sat,report),'59');
+  assert.equal(other.saturationVersion,undefined);
+  assert.equal((await read(other.id)).structureLines,undefined);
+  assert.equal(other.structure,undefined);
+  env.DB.prepare("UPDATE publication_python SET source_hash=? WHERE publication_id=?").bind(hash('stale'),fresh.id).run();
+  const stale=await read(fresh.id);
+  assert.equal(stale.saturationBadge,undefined);
+  assert.equal(stale.structureLines,undefined)
+});
+
+test('v60 shared display combines the maximal domain and weakest injection with verified credit',()=>{
+  const window={},document={currentScript:{src:origin+'/assets/structure-badge.js'},
+    createElement:()=>({dataset:{},setAttribute(){}})};
+  runInNewContext(readFileSync(new URL('../public/assets/structure-badge.js',import.meta.url),'utf8'),{window,document,URL});
+  const {combineBadges,editionBadge}=window.ADAStructure;
+  for(const [first,second,want] of [['S12I0','S2I1','S12I1'],['I2','S3I0','I2'],['I0','S2',''],
+      ['S2I2','S4','S4'],['S2I1',null,null],['I1','I2','I2']]){
+    const value=combineBadges([first,second]);
+    assert.equal(value,want);
+    for(const adaGenerated of [true,false]){
+      const mark=editionBadge({saturationVersion:60,saturationBadge:value,adaGenerated});
+      assert.equal(mark?.dataset.saturationBadge??'',(want??'')+(adaGenerated?'A':''))
+    }
+  }
+});
+
+
+test('the badge format and the selected kernel are independent, and both round-trip',async t=>{
+  const {send,add,publish}=await fixture(t);
+  for(const kernel of ['53','54','55','57','58','59','60']){
+    const report={structure:'S',saturationVersion:60,saturationKernel:kernel,saturationBadge:'S0I0',adaGenerated:false,
+      structureLines:[{value:'S',saturationBadge:'S0I0'},{value:'S',saturationBadge:'S0I0'},null,
+        {value:'S',saturationBadge:'S0I0'}]};
+    const draft=await add(sat,report);
+    const edition=await publish(draft,kernel);
+    const wiki=(await send('publications/'+edition.id)).publication;
+    for(const row of [draft,edition,wiki,wiki.editions[0]]){
+      assert.equal(row.saturationVersion,60);
+      assert.equal(row.saturationKernel,kernel);
+      assert.equal(row.saturationBadge,'S0I0');
+    }
+  }
 });

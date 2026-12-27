@@ -59,7 +59,7 @@ test('physical lines cover implicit closures, skip notes and exclude uninspected
   assert.ok(!legacy.structureLines.some(line=>line&&'standard' in line))
 });
 
-for(const version of ['58','59','60'])test('v'+version+' certifies proof notation independently of the argument map',async()=>{
+for(const version of ['58','59','60'])test('v'+version+' reads both named and positional argument maps',async()=>{
   const scan=(rule,template,goal,kernel=version)=>inspectStructure([
     'Theory 1 (Free slots).',
     'Formulators 1.1. a, b, V(,), d, T(,,).',
@@ -73,6 +73,16 @@ for(const version of ['58','59','60'])test('v'+version+' certifies proof notatio
   const diagonal=await scan('F(), F(a)','V(,)','V(a,a)');
   const prefix=await scan(rule,'V(,)','V(a,b)');
   for(const proof of [plain,named,diagonal,prefix])assert.equal(proof.structure,'S');
+  if(version==='60'){
+    assert.deepEqual([plain,named,diagonal,prefix].map(r=>r.saturationBadge),
+      ['S3I0','S3I0','S2','S2I1']);
+    for(const r of [plain,named,diagonal,prefix]){
+      assert.equal(r.saturationBadge,r.structureLines.at(-1).saturationBadge);
+      assert.equal(r.freeSlots,undefined);
+      assert.equal(r.standard,undefined)
+    }
+    return
+  }
   assert.deepEqual([plain.standard,plain.freeSlots],[true,true]);
   assert.deepEqual([named.standard,named.freeSlots],[true,false]);
   assert.equal(named.structureLines.at(-1).freeSlots,false);

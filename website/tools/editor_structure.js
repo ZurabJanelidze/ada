@@ -8,18 +8,49 @@ const structureState=StateField.define({
    return effect?effect.value:tr.docChanged||old?.imports!==importSet?null:old
  }
 });
-function supportsFreeSlots(version=kernelVersion){return ['58','59','60'].includes(version)}
-function supportsStandard(version=kernelVersion){return version==='57'||supportsFreeSlots(version)}
+function supportsStandard(version=kernelVersion){return ['57','58','59','60'].includes(version)}
 function liveStructure(state=editor?.state){
  const record=state?.field(structureState,false);
  return record?.imports===importSet?record:null
 }
+// Only an actual generated proof earns A. A manuscript of declarations
+// alone has no generation record. Confirmation does not change authorship.
+function generatedTheory(view){
+ return !!view?.generated?.size&&view.states.every((status,i)=>!status||view.generated.has(i))
+}
+function qualifiedBadge(base,generated){
+ return (base??'')+(generated?'A':'')
+}
+function badgeView(doc){
+ return proofRecord?.doc===doc&&proofRecord.importSet===importSet?proofRecord.view:null
+}
+function theoryBadge(snapshot,view){
+ return qualifiedBadge(snapshot?.report.saturationBadge,generatedTheory(view))
+}
+function proofCode(snapshot,view,index){
+ return qualifiedBadge(snapshot?.proofs.codes.get(index),view?.generated?.has(index))
+}
+// The narrow line-number margin describes the expression. A theorem,
+// proof or theory gets its full replacement code beside its own heading.
+function gutterCode(line){
+ return line?.value==='S'?line?.value:null
+}
+function lineCode(line,k){
+ return k==null?line?.saturationBadge:line?.stepBadges?.[k]
+}
+// A same-session reading can be restored after an undo. Keep its trusted
+// inspection separate from the copy a caller may edit or serialise.
+const structureReadings=new WeakMap();
 window.adaCurrentStructure=()=>{
  const data=liveStructure();
- return data?{...data.report,source:editor.state.doc.toString()}:null
+ if(!data)return null;
+ const source=editor.state.doc.toString();
+ const report={...structuredClone(data.report),source,adaGenerated:generatedTheory(badgeView(editor.state.doc))};
+ structureReadings.set(report,{source,data,owner:active});
+ return report
 };
 function editorStructureBadge(value,scope){
- const mark=value==='FS'?window.ADAStructure?.freeSlotsBadge?.(true,scope):window.ADAStructure?.badge(value,scope);
+ const mark=window.ADAStructure?.badge(value,scope);
  if(!mark)return null;
  mark.contentEditable='false';
  mark.onmousedown=e=>e.stopPropagation();
@@ -29,18 +60,10 @@ function editorStructureBadge(value,scope){
 }
 function setStructureBadge(node,value,scope){
  const prior=node.querySelector(':scope > .structureBadge');
- if(prior&&prior.dataset.structure===value)return;
+ if(prior&&(prior.dataset.saturationBadge??prior.dataset.structure)===value)return;
  prior?.remove();
  const mark=editorStructureBadge(value,scope);
  if(mark)node.append(mark)
-}
-function setFreeSlotsBadge(node,eligible,scope){
- const prior=node.querySelector(':scope > .freeSlotsBadge');
- if(!eligible)prior?.remove();
- else if(!prior){
-   const badge=editorStructureBadge('FS',scope);
-   if(badge)node.append(badge)
- }
 }
 class StructureMark extends WidgetType{
  constructor(value,scope){super();this.value=value;this.scope=scope}
@@ -56,43 +79,39 @@ function manuscriptStructureMarks(state,row,i,visible,ranges){
    if(value&&visibleProofMark(state,visible,pos))
      ranges.push(Decoration.widget({widget:new StructureMark(value,scope),side:folded(state,pos)?-3:2}).range(pos))
  };
- // Single sentences already have the line seal in the margin. On a
- // multi-sentence line show the individual readings beside the sentences.
- if(line.steps?.filter(Boolean).length>1)
-   row.steps.forEach((step,k)=>put(step.to,line.steps[k],'Step'));
- if(snapshot.theorems.has(i))put(row.line.to,snapshot.theorems.get(i),'Theorem');
- if(snapshot.proofs.freeSlots.has(i))put(row.line.to,'FS','Proof')
+ if(snapshot.theorems.has(i)){
+   const grade=snapshot.theorems.get(i),index=snapshot.proofs.claims.get(i);
+   put(row.line.to,qualifiedBadge(grade,badgeView(state.doc)?.generated?.has(index)),'Theorem')
+ }
 }
 function refreshStructureMarks(state){
  const snapshot=liveStructure(state);
  refreshProofCounts(snapshot);
  const holder=$('#manuscriptStructure');
- setStructureBadge(holder,snapshot?.report.structure,'Theory');
- const prior=holder.querySelector('.standardBadge');
- if(snapshot?.report.standard!==true)prior?.remove();
- else if(!prior){
-   const badge=window.ADAStructure?.standardBadge?.(true);
-   if(badge)holder.append(badge)
+ setStructureBadge(holder,theoryBadge(snapshot,badgeView(state.doc)),'Theory');
+ for(const page of editor.dom.querySelectorAll('.fitchPage')){
+   page.refreshStructure?.();
+   page.refreshOrigin?.()
  }
- setFreeSlotsBadge(holder,snapshot?.report.freeSlots===true,'Theory');
- for(const page of editor.dom.querySelectorAll('.fitchPage'))page.refreshStructure?.();
+ refreshSubsectionBadges(editor);
  for(const bar of document.querySelectorAll('#steps .stepbar[data-structure-line]')){
    const line=snapshot?.report.structureLines[+bar.dataset.structureLine];
    const k=bar.dataset.structureStep;
-   setStructureBadge(bar,k==null?line?.value:line?.steps?.[+k],k==null?'Line':'Step')
+   setStructureBadge(bar,lineCode(line,k==null?null:+k),k==null?'Line':'Step')
  }
 }
 // Index local proofs by their claim, including folded and explicitly linked
 // arguments. The theorem seal also covers the statement. Proof actions
 // concern only the deduction, so a defect in the claim cannot erase a proof.
 function structureProofs(report,view){
- const index={unsaturated:new Set(),nonstandard:new Set(),noFreeSlots:new Set(),freeSlots:new Set(),
-   total:0,unknown:{unsaturated:0,nonstandard:0,noFreeSlots:0}};
+ const index={codes:new Map(),claims:new Map(),unsaturated:new Set(),nonstandard:new Set(),
+   total:0,unknown:{unsaturated:0,nonstandard:0}};
  if(!view)return index;
  const {structureLines:lines}=report,{meta,units}=view.layout;
  for(const u of units){
    if(!unitHasWrittenProof(view,u))continue;
    const {claim}=u,g=meta[claim].proofGroup;
+   index.claims.set(claim,u.index);
    const rows=u.rows.filter(j=>j!==claim&&lines[j]);
    // A one-line citation and its conclusion share one command. A bare
    // statement with no proof has no separate deduction to inspect.
@@ -105,26 +124,24 @@ function structureProofs(report,view){
    const body=rows.map(j=>lines[j]);
    const open=g?.closed===false||rows.some(j=>meta[j].cmd==='proof'&&meta[meta[j].end]?.cmd!=='qed');
    if(open||!body.length||body.some(r=>!r||r.value==='?'||r.steps?.includes('?'))){
-     index.unknown.unsaturated++;index.unknown.nonstandard++;index.unknown.noFreeSlots++;continue
+     index.unknown.unsaturated++;index.unknown.nonstandard++;continue
    }
    if(body.some(r=>r.value==='U'||r.value==='N'))index.unsaturated.add(claim);
-   if(report.standard!==true){
-     if(body.some(r=>r.standard===false))index.nonstandard.add(claim);
-     else if(body.some(r=>r.standard!==true))index.unknown.nonstandard++
-   }
-   if(report.freeSlots===true||body.every(r=>r.freeSlots===true))index.freeSlots.add(claim);
-   else if(body.some(r=>r.freeSlots===false))index.noFreeSlots.add(claim);
-   else index.unknown.noFreeSlots++
+   const grade=window.ADAStructure.combineBadges(body.map(r=>r.saturationBadge));
+   index.codes.set(u.index,grade);
+   // The optional deletion command still uses strict monotonicity.
+   if(grade==null)index.unknown.nonstandard++;
+   else if(!/I[01]$/.test(grade))index.nonstandard.add(claim)
  }
  return index
 }
 function showStructureReport(report,layout,notify=true){
  const lines=report.structureLines,theorems=new Map();
  for(const u of layout.units){
-   if(!u.body.length||!proofClaim(layout.meta[u.claim]))continue;
-   const values=u.rows.map(j=>lines[j]?.value);
-   if(layout.meta[u.claim].proofGroup?.closed===false)values.push('?');
-   theorems.set(u.claim,structureJoin(values))
+   if(!proofClaim(layout.meta[u.claim]))continue;
+   const rows=u.rows.map(j=>lines[j]).filter(Boolean);
+   if(layout.meta[u.claim].proofGroup?.closed!==false&&rows.length)
+     theorems.set(u.claim,window.ADAStructure.combineBadges(rows.map(r=>r.saturationBadge)));
  }
  clearTimeout(structureTimer);
  const view=currentProofView(),proofs=structureProofs(report,view);
@@ -132,45 +149,16 @@ function showStructureReport(report,layout,notify=true){
  editor.dispatch({effects:structureEffect.of({report,imports:importSet,theorems,replay,proofs})});
  if(notify)window.dispatchEvent(new Event('ada-structure-ready'))
 }
-// The workspace passes only metadata bound to the exact saved source.
-// Reject stale shapes after legacy normalisation or changes in parsing.
+// Reloaded files have no entry in this table. Recompute them from the
+// manuscript and proof records, even if the old source text is identical.
 window.adaRestoreStructure=record=>{
- const lines=record?.structureLines;
- if(!editor||!Array.isArray(lines)||lines.length!==editor.state.doc.lines)return false;
- if(record.source!=null&&record.source!==editor.state.doc.toString())return false;
- const meta=structure(editor.state.doc).rows;
- const layout=localLayout(meta,checkingPlan({meta})),shape=structureLayout(meta,layout.plan);
- const known=v=>['S','U','N','?'].includes(v);
- const values=[];
- for(const [i,entry] of shape.lines.entries()){
-   const line=lines[i];
-   if(!entry){if(line!=null)return false;continue}
-   if(!known(line?.value))return false;
-   for(const key of ['standard','freeSlots']){
-     if(line[key]!==undefined&&typeof line[key]!=='boolean'||record[key]===true&&line[key]===false)return false
-   }
-   if(entry.steps){
-     if(!Array.isArray(line.steps)||entry.steps.length!==line.steps.length||
-        entry.steps.some((step,k)=>step?!known(line.steps[k]):line.steps[k]!=null)||
-        structureJoin(line.steps)!==line.value)return false
-   }else if(line.steps?.length)return false;
-   values.push(line.value)
- }
- if(!shape.content||shape.incomplete)values.push('?');
- const summary=structureJoin(values);
- if(!known(record.structure)||record.structure!==summary&&record.structure!=='?')return false;
- const report={structure:record.structure,structureLines:supportsFreeSlots()?lines:
-   lines.map(line=>{
-     if(!line)return null;
-     const {standard,freeSlots,...grade}=line;
-     if(kernelVersion==='57'&&typeof standard==='boolean')grade.standard=standard;
-     return grade
-   })};
- if(shape.content&&!shape.incomplete&&record.structure!=='?'&&!lines.some(r=>r?.value==='?'||r?.steps?.includes('?'))){
-   if(supportsStandard()&&typeof record.standard==='boolean')report.standard=record.standard;
-   if(supportsFreeSlots()&&typeof record.freeSlots==='boolean')report.freeSlots=record.freeSlots
- }
- showStructureReport(report,layout,false);
+ const saved=structureReadings.get(record);
+ if(!saved||saved.owner!==active||saved.data.imports!==importSet||
+    saved.data.report.saturationKernel!==kernelVersion||
+    saved.source!==editor.state.doc.toString())return false;
+ const view=currentProofView();
+ if(!view||saved.data.replay!==JSON.stringify(view.replayLines??{}))return false;
+ showStructureReport(saved.data.report,view.layout,false);
  return true
 };
 
@@ -184,7 +172,7 @@ function captureStructure(m){
  const doc=editor.state.doc,owner=active,imports=importSet,kernel=kernelVersion;
  const meta=structure(doc).rows;
  if(layout.meta.length!==meta.length||layout.meta.some((r,i)=>r.line.text!==meta[i].line.text))return;
- const report=structureReport(structureLayout(layout.meta,layout.plan),raw.rows);
+ const report=structureReport(structureLayout(layout.meta,layout.plan),raw.rows,kernel,true);
  // localSave can run during a transaction. Dispatch after its commit.
  queueMicrotask(()=>{
    if(owner===active&&doc===editor.state.doc&&imports===importSet&&kernel===kernelVersion)
@@ -235,7 +223,7 @@ function scanStructure(){
  const meta=structure(doc).rows,plan=checkingPlan({meta}),shape=structureLayout(meta,plan);
  const layout=localLayout(meta,plan);
  if(!shape.lines.some(Boolean)){
-   showStructureReport(structureReport(shape,[]),layout);return
+   showStructureReport(structureReport(shape,[],kernelVersion,true),layout);return
  }
  const current=()=>owner===active&&doc===editor.state.doc&&imports===importSet&&!liveStructure();
  if(structureWorker?.imports!==imports)stopStructureWorker();
@@ -250,7 +238,7 @@ function scanStructure(){
  function fail(){
    if(session!==structureWorker)return;
    stopStructureWorker();
-   if(current())showStructureReport(structureReport(shape,[]),layout)
+   if(current())showStructureReport(structureReport(shape,[],kernelVersion,true),layout)
  }
  function send(){
    engine.postMessage({id:'structure',boolean:active.boolean,seconds:0,searchLines:[],...structureScanOptions(plan),
@@ -263,7 +251,7 @@ function scanStructure(){
    if(m.kind==='failed'||m.importError){fail();return}
    if(m.kind!=='result')return;
    session.busy=false;
-   if(current())showStructureReport(structureReport(shape,m.rows||[]),layout);
+   if(current())showStructureReport(structureReport(shape,m.rows||[],kernelVersion,true),layout);
    session.timer=setTimeout(()=>{if(session===structureWorker)stopStructureWorker()},30000)
  };
  if(reuse)send();else engine.postMessage({packed,sources})

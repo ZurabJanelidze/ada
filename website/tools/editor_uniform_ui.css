@@ -46,7 +46,7 @@
 /* The gutter dedicates a lane to the line reading. Place it before the
    existing marks, so changing a property never shifts the source. */
 #manuscriptStructure:not(:empty){display:inline-flex;align-items:center;gap:5px;margin-inline:6px 2px}
-body.hideStructureBadges :is(.structureBadge,.freeSlotsBadge,#manuscriptStructure){display:none!important}
+body.hideStructureBadges :is(.structureBadge,#manuscriptStructure){display:none!important}
 :where(body:not(.hideStructureBadges)) #editor .gutterbox{min-width:calc(88px + var(--digits,2)*.63em);padding-left:24px}
 #editor .gutterbox>.structureBadge{
  position:absolute;left:3px;top:50%;transform:translateY(-50%);margin:0;
@@ -59,9 +59,21 @@ body.hideStructureBadges :is(.structureBadge,.freeSlotsBadge,#manuscriptStructur
  width:18px;height:18px;font-size:12px;vertical-align:middle
 }
 #editor .cm-line .structureBadge{margin-inline:.3em .12em}
-#editor .cm-line .freeSlotsBadge,#editor .fitchPage .freeSlotsBadge{
- height:18px;width:26px;font-size:11px;vertical-align:middle;margin-inline:.2em
-}
 @media (max-height:805px){
  #editorHeader #proofOptionsPanel>button{height:31px}
 }
+
+/* A graded mark has room for the entire code, including a multidigit bound. */
+#editor :is(.cm-line,.fitchPage) .structureBadge[data-saturation-badge],
+#steps .stepbar .structureBadge[data-saturation-badge],
+#languageView .nbSide .structureBadge[data-saturation-badge],
+#manuscriptStructure .structureBadge[data-saturation-badge]{
+ width:max-content;min-width:1.5em;border-radius:999px;padding:0 .42em;
+ font-family:system-ui,sans-serif;font-weight:700;letter-spacing:.02em;
+ font-variant-numeric:tabular-nums;white-space:nowrap
+}
+#editor .structureBadge.adaQedBadge,#steps .structureBadge.adaQedBadge{margin-inline:.3em .12em}
+#editor .structureBadge.adaSubsectionBadge{margin-inline:.5em .14em}
+#manuscriptStructure .structureBadge[data-saturation-badge]{font-size:12px}
+#editorHeader #proofOptionsPanel button[hidden],#editorHeader #viewMenuPanel button[hidden],
+#editorHeader #proofFilterMenuPanel button[hidden]{display:none!important}

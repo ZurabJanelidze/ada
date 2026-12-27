@@ -62,7 +62,7 @@ db.close();`,{mode:0o700});
   assert.doesNotMatch(result.stdout+result.stderr,/Unpublished material/);
   assert.match(result.stdout,/Structure scan complete/);
   assert.deepEqual({...db.prepare('SELECT * FROM publications').get()},
-    {id:'p',revision:4,edition:7,raw:body,proof_stats:'{}',manuscript_hash:'hash',structure_lines:'S|S,S,S'});
+    {id:'p',revision:4,edition:7,raw:body,proof_stats:'{}',manuscript_hash:'hash',structure_lines:'S|S,S,S|v60:53:S0I0:-'});
   assert.deepEqual({...db.prepare('SELECT * FROM drafts').get()},
-    {id:'d',revision:8,raw,structure_lines:'S|S,S,S,'});
+    {id:'d',revision:8,raw,structure_lines:'S|S,S,S,|v60:53:S0I0:-'});
 });

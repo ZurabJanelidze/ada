@@ -23,7 +23,7 @@ def uniform_ui(html):
     <span class="switch"></span><span>Saturated proofs only</span></button>
   <button id="standardSearch" role="switch" aria-checked="false" aria-label="Standard proofs only">
     <span class="switch"></span><span>Standard proofs only</span></button>
-  <button id="checkUniformity" title="Check saturation, uniformity, standard specialisation and free slots without changing proof verdicts."><i data-i="list-checks"></i><span>Check saturation &amp; uniformity</span></button>
+  <button id="checkUniformity" title="Check saturation, uniformity and replacement mappings without changing proof verdicts."><i data-i="list-checks"></i><span>Check saturation &amp; uniformity</span></button>
 """)
     insert("'proofOptions','Proof',[", after="'uniformSearch','saturatedSearch','standardSearch','checkUniformity',")
     insert('        <button type="button" disabled id="nextUnbadged"', before="""        <button type="button" hidden id="nextUnsaturated" aria-label="Next unsaturated line"><i data-i="circle-dashed"></i><span class="uniformLabel">Unsaturated</span><span class="uniformCount"></span></button>
@@ -46,7 +46,7 @@ def uniform_ui(html):
     insert("        prev=_session['result']", before="""        if data['id']=='structure' and 'rows' in output:
             fields=('kind','status','expressionStructure','uniformity','saturation',
                     'structureIncomplete','deferred','restored','searchDeferred','standard','freeSlots',
-                    'pending','provisional','dependencies','proofOpen')
+                    'pending','provisional','dependencies','proofOpen','replacementGrade')
             return json.dumps(dict(rows=[{k:r[k] for k in fields if k in r}
                                          for r in output['rows']]), ensure_ascii=True)
 """)
@@ -62,13 +62,16 @@ def uniform_ui(html):
    const values=[];
    for(const {step,box} of entries){
      const line=lines?.[step.physical],row=meta[step.physical];
-     const value=line?.steps?.[row.steps.indexOf(step)];
-     if(value)values.push(value);
+     const value=lineCode(line,row.steps.indexOf(step));
+     if(line?.steps?.[row.steps.indexOf(step)]!=null)values.push(value);
      setStructureBadge(box.querySelector('summary'),value,'Step')
    }
    if(!group.closed)values.push('?');
-   setStructureBadge(headline,lines?structureJoin(values):null,'Proof');
-   setFreeSlotsBadge(headline,group.attached&&liveStructure(view.state)?.proofs.freeSlots.has(group.claim),'Proof')
+   const snapshot=liveStructure(view.state),source=badgeView(view.state.doc);
+   const index=snapshot?.proofs.claims.get(group.claim);
+   const badge=group.attached?proofCode(snapshot,source,index):
+     group.closed?window.ADAStructure.combineBadges(values):null;
+   setStructureBadge(headline,badge,'Proof')
  };
  page.refreshStructure();
 """)
@@ -78,16 +81,15 @@ def uniform_ui(html):
   if(docRows[i]?.steps){
     const k=docRows[i].steps.findIndex(s=>s.n===line.n);
     bar.dataset.structureStep=k;
-    setStructureBadge(bar,structural?.steps?.[k],'Step')
-  }else setStructureBadge(bar,structural?.value,'Line');""")
+    setStructureBadge(bar,lineCode(structural,k),'Step')
+  }else setStructureBadge(bar,lineCode(structural),'Line');""")
     insert(" $('#checkAfterSearch').disabled=flag;", after="""
  refreshSearchFilters(flag);$('#checkUniformity').disabled=flag;""")
     insert(' <h3>Formulator clashes</h3>', before=""" <h3>Saturation and uniformity</h3>
  <p>Use <b>Show [ADA] expression</b> to inspect the current expression. In v60, disregard the empty brackets of one declaration of each local formulator in its scope, wherever that declaration occurs. The number of remaining empty bracket pairs is the <b>order</b>. An expression is <b>saturated</b> exactly when this number is zero. With earlier kernels the declaration must be directly on a statement line or directly among the premises or conclusions of an inference.</p>
  <p>A <b>uniform</b> expression fills the same places at every use of each formulator in its scope. For example, if <code>P()</code> is already declared, <code>M(P(),P())</code> is uniform but unsaturated. In <code>M(P(),P(a))</code> the two uses disagree, so the expression is neither. From v58 onward, the checker treats free slots in a plain template as filled by the supplied arguments. In v57, a positional template must reserve the same places consistently to be uniform.</p>
  <p>Use <b>Proof → Check saturation &amp; uniformity</b> to scan the current manuscript and its proofs, including folded proofs. In v60 an argument is saturated exactly when its complete expression and every replacement supplied in its deductions are saturated. This includes all subarguments. Proof verdicts stay unchanged. Click a marked line number for details, or use the <b>Unsaturated</b> and <b>Non-uniform</b> counts to move between lines. One line can appear in both counts.</p>
- <p>From v57 onward, <b>Std</b> means that each specialisation in this manuscript’s proofs and subproofs uses its formal inputs in order, at most once each. Inputs may be omitted. Saturation is checked separately. Select the badge for examples.</p>
- <p>From v58 onward, <b>FS</b> means that every specialisation uses a plain template. Free slots receive arguments from left to right, including across nested expressions. Declaration slots are reserved. A unary argument may occur zero, one or two times. Other arities require exactly one slot per argument. Named abstractions and explicit lists of positions are allowed but do not earn FS. The badge applies to the proof beside its theorem, or to all local proofs and subproofs beside the manuscript title.</p>
+ <p>The badge combines three independent facts. <b>S</b> means saturated. Its number is the greatest number of argument occurrences passed on by one replacement, counting repetition. The number is zero when there are none. Read each replacement from left to right and list the original positions of the arguments it uses. <b>I0</b> means every list is empty or contains all argument positions once in their original order. Otherwise, <b>I1</b> means every list is strictly increasing. If that fails, <b>I2</b> means no list repeats a position. A repeated position removes the I qualifier. <b>A</b> means Ada generated every proof in question. Both the I qualifier and A can appear without S.</p>
  <p>In <b>Proof</b>, turn on <b>Standard proofs only</b> to restrict new searches to standard specialisations under v57 or later. Turn on <b>Saturated proofs only</b> to require every step and specialisation template to be saturated. You can combine the two settings. They apply to all search streams and leave existing proofs and their checks unchanged.</p>
  <p><b>Uniform search</b> is on by default. All engines and parallel streams require uniform steps when finding new proofs. Saturation implies uniformity, so this setting stays on while <b>Saturated proofs only</b> is active. Otherwise, turn it off to allow non-uniform steps with Leo, Anna, Cole, Lisa or Tess. Jake and Iris always require saturation, even when the switch is off. Warnings remain visible in both modes. Your choice is saved in this browser.</p>
 """)
@@ -146,6 +148,7 @@ def uniform_ui(html):
 
     insert(" if(!stepFields.every(k=>prev[k]===r[k]))return false;", after="""
  if(prev.standard!==r.standard||prev.freeSlots!==r.freeSlots||prev.structureIncomplete!==r.structureIncomplete||
+    prev.replacementGrade?.[0]!==r.replacementGrade?.[0]||prev.replacementGrade?.[1]!==r.replacementGrade?.[1]||
     prev.expressionStructure?.saturated!==r.expressionStructure?.saturated||
     prev.expressionStructure?.uniform!==r.expressionStructure?.uniform)return false;""")
 
@@ -159,12 +162,14 @@ def uniform_ui(html):
     insert('warning:state.warning,cluster', after=',uniformity:state.uniformity,structural')
     insert('this.warning===x.warning', after='&&this.uniformity===x.uniformity&&this.structural===x.structural')
     insert('constructor(n,index,fold,state,cluster,phase,fitch', after=',structural')
-    insert('state.field(fitchPanels).buttons.get(idx)', after=',liveStructure(state)?.report.structureLines[idx]?.value')
+    insert('state.field(fitchPanels).buttons.get(idx)', after=',gutterCode(liveStructure(state)?.report.structureLines[idx])')
     html = once(html, '  if(this.warning)box.append(warningNumber', """  if(this.uniformity)box.append(uniformNumber(this.n,this.uniformity,this.warning,compact));
   else if(this.warning)box.append(warningNumber""")
     html = once(html, "state.field(statuses)[idx]||''", "uniformGutter(state,r,idx)")
     insert(' EditorView.updateListener.of(update=>{', after="""
-   if(update.startState.field(structureState)!==update.state.field(structureState))refreshStructureMarks(update.state);
+   if(update.startState.field(structureState)!==update.state.field(structureState)||
+      update.transactions.some(t=>t.effects.some(e=>e.is(proofVerdicts)||e.is(originRedraw))))
+     refreshStructureMarks(update.state);
    if(update.docChanged)scheduleStructure();
    if(update.startState.field(statuses)!==update.state.field(statuses))refreshUniformity(update.state);""")
     insert("   else editor=new EditorView({state,parent:$('#editor')});",

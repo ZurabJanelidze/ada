@@ -64,19 +64,19 @@ function confirmProofDeletion(scope='all'){
  const targets=snapshot&&new Set(matchingProofs(snapshot,scope,reading).map(u=>u.claim));
  const {changes,count,skipped}=allProofDeletions(doc,targets);
  const kept=skipped?' Kept '+skipped+' command'+(skipped===1?'':'s')+' whose removal could also delete a statement.':'';
- const kind=selective?proofFilters[scope].label:'all';
+ const kind=scope==='nonstandard'?'non-standard':selective?proofFilters[scope].label:'all';
  const unknown=reading?.proofs.unknown[scope]||0;
  const unassessed=unknown?' '+unknown+' unassessed proof'+(unknown===1?' was':'s were')+' excluded.':'';
- if(!changes.length){blink('No '+(selective?kind:'separate')+' proofs to delete.'+kept+unassessed);return}
- const label='Delete '+kind+' proofs';
+ if(!changes.length){blink((scope==='unbadged'?'No proofs without A to delete.':'No '+(selective?kind:'separate')+' proofs to delete.')+kept+unassessed);return}
+ const label=scope==='unbadged'?'Delete proofs without A':'Delete '+kind+' proofs';
  const action='Delete'+scope[0].toUpperCase()+scope.slice(1)+'Proofs';
  showDialog(label+'?');
  const warning=el('div','batchWarning');
  const selection={
    all:'all proofs from the current manuscript',
-   unbadged:'proofs without an ADA badge',
-   unsaturated:'proofs with unsaturated steps, even if they have an ADA badge',
-   nonstandard:'proofs with non-standard specialisations, even if they have an ADA badge'
+   unbadged:'proofs without Ada generation credit',
+   unsaturated:'proofs with unsaturated steps, even if Ada generated them',
+   nonstandard:'proofs with non-standard specialisations, even if Ada generated them'
  }[scope];
  warning.append(icon('triangle-alert'),el('strong','','This will remove '+selection+', including the sections and subsections inside them.'));
  const details=el('p','',count+' '+(count===1?'proof will':'proofs will')+' be removed. The statements and inherited theories will stay in place. Undo restores the proofs together.'+kept+unassessed);

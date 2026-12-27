@@ -669,7 +669,8 @@ class Notebook{
        const row=rows[i],unit=units.get(i),claim=proofClaim(row);
        const check=checks[i]||'',status=check.status||check;
        const phase=activity?.index===i?activity.phase:null;
-       const verdict=verdicts[i],step=report?.structureLines[i],structureValue=step?.value||step?.structure;
+       const verdict=verdicts[i],step=report?.structureLines[i],structureValue=claim?
+         qualifiedBadge(reading?.theorems.get(i),view?.generated?.has(unit?.index)):gutterCode(step);
        const code=claim?(verdict?.state||view?.states[unit?.index]||'missing'):'';
        const raw=row.line.text,missingStop=unfinishedLine(row);
        const unfinishedProof=/^\s*Proof\.\s*$/i.test(raw)&&tabComment.test(raw);
@@ -690,7 +691,7 @@ class Notebook{
          problem?prefix+(message||'Check the justification of this line.'):'',
          issue?((issue.uniformity!=null?'Non-uniform':'Unsaturated')+' expression. '+issue.text):''
        ].filter(Boolean).join('\n');
-       const cert=endings?.get(i)?.index,freeSlots=reading?.proofs.freeSlots.has(i);
+       const cert=endings?.get(i)?.index,proofSeal=cert!=null?proofCode(reading,view,cert):'';
        if(!r.left){
          r.left=el('div','nbSide nbLeft');r.right=el('div','nbSide nbRight');
          r.page.element.append(r.left,r.right)
@@ -701,7 +702,7 @@ class Notebook{
        r.left.toggleAttribute('data-current',i===this.edit?.key);
        const tex=nbTeXSource(raw)!==null;
        const comment=!!row.cluster?.title||nbProseLine(raw);
-       const sig=JSON.stringify([i,row.n,tex,comment,structureValue,code,verdict?.message,reason,phase,cert,freeSlots]);
+       const sig=JSON.stringify([i,row.n,tex,comment,structureValue,code,verdict?.message,reason,phase,cert,proofSeal]);
        if(r.signature===sig)continue;
        r.signature=sig;
        r.left.replaceChildren();r.right.replaceChildren();
@@ -713,7 +714,7 @@ class Notebook{
          r.left.insertBefore(mark,n)
        }
        r.left.dataset.line=r.right.dataset.line=i+1;
-       const badge=structureValue&&editorStructureBadge(structureValue,'Line');
+       const badge=structureValue&&editorStructureBadge(structureValue,claim?'Theorem':'Line');
        if(badge)r.left.prepend(badge);
        if(reason){
          const warn=nbButton(null,'Line '+row.n+' · '+reason,()=>{
@@ -741,8 +742,7 @@ class Notebook{
        }else if(phase==='confirmed'){
          const mark=el('span','nbVerified','✓');mark.title='Verified line '+row.n;r.right.append(mark)
        }
-       if(cert!=null)r.right.append(proofUnitBadge(cert));
-       if(freeSlots)setFreeSlotsBadge(r.right,true,'Proof')
+       if(cert!=null&&proofSeal)r.right.append(proofUnitBadge(cert,proofSeal));
      }
    }
  }

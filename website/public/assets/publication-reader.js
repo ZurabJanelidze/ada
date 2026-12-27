@@ -72,9 +72,10 @@
   // Derive an entry's proof from the same addresses used for checking.
   // This includes explicit arguments, nested proofs and a separate proof link.
   // The typesetter can omit an address (in particular the final QED).
-  function structureIndex({rows,verification},lines){
-    const proofs=new Map(),links=new Map(),unsaturated=new Set(),nonstandard=new Set(),freeSlots=new Map();
-    if(!window.ADAStructure || !Array.isArray(lines) || lines.length!==rows.length)return {proofs,links,unsaturated,nonstandard,freeSlots};
+  function structureIndex({rows,verification},lines,graded){
+    const proofs=new Map(),links=new Map(),unsaturated=new Set();
+    if(!window.ADAStructure || !Array.isArray(lines) || lines.length!==rows.length)return {proofs,links,unsaturated};
+    const display=line=>graded?line?.saturationBadge:line?.value==='S'?'S':line?.value==='?'?null:'';
     const positions=new Map();
     for(const [i,r] of rows.entries()){
       positions.set(r.num,i);
@@ -84,29 +85,24 @@
     // destination of its own. Address it by the references it contains.
     for(const [k,n] of verification.numbers.entries()){
       const i=positions.get(n),cmd=rows[i]?.cmd;
-      if(cmd==='prooflink'||cmd==='inherit')links.set(verification.lines[k].toLowerCase(),lines[i]?.value)
+      if(cmd==='prooflink'||cmd==='inherit')links.set(verification.lines[k].toLowerCase(),display(lines[i]))
     }
     for(const {stamp,at} of verification.units||[]){
       const indices=new Set(at.slice(1).map(k=>positions.get(verification.numbers[k])));
       const body=[...indices].map(i=>lines[i]).filter(Boolean);
       if(!body.length)continue;
       const value=window.ADAStructure.combine(body.map(line=>line.value));
-      proofs.set(stamp,value);
+      proofs.set(stamp,window.ADAStructure.combineBadges(body.map(display)));
       // A known non-uniform step can decide the grade even when another
       // step was unreadable. Match the editor and skip incomplete proofs.
       if(body.some(line=>line.value==='?'||line.steps?.includes('?')))continue;
       if(value==='U'||value==='N')unsaturated.add(stamp);
-      // A negative verdict on the whole edition cannot identify which proof
-      // uses a non-standard specialisation. Require evidence in this body.
-      if(body.some(line=>line.standard===false))nonstandard.add(stamp);
-      // A positive summary covers every proof. Otherwise require per-line
-      // evidence on the entire body, including nested and folded steps.
-      if(body.some(line=>line.freeSlots===false))freeSlots.set(stamp,false);
-      // Implicit Proof and QED commands have private addresses. Their
-      // checks are already included in the owning sentence's line reading.
-      else if(body.every(line=>line.freeSlots===true))freeSlots.set(stamp,true)
     }
-    return {proofs,lines,links,unsaturated,nonstandard,freeSlots}
+    // Earlier snapshots record only S/U/N at individual sentence positions.
+    // Never infer a sentence's replacement mapping from the entire paragraph.
+    lines=lines.map(line=>line&&{value:display(line),
+      steps:line.stepBadges??line.steps?.map(v=>v==='S'?'S':null)});
+    return {proofs,lines,links,unsaturated}
   }
   function structureBadge(value,scope){
     return value?window.ADAStructure?.badge(value,scope)?.outerHTML||'':''
@@ -137,11 +133,12 @@
     let range,subsection=0;
     rows.forEach((r,i)=>{
       if(!r.depth){
-        if(r.cluster==='Subsection'){range={claims:[]};ranges.push(range)}
+        if(r.cluster==='Subsection'){range={claims:[],grades:[]};ranges.push(range)}
         else if(r.cluster||r.cmd==='theory'||/^ *#+[ \t]+End[ \t]+(?:Supercluster|Section|Subsection)[.:]?[ \t]*$/i.test(r.line))range=null;
         // Count the claim even when its proof is missing from the book.
         if(range&&claims.has(r.stamp))range.claims.push(r.stamp)
       }
+      if(range&&lines?.[i])range.grades.push(lines[i].value);
       byNumber.set(r.num,{...r,i,range,structure:lines?.[i]})
     });
     const section = (title,runs=[])=>{
@@ -211,7 +208,8 @@
         if(rows[end+1]?.cmd==='proof'&&/^\s*Proof\b/i.test(rows[end+1].line))end++;
         while(rows[end+1]?.cmd==='paragraph'||rows[end+1]?.depth>0)end++;
         const statementValue=row.structure?.value,proofValue=proofs.get(row.stamp);
-        const value=proofValue?window.ADAStructure.combine([statementValue||'?',proofValue]):statementValue;
+        const value=!proofs.has(row.stamp)?statementValue:
+          window.ADAStructure.combineBadges([statementValue,proofValue]);
         const source=rows.slice(row.i,end+1).map(r=>r.line).join('\n');
         entry={id,position:entries.length,kind:type,visible:row.visible,stamp:row.stamp,title,body,source,proof:[],cited:new Set(),notes:[],
           sourceLines:lines?.slice(row.i,end+1),lastRow:row.i,value,statementValue,proofValue,
@@ -391,7 +389,7 @@
   window.showPublication = (item,model)=>{
     const {external={},blocks}=model,cover=item.cover||model.cover;
     const claims=new Set(model.verification.claims.map(c=>c.stamp));
-    const structure=structureIndex(model,item.structureLines);
+    const structure=structureIndex(model,item.structureLines,item.saturationVersion===60);
     const {sections,entries,target,steps,anchors}=indexManuscript(model,claims,structure);
     const source=$('.pub-source');
     if(source&&structure.lines){
@@ -463,11 +461,16 @@
         body=prose(runs)+' ';
         mark='QED'
       }
+      const seal=window.ADAStructure.badge(credited(e,e.proofValue),'Proof');
       return body+'<span class="adaProofEnd">'+mark+
-        '<button type="button" class="adaBadgePortrait adaQedBadge"></button></span>'
+        '<button type="button" class="structureBadge adaQedBadge" data-structure="'+seal.dataset.structure+
+          '" data-saturation-badge="'+seal.dataset.saturationBadge+'"></button></span>'
     }
     const subhead = runs => prose(runs).replace(/:\s*$/,'');
     const citation = e => '<a class="citation" href="#'+esc(e.id)+'"><span>'+esc(label(e))+'</span> '+esc(e.title)+'</a>';
+    function credited(e,grade){
+      return (grade??'')+(generated.has(e.stamp)?'A':'')
+    }
     function statement(e){
       const id=esc(e.id),title=esc(label(e));
       const control = (kind,caption,symbol) => {
@@ -480,15 +483,14 @@
       };
       return '<article id="'+id+'" data-entry="'+esc(e.stamp)+'" class="entry '+esc(e.kind.toLowerCase().replace(/[^a-z-]/g,''))+'">'+
         '<div class="entryHeader"><span class="entryLabel"><a class="tag" href="#'+id+'">'+title+'</a>'+
-        structureBadge(e.value,e.proofValue?e.kind+' and proof':e.kind)+'</span><div class="entryTools">'+
+        structureBadge(credited(e,e.value),e.proof.length?e.kind+' and proof':e.kind)+'</span><div class="entryTools">'+
         control('code','Show ADA source','code')+
         '<button data-tool="copy" class="square" title="Copy link" aria-label="Copy link to '+title+'">'+icon('link',17)+'</button>'+
         '<a class="square" target="_blank" rel="noopener" href="editor/index.html?publication='+encodeURIComponent(item.id)+'&amp;item='+encodeURIComponent(e.stamp)+'" aria-label="Open '+title+' in editor" title="Open in editor">'+icon('out',17)+'</a></div></div>'+
         (e.title?'<h4>'+esc(e.title[0].toUpperCase()+e.title.slice(1))+'</h4>':'')+
         '<div class="math readingText">'+(e.statementValue!==e.value?structureBadge(e.statementValue,'Statement'):'')+
         prose(e.body)+'</div><div class="entryFoot">'+
-        (e.proof.length?'<span class="proofControl">'+control('proof','Proof')+structureBadge(e.proofValue,'Proof')+
-          (window.ADAStructure?.freeSlotsBadge?.(structure.freeSlots.get(e.stamp)??item.freeSlots,'Proof')?.outerHTML||'')+
+        (e.proof.length?'<span class="proofControl">'+control('proof','Proof')+structureBadge(credited(e,e.proofValue),'Proof')+
           '</span>'+control('fitch','Fitch'):'')+(e.notes.length?control('notes','Notation guide'):'')+
         (e.cited.size?control('cites','Cited by '+e.cited.size):'')+
         (e.kind==='Conjecture'?'<span>'+icon('clock',14)+' Open conjecture</span>':'')+
@@ -711,10 +713,8 @@
     for(const e of entries)counts.set(e.kind,(counts.get(e.kind)||0)+1);
     const axioms=entries.filter(e=>e.axiom);
     const proofFilters=[
-      {key:'unbadged',label:'unbadged',detail:'without an [ADA] badge',matches:e=>!generated.has(e.stamp)},
-      {key:'unsaturated',label:'non-saturated',detail:'with unsaturated deductions',matches:e=>structure.unsaturated.has(e.stamp)},
-      {key:'nonstandard',label:'non-standard',detail:'with non-standard specialisations',matches:e=>item.standard!==true&&structure.nonstandard.has(e.stamp)},
-      {key:'no-fs',label:'non-FS',detail:'outside the free-slot convention',matches:e=>structure.freeSlots.get(e.stamp)===false}
+      {key:'unbadged',label:'proof without [ADA] credit',detail:'without [ADA] credit',matches:e=>!generated.has(e.stamp)},
+      {key:'unsaturated',label:'non-saturated proof',detail:'with unsaturated deductions',matches:e=>structure.unsaturated.has(e.stamp)}
     ];
     outline.innerHTML='<div class="sideTitle">Contents</div>'+
       '<div id="axiom-contents" hidden><a href="#axioms">Axioms and axiom-definitions</a></div>'+sections.map(s=>
@@ -728,7 +728,7 @@
       '<button type="button" id="hide-certificates" role="switch" aria-checked="false"><span></span>Hide certificates</button>'+
       '<div class="proofNavigation" role="group" aria-label="Find confirmed proofs">'+
       proofFilters.map(({key,label})=>'<button type="button" class="nextProof" id="next-'+key+'-proof" hidden>Next '+
-        label+' proof <span></span>'+icon('arrow',15)+'</button>').join('')+'</div></div>';
+        label+' <span></span>'+icon('arrow',15)+'</button>').join('')+'</div></div>';
     const input=$('#inbook'),kind=$('#typeFilter'),clear=$('.tools .clear');
     // A reading aid only. Use the original typeset runs and link to the
     // canonical entry so source addresses, citations and proof counts stay unique.
@@ -778,28 +778,36 @@
         const all=range?.claims.length&&range.claims.every(s=>proved.has(s)&&generated.has(s));
         for(const title of [subLinks[i],document.getElementById(id)?.querySelector('h3')]){
           if(!title)continue;
-          const old=title.querySelector('.adaSubsectionBadge');
-          if(!all){old?.remove();continue}
-          if(old)continue;
-          const badge=document.createElement('span');
-          badge.className='adaBadgePortrait adaSubsectionBadge';
-          badge.title='[ADA] generated every proof in this subsection.';
-          badge.setAttribute('role','img');
-          badge.setAttribute('aria-label',badge.title);
-          const tail=title.querySelector('.subsectionTail')||title;
-          tail.append(badge)
+          const base=window.ADAStructure.combineBadges(range?.grades||[])??'';
+          const mark=base+(all?'A':'');
+          const existing=title.querySelector('.structureBadge');
+          if(existing&&existing.dataset.saturationBadge===mark)continue;
+          existing?.remove();
+          const link=window.ADAStructure.badge(mark,'Subsection');
+          if(!link)continue;
+          const insideLink=title.matches('a');
+          const seal=insideLink?document.createElement('span'):link;
+          if(insideLink){
+            seal.className=link.className;
+            seal.title=link.title;
+            Object.assign(seal.dataset,link.dataset);
+            seal.setAttribute('role','img');
+            seal.setAttribute('aria-label',seal.title)
+          }
+          (title.querySelector('.subsectionTail')||title).append(seal);
         }
       })
     }
-    function refreshFreeSlots(){
-      for(const control of article.querySelectorAll('.proofControl')){
-        const stamp=control.closest('.entry').dataset.entry;
-        const eligible=structure.freeSlots.get(stamp)??item.freeSlots;
-        const old=control.querySelector('.freeSlotsBadge');
-        if(eligible!==true)old?.remove();
-        else if(!old){
-          const badge=window.ADAStructure?.freeSlotsBadge?.(true,'Proof');
-          if(badge)control.append(badge)
+    function refreshEntryBadges(){
+      for(const node of article.querySelectorAll('.entry[data-entry]')){
+        const e=lookup.get(node.id);
+        if(!e?.proof.length)continue;
+        for(const [holder,value,scope] of [
+            [node.querySelector('.entryLabel'),e.value,e.kind+' and proof'],
+            [node.querySelector('.proofControl'),e.proofValue,'Proof']]){
+          if(!holder)continue;
+          holder.querySelector('.structureBadge')?.remove();
+          holder.insertAdjacentHTML('beforeend',structureBadge(credited(e,value),scope))
         }
       }
     }
@@ -809,7 +817,7 @@
         button.hidden=!n;
         button.querySelector('span').textContent=n;
         button.title=n+' confirmed proof'+(n===1?'':'s')+' '+detail+' in this theory.';
-        button.setAttribute('aria-label','Next '+label+' proof, '+n+' in this theory');
+        button.setAttribute('aria-label','Next '+label+', '+n+' in this theory');
         button.onclick=()=>nextProof(targets)
       }
     }
@@ -889,7 +897,7 @@
     function refreshCredits(rechecked=false){
       const before=generated;
       generated=credits();
-      refreshFreeSlots();
+      refreshEntryBadges();
       updateProofCount();
       updateSubsectionBadges();
       for(const panel of article.querySelectorAll('.drawer:not([hidden])')){

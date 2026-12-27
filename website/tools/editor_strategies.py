@@ -90,17 +90,19 @@ function restoreProofs(){''')
     html = once(html, marker, marker + """
      const end=qeds&&qeds.get(i);
      if(end&&end.to>=visible.from&&end.to<=visible.to)
-       ranges.push(Decoration.widget({widget:new GeneratedProofMark(end.index),side:1}).range(end.to));""")
+       ranges.push(Decoration.widget({widget:new GeneratedProofMark(end.index,view.state),side:1}).range(end.to));""")
     marker = ' page.refresh=refresh;refresh();return wrapper'
     html = once(html, marker, """ page.refreshOrigin=()=>{
    const positions=generatedEndings(view.state.doc);
    for(const {step,box} of entries)if(step.cmd==='qed'){
      const node=box.querySelector('.fitchSentence'),badge=node.querySelector('.adaQedBadge');
      const end=positions?.get(step.physical);
-     if(end&&end.to===step.to){
-       if(!badge)node.append(proofUnitBadge(end.index));
-       else if(badge.dataset.proofUnit!==String(end.index))badge.replaceWith(proofUnitBadge(end.index))
-     }else badge?.remove()
+     // The Fitch heading carries the grade. QED opens a generated proof's certificate.
+     const code=end?.to===step.to?proofCode(liveStructure(view.state),badgeView(view.state.doc),end.index):'';
+     if(!code.endsWith('A'))badge?.remove();
+     else if(!badge||badge.dataset.saturationBadge!==code||badge.dataset.proofUnit!==String(end.index)){
+       badge?.remove();node.append(proofUnitBadge(end.index,code))
+     }
    }
  };
  page.refreshOrigin();

@@ -56,8 +56,8 @@ LIBRARY_STYLE = "<style>\n" + STYLE + """
 </style>
 <link rel="stylesheet" href="../assets/editor-theme.css?v=20">
 <link rel="stylesheet" href="../assets/proof-badge.css">
-<link rel="stylesheet" href="../assets/structure-badge.css?v=3">
-<script src="../assets/structure-badge.js?v=4"></script>
+<link rel="stylesheet" href="../assets/structure-badge.css?v=4">
+<script src="../assets/structure-badge.js?v=5"></script>
 <link rel="stylesheet" href="../assets/ada-help/chat.css?v=3">
 <script defer src="../assets/ada-help/voice.js?v=1"></script>
 <script defer src="../assets/ada-help/chat.js?v=9"></script>"""
@@ -347,7 +347,7 @@ def parallel_search(html):
 def proof_batch_controls(html):
     """Add web editing commands without changing the shared proof checker."""
     controls = """  <button id="computeAllProofs" title="Compute all proofs within one time limit, including checking" aria-label="Compute all proofs" aria-describedby="batchHelp"><i data-i="play"></i><span>Compute all proofs</span></button>
-  <button id="deleteUnbadgedProofs" title="Delete only proofs without an ADA badge" aria-haspopup="dialog"><i data-i="trash-2"></i><span>Delete unbadged proofs</span></button>
+  <button id="deleteUnbadgedProofs" title="Delete only proofs without Ada generation credit" aria-haspopup="dialog"><i data-i="trash-2"></i><span>Delete proofs without A</span></button>
   <button id="deleteUnsaturatedProofs" title="Delete only proofs with unsaturated steps" aria-haspopup="dialog"><i data-i="trash-2"></i><span>Delete non-saturated proofs</span></button>
   <button id="deleteNonstandardProofs" title="Delete only proofs with non-standard specialisations" aria-haspopup="dialog"><i data-i="trash-2"></i><span>Delete non-standard proofs</span></button>
   <button id="deleteAllProofs" title="Delete all proofs" aria-label="Delete all proofs" aria-haspopup="dialog"><i data-i="trash-2"></i><span>Delete all proofs</span></button>
@@ -357,7 +357,7 @@ def proof_batch_controls(html):
     html = replace_once(html, marker, controls + marker)
     graph = " ['Dependence graph…','dependence',openDependence],"
     html = replace_once(html, graph, """ ['Compute all proofs','play',computeAllProofs,'',!!(running||queued)],
- ['Delete unbadged proofs…','trash-2',()=>confirmProofDeletion('unbadged'),'',!!(running||queued)],
+ ['Delete proofs without A…','trash-2',()=>confirmProofDeletion('unbadged'),'',!!(running||queued)],
  ['Delete non-saturated proofs…','trash-2',()=>confirmProofDeletion('unsaturated'),'',!!(running||queued)],
  ['Delete non-standard proofs…','trash-2',()=>confirmProofDeletion('nonstandard'),'',!!(running||queued||!supportsStandard())],
  ['Delete all proofs…','trash-2',()=>confirmProofDeletion(),'',!!(running||queued)],
@@ -503,7 +503,7 @@ function busy(flag){
     html = replace_once(html, ' <h3>Proof search</h3>', """ <h3>Proof search</h3>
  <p>Choose the default engine beside <b>Proof search time</b>. All engines use the same proof checker. <b>Leo</b> uses the v22 search order. <b>Anna v4</b> combines local rules, follows equations and can strengthen an induction predicate when an induction principle is available. <b>Cole</b> tries short proofs across several methods before searching deeper. <b>Lisa v1</b> uses Anna’s approach and tries Scoped rule chaining (Strategy 23) earlier. <b>Jake v1</b> searches for saturated proofs. He uses the structure of the goal and the number of places in each formulator to select relevant rules. Every use of a formulator must fill all its places. Declarations and substitution templates can still have open places. <b>Iris v2</b> recognises equality and disjunction by the structure of their inferences. She uses compressed expressions throughout automatic search and translates each solution into ordinary [ADA] steps for checking. Jake and Iris require saturated proofs. <b>Tess v1</b> uses kernel v60 to combine independent rewrites in one deduction. She can also derive several premises together on the way to one conclusion. To try another engine on the gaps, change engines after the current run and choose <b>Compute all proofs</b> again.</p>
  <p>Click the [ADA] portrait beside QED to open a proof certificate. It shows the engine, search time for that proof, deduction count, Fitch depth sum and recorded strategy tree. Milo’s suggestions appear separately. The proof check reflects the current verdict, including when you have deferred confirmation.</p>
- <p>Open the <b>No badge</b> dropdown beside <b>Proof output</b> to see the counts. Choose <b>No badge</b> for proofs without [ADA] credit, <b>No S</b> for non-saturated proofs, <b>No Std</b> for proofs with non-standard specialisations (v57 onwards) or <b>No FS</b> for proofs outside the free-slot convention (v58 onwards). Click the count beside the dropdown to open the next match. After the last match, the search wraps to the first. A proof counts once per category, even if several steps fail. Gaps and inherited proofs are skipped. The structural counts exclude unassessed proofs.</p>
+ <p>Open the proof dropdown beside <b>Proof output</b>. Choose <b>No A</b> for handwritten proofs or other proofs without Ada generation credit, or <b>No S</b> for non-saturated proofs. Click the count to go to the next match. Each proof counts once per category. Gaps and inherited proofs are skipped. Unassessed proofs are excluded from the saturation count.</p>
  <p>Open <b>Proof</b> for automatic checking, inserting steps, proof strategies and deleting proofs. <b>Check after search</b> is on initially. Turn it off to insert generated steps as unchecked text. Choose <b>Confirm</b> beside a theorem or <b>Recheck all</b> when ready. Publication still requires verification. <b>Find</b> and <b>Check</b> show the time spent searching and checking generated text. For one theorem, Find shows elapsed search time. For parallel searches on different theorems, it adds the time spent by each worker.</p>
  <p><b>Compute all proofs</b> looks for missing proofs in manuscript order and keeps written proofs and conjectures. <b>Proof search time</b> sets a shared limit of up to 10 hours, including local checking. The slider moves in seconds up to one minute, then in progressively larger steps. <b>Find proof</b> gives one theorem the full selected time, up to 10 hours. Changing the time during an individual search restarts that search. Moving the slider during a batch changes its total allowance and keeps the time already spent. The countdown starts after inherited theories are ready. The main search works in order with no individual timeout. It moves on when the engine finds a proof or exhausts its methods.</p>
  <p>In <b>Proof</b>, set <b>Parallel searches</b> from 1 to 8. Under <b>Engines by stream</b>, choose a different engine for each stream or leave it on <b>Default</b>. <b>Find proof</b> uses every stream on the selected theorem. With different engines, each first tries the entire theorem briefly. Iris and Tess each continue to search the complete goal independently. The other streams can tackle subgoals and exchange deductions. The editor checks the combined result. If several searches contributed, the certificate shows how many. Raising the slider from one restarts a solo search with the remaining time. For <b>Compute all proofs</b>, use <b>On the same proof</b> to choose how many slots work together on the current theorem, including the lead. For example, with four slots and two on the same proof, two can search ahead.</p>
@@ -512,7 +512,7 @@ function busy(flag){
  <p>Each stream shows its engine, goal and current activity between expressions. Click the engine name to switch that stream to another engine for the same proof with the time left. <b>Skip</b> ends that stream’s attempt. Other streams working on the same goal can continue. If no one is left on that goal, it stays open and the batch moves on. Click outside the visualizer or press Escape to dismiss it.</p>
  <p>A flash means a search has found a proposed proof. The badge shows whether the written proof has been checked. The editor inserts each written proof beside its theorem, even when <b>Insert proof steps</b> is off. If time runs out or you choose <b>Stop</b>, those insertions stay in place. Choose <b>Compute all proofs</b> again to retry the gaps or <b>Find proof</b> to give one statement its own time limit. <b>Undo</b> removes all proofs inserted by that run in one step.</p>
  <p>Choose <b>View → Axioms first</b> for a list of axioms and axiom-definitions at the start of each theory. Follow an arrow to the original line. This view leaves the source and line numbers unchanged.</p>
- <p>The <b>Proof</b> menu offers <b>Delete unbadged proofs</b>, <b>Delete non-saturated proofs</b> and <b>Delete non-standard proofs</b>. The last two can remove [ADA]-generated proofs. <b>Delete all proofs</b> starts a fresh draft of the proofs. Review the count before confirming. Sections and subsections inside the selected proofs are removed with them. The editor keeps theory headings, theorem statements, axioms and inherited theories. Undo reverses each bulk action in one step.</p>""")
+ <p>The <b>Proof</b> menu offers <b>Delete proofs without A</b>, <b>Delete non-saturated proofs</b> and <b>Delete non-standard proofs</b>. The last two can remove [ADA]-generated proofs. <b>Delete all proofs</b> starts a fresh draft of the proofs. Review the count before confirming. Sections and subsections inside the selected proofs are removed with them. The editor keeps theory headings, theorem statements, axioms and inherited theories. Undo reverses each bulk action in one step.</p>""")
     return html
 
 
@@ -562,7 +562,7 @@ def build(editor, theories, output):
                         f'<script src="../assets/checker-version.js?v=20"></script>\n'
                         f'<script src="../assets/contexts.js?v=30"></script>\n'
                         f'<script src="../assets/edition-stats.js?v=23"></script>\n'
-                        f'<script src="../assets/cloud-editor.js?v=50"></script>\n{boot}')
+                        f'<script src="../assets/cloud-editor.js?v=51"></script>\n{boot}')
     html = style_pdf(style_latex(html, replace_once), replace_once)
     output.parent.mkdir(parents=True, exist_ok=True)
     if output.resolve() in {p.resolve() for p in [editor, *theories]}:

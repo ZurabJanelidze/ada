@@ -2,10 +2,8 @@
 // need not have a badge in the DOM. Empty states belong to non-results.
 const previousResult=$('#prevUnproved'),nextResult=$('#nextUnproved');
 const proofFilters={
- unbadged:{button:$('#nextUnbadged'),caption:'No badge',detail:'Without [ADA] credit',description:'proof without an ADA badge',label:'unbadged'},
+ unbadged:{button:$('#nextUnbadged'),caption:'No A',detail:'Without Ada generation credit',description:'proof without Ada generation credit',label:'without A'},
  unsaturated:{button:$('#nextUnsaturatedProof'),caption:'No S',detail:'Non-saturated proofs',description:'non-saturated proof',label:'non-saturated'},
- nonstandard:{button:$('#nextNonstandardProof'),caption:'No Std',detail:'Non-standard specialisations',description:'proof with a non-standard specialisation',label:'non-standard'},
- noFreeSlots:{button:$('#nextNoFreeSlotsProof'),caption:'No FS',detail:'Outside the FS convention',description:'proof outside the free-slot convention',label:'outside the free-slot convention'}
 };
 function unitHasWrittenProof(view,u){
  if(!view.states[u.index])return false;
@@ -46,20 +44,11 @@ function setProofCount(scope,count,extra=''){
  button.setAttribute('aria-label',label)
 }
 function refreshProofCounts(reading){
- for(const scope of ['unsaturated','nonstandard','noFreeSlots']){
-   if(scope==='nonstandard'&&!supportsStandard()){
-     setProofCount(scope,'–',' · Select kernel v57 or later to check specialisations.');
-     continue
-   }
-   if(scope==='noFreeSlots'&&!supportsFreeSlots()){
-     setProofCount(scope,'–',' · Select kernel v58 or later to check for free-slot specialisations.');
-     continue
-   }
-   if(!reading){setProofCount(scope,'…',' · Awaiting the structure scan.');continue}
-   const {proofs}=reading,unknown=proofs.unknown[scope],count=proofs[scope].size;
-   const note=unknown?' · '+unknown+' unassessed proof'+(unknown===1?'':'s')+' excluded.':'';
-   setProofCount(scope,unknown&&!count&&unknown===proofs.total?'–':count,note)
- }
+ const scope='unsaturated';
+ if(!reading){setProofCount(scope,'…',' · Awaiting the structure scan.');return}
+ const {proofs}=reading,unknown=proofs.unknown[scope],count=proofs[scope].size;
+ const note=unknown?' · '+unknown+' unassessed proof'+(unknown===1?'':'s')+' excluded.':'';
+ setProofCount(scope,unknown&&!count&&unknown===proofs.total?'–':count,note)
 }
 function updateProofNavigation(view){
  previousResult.disabled=nextResult.disabled=!view.states.some(unresolvedResult);

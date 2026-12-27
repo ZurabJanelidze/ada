@@ -22,6 +22,8 @@ books[1].standard=true;
 books[1].freeSlots=true;
 books[1].adaGenerated=true;
 books[2].structure='N';
+books[2].saturationVersion=60;
+books[2].saturationBadge='I2';
 const earlier={...book('old','Earlier Logic',[],'v1'),structure:'S',standard:true};
 window.liveCatalogue=render=>render(catalogue(books),new Map([['old','logic']]));
 const requests=[];
@@ -56,20 +58,12 @@ assert(!requests.length,'Opening 3D must not download all the manuscripts');
 assert(count('.spTheory')===3&&count('[data-kind="inherit"]')===2,'Incorrect overview');
 assert(find('.spTheory .mapCounts').textContent==='4+6 formulators 0 axioms 2 theorems','Missing counts');
 assert(node('sets').querySelector('a').href.endsWith('id=sets'),'Missing edition link');
-assert(count('.spTheory .structureBadge')===2&&node('logic').querySelector('[data-structure="U"]'),
-  'The 3D overview needs the current edition badge independently of proof credits');
-const standard=node('sets').querySelector('a.standardBadge');
-assert(count('.spTheory .standardBadge')===1&&standard?.hash==='#standard-specialisation','Missing 3D standard badge');
-assert(count('.spTheory .freeSlotsBadge')===1&&node('sets').querySelector('.freeSlotsBadge').hash==='#free-slots','Missing 3D FS badge');
-for(const other of node('sets').querySelectorAll('.structureBadge,.adaProofBadge,.freeSlotsBadge')){
-  const box=standard.getBoundingClientRect(),r=other.getBoundingClientRect();
-  assert(r.bottom<=box.top||r.top>=box.bottom||r.right<=box.left||r.left>=box.right,'Overlapping 3D badges');
-}
-standard.addEventListener('click',e=>e.preventDefault(),{once:true});
-standard.click();
-assert(!requests.length&&!node('sets').classList.contains('open'),'Standard badge opened the theory node');
-const badge=node('sets').querySelector('a.structureBadge[data-structure="S"]');
-assert(badge?.title&&node('sets').querySelector('.adaProofBadge'),'Missing one of two independent links');
+assert(count('.spTheory .structureBadge')===2&&!node('logic').querySelector('.structureBadge'),
+  'A historical uniformity verdict alone does not justify a current badge');
+assert(!find('.spTheory :is(.standardBadge,.freeSlotsBadge,.adaProofBadge)'),'Retired badges shown on 3D map');
+const badge=node('sets').querySelector('a.structureBadge[data-saturation-badge="SA"]');
+assert(badge?.title&&badge.pathname.endsWith('/structure.html'),'Missing combined badge or guide link');
+assert(node('functions').querySelector('[data-saturation-badge="I2"]'),'An unsaturated edition can carry I2');
 badge.addEventListener('click',e=>e.preventDefault(),{once:true});
 badge.click();
 assert(!requests.length&&!node('sets').classList.contains('open'),'Badge opened the theory node');
@@ -129,8 +123,9 @@ const route=edge('old:s2','functions:s1');
 assert(route.dataset.kind==='route'&&route.getAttribute('marker-end'),'Missing route arrow');
 assert(!edge('old:s1','functions:s1'),'Unrelated section included in the comparison');
 assert(node('old').querySelector('a').href.endsWith('id=old'),'Must open the exact inherited edition');
-assert(node('old').querySelector('.standardBadge')&&!find('.spSection .standardBadge'),'Incorrect inherited standard status');
-assert(node('old').querySelector('[data-structure="S"]'),'Earlier edition inherited the latest badge');
+assert(!node('old').querySelector('.standardBadge')&&!find('.spSection .structureBadge'),'Incorrect inherited badges');
+const previous=node('old').querySelector('.structureBadge');
+assert((previous?.dataset.saturationBadge||previous?.dataset.structure)==='S','Earlier edition inherited the latest badge');
 assert(node('old').querySelector('.mapFormulators').textContent==='5+6 formulators','Inherited formulator counts');
 find('[data-filter="route"]').click();
 assert(getComputedStyle(route).display==='none','Route filter does not hide the edge');

@@ -56,7 +56,7 @@ function structureJoin(values){
  return result||'?'
 }
 
-function structureReport(layout,rawRows){
+function structureReport(layout,rawRows,kernel,graded=kernel==='60'){
  let incomplete=layout.incomplete||rawRows.length!==layout.count;
  let completeRanges=true;
  function stage(k,insideStep=false){
@@ -110,6 +110,39 @@ function structureReport(layout,rawRows){
    if(['proof','prooflink'].includes(row.kind))return null;
    return row
  });
+ if(graded){
+   // A null command has no replacements. Missing evidence is different
+   // from a checked map that repeats an argument and therefore has no I.
+   const grades=inspected.map(row=>row===null?[0,0]:row?.replacementGrade);
+   function code(value,spans){
+     if(value==='?')return null;
+     let n=0,restriction=0;
+     for(const span of spans){
+       if(!span)continue;
+       const [from,to]=span;
+       if(from<0||to<from)return null;
+       for(let k=from;k<=to;k++){
+         const grade=grades[k];
+         if(!grade||!Number.isSafeInteger(grade[0])||grade[0]<0||
+            !Number.isInteger(grade[1])||grade[1]<0||grade[1]>3)return null;
+         n=Math.max(n,grade[0]);
+         restriction=Math.max(restriction,grade[1])
+       }
+     }
+     return (value==='S'?'S'+n:'')+(restriction<3?'I'+restriction:'')
+   }
+   for(const [i,line] of layout.lines.entries()){
+     if(!line)continue;
+     const entry=structureLines[i];
+     entry.saturationBadge=code(entry.value,line.steps??[[line.at,line.at]]);
+     if(line.steps)entry.stepBadges=line.steps.map((span,j)=>span?code(entry.steps[j],[span]):null)
+   }
+   report.saturationVersion=60;
+   report.saturationKernel=kernel;
+   report.saturationBadge=!incomplete&&layout.content&&completeRanges?
+     code(report.structure,[[0,rawRows.length-1]]):null;
+   return report
+ }
  for(const field of ['standard','freeSlots']){
    const checks=inspected.map(row=>row===null?null:typeof row?.[field]==='boolean'?row[field]:undefined);
    if(!checks.some(v=>typeof v==='boolean'))continue;
