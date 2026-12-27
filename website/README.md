@@ -737,6 +737,27 @@ The interactive adapter in `tools/result_context.py` chooses which checked resul
 
 Run `python3 -B tests/search_opacity.py` to check renaming, metadata isolation, the separation of explicit directions and the absence of embedded formula tables. Run `python3 -B tests/search_separation.py` for release isolation, zero-budget verification, rejection of invalid suggestions and replay. The files `tests/posets_search.py` and `tests/peano_search.py` check rule application with both complete and deliberately incomplete premises.
 
+### Deductions with replacements in v60
+
+Select **Proof → Proof kernel → v60**. A replacement identifies a formulator declared in the premises of an inference. Write a distinct name for each argument in brackets, followed by the formulator applied to those names in order. Put `%` between this expression and the bracketed formula to substitute. When the formulator takes no arguments, write `[u]%[a]`. To supply several replacements, bracket each one and concatenate them. They take effect simultaneously.
+
+```text
+Theory 1 (Replacements).
+Formulators 1.1. a, b, c, R(,,,), P().
+Axiom 1.2. [F[][][]]:[F[a][b][c]].
+Theorem 1.3. R(a,b,b,c).
+Deduce by Axiom 1.2 with [x][y][z][F[x][y][z]]%[R[x][y][y][z]]: R(a,b,b,c). QED.
+Axiom 1.4. [u][G[]]:[G[u]].
+Theorem 1.5. P(a).
+Deduce by Axiom 1.4 with [[t][G[t]]%[P[t]]][[u]%[a]]: P(a). QED.
+```
+
+In Python, `A.deduce(rule, replacements)` and `A.deduce(replacements, rule)` have the same effect. You can also pass each replacement separately in any order. To apply several inferences at once, use `A.deduce(ada.use(first, text1), ada.use(second, text2), ada.cite(fact))`. Each selection uses the context at the start of the step. To apply a rule without replacements, use `A.deduce(ada.use(rule))`. The existing `A.rewrite` interface continues to take positional inputs.
+
+The kernel checks the replacement against the declared name, its number of arguments and the scope of each occurrence. It rejects repeated targets and uses the ordinary v60 specialisation checks. A replacement is an instruction supplied separately from the inference. It cannot be assumed as a fact. The form `[]…[]%[]` is reserved for this purpose. The symbols `↦` and `;` remain available in ordinary theories.
+
+Run `python3 -B tests/deduce_kernel_v60.py` and `python3 -B tests/editor_deductions_v60.py` to check the kernel, editor, publication checker and Python replay.
+
 ### Simultaneous search with kernel v60
 
 Choose **Tess v1** in the engine selector or under **Proof → Engines by stream**. Tess searches for short sequences of simultaneous rewrites. Leo, Anna, Cole, Lisa, Jake and Iris retain their own search policies. A proof written with v60 simultaneous rewriting can be checked with any engine selected. The same verification also works with search disabled.
@@ -747,7 +768,7 @@ Tess indexes rules by the heads of their conclusions. She works backwards from a
 
 Tess can open nested arguments and can match an inference as a premise or conclusion. She tries connecting inputs drawn from terms in scope and can rename a local predicate to one of the same arity. She does not construct fresh witnesses or synthesise arbitrary higher-order substitutions. The depth, attempt and time limits can prevent a solution, and the search does not guarantee a shortest proof. Author hints and similarity follow the editor’s guided paths. Introduction by equality remains separate.
 
-The editor replays a proposal against the original context before accepting it. Written v60 proofs preserve the simultaneous step through publication and Python export. The abbreviated proof format in the publication verifier receives equivalent full applications followed by a citation of the selected results. Older kernels and publication hashes are unchanged.
+The editor replays a proposal against the original context before accepting it. Written v60 proofs preserve the simultaneous step through publication and Python export. The abbreviated proof format in the publication verifier receives equivalent full applications followed by a citation of the selected results. Each checker version includes the shared manuscript reader in its hash. Adding the `Deduce` command to that reader changes these hashes for every supported version, even though the earlier kernels are unchanged. Building the editor leaves existing publication certificates intact.
 
 The following comparison uses a temporary control editor that emits Tess’s selected applications separately. Both runs use the same planner and kernel. The timing script checks generated proof text with search switched off. Omit `--engines tess` to run the historical engine selection against a saved earlier v60 editor.
 

@@ -222,7 +222,8 @@ function parseManuscript(body, imports, displays, withProofs, ancestors, scans, 
 
 
 def build(editor_path=EDITOR, output_path=SITE / "worker" / "declarations.mjs"):
-    html = Path(editor_path).read_text(encoding="utf-8")
+    from editor_rewrite import deduction_commands
+    html = deduction_commands(Path(editor_path).read_text(encoding="utf-8"), once)
     parser = editor_ranges(html, RANGES)
     # The Worker scans every character of every proof sentence. Compare
     # the individual ASCII delimiters without calling includes twice per character.

@@ -3,6 +3,8 @@ from pathlib import Path
 
 
 def install_step_numbers(html, once):
+    from editor_rewrite import deduction_commands
+    html = deduction_commands(html, once)
     point = 'function displayNumbering(rows){'
     code = Path(__file__).with_suffix('.js').read_text(encoding='utf-8')
     return once(html, point, code + '\n' + point)

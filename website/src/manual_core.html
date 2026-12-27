@@ -24,10 +24,11 @@
 <p>Classify a node by its complete head in the order below. A run of boxes means a sequence of adjacent <code>[]</code> pairs.</p>
 <ol>
 <li>A <strong>list head</strong> or <strong>conjunctor</strong> consists of zero or more boxes and nothing else. Its expression is a <strong>statement</strong>, written <code>[E₁]…[Eₙ]</code>. One enclosing pair around a whole expression gives a single <strong>value</strong>. A statement occurring as one component of another statement is a group.</li>
-<li>An <strong>argument formulator</strong> consists of one or more nonempty runs of boxes, each preceded by a marker <code>@</code>, <code>!</code> or <code>:</code>. In an inference the initial <code>!</code> is implicit. From v59 onward, the argument formulators are the only reserved formulators.</li>
+<li>An <strong>argument formulator</strong> consists of one or more nonempty runs of boxes, each preceded by a marker <code>@</code>, <code>!</code> or <code>:</code>. In an inference the initial <code>!</code> is implicit. In v59 these are the only reserved formulators.</li>
+<li>In v60 a <strong>replacement formulator</strong> consists of one or more boxes followed by <code>%</code> and exactly one more box. The <a href="#deductions-with-replacements">Deduce command</a> uses this form to specify how to specialise an inference. Only the complete pattern is reserved. The characters <code>↦</code> and <code>;</code> remain available in a theory.</li>
 <li>Every remaining head is an <strong>ordinary formulator</strong>. Its complete pattern is its name. The three names <code>f</code>, <code>f[]</code> and <code>[]f</code> are distinct. A formulator is <strong>bare</strong> when every immediate child is empty. At arity zero it is a variable. A variable can serve as a fixed name or a parameter depending on scope.</li>
 </ol>
-<p>Every expression other than a statement is a <strong>formula</strong>. In the specialisation interface, a <strong>proposition</strong> is a formula other than a bare ordinary formulator. Such a formula may contain slots. The word <code>P[a]</code> is a formula, <code>[P[a]]</code> states it, and <code>[[P[a]]]</code> states a group. Adding one bracket pair can therefore change what you can cite.</p>
+<p>Every expression other than a statement is a <strong>formula</strong>. In the specialisation interface, a <strong>proposition</strong> is a formula other than a bare ordinary formulator or a replacement instruction. Such a formula may contain slots. The word <code>P[a]</code> is a formula, <code>[P[a]]</code> states it, and <code>[[P[a]]]</code> states a group. Adding one bracket pair can therefore change what you can cite.</p>
 <details><summary>Exercise · Classify four similar words</summary>
 <p>Compare <code>[x]:[y]</code>, <code>[x] : [y]</code>, <code>[[x]:[y]]</code> and <code>[x]:</code>. Their heads are respectively <code>[]:[]</code>, <code>[] : []</code>, <code>[]</code> and <code>[]:</code>. Only the first has inference shape at the root. The spaces in the second create an ordinary formulator. The third states the inference. The last has an ordinary head because an inference requires a right side.</p>
 </details>
@@ -256,6 +257,29 @@ result = A.rewrite(ada.use(first, "a"), ada.use(second, "b"), ada.cite("P[a]"))
 assert result == "[Q[a]][R[b]][P[a]]"</code></pre>
 <p>In Python, <code>take=(2, 1, 2)</code> and <code>keep=(2,)</code> belong to an individual <code>ada.use</code>. The optional <code>order=(1, 3, 2)</code> belongs to <code>A.rewrite</code>. To rename an unpinned formulator consistently, pass <code>rename={"x": "t"}</code> to a selection. The map must preserve arity, distinct names and the original pins.</p>
 <p>If <code>D</code> is a completed direct subargument of <code>A</code>, <code>ada.close(D)</code> takes its checked result. You can select specific facts in its own scope with <code>ada.close(D, fact1, fact2)</code>. If its result is an inference, <code>ada.use(D, "a")</code> can apply it directly in the parent’s rewrite. Supplying the text of a transcript cannot replace a checked child.</p>
+
+<h3>Deductions with replacements</h3>
+<p>In v60, <code>Deduce</code> lets you specify each specialisation by naming the formulator that the inference declares in its premises. A <strong>replacement</strong> is an instruction written as a formula. It specifies which occurrences to replace and what to put in their place. It supplies no evidence for the premises.</p>
+<pre><code>Theory 1 (Replacements).
+Formulators 1.1. a, b, c, R(,,,), P().
+Axiom 1.2. [F[][][]]:[F[a][b][c]].
+Theorem 1.3. R(a,b,b,c).
+Deduce by Axiom 1.2 with [x][y][z][F[x][y][z]]%[R[x][y][y][z]]: R(a,b,b,c). QED.
+Axiom 1.4. [u][G[]]:[G[u]].
+Theorem 1.5. P(a).
+Deduce by Axiom 1.4 with [[t][G[t]]%[P[t]]][[u]%[a]]: P(a). QED.</code></pre>
+<p>The premise of Axiom 1.2 declares <code>F[][][]</code>. The three initial names <code>x</code>, <code>y</code> and <code>z</code> stand for the three arguments of each occurrence of this formulator. The expression immediately before <code>%</code> must show those names in the order given. In the conclusion of the axiom the arguments are <code>a</code>, <code>b</code> and <code>c</code>. The formula after <code>%</code> uses <code>y</code> twice, so <code>b</code> occurs twice in the result.</p>
+<p>For a formulator with no arguments, write just its name in brackets before <code>%</code>. Thus <code>[u]%[a]</code> replaces <code>u</code> by <code>a</code>. To supply several replacements, enclose each in brackets and concatenate them. This makes a <strong>replacement statement</strong>. In Theorem 1.5 the replacement for <code>G[]</code> comes first, although the axiom declares <code>u</code> first. Both replacements apply to the original inference. They do not act on each other.</p>
+<p>The checker requires each target to be declared by the selected inference and allows at most one replacement per target. The names standing for its arguments must be distinct. The usual v60 checks on scope and specialisation still apply. An unmet condition remains a premise of the result. The text following the colon states the expected result. The checker never infers a missing replacement from that text.</p>
+<p>In Python supply the inference and the replacement statement as separate arguments in either order. You can give a single replacement directly. To combine several applications in one deduction, group each inference with its own replacement statement using <code>ada.use</code>. Each application sees only the evidence available at the start of the step.</p>
+<pre><code>import ada
+ada.notebook(printing=False)
+A = ada.argument()
+A.assume("a", "P[]")
+rule = A.assume("[u][G[]]:[G[u]]")
+replacements = "[[t][G[t]]%[P[t]]][[u]%[a]]"
+assert A.deduce(replacements, rule) == "[P[a]]"</code></pre>
+<p><code>ada.isReplacement</code> recognises a single replacement. <code>ada.isReplacementStatement</code> recognises a sequence of bracketed replacements, including the empty sequence. These tests examine the writing alone. Only the deduction checks that the selected inference is available and that its declarations admit the replacements.</p>
 
 <h3>Citation and full application</h3>
 <p><strong>Citation</strong> selects facts already available, using <a href="#semantics">evidence equivalence</a> in the current vocabulary. You may repeat facts or cite them in another order. Citation keeps a group intact. Citing a rule gives the rule itself. To obtain its consequences use <strong>full application</strong>.</p>

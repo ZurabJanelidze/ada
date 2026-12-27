@@ -12,6 +12,12 @@ cite(child) keeps its transcript intact. order=(...) selects from the combined
 results. Positions start at 1. A.introduce(...) is independent of rewriting.
 The familiar restate and conclude calls are single-selection operations.
 
+Version 60 also accepts A.deduce(rule, replacements) in either order.
+Write "[x][y][F[x][y]]%[R[y][x]]" for a named replacement and "[a]%[b]"
+for a nullary replacement. A statement can contain several such formulas.
+The form []…[]%[] is reserved for these instructions. Both ↦ and ;
+remain available to theories. A.rewrite keeps its positional inputs.
+
 Version 59 has one class of reserved formulators, the argument formulators.
 An inference is an argument with one conclusion block and at most one
 initial assumption block. Its initial ! is implicit. Both [P[a]]:[Q[a]]
@@ -302,6 +308,7 @@ _il='║'         #                                                           #
 _ma='╠'         #                                                           #
 _cl='╚'         #                                                           #
                 ############################################################# 
+_replacement_marker = '%'
 _im=':'         # Symbols for implication, assumpttion, new argument,       #
 _as='!'         # left and right bracket in expressions                     #  
 _na='@'         #                                                           # 
@@ -1097,6 +1104,12 @@ def _argument_shape(token):
     return tuple(blocks)
 
 
+def _replacement_shape(token):
+    """Recognise one or more slots followed by % and exactly one slot."""
+    return (token.endswith(_replacement_marker + "[]") and len(token) >= 5
+            and not token[:-3].replace("[]", ""))
+
+
 def _semantic_token(token):
     """Expand an implicit ! for comparison, keeping source offsets literal."""
     if token.startswith(_lb) and _argument_shape(token):
@@ -1190,7 +1203,7 @@ def _transcript_only(formula):
 def _isDeclarationToken(expression):
     """Return whether expression is a bare ordinary declaration formulator.
 
-    This refines isToken by excluding reserved argument formulators.
+    This refines isToken by excluding argument and replacement formulators.
     Variables and higher-arity bare ordinary formulators can declare parameters,
     context names, or selected witnesses; the operation that records the declaration
     determines its role. Conjunctors already fail isToken.
@@ -1198,7 +1211,7 @@ def _isDeclarationToken(expression):
     A successful classification says nothing about freshness or existing origins;
     the argument checks these separately when recording and closing steps.
     """
-    return isToken(expression) and not _argument_shape(expression)
+    return isToken(expression) and not _argument_shape(expression) and not _replacement_shape(expression)
     
     
 # ============================================================================
@@ -1913,7 +1926,7 @@ def _rewriteToken(name, exclude=(), literal_exclude=(), *, cursors=None, history
                               else _pr * _pm + str(counter - _pm)) + suffix
         literal = candidate.replace(NN, "")
         if (candidate not in exclude and literal not in literal_exclude
-                and not _argument_shape(candidate)):
+                and not _argument_shape(candidate) and not _replacement_shape(candidate)):
             if cursors is not None:
                 cursors[name] = counter + 1
             return exp(candidate)
@@ -2183,13 +2196,9 @@ _ExpressionNode = namedtuple(
 
 @_expression_cache(short_size=4096)
 def _fixedSemanticToken(token):
-    """Fix statement heads and the single reserved family of formulators.
-
-    A statement head consists solely of slots, possibly none. Such a
-    grouping is not a formulator. All other fixed tokens are argument
-    formulators, including those written with the initial ! implicit.
-    """
-    return not token.replace(_lb + _rb, "") or bool(_argument_shape(token))
+    """Fix statement heads, argument formulators and replacement formulators."""
+    return (not token.replace(_lb + _rb, "") or bool(_argument_shape(token))
+            or _replacement_shape(token))
 
 
 @_expression_cache
@@ -2307,7 +2316,10 @@ def _witness_scope(text):
 
 
 def _check_inferences(expression, fixed=()):
-    """Validate local and external witness scope in balanced text."""
+    """Validate witness scope and keep replacement instructions out of evidence."""
+    if ("]%[" in expression
+            and any(_replacement_shape(n.token) for n in _parsedExpression(str(expression)))):
+        raise ValueError("A replacement belongs in deduce and cannot serve as a fact.")
     if _im not in expression:
         return
     conflict, witnesses = _witness_scope(str(expression))
@@ -4097,7 +4109,7 @@ class ProofSource:
                            for (i, _), value in zip(note.positions, note.values))
 
 
-# Requests are instructions, never evidence. Only argument.rewrite checks them.
+# Requests are instructions, never evidence. Both rewrite and deduce check them.
 _Selection = namedtuple("_Selection", "kind source inputs take keep rename full_only outputs")
 _CheckedRewrite = namedtuple("_CheckedRewrite", "statement proof call embedded",
                              defaults=(None, None, None))
@@ -4146,7 +4158,8 @@ def use(source, *inputs, take=None, keep=(), rename=None, full_only=False, outpu
 
     take=(2,1,2) selects the second, first and second conclusions. keep=(1,3)
     retains the first and third written premises, counting declarations too.
-    Inputs fill declarations in order, skipping those explicitly retained.
+    In rewrite, inputs fill declarations in order, skipping those explicitly
+    retained. In deduce, give one replacement statement naming the inputs.
     Remaining unsupplied parameters and unproved conditions stay local. Set
     full_only=True to require complete discharge. Use outputs for fresh
     witnesses and rename for local names. To use earlier results of a child,
@@ -4158,6 +4171,111 @@ def use(source, *inputs, take=None, keep=(), rename=None, full_only=False, outpu
                       None if take is None else _positions_tuple(take, "take"),
                       _positions_tuple(keep, "keep", empty=True), _renamings(rename),
                       full_only, tuple(outputs))
+
+
+@_expression_cache
+def _replacement_statement(text):
+    """Parse a single replacement or a statement of replacements.
+
+    A percent sign in a longer name is literal. Only the root of each
+    component identifies the target, its argument names and the right side.
+    The cached result contains no information from the caller's context.
+    """
+    entries = []
+    for formula in components(text) if isSta(text) else (text,):
+        nodes = _expressionStructure(formula)
+        children = nodes[0].children
+        if not _replacement_shape(nodes[0].token):
+            raise ValueError("Expected a replacement [x][F[x]]%[W] or [a]%[W].")
+
+        def content(i):
+            return str(formula[nodes[i].start:nodes[i].end])
+
+        names = tuple(content(i) for i in children[:-2])
+        target = nodes[children[-2]]
+        if (not _isDeclarationToken(target.token) or
+                tuple(content(i) for i in target.children) != names):
+            raise ValueError("Write the target with exactly the listed names in their given order.")
+        body = content(children[-1])
+        if not isFor(body):
+            raise ValueError("The right side of a replacement must contain exactly one formula.")
+        if not names:
+            _check_inferences(body)
+        # The original v60 validators check the formal names and body here,
+        # and the vocabulary and actual occurrences at application time.
+        entries.append((target.token, abstract(names, body) if names else body))
+    return tuple(entries)
+
+
+def isReplacement(formula):
+    """Recognise one replacement. The selected inference determines applicability."""
+    if not isFor(formula):
+        return False
+    try:
+        _replacement_statement(str(formula))
+    except ValueError:
+        return False
+    return True
+
+
+def isReplacementStatement(statement):
+    """Recognise zero or more bracketed replacements, before checking their targets."""
+    if not isSta(statement):
+        return False
+    try:
+        _replacement_statement(str(statement))
+    except ValueError:
+        return False
+    return True
+
+
+def _deduction_inputs(rule, item, fixed, spellings):
+    """Align named replacements with the original declarations, without
+    constructing an expanded inference or changing its pins.
+    """
+    if not item.inputs:
+        return item, frozenset()
+    if len(item.inputs) != 1 or not isExp(item.inputs[0]):
+        raise ValueError("Supply one [ADA] statement containing the replacements for this inference.")
+    entries = _replacement_statement(str(item.inputs[0]))
+    parameters = _inference_parameters(rule, fixed)
+    available = set(parameters)
+    held = set()
+    if item.keep:
+        premises = components(_inference_parts(rule)[0])
+        if any(i > len(premises) for i in item.keep):
+            raise ValueError("A retained premise is outside this inference.")
+        held = {premises[i-1] for i in item.keep} & available
+    supplied = {}
+    for target, value in entries:
+        # A child's local declarations may already have been freshened.
+        # Resolve the written name at the child's own declaration.
+        if spellings is not None:
+            candidates = spellings.get(target, set()) & available
+            if len(candidates) != 1:
+                raise ValueError(f"{target!r} is not a unique input of the selected subargument.")
+            target, = candidates
+        if target not in available:
+            raise ValueError(f"{target!r} is not declared by the premise of this inference.")
+        if target in held:
+            raise ValueError(f"Cannot both retain and replace {target!r}.")
+        if target in supplied:
+            raise ValueError(f"More than one replacement for {target!r}.")
+        supplied[target] = value
+    free = [p for p in parameters if p not in held]
+    implicit = frozenset()
+    if any(p not in supplied for p in free[:len(supplied)]):
+        # A gap before a supplied parameter can be a real, still used
+        # parameter. Preserve it in the resulting conditional if needed.
+        implicit = frozenset(available - held - supplied.keys())
+    values = tuple(supplied[p] for p in free if p in supplied)
+    if implicit and item.outputs:
+        # Named outputs require full discharge. Let the ordinary v60
+        # omission check verify that each skipped input became unused.
+        last = max(i for i, p in enumerate(free) if p in supplied)
+        values = tuple(supplied.get(p, N) for p in free[:last+1])
+        implicit = frozenset()
+    return item._replace(inputs=values), implicit
 
 
 def _python_input(value):
@@ -4173,6 +4291,7 @@ def _python_input(value):
 class _RewriteNote(namedtuple("_RewriteNote", "selections order parts")):
     """The ordered instructions and evidence of a single simultaneous step."""
     __slots__ = ()
+    method = "rewrite"
 
     def python(self, receiver):
         """Reconstruct a standalone, expression-based rewrite in Python source."""
@@ -4181,7 +4300,10 @@ class _RewriteNote(namedtuple("_RewriteNote", "selections order parts")):
             if not isinstance(item.source, str):
                 raise ValueError("Name the original child argument when replaying a subproof.")
             args = [repr(str(item.source))]
-            args.extend(_python_input(value) for value in item.inputs)
+            if self.method == "deduce" and item.kind == "use":
+                args.extend(repr(str(value)) for value in item.inputs)
+            else:
+                args.extend(_python_input(value) for value in item.inputs)
             if item.take is not None:
                 args.append(f"take={item.take!r}")
             if item.keep:
@@ -4195,7 +4317,13 @@ class _RewriteNote(namedtuple("_RewriteNote", "selections order parts")):
             expressions.append("ada." + item.kind + "(" + ", ".join(args) + ")")
         if self.order is not None:
             expressions.append(f"order={self.order!r}")
-        return receiver + ".rewrite(" + ", ".join(expressions) + ")"
+        return receiver + "." + self.method + "(" + ", ".join(expressions) + ")"
+
+
+class _DeduceNote(_RewriteNote):
+    """Keep the written replacements as well as each checked application."""
+    __slots__ = ()
+    method = "deduce"
 
 
 def _renamed_selection(expression, rename, fixed):
@@ -4364,7 +4492,7 @@ def _show_justification(note, fixed, renamed, statement, reading, dialect):
                 label += " renaming " + str(dict(item.rename))
             operations.append(label)
         suffix = " in order " + str(note.order) if note.order else ""
-        return labelled("Rewrite " + " | ".join(operations) + suffix)
+        return labelled(note.method.capitalize() + " " + " | ".join(operations) + suffix)
     if note is _restatement:
         return labelled("Citation")
     if isinstance(note, _Introduction):
@@ -7858,7 +7986,7 @@ class argument():
         return self._record("conclusion", part.statement, name, part.proof or N,
                             call=part.call, embedded=part.embedded)
 
-    def _retained_application(self, rule, item):
+    def _retained_application(self, rule, item, implicit=()):
         """Make retained premises explicit and check the full local application.
 
         An unspecified declaration stays a parameter. A protected declaration
@@ -7874,6 +8002,7 @@ class argument():
             raise ValueError("A retained premise is outside this inference.")
         protect = set(item.keep)
         held = {premises[i-1] for i in protect if _isDeclarationToken(premises[i-1])}
+        held.update(implicit)
         parameters = _inference_parameters(rule, fixed)
         if len(item.inputs) > len(set(parameters) - held):
             raise ValueError("Too many specialisations for the unprotected parameters.")
@@ -7908,11 +8037,13 @@ class argument():
         # conclusion that will eventually be omitted.
         instance = _instantiate_inference(rule, values, local, set(), history=self._name_history)
         conditions, _ = _inference_parts(instance)
+        used = set(reservedTokens(instance)) if implicit else ()
         pending = iter(components(conditions))
         assumptions, seen = [], set()
         for i, premise in enumerate(premises, 1):
             if premise in parameters:
-                if premise in retained and premise not in seen:
+                if (premise in retained and premise not in seen
+                        and (premise not in implicit or retained[premise] in used)):
                     assumptions.append(retained[premise])
                     seen.add(premise)
                 continue
@@ -7950,7 +8081,7 @@ class argument():
         note = note._replace(positions=positions)
         return _CheckedRewrite(application, proof, note)
 
-    def _resolve_selection(self, item):
+    def _resolve_selection(self, item, *, deducing=False):
         """Read one independent instruction against the unchanged context."""
         fixed = self._fixed_tokens
         source, selection = item.source, ()
@@ -7959,8 +8090,9 @@ class argument():
                 raise ValueError("Use close(child, *facts) to choose a subargument's results first.")
             source, selection = source.source, source.inputs
         child = isinstance(source, argument)
+        spellings = None
         if child:
-            spellings = {} if item.rename else None
+            spellings = {} if item.rename or (deducing and item.kind == "use" and item.inputs) else None
             origin = self._check_child(source, item.inputs if item.kind == "close" else selection,
                                        intact=item.kind == "cite", spellings=spellings, replay=False)
             if item.rename:
@@ -8002,10 +8134,13 @@ class argument():
                 receiver._citation_index = index
             if item.rename:
                 _renamed_selection(rule, item.rename, fixed)
-            if item.keep or item.rename:
+            implicit = ()
+            if deducing:
+                item, implicit = _deduction_inputs(rule, item, fixed, spellings)
+            if item.keep or item.rename or implicit:
                 if item.outputs:
                     raise ValueError("Name fresh outputs separately from retained inputs.")
-                part = receiver._retained_application(rule, item)
+                part = receiver._retained_application(rule, item, implicit)
             else:
                 part = receiver._check_application(rule, item.inputs, item.full_only, item.outputs)
             result = part.statement
@@ -8041,15 +8176,61 @@ class argument():
         sibling result cannot act as evidence or supply a new parameter.
         Empty requests add no proof line. Introduction by equality is separate.
         """
+        return self._simultaneous(selections, order, name, _RewriteNote)
+
+    @_notebook_operation
+    def deduce(self, *selections, replacements=None, order=None, name=""):
+        """Check one deduction with replacements written as [ADA] expressions.
+
+        A.deduce(rule, "[x][F[x]]%[P[x]]") and the reversed argument order
+        select an established inference and replace its input F[]. To supply
+        multiple inputs use "[[x]%[a]][[y]%[b]]" or pass the replacements
+        separately, as in A.deduce("[y]%[b]", rule, "[x]%[a]").
+        Targets match the source's declarations by name and arity. Their
+        order in the statement is immaterial. The right sides act together.
+
+        For several independent selections use A.deduce(ada.use(rule, text),
+        ada.cite(fact), ada.close(child), ...). Each use takes at most one
+        replacement statement. The options of use and order are as in
+        rewrite. An ordinary string on its own cites the fact unchanged.
+        Use ada.use(rule) to apply a rule without replacements.
+        """
+        if replacements is not None:
+            if len(selections) != 1:
+                raise ValueError("Specify one source for this replacement statement.")
+            selections = (use(selections[0], replacements),)
+        elif len(selections) > 1 and not any(isinstance(x, _Selection) for x in selections):
+            # Only the outer shape distinguishes the rule from replacements.
+            # In particular, a replacement can itself contain an inference.
+            rule, specs = None, []
+            for value in selections:
+                if isinstance(value, argument) or isInf(value[1:-1] if isValue(value) else value):
+                    if rule is not None:
+                        raise ValueError("Group each inference with its own replacements using ada.use.")
+                    rule = value
+                elif isExp(value):
+                    specs.append(value)
+                else:
+                    raise ValueError("Write the replacements as [ADA] expressions.")
+            if rule is None:
+                raise ValueError("Supply an inference and replacements, or use cite for facts.")
+            text = specs[0] if len(specs) == 1 else "".join(
+                s if isSta(s) else "[" + s + "]" for s in specs)
+            selections = (use(rule, text),)
+        return self._simultaneous(selections, order, name, _DeduceNote)
+
+    def _simultaneous(self, selections, order, name, record):
+        """Check independent selections against a single context and commit once."""
         self._require_open()
+        deducing = record is _DeduceNote
         instructions, parts = [], []
         for item in selections:
             if isinstance(item, str):
                 item = cite(item)
             if not isinstance(item, _Selection):
                 raise TypeError("Select a fact, cite(...), close(child), or use(rule, ...).")
-            instruction, part = self._resolve_selection(item)
-            instructions.append(instruction)
+            instruction, part = self._resolve_selection(item, deducing=deducing)
+            instructions.append(item if deducing else instruction)
             parts.append(part)
         if any(i.outputs for i in instructions):
             # A user-selected output must never turn into an alias of an
@@ -8071,7 +8252,7 @@ class argument():
         if not result:
             return N
         _check_inferences(_im + result, self._fixed_tokens)
-        note = _RewriteNote(tuple(instructions), order, tuple(parts))
+        note = record(tuple(instructions), order, tuple(parts))
         proof = exp("".join(p.proof for p in parts if p.proof))
         return self._commit_rewrite(_CheckedRewrite(result, proof, note), name)
 

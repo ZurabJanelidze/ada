@@ -67,6 +67,42 @@ test('v60 validates the complete selection list and counts a mixed rewrite once'
   for (const kernel of ['53','54','55','57','58','59']) reject(text,0,true,kernel);
 });
 
+test('v60 deduce reads one replacement statement per use and counts the combined application once',()=>{
+  const text=body(
+    "theory.assume('[a][b][R[][]][P[]]')",
+    "theory.assume('[[x][F[]]:[F[x]]][[x]:[w][R[x][w]]][:[P[a]]]')",
+    "theory.deduce(ada.use('[x]:[w][R[x][w]]', '[x]%[a]', full_only=True, outputs=('c',)), ada.use(':[P[a]]'))",
+    "theory.deduce(ada.cite('P[a]'), ada.cite('R[a][c]'))",
+    "proof_1 = ada.argument(theory)",
+    "proof_1.deduce(ada.use('[x][F[]]:[F[x]]', '[[t][F[t]]%[P[t]]][[x]%[b]]', take=(1,)), ada.cite('P[a]'), order=(2, 1))",
+    "proof_1.deduce(ada.use('[x]:[w][R[x][w]]', keep=(1,)))",
+    "proof_1.end()", "theory.conclude(proof_1)"
+  );
+  assert.equal(validateReplay(text,0,true,'60'),text);
+  assert.equal(countDeductions(text),3);
+  assert.deepEqual(countFormulators(text),{formulators:5,theoremFormulators:0});
+  for (const kernel of ['53','54','55','57','58','59']) reject(text,0,true,kernel);
+});
+
+test('deduce accepts quoted replacement data only inside validated v60 selections',()=>{
+  const literal = body(
+    "theory.deduce(ada.cite('quoted ada.use(whatever)'))",
+    "theory.deduce(ada.use('r', \"[a]%[P[b'], outputs=('fake',)]\"))"
+  );
+  assert.equal(validateReplay(literal,0,true,'60'),literal);
+  assert.equal(countDeductions(literal),1);
+  assert.deepEqual(countFormulators(literal),{formulators:0,theoremFormulators:0});
+  for(const args of [
+    '', "'rule', '[x]%[a]'", "ada.use('r', '[x]%[a]', '[y]%[b]')",
+    "ada.use('r', ada.N)", "ada.use('r', ada.abstract(('x',), 'P[x]'))",
+    "ada.use('r', '[x]%[a]' + '[y]%[b]')", "ada.use('r', f'{x}')",
+    "ada.use('r', unexpected())", "ada.use('r', '[x]%[a]'), ada.other('r')",
+    "ada.use('r', '[x]%[a]'), order=(0,)", "ada.use('r', outputs=(unknown,))"
+  ]) reject(body('theory.deduce('+args+')'),0,true,'60');
+  reject(body("proof_99.deduce(ada.use('r'))"),0,true,'60');
+  reject(body("theory.deduce(ada.use('r', '[x]%[a]')); unexpected()"),0,true,'60');
+});
+
 test('v60 accepts only emitted constructors, literals and positive selection numbers',()=>{
   for(const args of [
     '', "'P[a]'", 'ada.cite(ada.N)', "ada.use(ada.N)", "ada.use('r', 'x' + 'y')",

@@ -160,12 +160,12 @@ const similarHelp='Try the preceding derivation with this goal. If it does not f
 const normalizeSimilarly=text=>text.replace(/^(\s*Similarly),/i,'$1 ');
 // Keep one declaration kind for Formulators and the older Notation spelling.
 // Leave the original text intact for offsets, highlighting and source editing.
-const commandKey=word=>word.trim().replace(/\s+/g,' ').toLowerCase().replace(/^formulators(?=:?$)/,'notation')
+const commandKey=word=>word.trim().replace(/\s+/g,' ').toLowerCase().replace(/^formulators(?=:?$)/,'notation').replace(/^deduce(?=:?$)/,'conclude')
  .replace(/^theorem-definition(?=:?$)/,'introduce').replace(/^axiom-definition(?=:?$)/,'definition');
 const stepLabels=Object.fromEntries(stepWords.map(word=>[commandKey(word),word]));
 const isProofStep=cmd=>Object.hasOwn(stepLabels,cmd);
 const stepAlternatives=stepWords.join('|').replaceAll(' ','\\s+');
-const stepPattern=pattern=>new RegExp(pattern.source.replace('STEP',stepAlternatives),pattern.flags);
+const stepPattern=pattern=>new RegExp(pattern.source.replace('STEP',stepAlternatives).replace(/\bConclude\b/i,'(?:Conclude|Deduce)'),pattern.flags);
 const stepHead=stepPattern(/^(\s*)((?:STEP)\b:?|(?:Theorem|Axiom)-Definition:?|\w+:?)/i);
 const stepPrefix=stepPattern(/^\s*(?:STEP|(?:Theorem|Axiom)-Definition|\w+)\b/i);
 const syntax={
@@ -725,7 +725,7 @@ function proofSentences(text,hardBreak){
    if(/^Step\s*:/i.test(header)&&header.match(customStepHead)?.[0]===header)continue;
    if(header==='Step.'&&nextLead.test(text.slice(start,p+1))&&text.slice(p+1).trim())continue;
    if(p+1<text.length&&!/\s/.test(text[p+1])){
-     if(!/^(?:Step|Assume|Suppose|Next|Now\s+(?:let|assume)|Let|Introduce|Theorem-Definition|Definition\s+\(Theorem\)(?=[:.\s]|$)|Conclude|Then|So|Therefore|Thus|Hence|This|We|Similarly|QED)\b/i.test(text.slice(p+1))||
+     if(!/^(?:Step|Assume|Suppose|Next|Now\s+(?:let|assume)|Let|Introduce|Theorem-Definition|Definition\s+\(Theorem\)(?=[:.\s]|$)|Conclude|Deduce|Then|So|Therefore|Thus|Hence|This|We|Similarly|QED)\b/i.test(text.slice(p+1))||
         /(?:[$@]|^|\s)[A-Za-z_]\w*$/.test(text.slice(start,p))&&importList().some(x=>text.slice(start,p).endsWith(x.alias)))continue
    }
    // Keep a numbered (possibly titled) step header with its own body.
@@ -1702,6 +1702,7 @@ function resolvedCommand(rows,i){
    s=s.slice(0,from-start)+insert+s.slice(to-start);
  // Prove handles both a literal expression and a reference to a target.
  if(row.choice)return 'Prove !choose '+s;
+ if(row.cmd==='conclude'&&/^\s*Deduce\b/i.test(row.clean))return 'Deduce '+s;
  if(row.cmd==='conclude'&&hits.hint)return 'Prove '+s.replace(/^that\s+/i,'');
  if(row.cmd==='similarly')return 'Similarly '+s;
  return (isProofStep(row.cmd)?'Prove':row.cmd)+' '+s

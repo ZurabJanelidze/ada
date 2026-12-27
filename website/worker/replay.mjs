@@ -41,24 +41,29 @@ const premise = line(r`    (${owner})\.assume\(${str}\)`);
 // v60 exports a single call with an ordered list of independently checked
 // sources. Read a whole selection at a time, so quoted text can never supply a
 // step, a name or an option. Keep the accepted grammar as narrow as the emitter.
-const rewriteStart = new RegExp(r`^(${owner})\.rewrite\(`);
+const rewriteStart = new RegExp(r`^(${owner})\.(rewrite|deduce)\(`);
 const indices = r`\([1-9]\d*,(?: [1-9]\d*(?:, [1-9]\d*)*)?\)`;
-const rewriteSource = new RegExp(r`(?:ada\.cite\(${str}\)|ada\.(use)\(${str}` +
-  r`(?:, (?:${literal}|ada\.N))*(?:, take=${indices})?(?:, keep=${indices})?` +
+const selectionGrammar = inputs => new RegExp(r`(?:ada\.cite\(${str}\)|ada\.(use)\(${str}` +
+  r`${inputs}(?:, take=${indices})?(?:, keep=${indices})?` +
   r`(?:, full_only=True)?(?:, outputs=(${tuple}))?\))`, 'y');
+const rewriteSource = selectionGrammar(r`(?:, (?:${literal}|ada\.N))*`);
+// Deduce receives at most one quoted ADA statement per application. The
+// kernel checks its replacements, including the binding of each target.
+const deduceSource = selectionGrammar(r`(?:, ${str})?`);
 const rewriteEnd = new RegExp(r`(?:, order=${indices})?\)$`, 'y');
 function readRewrite(text) {
   const start = rewriteStart.exec(text);
   if (!start) return null;
+  const source = start[2] === 'deduce' ? deduceSource : rewriteSource;
   let pos = start[0].length, applies = false;
   const outputs = [];
   for (;;) {
-    rewriteSource.lastIndex = pos;
-    const item = rewriteSource.exec(text);
+    source.lastIndex = pos;
+    const item = source.exec(text);
     if (!item) return null;
     if (item[1]) applies = true;
     if (item[2]) outputs.push(item[2]);
-    pos = rewriteSource.lastIndex;
+    pos = source.lastIndex;
     if (!text.startsWith(', ada.', pos)) break;
     pos += 2;
   }
@@ -66,11 +71,11 @@ function readRewrite(text) {
   return rewriteEnd.test(text) ? {owner:start[1], applies, outputs} : null;
 }
 
-// Measure the selected edition's validated replay. A simultaneous rewrite
+// Measure the selected edition's validated replay. A rewrite or deduce step
 // with one or more applications counts once. Pure citations and the transfer
 // of a completed child do not count as applications.
 export function countDeductions(source) {
-  const application = /^(?:theory(?:_\d+)?|proof_\d+(?:_\d+)*|p\d+)\.(?:(?:conclude|_apply)\((?:['"]|ada\.abstract\()|(rewrite)\([^\n]*)/gm;
+  const application = /^(?:theory(?:_\d+)?|proof_\d+(?:_\d+)*|p\d+)\.(?:(?:conclude|_apply)\((?:['"]|ada\.abstract\()|(rewrite|deduce)\([^\n]*)/gm;
   let count = 0;
   for (const match of source.matchAll(application))
     if (!match[1] || readRewrite(match[0])?.applies) count++;
@@ -165,7 +170,7 @@ function moduleFormulators(source,roots) {
       // An explicit output selected at theory level also pins a name.
       const outputs=text.slice(text.lastIndexOf(', full_only=True, outputs=('));
       for(const token of outputs.match(quoted)||[]) add(spelling(token));
-    } else if(text.includes('.rewrite(')) {
+    } else if(text.includes('.rewrite(') || text.includes('.deduce(')) {
       const step = readRewrite(text);
       if (step && roots.has(step.owner)) for (const tuple of step.outputs)
         for(const token of tuple.match(quoted)||[]) add(spelling(token));

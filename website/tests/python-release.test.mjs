@@ -387,18 +387,25 @@ print(json.dumps(report))`;
       '', 'Axiom 2.8. For any x, if P(x) then Q(x).',
       'Axiom 2.9. P(a).',
       'Theorem 2.10. P(a), Q(a), V(a,a).',
-      'Conclude as in Axiom 2.9 and by Axiom 2.8 with a and by Axiom 2.5 with V(,): P(a), Q(a), V(a,a). QED.'
+      'Conclude as in Axiom 2.9 and by Axiom 2.8 with a and by Axiom 2.5 with V(,): P(a), Q(a), V(a,a). QED.',
+      'Theorem 2.11. V(a,P(a)).',
+      'Deduce by Axiom 2.5 with [x][F[x]]%[V[x][P[x]]]: V(a,P(a)). QED.'
     ].join('\n');
     const result=spawnSync(python,['-B','-c',check,kernel],{encoding:'utf8',input,timeout:120000});
     assert.equal(result.status,0,result.stderr);
     const report=JSON.parse(result.stdout);
     assert.equal(report.complete,true);
-    assert.equal(report.confirmed,kernel==='60'?5:['58','59'].includes(kernel)?4:kernel==='57'?2:1);
+    assert.equal(report.confirmed,kernel==='60'?6:['58','59'].includes(kernel)?4:kernel==='57'?2:1);
     if (kernel==='60') {
-      const combined=report.python.bodies.at(-1).split('\n').filter(line=>line.includes('.rewrite('));
+      const steps=report.python.bodies.at(-1).split('\n');
+      const combined=steps.filter(line=>line.includes('.rewrite('));
       assert.equal(combined.length,1);
       assert.equal(combined[0].match(/ada\.use\(/g)?.length,2);
       assert.ok(combined[0].includes('ada.cite('));
+      const deduced=steps.filter(line=>line.includes('.deduce('));
+      assert.equal(deduced.length,1);
+      assert.ok(deduced[0].includes('.deduce(ada.use('));
+      assert.ok(deduced[0].includes('[x][F[x]]%[V[x][P[x]]]'));
     }
     if (['58','59','60'].includes(kernel)) {
       const steps=report.python.bodies.at(-1);
@@ -407,9 +414,9 @@ print(json.dumps(report))`;
     }
     assert.equal(report.version??checker.version,checker.kernels[kernel]);
     const archive=await pythonArchive(items,report.python,false,kernel);
-    // The local module has three individual applications and one combined
+    // The local module has four individual applications and one combined
     // application. The inherited proof and the citation do not add to it.
-    if (kernel==='60') assert.equal(archive.deductions,4);
+    if (kernel==='60') assert.equal(archive.deductions,5);
     const tmp=mkdtempSync(join(tmpdir(),'ada-checked-zip-'));
     t.after(()=>rmSync(tmp,{force:true,recursive:true}));
     for (const file of readZip(Buffer.from(archive.parts.join(''),'base64')))
@@ -428,6 +435,7 @@ assert ada.isArg(rule) == (sys.argv[2] in ('59', '60'))
 assert ada.isInf('!'+rule) == (sys.argv[2] in ('59', '60'))
 assert ada.isArg('!'+rule)
 assert hasattr(ada.argument, 'rewrite') == (sys.argv[2] == '60')
+assert hasattr(ada.argument, 'deduce') == (sys.argv[2] == '60')
 `,tmp,kernel],{encoding:'utf8',timeout:120000});
       assert.equal(inspect.status,0,inspect.stderr);
     }

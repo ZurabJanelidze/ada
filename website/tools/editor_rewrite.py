@@ -1,16 +1,33 @@
 """Add simultaneous conclusions to the editor and v60 publication checker."""
 
+
+def deduction_commands(html, once):
+    """Keep Deduce in the manuscript and classify it as a conclusion for layout."""
+    marker = ".replace(/^formulators(?=:?$)/,'notation')"
+    html = once(html, marker, marker + ".replace(/^deduce(?=:?$)/,'conclude')")
+    marker = "pattern.source.replace('STEP',stepAlternatives)"
+    html = once(html, marker, marker + r".replace(/\bConclude\b/i,'(?:Conclude|Deduce)')")
+    marker = " if(row.cmd==='conclude'&&hits.hint)"
+    html = once(html, marker, r""" if(row.cmd==='conclude'&&/^\s*Deduce\b/i.test(row.clean))return 'Deduce '+s;
+""" + marker)
+    return once(html, '|Conclude|Then|So|Therefore|Thus|Hence|This|We|Similarly|QED)',
+                '|Conclude|Deduce|Then|So|Therefore|Thus|Hence|This|We|Similarly|QED)')
+
+
 # Parse explicit choices only. The engine has one source of truth for rules,
 # citations, template bodies and witnesses, including imported references.
 REWRITES = r'''
 _REWRITE_NOTE = getattr(ada, '_RewriteNote', ())
+_DEDUCE_NOTE = getattr(ada, '_DeduceNote', ())
 _REWRITE_MARKERS = re.compile(
     r'[()\[\]{}⟨⟩]|(?<!\S)(and\s+(?:by|as\s+in)|taking|keeping|in\s+order)(?!\S)', re.I)
 
 
-def _rewrite_clauses(body):
+def _rewrite_clauses(body, *, deduce=False):
     """Split only outer selections. Leave nested formulas and input lists intact."""
     if not _REWRITE_NOTE or not re.match(r'(?:by|as\s+in)\s+', body, re.I):
+        if deduce:
+            raise ValueError('Start a deduction with “by” or “as in” and a reference.')
         return
     clauses = []
     level = begin = 0
@@ -37,7 +54,7 @@ def _rewrite_clauses(body):
             if marker in fields:
                 raise ValueError('Use “taking” and “keeping” at most once per selection.')
             field, begin = marker, match.end()
-    if not clauses and not field:
+    if not clauses and not field and not deduce:
         return
     fields[field] = body[begin:].strip()
     clauses.append(fields)
@@ -75,8 +92,20 @@ def _inspected_instance(note, inputs, instantiate):
     return instantiate(rule, inputs, fixed, set(fixed)), fixed
 
 
-def _rewrite_conclusion(A, clauses, refs):
+def _deduce(A, body, refs, B, named, *, annotation=None):
+    """Read only explicit replacements, even for a single inference."""
+    clauses = _rewrite_clauses(body, deduce=True)
+    return _rewrite_conclusion(A, clauses, refs, deduce=True, named=named)
+
+
+def _rewrite_conclusion(A, clauses, refs, *, deduce=False, named=None):
     """Resolve all references in the incoming scope, then record one deduction."""
+    def citation(text):
+        if deduce:
+            # Resolve imports in references only, leaving raw ADA intact.
+            text = _WORD_IMPORT.sub(lambda m: _named_call(m[0], named).removesuffix('()'), text)
+        return _word_citation(text, refs)
+
     selections, aliases = [], {}
     order = _rewrite_positions(clauses[-1].get('in'))
     for item in clauses:
@@ -87,10 +116,10 @@ def _rewrite_conclusion(A, clauses, refs):
         if cite:
             if keep or take:
                 raise ValueError('Use “by” to choose conclusions or keep premises of an inference.')
-            selections.append(ada.cite(_word_citation(text[cite.end():], refs)))
+            selections.append(ada.cite(citation(text[cite.end():])))
             continue
         fields = _word_sections(re.sub(r'^by\s+', '', text, flags=re.I), ('with','calling'))
-        source = _word_citation(fields[''], refs)
+        source = citation(fields[''])
         parts = ada.components(source)
         if len(parts) != 1 or not ada.isInf(parts[0]):
             if len(fields) == 1 and not keep and not take and parts:
@@ -98,19 +127,23 @@ def _rewrite_conclusion(A, clauses, refs):
                 continue
             raise ValueError('Select one inference after “by” or cite a fact with “as in”.')
         rule, = parts
-        params = ada._inference_parameters(rule, A._fixed_tokens)
-        if keep:
-            given = ada.components(ada._inference_parts(rule)[0])
-            held = {given[n-1] for n in keep if n <= len(given)}
-            params = [p for p in params if p not in held]
-        values = (_contradiction_input(fields.get('with'), rule, A._fixed_tokens, refs)
-                  or _word_inputs(fields.get('with'), params, refs))
+        if deduce:
+            inputs = (fields['with'],) if 'with' in fields else ()
+        else:
+            params = ada._inference_parameters(rule, A._fixed_tokens)
+            if keep:
+                given = ada.components(ada._inference_parts(rule)[0])
+                held = {given[n-1] for n in keep if n <= len(given)}
+                params = [p for p in params if p not in held]
+            values = (_contradiction_input(fields.get('with'), rule, A._fixed_tokens, refs)
+                      or _word_inputs(fields.get('with'), params, refs))
+            inputs = tuple(ada.N if v is None else v for v in values)
         outputs = _word_outputs(fields.get('calling'), rule, A._fixed_tokens, refs)
         outputs, extra = _fresh_outputs(A, outputs, refs)
         aliases.update(extra)
-        inputs = tuple(ada.N if v is None else v for v in values)
         selections.append(ada.use(rule, *inputs, take=take, keep=keep, outputs=outputs))
-    result = A.rewrite(*selections, order=order)
+    operation = A.deduce if deduce else A.rewrite
+    result = operation(*selections, order=order)
     if aliases:
         refs.aliases = {**(refs.aliases or {}), **aliases}
     return result
@@ -121,12 +154,37 @@ def _rewrite_conclusion(A, clauses, refs):
 
 def install(code, once):
     """Share the v60 parser. Older runtime digests must remain unchanged."""
+    # Share the conclusion lifecycle, but skip all input inference for Deduce.
+    marker = '    match = _COMMAND.fullmatch(text)'
+    code = once(code, marker, r"""    deduction = re.fullmatch(r'Deduce(?=:|\s|$):?\s*(.*)', text, re.I)
+    if deduction and _DEDUCE_NOTE:
+        return 'deduce', deduction[1]
+""" + marker)
+    marker = '        kind, body = _parse(source)'
+    code = once(code, marker, marker + """
+        deduce = kind == 'deduce'
+        if deduce:
+            kind = 'conclude'""")
+    marker = '                        if restored and index in restored and not prefix and not frame.parent:'
+    code = once(code, marker, """                        if deduce:
+                            value = _explicit_conclusion(A, body, refs, B, named, annotation, deduce=True)
+                        elif restored and index in restored and not prefix and not frame.parent:""")
     marker = 'def _conclusion_annotation(body):'
-    code = once(code, marker, REWRITES + marker)
+    code = once(code, marker, REWRITES + 'def _conclusion_annotation(body, *, deduce=False):')
+    code = once(code, 'body, annotation = _conclusion_annotation(body)',
+                'body, annotation = _conclusion_annotation(body, deduce=deduce)')
     code = once(code, r"    if ':' in body and re.match(r'by\s+', body, re.I):",
-                r"""    if ':' in body and (re.match(r'by\s+', body, re.I) or
+                r"""    if ':' in body and (deduce or re.match(r'by\s+', body, re.I) or
                          (_REWRITE_NOTE and re.match(r'as\s+in\s+', body, re.I)
                           and re.search(r'\sand\s+by\s+', body, re.I))):""")
+    code = once(code, "if body[i-1] == ']' and body.startswith(':[',i):",
+                "if not deduce and body[i-1] == ']' and body.startswith(':[',i):")
+    marker = 'def _explicit_conclusion(A, body, refs, B, named, annotation):'
+    code = once(code, marker, marker[:-2] + """, *, deduce=False):
+    conclude = _deduce if deduce else _word_conclude""")
+    for marker in ('        return _word_conclude(A, body, refs, B, named)',
+                   '    actual = _word_conclude(trial, body, refs, B, named, annotation=annotation)'):
+        code = once(code, marker, marker.replace('_word_conclude(', 'conclude('))
     marker = '    text = _WORD_IMPORT.sub(imported, body)'
     code = once(code, marker, marker + """
     selections = _rewrite_clauses(text)
@@ -137,7 +195,7 @@ def install(code, once):
     # A mismatched annotation must never trigger a chain of corrective steps
     # on a line that explicitly requested one simultaneous deduction.
     code = once(code, '        if not _derive_order(trial, actual, stated):',
-                """        if (_rewrite_clauses(body) or not _derive_order(trial, actual, stated)):""")
+                """        if (deduce or _rewrite_clauses(body) or not _derive_order(trial, actual, stated)):""")
     # A compound line has its own display note, not one rule and argument list.
     code = once(code, '        if call and call is not ada._restatement and not isinstance(call, ada._Introduction):',
                 '        if isinstance(call, ada._ApplicationNote):')
@@ -158,15 +216,18 @@ def install(code, once):
     code = once(code, marker, """    stop = len(A._steps)
     if written and stop == start+1 and isinstance(A._display_notes.get(start, (None,))[0], _REWRITE_NOTE):
         history['rewrite', id(A._steps), start] = written
-        history[_origin(key, prefix)] = ['Proof', 'Conclude '+written, 'QED']
+        command = 'Deduce ' if isinstance(A._display_notes[start][0], _DEDUCE_NOTE) else 'Conclude '
+        history[_origin(key, prefix)] = ['Proof', command+written, 'QED']
         return
     def useful(i):""")
     marker = '            elif isinstance(call, ada._Introduction):\n                # Recover the equation'
     code = once(code, marker, """            elif isinstance(call, _REWRITE_NOTE):
                 source = (written or {}).get(('rewrite', id(steps), i))
+                if isinstance(call, _DEDUCE_NOTE) and not source:
+                    raise ValueError('This deduction needs its original replacements.')
                 if not source:
                     raise ValueError('This rewrite needs its original references.')
-                lines.append(command + source)
+                lines.append(('Deduce ' if isinstance(call, _DEDUCE_NOTE) else command) + source)
             elif isinstance(call, ada._Introduction):
                 # Recover the equation""")
     # One simultaneous rewrite is not a single-application search hint.
