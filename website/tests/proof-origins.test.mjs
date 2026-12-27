@@ -10,6 +10,10 @@ import {publicationProofKeys,proofFingerprint,localOriginKeys} from '../worker/d
 import {generatedSourceHash} from '../worker/index.mjs';
 import {generatedField, portableOrigins, generatedProofStamps, entirelyGenerated, matchingDraftProofStamps} from '../worker/proof-origins.mjs';
 import {refreshOrigins} from '../tools/proof-origins.mjs';
+import {encodeSource} from '../worker/workspace-source.mjs';
+import {publicationSource} from '../tools/release-checks.mjs';
+import {backfillStructure} from '../tools/structure-backfill.mjs';
+import {gzipSync} from 'node:zlib';
 
 const hash=text=>createHash('sha256').update(text).digest('hex');
 const body='Theory 1 (A).\nTheorem 1.1. For any x, if P(x) then P(x).\nLet x be such that P(x). Conclude P(x). QED.';
@@ -92,6 +96,43 @@ function saved(item={},overrides={}) {
   const strategySeal=proofFingerprint([seal,strategies]);
   return '// @proofs v1 '+JSON.stringify({context,keys,codes,edges,seal,strategies,strategySeal,...overrides})+'\n'+body;
 }
+
+test('maintenance checks the original multipart source and stops on missing or damaged parts',async t=>{
+  const db=new DatabaseSync(':memory:');
+  const tmp=mkdtempSync(join(tmpdir(),'ada-source-test-'));
+  t.after(()=>{db.close();rmSync(tmp,{recursive:true,force:true})});
+  for(const name of readdirSync(migrations).sort())if(name.endsWith('.sql'))db.exec(sql(name));
+  const raw='\uFEFF'+saved({},{notes:'𝒜λ'.repeat(730000)});
+  const {stored,parts}=await encodeSource(raw);
+  assert.ok(parts.length>4);
+  const select=sql=>db.prepare(sql).all();
+  db.exec("INSERT INTO accounts VALUES('a','author','s','v',1,'today')");
+  db.prepare("INSERT INTO drafts(id,owner,title,raw,revision,updated_at) VALUES ('d','a','Book',?,1,'today')").run(stored);
+  db.prepare(`INSERT INTO publications
+    (id,draft_id,revision,edition,author,title,raw,manuscript_hash,use_boolean,parents,ancestors,summary,published_at,proof_stats)
+    VALUES('p','d',1,1,'author','Book',?,?,0,'[]','[]','','today',?)`)
+    .run(stored,hash(body),JSON.stringify(stats(raw)));
+  const put=db.prepare('INSERT INTO workspace_source_parts(source,part,data) VALUES(?,?,?)');
+  parts.forEach((data,i)=>put.run(stored,i,data));
+  const read=()=>publicationSource(select,{id:'p',publishedAt:'today'}).raw;
+  assert.equal(hash(read()),hash(raw));
+  let scans=0;
+  const count=await backfillStructure({execute:select,log(){},inspect:async text=>{
+    scans++;
+    assert.equal(hash(text),hash(raw));
+    return {structure:'S',structureLines:[{value:'S'},{value:'S'},{value:'S'}]};
+  }});
+  assert.equal(scans,1);
+  assert.equal(count.publications.S+count.drafts.S,2);
+  const credit=()=>refreshOrigins({tmp,select,log(){},apply:path=>db.exec(readFileSync(path,'utf8'))});
+  await credit();
+  assert.equal(select('SELECT ada_source_hash FROM publications')[0].ada_source_hash,hash(raw));
+  db.exec('UPDATE publications SET ada_source_hash=NULL; DELETE FROM workspace_source_parts WHERE part=1');
+  assert.throws(read,/source parts/);
+  put.run(stored,1,gzipSync('changed').toString('base64'));
+  await assert.rejects(credit,/checksum/);
+  assert.equal(select('SELECT ada_source_hash FROM publications')[0].ada_source_hash,null);
+});
 
 test('legacy strategy attribution requires a complete, valid record and cannot override explicit origins',async()=>{
   const valid=saved(),{seal}=JSON.parse(valid.split('\n')[0].slice('// @proofs v1 '.length));

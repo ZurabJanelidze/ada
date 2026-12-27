@@ -618,7 +618,7 @@ function workspaceAPI(resolvedParents){
      const current=liveCopy();
      return !sameDraft(current,submitted)||JSON.stringify(current.proofs)!==JSON.stringify(submitted.proofs)
    },
-   recordProofs(raw,stats){
+   recordProofs(raw,stats,maxSourceBytes){
      if(active!==owner||!submitted||!raw.endsWith(submitted.source))return null;
      flushDraft();
      if(!sameDraft(fileCopy(owner),submitted))return null;
@@ -649,7 +649,7 @@ function workspaceAPI(resolvedParents){
      if(record?.originProofs && record.context===view.context && prefix.startsWith(marker)){
        const header=prefix.slice(marker.length,prefix.indexOf('\n'));
        const sealed=file({...record,importSeal:proofFingerprint(['ADA53.1/imports',header,record.seal])});
-       if(new TextEncoder().encode(sealed).length<=1800000)return sealed
+       if(maxSourceBytes===null||new TextEncoder().encode(sealed).length<=maxSourceBytes)return sealed
      }
      return file(record)
    },

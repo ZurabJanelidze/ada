@@ -164314,7 +164314,7 @@ function workspaceAPI(resolvedParents){
      const current=liveCopy();
      return !sameDraft(current,submitted)||JSON.stringify(current.proofs)!==JSON.stringify(submitted.proofs)
    },
-   recordProofs(raw,stats){
+   recordProofs(raw,stats,maxSourceBytes){
      if(active!==owner||!submitted||!raw.endsWith(submitted.source))return null;
      flushDraft();
      if(!sameDraft(fileCopy(owner),submitted))return null;
@@ -164345,7 +164345,7 @@ function workspaceAPI(resolvedParents){
      if(record?.originProofs && record.context===view.context && prefix.startsWith(marker)){
        const header=prefix.slice(marker.length,prefix.indexOf('\n'));
        const sealed=file({...record,importSeal:proofFingerprint(['ADA53.1/imports',header,record.seal])});
-       if(new TextEncoder().encode(sealed).length<=1800000)return sealed
+       if(maxSourceBytes===null||new TextEncoder().encode(sealed).length<=maxSourceBytes)return sealed
      }
      return file(record)
    },
@@ -164645,7 +164645,7 @@ startLibraryEditor().catch(error=>{
 window.adaCheckerVersions={"53": "f608c2e5a3412d0dd41e5b0030abbb4f68f3908e3ba1915abb161e510858699e", "54": "f952f132594a1b835d92039da0cafbc2293905fecdd0d2e8b7b1d33e87f4ae77", "55": "eddd6514eb888d15b7644c8dccff17bcc6113d5917b457000d7ea07f215ef19c", "57": "9115e3c801f71683fcd5fb9481c2f1fb46e85f7c04c32bf917847ac0a8d1cfea", "58": "a0719a927ba881e667bf8f70129c37d68bb1f0b894ceb58f97fa24a3a2b6a8dc", "59": "602942625a8be2e3bccdbe90d473da8ea6890242e81b8cfef67f76820c16e9a6", "60": "f17f38b946cbacef4d5ab7d2f9111c15a70e13bde2217cbc77ac887d0a5c8aa9"};window.adaCheckerIntegrity={"reader-model": "sha256-Rdg4rEv5vEO1OhvFukqs50xlfaLjhTDKhMnxH3ugIyU=", "publication-checker": "sha256-2frTSFQbSSZIutawOG/jSWBMw4u8L0iwuqSDeSkBxz4=", "python-export": "sha256-WiJnvbhL/RY8a2fT2ZoMWgLyDbwpSDbSgPGdQxLCy2M=", "python-export-v54": "sha256-SvZfjYOG7/6OWj7VRynD4uWWT6qxFAvZqI1F1eyDSw0=", "python-export-v55": "sha256-7ObbyQKg+CdLrRcZjkZQjd0lNisZGGhXsmNvN5BEPaU=", "python-export-v57": "sha256-WHswgxTy/PKElWFhAJZHLMYj6z55zXmggaf4VfmCzkw=", "python-export-v58": "sha256-ag8GXiNxA1f5YrN+GxJBD8yuo7VXC9lhIJF3QSmwGp4=", "python-export-v59": "sha256-4AEET32gUGM/xNktuqjCSQt75mTFDDBAIBNqcZhOyB4=", "python-export-v60": "sha256-VICDETnulkPMQlZZ5Afnx3az3Uh4OgUxIJDqmGVwZ8g="};</script>
 <script src="../assets/contexts.js?v=30"></script>
 <script src="../assets/edition-stats.js?v=23"></script>
-<script src="../assets/cloud-editor.js?v=52"></script>
+<script src="../assets/cloud-editor.js?v=53"></script>
 <script>try{startADAEditor(ADAEditorModules)}catch(error){
  document.getElementById('editorSplash')?.reveal();
  throw error

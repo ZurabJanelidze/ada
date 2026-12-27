@@ -1,4 +1,5 @@
 import {createHash} from 'node:crypto';
+import {readWorkspaceSource} from './workspace-source.mjs';
 
 // The Pages project can be visible even when the same Wrangler login cannot
 // read D1. Check before preparing SQL or uploading a deployment.
@@ -53,7 +54,7 @@ export function publicationSource(select, entry) {
     FROM publications WHERE id='${entry.id}' LIMIT 1`);
   if (rows.length !== 1 || rows[0].id !== entry.id || rows[0].publishedAt !== entry.publishedAt)
     throw Error('Could not match this edition to the published snapshot.');
-  return {...rows[0], ancestors: JSON.parse(rows[0].ancestors)};
+  return {...rows[0], raw: readWorkspaceSource(select,rows[0].raw), ancestors: JSON.parse(rows[0].ancestors)};
 }
 
 // Trust only chunks committed by the independent checker. A publisher's

@@ -178,7 +178,7 @@
   }
   async function loadLibrary(){
     if(offline)return offlineLibrary();
-    await Promise.all(['search','casual','platform','technical','explain'].map(x=>load(x+'.js?v=11')));
+    await Promise.all(['search','casual','platform','technical','explain'].map(x=>load(x+'.js?v='+(x==='platform'?13:11))));
   }
   let engine,worker;
   async function inline(text) {
@@ -191,7 +191,7 @@
     if(offline||location.protocol==='file:'||!window.Worker||engine)return inline(text);
     let active;
     try {
-      active=worker ||= new Worker(new URL('worker.js?v=11',here));
+      active=worker ||= new Worker(new URL('worker.js?v=12',here));
       const id=++requestNumber;
       return await new Promise((resolve,reject)=>{
         function cleanup(){

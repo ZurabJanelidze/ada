@@ -13,7 +13,7 @@ import {checkAccess, staleSearchModules} from './release-checks.mjs';
 const mode = process.argv[2] || '';
 if (mode === '--pages-zip' && (process.argv.length !== 4 || !/\.zip$/i.test(process.argv[3])))
   throw Error('Usage: bash deploy.sh --pages-zip FILE.zip');
-if (mode !== '--pages-zip' && (process.argv.length > 3 || !['', '--check', '--github-only', '--cloudflare-only', '--migrate', '--structure-badges', '--standard-specialisations', '--check-revision', '--revise-theories', '--check-cardinals-s2', '--cardinals-s2'].includes(mode)))
+if (mode !== '--pages-zip' && (process.argv.length > 3 || !['', '--check', '--github-only', '--cloudflare-only', '--migrate', '--structure-badges', '--standard-specialisations', '--check-revision', '--revise-theories', '--check-cardinals-s2', '--cardinals-s2','--check-rh','--publish-rh'].includes(mode)))
   throw Error('Unexpected deploy option');
 const github = 'https://github.com/ZurabJanelidze/ada.git';
 const tmp = mkdtempSync(join(tmpdir(), 'ada-release-'));
@@ -108,6 +108,8 @@ function snapshot() {
   for (const file of ['public/index.html', 'public/editor/index.html', 'public/workspace.html',
       'public/libraries.html', 'public/assets/libraries.js', 'public/assets/libraries.css',
       'worker/libraries.mjs', 'migrations/0016_libraries.sql', 'tests/backend-libraries.test.mjs',
+      'worker/workspace-source.mjs', 'tools/workspace-source.mjs', 'migrations/0017_workspace_sources.sql',
+      'tests/backend-large-source.test.mjs', 'tests/workspace-source-limit.test.mjs',
       'public/milo.html', 'public/assets/milo.css', 'public/assets/milo-storage.js',
       'worker/milo-model.mjs','migrations/0015_milo_models.sql','tools/build_milo_validation.py', 'public/assets/milo-page.js', 'public/assets/milo.js', 'public/assets/milo-train.js', 'public/assets/milo-theorems.js',
       'tools/milo.js', 'tools/editor_milo.py', 'tools/editor_milo.js', 'tools/build_milo_catalogue.py',
@@ -496,7 +498,20 @@ async function reviseTheories(){
   }
 }
 
+async function rhProgramme(){
+  const {installRH}=await import('./rh-deploy.mjs');
+  if(mode==='--check-rh'){
+    const {checkRH}=await import('../tests/rh-rehearsal.mjs');
+    return checkRH(tmp);
+  }
+  mkdirSync(pages,{recursive:true});
+  writePagesConfig();
+  configureCloudflare();
+  await installRH({tmp,...maintenanceDB('rh')});
+}
+
 async function main() {
+  if(mode==='--publish-rh'||mode==='--check-rh')return rhProgramme();
   if(['--check-cardinals-s2','--cardinals-s2'].includes(mode))return cardinalsS2();
   if(['--check-revision','--revise-theories'].includes(mode))return reviseTheories();
   if (mode === '--standard-specialisations') return standardSpecialisations();

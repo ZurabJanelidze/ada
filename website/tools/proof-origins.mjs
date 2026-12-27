@@ -4,6 +4,7 @@ import {writeFileSync,rmSync} from 'node:fs';
 import {join} from 'node:path';
 import {generatedSourceHash} from '../worker/index.mjs';
 import {checkedEdition} from '../worker/proof-origins.mjs';
+import {readWorkspaceSource} from './workspace-source.mjs';
 
 export async function refreshOrigins({select,tmp,apply,log=console.log}) {
   const pending=select(`SELECT p.id FROM publications p
@@ -17,7 +18,7 @@ export async function refreshOrigins({select,tmp,apply,log=console.log}) {
     if (!row) continue;
     const report=JSON.parse(row.proof_stats);
     if (typeof report.sourceHash!=='string' || !/^[0-9a-f]{64}$/.test(report.sourceHash)) continue;
-    const hash=await generatedSourceHash(row.raw,report);
+    const hash=await generatedSourceHash(readWorkspaceSource(select,row.raw),report);
     updates.push(`UPDATE publications SET ada_source_hash='${hash}'
       WHERE id='${id}' AND ada_source_hash IS NULL
       AND json_extract(proof_stats,'$.sourceHash')='${report.sourceHash}';`);

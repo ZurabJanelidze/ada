@@ -84,8 +84,9 @@ test('the explicit Terminal command accepts the Wrangler import receipt and cann
   const dir=mkdtempSync(join(tmpdir(),'ada-standard-cli-'));
   t.after(()=>rmSync(dir,{recursive:true,force:true}));
   const site=join(dir,'site');
-  for(const folder of ['src','tools'])mkdirSync(join(site,folder),{recursive:true});
-  for(const file of ['deploy.sh','wrangler.jsonc','tools/deploy.mjs','tools/release-checks.mjs'])
+  for(const folder of ['src','tools','worker'])mkdirSync(join(site,folder),{recursive:true});
+  for(const file of ['deploy.sh','wrangler.jsonc','tools/deploy.mjs','tools/release-checks.mjs',
+    'tools/workspace-source.mjs','worker/workspace-source.mjs'])
     copyFileSync(new URL('../'+file,import.meta.url),join(site,file));
   writeFileSync(join(site,'src/editions.json'),'[]');
   // Exercise the Terminal adapter independently of the database fixtures.

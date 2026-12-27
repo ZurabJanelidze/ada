@@ -21,7 +21,7 @@ for page in ['index','map','libraries','about',*RELEASES]:
   styles.append('assets/libraries.css?v=1')
  if page=='libraries':
   styles.insert(-1,'assets/cloud.css?v=20')
-  scripts.extend(['assets/cloud-editor.js?v=52','assets/libraries.js?v=1'])
+  scripts.extend(['assets/cloud-editor.js?v=53','assets/libraries.js?v=1'])
  if page=='map':
   styles.append('assets/map-space.css?v=7')
   scripts[-1]='assets/app.js?v=46'

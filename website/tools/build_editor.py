@@ -593,7 +593,7 @@ def build(editor, theories, output):
                         f'<script src="../assets/checker-version.js?v=20"></script>\n'
                         f'<script src="../assets/contexts.js?v=30"></script>\n'
                         f'<script src="../assets/edition-stats.js?v=23"></script>\n'
-                        f'<script src="../assets/cloud-editor.js?v=52"></script>\n{boot}')
+                        f'<script src="../assets/cloud-editor.js?v=53"></script>\n{boot}')
     html = style_pdf(style_latex(html, replace_once), replace_once)
     output.parent.mkdir(parents=True, exist_ok=True)
     if output.resolve() in {p.resolve() for p in [editor, *theories]}:

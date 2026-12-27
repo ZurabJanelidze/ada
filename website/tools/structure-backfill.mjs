@@ -4,6 +4,7 @@ import {createHash} from 'node:crypto';
 import {availableParallelism} from 'node:os';
 import {packStructure} from '../worker/structure.mjs';
 import {inspectStructure} from './structure-scan.mjs';
+import {readWorkspaceSource} from './workspace-source.mjs';
 
 export async function verifyScanner(python,folder){
   const example='Theory 1 (Scope).\nFormulators 1.1. M(,), P(), a.\n'+
@@ -25,7 +26,10 @@ export async function backfillStructure({execute,python,folder,log=console.log,i
   for(const table of ['publications','drafts']){
     const publications=table==='publications';
     const fields=publications?",manuscript_hash,json_extract(proof_stats,'$.kernel') AS kernel,coalesce(json_extract(proof_stats,'$.sourceHash'),'') AS source_hash,coalesce(json_extract(proof_stats,'$.editionState.updateId'),'') AS update_id":"";
-    const list=execute(`SELECT id,length(CAST(raw AS BLOB)) AS bytes FROM ${table} WHERE ${pending} ORDER BY id`);
+    // Give each multipart manuscript a scan of its own. The storage key's
+    // length is unrelated to the size of the text passed to Python.
+    const list=execute(`SELECT id,CASE WHEN raw GLOB '@ada-source:*' THEN 3400000
+      ELSE length(CAST(raw AS BLOB)) END AS bytes FROM ${table} WHERE ${pending} ORDER BY id`);
     const stats=results[table]={S:0,U:0,N:0,'?':0,skipped:0,failed:0};
     log('Inspecting '+list.length+' '+table+' with missing or incomplete readings…');
     let done=0;
@@ -45,8 +49,9 @@ export async function backfillStructure({execute,python,folder,log=console.log,i
         // V57 can have two distinct checked derivations for identical text.
         // Include the saved derivations, imports and kernel in the cache key.
         const kernel=['54','55','57','58','59','60'].includes(row.kernel)?row.kernel:'53';
-        const key=createHash('sha256').update(kernel).update(row.raw).digest('hex');
-        if(!cache.has(key))cache.set(key,Promise.resolve().then(()=>inspect(row.raw,python,folder,kernel,true))
+        const raw=readWorkspaceSource(execute,row.raw);
+        const key=createHash('sha256').update(kernel).update(raw).digest('hex');
+        if(!cache.has(key))cache.set(key,Promise.resolve().then(()=>inspect(raw,python,folder,kernel,true))
           .then(report=>packStructure(report)).catch(()=>null));
         const codes=await cache.get(key);
         if(!codes){stats.failed++;return null;}

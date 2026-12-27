@@ -915,7 +915,19 @@ The script uses Node.js, npm, Wrangler and Git. Sign in to the Cloudflare accoun
 | `bash deploy.sh --check` | Compile and validate the release locally. |
 | `bash deploy.sh --pages-zip ada-pages.zip` | Build a Pages archive for offline testing. |
 
-The D1 binding is `DB` and the production database name is `ada-library`. The checked-in UUID is for local use only. The deployment script resolves the real database by name and uses a temporary Pages configuration. Keep all credentials outside this folder. The production database, passwords, user drafts and session data are never included in the distribution. Draft source is limited to 1,800,000 UTF-8 bytes.
+The D1 binding is `DB` and the production database name is `ada-library`. The checked-in UUID is for local use only. The deployment script resolves the real database by name and uses a temporary Pages configuration. Keep all credentials outside this folder. The production database, passwords, user drafts and session data are never included in the distribution. The default workspace limit is 1,800,000 UTF-8 bytes per manuscript, including headers.
+
+Apply `0017_workspace_sources.sql` through `bash deploy.sh --migrate` before uploading this version. The migration exempts the existing `zurabjanelidze` account by ID from the workspace source-size limit. A later registration cannot acquire that exemption. A signed-in session reports `maxSourceBytes: null` for the exempt account. Cloudflare request, storage and execution limits still apply.
+
+Existing manuscripts remain inline. Larger saves use immutable, compressed blocks in `workspace_source_parts`. The draft and its publication share the same blocks until both release the reference. The Worker verifies the source digest when reassembling a file. For offline maintenance use `readWorkspaceSource` in `tools/workspace-source.mjs` before processing the stored value. Run `node --test tests/backend-large-source.test.mjs tests/workspace-source-limit.test.mjs` to check account isolation, publication and rollback.
+
+### Publishing the RH extensions
+
+Run `bash deploy.sh --publish-rh` in the website folder. This uses the existing Cloudflare account and the reviewed manuscripts in the adjacent `RH_Programme` folder. The batch includes the star inequality, Theorem A and, when `RH_Theorem_B.ada` is present, Theorem B. Each new theory receives its own workspace draft and v1 publication. The website, GitHub, existing editions and earlier private drafts stay unchanged.
+
+The command checks Prime Sums v1 against the published source. Each new theory extends the preceding edition by citing its public result and reproducing its proof. The command checks that adding the citation leaves the mathematical argument unchanged. It verifies each outstanding edition with kernel v60, then submits the manuscripts, saturation reports, extension links and Python archives in one D1 import. It reads the resulting publications and verifies the archives. A repeat run skips matching editions. A conflicting edition stops the batch.
+
+To rehearse locally, run `bash deploy.sh --check-rh`. This uses the copy of Prime Sums v1 in `RH_Programme` and a temporary SQLite database. It checks the map links and tests rollback and repeat runs.
 
 ### Publishing the revised catalogue
 

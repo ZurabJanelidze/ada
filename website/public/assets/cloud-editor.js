@@ -254,7 +254,7 @@
     const summary = editor.getAbstract().trim();
     const id = editor.getDraftId();
     const raw = await editor.getSource(title);
-    checkSourceSize(raw);
+    checkSourceSize(raw,user);
     const {linked, suggestedId, choices} = await api('publication-options', 'POST', {
       draftId:id || null, sourcePublicationId:editor.getPublicationId?.() || null, title
     });
@@ -667,10 +667,15 @@
       channel.close();
     } catch {}
   }
-  function checkSourceSize(raw) {
+  // Only preflight the limit reported by this sign-in. A null limit means
+  // no workspace cap. Autosaves have no fresh session and rely on the server.
+  const workspaceLimit = ({maxSourceBytes=1_800_000}) => maxSourceBytes;
+  function checkSourceSize(raw,user) {
     if (!raw?.trim()) throw Error('Write a theory before saving.');
-    if (new TextEncoder().encode(raw).length > 1800000)
-      throw Error('The source exceeds the 1.8 MB workspace limit. Use Save theory to keep an .ada file.');
+    if (!user) return;
+    const maxSourceBytes=workspaceLimit(user);
+    if (maxSourceBytes!==null && new TextEncoder().encode(raw).length > maxSourceBytes)
+      throw Error('The source exceeds your '+(maxSourceBytes/1_000_000)+' MB workspace limit. Use Save theory to keep an .ada file.');
   }
   const uncertain = error => error.status === 0 || error.status === 408 || error.status >= 500;
 
@@ -791,7 +796,7 @@
       savingForPublication = publish;
       const write = async () => {
         const text = publish ? raw : await editor.getSource(details.title,true);
-        if (!publish) checkSourceSize(text);
+        if (!publish) checkSourceSize(text,user);
         return saveRevision(id,revision,details.title,text,
           publish ? details.continueFrom : editor.getPublicationId?.() || null,{forPublication:publish});
       };
@@ -878,13 +883,14 @@
         sameRevision();
         if (typeof editor.recordProofs!=='function')
           throw Error('Reload the editor to save proof results and publish this revision.');
-        const updated=await editor.recordProofs(raw,stats);
+        const updated=await editor.recordProofs(raw,stats,workspaceLimit(user));
         signal.throwIfAborted();
         sameRevision();
         if (updated===raw) return stats.sourceHash;
         const manuscript=value=>value.replace(/^\/\/ @proofs v1 [^\r\n]*\r?\n/m,'');
         if (typeof updated!=='string'||manuscript(updated)!==manuscript(raw))
           throw Error('The draft changed during checking. Review the latest revision before publishing.');
+        checkSourceSize(updated,user);
         const {draft:next,credited,checkerVersions}=await saveRevision(draft.id,draft.revision,draft.title,updated,null,{forPublication:true});
         if (credited) notifyPublications();
         sameRevision();

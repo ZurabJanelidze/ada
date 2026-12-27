@@ -1,3 +1,4 @@
+import {encodeSource, readSource, writeSource} from './workspace-source.mjs';
 import {ADAExtend} from './extend.mjs';
 import {pythonArchive, archiveStatements, matchingArchive, storedPython} from './python.mjs';
 import {packStructure, readStructure, specialisationFlags} from './structure.mjs';
@@ -15,7 +16,7 @@ import editions from './builtins.json' with { type: 'json' };
 import googleConfig from './google-client.json' with { type: 'json' };
 
 const utf8 = new TextEncoder();
-const maxSource = 1_800_000; // Leave room for metadata under D1's row limit.
+const defaultSourceBytes = 1_800_000;
 const maxBody = 4_000_000;
 const sessionLifetime = 60 * 60 * 24 * 14;
 // An editor left open across a deployment can compare its pinned checker
@@ -100,12 +101,23 @@ async function sessionKey(request, url) {
   const token = readCookie(request, url);
   return token ? digest(token) : null;
 }
+// The account ID is pinned in D1. No submitted username, cover or request
+// option can grant the exception. Keep the usual session shape for everyone else.
+function sessionUser(row) {
+  if (!row) return null;
+  const {id,username,unlimited} = row;
+  return {id, username, ...(unlimited ? {maxSourceBytes:null} : {})};
+}
+const workspaceAccount = `SELECT accounts.id, username,
+  EXISTS(SELECT 1 FROM workspace_unlimited w WHERE w.owner=accounts.id) AS unlimited`;
+const workspaceBody = (user,limit=maxBody) => user.maxSourceBytes===null ? Infinity : limit;
+const fitsWorkspace = (user,raw) => user.maxSourceBytes===null || utf8.encode(raw).length<=defaultSourceBytes;
 async function signedIn(request, url, db) {
   const key = await sessionKey(request, url);
   if (!key) return null;
-  return db.prepare(`SELECT accounts.id, username FROM sessions
-    JOIN accounts ON owner=accounts.id WHERE digest=? AND expires_at > ?`)
-    .bind(key, Math.floor(Date.now() / 1000)).first();
+  return sessionUser(await db.prepare(`${workspaceAccount} FROM sessions
+    JOIN accounts ON sessions.owner=accounts.id WHERE digest=? AND expires_at > ?`)
+    .bind(key, Math.floor(Date.now() / 1000)).first());
 }
 async function passwordKey(password, salt, iterations) {
   const key = await crypto.subtle.importKey('raw', utf8.encode(password), 'PBKDF2', false, ['deriveBits']);
@@ -161,13 +173,14 @@ async function startSession(request, url, db, user, register) {
   const now = Math.floor(Date.now() / 1000);
   const prior = await sessionKey(request, url);
   const token = secret(32);
-  await db.batch([
+  const results = await db.batch([
     db.prepare('DELETE FROM throttle WHERE expires_at <= ?').bind(now),
     db.prepare('DELETE FROM sessions WHERE expires_at <= ? OR digest=?').bind(now, prior ?? ''),
     db.prepare('INSERT INTO sessions (digest, owner, expires_at) VALUES (?, ?, ?)')
-      .bind(await digest(token), user.id, now + sessionLifetime)
+      .bind(await digest(token), user.id, now + sessionLifetime),
+    db.prepare(`${workspaceAccount} FROM accounts WHERE accounts.id=?`).bind(user.id)
   ]);
-  return json({ user }, register ? 201 : 200, { 'Set-Cookie': cookie(url, token, sessionLifetime) });
+  return json({user:sessionUser(results.at(-1).results[0])}, register ? 201 : 200, { 'Set-Cookie': cookie(url, token, sessionLifetime) });
 }
 
 // Google Identity Services returns a credential to our own same-origin form.
@@ -348,7 +361,7 @@ function draftStructure(raw,report) {
 }
 async function finishStructure(request,db,user,id) {
   await rate(db,'structure',user.id,120,60);
-  const {revision,sourceHash,report}=await input(request);
+  const {revision,sourceHash,report}=await input(request,workspaceBody(user));
   const draft=await ownedDraft(db,user,id);
   requireValue(revision===draft.revision && sourceHash===await digest(draft.raw),conflict,409);
   const packed=draftStructure(draft.raw,report);
@@ -375,6 +388,7 @@ async function ownedDraft(db, user, id) {
   const draft = await db.prepare(`SELECT ${draftFields}, raw, structure_lines FROM drafts WHERE id=? AND owner=?`)
     .bind(id, user.id).first();
   requireValue(draft, 'Draft not found.', 404);
+  draft.raw = await readSource(db,draft.raw);
   return readStructure(draft);
 }
 async function save(request, db, user, id, autosave) {
@@ -384,37 +398,41 @@ async function save(request, db, user, id, autosave) {
     requireValue(id && request.method==='PUT', 'Proof autosave requires an existing draft.');
     await rate(db, 'proof-save', user.id, 120, 60);
   } else await rate(db, 'save', user.id, 120);
-  const data = await input(request);
+  const data = await input(request,workspaceBody(user));
   const title = typeof data.title === 'string' ? data.title.trim() : '';
   requireValue(title && title.length <= 140 && !/[\x00-\x1f\x7f]/.test(title),
     'Give the draft a title of at most 140 characters.');
-  requireValue(typeof data.raw === 'string' && data.raw.trim() && !data.raw.includes('\0'),
+  requireValue(typeof data.raw === 'string' && data.raw.trim() && !/[\0\ud800-\udfff]/u.test(data.raw),
     'An ADA document is required.');
-  requireValue(utf8.encode(data.raw).length <= maxSource,
+  requireValue(fitsWorkspace(user,data.raw),
     'Server drafts can contain up to 1,800,000 bytes. Save a local copy instead.', 413);
   const packed=draftStructure(data.raw,data.structureReport);
-  let draft;
+  if (id) requireValue(Number.isSafeInteger(data.revision) && data.revision >= 1, 'A draft revision is required.');
+  const draftId = id || uid();
+  const source = await encodeSource(data.raw);
+  let statement;
   if (id) {
-    requireValue(Number.isSafeInteger(data.revision) && data.revision >= 1, 'A draft revision is required.');
     // Match the revision in the write itself to avoid a read-then-save race.
-    draft = await db.prepare(`UPDATE drafts SET title=?, raw=?, updated_at=?, structure_lines=?, revision=revision+1
+    statement = db.prepare(`UPDATE drafts SET title=?, raw=?, updated_at=?, structure_lines=?, revision=revision+1
       WHERE id=? AND owner=? AND revision=? RETURNING ${draftFields}, raw, structure_lines`)
-      .bind(title, data.raw, timestamp(), packed, id, user.id, data.revision).first();
-    if (!draft) {
-      await ownedDraft(db, user, id);
-      throw new Problem(409, conflict);
-    }
+      .bind(title, source.stored, timestamp(), packed, id, user.id, data.revision);
   } else {
     // Remember an author's own starting edition even after a rename and reopen.
     // Opening another author's work never associates it with this account.
-    draft = await db.prepare(`INSERT INTO drafts (id, owner, title, raw, revision, updated_at, structure_lines, source_publication_id)
+    statement = db.prepare(`INSERT INTO drafts (id, owner, title, raw, revision, updated_at, structure_lines, source_publication_id)
       VALUES (?, ?, ?, ?, 1, ?, ?, (SELECT p.id FROM publications p JOIN drafts d ON d.id=p.draft_id
         WHERE p.id=? AND d.owner=?)) RETURNING ${draftFields}, raw, structure_lines`)
-      .bind(uid(), user.id, title, data.raw, timestamp(), packed, optionalId(data.sourcePublicationId), user.id).first();
+      .bind(draftId, user.id, title, source.stored, timestamp(), packed, optionalId(data.sourcePublicationId), user.id);
   }
-  // Return the bytes stored by this write, even if another tab subsequently
-  // saves a new revision. The client compares them with its exact snapshot.
-  requireValue(draft.raw===data.raw, 'The stored draft differs from the submitted file.', 500);
+  const draft = await writeSource(db,statement,draftId,source);
+  if (!draft) {
+    await ownedDraft(db, user, id);
+    throw new Problem(409, conflict);
+  }
+  // Return exactly this transaction's snapshot, including when a second
+  // tab advances the draft before this response reaches the client.
+  requireValue(draft.raw===source.stored, 'The stored draft differs from the submitted file.', 500);
+  draft.raw=data.raw;
   // Saving remains private. Only attribution of identical, already public
   // proofs may be added. A draft edit can never revoke a public credit.
   let credited;
@@ -607,7 +625,7 @@ async function extensionSources(env,url,body) {
   for(const [,id,target,line] of links){
     const builtin=builtins.get(id);
     const raw=builtin?await asset(env,url,builtin):
-      await env.DB.prepare('SELECT raw FROM publications WHERE id=?').bind(id).first('raw');
+      await readSource(env.DB,await env.DB.prepare('SELECT raw FROM publications WHERE id=?').bind(id).first('raw'));
     requireValue(raw,'A cited extension source is unavailable. Select the published edition again or keep the proof as a local theorem.',422);
     const manuscript=splitFile(raw);
     const header=/^Theorem\s+(\d+\.\d+)(?:\s+\([^()]*\))?\.\s+(.+)\.$/i.exec(line.trim());
@@ -847,14 +865,17 @@ const ownedSeries=`FROM drafts d
     JOIN drafts owner ON owner.id=p.draft_id AND owner.owner=d.owner`;
 
 async function exactDraftEdition(db,user,draft) {
-  const exact=await db.prepare(`SELECT p.id,p.edition,p.raw,p.proof_stats,${generatedField}
-    FROM publications p WHERE p.draft_id=? AND p.revision=? AND p.raw=?`)
-    .bind(draft.id,draft.revision,draft.raw).first();
-  if (exact) return exact;
+  const exact=await db.prepare(`SELECT p.id,p.edition,p.proof_stats,${generatedField}
+    FROM publications p JOIN drafts d ON d.id=p.draft_id AND d.revision=p.revision AND d.raw=p.raw
+    WHERE p.draft_id=? AND p.revision=? AND d.owner=?`)
+    .bind(draft.id,draft.revision,user.id).first();
+  if (exact) return {...exact,raw:draft.raw};
   const row=await db.prepare(`SELECT p.id,p.edition,p.raw,p.proof_stats,${generatedField}
     ${ownedSeries} WHERE d.id=? AND d.owner=? AND d.revision=? AND p.id=${latestId}`)
     .bind(draft.id,user.id,draft.revision).first();
-  if (!row || row.raw===draft.raw) return row;
+  if (!row) return;
+  row.raw=await readSource(db,row.raw);
+  if (row.raw===draft.raw) return row;
   // If only the header changed, require matching sealed origins on every
   // proof. A handwritten or partially attributed draft stays independent.
   try {
@@ -874,6 +895,7 @@ async function recognizePublishedProofs(db,user,draft,raw) {
     .bind(draft.id,user.id,draft.revision).first();
   if (!row) return;
   const report=JSON.parse(row.proof_stats);
+  row.raw=await readSource(db,row.raw);
   if (report.sourceHash!==await digest(row.raw)) return;
   const current=await savedManuscript(row.raw);
   const prior=await savedProofStamps(row,current);
@@ -908,6 +930,8 @@ async function updateTarget(db,id,user,snapshots) {
     WHERE p.id=? AND d.owner=?`).bind(id,user.id).first();
   requireValue(row,'Publication not found.',404);
   requireValue(row.latest===id,changedEdition,409);
+  row.storedRaw=row.raw; // The conditional update compares the actual stored value.
+  row.raw=await readSource(db,row.storedRaw);
   row.sourceHash=await digest(row.raw);
   row.manuscript=await savedManuscript(row.raw,snapshots);
   row.manuscript.ancestors=JSON.parse(row.ancestors);
@@ -953,8 +977,8 @@ async function compareEdition(db,target, manuscript, scans) {
 }
 async function updateOptions(request,url,env,id,user) {
   await rate(env.DB,'review-update',user.id,120);
-  const {raw}=await input(request);
-  requireValue(typeof raw==='string' && raw.trim() && utf8.encode(raw).length<=maxSource,
+  const {raw}=await input(request,workspaceBody(user));
+  requireValue(typeof raw==='string' && raw.trim() && fitsWorkspace(user,raw),
     'Choose an ADA manuscript within the workspace size limit.');
   // Only share byte-identical compressed imports within this request.
   // The submitted dependencies still undergo full validation.
@@ -1046,6 +1070,7 @@ async function publishedCoverForDraft(db, id, user) {
     WHERE d.id=? AND d.owner=? ORDER BY p.edition DESC LIMIT 1`).bind(id, user.id).first();
   requireValue(row, 'Draft not found.', 404);
   if (!row.id) return json({ publication:null });
+  row.raw=await readSource(db,row.raw);
   const {structure,saturationVersion,saturationBadge,saturationKernel}=editionStructure(row);
   return json({ publication:{id:row.id, version:'v'+row.edition, adaGenerated:!!row.adaGenerated,
     ...(saturationVersion?{saturationVersion,saturationBadge,saturationKernel}:structure==='S'?{structure}:{}), cover:effectiveCover(fileHeaders(row.raw), row)} });
@@ -1067,7 +1092,7 @@ async function updateCover(request, db, id, user) {
   validateCover(data.cover);
   safeMetadata(data.cover);
   const cover = Object.fromEntries(Object.entries(data.cover).map(([k,v])=>[k, v.replace(/\r\n?/g,'\n').trim()]));
-  return publicationDetail(db, id, {owner:user.id, revision:data.coverRevision, cover});
+  return publicationDetail(db, id, {owner:user.id, user, revision:data.coverRevision, cover});
 }
 
 // A revision here counts cover corrections only. Inspect the checked raw
@@ -1080,6 +1105,7 @@ async function publicationDetail(db, id, edit) {
     c.cover AS overlay, COALESCE(c.revision,0) AS coverRevision FROM ${publicRows}
     WHERE p.id=?${edit ? ' AND '+ownerCheck : ''}`).bind(id,...(edit ? [edit.owner] : [])).first();
   requireValue(row, 'Publication not found.', 404);
+  row.raw=await readSource(db,row.raw);
   const {overlay, ...record} = readStructure(row);
   record.pythonReady=!!record.pythonReady;
   Object.assign(record,await proofDetails(db,row));
@@ -1091,7 +1117,7 @@ async function publicationDetail(db, id, edit) {
   if (edit) {
     const stale = 'The cover changed. Reload the publication before editing it again.';
     requireValue(edit.revision === record.coverRevision, stale, 409);
-    requireValue(utf8.encode(record.raw).length <= maxSource, 'Shorten the cover to keep the file within the workspace size limit.', 413);
+    requireValue(fitsWorkspace(edit.user,record.raw), 'Shorten the cover to keep the file within the workspace size limit.', 413);
     // Recheck both ownership and the revision in the same statement as the write.
     const changed = await db.prepare(`
       INSERT INTO publication_covers (publication_id, revision, cover)
@@ -1128,6 +1154,7 @@ async function publicationContext(db, url, id) {
     FROM publications WHERE ${id ? 'id' : 'manuscript_hash'}=? LIMIT 2`).bind(id || hash).all();
   requireValue(matches.length===1, unavailable, 404);
   const edition = matches[0];
+  edition.raw=await readSource(db,edition.raw);
   const stats = JSON.parse(edition.proof_stats);
   requireValue(stats?.provenance==='library' && currentChecker(stats) && stats.complete===true &&
     Number.isSafeInteger(stats.theorems) && stats.confirmed===stats.theorems &&
@@ -1185,7 +1212,7 @@ async function pythonDownload(db,id) {
 
 async function publish(request, url, env, user, updateId=null) {
   // This request contains the checked replay, not the manuscript itself.
-  const data = await input(request, 16*1024*1024);
+  const data = await input(request, workspaceBody(user,16*1024*1024));
   rejectBoolean(data);
   rejectBoolean(data.python);
   const { draftId, revision, summary = '' } = data;
@@ -1334,6 +1361,7 @@ async function updateOrigins(db,target,oldStats) {
     ORDER BY (instr(p.raw,'"strategySeal"')>0) DESC, p.edition DESC LIMIT 1`)
     .bind(target.family,target.edition,target.use_boolean).first();
   if (!prior) return sources;
+  prior.raw=await readSource(db,prior.raw);
   const stats=JSON.parse(prior.proof_stats);
   if (await digest(prior.raw)!==stats.sourceHash) return sources;
   try {
@@ -1384,7 +1412,7 @@ async function replaceEdition(db,user,draft,target,manuscript,report,title,abstr
       AND NOT EXISTS(SELECT 1 FROM publications other WHERE other.draft_id=incoming.id
         AND other.revision=incoming.revision AND other.id<>p.id)
     RETURNING id`).bind(lineage,draft.id,user.id,draft.revision,family,title,abstract,manuscript.hash,proofStats,
-      JSON.stringify(manuscript.parents),lineage,id,target.raw,ancestors,target.proof_stats,family,user.id,target.coverRevision);
+      JSON.stringify(manuscript.parents),lineage,id,target.storedRaw,ancestors,target.proof_stats,family,user.id,target.coverRevision);
 
   // Each dependent write is gated by this particular successful update.
   // In particular the origins trigger clears the old hash on raw changes.
