@@ -1592,3 +1592,56 @@ test('opening an edition never decompresses inherited sources for proof badges',
   assert.deepEqual(stale.adaProofs,[]);
   assert.equal(stale.recoverProofOrigins,undefined);
 });
+
+import {ADAExtend} from '../worker/extend.mjs';
+
+test('a checked extension is an outward citation held only by A, never an import', async t=>{
+  const {call,register,save,publish}=client(t);
+  const cookie=await register();
+  const raw='Theory 1 (Source).\nFormulators 1.1. P(), Q().\nAxiom 1.2. For any t, if P(t) then Q(t).\nTheorem 1.3 (First). For any x, if P(x) then Q(x).\nLet x be such that P(x). Conclude by Axiom 1.2 with x: Q(x). We have shown that for any x, if P(x) then Q(x). QED.\n';
+  async function edition(text,title){
+    const d=await save(cookie,text,title);
+    const {counts,stamps}=manuscriptDeclarations(text,[]);
+    return publish(cookie,d,{proofStats:report(text,{...counts,stamps,confirmed:stamps.length})})
+  }
+  const b=await edition(raw,'Source');
+  assert.equal(b.status,201,b.error);
+  const base=b.publication;
+  const ext=ADAExtend.compile({source:raw,publicationId:base.id,title:'Source',version:base.version,number:'1.1'});
+  const receiving='Theory 1 (Receiver).\n'+ext.text+'\n';
+  assert.equal(ext.assumptions,1);
+  assert.deepEqual(ext.parameters,['P()','Q()']);
+  assert.match(ext.text,/by \[1\.1\.1\]#3/);
+  const a=await edition(receiving,'Receiver');
+  assert.equal(a.status,201,a.error);
+  for(const p of [a.publication,(await call('publications/'+a.publication.id)).publication,
+      (await call('publications?map=1')).publications.find(p=>p.id===a.publication.id)]){
+    assert.deepEqual(p.extends,[base.id]);
+    assert.deepEqual(p.parents,[]);
+    assert.deepEqual(p.ancestors,[]);
+    assert.equal(p.proofStats.axioms,0);
+  }
+  const untouched=(await call('publications/'+base.id)).publication;
+  assert.equal(untouched.raw,raw);
+  assert.equal(untouched.extends,undefined);
+  const wrong=await edition(receiving.replace('QVar(x)','PVar(x)'),'Mismatched result');
+  assert.equal(wrong.status,422);
+  assert.match(wrong.error,/extension marker/);
+  const missing=await edition(receiving.replace(base.id,'missing-publication'),'Missing source');
+  assert.equal(missing.status,422);
+  assert.match(missing.error,/extension source/);
+});
+
+test('backwards extension abstracts definitions and existing proofs',()=>{
+  const b='Theory 1.\nFormulators 1.1. P(), Q().\nTheorem-Definition 1.2. D(x) = P(x).\nIntroduce D(x) = P(x). QED.\nTheorem 1.3. For any x, if P(x), Q(x) then P(x).\nLet x be such that P(x), Q(x). Conclude P(x). We have shown that for any x, if P(x), Q(x) then P(x). QED.\nTheorem 1.4. For any y, if P(y), Q(y) then P(y).\nLet y be such that P(y), Q(y). Conclude by Theorem 1.3 with y: P(y). We have shown that for any y, if P(y), Q(y) then P(y). QED.';
+  const opts={source:b,number:'1.1'};
+  const a=ADAExtend.compile({...opts,target:'all'});
+  assert.match(a.text,/if \(for any x, we have DVar\(x\) = PVar\(x\)\)/);
+  assert.match(a.text,/Conclude by \[1\.1\.4\] with y/);
+  assert.match(a.text,/Conclude \(for any x, .* and \(for any y,/);
+  assert.doesNotMatch(a.text,/^Formulators|^Axiom|^# Extends/m);
+  assert.doesNotMatch(ADAExtend.compile({...opts,target:'1.3'}).text,/for any y/);
+  assert.throws(()=>ADAExtend.compile({...opts,target:'1.9'}),/existing conclusion/);
+  assert.throws(()=>ADAExtend.inspect(b.slice(0,-4)),/Finish/);
+  assert.throws(()=>ADAExtend.inspect(b+'\nTheory 2.'),/single/);
+});

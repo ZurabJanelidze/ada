@@ -214,7 +214,9 @@ function draftStorage(){return scopedDraft?window.sessionStorage:window.localSto
     html = replace_once(html, "if(inherit)pickParent(reload);else $('#importFiles').click()", "$('#importFiles').click()")
     if "inheritFile" in html:
         raise ValueError("Unrecognised file-based inheritance handler")
-    html = replace_once(html, "openInherited,'.ada'", "openInherited,'Lab'")
+    html = replace_once(html, " ['Inherit theory…','layers',openInherited,'.ada'],",
+                        """ ['Inherit theory…','layers',openInherited,'Lab'],
+ ['Extend a theory…','file-plus',openExtendTheory],""")
     marker = "line.append(detail,save,update,remove);desk.append(line)\n }"
     html = replace_once(html, marker, marker+"\n inheritedBadges(desk,items);")
     marker = '     item.parents=[...new Set(d.parents||[])];'
@@ -566,8 +568,12 @@ def build(editor, theories, output):
 
     data = json.dumps(catalog, ensure_ascii=False, separators=(",", ":"))
     data = data.replace("<", r"\u003c").replace("\u2028", r"\u2028").replace("\u2029", r"\u2029")
-    launch = "\n".join((TOOLS / name).read_text(encoding="utf-8")
-                       for name in ("editor_import_updates.js", "editor_autosave.js", "editor_library.js"))
+    # The editor and the publication validator use the same extension compiler.
+    compiler = (SITE / "worker/extend.mjs").read_text(encoding="utf-8")
+    compiler = replace_once(compiler, "export const ADAExtend", "const ADAExtend")
+    launch = "\n".join([compiler] + [(TOOLS / name).read_text(encoding="utf-8")
+                       for name in ("editor_import_updates.js", "editor_autosave.js",
+                                    "editor_extend_ui.js", "editor_library.js")])
     source = editor.read_text(encoding="utf-8")
     if "# BEGIN VERIFIED IMPORT CONTEXT" in source:
         implementation = (TOOLS / "import_context.py").read_text(encoding="utf-8").rstrip()

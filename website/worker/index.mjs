@@ -1,3 +1,4 @@
+import {ADAExtend} from './extend.mjs';
 import {pythonArchive, archiveStatements, matchingArchive, storedPython} from './python.mjs';
 import {packStructure, readStructure, specialisationFlags} from './structure.mjs';
 import standardEditions from './standard-editions.json' with {type:'json'};
@@ -594,6 +595,35 @@ async function unrelatedEdition(db, changes) {
   const families=new Map(rows.results.map(row=>[row.id,row.family]));
   return changes.find(({from,to})=>!families.has(from) || families.get(from)!==families.get(to));
 }
+// Extension arrows are provenance carried by the receiving manuscript.
+// They do not install a proof, admit an axiom, or add to either ancestry.
+// Check the actual theorem statement against the cited public edition. Its
+// proof is local and is part of the normal publication proof inventory.
+async function extensionSources(env,url,body) {
+  const links=[...body.matchAll(/^ *# Extends \[([\w-]{1,128})\] (all|\d+\.\d+) · [^\n]*\n([^\n]+)/gm)];
+  if (!links.length) return [];
+  requireValue(links.length<=30,'Use at most 30 published extensions per manuscript.',413);
+  const ids=new Set();
+  for(const [,id,target,line] of links){
+    const builtin=builtins.get(id);
+    const raw=builtin?await asset(env,url,builtin):
+      await env.DB.prepare('SELECT raw FROM publications WHERE id=?').bind(id).first('raw');
+    requireValue(raw,'A cited extension source is unavailable. Select the published edition again or keep the proof as a local theorem.',422);
+    const manuscript=splitFile(raw);
+    const header=/^Theorem\s+(\d+\.\d+)(?:\s+\([^()]*\))?\.\s+(.+)\.$/i.exec(line.trim());
+    const problem='The theorem following the extension marker must match the cited result. Reinsert it with Extend a theory or remove its marker to keep an independent proof.';
+    requireValue(header,problem,422);
+    let statement;
+    try{
+      statement=ADAExtend.compile({source:manuscript.body,number:header[1],target}).statement;
+    }catch{throw new Problem(422,problem)}
+    const normalized=text=>text.trim().replace(/\s+/g,' ').replace(/^(For any|If |There exists|We have)/,v=>v.toLowerCase());
+    requireValue(normalized(header[2])===normalized(statement),problem,422);
+    ids.add(id);
+  }
+  return [...ids];
+}
+
 async function validatePublication(env, url, raw, snapshots) {
   const manuscript = splitFile(raw);
   rejectBoolean(manuscript);
@@ -652,7 +682,7 @@ async function validatePublication(env, url, raw, snapshots) {
   const mismatch=await unrelatedEdition(env.DB,changes);
   if (mismatch) throw new Problem(422,'A prerequisite of '+mismatch.alias+' does not belong to the required publication history.');
   return { ancestors, parents: ancestors.filter(id => !indirect.has(id)), hash: await digest(body),
-    cover, body, imports:list, displays, proofs:manuscript.proofs };
+    cover, body, imports:list, displays, proofs:manuscript.proofs, extensions:await extensionSources(env,url,body) };
 }
 
 // The publication author reports the check for a specific saved revision.
@@ -968,6 +998,7 @@ function published(record) {
   if (stats) delete stats.editionState;
   return { ...row, adaGenerated:!!adaGenerated, latestId:row.latestId||row.id, version:'v'+edition,
     parents:JSON.parse(parents), ancestors:JSON.parse(ancestors),
+    ...(state?.extensions?.length ? {extends:state.extensions} : {}),
     ...(state?.updateId ? {updated:true,previousSources:state.previousSources,
       previousManuscriptHashes:[...new Set(state.previousSources.flatMap(s=>s.hashes))].filter(h=>h!==row.manuscriptHash)} : {}),
     kernel:stats ? reportKernel(stats) : null, proofStats:stats };
@@ -1186,6 +1217,7 @@ async function publish(request, url, env, user, updateId=null) {
     'Use the same kernel for the proof check and Python files. Check the draft again using Publish.',422);
   if (updateId) {
     const target=await updateTarget(env.DB,updateId,user,snapshots);
+    requireValue(!manuscript.extensions.includes(updateId),'A publication cannot extend itself.',422);
     requireValue(data.expectedSourceHash===target.sourceHash && data.coverRevision===target.coverRevision,
       changedEdition,409);
     const {compatible,reason}=await compareEdition(env.DB,target,manuscript,scans);
@@ -1230,7 +1262,7 @@ async function publish(request, url, env, user, updateId=null) {
   }
   const originHash=adaProofs.length && adaProofs.length===report.theorems ? report.sourceHash : '';
   const {archive,proofStats}=await editionFiles(env.DB,ancestors,{id,title,version:'v'+choice.number},
-    data.python,report,{adaProofs},methods);
+    data.python,report,{adaProofs,extensions:manuscript.extensions},methods);
   const insert=env.DB.prepare(`${candidate}
     INSERT INTO publications (id, draft_id, revision, series_id, edition, author, title, raw, manuscript_hash,
       use_boolean, parents, ancestors, summary, published_at, proof_stats, ada_source_hash, structure_lines)
@@ -1332,7 +1364,7 @@ async function replaceEdition(db,user,draft,target,manuscript,report,title,abstr
   }
   const updateId=uid();
   const {archive,proofStats}=await editionFiles(db,manuscript.ancestors,{id,title,version:'v'+edition},
-    python,report,{adaProofs,previousSources,updateId,adaStrategies:retained},methods);
+    python,report,{adaProofs,extensions:manuscript.extensions,previousSources,updateId,adaStrategies:retained},methods);
 
   // Compare against the actual revision and target in the write itself.
   // Preserve the series key even if a different draft supplies this edit.

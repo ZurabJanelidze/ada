@@ -111,3 +111,34 @@ test('inheritance alone leaves a structural arrow without fabricating section li
   idx.set('b',index({'2.1':'selfContained'}));
   assert.deepEqual(graph(['a','b'],idx,books.slice(0,2)),[edge('a','b','inherit')]);
 });
+
+test('extensions run back to the earlier theory, even with sections open', () => {
+  const catalogue = [book('a'), {...book('b'),extends:['old','a','hidden','b']}];
+  const idx = new Map([['a',index({'1.1':'first'})], ['b',index({'1.1':'second'})]]);
+  const aliases = new Map([['old','a']]);
+  for (const expanded of [[], ['a'], ['b'], ['a','b']]) {
+    assert.deepEqual(graph(expanded,idx,catalogue,aliases), [edge('b','a','extends')]);
+  }
+  assert.deepEqual(graph([],idx,catalogue.slice(1),aliases), []);
+});
+
+test('extensions and inheritance can coexist without creating citation paths', () => {
+  const catalogue = [book('a'), {...book('b','a'),extends:['a']}, {...book('c'),extends:['b']}];
+  const idx = new Map(catalogue.map(t => [t.slug,index({'1.1':'own'})]));
+  const expected = [edge('a','b','inherit'),edge('b','a','extends'),edge('c','b','extends')];
+  assert.deepEqual(graph([],idx,catalogue),expected);
+  assert.deepEqual(graph(['a','c'],idx,catalogue),expected);
+});
+
+test('extension order is a layout preference only, independent of ancestry', () => {
+  const catalogue = [{...book('c'),extends:['b']},{...book('b'),extends:['a']},book('a')];
+  const rows = options => structuredClone(browser.adaMapLayers(catalogue,options)?.map(row=>row.map(t=>t.slug)));
+  assert.deepEqual(rows(),[['a'],['b'],['c']]);
+  assert.deepEqual(rows({extensions:false}),[['c','b','a']]);
+  assert.ok(catalogue.every(t=>!t.parentIds.length));
+  catalogue[2].parentIds=['c'];
+  const conflict=rows().flat();
+  assert.ok(conflict.indexOf('c')<conflict.indexOf('a'));
+  catalogue[0].parentIds=['a'];
+  assert.equal(browser.adaMapLayers(catalogue),null);
+});

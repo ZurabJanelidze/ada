@@ -152,6 +152,9 @@
     let current,entry,chapter,front=true;
     for(const block of blocks){
       const {kind,runs}=block;
+      // The print model can start with unnumbered graph plates and insert
+      // others at section headings. They are not the start of the back matter.
+      if(block.plate)continue;
       if(kind==='chapter'){
         if(!block.label)break; // the PDF name index and bibliography
         chapter=plain(runs);
@@ -424,6 +427,14 @@
       return ''
     }
     function prose(runs){
+      if(item.extends?.length&&runs[0]?.text?.startsWith('Extends [')){
+        const tag=/^Extends \[([\w-]{1,128})\] (all|\d+\.\d+) · (.+)$/.exec(plain(runs));
+        if(tag&&item.extends.includes(tag[1])){
+          const stamp=tag[2]==='all'?'':tag[2];
+          return 'Extends <a class="extensionSource" href="'+esc(authorLink(tag[1],stamp))+'">'+
+            esc(tag[3])+(stamp?' · Theorem '+esc(stamp):'')+'</a>'
+        }
+      }
       let text='',link='';
       for (let i=0;i<runs.length;i++){
         const r=runs[i];
@@ -688,7 +699,7 @@
         source:results.source
       }))
     }
-    $('#chapter-label').textContent=blocks.find(b=>b.kind==='chapter')?.label||'Theory';
+    $('#chapter-label').textContent=blocks.find(b=>b.kind==='chapter'&&b.label)?.label||'Theory';
     if(cover?.author){const author=$('#cover-author');author.textContent=cover.author;author.hidden=false}
     const summary=item.summary||cover?.abstract;
     if(summary){

@@ -23,8 +23,9 @@ for page in ['index','map','libraries','about',*RELEASES]:
   styles.insert(-1,'assets/cloud.css?v=20')
   scripts.extend(['assets/cloud-editor.js?v=52','assets/libraries.js?v=1'])
  if page=='map':
-  styles.append('assets/map-space.css?v=6')
-  scripts[-1:-1]=['assets/map-sections.js?v=1','assets/map-routes.js?v=1','assets/map-space.js?v=7']
+  styles.append('assets/map-space.css?v=7')
+  scripts[-1]='assets/app.js?v=46'
+  scripts[-1:-1]=['assets/map-sections.js?v=1','assets/map-routes.js?v=2','assets/map-space.js?v=8']
  if page=='index':
   scripts.extend('assets/ada-'+part+'.js' for part in ('streams','face','hands','gem','motion'))
  if detail:

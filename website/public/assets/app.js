@@ -199,6 +199,7 @@ function catalogue(publications=[]){
   const dateLabel=p.publishedAt&&Number.isFinite(date.getTime())?editionDate.format(date):'';
   const dateCode=dateLabel?editionDay.format(date).split('/').reverse().join(''):'';
   books.push({id:p.id,slug:p.id,community:true,adaGenerated:p.adaGenerated===true,structure:p.structure,saturationVersion:p.saturationVersion,saturationBadge:p.saturationBadge,title:p.title.trim(),v:/^\d+$/.test(version)?'v'+version:version,
+   extends:Array.isArray(p.extends)?p.extends.filter(id=>typeof id==='string'&&id!==p.id):[],
    parentIds:[...new Set(parents)],ancestorIds:Array.isArray(p.ancestors)?p.ancestors.filter(id=>typeof id==="string"):[],
    publishedAt:p.publishedAt,dateLabel,dateCode,proofStats:p.proofStats,deductions:p.deductions,desc:String(p.summary||''),author:String(p.author||'')});
   seen.add(p.id)
@@ -419,7 +420,11 @@ function mapPage(){
   const byId=new Map(books.map(t=>[t.slug,t]));
   if(selected)scope.insertAdjacentHTML('afterend',publicationBadgesHTML(byId.get(selected)));
   const children=new Map(books.map(t=>[t.slug,[]]));
-  books.forEach(t=>t.parentIds.forEach(id=>children.get(id)?.push(t.slug)));
+  const extendedBy=new Map(books.map(t=>[t.slug,[]]));
+  for(const t of books){
+   for(const id of t.parentIds)children.get(id)?.push(t.slug);
+   for(const id of t.extends)extendedBy.get(id)?.push(t.slug)
+  }
   const visible=new Set();
   function follow(next){
    const queue=[selected],seen=new Set();
@@ -432,15 +437,23 @@ function mapPage(){
   }
   follow(id=>byId.get(id).parentIds);
   follow(id=>children.get(id));
+  // Show the focused theory's lines of development in both directions,
+  // without treating extensions as inherited ancestors or descendants.
+  follow(id=>byId.get(id).extends);
+  follow(id=>extendedBy.get(id));
   const list=books.filter(t=>!selected||visible.has(t.slug));
   const label=id=>byId.get(id)?.title||'Unavailable edition';
   const links=ids=>ids.map(id=>{
    const book=byId.get(id);
    return book?`<a href="${url(book)}">${esc(book.title)}</a>${publicationBadgesHTML(book)}`:'Unavailable edition'
   }).join(', ')||'—';
+  const extensions=t=>[['Extends',t.extends],['Extended by',extendedBy.get(t.slug)]].filter(([,ids])=>ids.length);
+  const relations=t=>[['Inherits',t.parentIds],...extensions(t)].filter(([,ids])=>ids.length)
+   .map(([kind,ids])=>kind+' '+ids.map(label).join(', ')).join('. ');
   function showList(){
    el.innerHTML=`<div class="mapList"><div class="mapRow mapLabels"><span>Publication</span><span>Inherits</span><span>Inherited by</span></div>${list.map(t=>`
-    <div class="mapRow"><span class="mapPublication"><a class="mapTitle" href="${url(t)}">${brandedText(t.title)} <small>${esc(t.v)}</small>${mapCounts(t)}</a>${publicationBadgesHTML(t)}</span>
+    <div class="mapRow"><span><span class="mapPublication"><a class="mapTitle" href="${url(t)}">${brandedText(t.title)} <small>${esc(t.v)}</small>${mapCounts(t)}</a>${publicationBadgesHTML(t)}</span>
+    ${extensions(t).map(([kind,ids])=>`<span class="mapExtension"><b>${kind}</b> ${links(ids)}</span>`).join('')}</span>
     <div><strong>Inherits</strong> ${links(t.parentIds)}</div>
     <div><strong>Inherited by</strong> ${links(children.get(t.slug))}</div></div>`).join('')}</div>`
   }
@@ -450,39 +463,20 @@ function mapPage(){
    space.update(list,aliases,selected);
    return
   }
-  // Topological layers are calculated from direct dependencies. A focus
-  // includes all ancestors and descendants, excluding unrelated siblings.
-  const depth=new Map(), order=new Map(), rows=[];
-  function parentCenter(t){
-   const parents=t.parentIds.filter(id=>order.has(id));
-   return parents.reduce((sum,id)=>sum+order.get(id),0)/(parents.length||1)
-  }
-  let remaining=list;
-  while(remaining.length){
-   const row=remaining.filter(t=>t.parentIds.every(id=>!byId.has(id)||depth.has(id)||(selected&&!visible.has(id))));
-   if(!row.length){
-    // A cycle between theories can use only earlier editions. Never drop
-    // a dependency just to force these current nodes into a tree.
-    $('#diagramView').setAttribute('aria-pressed','false');
-    $('#tableView').setAttribute('aria-pressed','true');
-    showList();return
-   }
-   // Order children by the centres of their parents to avoid crossed lines.
-   row.sort((a,b)=>parentCenter(a)-parentCenter(b));
-   row.forEach((t,i)=>{
-    depth.set(t.slug,rows.length);
-    order.set(t.slug,i-(row.length-1)/2)
-   });
-   rows.push(row);
-   remaining=remaining.filter(t=>!depth.has(t.slug))
+  const rows=window.adaMapLayers(list);
+  if(!rows){
+   // Dependencies between earlier editions can reverse a series order.
+   $('#diagramView').setAttribute('aria-pressed','false');
+   $('#tableView').setAttribute('aria-pressed','true');
+   showList();return
   }
   el.innerHTML=`<div class="graph" tabindex="0" role="region" aria-label="Scrollable theory map">
    <div class="mapCanvas"><svg class="edges" aria-hidden="true"></svg>
    ${rows.flat().map(t=>badgedPublication(t,`<a class="mapnode ${t.community?'community':t.slug} ${t.slug===selected?'chosen':''}" href="${url(t)}"
-      title="${esc([t.title,t.v,t.author].filter(Boolean).join(' · '))}">
+      title="${esc([t.title,t.v,t.author,relations(t)].filter(Boolean).join(' · '))}">
       <span class="mapArt">${illustration(t)}</span>
       <span class="nodeText"><strong>${brandedText(t.title)}</strong><small>${esc(t.v)}</small>${mapCounts(t)}</span>
-      ${icon('arrow',17)}<span class="visuallyHidden">${t.parentIds.length?'Inherits '+esc(t.parentIds.map(label).join(', ')):''}</span>
+      ${icon('arrow',17)}<span class="visuallyHidden">${esc(relations(t))}</span>
     </a>`)).join('')}</div></div>
    <p class="mapNote" hidden>Scroll sideways to see the full map, or switch to list view.</p>`;
   const graph=el.querySelector('.graph'),canvas=el.querySelector('.mapCanvas'),edges=el.querySelector('.edges');
@@ -498,16 +492,24 @@ function mapPage(){
    return i
   }
   const slots=new Map(),routes=[],left=[],right=[];
-  for(const row of rows)row.forEach((t,i)=>{
-   const parents=t.parentIds.filter(id=>slots.has(id));
-   const x=row.length===1&&parents.length===1?slots.get(parents[0]).x:i-(row.length-1)/2;
-   const to={x,node:nodes.get(t.slug),level:depth.get(t.slug),incoming:[],outgoing:[]};
-   slots.set(t.slug,to);
-   for(const id of parents){
-    const from=slots.get(id),edge={from,to};
+  rows.forEach((row,level)=>row.forEach((t,i)=>{
+   const above=[...new Set([...t.parentIds,...t.extends])].filter(id=>slots.has(id));
+   const x=row.length===1&&above.length===1?slots.get(above[0]).x:i-(row.length-1)/2;
+   slots.set(t.slug,{x,node:nodes.get(t.slug),level,incoming:[],outgoing:[]})
+  }));
+  // Reserve separate ports even when a pair shares both relations.
+  // The lanes run from the earlier theory to the later one. Only the
+  // extension arrows traverse them in reverse.
+  for(const t of list){
+   const to=slots.get(t.slug);
+   for(const [kind,ids] of [['inherit',t.parentIds],['extends',t.extends]])for(const id of ids){
+    const from=slots.get(id);
+    if(!from)continue;
+    const up=kind==='extends';
+    const edge={from,to,kind,up,source:up?t.slug:id,target:up?id:t.slug};
     from.outgoing.push(edge);to.incoming.push(edge);routes.push(edge)
    }
-  });
+  }
   for(const edge of routes){
    const {from,to}=edge;
    if(to.level===from.level+1)continue;
@@ -515,7 +517,7 @@ function mapPage(){
    edge.left=sum<0||sum===0&&left.length<=right.length;
    edge.rail=lane(edge.left?left:right,from.level,to.level-1)
   }
-  const minWidth=Math.max(...Array.from(slots.values(),s=>32+12*(s.incoming.length-1)));
+  const minWidth=Math.max(...Array.from(slots.values(),s=>32+12*(Math.max(s.incoming.length,s.outgoing.length)-1)));
   let prevWidth=0;
   function layout(){
    const width=graph.clientWidth;
@@ -553,7 +555,9 @@ function mapPage(){
     ports(s,s.incoming,'from','end');
     ports(s,s.outgoing,'to','start')
    }
-   const bands=rows.map(()=>[]),bends=[];
+   // A conflicting layout preference can require an outside lane.
+   const bands=[[],...rows.map(()=>[])],bends=[];
+   const extra=routes.some(e=>e.up)?8:0;
    function bend(level,x1,x2){
     const part={level,x1,x2};
     if(x1!==x2)bends.push(part);
@@ -564,11 +568,13 @@ function mapPage(){
    // Turn the outermost port first so outgoing branches do not cross.
    const priority=b=>b.x2>b.x1?W-b.x1:b.x1;
    bends.sort((a,b)=>priority(a)-priority(b));
-   for(const b of bends)b.track=lane(bands[b.level],b.x1,b.x2);
-   const pad=small?12:32,tops=[pad];
+   for(const b of bends)b.track=lane(bands[b.level+1],b.x1,b.x2);
+   const pad=small?12:32;
+   const outside=band=>band.length?32+band.length*10:0;
+   const tops=[pad+outside(bands[0])];
    for(let i=1;i<rows.length;i++)
-    tops.push(tops[i-1]+h+(small?54:62)+Math.max(0,bands[i-1].length-1)*10);
-   const H=tops.at(-1)+h+pad;
+    tops.push(tops[i-1]+h+(small?54:62)+extra+Math.max(0,bands[i].length-1)*10);
+   const H=tops.at(-1)+h+pad+outside(bands.at(-1));
    canvas.style.width=W+'px';canvas.style.height=H+'px';
    edges.setAttribute('viewBox',`0 0 ${W} ${H}`);
    el.querySelector('.mapNote').hidden=W<=width+1;
@@ -577,21 +583,27 @@ function mapPage(){
    });
    // The shaft ends inside the head. Leave a straight run after every
    // bend so even a very wide fan has a clean, vertical terminal tangent.
-   let lines=`<defs><marker id="mapHead" markerUnits="userSpaceOnUse" markerWidth="12" markerHeight="12" refX="7" refY="6" orient="auto">
-    <path d="M1 1.4L11 6 1 10.6 2.8 6Z" fill="currentColor"/></marker></defs>`;
+   const marker=id=>`<marker id="${id}" markerUnits="userSpaceOnUse" markerWidth="12" markerHeight="12" refX="7" refY="6" orient="auto">
+    <path d="M1 1.4L11 6 1 10.6 2.8 6Z" fill="currentColor"/></marker>`;
+   let lines=`<defs>${marker('mapHead')}${marker('mapExtensionHead')}</defs>`;
    for(const e of routes){
-    const y=tops[e.from.level]+h;
-    let path=`M${e.start} ${y}`;
-    for(const {level,x1,x2,track} of e.bends){
+    const dir=e.up?-1:1,x=e.up?e.end:e.start,y=e.up?tops[e.to.level]:tops[e.from.level]+h;
+    let path=`M${x} ${y}`;
+    for(const bend of e.up?[...e.bends].reverse():e.bends){
+     const {level,track}=bend;
+     const [x1,x2]=e.up?[bend.x2,bend.x1]:[bend.x1,bend.x2];
      if(x1===x2)continue;
-     const middle=tops[level]+h+(small?22:26)+track*10;
-     const r=Math.min(small?11:14,Math.abs(x2-x1)/2),dx=Math.sign(x2-x1)*r;
-     path+=` V${middle-r} q0 ${r} ${dx} ${r} H${x2-dx} q${dx} 0 ${dx} ${r}`
+     const middle=level<0?pad+16+track*10:tops[level]+h+(small?22:26)+extra+track*10;
+     const r=Math.min(small?11:14,Math.abs(x2-x1)/2),dx=Math.sign(x2-x1)*r,dy=dir*r;
+     const outside=e.from.level>=e.to.level;
+     const enter=outside&&bend===e.bends[0]?-dy:dy,leave=outside&&bend===e.bends[1]?-dy:dy;
+     path+=` V${middle-enter} q0 ${enter} ${dx} ${enter} H${x2-dx} q${dx} 0 ${dx} ${leave}`
     }
-    path+=` V${tops[e.to.level]-8}`;
+    path+=` V${e.up?tops[e.from.level]+h+8:tops[e.to.level]-8}`;
     // A narrow halo distinguishes crossings from junctions.
     lines+=`<path d="${path}" fill="none" stroke="#fffcfe" stroke-width="6"/>
-     <path class="mapEdge" d="${path}" marker-end="url(#mapHead)"/><circle cx="${e.start}" cy="${y}" r="3"/>`
+     <path class="mapEdge" data-kind="${e.kind}" data-from="${esc(e.source)}" data-to="${esc(e.target)}"
+      d="${path}" marker-end="url(#${e.up?'mapExtensionHead':'mapHead'})"/><circle data-kind="${e.kind}" cx="${x}" cy="${y}" r="3"/>`
    }
    edges.innerHTML=lines;
    graph.scrollLeft=(slots.has(selected)?center(slots.get(selected)):W/2)-width/2
@@ -617,12 +629,16 @@ function mapPage(){
   // The map represents theories. An edition and its inherited source remain
   // pinned to their exact published versions, even when a parent is renamed.
   const latest=id=>aliases.get(id)||id;
-  books=all.map(t=>({...t,parentIds:[...new Set(t.parentIds.map(latest))].filter(id=>id!==t.slug)}));
+  const project=(ids,slug)=>[...new Set(ids.map(latest))].filter(id=>id!==slug);
+  books=all.map(t=>({...t,parentIds:project(t.parentIds,t.slug),extends:project(t.extends||[],t.slug)}));
+  const hasExtensions=books.some(t=>t.extends.length);
   const hasPins=all.some(t=>t.parentIds.some(id=>aliases.has(id)));
   $('.mapControls').hidden=!books.length;
   $('#mapDescription').innerHTML=!books.length?'':books.length===1
    ?esc(books[0].title)+publicationBadgesHTML(books[0])+' has no dependencies. Switch to 3D to explore its sections.'
-   :'Arrows point from a theory to the theories that inherit it.'+
+   :(hasExtensions?'<span class="mapInheritKey"><span aria-hidden="true">↓</span> Inheritance</span> points from a source theory to one that inherits it. '+
+    '<span class="mapExtendKey"><span aria-hidden="true">↑</span> Extends</span> points from the new theory back to the earlier one.':
+    'Arrows point from a theory to the theories that inherit it.')+
     (hasPins?' The map shows the latest editions. Open a theory to see the exact editions it inherits.':'');
   const focus=latest(requested||scope.value);
   scope.replaceChildren(new Option('All theories',''));

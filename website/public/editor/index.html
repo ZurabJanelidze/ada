@@ -1888,6 +1888,29 @@ footer .proofProgress>span{flex:none}
 #workspaceSave[data-proof-save=error]::after{background:#b02347}
 #editorHeader #workspaceSave[data-proof-save=error]{color:#a41f40;border-color:currentColor}
 
+/* File → Extend a theory. Keep both source review and the final action in view. */
+.extendPanel{overflow-wrap:anywhere}
+.extendPanel .editionSearch,.extendFields :is(input,select){
+ width:100%;height:38px;border:1px solid var(--line);border-radius:8px;
+ padding:0 10px;background:white;font:inherit;color:var(--ink)
+}
+.extendPanel .editionList{max-height:34vh;overflow:auto;overscroll-behavior:contain}
+.extendPanel .editionChoice:hover{background:var(--bg)}
+.extendPanel .editionVersion{color:var(--green);font-size:13px;font-weight:600}
+.extendPanel input:is([type=checkbox],[type=radio]){accent-color:var(--green);cursor:pointer}
+.extendPicker>label{display:flex;align-items:center;gap:5px;cursor:pointer;padding:8px 0}
+.extendPanel .importFoot{flex-wrap:wrap;margin-top:12px}
+.extendFields{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:15px 0}
+.extendFields label{min-width:0;color:var(--sub);font-size:13px}
+.extendFields :is(input,select){display:block;margin-top:4px;font:inherit}
+.extendReview details{font-size:13px}
+.extendReview details code{display:block;max-height:16vh;overflow:auto}
+#body .extendPreview{font:13px/1.6 var(--mono);white-space:pre-wrap;max-height:34vh;overflow:auto;color:var(--ink)}
+@media(max-width:550px){
+ .extendFields{grid-template-columns:1fr;gap:8px}
+ .extendPanel .importFoot{gap:4px;font-size:13px}
+}
+
 </style>
 <link rel="stylesheet" href="../assets/editor-theme.css?v=20">
 <link rel="stylesheet" href="../assets/proof-badge.css?v=5">
@@ -155773,6 +155796,7 @@ $('#file').onclick=()=>menu($('#file'),[
  ['Display settings…','settings-2',openDisplaySettings],
  null,['Download source','download',()=>downloadSource(true),'.ada'],
  ['Inherit theory…','layers',openInherited,'Lab'],
+ ['Extend a theory…','file-plus',openExtendTheory],
  ['Import folder…','folder-open',chooseFolder],
  ['Import files…','file-plus',()=>$('#importFiles').click()],
  null,
@@ -163033,6 +163057,140 @@ function exportLatex(){
  }catch(err){blink('LaTeX export failed. '+err.message)}
 }
 
+// Shared by the editor and the catalogue. All mathematical content is ordinary
+// editable ADA. A source tag confers no proof status and installs no imports.
+const ADAExtend=(()=>{
+ const fail=message=>{throw Error(message)};
+ const lower=s=>s.replace(/^(For any|If |There exists|We have)/,v=>v.toLowerCase());
+ const upper=s=>s.replace(/^(for any|if |there exists|we have)/,v=>v[0].toUpperCase()+v.slice(1));
+ const namePart=/^([\p{L}_][\p{L}\p{M}\p{N}_′']*)(?:\((,*)\))?$/u;
+ const words=/[\p{L}_][\p{L}\p{M}\p{N}_′']*/gu;
+ const heading=/^(Formulators?|Notation|Axiom-Definition|Theorem-Definition|Definition|Axiom|Theorem|Proposition|Lemma|Corollary|Conjecture)\s+(\d+\.\d+)(?:\s+\((.*)\))?\.\s+(.+)\.$/i;
+ function parametersOf(text){
+   const parts=text.replace(/\s+/g,'').split(/,(?!,*\))/);
+   for(const p of parts)if(!namePart.test(p))fail('Use simple prefix formulators such as P(), f(,) or a. Cannot abstract '+p+'.');
+   return parts
+ }
+ function read(source){
+   const parameters=[],conditions=[],units=[],seen=new Set(),ids=new Set();
+   let unit,started=false;
+   function parameter(p){
+     const key=namePart.exec(p)[1];
+     if(seen.has(key))fail('This version requires distinct formulator names. Check '+key+'.');
+     seen.add(key);parameters.push(p)
+   }
+   for(const raw of source.split(/\r?\n/)){
+     const line=raw.trim();
+     if(!line||/^ *\t|^\s*(?:#|\/\/)/.test(raw))continue;
+     if(/^Theory\b/i.test(line)){
+       if(started)fail('Choose a single self-contained theory.');
+       started=true;continue
+     }
+     if(!started)fail('Begin the source with a Theory heading.');
+     const match=heading.exec(line);
+     if(!match){
+       if(!unit||unit.closed)fail('Use numbered declarations and explicit proofs. Check “'+line.slice(0,48)+'”.');
+       const prose=line.replace(/^Proof\.\s*/i,'');
+       if(prose)unit.proof.push(prose);
+       unit.closed=/\bQED\.?$/i.test(prose);
+       continue
+     }
+     if(unit&&!unit.closed)fail('Finish the explicit proof of '+unit.number+' first.');
+     const [,kind,number,title='',text]=match;
+     if(ids.has(number))fail('Duplicate declaration '+number+'.');
+     ids.add(number);
+     if(/^Conjecture$/i.test(kind))fail('A conjecture cannot supply a proved result.');
+     unit=null;
+     if(/^(Formulators?|Notation)$/i.test(kind)){
+       parametersOf(text).forEach(parameter);continue
+     }
+     if(/Definition$/i.test(kind)){
+       const d=/^([\p{L}_][\p{L}\p{M}\p{N}_′']*)(?:\(([^()]*)\))?\s*=\s*(.+)$/u.exec(text);
+       if(!d)fail('Use an explicit prefix equality for definition '+number+'.');
+       const args=d[2]?d[2].split(',').map(x=>x.trim()):[];
+       if(args.some(x=>!namePart.test(x)||x.includes('(')))fail('Check the formal arguments of '+number+'.');
+       parameter(d[1]+(args.length?'('+','.repeat(args.length-1)+')':''));
+       conditions.push({kind,number,title,text:args.length?'for any '+args.join(', ')+', we have '+text:text});
+       if(/^Theorem-/i.test(kind))unit={number,proof:[]};
+       continue
+     }
+     if(/^Axiom$/i.test(kind)){conditions.push({kind,number,title,text:lower(text)});continue}
+     unit={kind,number,title,text:lower(text),proof:[],p:parameters.length,c:conditions.length};
+     units.push(unit)
+   }
+   if(unit&&!unit.closed)fail('Finish the explicit proof of '+unit.number+' first.');
+   if(!units.length)fail('Choose a theory with at least one explicitly proved result.');
+   return {parameters,conditions,units}
+ }
+ function inspect(source){
+   const {parameters,units,conditions}=read(source);
+   return {parameters,targets:units.map(({number,title})=>({number,title})),assumptions:conditions.length}
+ }
+ function compile({source,title='',publicationId='',version='',target,number,name}){
+   if(!/^\d+\.\d+$/.test(number))fail('Choose a theorem number in the receiving theory.');
+   const data=read(source);
+   const all=target==='all',end=all||!target?data.units.at(-1):data.units.find(u=>u.number===target);
+   if(!end)fail('Choose an existing conclusion.');
+   const units=data.units.slice(0,data.units.indexOf(end)+1);
+   const parameters=data.parameters.slice(0,end.p),conditions=data.conditions.slice(0,end.c);
+   // A generated theorem can itself occur in a later extension. Keep the
+   // new binders distinct from every spelling already used in B.
+   const used=new Set(source.match(words));
+   const heads=parameters.map(p=>namePart.exec(p)[1]);
+   let suffix='Var';
+   while(heads.some(n=>used.has(n+suffix)))suffix+='Var';
+   const keys=new Map(heads.map(n=>[n,n+suffix]));
+   const rename=text=>text.replace(words,key=>keys.get(key)||key);
+   const args=parameters.map(rename).join(', '),assumptions=conditions.length;
+   const premises=conditions.map(c=>'('+rename(c.text)+')').join(', ');
+   const result=(all?units:[end]).map(u=>'('+rename(u.text)+')').join(' and ');
+   const statement=(args?'for any '+args+', ':'')+(premises?'if '+premises+' then ':args?'we have ':'')+result;
+   const label=String(name||'Extension of '+(title||'the source theory')).replace(/[()\r\n\t\u2028\u2029]/g,' ').replace(/\s+/g,' ').trim().slice(0,160);
+   const header='Theorem '+number+(label?' ('+label+')':'')+'. '+upper(statement)+'.';
+   const ref=n=>'['+number+'.'+n+']',refs=new Map(),proof=[];
+   function bind(row,ref){
+     refs.set(row.number,ref);
+     if(row.title)refs.set(row.title,ref)
+   }
+   const local=args||premises;
+   if(local)proof.push(ref(1)+' '+(args?'Let '+args+(premises?' be such that '+premises:' be arbitrary'):'Assume '+premises)+'.');
+   conditions.forEach((c,i)=>bind(c,ref(1)+'#'+(parameters.length+i+1)));
+   let count=proof.length;
+   for(const row of units){
+     const steps=row.proof.join(' ').replace(/\s*QED\.?$/i,'').split(/\.\s+/).map(s=>s.trim().replace(/\.$/,'')).filter(Boolean);
+     if(!steps.length)fail('Supply the explicit proof of '+row.number+'.');
+     const offset=count;
+     const part=steps.map((step,i)=>{
+       const last=i===steps.length-1;
+       let v=step.replace(/^\[\d+\.\d+\.\d+\]\s*/,'');
+       v=v.replace(/\[(\d+\.\d+)\.(\d+)\]/g,(_,id,k)=>{
+         if(id!==row.number||+k<1||+k>i)fail('Check the step reference '+_+' in '+row.number+'.');
+         return ref(offset+Number(k))
+       });
+       v=v.replace(/\b(by|as in)\s+([^:]+?)(?=\s+with\s+|\s*:|$)/gi,(whole,mode,cite)=>{
+         if(/^\[/.test(cite))return whole;
+         const key=cite.trim().replace(/^(?:Theorem|Axiom|Theorem-Definition|Axiom-Definition|Definition|Proposition|Lemma|Corollary)\s+(?=\d+\.\d+$)/i,'');
+         if(!refs.has(key))fail('Cannot resolve “'+cite+'” in '+row.number+'. Use an earlier local theorem or an explicit step.');
+         return mode+' '+refs.get(key)
+       });
+       count++;
+       return ((last||/^\[/.test(step))?ref(count)+' ':'')+rename(v)+'.'
+     });
+     proof.push(part.join(' '));bind(row,ref(count))
+   }
+   if(all&&units.length>1)proof.push('Conclude '+result+'.');
+   if(local)proof.push('We have shown that '+statement+'.');
+   proof.push('QED.');
+   const src=String(title||'local theory').replace(/\s+/g,' ').trim().slice(0,145);
+   if(publicationId&&!/^[\w-]{1,128}$/.test(publicationId))fail('Invalid publication identifier.');
+   const stamp=all?'all':end.number;
+   const tag=publicationId?'# Extends ['+publicationId+'] '+stamp+' · ':'# Local extension · ';
+   const info=tag+src+(/^v?\d+$/.test(version)?' v'+String(version).replace(/^v/,''):'');
+   return {text:[info,header,...proof].join('\n'),statement,parameters,assumptions,target:stamp}
+ }
+ return {compile,inspect}
+})();
+
 // A published edition may gain proofs and theorems without changing ID.
 // Only the public history of that exact ID may authorize a replacement.
 // Cache addresses, authorship and the editable child text stay separate.
@@ -163359,6 +163517,181 @@ onGeneratedProof=()=>{
     active.workspaceId!==workspaceKey||!Number.isSafeInteger(active.workspaceRevision))return;
  proofUploadFor(active).enqueue()
 };
+
+// File → Extend a theory inserts ordinary manuscript text. All names and
+// numbers in the new proof belong to its theorem, not the import catalogue.
+function extensionDestination(doc){
+ const rows=structure(doc).rows;
+ let i=rows.length-1;
+ while(i>=0&&(!rows[i].line.text.trim()||isComment(rows[i].line.text)))i--;
+ const last=rows[i],closed=last?.cmd==='qed'&&!last.depth&&last.beforeRoot>=0;
+ const end=closed?rows[i-1]:last;
+ if(!end?.afterTheory||end.waiting||end.paragraph&&!end.paragraph.closed)
+   throw Error('Start a theory and finish any open proof before extending it.');
+ const {section,top}=end.cursor;
+ const from=closed?last.line.from:doc.length;
+ const tail=doc.sliceString(Math.max(0,from-2),from);
+ const prefix=tail.endsWith('\n\n')?'':tail.endsWith('\n')?'\n':'\n\n';
+ return {number:section+'.'+(top.step+1),from,prefix,closed}
+}
+
+function openExtendTheory(){
+ showDialog('Extend a theory',true);
+ const doc=editor.state.doc,owner=active,rev=revision,imports=importSet,kernel=sources;
+ let destination;
+ try{destination=extensionDestination(doc)}
+ catch(error){
+   body.append(el('p','importError',error.message),button('Close',null,closeDialog));
+   return
+ }
+ const {number,from,prefix,closed}=destination;
+ const aborter=new AbortController(),panel=el('div','extendPanel');
+ body.append(panel);
+ dialog.addEventListener('close',()=>{if(!dialog.open||!panel.isConnected)aborter.abort()},{once:true});
+ const present=()=>dialog.open&&panel.isConnected&&!aborter.signal.aborted;
+ function guard(){
+   if(active!==owner||editor.state.doc!==doc||rev!==revision||imports!==importSet||kernel!==sources)
+     throw Error('The draft or its proof settings changed. Reopen Extend a theory to start again.');
+   if(editor.state.readOnly)throw Error('Open an editable draft first.')
+ }
+ const picker=el('div','extendPicker'),search=el('input','editionSearch'),history=el('input');
+ search.type='search';search.placeholder='Search by title, author or version';
+ search.setAttribute('aria-label','Search published theories');
+ history.type='checkbox';
+ const older=el('label','muted');older.append(history,' Include earlier editions');
+ const list=el('div','editionList');
+ list.setAttribute('role','radiogroup');list.setAttribute('aria-label','Published theories');
+ const file=el('input');file.type='file';file.accept='.ada';file.hidden=true;
+ const local=button('Open .ada file…','folder-open',()=>{file.value='';file.click()});
+ const status=el('div','muted','Loading published theories…');status.setAttribute('role','status');
+ const warning=el('div','importError');warning.setAttribute('role','alert');
+ const foot=el('div','importFoot');
+ const choose=button('Continue',null,()=>load(chosen),'primary');choose.disabled=true;
+ foot.append(button('Cancel',null,closeDialog),local,choose);
+ picker.append(el('p','','Bring a proof into this draft as Theorem '+number+'. Its formulators become variables you can specialise. Its axioms and defining equations become assumptions you must supply when applying the theorem.'),
+   el('p','muted','Choose a single theory without imports. This adds editable text and leaves inherited theories unchanged.'),
+   search,older,list,status,warning,file,foot);
+ panel.append(picker);search.focus();
+ let editions=[],chosen,busy=false;
+ function render(){
+   chosen=null;choose.disabled=true;list.replaceChildren();
+   const query=search.value.trim().toLocaleLowerCase();
+   for(const p of editions){
+     if(!history.checked&&p.latestId&&p.latestId!==p.id)continue;
+     const version=editionLabel(p);
+     if(![p.title,p.author,version].join(' ').toLocaleLowerCase().includes(query))continue;
+     const row=el('div','editionChoice'),label=el('label'),radio=el('input'),text=el('span','editionText');
+     radio.type='radio';radio.name='extensionEdition';radio.value=p.id;radio.disabled=busy;
+     radio.onchange=()=>{if(radio.checked&&!busy){chosen=p;choose.disabled=false;warning.textContent=''}};
+     text.append(el('strong','',p.title),el('small','',p.author));
+     label.append(radio,text,el('span','editionVersion',version));
+     row.append(label);appendEditionBadge(row,p);list.append(row)
+   }
+   status.textContent=list.childElementCount?'':'No publications match this search.'
+ }
+ function lock(value){
+   busy=value;search.disabled=history.disabled=local.disabled=value;
+   choose.disabled=value||!chosen;
+   choose.textContent=value?'Opening…':'Continue';
+   for(const input of list.querySelectorAll('input'))input.disabled=value
+ }
+ file.onchange=()=>{if(file.files.length)load(null,file.files[0])};
+ publishedEditions(aborter.signal,true).then(data=>{
+   if(!present())return;
+   editions=data;search.oninput=history.onchange=render;render()
+ }).catch(()=>{
+   if(present())status.textContent='The catalogue is unavailable. You can still choose a local .ada file.'
+ });
+ async function edition(p){
+   const entry=await publishedEdition(p.id,aborter.signal);
+   if(entry.title!==p.title||entry.version!==p.version||entry.author!==p.author)
+     throw Error('This publication changed. Reopen Extend a theory to select an edition.');
+   if(entry.parents.length||entry.ancestors?.length)
+     throw Error('This edition has prerequisites. Choose a self-contained theory.');
+   return entry
+ }
+ async function load(p,selected){
+   if(busy||!present()||(!p&&!selected))return;
+   lock(true);warning.textContent='';
+   try{
+     guard();
+     if(selected&&!/\.ada$/i.test(selected.name))throw Error('Choose a file with the .ada extension.');
+     const entry=p?await edition(p):null;
+     const raw=entry?entry.raw:await selected.text();
+     if(!present())return;
+     const incoming=await decodeSource(raw);
+     if(!present())return;
+     guard();
+     if(incoming.imports.length||incoming.boolean)
+       throw Error('Choose a single theory without imports or Boolean extensions.');
+     const {source}=incoming,title=entry?.title||incoming.title||selected.name.replace(/\.ada$/i,'');
+     const info=ADAExtend.inspect(source);
+     review({source,title,publicationId:entry?.id,version:entry?.version,number},info,entry)
+   }catch(error){
+     if(present())warning.textContent=error.message
+   }finally{lock(false)}
+ }
+ function review(options,info,entry){
+   const page=el('div','extendReview'),select=el('select'),name=el('input');
+   const targetField=el('label','','Conclusion'),nameField=el('label','','Theorem name (optional)');
+   for(const t of info.targets)select.add(new Option([t.number,t.title].filter(Boolean).join(' · '),t.number));
+   select.add(new Option('Whole theory','all'));select.value=info.targets.at(-1)?.number||'all';
+   targetField.append(select);nameField.append(name);
+   const fields=el('div','extendFields');fields.append(targetField,nameField);
+   const details=el('details'),summary=el('summary'),variables=el('code');details.append(summary,variables);
+   const preview=el('pre','extendPreview');preview.tabIndex=0;preview.setAttribute('aria-label','Theorem source');
+   const error=el('div','importError');error.setAttribute('role','alert');
+   const actions=el('div','importFoot'),submit=button('Insert theorem','plus',insert,'primary');
+   let timer,output;
+   const back=button('Change source',null,()=>{
+     clearTimeout(timer);panel.replaceChildren(picker);search.focus()
+   });
+   actions.append(back,submit);
+   const title=entry?[entry.title,editionLabel(entry),entry.author].join(' · '):options.title+' · Local file';
+   page.append(el('strong','',title),fields,details,
+     el('p','muted','Preview of Theorem '+number+'. Use Recheck all to verify the proof after inserting it.'),preview,error,actions);
+   panel.replaceChildren(page);body.scrollTop=0;select.focus();
+   function refresh(){
+     clearTimeout(timer);submit.disabled=true;output=null;error.textContent='';
+     try{
+       guard();
+       output=ADAExtend.compile({...options,target:select.value,name:name.value.trim()});
+       const {parameters,assumptions,text}=output;
+       summary.textContent=parameters.length+' variable'+(parameters.length===1?'':'s')+' · '+assumptions+' assumption'+(assumptions===1?'':'s');
+       variables.textContent=parameters.length?parameters.join(', '):'No free formulators.';
+       preview.textContent=text;preview.scrollTop=0;submit.disabled=false
+     }catch(problem){
+       preview.textContent='';summary.textContent='';variables.textContent='';error.textContent=problem.message
+     }
+     details.hidden=preview.hidden=submit.disabled
+   }
+   select.onchange=refresh;
+   name.oninput=()=>{clearTimeout(timer);submit.disabled=true;timer=setTimeout(refresh,160)};
+   refresh();
+   async function insert(){
+     if(!present()||submit.disabled||!output)return;
+     back.disabled=name.disabled=select.disabled=submit.disabled=true;
+     try{
+       guard();
+       if(entry&&(await edition(entry)).raw!==entry.raw)
+         throw Error('The source changed. Choose the edition and review it again.');
+       if(!present()||!page.isConnected)return;
+       guard();
+       const insert=prefix+output.text+(closed?'\n\n':'\n');
+       const changes=editor.state.changes({from,insert});
+       const tr=editor.state.update({changes,selection:{anchor:from+prefix.length},
+         scrollIntoView:true,annotations:isolateHistory.of('full'),userEvent:'input.extendTheory'});
+       if(!tr.newDoc.eq(changes.apply(doc)))
+         throw Error('The editor would change the preview. Finish editing and try again.');
+       editor.dispatch(tr);closeDialog();editor.focus();
+       blink('Inserted Theorem '+number+'. Recheck all to verify the proof.')
+     }catch(problem){
+       if(!present())return;
+       error.textContent=problem.message;back.disabled=name.disabled=select.disabled=submit.disabled=false
+     }
+   }
+ }
+}
 
 // Only fixed interface labels pass through this function. Document text,
 // source displays, mathematical expressions and copied text stay untouched.

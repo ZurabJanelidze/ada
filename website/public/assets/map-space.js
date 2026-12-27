@@ -26,7 +26,7 @@
     await loadReader();
     signal.throwIfAborted();
     const model=await window.adaReadingModel(p.raw,p.ancestors);
-    return {...window.adaMapSections(model,p.ancestors||[]),version:p.version,title:p.title,proofStats:p.proofStats,parents:p.parents,adaGenerated:p.adaGenerated===true,structure:p.structure,saturationVersion:p.saturationVersion,saturationBadge:p.saturationBadge};
+    return {...window.adaMapSections(model,p.ancestors||[]),version:p.version,title:p.title,proofStats:p.proofStats,parents:p.parents,extends:p.extends,adaGenerated:p.adaGenerated===true,structure:p.structure,saturationVersion:p.saturationVersion,saturationBadge:p.saturationBadge};
   }
 
   const clamp=(v,min,max)=>Math.max(min,Math.min(max,v));
@@ -34,8 +34,8 @@
   const vector=(x=0,y=0,z=0)=>({x,y,z});
   const plus=(a,b)=>vector(a.x+b.x,a.y+b.y,a.z+b.z);
   const linear=(a,b,t)=>a+(b-a)*t;
-  const colours={inherit:'#685681',local:'#3871a0',cross:'#c32161',route:'#8048b5'};
-  const captions={inherit:'Inheritance',local:'Within a theory',cross:'Direct citation',route:'Via another theory'};
+  const colours={inherit:'#685681',extends:'#00766a',local:'#3871a0',cross:'#c32161',route:'#8048b5'};
+  const captions={inherit:'Inheritance',extends:'Extends',local:'Within a theory',cross:'Direct citation',route:'Via another theory'};
   const svgNS='http://www.w3.org/2000/svg';
   const tools={
     fit:'M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5M9 9h6v6H9z',
@@ -48,32 +48,14 @@
   const glyph=name=>'<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.8"><path d="'+tools[name]+'"/></svg>';
   const control=(name,label)=>'<button type="button" data-action="'+name+'" aria-label="'+label+'" title="'+label+'">'+glyph(name)+'</button>';
 
-  // A topological layer per generation in the overview. A cycle can exist
-  // when two current editions inherit older editions of one another.
-  function generations(books){
-    const visible=new Set(books.map(t=>t.slug)),layers=[],order=new Map();
-    let remaining=books;
-    const rank=t=>{
-      const parents=t.parentIds.filter(id=>order.has(id));
-      return parents.reduce((sum,id)=>sum+order.get(id),0)/(parents.length||1);
-    };
-    while(remaining.length){
-      const row=remaining.filter(t=>t.parentIds.every(id=>!visible.has(id)||order.has(id)));
-      if(!row.length)row.push(...remaining);
-      row.sort((a,b)=>rank(a)-rank(b)||a.title.localeCompare(b.title));
-      row.forEach((book,i)=>order.set(book.slug,centre(i,row.length)));
-      layers.push(row);
-      remaining=remaining.filter(t=>!order.has(t.slug));
-    }
-    return layers;
-  }
-
   // The sections of each open book occupy their own volume, below its
   // title. Keep book order stable as data arrives and place the other
   // theories in smaller groups to either side of the comparison.
   function layout(books,opened,indexes,phone){
-    const nodes=new Map(),layers=generations(books),ordered=layers.flat();
+    const nodes=new Map(),layers=window.adaMapLayers(books,{spatial:true}),ordered=layers.flat();
     const groups=ordered.filter(t=>opened.has(t.slug)&&indexes.get(t.slug)?.sections.length);
+    // Keep a clear strip for extension links under open titles.
+    const strip=books.some(t=>t.extends?.length)?34:0;
     const paired=groups.length===2&&!phone&&groups.every(t=>indexes.get(t.slug).sections.length<=16);
     function place(t,x,y,z,section=null,small=false){
       const key=t.slug+(section?':'+section.id:'');
@@ -96,14 +78,14 @@
       const cols=groups.length===1?2:groups.length;
       const length=Math.max(...groups.map(t=>indexes.get(t.slug).sections.length));
       const step=groups.length>1?56:65;
-      const high=Math.ceil(length*groups.length/cols)*step+94;
+      const high=Math.ceil(length*groups.length/cols)*step+94+strip;
       groups.forEach((t,g)=>{
         const centreX=centre(g,groups.length)*251;
         place(t,centreX,-high/2+31,0);
         indexes.get(t.slug).sections.forEach((s,i)=>{
           const x=groups.length===1?centre(i%2,2)*238:centreX;
           const row=groups.length===1?Math.floor(i/2):i;
-          place(t,x,-high/2+118+row*step,Math.sin(i)*21,s);
+          place(t,x,-high/2+118+strip+row*step,Math.sin(i)*21,s);
         });
       });
       const others=ordered.filter(t=>!groups.includes(t));
@@ -125,15 +107,15 @@
       return {t,sections,n,width:paired?524:n*233+58,rows:Math.ceil(sections.length/n)};
     });
     const span=columns.reduce((sum,c)=>sum+c.width,0);
-    const high=Math.max(...columns.map(c=>c.rows))*(paired?56:74)+88;
+    const high=Math.max(...columns.map(c=>c.rows))*(paired?56:74)+88+strip;
     let left=-span/2;
     columns.forEach(({t,n,sections,width},i)=>{
       const x=left+width/2,z=centre(i,columns.length)*100;
       place(t,x,-high/2+32,z);
       sections.forEach((s,j)=>{
         const row=Math.floor(j/n),col=centre(j%n,n);
-        const gap=paired?Math.min(109,(high-143)/Math.max(1,sections.length-1)):74;
-        place(t,x+col*233,-high/2+(paired?110:139)+row*gap,z+Math.sin(row*1.25)*28+col*78,s);
+        const gap=paired?Math.min(109,(high-strip-143)/Math.max(1,sections.length-1)):74;
+        place(t,x+col*233,-high/2+(paired?110:139)+strip+row*gap,z+Math.sin(row*1.25)*28+col*78,s);
       });
       left+=width;
     });
@@ -176,7 +158,42 @@
 
   // Give curved edges a short straight terminal segment normal to the
   // receiving label. The arrow tip stays clear of the card at every zoom.
-  function pathBetween(a,b,{kind,exit,entry}){
+  function pathBetween(a,b,{kind,exit,entry,parallel},boxes){
+    if(kind==='extends'){
+      // Approach the underside of the earlier work even when the titles
+      // are side by side. Offset any matching inheritance arrow.
+      const port=(box,other,at)=>box.x+box.hw*(at??clamp((other.x-box.x)*.28/box.hw+(parallel ? .28 : 0),-.67,.67));
+      const x=port(a,b,exit),y=a.y-a.hh,u=port(b,a,entry),v=b.y+b.hh+5;
+      if(y>v+12){
+        // Sweep past intervening rows on the nearer free side.
+        if(y-v>(a.hh+b.hh)*1.6){
+          let left=Infinity,right=-Infinity;
+          for(const box of boxes.values()){
+            if(box.y<=v||box.y>=y)continue;
+            left=Math.min(left,box.x-box.hw-16);right=Math.max(right,box.x+box.hw+16);
+          }
+          if(left<right){
+            const lane=(x+u<left+right)?left:right;
+            const side=lane===left ? -.67 : .67,p=a.x+side*a.hw,q=b.x+side*b.hw;
+            return `M${p} ${y} Q${p} ${y-13} ${lane} ${y-13} V${v+15} Q${q} ${v+15} ${q} ${v+7} V${v}`;
+          }
+        }
+        const mid=(y+v)/2;
+        return `M${x} ${y} C${x} ${mid} ${u} ${mid} ${u} ${v+7} V${v}`;
+      }
+      const start=a.y+a.hh,low=Math.max(start,v)+20;
+      if(start>v+22&&Math.abs(a.x-b.x)>a.hw+b.hw+16){
+        const side=Math.sign(b.x-a.x),p=a.x+side*a.hw;
+        const track=v+21+side*(exit??0)*16;
+        const q=a.y+clamp(track-a.y,-a.hh*.6,a.hh*.6);
+        return `M${p} ${q} Q${p+side*18} ${q} ${p+side*18} ${track} H${u-side*12} Q${u} ${track} ${u} ${v+9} V${v}`;
+      }
+      if(Math.abs(a.x-b.x)<a.hw+b.hw&&b.y>a.y){
+        const lane=Math.max(a.x+a.hw,b.x+b.hw)+22;
+        return `M${a.x+a.hw} ${a.y} Q${lane} ${a.y} ${lane} ${a.y+22} V${low-10} Q${lane} ${low} ${u} ${low} V${v}`;
+      }
+      return `M${x} ${start} C${x} ${low} ${u} ${low} ${u} ${v+7} V${v}`;
+    }
     const dx=b.x-a.x,dy=b.y-a.y;
     const horizontal=Math.abs(dx)>(a.hw+b.hw+13)&&
       (kind==='cross'||kind==='route'||Math.abs(dy)<a.hh+b.hh+28);
@@ -218,7 +235,7 @@
       '<div class="spaceControls">'+control('pan','Pan instead of rotating')+control('smaller','Zoom out')+
       control('larger','Zoom in')+control('fit','Fit to view')+control('reset','Reset positions and camera')+
       control('expand','Enlarge map')+'</div></div>'+
-      '<div class="spaceStage" tabindex="0" role="region" aria-label="3D inheritance map" aria-describedby="spaceInstructions">'+
+      '<div class="spaceStage" tabindex="0" role="region" aria-label="3D theory map" aria-describedby="spaceInstructions">'+
       '<svg class="spGroups" aria-hidden="true"></svg>'+
       '<svg class="spaceArcs" aria-hidden="true"><defs>'+markers+'</defs><g></g></svg>'+
       '<div class="spaceNodes"></div><svg class="orientation" viewBox="-34 -34 68 68" aria-hidden="true"></svg>'+
@@ -247,7 +264,7 @@
       // for their citations back to an open book. Ancestors' bodies are
       // needed only when tracing a route through an intervening edition.
       const needed=new Set(expanded),pins=new Map();
-      const layers=generations(books).flat();
+      const layers=window.adaMapLayers(books,{spatial:true,extensions:false}).flat();
       for(const t of layers){
         if(t.parentIds.some(id=>needed.has(id))||t.ancestorIds?.some(id=>expanded.has(latest(id))))needed.add(t.slug);
       }
@@ -265,7 +282,11 @@
         const edition=slug===t.slug?{}:{id:slug,v:index?.version||'Earlier edition',title:index?.title||t.title,
           proofStats:index?.proofStats,adaGenerated:index?.adaGenerated,structure:index?.structure,saturationVersion:index?.saturationVersion,saturationBadge:index?.saturationBadge};
         const parents=Array.isArray(index?.parents)?index.parents.map(latest):t.parentIds;
-        return {...t,...edition,slug,parentIds:parents.map(pin)};
+        // An extension never asks for an edition or changes any pins.
+        // If a different edition is on display, use its own metadata.
+        const earlier=slug===t.slug?t.extends:index?.extends;
+        const links=Array.isArray(earlier)?earlier.map(id=>pin(latest(id))):[];
+        return {...t,...edition,slug,parentIds:parents.map(pin),extends:links};
       });
       wanted=new Set(Array.from(needed,pin));
       for(const [id,controller] of loading)if(!wanted.has(id))controller.abort();
@@ -299,12 +320,14 @@
       const failures=[...wanted].filter(id=>failed.has(id));
       const empty=display.find(t=>expanded.has(latest(t.slug))&&indexes.get(t.slug)?.sections.length===0);
       const compare=edges.filter(e=>e.from.includes(':')&&e.to.includes(':')&&e.kind!=='local').length;
+      const linked=edges.some(e=>e.kind==='extends'&&expanded.has(latest(e.from))&&expanded.has(latest(e.to)));
       const earlier=display.filter(t=>t.slug!==latest(t.slug)&&expanded.has(latest(t.slug)));
       const text=!expanded.size?'Select a theory to see its sections. Select a second to compare them.':
         pending?'Reading citations… '+(wanted.size-pending)+' of '+wanted.size+' theories':
         empty?empty.title+' has no sections or statements to display.':
         expanded.size===1?'Select another theory to see connections between sections.':
         compare?compare+' section connection'+(compare===1?'':'s')+' between expanded theories.':
+        linked?'Theories are linked by extension. No citation path found between their sections.':
         'No citation path found between these sections.';
       message.textContent=(failures.length?'Some citations are unavailable. ':'')+text+
         (earlier.length?' Showing the inherited edition of '+earlier.map(t=>t.title).join(', ')+'.':'');
@@ -323,7 +346,7 @@
       const phone=portrait();
       const id=phone+JSON.stringify(display.map(t=>[t.slug,t.title,t.v,t.adaGenerated,t.structure,t.saturationVersion,t.saturationBadge,t.proofStats?.axioms,
         t.proofStats?.theorems,t.proofStats?.formulators,t.proofStats?.theoremFormulators,
-        opened.has(t.slug),isOpen(t.slug)||0,t.parentIds,chosen]));
+        opened.has(t.slug),isOpen(t.slug)||0,t.parentIds,t.extends,chosen]));
       if(shape!==id){
         shape=id;
         nodes=layout(display,opened,indexes,phone);
@@ -331,6 +354,9 @@
         hover='';
         const focusKey=document.activeElement?.closest('[data-key]')?.dataset.key;
         const fragment=document.createDocumentFragment();
+        const byId=new Map(display.map(t=>[t.slug,t]));
+        const extendedBy=new Map(display.map(t=>[t.slug,[]]));
+        for(const t of display)for(const id of t.extends)extendedBy.get(id)?.push(t.title);
         for(const n of nodes.values()){
           const t=n.book,s=n.section,open=opened.has(t.slug);
           const box=document.createElement('div'),action=document.createElement('button');
@@ -349,7 +375,11 @@
             action.setAttribute('aria-expanded',open);
             action.innerHTML='<span class="spBookTitle">'+esc(t.title)+'</span><i aria-hidden="true">'+(open?'−':'+')+'</i>'+
               '<span class="spMeta"><small>'+esc(t.v)+'</small>'+mapCounts(t)+'</span>';
-            action.setAttribute('aria-description',action.querySelector('.mapCounts').textContent);
+            const description=[action.querySelector('.mapCounts').textContent];
+            if(t.extends.length)description.push('Extends '+t.extends.map(id=>byId.get(id)?.title||'Unavailable theory').join(', '));
+            if(extendedBy.get(t.slug).length)description.push('Extended by '+extendedBy.get(t.slug).join(', '));
+            action.setAttribute('aria-description',description.join('. '));
+            if(description.length>1)action.title+=' · '+description.slice(1).join('. ');
           }
           box.append(action);
           if(!s){
@@ -371,6 +401,7 @@
       const paths=document.createDocumentFragment();
       for(const e of edges){
         const path=document.createElementNS(svgNS,'path');
+        if(e.kind==='extends')e.parallel=nodes.get(e.from).book.parentIds.includes(e.to);
         path.dataset.kind=e.kind;path.dataset.from=e.from;path.dataset.to=e.to;
         path.setAttribute('stroke',colours[e.kind]);
         path.setAttribute('marker-end','url(#sp-'+e.kind+')');
@@ -382,12 +413,15 @@
       for(const [side,other,name] of [['from','to','exit'],['to','from','entry']]){
         const ports=new Map();
         for(const e of edges){
-          if(e.kind==='local'||!nodes.get(e.from).section||!nodes.get(e.to).section)continue;
+          if(e.kind!=='extends'&&(e.kind==='local'||!nodes.get(e.from).section||!nodes.get(e.to).section))continue;
           if(!ports.has(e[side]))ports.set(e[side],[]);
           ports.get(e[side]).push(e);
         }
         for(const group of ports.values()){
-          group.sort((a,b)=>nodes.get(a[other]).base.y-nodes.get(b[other]).base.y);
+          const extension=group[0].kind==='extends';
+          if(extension&&group.length===1)continue;
+          const axis=extension?'x':'y';
+          group.sort((a,b)=>nodes.get(a[other]).base[axis]-nodes.get(b[other]).base[axis]);
           group.forEach((e,i)=>e[name]=centre(i,group.length)*Math.min(.48,1.55/Math.max(1,group.length-1)));
         }
       }
@@ -420,7 +454,7 @@
         if(hit){neighbours.add(e.from);neighbours.add(e.to)}
         const between=expanded.size>1&&e.from.includes(':')&&e.to.includes(':')&&e.kind!=='local';
         e.path.classList.toggle('hot',!!hit);
-        e.path.classList.toggle('quiet',key?!hit:expanded.size>1&&!between);
+        e.path.classList.toggle('quiet',key?!hit:expanded.size>1&&!between&&e.kind!=='extends');
         if(hit)wires.append(e.path);
       }
       for(const n of nodes.values()){
@@ -523,10 +557,9 @@
         const side=left<36?1:right<36?-1:0;
         return {x:x/unit,y:y/unit,hw:hw/unit,hh:hh/unit,side,room:Math.max(left,right)/unit};
       };
-      for(const e of edges){
-        const a=normalized(nodes.get(e.from).screen),b=normalized(nodes.get(e.to).screen);
-        e.path.setAttribute('d',pathBetween(a,b,e));
-      }
+      const boxes=new Map();
+      for(const n of nodes.values())boxes.set(n.key,normalized(n.screen));
+      for(const e of edges)e.path.setAttribute('d',pathBetween(boxes.get(e.from),boxes.get(e.to),e,boxes));
       const axes=[['X',vector(21), '#c32161'],['Y',vector(0,-21),'#3871a0'],['Z',vector(0,0,21),'#7044ac']];
       compass.innerHTML=axes.map(([label,v,color])=>{
         const {x,y}=cam.project(v);

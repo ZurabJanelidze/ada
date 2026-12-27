@@ -173,6 +173,16 @@ Restoring only the final full stop preserves existing confirmations. With automa
 
 The toolbar shows **Find** for engine time and **Check** for the separate check of generated text. **Find** sums search time across workers, so this total can exceed the elapsed batch time. Preparation and imports are excluded from both figures. A skipped check is explicitly labelled.
 
+### Extending a theory backwards
+
+To work backwards from an earlier result B, start a separate theory A. Choose **File → Extend a theory…** in A. Select a published edition or a local file, then select the last result, an earlier result, or **Whole theory** for the conjunction of the proved results. Review the parameters and premises, select **Insert theorem** and run **Recheck all**.
+
+The editor writes an ordinary theorem and its proof into A. It abstracts B’s formulators as parameters, makes its axioms and defining equations local premises, and turns its proofs into subarguments. Use the usual **Conclude by** with the parameter list to apply the theorem. You can introduce your own theorem-definitions for those arguments. A source declaration of a formulator fixes a name and arity in B without asserting a law.
+
+This command accepts a single self-contained source theory with numbered declarations, simple prefix formulators and explicit paragraph proofs. A can have its own context. An extension grants B no access to A. The checker must accept A’s proof independently. Source editions with ordinary parents and sources that use mixfix declarations are currently outside the command’s scope.
+
+For a published B, a citation above the new theorem records its edition and selected conclusion in A. Publication checks the statement against that source. The wiki links back to B and the map draws a dashed teal arrow upwards from A to B. A local file has no public map link. Removing the citation leaves the proof in place. Neither deletion of the citation nor publication of A edits B.
+
 ### Reusing published proofs
 
 The Lab saves the public mathematical context of a verified edition, including its formulators, axioms, definitions, established theorems and public references. The publication checker restores this context when the edition, ordered dependencies, source, import commands, kernel and checker build match. Conjectures remain unproved. Private steps cannot be cited as public results. If only part of the ancestry matches, ADA restores that prefix and checks the rest.

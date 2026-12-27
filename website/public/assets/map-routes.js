@@ -1,7 +1,37 @@
-/* Project edition-specific citations onto the visible theory and section nodes.
-   All arrows run from a prerequisite to the material that uses it. */
+/* Inheritance and citation arrows run from a prerequisite to its users.
+   An extension arrow runs back from the new work to the earlier theory. */
 (() => {
   'use strict';
+
+  // A layout preference only. Keep the two relations separate so that
+  // extensions cannot create a dependency cycle or change edition pinning.
+  window.adaMapLayers = (books, {spatial=false, extensions=true}={}) => {
+    const visible = new Set(books.map(t => t.slug)), layers = [], order = new Map();
+    const placed = id => !visible.has(id) || order.has(id);
+    const earlier = t => extensions ? t.extends || [] : [];
+    const rank = t => {
+      const above = [...new Set([...t.parentIds, ...earlier(t)])].filter(id => order.has(id));
+      return above.reduce((sum,id) => sum + order.get(id), 0) / (above.length || 1);
+    };
+    let remaining = books;
+    while (remaining.length) {
+      const ready = remaining.filter(t => t.parentIds.every(placed));
+      let row = ready.filter(t => earlier(t).every(placed));
+      if (!row.length) {
+        // Conflicting extension preferences cannot invalidate the diagram.
+        // Only a cycle in ordinary inheritance requires the 2D list view.
+        if (ready.length) row = [ready[0]];
+        else if (spatial) row = [...remaining];
+        else return null;
+      }
+      row.sort((a,b) => rank(a)-rank(b) || (spatial ? a.title.localeCompare(b.title) : 0));
+      row.forEach((t,i) => order.set(t.slug, i-(row.length-1)/2));
+      layers.push(row);
+      remaining = remaining.filter(t => !order.has(t.slug));
+    }
+    return layers;
+  };
+
   window.adaMapRoutes = (books, expanded, indexes, aliases = new Map()) => {
     const visible = new Set(books.map(t => t.slug));
     const visibleId = id => visible.has(id) ? id : aliases.get(id) || id;
@@ -15,7 +45,14 @@
       if (old && (!old.via || (via && old.via.length <= via.length))) return;
       edges.set(key, via ? {from, to, kind, via} : {from, to, kind});
     }
-    for (const {slug, parentIds} of books) {
+    // Extensions always connect whole theories, including when both have
+    // open sections. They never participate in a search for citation paths.
+    const extensions = [];
+    const result = () => [...edges.values(), ...extensions];
+    for (const {slug, parentIds, extends: earlier = []} of books) {
+      for (const id of new Set(earlier.map(visibleId))) {
+        if (id !== slug && visible.has(id)) extensions.push({from:slug, to:id, kind:'extends'});
+      }
       if (open.has(slug)) {
         for (const {from, to} of indexes.get(slug).local)
           add(section(slug, from), section(slug, to), 'local');
@@ -24,7 +61,7 @@
           if (visible.has(id) && !open.has(id)) add(id, slug, 'inherit');
       }
     }
-    if (!open.size) return [...edges.values()];
+    if (!open.size) return result();
 
     // A collapsed label represents its whole series. A section, however,
     // belongs to one exact edition. Never reuse a stamp in a later edition.
@@ -93,6 +130,6 @@
         }
       }
     }
-    return [...edges.values()];
+    return result();
   };
 })();

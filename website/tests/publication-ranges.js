@@ -4,9 +4,16 @@
 const params=new URLSearchParams(location.search),nested=params.has('nested'),short=params.has('short');
 const settings={enabled:true,entries:[],numberSections:nested,numberSubsections:nested,
   showTheoryNumbers:!nested&&!short,nestItemNumbers:nested};
+// A saved graph appears before the first theory, with no chapter label.
+// Exercise both graph chapters in the default run and plain editions in the others.
+if(!nested&&!short){
+  settings.dependence={v:1,include:true,points:[]};
+  settings.clusterDependence={v:1,include:true,points:[]};
+  settings.localGraphs={sectionSubsections:true};
+}
 const raw=[
   '// @displays v1 '+JSON.stringify(settings),
-  'Theory 12 (Sets).','# Section (Basic laws):','## Subsection (Membership and inclusion):',
+  'Theory 12 (Sets).','# Section (Basic laws):','# Extends [earlier] 1.5 · Earlier v1','## Subsection (Membership and inclusion):',
   'Formulators 12.1. P(), a.','Axiom 12.2. P(a).','Theorem 12.3. P(a).',
   'Proof 12.4.','## Subsection (Proof detail):','Conclude 12.4.1. P(a).','QED.',
   '## Subsection ((One definition)):', 'Theorem-Definition 12.5. Test(x) = P(x).','Introduce Test(x) = P(x). QED.',
@@ -21,14 +28,24 @@ const raw=[
 const model=await window.adaReadingModel(raw,[]),snapshot=JSON.stringify(model);
 const stamps=model.verification.claims.map(c=>c.stamp);
 const checked=stamps.filter(s=>s!=='12.12');
-const item={id:'wiki',raw,adaGenerated:false,adaProofs:checked.filter(s=>s!=='12.10'),
+const item={id:'wiki',extends:['earlier'],raw,adaGenerated:false,adaProofs:checked.filter(s=>s!=='12.10'),
   proofStats:{...model.counts,confirmed:checked.length,stamps:checked,provenance:'publisher'}};
 const assert=(ok,msg)=>{if(!ok)throw Error(msg)};
+if(settings.dependence){
+  assert(model.blocks.slice(0,2).every(b=>b.kind==='chapter'&&b.plate&&!b.label),
+    'Expected both graph chapters ahead of the theory');
+  assert(model.blocks.some(b=>b.kind==='localGraph'&&b.plate),'Missing section graph');
+}
 document.getElementById('content').innerHTML='<div class="wrap reading published-work"><div class="articleGrid">'+
   '<aside class="side"><div id="outline"><div id="theory-contents"></div></div></aside>'+
   '<div class="column"><div id="chapter-label"></div><div id="reading-status"></div>'+
   '<div id="reading-tools"></div><section id="article"></section></div></div></div>';
 const refresh=window.showPublication(item,model);
+assert(document.querySelector('#article a.extensionSource')?.getAttribute('href')==='publication.html?id=earlier#item-1.5','Missing direct link to the source result');
+if(settings.dependence){
+  assert(document.getElementById('chapter-label').textContent==='Theory 12','Graph hid the theory label');
+  assert(document.querySelectorAll('#theory-contents .sideGroup').length===2,'Wrong section count with graphs');
+}
 const expected=nested?['1.1.1–1.1.3','1.2.1','','2.1.1–2.1.2','2.2.1–2.2.2','2.3.1–2.3.2']:
   short?['1–3','5','','7–8','9–10','11–12']:['12.1–12.3','12.5','','12.7–12.8','12.9–12.10','12.11–12.12'];
 const labels=selector=>Array.from(document.querySelectorAll(selector),n=>n.querySelector('.subsectionRange')?.textContent||'');

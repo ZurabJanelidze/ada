@@ -1,6 +1,18 @@
 /* Above the diagram the switch is shared by the flat map, space and list. */
 .mapControls .viewSwitch button{font:650 13px/1 var(--ui);width:41px;height:32px}
 .mapControls .viewSwitch button[aria-pressed=true]{color:var(--berry)}
+/* Extension arrows point back to the earlier work. Their dashed line,
+   head direction and text labels also distinguish them without colour. */
+.mapPage{--extension:#00766a}
+.mapExtendKey,.mapInheritKey{font-weight:650;white-space:nowrap;color:var(--berry)}
+.mapExtendKey,.mapRow .mapExtension,.mapRow .mapExtension a:not(.structureBadge){color:var(--extension)}
+.mapRow .mapExtension{display:block;margin-top:7px;font-size:14px}
+.mapExtension a:not(.structureBadge){text-decoration:underline;text-underline-offset:3px}
+.mapEdge[data-kind=extends],#mapExtensionHead{color:var(--extension)}
+.edges circle[data-kind=extends]{fill:var(--extension)}
+.mapEdge[data-kind=extends],.spaceArcs g path[data-kind=extends]{stroke-dasharray:7 3;stroke-width:2.2}
+.spaceLegend [data-filter=extends] i{border-top-style:dashed;transform:rotate(-90deg);width:17px}
+.mapPage.spatial .mapInheritKey{color:#685681}
 .mapPage.spatial{width:min(95%,1700px);max-width:none;padding-top:20px}
 .mapPage.spatial .crumb{margin-bottom:12px}
 .mapPage.spatial h1{font-size:39px}
