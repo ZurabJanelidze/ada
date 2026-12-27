@@ -8,7 +8,7 @@ const structureState=StateField.define({
    return effect?effect.value:tr.docChanged||old?.imports!==importSet?null:old
  }
 });
-function supportsFreeSlots(version=kernelVersion){return version==='58'||version==='59'}
+function supportsFreeSlots(version=kernelVersion){return ['58','59','60'].includes(version)}
 function supportsStandard(version=kernelVersion){return version==='57'||supportsFreeSlots(version)}
 function liveStructure(state=editor?.state){
  const record=state?.field(structureState,false);

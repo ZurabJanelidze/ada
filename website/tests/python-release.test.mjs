@@ -266,7 +266,7 @@ test('ZIPs embed exactly the selected trusted kernel and reject mismatched repla
   const items=[{id:'first',title:base.title,version:'v1'}], replay=fixturePython(base.source);
   const old=await pythonArchive(items,replay);
   const expected53=JSON.parse(readFileSync(new URL('../worker/runtime.json',import.meta.url)))['ada.py'];
-  for(const kernel of ['53','54','55','57','58','59']) {
+  for(const kernel of ['53','54','55','57','58','59','60']) {
     const source=kernel==='53' ? expected53 :
       readFileSync(new URL('../src/editor/ada_v'+kernel+'.py',import.meta.url),'utf8');
     const archive=await pythonArchive(items,{...replay,kernel,'ada.py':'wrong',runtime:'wrong'},false,kernel);
@@ -275,7 +275,7 @@ test('ZIPs embed exactly the selected trusted kernel and reject mismatched repla
     assert.equal(hash(inflateRawSync(runtime.compressed)),hash(source));
     if(kernel==='53') assert.equal(archive.digest,old.digest);
     else await assert.rejects(pythonArchive(items,replay,false,kernel),/kernel/);
-    for(const other of ['53','54','55','57','58','59',null,Number(kernel)]) {
+    for(const other of ['53','54','55','57','58','59','60',null,Number(kernel)]) {
       if(other!==kernel)
         await assert.rejects(pythonArchive(items,{...replay,kernel:other},false,kernel),/kernel/);
     }
@@ -288,7 +288,7 @@ test('ZIPs embed exactly the selected trusted kernel and reject mismatched repla
 test('stored downloads keep their own checker and old ZIPs survive a checker change',async t=>{
   const {db,select}=setup(t), client=workerDb(db);
   const edition={id:'first',title:base.title,version:'v1'};
-  for(const kernel of ['53','54','55','57','58','59']) {
+  for(const kernel of ['53','54','55','57','58','59','60']) {
     const replay={...fixturePython(base.source),kernel};
     const archive=await pythonArchive([edition],replay,false,kernel);
     const report={kernel,version:checker.kernels[kernel],sourceHash:hash(base.source)};
@@ -366,16 +366,16 @@ from check_editions import check
 report = check(sys.stdin.read(), ['first'], produce_python=True, kernel=sys.argv[1])
 print(json.dumps(report))`;
   const items=[{id:'first',title:base.title,version:'v1'},{id:'child',title:'Child',version:'v1'}];
-  for(const kernel of ['53','54','55','57','58','59']) {
+  for(const kernel of ['53','54','55','57','58','59','60']) {
     // Exercise an application that v57 and later can replay correctly. Its
     // constant replacement drops Z's input and must keep the pin in false.
-    let input=['57','58','59'].includes(kernel) ? [child,
+    let input=['57','58','59','60'].includes(kernel) ? [child,
       'Axiom 2.2. If we are given (X(x) or Y(y) implies Z(z)) then (X(x) implies Z(z)), (Y(y) implies Z(z)).',
       'Theorem 2.3. If we are given (X(x) or Y(y)) is false then X(x) is false and Y(y) is false.',
       'Assume we are given (X(x) or Y(y)) is false. Conclude by Axiom 2.2 with false for Z(): X(x) is false and Y(y) is false. QED.'
     ].join('\n') : child;
     // Preserve both forms on export, even when they make the same deduction.
-    if (['58','59'].includes(kernel)) input+=[
+    if (['58','59','60'].includes(kernel)) input+=[
       '', 'Formulators 2.4. a, V(,), P(), Q().',
       'Axiom 2.5. For any F(), F(a).',
       'Theorem 2.6. V(P(a),Q(a)).',
@@ -383,25 +383,40 @@ print(json.dumps(report))`;
       'Theorem 2.7. V(a,a).',
       'Conclude by Axiom 2.5 with (x) ↦ (V(x,x)): V(a,a). QED.'
     ].join('\n');
+    if (kernel==='60') input+=[
+      '', 'Axiom 2.8. For any x, if P(x) then Q(x).',
+      'Axiom 2.9. P(a).',
+      'Theorem 2.10. P(a), Q(a), V(a,a).',
+      'Conclude as in Axiom 2.9 and by Axiom 2.8 with a and by Axiom 2.5 with V(,): P(a), Q(a), V(a,a). QED.'
+    ].join('\n');
     const result=spawnSync(python,['-B','-c',check,kernel],{encoding:'utf8',input,timeout:120000});
     assert.equal(result.status,0,result.stderr);
     const report=JSON.parse(result.stdout);
     assert.equal(report.complete,true);
-    assert.equal(report.confirmed,['58','59'].includes(kernel)?4:kernel==='57'?2:1);
-    if (['58','59'].includes(kernel)) {
+    assert.equal(report.confirmed,kernel==='60'?5:['58','59'].includes(kernel)?4:kernel==='57'?2:1);
+    if (kernel==='60') {
+      const combined=report.python.bodies.at(-1).split('\n').filter(line=>line.includes('.rewrite('));
+      assert.equal(combined.length,1);
+      assert.equal(combined[0].match(/ada\.use\(/g)?.length,2);
+      assert.ok(combined[0].includes('ada.cite('));
+    }
+    if (['58','59','60'].includes(kernel)) {
       const steps=report.python.bodies.at(-1);
       assert.ok(steps.includes("'V[P[]][Q[]]'"));
       assert.ok(steps.includes("ada.abstract(('x',), 'V[x][x]')"));
     }
     assert.equal(report.version??checker.version,checker.kernels[kernel]);
     const archive=await pythonArchive(items,report.python,false,kernel);
+    // The local module has three individual applications and one combined
+    // application. The inherited proof and the citation do not add to it.
+    if (kernel==='60') assert.equal(archive.deductions,4);
     const tmp=mkdtempSync(join(tmpdir(),'ada-checked-zip-'));
     t.after(()=>rmSync(tmp,{force:true,recursive:true}));
     for (const file of readZip(Buffer.from(archive.parts.join(''),'base64')))
       writeFileSync(join(tmp,file.name),inflateRawSync(file.compressed));
     const run=spawnSync(python,['-I','-B',join(tmp,'Child_v1.py')],{encoding:'utf8',timeout:120000});
     assert.equal(run.status,0,run.stderr);
-    if (['58','59'].includes(kernel)) {
+    if (['58','59','60'].includes(kernel)) {
       // Execute the extracted runtime and distinguish the versions by behaviour.
       const inspect=spawnSync(python,['-I','-B','-c',`
 import sys
@@ -409,9 +424,10 @@ sys.path.insert(0,sys.argv[1])
 import ada
 rule='[P[a]]:[Q[a]]'
 assert ada.isInf(rule)
-assert ada.isArg(rule) == (sys.argv[2] == '59')
-assert ada.isInf('!'+rule) == (sys.argv[2] == '59')
+assert ada.isArg(rule) == (sys.argv[2] in ('59', '60'))
+assert ada.isInf('!'+rule) == (sys.argv[2] in ('59', '60'))
 assert ada.isArg('!'+rule)
+assert hasattr(ada.argument, 'rewrite') == (sys.argv[2] == '60')
 `,tmp,kernel],{encoding:'utf8',timeout:120000});
       assert.equal(inspect.status,0,inspect.stderr);
     }

@@ -41,7 +41,7 @@ def kernel_picker(html):
     html = once(html, "'proofOptions','Proof',[", "'proofOptions','Proof',[kernelControl(),")
     html = once(html, " $('#searchEngine').disabled=flag;",
                 " if($('#proofKernel'))$('#proofKernel').disabled=flag||!!publicationKernel;\n $('#searchEngine').disabled=flag;")
-    html = once(html, 'includes ada.py version 53.', 'includes ada.py versions 53, 54, 55, 57, 58 and 59.')
+    html = once(html, 'includes ada.py version 53.', 'includes ada.py versions 53, 54, 55, 57, 58, 59 and 60.')
     html = once(html, 'Editor version 133. ADA 53 by', "Editor version 133. ADA '+kernelVersion+' by")
     html = once(html, 'Open or download the source files used by this editor.',
                 'The ada.py download uses the kernel selected in the Proof menu.')
@@ -49,7 +49,8 @@ def kernel_picker(html):
     html = index_history(html)
 
     # v55 changes names, v57 and v58 change slot filling, and v59 unifies
-    # argument syntax. Keep separate import caches for these kernels.
+    # argument syntax and v60 supports simultaneous rewriting. Keep
+    # separate import caches for these kernels.
     html = once(html, ' if(!window.adaContexts)return instance;',
                 ' const contextStore=editorContexts();\n if(!contextStore)return instance;')
     html = once(html, 'await window.adaContexts.resolve(items,message.boolean,{signal})',
@@ -60,7 +61,7 @@ def kernel_picker(html):
     # Reject a snapshot from a different replay format even if it has the
     # same import plan. Unmarked public snapshots are v53-compatible.
     html = once(html, "        cache.import_snapshot=data.get('snapshot')",
-                """        family=ada.__version__ if getattr(ada, '__version__', None) in ('55','57','58','59') else '53'
+                """        family=ada.__version__ if getattr(ada, '__version__', None) in ('55','57','58','59','60') else '53'
         snapshot=data.get('snapshot')
         cache.import_snapshot=(snapshot if isinstance(snapshot, dict)
                                and snapshot.get('kernel', '53')==family else None)""")

@@ -107,7 +107,7 @@ def uniform_ui(html):
            after="""
         cache.uniform_search=data.get('uniformSearch',True) is not False
         cache.saturated_search=data.get('saturatedSearch') is True
-        cache.standard_search=data.get('standardSearch') is True and getattr(ada,'__version__',None) in ('57','58','59')""")
+        cache.standard_search=data.get('standardSearch') is True and getattr(ada,'__version__',None) in ('57','58','59','60')""")
     # Invalidate a previous *successful* search as well as a miss. Remember
     # each prefix row's mode, since selective checks can retain a mixed prefix.
     insert('            for old,new,row in zip(self.rows_key,keys,run.rows):',

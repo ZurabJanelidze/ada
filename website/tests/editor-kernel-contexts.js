@@ -77,7 +77,13 @@ try{
   await replay('58',1,0,latest);
   await replay('59',1,0,published);
   await replay('59',1,1);
-  assert(!shared.some(k=>['55','57','58','59'].includes(k)),'Local contexts touched the shared publication cache');
+  await replay('60',0,0,latest);
+  const unified=await replay('60',1,1);
+  assert(unified?.gzip,'No independent v60 import was recorded');
+  await replay('59',1,0,unified);
+  await replay('60',1,0,published);
+  await replay('60',1,1);
+  assert(!shared.some(k=>['55','57','58','59','60'].includes(k)),'Local contexts touched the shared publication cache');
   return {kernels:checks.map(c=>c.kernel),reused:checks.map(c=>c.reused)}
 }finally{
   Worker.prototype.postMessage=post;

@@ -81,7 +81,7 @@ const mixed=await ready();
 assert(mixed.structure==='N'&&!badge('#manuscriptStructure')&&
  mixed.structureLines.at(-2).value==='S'&&mixed.structureLines.at(-1).steps.join('')==='NS'&&
  one('.cm-line a[title^="Theorem"]').dataset.structure==='N',JSON.stringify(mixed));
-switchKernel('59');
+switchKernel('60');
 await ready();
 replace([...source.slice(0,2),'Axiom 1.2. P(a).','Theorem 1.3. P(a).',
  'Assume M(P(),P(a)).','# Note',

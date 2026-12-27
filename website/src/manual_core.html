@@ -24,7 +24,7 @@
 <p>Classify a node by its complete head in the order below. A run of boxes means a sequence of adjacent <code>[]</code> pairs.</p>
 <ol>
 <li>A <strong>list head</strong> or <strong>conjunctor</strong> consists of zero or more boxes and nothing else. Its expression is a <strong>statement</strong>, written <code>[E₁]…[Eₙ]</code>. One enclosing pair around a whole expression gives a single <strong>value</strong>. A statement occurring as one component of another statement is a group.</li>
-<li>An <strong>argument formulator</strong> consists of one or more nonempty runs of boxes, each preceded by a marker <code>@</code>, <code>!</code> or <code>:</code>. In an inference the initial <code>!</code> is implicit. In v59 the argument formulators are the only reserved formulators.</li>
+<li>An <strong>argument formulator</strong> consists of one or more nonempty runs of boxes, each preceded by a marker <code>@</code>, <code>!</code> or <code>:</code>. In an inference the initial <code>!</code> is implicit. From v59 onward, the argument formulators are the only reserved formulators.</li>
 <li>Every remaining head is an <strong>ordinary formulator</strong>. Its complete pattern is its name. The three names <code>f</code>, <code>f[]</code> and <code>[]f</code> are distinct. A formulator is <strong>bare</strong> when every immediate child is empty. At arity zero it is a variable. A variable can serve as a fixed name or a parameter depending on scope.</li>
 </ol>
 <p>Every expression other than a statement is a <strong>formula</strong>. In the specialisation interface, a <strong>proposition</strong> is a formula other than a bare ordinary formulator. Such a formula may contain slots. The word <code>P[a]</code> is a formula, <code>[P[a]]</code> states it, and <code>[[P[a]]]</code> states a group. Adding one bracket pair can therefore change what you can cite.</p>
@@ -33,11 +33,11 @@
 </details>
 
 <h3>Inferences as arguments</h3>
-<p>In v59 an <strong>inference</strong> is an argument with at most one initial block of assumptions, one final block of conclusions and no intermediate deductions. It must also meet the scope conditions below. Compare the two spellings of a formulator with three assumptions and three conclusions.</p>
+<p>From v59 onward, an <strong>inference</strong> is an argument with at most one initial block of assumptions, one final block of conclusions and no intermediate deductions. It must also meet the scope conditions below. Compare the two spellings of a formulator with three assumptions and three conclusions.</p>
 <pre><code>[][][]:[][][]
 ![][][]:[][][]</code></pre>
 <p>The initial <code>!</code> marks the assumptions. Writing it explicitly leaves the six children, their order and their pins unchanged. With no assumptions, write just <code>:</code> followed by the conclusions, for example <code>:[P[a]]</code>. This differs from <code>[]:[P[a]]</code>, which has one open premise.</p>
-<p>The following v59 checks use <code>ada.isArg</code> to recognise the argument shape and <code>ada.isInf</code> to recognise an inference whose witnesses have valid scope. Neither check establishes that a conclusion follows.</p>
+<p>The following checks for v59 and later kernels use <code>ada.isArg</code> to recognise the argument shape and <code>ada.isInf</code> to recognise an inference whose witnesses have valid scope. Neither check establishes that a conclusion follows.</p>
 <pre><code>import ada
 short = "[P[a]]:[Q[a]]"
 full = "![P[a]]:[Q[a]]"
@@ -104,7 +104,7 @@ assert ada.argumentBlocks(":[P[a]]") == ((":", "[P[a]]"),)</code></pre>
 <p>For a nested example fix <code>P[]</code>, <code>Q[]</code>, <code>a</code> and <code>b</code>. In <code>[x][[x]:[P[a]]]:[Q[x]]</code> the outer colon owns <i>x</i>. Supply <code>Q[b]</code> for that parameter. The instance is <code>[[Q[b]]:[P[a]]]:[Q[Q[b]]]</code>. To get <code>Q[Q[b]]</code> you need the whole inner inference <code>[Q[b]]:[P[a]]</code> as evidence. You cannot independently choose a second value for its <i>x</i>.</p>
 
 <h3>Two comparisons used by the checker</h3>
-<p><strong>Structural semantic equivalence.</strong> Visit the root before its children, taking children left to right. At each node record its arity and one of four labels. Read both spellings of an inference as the same head in v59. Record the structural head, the exact fixed reference, an independent unpinned mark, or the number of a local binding. Number bindings in order of first encounter and reuse the number on every subsequent encounter with the same binding. Compare the two records produced with separate numberings. This preserves sharing while allowing a consistent change of local names.</p>
+<p><strong>Structural semantic equivalence.</strong> Visit the root before its children, taking children left to right. At each node record its arity and one of four labels. Read both spellings of an inference as the same head in v59 and later kernels. Record the structural head, the exact fixed reference, an independent unpinned mark, or the number of a local binding. Number bindings in order of first encounter and reuse the number on every subsequent encounter with the same binding. Compare the two records produced with separate numberings. This preserves sharing while allowing a consistent change of local names.</p>
 <p><strong>Evidence equivalence.</strong> First resolve the pins on each complete expression. At every inference, even inside another term, perform the following comparison adjustments.</p>
 <ol>
 <li>Keep the first declaration of each locally owned input and output. Omit an input entirely if it has no occurrences beyond its direct declarations. An inner bare condition counts as a use. Keep unused outputs.</li>
@@ -188,7 +188,7 @@ Let a be such that P(a). Conclude by Axiom 1.2 with a: Q(a). Conclude by Axiom 1
 <p>The inner block above has the following transcript, up to local names.</p>
 <pre><code>@[![a][P[a]]:[Q[a]]:[R[a]]]</code></pre>
 <p>The outer <code>@[…]</code> encloses an argument. Inside it, <code>!</code> precedes an assumption statement and <code>:</code> precedes a conclusion statement. A returned subargument appears before the colon that records its result. A terminal <code>@</code> followed by a selection can record the chosen output for replay. The kernel may leave an implicit final selection out of the transcript. A number in an editor citation such as <code>@3</code> belongs to the editor's input language.</p>
-<p>The transcript contains the intermediate <code>Q[a]</code>. The result <code>[[a][P[a]]:[R[a]]]</code> states the inference <code>[a][P[a]]:[R[a]]</code>. In v59 you can read this inference as the argument <code>![a][P[a]]:[R[a]]</code> with no intermediate deduction. A word with the right transcript shape passes a syntax test only. Checking also needs the starting context, the justifications for conclusions, the supplied inputs and any child derivations.</p>
+<p>The transcript contains the intermediate <code>Q[a]</code>. The result <code>[[a][P[a]]:[R[a]]]</code> states the inference <code>[a][P[a]]:[R[a]]</code>. From v59 onward, you can read this inference as the argument <code>![a][P[a]]:[R[a]]</code> with no intermediate deduction. A word with the right transcript shape passes a syntax test only. Checking also needs the starting context, the justifications for conclusions, the supplied inputs and any child derivations.</p>
 
 <h3>Closure and the restoration of witnesses</h3>
 <ol>
@@ -223,8 +223,39 @@ assert ada.semanticEquivalence(result, expected, ("R[][]",))</code></pre>
 
 <section id="logic">
 <h2>Deduction and specialisation</h2>
-<p>For the four primitive rules in mathematical notation, see <a href="deduction.html">Deduction rules of [ADA] v57</a>. The <a href="deduction.html#witness">worked proof</a> uses all four to introduce a fresh witness.</p>
+<p>Version 60 has two deduction rules. <strong>Rewriting</strong> covers citation, application and closure, including several selections in one deduction. <strong>Introduction by equality</strong> gives a fresh formulator its defining equation and remains a separate step.</p>
+<p>For the earlier formulation with four primitive rules, see <a href="deduction.html">Deduction rules of [ADA] v57</a>. The <a href="deduction.html#witness">worked proof</a> uses all four to introduce a fresh witness.</p>
 <p>Start with the empty history of a block. You can add an assumption, cite evidence, apply an inference, introduce notation by equality or receive a closed child argument. Valid histories are generated by finitely many such steps, each with its justification. This excludes a circular proof in which the only support for a theorem is the theorem itself.</p>
+
+<h3>Simultaneous rewriting</h3>
+<p>Select <strong>v60</strong> under <strong>Proof → Proof kernel</strong>. In this example one line applies two inferences to different inputs and cites an earlier fact. It records the three selected results as one conclusion. Try it in the editor.</p>
+<pre><code>Theory 1 (Simultaneous deductions).
+Formulators 1.1. a, b, P(), Q(), R().
+Axiom 1.2. For any x, if P(x) then Q(x).
+Axiom 1.3. For any x, if P(x) then R(x).
+Axiom 1.4. P(a).
+Axiom 1.5. P(b).
+Theorem 1.6. Q(a), R(b), P(a).
+Conclude by Axiom 1.2 with a and by Axiom 1.3 with b and by Axiom 1.4: Q(a), R(b), P(a). QED.</code></pre>
+<p>Each selection uses the context at the start of the line. If the second inference required <code>Q(a)</code> instead of <code>P(b)</code>, the first selection could supply that new fact only on a later line. An unmet hypothesis stays in the result as a condition. The expression after the colon is checked against the result and supplies no evidence.</p>
+<ul>
+<li>Join selections with <code>and by</code>. You may select the same rule several times with different inputs. To keep an inference intact, start the line with <code>Conclude as in Axiom 1.2 and by …</code>.</li>
+<li>After an application, <code>taking 2, 1, 2</code> selects the second, first and second conclusions of that rule. Number the components starting at 1.</li>
+<li>Use <code>keeping 2</code> to retain the second premise even if it is available. Count all premises, including parameter declarations. A retained parameter takes no input. In the example, <code>by Axiom 1.3 with a keeping 2</code> yields the inference <code>[P[a]]:[R[a]]</code>.</li>
+<li>At the end of the selections, before the colon, <code>in order 1, 3, 2</code> arranges the combined results. In the example this gives <code>Q(a), P(a), R(b)</code>.</li>
+</ul>
+<p>The same step in Python uses <code>ada.use</code> to extract conclusions and <code>ada.cite</code> to retain a fact or an entire inference.</p>
+<pre><code>import ada
+ada.notebook(printing=False)
+A = ada.argument()
+A.assume("a", "b", "P[]", "Q[]", "R[]")
+first = A.assume("[x][P[x]]:[Q[x]]")
+second = A.assume("[x][P[x]]:[R[x]]")
+A.assume("P[a]", "P[b]")
+result = A.rewrite(ada.use(first, "a"), ada.use(second, "b"), ada.cite("P[a]"))
+assert result == "[Q[a]][R[b]][P[a]]"</code></pre>
+<p>In Python, <code>take=(2, 1, 2)</code> and <code>keep=(2,)</code> belong to an individual <code>ada.use</code>. The optional <code>order=(1, 3, 2)</code> belongs to <code>A.rewrite</code>. To rename an unpinned formulator consistently, pass <code>rename={"x": "t"}</code> to a selection. The map must preserve arity, distinct names and the original pins.</p>
+<p>If <code>D</code> is a completed direct subargument of <code>A</code>, <code>ada.close(D)</code> takes its checked result. You can select specific facts in its own scope with <code>ada.close(D, fact1, fact2)</code>. If its result is an inference, <code>ada.use(D, "a")</code> can apply it directly in the parent’s rewrite. Supplying the text of a transcript cannot replace a checked child.</p>
 
 <h3>Citation and full application</h3>
 <p><strong>Citation</strong> selects facts already available, using <a href="#semantics">evidence equivalence</a> in the current vocabulary. You may repeat facts or cite them in another order. Citation keeps a group intact. Citing a rule gives the rule itself. To obtain its consequences use <strong>full application</strong>.</p>
@@ -259,7 +290,7 @@ Conclude by Axiom 1.3 with P(): Q(a). QED.</code></pre>
 <thead><tr><th>Replacement</th><th>Test</th></tr></thead>
 <tbody>
 <tr><td><code>R[H[][]]</code></td><td>Admissible for a binary input with these names fixed. Both slots have parent <code>H[][]</code>.</td></tr>
-<tr><td><code>H[P[]][Q[]]</code></td><td>With these names fixed, v58 and v59 take <i>a</i> and <i>b</i> to <code>H[P[a]][Q[b]]</code> under the FS conditions. In v57 the two different parents prevent a positional supply.</td></tr>
+<tr><td><code>H[P[]][Q[]]</code></td><td>With these names fixed, kernels from v58 onward take <i>a</i> and <i>b</i> to <code>H[P[a]][Q[b]]</code> under the FS conditions. In v57 the two different parents prevent a positional supply.</td></tr>
 <tr><td><code>K[G[]][G[a]]</code></td><td>With <code>K[][]</code> and <i>a</i> fixed, the first child declares <code>G[]</code>. Its slot is protected, so the order is zero. Fixing <code>G[]</code> outside instead gives order one.</td></tr>
 <tr><td><code>Q[]</code> filled with <code>[x][P[x]]</code></td><td>The result is <code>Q[[x][P[x]]]</code>. The group keeps its own binding.</td></tr>
 </tbody>

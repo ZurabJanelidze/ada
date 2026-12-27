@@ -26,8 +26,8 @@ function tab(kernel='57') {
   return {scripts,messages,timers,load,current,window,checkRelease};
 }
 
-test('v59 uses its own pinned worker and retains the v57 and v58 checkers',async()=>{
-  for(const kernel of ['57','58','59']){
+test('v60 uses its own pinned worker and retains the v57, v58 and v59 checkers',async()=>{
+  for(const kernel of ['57','58','59','60']){
     const {current,load,scripts}=tab(kernel);
     const asset='python-export-v'+kernel;
     const id=current();

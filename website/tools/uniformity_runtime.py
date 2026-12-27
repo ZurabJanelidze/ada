@@ -126,6 +126,11 @@ def _standard_steps(steps, notes, begin, end):
         raise ValueError('Incomplete deduction range.')
     for i in range(begin, end):
         note, child = notes.get(i, (None, None))
+        if isinstance(note, getattr(ada, '_RewriteNote', ())):
+            for part in note.parts:
+                if not _standard_steps((('conclusion', part.statement),),
+                                       {0:(part.call, part.embedded)}, 0, 1):
+                    return False
         if child and not _standard_steps(child[1], child[0], 0, len(child[1])):
             return False
         if not isinstance(note, ada._ApplicationNote) or note.citation or not note.values:
@@ -146,14 +151,14 @@ def _standard_diagnostics(row, argument, start, ending):
     # A pending claim receives its final status only after its proof. The
     # manuscript projection requires both the claim and that proof to pass.
     version = getattr(ada, '__version__', None)
-    if (version not in ('57', '58', '59') or row.get('restored') or
+    if (version not in ('57', '58', '59', '60') or row.get('restored') or
             row.get('status') not in ('ok', 'note') and not row.get('pending')):
         return
     try:
         if argument is None:
             if row.get('kind') in ('theory', 'argument', 'inherit'):
                 row['standard'] = True
-                if version in ('58', '59'):
+                if version in ('58', '59', '60'):
                     row['freeSlots'] = True
             return
         end = len(argument._steps)
@@ -167,7 +172,7 @@ def _standard_diagnostics(row, argument, start, ending):
                 parent = ending.parent.arg
                 return test(parent._steps, parent._display_notes, *row['exchangeSteps'])
             return True
-        if version in ('58', '59'):
+        if version in ('58', '59', '60'):
             row['freeSlots'] = inspect(ada._free_slot_steps)
         row['standard'] = inspect(_standard_steps)
     except (ValueError, KeyError, TypeError, AttributeError, IndexError, RecursionError):
@@ -222,6 +227,10 @@ def _uniform_diagnostics(row, argument, start, fixed, body, ending, rows):
             note, child = notes.get(i, (None, None))
             if child:
                 inspect(child[1], child[0], 0, names)
+            if isinstance(note, getattr(ada, '_RewriteNote', ())):
+                for part in note.parts:
+                    inspect((('conclusion', part.statement),),
+                            {0:(part.call, part.embedded)}, 0, names)
             if isinstance(note, ada._ApplicationNote) and not note.citation:
                 scope = set(note.fixed)
                 rule = ada.exp(note.rule)
@@ -231,7 +240,7 @@ def _uniform_diagnostics(row, argument, start, fixed, body, ending, rows):
                 for value in inputs:
                     if isinstance(value, ada.Abstraction):
                         check(value.body, scope.union(value.parameters), 'named template')
-                    elif (getattr(ada, '__version__', None) in ('58', '59') and
+                    elif (getattr(ada, '__version__', None) in ('58', '59', '60') and
                           isinstance(value, str) and '[]' in value):
                         # Inspect the template with the actual free leaves filled.
                         # Literal [] inside a local declaration stays untouched.
@@ -245,7 +254,10 @@ def _uniform_diagnostics(row, argument, start, fixed, body, ending, rows):
                     # Reconstitute the full instance before discharging any
                     # premises. Checking just the recorded output can miss a use.
                     try:
-                        instance = _normal_instance(rule, inputs, scope, set(scope))
+                        if hasattr(ada, '_RewriteNote'):
+                            instance, scope = _inspected_instance(note, inputs, _normal_instance)
+                        else:
+                            instance = _normal_instance(rule, inputs, scope, set(scope))
                         check(instance, scope, 'specialisation')
                     except (ValueError, TypeError, KeyError, IndexError, RecursionError):
                         row['structureIncomplete'] = True
@@ -308,7 +320,7 @@ def _search_policy(memory):
     else:
         mode = getattr(memory, 'uniform_search', True)
     # This value also identifies the policy in the editor's proof cache.
-    if getattr(memory, 'standard_search', False) and getattr(ada, '__version__', None) in ('57', '58', '59'):
+    if getattr(memory, 'standard_search', False) and getattr(ada, '__version__', None) in ('57', '58', '59', '60'):
         return (mode, True)
     return mode
 
@@ -371,7 +383,7 @@ def _standard_instance(rule, inputs, fixed, occupied, **kwargs):
     # A single slot or no slots still selects a prefix.
     def needs_check(v):
         return (not isinstance(v, str) or
-                getattr(ada, '__version__', None) in ('58', '59') and v.count('[]') >= 2)
+                getattr(ada, '__version__', None) in ('58', '59', '60') and v.count('[]') >= 2)
     if any(needs_check(v) for v in inputs):
         parameter = kwargs.get('parameter')
         tokens = [parameter] if parameter is not None else ada._inference_parameters(rule, fixed)
@@ -394,7 +406,7 @@ def _uniform_instance(rule, inputs, fixed, occupied, **kwargs):
 
 def _uniform_input(token, supplied, fixed):
     value = _normal_input(token, supplied, fixed)
-    if (getattr(ada, '__version__', None) in ('58', '59') and isinstance(supplied, str)
+    if (getattr(ada, '__version__', None) in ('58', '59', '60') and isinstance(supplied, str)
             and '[]' in supplied):
         text = ada._input_body(value)
         slots = ada._free_slot_indices(text, fixed)

@@ -38,13 +38,42 @@ const missing = line(r`if ada\._missing_components\(ada\.components\(claim_(${nu
 const scoped = line(r`(${owner})\._auto_declare = False`);
 const premise = line(r`    (${owner})\.assume\(${str}\)`);
 
-// Measure the selected edition's validated replay as text. The emitter uses
-// conclude(child) to close a subproof and restate() for a citation. Only a
-// rule supplied as data to conclude() or _apply() is a deduction.
+// v60 exports a single call with an ordered list of independently checked
+// sources. Read a whole selection at a time, so quoted text can never supply a
+// step, a name or an option. Keep the accepted grammar as narrow as the emitter.
+const rewriteStart = new RegExp(r`^(${owner})\.rewrite\(`);
+const indices = r`\([1-9]\d*,(?: [1-9]\d*(?:, [1-9]\d*)*)?\)`;
+const rewriteSource = new RegExp(r`(?:ada\.cite\(${str}\)|ada\.(use)\(${str}` +
+  r`(?:, (?:${literal}|ada\.N))*(?:, take=${indices})?(?:, keep=${indices})?` +
+  r`(?:, full_only=True)?(?:, outputs=(${tuple}))?\))`, 'y');
+const rewriteEnd = new RegExp(r`(?:, order=${indices})?\)$`, 'y');
+function readRewrite(text) {
+  const start = rewriteStart.exec(text);
+  if (!start) return null;
+  let pos = start[0].length, applies = false;
+  const outputs = [];
+  for (;;) {
+    rewriteSource.lastIndex = pos;
+    const item = rewriteSource.exec(text);
+    if (!item) return null;
+    if (item[1]) applies = true;
+    if (item[2]) outputs.push(item[2]);
+    pos = rewriteSource.lastIndex;
+    if (!text.startsWith(', ada.', pos)) break;
+    pos += 2;
+  }
+  rewriteEnd.lastIndex = pos;
+  return rewriteEnd.test(text) ? {owner:start[1], applies, outputs} : null;
+}
+
+// Measure the selected edition's validated replay. A simultaneous rewrite
+// with one or more applications counts once. Pure citations and the transfer
+// of a completed child do not count as applications.
 export function countDeductions(source) {
-  const application = /^(?:theory(?:_\d+)?|proof_\d+(?:_\d+)*|p\d+)\.(?:conclude|_apply)\((?:['"]|ada\.abstract\()/gm;
+  const application = /^(?:theory(?:_\d+)?|proof_\d+(?:_\d+)*|p\d+)\.(?:(?:conclude|_apply)\((?:['"]|ada\.abstract\()|(rewrite)\([^\n]*)/gm;
   let count = 0;
-  while (application.test(source)) count++;
+  for (const match of source.matchAll(application))
+    if (!match[1] || readRewrite(match[0])?.applies) count++;
   return count;
 }
 
@@ -136,6 +165,10 @@ function moduleFormulators(source,roots) {
       // An explicit output selected at theory level also pins a name.
       const outputs=text.slice(text.lastIndexOf(', full_only=True, outputs=('));
       for(const token of outputs.match(quoted)||[]) add(spelling(token));
+    } else if(text.includes('.rewrite(')) {
+      const step = readRewrite(text);
+      if (step && roots.has(step.owner)) for (const tuple of step.outputs)
+        for(const token of tuple.match(quoted)||[]) add(spelling(token));
     }
   }
   return {formulators,theoremFormulators};
@@ -144,7 +177,7 @@ function moduleFormulators(source,roots) {
 // Index is zero-based in the ordered list of ancestors followed by the
 // selected edition. A module can open a child of its parent, never edit it.
 export function validateReplay(body, index, isMain, kernel='53') {
-  const call = ['57','58','59'].includes(kernel) ? omissibleCall : legacyCall;
+  const call = ['57','58','59','60'].includes(kernel) ? omissibleCall : legacyCall;
   if (typeof body !== 'string' || /[\0-\x09\x0b-\x1f\x7f-\x9f\u2028\u2029\ud800-\udfff]/u.test(body)) invalid();
   // Keep the memory cost independent of the number of blank or comment lines.
   let offset = 0;
@@ -182,6 +215,8 @@ export function validateReplay(body, index, isMain, kernel='53') {
       invalid();
     } else if ((m = call.exec(text)) || (m = conclude.exec(text))) {
       if (!owned.has(m[1]) || (m[2] && !owned.has(m[2]))) invalid();
+    } else if (kernel === '60' && (m = readRewrite(text))) {
+      if (!owned.has(m.owner)) invalid();
     } else if ((m = child.exec(text))) {
       if (!owned.has(m[2])) invalid();
       owned.add(m[1]);

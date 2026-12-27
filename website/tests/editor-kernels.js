@@ -4,9 +4,9 @@ const assert=(ok,msg)=>{if(!ok)throw Error(msg)};
 const idle=()=>get('stopCompute').disabled;
 await until(()=>get('proofKernel')&&find('.cm-content')&&idle());
 const picker=get('proofKernel'),preference='ada-proof-editor-kernel';
-const kernels={'53':get('ada-source').textContent,'54':get('ada-source-v54').textContent,'55':get('ada-source-v55').textContent,'57':get('ada-source-v57').textContent,'58':get('ada-source-v58').textContent,'59':get('ada-source-v59').textContent};
-assert(new Set(Object.values(kernels)).size===6&&picker.options.length===6,'Missing or identical kernels');
-assert(picker.value==='59'&&!picker.disabled&&picker.closest('#proofOptionsPanel'),'Wrong kernel default or menu');
+const kernels={'53':get('ada-source').textContent,'54':get('ada-source-v54').textContent,'55':get('ada-source-v55').textContent,'57':get('ada-source-v57').textContent,'58':get('ada-source-v58').textContent,'59':get('ada-source-v59').textContent,'60':get('ada-source-v60').textContent};
+assert(new Set(Object.values(kernels)).size===7&&picker.options.length===7,'Missing or identical kernels');
+assert(picker.value==='60'&&!picker.disabled&&picker.closest('#proofOptionsPanel'),'Wrong kernel default or menu');
 const choose=(id,value)=>{
   const control=get(id);control.value=value;control.dispatchEvent(new Event('change',{bubbles:true}))
 };
@@ -59,15 +59,15 @@ try{
   find('.proofBadge').click();
   assert(picker.disabled,'Kernel is unlocked during search');
   choose('proofKernel','53');
-  assert(picker.value==='59','Changed kernel during a search');
+  assert(picker.value==='60','Changed kernel during a search');
   await until(idle,50000);
-  assert(seen.filter(job=>job.team).length>=2&&seen.every(job=>job.version==='59'),'Search worker mismatch');
+  assert(seen.filter(job=>job.team).length>=2&&seen.every(job=>job.version==='60'),'Search worker mismatch');
   let original=view.state.doc,record=draft().proofs;
   assert(original.toString().includes('QED.')&&draft().proofs.generated.endsWith('1'),'Expected a generated proof');
-  await exported('59');
+  await exported('60');
   choose('languageMode','ada');
   await until(()=>find('.explicitExpression'),30000);
-  for(const version of ['53','54','55','57','58','59']){
+  for(const version of ['53','54','55','57','58','59','60']){
     const start=seen.length;
     choose('proofKernel',version);
     assert(!picker.disabled&&localStorage.getItem(preference)===version,'Kernel preference not saved');
@@ -90,14 +90,15 @@ try{
       'Unexpected worker kernel '+JSON.stringify(seen.slice(start)));
     assert(view.state.doc===original&&draft().proofs.codes.endsWith('c')&&draft().proofs.generated.endsWith('1'),
       'Proof or badge changed on replay');
-    assert(!!draft().proofs.checkContext===['55','57','58','59'].includes(version),'Missing kernel context');
+    assert(!!draft().proofs.checkContext===['55','57','58','59','60'].includes(version),'Missing kernel context');
     await exported(version);
     // The first proof is already checked. Generate another one from that
     // prefix, then switch again while the current worker has a warm cache.
     const next=version==='53'?'Theorem 1.6. R(a).':version==='54'?'Theorem 1.7. Q(a) and R(a).':
       version==='55'?'Theorem 1.8. R(a) and Q(a).':
       version==='57'?'Theorem 1.9. Q(a) and P(a).':
-      version==='58'?'Theorem 1.10. P(a) and R(a).':'Theorem 1.11. R(a) and P(a).';
+      version==='58'?'Theorem 1.10. P(a) and R(a).':
+      version==='59'?'Theorem 1.11. R(a) and P(a).':'Theorem 1.12. P(a) and Q(a).';
     view.dispatch({changes:{from:original.length,insert:'\n'+next},userEvent:'input.type'});
     const lastBadge=()=>[...document.querySelectorAll('#editor .proofBadge')].at(-1);
     await until(()=>lastBadge()?.dataset.state==='missing'&&idle());

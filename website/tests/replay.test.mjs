@@ -34,13 +34,14 @@ test('accepts the Python emitted for proofs, definitions, witnesses and abstract
   assert.equal(validateReplay(text, 0, true), text);
   assert.equal(validateReplay(text, 0, true, '58'), text);
   assert.equal(validateReplay(text, 0, true, '59'), text);
+  assert.equal(validateReplay(text, 0, true, '60'), text);
   assert.equal(countDeductions(text),2);
 });
 
 test('v57 and later permit the omitted input constant only among application inputs', () => {
   const replay=body("theory.conclude('rule', 'x', ada.N, 'y', ada.N, 'z')",
     "theory._apply('rule', ada.N, 'y', full_only=True, outputs=('w',))");
-  for (const kernel of ['57','58','59']) assert.equal(validateReplay(replay,0,true,kernel),replay);
+  for (const kernel of ['57','58','59','60']) assert.equal(validateReplay(replay,0,true,kernel),replay);
   assert.equal(countDeductions(replay),2);
   for (const kernel of ['53','54','55']) reject(replay,0,true,kernel);
   for (const bad of [
@@ -48,7 +49,33 @@ test('v57 and later permit the omitted input constant only among application inp
     "theory.conclude('rule', ada.N())", "theory.conclude('rule', ada.N.extra)",
     "theory.conclude('rule', adaXN)", "theory.conclude('rule', ada.other)",
     "theory._apply('rule', full_only=True, outputs=(ada.N,))"
-  ]) for (const kernel of ['57','58','59']) reject(body(bad),0,true,kernel);
+  ]) for (const kernel of ['57','58','59','60']) reject(body(bad),0,true,kernel);
+});
+
+test('v60 validates the complete selection list and counts a mixed rewrite once',()=>{
+  const text=body(
+    "theory.assume('[P[]][a]')",
+    "theory.rewrite(ada.cite('ada.use(whatever)'), ada.cite('P[a]'))",
+    "theory.rewrite(ada.cite('P[a]'), ada.use('rule', ada.N, 'a', take=(2, 1), keep=(1,)), ada.use('rule', ada.abstract(('x',), 'P[x]'), full_only=True, outputs=('w', 'z')), order=(2, 1, 3))",
+    "proof_1 = ada.argument(theory)",
+    "proof_1.rewrite(ada.use(':[P[a]]'), ada.use(':[Q[a]]', take=(1,), full_only=True, outputs=('private',)))",
+    "proof_1.end()", "theory.conclude(proof_1)"
+  );
+  assert.equal(validateReplay(text,0,true,'60'),text);
+  assert.equal(countDeductions(text),2);
+  assert.deepEqual(countFormulators(text),{formulators:4,theoremFormulators:0});
+  for (const kernel of ['53','54','55','57','58','59']) reject(text,0,true,kernel);
+});
+
+test('v60 accepts only emitted constructors, literals and positive selection numbers',()=>{
+  for(const args of [
+    '', "'P[a]'", 'ada.cite(ada.N)', "ada.use(ada.N)", "ada.use('r', 'x' + 'y')",
+    "ada.use('r', take=())", "ada.use('r', take=(1, 0))", "ada.use('r', keep=(-1,))", "ada.use('r', keep=(x,))",
+    "ada.use('r', full_only=False)", "ada.use('r', take=(1,), take=(2,))",
+    "ada.use('r', outputs=(ada.N,))", "ada.use('r'), order=(1)", "ada.use('r'), ",
+    "ada.cite('s'), ada.use('r', extra=True)", "ada.cite('s'), ada.other('t')"
+  ]) reject(body('theory.rewrite('+args+')'),0,true,'60');
+  reject(body("proof_99.rewrite(ada.cite('P[a]'))"),0,true,'60');
 });
 
 test('count only public declarations and ignore private proof names and local binders', () => {

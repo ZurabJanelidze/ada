@@ -13,7 +13,7 @@ for page in ['index','map','about',*RELEASES]:
  scripts=['data/catalogue.js','assets/app.js?v=42']
  if page in ('index','map') or detail:
   styles.append('assets/proof-badge.css')
-  scripts.insert(1,'assets/edition-stats.js?v=22')
+  scripts.insert(1,'assets/edition-stats.js?v=23')
  if page in ('index','map'):
   styles.extend(['assets/structure-badge.css?v=3','assets/catalogue-badges.css?v=4'])
   scripts.insert(-1,'assets/structure-badge.js?v=4')

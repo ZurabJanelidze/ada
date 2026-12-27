@@ -46,7 +46,7 @@ const verdicts=()=>[...document.querySelectorAll('.nbVerdict')].map(b=>b.dataset
 // v55 is the baseline. Reuse exactly the same document in v57, where
 // dropping a slot can produce a second way to match the same application.
 const runs=[];
-for(const version of ['55','57','58','59']){
+for(const version of ['55','57','58','59','60']){
  if(picker.value!==version){
   picker.value=version;picker.dispatchEvent(new Event('change',{bubbles:true}));
   await until(()=>idle()&&q('.nbVerdict'),20000)

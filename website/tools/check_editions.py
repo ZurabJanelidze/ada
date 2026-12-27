@@ -16,7 +16,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 ASSETS = ROOT / 'public/assets'
 FILES = ('reader-model.js', 'publication-checker.js')
-KERNELS = ('53', '54', '55', '57', '58', '59')
+KERNELS = ('53', '54', '55', '57', '58', '59', '60')
 
 
 def kernel_guard(first, kernel):

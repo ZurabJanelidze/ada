@@ -433,7 +433,7 @@
     // The selected editor option determines both the executable and the
     // checker fingerprint. No manuscript field can select or supply a script.
     const kernel=editor.getPublicationKernel?.();
-    if (!['53','54','55','57','58','59'].includes(kernel))
+    if (!['53','54','55','57','58','59','60'].includes(kernel))
       throw Error('Reload the editor and choose a proof kernel before publishing.');
     const version=window.adaCheckerVersions?.[kernel]??(kernel==='53'?window.adaCheckerVersion:null);
     const asset=kernel==='53'?'python-export':'python-export-v'+kernel;
@@ -529,7 +529,7 @@
     // Request the exact imported argument records from a publication.
     // A transient editor check has only statements, without the Python replay.
     let replayLines;
-    if (['57','58','59'].includes(kernel) && prepareSteps) {
+    if (['57','58','59','60'].includes(kernel) && prepareSteps) {
       replayLines=await prepareSteps(plan,signal,report);
       signal.throwIfAborted();
       if (replayLines) {
