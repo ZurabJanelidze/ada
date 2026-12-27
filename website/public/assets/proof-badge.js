@@ -16,6 +16,7 @@
     return node
   }
   function engineName(record){
+    if(record.engine==='tess')return 'Tess v'+record.engineVersion;
     if(record.engine==='iris')return 'Iris v'+record.engineVersion;
     if(record.engine==='jake')return 'Jake v'+record.engineVersion;
     if(record.engine==='lisa')return 'Lisa v'+record.engineVersion;

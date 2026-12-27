@@ -53,7 +53,7 @@ files.items.add(new File([text],'Channels.ada',{type:'text/plain'}));
 upload.files=files.files;await upload.onchange({target:upload});
 await until(()=>idle()&&states()==='missing,missing,missing');
 set('limit',90);set('searchEngine','leo');
-set('parallelSearches',3);set('sameProofSearches',2);set('streamEngine3','anna');
+set('parallelSearches',3);set('sameProofSearches',2);set('streamEngine3','tess');
 
 const post=Worker.prototype.postMessage,terminate=Worker.prototype.terminate;
 const jobs=[],stopped=new Set(),alive=job=>!stopped.has(job.worker);
@@ -73,16 +73,16 @@ try{
  get('computeAllProofs').click();logo.click();
  await until(()=>open()&&jobs.length>=3,30000);
  const lead=jobs.find(j=>j.index===0),peer=jobs.find(j=>j.index===1),ahead=jobs.find(j=>j.index==null);
- assert(jobs.length===3&&lead?.engine==='leo'&&peer?.engine==='leo'&&ahead?.engine==='anna'&&
+ assert(jobs.length===3&&lead?.engine==='leo'&&peer?.engine==='leo'&&ahead?.engine==='tess'&&
    lead.line===peer.line&&ahead.scope==='9','Wrong initial channel assignments');
  // The offscreen browser can pause the opening zoom while workers
  // are held. Test the controls at their final displayed positions.
  for(const node of [stage,lens])for(const animation of node.getAnimations())animation.finish();
  await until(()=>[1,2,3].every(i=>reachable(get('lensEngine'+i))&&reachable(get('lensSkip'+i))),4000);
- await checkFaces('leo','leo','anna');
+ await checkFaces('leo','leo','tess');
  for(const i of [1,2,3]){
    const picker=get('lensEngine'+i);
-   assert(picker.value===(i===3?'anna':'leo')&&['leo','anna','cole','lisa','jake','iris'].every(key=>
+   assert(picker.value===(i===3?'tess':'leo')&&['leo','anna','cole','lisa','jake','iris','tess'].every(key=>
      Array.from(picker.options).some(option=>option.value===key)),'Missing engine choice on channel '+i)
  }
  // Start the held assignments at different times. Durations must belong
@@ -101,7 +101,7 @@ try{
  press(get('lensEngine2'));set('lensEngine2','iris');
  await until(()=>jobs.length>=4,20000);
  const replacement=jobs[3];
- await checkFaces('leo','iris','anna');
+ await checkFaces('leo','iris','tess');
  assert(open()&&jobs.length===4&&replacement.index===1&&replacement.engine==='iris'&&
    replacement.line===peer.line&&!alive(peer)&&alive(lead)&&alive(ahead),
    'Changing a team engine affected other channels or changed the target');

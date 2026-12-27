@@ -109,7 +109,8 @@ export function staleSearchModules(editor, source) {
   const stale = [];
   for (const [file, tag] of [['ada_search.py', 'search-source'], ['ada_anna.py', 'anna-source'],
       ['ada_cole.py', 'cole-source'], ['ada_lisa.py', 'lisa-source'],
-      ['ada_jake.py', 'jake-source'], ['ada_iris.py', 'iris-source'], ['ada_saturation.py', 'saturation-source'],
+      ['ada_jake.py', 'jake-source'], ['ada_iris.py', 'iris-source'], ['ada_tess.py', 'tess-source'],
+      ['ada_saturation.py', 'saturation-source'],
       ['ada_milo.py', 'milo-source'], ['ada_milo_catalogue.py', 'milo-catalogue'],
       ['ada_identities.py', 'identities-source'], ['ada_discovery.py', 'discovery-source'],
       ['ada_cooperate.py', 'cooperate-source']]) {

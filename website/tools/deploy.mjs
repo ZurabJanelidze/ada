@@ -151,7 +151,8 @@ function snapshot() {
       'public/assets/python-export-v54.js', 'public/assets/python-export-v55.js', 'public/assets/python-export-v57.js', 'public/assets/python-export-v58.js', 'public/assets/python-export-v59.js', 'public/assets/python-export-v60.js',
       'public/assets/python-export.js', 'tools/build_python_export.py', 'tools/python_archive.py',
       'src/search/ada_search.py', 'src/search/ada_anna.py', 'src/search/ada_cole.py', 'src/search/ada_lisa.py',
-      'src/search/ada_jake.py', 'src/search/ada_iris.py',
+      'src/search/ada_jake.py', 'src/search/ada_iris.py', 'src/search/ada_tess.py',
+      'public/assets/tess-avatar.png', 'public/assets/portraits/tess.webp', 'public/assets/portraits/tess-sm.webp', 'public/assets/portraits/tess-smile.webp',
       'public/assets/iris-avatar.png', 'public/assets/portraits/iris.webp', 'public/assets/portraits/iris-sm.webp', 'public/assets/portraits/iris-smile.webp',
       'src/search/ada_saturation.py', 'src/search/ada_cooperate.py', 'tools/editor_cooperate.js', 'tools/build_search.py', 'tools/core_runtime.py',
       'tools/editor_engines.py', 'tools/editor_engines.css', 'tools/editor_timer.js',
@@ -205,7 +206,7 @@ function snapshot() {
   }
   const picker = editor.match(/<select id="searchEngine"[^>]*>([\s\S]*?)<\/select>/)?.[1] || '';
   const dispatch = editor.match(/<script id="language-source"[^>]*>([\s\S]*?)<\/script>/)?.[1] || '';
-  if (!['leo', 'anna', 'cole', 'lisa', 'jake', 'iris'].every(id => picker.includes(`<option value="${id}">`) &&
+  if (!['leo', 'anna', 'cole', 'lisa', 'jake', 'iris', 'tess'].every(id => picker.includes(`<option value="${id}">`) &&
       dispatch.includes(`from ada_${id === 'leo' ? 'search' : id} import propose`)) ||
       !editor.includes('function streamEngine('))
     throw Error('Rebuild the editor with the proof engine selector using python3 -B tools/build_editor.py.');

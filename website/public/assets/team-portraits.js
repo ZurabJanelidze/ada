@@ -71,6 +71,16 @@
       ],
       symbol:blossom
     },
+    tess:{
+      hue:'#2affe1', lids:['#381e1c','#da8f6e','#8d4634'], lashes:true,
+      eyes:[[503,406,593,416,388,419],[772,406,681,416,387,419]],
+      traces:[
+        [[730,229],[798,271],[821,340],[777,318],[696,315],[730,229],[798,271],[696,315]],
+        [[471,445],[532,477],[491,512],[471,445]],
+        [[754,465],[811,440],[796,498],[754,465]]
+      ],
+      symbol:rings
+    },
     milo:{
       hue:'#ffcf21', lids:['#281015','#854022','#522216'],
       eyes:[[473,347,583,358,324,362],[789,342,683,358,322,362]],
@@ -225,6 +235,16 @@
     }
   }
 
+  // Two pulses leave opposite edges together and meet at each crossing.
+  function rings(p,time) {
+    for(const side of [-1,1]){
+      for(let i=0;i<12;i++){
+        const u=time*1.9-i*.025;
+        glow(p,625+side*(60+85*Math.cos(u)),918+83*Math.sin(u),34-i,(1-i/12)*.6);
+      }
+    }
+  }
+
   function learn(p,time) {
     const columns=[[[499,870],[499,940],[499,1007]],[[626,814],[626,891],[626,961],[626,1032]],[[754,893],[754,974]]];
     for(let c=0;c<3;c++){
@@ -339,7 +359,8 @@
     const hand=window.teamHands?.hit(p,x,y);
     if(hand)return hand;
     if(window.teamEmblems?.hit(p,x,y))return 'symbol';
-    if(Math.abs(y-342)<62 && Math.abs(x-627)<200)return 'eyes';
+    const eyeY=(p.profile.eyes[0][1]+p.profile.eyes[1][1])/2;
+    if(Math.abs(y-eyeY)<62 && Math.abs(x-627)<200)return 'eyes';
     if(y>70 && y<698 && Math.abs(x-627)<250)return 'face';
     return '';
   }

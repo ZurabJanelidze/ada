@@ -10,12 +10,13 @@ const raw=[
   'Theorem 1.6. P(a).','Proof 1.7.','Conclude 1.7.1. P(a).','QED.',
   'Theorem 1.8. Q(a).','Conclude by Axiom 1.3 with a: Q(a). QED.',
   'Theorem 1.9. Q(a).','Conclude Q(a).','QED.',
-  'Theorem-Definition 1.10. Test(x) = Q(x).','Introduce Test(x) = Q(x). QED.'
+  'Theorem-Definition 1.10. Test(x) = Q(x).','Introduce Test(x) = Q(x). QED.',
+  'Theorem 1.11. Q(a) and P(a).','Conclude by Axiom 1.3 with a and by Axiom 1.2: Q(a) and P(a). QED.'
 ].join('\n');
 const model=await window.adaReadingModel(raw,[]);
 const blocks=JSON.stringify(model.blocks);
 const stamps=model.verification.claims.map(c=>c.stamp);
-assert(stamps.join()==='1.4,1.5,1.6,1.8,1.9,1.10','Unexpected fixture '+stamps);
+assert(stamps.join()==='1.4,1.5,1.6,1.8,1.9,1.10,1.11','Unexpected fixture '+stamps);
 const item={id:'wiki',raw,adaGenerated:legacy,proofStats:{
   ...model.counts,confirmed:stamps.length,stamps,provenance:'publisher'
 }};
@@ -31,10 +32,11 @@ if(!legacy){
     '1.5':{version:'v22',strategy:'Direct proof',searchMillis:.125,deductions:0,depthSum:0},
     '1.6':{version:'v22',engine:'anna',strategy:'Backward inference'},
     '1.9':{version:'v14',strategy:'Forward chaining'},
-    '1.10':{automatic:'naming'}
+    '1.10':{automatic:'naming'},
+    '1.11':{version:'v22',engine:'tess',engineVersion:1,strategy:'Joint specialisation',deductions:1,depthSum:1}
   }
 }
-const engines={'1.4':'Anna v3','1.5':'Leo v22','1.6':'Anna v1','1.9':'[ADA] v14'};
+const engines={'1.4':'Anna v3','1.5':'Leo v22','1.6':'Anna v1','1.9':'[ADA] v14','1.11':'Tess v1'};
 const popup=()=>document.getElementById('adaProofDetails');
 document.getElementById('content').innerHTML='<div class="wrap reading published-work">'+
   '<div id="chapter-label"></div><div id="theory-contents"></div>'+

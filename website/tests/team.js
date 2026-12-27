@@ -2,7 +2,7 @@
 const assert=(ok,message)=>{if(!ok)throw new Error(message)};
 const one=selector=>document.querySelector(selector);
 const all=selector=>Array.from(document.querySelectorAll(selector));
-const tabs=all('.teamPicker [role=tab]'), keys=['ada','leo','anna','cole','lisa','jake','iris','milo'];
+const tabs=all('.teamPicker [role=tab]'), keys=['ada','leo','anna','cole','lisa','jake','iris','tess','milo'];
 const previous=one('.teamPrev'), next=one('.teamNext');
 const visible=el=>!!el.getClientRects().length&&getComputedStyle(el).visibility!=='hidden';
 const fits=el=>{const box=el.getBoundingClientRect();return box.left>=0&&box.right<=innerWidth+.5};
@@ -26,7 +26,7 @@ const assertProfile=key=>{
   assert(document.documentElement.scrollWidth<=innerWidth+1,'Page too wide at '+innerWidth);
   return Math.floor(panels[0].getBoundingClientRect().bottom);
 };
-assert(tabs.map(t=>t.dataset.member).join()===keys.join(),'All eight characters in order');
+assert(tabs.map(t=>t.dataset.member).join()===keys.join(),'All nine characters in order');
 for(const tab of tabs){
   const img=tab.querySelector('img'),key=tab.dataset.member;
   assert(img.naturalWidth===256&&img.naturalHeight===256&&new URL(img.src).pathname.endsWith('/'+key+'-sm.webp'),
@@ -56,7 +56,7 @@ await until(()=>location.hash==='#milo');assertProfile('milo');
 location.hash='cole';
 await until(()=>visible(one('#profile-cole')));assertProfile('cole');
 one('.teamExample summary').click();
-assert(all('.teamExample dt').filter(visible).length===8,'Missing blackboard speakers');
+assert(all('.teamExample dt').filter(visible).length===keys.length,'Missing blackboard speakers');
 for(const speaker of all('.teamExample dt')){
   const key=speaker.textContent.trim().toLowerCase();
   assert(speaker.querySelector('img')?.src===one('#choose-'+key+' img').src,'Wrong blackboard portrait for '+key);

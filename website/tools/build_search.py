@@ -11,6 +11,7 @@ MODULES = (('search-source', SEARCH), ('anna-source', ANNA),
            ('lisa-source', SEARCH.with_name('ada_lisa.py')),
            ('jake-source', SEARCH.with_name('ada_jake.py')),
            ('iris-source', SEARCH.with_name('ada_iris.py')),
+           ('tess-source', SEARCH.with_name('ada_tess.py')),
            ('saturation-source', SEARCH.with_name('ada_saturation.py')),
            ('milo-source', SEARCH.with_name('ada_milo.py')),
            ('milo-catalogue', SEARCH.with_name('ada_milo_catalogue.py')),
@@ -31,7 +32,7 @@ INTERACTIVE = '''            # Measure the successful search separately from man
             memory = getattr(report, 'memory', None)
             engine = getattr(memory, 'search_engine', 'leo')
             # Jake and Iris apply the saturation check to guided searches too.
-            if engine not in ('jake', 'iris') and (hints or engine not in ('anna', 'cole', 'lisa')):
+            if engine not in ('jake', 'iris') and (hints or engine not in ('anna', 'cole', 'lisa', 'tess')):
                 engine = 'leo'
             # Try the analogy in isolation. Iris works only with compressed
             # expressions and uses the pattern to rank its own evidence.
@@ -55,7 +56,11 @@ INTERACTIVE = '''            # Measure the successful search separately from man
                     # Send the same problem as Then. Passing the old pattern
                     # again would send the engine back to guided search.
                     similar, pattern = False, None
-            if engine == 'iris':
+            if engine == 'tess':
+                if getattr(ada, '__version__', None) != '60':
+                    raise _TimedOut('Tess requires kernel v60. Choose v60 in Proof or select another engine.')
+                from ada_tess import propose
+            elif engine == 'iris':
                 from ada_iris import propose
             elif engine == 'jake':
                 from ada_jake import propose
@@ -69,7 +74,7 @@ INTERACTIVE = '''            # Measure the successful search separately from man
                 from ada_search import propose
             priority = nearby() if nearby and not (hints or similar or pattern is not None) else ()
             advice = None
-            if (strict and getattr(memory, 'milo_advice', None) and not hints
+            if (strict and engine != 'tess' and getattr(memory, 'milo_advice', None) and not hints
                     and not similar and pattern is None and seconds > 0):
                 from ada_milo import advice_for
                 advice = advice_for(memory, number, row, suggestions=suggestions)
@@ -713,6 +718,8 @@ def refresh_search():
     # the interactive transforms. Reapplying them would replace its call site.
     if 'value = _prove_with_claims(' not in updated:
         updated = _interactive_editor(updated)
+    from editor_search_rewrite import install as install_search_rewrites
+    updated = install_search_rewrites(updated)
     if updated != html:
         target.write_text(updated, encoding="utf-8")
     print("Interactive search ready. Verification files unchanged.")

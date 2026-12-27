@@ -225,6 +225,7 @@
 #proofLens [data-character=lisa]{--tint:#6ef6ff;--tint-soft:#16c7e549}
 #proofLens [data-character=jake]{--tint:#d8b5ff;--tint-soft:#a078ff52}
 #proofLens [data-character=iris]{--tint:#ffb2bf;--tint-soft:#ff587b56}
+#proofLens [data-character=tess]{--tint:#8fffe9;--tint-soft:#11dfc849}
 #proofLens [data-character=milo]{--tint:#ffe277;--tint-soft:#ffbe1444}
 #proofLens .lensChoice{
  position:relative;width:15cqw;height:4.7cqw;pointer-events:auto;border-radius:9cqw

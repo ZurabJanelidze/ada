@@ -76,6 +76,8 @@ test('the same engine handles free text, spelling errors, multiword keys and hel
     ['What does Find proof do?', 'platform', /Find proof/],
     ['How does Jake work?', 'platform', /saturated proofs/i],
     ['How does Iris work?', 'platform', /equality and disjunction/i],
+    ['How does Tess work?', 'platform', /simultaneous rewriting/i],
+    ['Which engine uses simultaneous rewriting?', 'platform', /Tess requires kernel v60/i],
     ['How do I train Milo?', 'platform', /separate training page/],
     ['How do I confirm a single proof?', 'platform', /Confirm/],
     ['How do I prove the next line?', 'platform', /Then/],

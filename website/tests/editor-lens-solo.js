@@ -56,7 +56,7 @@ try{
  assert(lead.engine==='leo'&&lead.line!==jobs[0].line&&first.proofs.strategies.length===1,
    'The batch did not advance after the first proof');
  const choices=Array.from(get('lensEngine1').options,o=>o.value);
- assert(['leo','anna','cole','lisa','jake','iris'].every(key=>choices.includes(key)),'Missing engine option');
+ assert(['leo','anna','cole','lisa','jake','iris','tess'].every(key=>choices.includes(key)),'Missing engine option');
  await wait(300);
  set('lensEngine1','anna');
  await until(()=>jobs.length===3&&usable('lensSkip1'),30000);
@@ -86,10 +86,10 @@ try{
  await until(()=>jobs.length===5&&usable('lensSkip1'),30000);
  assert(!jobs[4].batch&&jobs[4].line===lead.line,'Find proof targeted the wrong goal');
  assert(jobs[4].engine==='anna'&&get('lensEngine1').value==='anna','Lost the stream assignment');
- set('lensEngine1','lisa');
+ set('lensEngine1','tess');
  await until(()=>jobs.length===6&&usable('lensSkip1'),30000);
- assert(stopped.has(jobs[4].worker)&&jobs[5].line===lead.line&&jobs[5].engine==='lisa'&&
-   get('lensEngine').textContent==='Lisa','The live engine change lost the goal or the heading');
+ assert(stopped.has(jobs[4].worker)&&jobs[5].line===lead.line&&jobs[5].engine==='tess'&&
+   get('lensEngine').textContent==='Tess','The live engine change lost the goal or the heading');
  get('lensSkip1').click();
  await until(idle);
  assert(jobs.length===6&&stopped.has(jobs[5].worker)&&states()==='confirmed,missing,confirmed'&&

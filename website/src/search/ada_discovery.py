@@ -264,7 +264,11 @@ def discover(cache, seconds, *, exclude=(), report=None):
     refs.bind(run.scopes.table[run.scopes.current])
     refs.logical = editor._logical_roles(arg)
     engine = getattr(cache, 'search_engine', 'leo')
-    if engine == 'iris':
+    if engine == 'tess':
+        if getattr(ada, '__version__', None) != '60':
+            return []
+        from ada_tess import propose
+    elif engine == 'iris':
         from ada_iris import propose
     elif engine == 'jake':
         from ada_jake import propose
@@ -315,7 +319,7 @@ def discover(cache, seconds, *, exclude=(), report=None):
                     search_started = monotonic()
                     suggestions = []
                     advice = None
-                    if getattr(cache, 'milo_advice', None):
+                    if engine != 'tess' and getattr(cache, 'milo_advice', None):
                         from ada_milo import advice_for
                         advice = advice_for(cache, cache.rows_key[-1][0], row, statement=words, suggestions=suggestions)
                     recipe = propose(arg._branch(), goal, (), row, budget, similar=False, pattern=None,

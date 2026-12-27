@@ -20,7 +20,7 @@ const picker=find('#searchEngine');
 assert(find('label[for="limit"]').textContent==='Proof search time','Unexpected search time label');
 assert(find('#limit').getAttribute('aria-label')==='Proof search time','Unexpected slider description');
 assert(picker&&picker.value==='leo'&&!picker.disabled,'Expected Leo on first launch');
-assert(Array.from(picker.options,o=>o.text).join()==='Leo v22,Anna v4,Cole v1,Lisa v1,Jake v1,Iris v2','Engine versions must be visible');
+assert(Array.from(picker.options,o=>o.text).join()==='Leo v22,Anna v4,Cole v1,Lisa v1,Jake v1,Iris v2,Tess v1','Engine versions must be visible');
 for(const id of ['autoRecheck','insertSteps']){
   const toggle=find('#'+id);
   if(toggle.getAttribute('aria-checked')==='true')toggle.click()
@@ -92,12 +92,20 @@ try{
   assert(records().length===6&&records()[5].engine==='iris'&&records()[5].engineVersion===2,'Missing Iris certificate');
   assert(records()[5].strategy==='Compressed logical expressions','Missing compressed step in Iris certificate');
   assert(JSON.stringify(records().slice(0,5))===five,'Previous histories changed');
+  const six=JSON.stringify(records());
+  view.dispatch({changes:{from:view.state.doc.length,insert:'\nTheorem 1.11. For any x, y, if P(x), Q(y) then Q(x) and R(y).'},userEvent:'input.type'});
+  await until(()=>draft().source.includes('1.11.')&&idle());
+  pick('tess');
+  await batch('tess');
+  assert(records().length===7&&records()[6].engine==='tess'&&records()[6].engineVersion===1,'Missing Tess certificate');
+  assert(records()[6].deductions===1,'Tess did not combine the two applications');
+  assert(JSON.stringify(records().slice(0,6))===six,'Previous histories changed');
   const all=JSON.stringify(records());
   pick('leo');
   find('#file').click();
   [...document.querySelectorAll('#pop button')].find(b=>b.textContent.includes('Proof strategies')).click();
   const engineFilter=find('#strategyEngineFilter');
-  assert(engineFilter&&engineFilter.options.length===7,'Engine history missing');
+  assert(engineFilter&&engineFilter.options.length===8,'Engine history missing');
   engineFilter.value='Anna v4';engineFilter.onchange();
   assert(document.querySelectorAll('.strategyEntry').length===1&&find('.strategyEntry').innerText.includes('1.6'),'Engine filter');
   engineFilter.value='Cole v1';engineFilter.onchange();
@@ -108,6 +116,8 @@ try{
   assert(document.querySelectorAll('.strategyEntry').length===1&&find('.strategyEntry').innerText.includes('1.9'),'Jake filter');
   engineFilter.value='Iris v2';engineFilter.onchange();
   assert(document.querySelectorAll('.strategyEntry').length===1&&find('.strategyEntry').innerText.includes('1.10'),'Iris filter');
+  engineFilter.value='Tess v1';engineFilter.onchange();
+  assert(document.querySelectorAll('.strategyEntry').length===1&&find('.strategyEntry').innerText.includes('1.11'),'Tess filter');
   find('#dialog').close();
   let pending;
   const original=HTMLAnchorElement.prototype.click;

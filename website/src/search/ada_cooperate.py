@@ -190,10 +190,10 @@ def _advise(trial, request, propose, budget, config, row, max_depth, max_attempt
         # In particular lane zero keeps the engine's native search order.
         return solve(trial, request, row, nearby), None
 
-    # Iris must search the entire goal in her compressed vocabulary. Keep
-    # the lane's priorities, but never split the request or import another
-    # lane's deductions, even on a finishing round with checked subproofs.
-    if getattr(propose, '__module__', None) == 'ada_iris':
+    # Iris needs her compressed vocabulary. Tess plans independent
+    # selections together, so splitting them into serial subproofs would
+    # defeat her search. Both lanes always tackle the complete goal.
+    if getattr(propose, '__module__', None) in ('ada_iris', 'ada_tess'):
         return ordinary()
     if config.get('whole') or count <= 1 or budget <= 0 or max_depth < 3 or max_attempts < 64:
         return ordinary()

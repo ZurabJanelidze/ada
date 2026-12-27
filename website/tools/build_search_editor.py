@@ -28,7 +28,7 @@ def offline_chat(html):
     # The standalone proof visualiser has no route back to the Lab.
     # Embed only the compact portraits, once per available character.
     portraits = {}
-    for key in ('ada', 'leo', 'anna', 'cole', 'lisa', 'jake', 'iris'):
+    for key in ('ada', 'leo', 'anna', 'cole', 'lisa', 'jake', 'iris', 'tess'):
         icon = assets.parent / 'portraits' / f'{key}-sm.webp'
         portraits[key] = 'data:image/webp;base64,' + b64encode(icon.read_bytes()).decode('ascii')
     html = once(html, 'const embeddedPortraits=null;', 'const embeddedPortraits=' + json.dumps(portraits) + ';')
@@ -91,7 +91,7 @@ def build(output):
    window.open(url,'_blank','noopener');
    setTimeout(()=>URL.revokeObjectURL(url),60000)
  };""")
-    html = once(html, '<title>ADA · Proof editor</title>', '<title>[ADA] · Proof editor · Leo, Anna, Cole, Lisa, Jake and Iris</title>')
+    html = once(html, '<title>ADA · Proof editor</title>', '<title>[ADA] · Proof editor · Leo, Anna, Cole, Lisa, Jake, Iris and Tess</title>')
     html = offline_chat(parallel_search(html))
     from editor_languages import language_runtime
     html = language_runtime(html)
@@ -102,6 +102,8 @@ def build(output):
     html = kernel_picker(editor_fresh_names.apply(html, kernel=KERNELS[-1]))
     from build_checker import install_verified_replays
     html = install_verified_replays(html)
+    from editor_search_rewrite import install as install_search_rewrites
+    html = install_search_rewrites(html)
     with output.open('x', encoding='utf-8') as f:
         f.write(html)
 

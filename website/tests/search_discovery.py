@@ -70,7 +70,7 @@ class Discovery(TestCase):
             self.assertIsInstance(answer['economy'], dict)
             self.assertGreaterEqual(answer['economy']['searchMillis'], 0)
             self.assertEqual(answer['economy']['engine'], cache.search_engine)
-            if cache.search_engine in ('lisa', 'jake', 'iris'):
+            if cache.search_engine in ('lisa', 'jake', 'iris', 'tess'):
                 self.assertEqual(answer['economy']['engineVersion'], 2 if cache.search_engine == 'iris' else 1)
             key = self.signature(cache, words)
             self.assertNotIn(key, found)
@@ -86,6 +86,18 @@ class Discovery(TestCase):
                 self.assertTrue(found & consequences)
                 for a, b in ('PQ', 'QR', 'RS'):
                     self.assertNotIn(self.signature(cache, rule(a, b)), found)
+
+    def test_tess_discovery_uses_its_own_search_on_v60(self):
+        html = (ROOT / 'public/editor/index.html').read_text()
+        with runtime(html, kernel='60') as e, patch.dict(sys.modules):
+            sys.modules.pop('ada_discovery', None)
+            self.editor = e
+            self.discovery = importlib.import_module('ada_discovery')
+            self.leo = importlib.import_module('ada_search')
+            cache = self.prefix(CHAIN, 'tess')
+            cache.milo_advice = lambda *_: self.fail('Tess requested a strategy ranking')
+            with patch.object(self.leo, 'propose', side_effect=AssertionError('Tess delegated to Leo')):
+                self.assertTrue(self.checked(cache))
 
     def test_missing_conjectural_and_unproved_links_are_not_evidence(self):
         for kind in (None, 'Conjecture', 'Theorem'):

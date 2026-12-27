@@ -15,6 +15,7 @@ const lisa={...anna,engine:'lisa',engineVersion:1};
 const jake={...anna,engine:'jake',engineVersion:1};
 const iris={...anna,engine:'iris',engineVersion:1};
 const iris2={...iris,engineVersion:2};
+const tess={...anna,engine:'tess',engineVersion:1};
 function read(strategies,states=['confirmed','confirmed'],signed=strategies){
   const view={states},seal='sample';
   readStrategies(view,{strategies,seal,strategySeal:proofFingerprint([seal,signed])});
@@ -95,6 +96,30 @@ test('Iris preserves its own method and can contribute a subproof to another eng
                      {...record,version:'v21'},{...record,milo:[[strategy]]},{...jake,tree}])
     assert.equal(read([leo,item]),undefined);
   assert.equal(read([leo,record],undefined,[leo,iris]),undefined);
+});
+
+test('Tess v1 credits joint specialisation and keeps older records sealed under their own engines',()=>{
+  const ctx={proofFingerprint,headerJSON:JSON.stringify,verifiedResult:r=>r.status==='ok'};
+  runInNewContext(readFileSync(new URL('../tools/editor_strategies.js',import.meta.url),'utf8'),ctx);
+  const strategy='Joint specialisation',tree=[{strategy,children:[]}];
+  const saved=ctx.selectedStrategy({status:'ok',economy:{
+    engine:'tess',engineVersion:1,strategy,strategy_tree:tree,
+    selected_count:1,selected_depth:1,searchMillis:7.75
+  }});
+  assert.equal(ctx.strategyEngineLabel(saved),'Tess v1');
+  const prior={...leo,strategy,tree};
+  const view={states:['confirmed','confirmed'],strategies:new Map([[0,prior],[1,saved]])};
+  const packed=JSON.parse(JSON.stringify(ctx.packStrategies(view,{seal:'sample'})));
+  const restored={states:view.states};
+  readStrategies(restored,packed);
+  const current={...tess,strategy,tree,searchMillis:7.75};
+  assert.deepEqual(Array.from(restored.strategies,([unit,item])=>({unit,...item})),[prior,current]);
+  assert.equal(ctx.strategyEngineLabel(restored.strategies.get(0)),'Leo v22');
+  assert.equal(read([prior,{...current,engine:'jake'}],undefined,packed.strategies),undefined);
+  for(const engineVersion of [undefined,0,2,'1',null])
+    assert.equal(read([prior,{...current,engineVersion}]),undefined);
+  assert.equal(read([prior,{...current,version:'v21'}]),undefined);
+  assert.equal(read([prior,{...current,strategy:'Compressed logical expressions'}]),undefined);
 });
 
 test('Current policies share the catalogue for primary methods, trees and advice',()=>{

@@ -242,7 +242,7 @@ function stepTeam(t){
      cut,lines:plan.lines.slice(cut,at+1),numbers:plan.numbers.slice(cut,at+1),
      local:{first:at,restore:[],retain:[]},searchLines:[line],replayLines:packet.replayLines,
      cooperate:{index:slot.index,count:t.pool.length,round:t.round,
-       shared:slot.engine==='iris'?[]:shared,finish:!!t.finish,whole:t.whole}})
+       shared:slot.engine==='iris'||slot.engine==='tess'?[]:shared,finish:!!t.finish,whole:t.whole}})
  }
 }
 function replayTeam(t,winner,winnerEngine){

@@ -271,7 +271,7 @@ function changeSearchChannel(id,work,engine){
  if(!probe&&!member&&!lead)return;
  if(engine){
    const picker=$('#streamEngine'+id);
-   if(!Array.from(picker.options).some(option=>option.value===engine))return;
+   if(!Array.from(picker.options).some(option=>option.value===engine&&!option.disabled))return;
    picker.value=engine;picker.onchange()
  }
  if(member)return changeTeamChannel(team,work,engine);

@@ -61,6 +61,14 @@ test('browser reader keeps the recorded Iris version when recovering a compresse
   }
 });
 
+test('browser reader restores Tess v1 credit for joint specialisation',async()=>{
+  const strategy='Joint specialisation';
+  const recorded={...item,strategy,tree:[{strategy,children:[]}],engine:'tess',engineVersion:1};
+  const raw=source({recorded});
+  assert.deepEqual(await recover({raw,missing:['1.4']}),{adaStrategies:{'1.4':recorded}});
+  assert.deepEqual(await recover({raw:raw.replace('"tess"','"jake"'),missing:['1.4']}),{adaStrategies:{}});
+});
+
 test('browser reader needs explicit permission to reconstruct partial credit',async()=>{
   const raw=source({generated:'---01'}),missing=[];
   assert.deepEqual(await recover({raw,missing}),{adaStrategies:{}});

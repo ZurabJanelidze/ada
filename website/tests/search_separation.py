@@ -30,20 +30,22 @@ def source(html, tag):
 
 
 @contextmanager
-def runtime(html):
+def runtime(html, *, kernel='53'):
     """Load the exact bundled Python under fresh module identities."""
+    ada_tag = "ada-source" if kernel == "53" else "ada-source-v" + kernel
     with tempfile.TemporaryDirectory() as folder:
-        for name, tag in (("ada", "ada-source"), ("ADA_Boolean", "boolean-source"),
+        for name, tag in (("ada", ada_tag), ("ADA_Boolean", "boolean-source"),
                           ("ada_editor_engine", "language-source"), ("ada_search", "search-source"),
                           ("ada_anna", "anna-source"), ("ada_cole", "cole-source"), ("ada_lisa", "lisa-source"),
-                          ("ada_jake", "jake-source"), ("ada_iris", "iris-source"), ("ada_saturation", "saturation-source"),
+                          ("ada_jake", "jake-source"), ("ada_iris", "iris-source"),
+                          ("ada_tess", "tess-source"), ("ada_saturation", "saturation-source"),
                           ("ada_milo", "milo-source"),
                           ("ada_milo_catalogue", "milo-catalogue"), ("ada_cooperate", "cooperate-source")):
             if f'<script id="{tag}"' in html:
                 (Path(folder) / (name + ".py")).write_text(source(html, tag), encoding="utf-8")
         with patch.dict(sys.modules), patch.object(sys, "path", [folder] + sys.path):
             for name in ("ada", "ADA_Boolean", "ada_editor_engine", "ada_search", "ada_anna", "ada_cole",
-                         "ada_lisa", "ada_jake", "ada_iris", "ada_saturation", "ada_milo", "ada_milo_catalogue", "ada_cooperate"):
+                         "ada_lisa", "ada_jake", "ada_iris", "ada_tess", "ada_saturation", "ada_milo", "ada_milo_catalogue", "ada_cooperate"):
                 sys.modules.pop(name, None)
             yield importlib.import_module("ada_editor_engine")
 
@@ -108,6 +110,7 @@ class Boundaries(unittest.TestCase):
                 self.assertNotIn(b'ada_lisa.py', (site / name).read_bytes())
                 self.assertNotIn(b'ada_jake.py', (site / name).read_bytes())
                 self.assertNotIn(b'ada_iris.py', (site / name).read_bytes())
+                self.assertNotIn(b'ada_tess.py', (site / name).read_bytes())
                 self.assertNotIn(b'ada_saturation.py', (site / name).read_bytes())
                 self.assertNotIn(b'ada_cooperate.py', (site / name).read_bytes())
                 self.assertNotIn(b'ada_milo', (site / name).read_bytes())
@@ -157,6 +160,7 @@ class Boundaries(unittest.TestCase):
                 self.assertNotIn("ada_lisa", sys.modules)
                 self.assertNotIn("ada_jake", sys.modules)
                 self.assertNotIn("ada_iris", sys.modules)
+                self.assertNotIn("ada_tess", sys.modules)
                 self.assertNotIn("ada_saturation", sys.modules)
 
     def test_fitch_cost_and_selection(self):

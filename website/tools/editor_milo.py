@@ -35,7 +35,7 @@ def milo_adviser(html, code):
        })
      }
      py.globals.set('_request',JSON.stringify(packet));""")
-    marker = "        cache.search_engine=data.get('searchEngine') if data.get('searchEngine') in ('anna','cole','lisa','jake','iris') else 'leo'"
+    marker = "        cache.search_engine=data.get('searchEngine') if data.get('searchEngine') in ('anna','cole','lisa','jake','iris','tess') else 'leo'"
     html = once(html, marker, marker + """
         cache.milo_revision=data.get('miloRevision')
         cache.milo_advice=_milo_advice if cache.milo_revision else None""")
@@ -73,4 +73,4 @@ def milo_adviser(html, code):
    }""")
     marker = ' <h3>Proof search</h3>'
     return once(html, marker, marker + """
- <p>To guide any engine, open <a href="/milo" target="_blank" rel="noopener">Train Milo</a> from The Lab. Training uses strategy records from the latest checked public editions. In this browser, turn on <b>Proof → Milo suggestions</b>. Milo ranks strategies by the shape of each goal and suggests combinations. The engine can try other methods within the same time limit. See <b>Proof output</b> for suggestions and <b>Proof strategies</b> for the methods that succeeded. Explicit directions take precedence.</p>""")
+ <p>To guide Leo, Anna, Cole, Lisa, Jake or Iris, open <a href="/milo" target="_blank" rel="noopener">Train Milo</a> from The Lab. Training uses strategy records from the latest checked public editions. In this browser, turn on <b>Proof → Milo suggestions</b>. Milo ranks strategies by the shape of each goal and suggests combinations. Tess plans simultaneous rewrites independently. See <b>Proof output</b> for suggestions and <b>Proof strategies</b> for the methods that succeeded. Explicit directions take precedence.</p>""")

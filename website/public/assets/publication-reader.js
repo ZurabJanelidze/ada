@@ -6,7 +6,7 @@
   const fold = text => text.normalize('NFKC').toLocaleLowerCase().replace(/\s+/g,' ');
   const authorLink = (id,stamp='') => 'publication.html?id='+encodeURIComponent(id)+(stamp?'#item-'+encodeURIComponent(stamp):'');
   const label = r => r.kind+(r.visible?' '+r.visible:'');
-  const originsURL=new URL('reader-origins.js?v=8',document.currentScript.src);
+  const originsURL=new URL('reader-origins.js?v=9',document.currentScript.src);
   // Render first. A legacy log can require rebuilding the entire inherited
   // proof plan. Keep that off the UI thread and outside the public API.
   function recoverOrigins(item,confirmed,article,update){

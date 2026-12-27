@@ -17,6 +17,8 @@
       cover:'M428 835 Q464 765 629 736 Q803 753 830 846 L803 992 L647 1081 L574 1063 L455 987Z'},
     iris:{render:flower,x:626,y:904,rx:146,ry:149,ink:'#ff433e',cloth:['#130913','#1a0b19','#280f19'],
       cover:'M467 845 Q487 786 566 792 Q577 741 626 735 Q679 741 686 792 Q761 786 786 845 L786 976 Q767 1012 685 1010 Q660 1068 626 1070 Q588 1067 567 1010 Q481 1012 467 976Z'},
+    tess:{render:rings,x:625,y:918,rx:153,ry:100,ink:'#23ffcf',cloth:['#0a0d17','#090c14','#100e1a'],
+      cover:'M464 904 Q473 782 623 833 Q757 785 787 898 Q810 1042 631 1005 Q455 1046 464 904Z'},
     milo:{render:network,x:626,y:923,rx:168,ry:151,ink:'#ffb117',cloth:['#0f080c','#211313','#2b1c14'],
       cover:'M440 849 L625 794 L808 847 L810 991 L699 1059 L578 1075 L516 1013 L469 996Z'}
   };
@@ -149,6 +151,31 @@
       g.globalAlpha=1;
       g.fillStyle='#fff';
       g.fill(bar);
+    }
+  }
+  // The two ring planes tilt in opposite directions. Their front and
+  // back arcs exchange places at the two crossings.
+  function rings(m,t){
+    const project=camera(m,t,.52,.2);
+    for(const side of [-1,1]){
+      const points=[];
+      for(let j=0;j<=84;j++){
+        const a=tau*j/84, y=Math.sin(a);
+        points.push(project(m.x+side*(60+85*Math.cos(a)),m.y+83*y,side*25*y));
+      }
+      for(const near of [false,true]){
+        const arc=new Path2D();
+        for(let j=1;j<points.length;j++){
+          const [x,y,z]=points[j],prev=points[j-1];
+          if(((prev[2]+z)>0)!==near)continue;
+          arc.moveTo(prev[0],prev[1]);arc.lineTo(x,y);
+        }
+        beam(arc,m.ink,2.4,near?1.2:.87);
+      }
+      for(const index of [5,21,57]){
+        const node=points[index];
+        star(node,m.ink,5,.95+node[2]/420);
+      }
     }
   }
   function network(m,t){

@@ -2722,6 +2722,7 @@ footer :is(#saveStatus,#location,#shortcut,#engine){min-width:0;text-overflow:el
 #proofLens [data-character=lisa]{--tint:#6ef6ff;--tint-soft:#16c7e549}
 #proofLens [data-character=jake]{--tint:#d8b5ff;--tint-soft:#a078ff52}
 #proofLens [data-character=iris]{--tint:#ffb2bf;--tint-soft:#ff587b56}
+#proofLens [data-character=tess]{--tint:#8fffe9;--tint-soft:#11dfc849}
 #proofLens [data-character=milo]{--tint:#ffe277;--tint-soft:#ffbe1444}
 #proofLens .lensChoice{
  position:relative;width:15cqw;height:4.7cqw;pointer-events:auto;border-radius:9cqw
@@ -3232,8 +3233,9 @@ body:has(#source[data-language=notebook])>#toast{position:fixed;bottom:0;max-wid
     <option value="lisa">Lisa v1</option>
     <option value="jake">Jake v1</option>
     <option value="iris">Iris v2</option>
+    <option value="tess">Tess v1</option>
   </select>
-  <span hidden id="searchEngineHelp">Leo uses the standard search order. Anna ranks rules by relevance, combines local deductions and can strengthen an induction hypothesis. Cole tries easy proofs first. Lisa follows Anna’s approach and tries scoped rule chaining earlier. Jake indexes fully applied terms. Iris uses compressed expressions throughout automatic search, including compact forms of equality and disjunction. Jake and Iris require saturated proofs, even when Uniform search is off. All engines use the same proof checker. In the Proof menu you can assign a different engine to each parallel stream.</span>
+  <span hidden id="searchEngineHelp">Leo uses the standard search order. Anna ranks rules by relevance, combines local deductions and can strengthen an induction hypothesis. Cole tries easy proofs first. Lisa follows Anna’s approach and tries scoped rule chaining earlier. Jake indexes fully applied terms. Iris uses compressed expressions throughout automatic search, including compact forms of equality and disjunction. Jake and Iris require saturated proofs, even when Uniform search is off. Tess uses kernel v60 to rewrite independent selections in one deduction, including premises needed for a single conclusion. All engines use the same proof checker. In the Proof menu you can assign a different engine to each parallel stream.</span>
   <span id="proofTime">
     <label for="limit">Proof search time</label>
     <span id="timing" role="timer"></span>
@@ -3717,7 +3719,7 @@ def check_document(raw):
         cache.search_found=_search_found if isinstance(data['id'],int) and not _look_ahead else None
         cache.search_sample=_search_sample if data.get('watchSearch') else None
         cache.check_sample=_check_sample if data.get('watchCheck') and isinstance(data['id'],int) else None
-        cache.search_engine=data.get('searchEngine') if data.get('searchEngine') in ('anna','cole','lisa','jake','iris') else 'leo'
+        cache.search_engine=data.get('searchEngine') if data.get('searchEngine') in ('anna','cole','lisa','jake','iris','tess') else 'leo'
         cache.milo_revision=data.get('miloRevision')
         cache.milo_advice=_milo_advice if cache.milo_revision else None
         cache.strict_insertion=data.get('strictInsertion',False) or cache.conditional_line is not None
@@ -3913,7 +3915,7 @@ def check_document(raw):
      emit({kind:'result',id:m.id,...result});
    }catch(err){
      const trace=String(err);
-     const search=/File "(?:[^"\n]*\/)?ada_(?:search|anna|cole|lisa|jake|iris|saturation|cooperate|milo)\.py"/.test(trace);
+     const search=/File "(?:[^"\n]*\/)?ada_(?:search|anna|cole|lisa|jake|iris|tess|saturation|cooperate|milo)\.py"/.test(trace);
      const activity=search?'Proof search':stage;
      emit({kind:'failed',id:m.id,message:activity+' failed. '+trace.slice(-1000)})
    }
@@ -65596,7 +65598,7 @@ def extract_extensions(files):
         raise ValueError("No theory found. Export theory = ada.argument(...) or a no-argument class ending in Theory with a .theory attribute.")
     return exported
 </script>
-<script id="search-source" type="text/plain" data-version="6f7bce56cb0823f01d69838d397ae156add00eb43b1f6297faad3a28556fd5aa">"""Interactive proof search for the Lab.
+<script id="search-source" type="text/plain" data-version="2fb533deae31e58ed5c8f9cd9073c6a8f331bcbcdb4ff4dacd1be158dd468127">"""Interactive proof search for the Lab.
 
 Only the editor imports this module, inside its positive search deadline.
 Automatic tactics are uniform over the visible evidence. Do not select
@@ -65763,10 +65765,11 @@ def _sample(value, render=str):
 
 
 def cost(operations, level=0):
-    """Count rule applications and their total nesting below the proof heading."""
+    """Count deductions and their total nesting. A joint application contributes once."""
     count = total = 0
     for step in operations:
-        if step[0] == 'apply':
+        if step[0] == 'apply' or (step[0] == 'rewrite' and any(
+                part[0] == 'apply' for part in step[1])):
             count += 1
             total += max(1, level)
         elif step[0] == 'argument':
@@ -66132,6 +66135,8 @@ class _AnonymousScope:
             # Opcode and conditional flags are protocol fields, not expressions.
             if op[0] == 'argument':
                 steps.append([op[0], self.translate(op[1]), self.unmask(op[2])])
+            elif op[0] == 'rewrite':
+                steps.append(['rewrite', self.translate(op[1]), op[2]])
             elif op[0] == 'apply':
                 steps.append([op[0], *data(op[1:4]), *op[4:]])
             elif op[0] in ('restate', 'introduce', 'assume'):
@@ -69061,6 +69066,8 @@ def _proposal_trace(label, plan, fixed, *, expanded_terms=False):
         for op in ops:
             if op[0] == 'argument':
                 yield from applications(op[1])
+            elif op[0] == 'rewrite':
+                yield from (part[:4] for part in op[1] if part[0] == 'apply')
             elif op[0] == 'apply':
                 yield op
 
@@ -112417,6 +112424,396 @@ def propose(trial, request, hints, row, budget, *, similar, pattern, max_depth,
         finally:
             net._node_pool.reset(token)
 </script>
+<script id="tess-source" type="text/plain" data-version="d1232d291be5a5765ccbbcbb5d6a42c9a04d32d4f958f61715c891b869fe054d">"""Tess v1. Search for a short sequence of simultaneous rewrites in ADA v60.
+
+All goals at a boundary share one graph of possible rule applications.
+Work backwards to discover relevant instances and forwards to determine
+which instances have independent evidence. Only a kernel replay can accept
+the resulting sequence. The graph and its bindings live for one request.
+"""
+from functools import lru_cache
+from time import monotonic
+
+import ada
+from ada import (
+    _SearchLimit, _check_inferences, _freshen_local_groups, _inference_parts,
+    _isDeclarationToken, _state, components, contextTokens, isInf,
+)
+from ada_search import (
+    _AnonymousScope, _checked_plan, _eligible_goal, _net_head, _net_names, _net_read,
+    _net_rule, _net_seq, _net_sub, _net_terms, _net_text, _net_unify, _proposal_trace,
+    _record, _root_key, _sample, _scope_tokens,
+)
+
+
+def propose(trial, request, hints, row, budget, *, similar, pattern, max_depth,
+            max_attempts, record_alternate=None, nearby=(), advice=None):
+    """Plan the whole goal within one clock, including any local assumptions."""
+    if (getattr(ada, '__version__', None) != '60' or budget <= 0 or max_depth < 1
+            or max_attempts < 1 or not _eligible_goal(trial, request)):
+        return None
+    if hints or similar or pattern is not None:
+        # Explicit author directions use the editor's ordinary guided path.
+        from ada_search import propose as guided
+        return guided(trial, request, hints, row, budget, similar=similar, pattern=pattern,
+                      max_depth=max_depth, max_attempts=max_attempts,
+                      record_alternate=record_alternate)
+    deadline = monotonic() + budget
+    scope = _AnonymousScope(trial, request)
+    _check_inferences(scope.request, scope.trial._fixed_tokens)
+    try:
+        search = _Search(scope.trial, max_attempts, deadline, budget)
+        proposal = search.plan(scope.request, max_depth, scope.preferred(nearby) if nearby else ())
+        if not proposal or monotonic() >= deadline:
+            return None
+        plan, batches = proposal
+        checked = _checked_plan(scope.trial, scope.request, plan)
+        if not checked:
+            return None
+        result = scope.translate(checked)
+        # A goal may supply every rule and premise in its own assumptions.
+        # Use the editor's distinction between local and earlier evidence.
+        from ada_editor_engine import _reuse_proof
+        private = scope.trial._branch()
+        private._context = ada._ProofContext(None)
+        private._definitions = ()
+        try:
+            local = _reuse_proof(private, scope.request, checked)
+        except (ValueError, _SearchLimit, RecursionError):
+            local = False
+    except (ValueError, KeyError, _SearchLimit, RecursionError, TimeoutError):
+        return None
+    if monotonic() >= deadline:
+        return None
+    label, trace = _proposal_trace('Joint specialisation', checked, scope.trial._fixed_tokens)
+    route = 'direct' if local else 'reuse'
+    _record(row, None, None, others=[(route, label, checked)], traces={id(checked): trace})
+    row['economy'].update(simultaneous=batches, engineVersion=1)
+    if record_alternate:
+        record_alternate(result)
+    return result
+
+
+@lru_cache(maxsize=8192)
+def _heads(raw):
+    """Cache syntax only. Inference outputs retain their original positions."""
+    if ':' not in raw or not isInf(raw):
+        return None
+    _, after = _inference_parts(raw)
+    if contextTokens(after):
+        return ()
+    return tuple(dict.fromkeys(_root_key(t) for t in components(after) if t))
+
+
+def _key(term):
+    if _net_rule(term):
+        _, ps, hs, ws, gs = term
+        return '[]' * (len(ps) + len(hs)) + ':' + '[]' * (len(ws) + len(gs))
+    return _net_head(term)
+
+
+def _match(pattern, target, params, env):
+    # A local implication such as F(x) -> F(y) can be used at a concrete
+    # predicate. Only rename the head with the very same number of slots.
+    if (isinstance(pattern, tuple) and not _net_rule(pattern) and pattern[0] in params
+            and isinstance(target, tuple) and not _net_rule(target)
+            and len(pattern) == len(target) and not ada._fixedSemanticToken(target[0])):
+        if env.setdefault(pattern[0], target[0]) != target[0]:
+            return False
+        pattern = (target[0], *pattern[1:])
+    return _net_unify(pattern, target, params, env)
+
+
+class _Search:
+    def __init__(self, trial, attempts, deadline, budget):
+        self.trial = trial
+        self.remaining = attempts
+        self.deadline = deadline
+        # A graph holds entire candidate substitutions. Allow more on
+        # longer searches, with a per-worker ceiling even without a timer.
+        self.capacity = max(1024, int(512 * min(budget, 32)))
+
+    def charge(self):
+        self.remaining -= 1
+        if self.remaining < 0 or monotonic() >= self.deadline:
+            raise _SearchLimit
+
+    def plan(self, request, depth, preferred):
+        self.evidence = tuple(dict.fromkeys((*preferred, *self.trial._available())))
+        pins = frozenset(_scope_tokens(self.trial._fixed_tokens))
+        goals = components(request)
+        opened, local = [], ()
+        # Each opening strictly extends the local context. Keep the
+        # statement at each boundary to close it with the original pins.
+        while depth > 0:
+            self.charge()
+            conditional = len(goals) == 1 and isInf(goals[0])
+            if opened or not conditional:
+                solution = self.boundary(goals, depth, pins, local)
+                if solution:
+                    plan, batches = solution
+                    for assumption, statement in reversed(opened):
+                        intro = [['assume', assumption]] if assumption else []
+                        plan = [['argument', intro + plan, None], ['restate', statement]]
+                    return plan, batches
+            if not conditional:
+                return None
+            fresh = _freshen_local_groups(goals[0], pins, history=self.trial._name_history)
+            before, after = _inference_parts(fresh)
+            if contextTokens(after):
+                return None
+            opened.append((str(before), str(request)))
+            local += tuple(components(before))
+            pins = pins.union(contextTokens(before))
+            request = after
+            goals = components(after)
+            depth -= 1
+        return None
+
+    def boundary(self, goals, depth, pins, local):
+        if not goals or any(not g or _isDeclarationToken(g) for g in goals):
+            return None
+        self.pins = pins
+        self.facts, self.by_head, self.rules, self.schematic = {}, {}, {}, {}
+        self.inferences = {}
+        targets = tuple(_net_read(g, pins) for g in goals)
+        if any(not _net_names(g) <= pins for g in targets):
+            return None
+
+        # A nearby rule can break a tie, never create a fact or skip a layer.
+        for raw in dict.fromkeys((*self.evidence, *local)):
+            self.charge()
+            if not raw or _isDeclarationToken(raw):
+                continue
+            heads = _heads(raw)
+            if heads is not None:
+                for head in heads:
+                    self.by_head.setdefault(head, []).append(raw)
+                if raw not in local:
+                    self.inferences.setdefault(_root_key(raw), []).append(raw)
+                    continue
+                # A local inference can be selected intact or applied. A
+                # schematic head is indexed by arity only within this scope.
+                params = ada._inference_parameters(raw, pins)
+                for head in heads:
+                    if head in params and '[]' in head:
+                        self.schematic.setdefault(head.count('[]'), []).append(raw)
+            term = _net_read(raw, pins)
+            if _net_names(term) <= pins:
+                self.facts.setdefault(term, str(raw))
+
+        if all(self.known(t) for t in targets):
+            return [['restate', str(_state(goals))]], 0
+        return self.solve(targets, depth)
+
+    def known(self, term):
+        # Index earlier inferences as intact evidence on first demand.
+        # They remain available for independent specialisations as well.
+        if _net_rule(term) and term not in self.facts:
+            for raw in self.inferences.pop(_key(term), ()):
+                self.charge()
+                t = _net_read(raw, self.pins)
+                if _net_names(t) <= self.pins:
+                    self.facts.setdefault(t, str(raw))
+        return term in self.facts
+
+    def candidates(self, head):
+        if head not in self.rules:
+            matches = self.rules[head] = []
+            wild = () if ':' in head else self.schematic.get(head.count('[]'), ())
+            for raw in dict.fromkeys((*self.by_head.get(head, ()), *wild)):
+                self.charge()
+                term = _net_read(raw, self.pins)
+                _, params, needs, witnesses, outputs = term
+                if witnesses:
+                    continue
+                for pattern in outputs:
+                    if (_key(pattern) == head or
+                            (raw in wild and _key(pattern) in params)):
+                        matches.append((pattern, str(raw), term))
+        return self.rules[head]
+
+    def bindings(self, params, needs, env, index, terms):
+        """Fill connecting parameters, possibly absent from every output."""
+        visited = set()
+
+        def complete(values):
+            key = tuple(values.get(p) for p in params)
+            if key in visited:
+                return
+            visited.add(key)
+            missing = set(params).difference(values)
+            if not missing:
+                yield values
+                return
+            for pattern in needs:
+                if _net_names(pattern).isdisjoint(missing):
+                    continue
+                head = _key(pattern)
+                for value in index.get(values.get(head, head), ()):
+                    self.charge()
+                    new = values.copy()
+                    if _match(pattern, value, params, new) and len(new) > len(values):
+                        yield from complete(new)
+            # If both sides of a join still need proving there may be no
+            # matching fact yet. Try a shared input from the visible terms.
+            if len(missing) == 1:
+                parameter = next(iter(missing))
+                if '[]' in parameter:
+                    return
+                for term in terms:
+                    self.charge()
+                    yield from complete({**values, parameter: term})
+        yield from complete(env)
+
+    def solve(self, targets, depth):
+        # Explore ordinary chains before expanding nested implications.
+        # Otherwise a single schematic rule can crowd out a short join.
+        if not any(map(_net_rule, targets)):
+            result = self.routes(targets, depth, ordinary=True)
+            if result or not self.skipped:
+                return result
+        return self.routes(targets, depth, ordinary=False)
+
+    def routes(self, targets, depth, ordinary):
+        self.connector = self.skipped = False
+        result = self.expand(targets, depth, (), ordinary)
+        if result or not self.connector:
+            return result
+        terms = {}
+        for t in (*targets, *self.facts):
+            if _net_rule(t):
+                continue
+            for value in _net_terms(t):
+                self.charge()
+                if not _net_rule(value) and _net_names(value) <= self.pins:
+                    terms[value] = None
+        if terms:
+            return self.expand(targets, depth, terms, ordinary)
+
+    def instances(self, frontier, index, terms, ordinary, uses):
+        for target in frontier:
+            _sample(target, _net_text)
+            for pattern, law, (_, params, needs, _, outputs) in self.candidates(_key(target)):
+                self.charge()
+                env = {}
+                if not _match(pattern, target, params, env):
+                    continue
+                if ordinary and any(map(_net_rule, needs)):
+                    self.skipped = True
+                    continue
+                if len(env) < len(params):
+                    self.connector = True
+                for binding in self.bindings(params, needs, env, index, terms):
+                    key = law, tuple(binding[p] for p in params)
+                    if key in uses:
+                        continue
+                    # Bound the size of recursive substitutions before
+                    # inserting their proposed premises in the term index.
+                    if len(law) > 8192 or sum(len(_net_text(v)) for v in binding.values()) > 4096:
+                        continue
+                    required = tuple(_net_sub(t, binding) for t in needs)
+                    if target in required:
+                        continue
+                    results = tuple(_net_sub(t, binding) for t in outputs)
+                    if target in results:
+                        yield key, required, results
+
+    def expand(self, targets, depth, terms, ordinary):
+        index = {}
+        seen = set(self.facts)
+        frontier = dict.fromkeys(t for t in targets if t not in seen)
+        for t in (*self.facts, *frontier):
+            index.setdefault(_key(t), []).append(t)
+        uses = {}
+        for distance in range(1, depth + 1):
+            if not frontier:
+                break
+            seen.update(frontier)
+            more = {}
+            for key, required, results in self.instances(frontier, index, terms, ordinary, uses):
+                uses[key] = required, results
+                for t in required:
+                    if t not in seen and not self.known(t):
+                        more[t] = None
+                if len(uses) >= self.capacity:
+                    # Still check every support discovered so far.
+                    more.clear()
+                    break
+            # A chain between requested goals can close before widening.
+            # If a longer chain is possible, first explore the remaining
+            # nearer alternatives. Only strictly earlier levels are evidence.
+            horizon = min(depth, distance + 1) if more else depth
+            levels, producers = dict.fromkeys(self.facts, 0), {}
+            for level in range(1, min(horizon, len(uses)) + 1):
+                changed = False
+                for key, (required, results) in uses.items():
+                    self.charge()
+                    if not all(levels.get(t, level) < level for t in required):
+                        continue
+                    for pos, t in enumerate(results, 1):
+                        if t not in levels:
+                            producers[t] = key, pos
+                            levels[t] = level
+                            changed = True
+                if all(t in levels for t in targets):
+                    return _schedule(targets, self.facts, uses, levels, producers)
+                if not changed:
+                    break
+            for t in more:
+                index.setdefault(_key(t), []).append(t)
+            frontier = more
+        return None
+
+
+def _schedule(targets, facts, uses, levels, producers):
+    """Keep just the support for the requested outputs. Emit one step per layer."""
+    last = max(levels[t] for t in targets)
+    layers = [{} for _ in range(last + 1)]
+
+    def retain(t):
+        level = levels[t]
+        if level and t not in layers[level]:
+            layers[level][t] = None
+            for prior in uses[producers[t][0]][0]:
+                retain(prior)
+
+    for t in targets:
+        retain(t)
+    plan, batches = [], 0
+    for level in range(1, last + 1):
+        wanted = targets if level == last else tuple(layers[level])
+        grouped = {}
+        for i, t in enumerate(wanted, 1):
+            if levels[t] == level:
+                key, pos = producers[t]
+            else:
+                key, pos = (None, t), 1
+            grouped.setdefault(key, []).append((i, pos))
+        selections, order = [], []
+        for (law, args), positions in grouped.items():
+            order.extend(i for i, _ in positions)
+            if law is None:
+                op = ['restate', str(_state(facts.get(args) or _net_text(args)))]
+                selections.extend([op] * len(positions))
+                continue
+            take = [pos for _, pos in positions]
+            if take == list(range(1, len(uses[law, args][1]) + 1)):
+                take = []
+            selections.append(['apply', law, list(map(_net_text, args)), [], take])
+        if len(selections) == 1 and not selections[0][4]:
+            plan.append(selections[0][:4])
+        else:
+            permutation = []
+            if order != sorted(order):
+                permutation = [0] * len(order)
+                for i, position in enumerate(order, 1):
+                    permutation[position - 1] = i
+            plan.append(['rewrite', selections, permutation])
+            if len(selections) > 1 or len(wanted) > 1:
+                batches += 1
+    return plan, batches
+</script>
 <script id="saturation-source" type="text/plain" data-version="185d27384a76d4530d2d9572e210df57097ee2d210f4aa9d9c2d48cd8b16f274">"""Lexical saturation test and temporary search policy for Jake and Iris.
 
 Every empty place in a completed expression must belong to a declaration.
@@ -112858,7 +113255,7 @@ def identities(rules, deadline):
                         left, right = right, left
                     yield params, conditions, (_R_EQ, left, right)
 </script>
-<script id="discovery-source" type="text/plain" data-version="cd1c1b98a3e21023a501091f06324f4b7cf84ad446f6a4e3d0bfe819a096d048">"""Generate short conjectures from visible laws, then prove them on isolated branches."""
+<script id="discovery-source" type="text/plain" data-version="9eb54f0d8a61339265d6b39647ed9fb44ead24de8548ccb88c456eb9e66a9940">"""Generate short conjectures from visible laws, then prove them on isolated branches."""
 from collections import defaultdict
 from time import monotonic
 
@@ -113124,7 +113521,11 @@ def discover(cache, seconds, *, exclude=(), report=None):
     refs.bind(run.scopes.table[run.scopes.current])
     refs.logical = editor._logical_roles(arg)
     engine = getattr(cache, 'search_engine', 'leo')
-    if engine == 'iris':
+    if engine == 'tess':
+        if getattr(ada, '__version__', None) != '60':
+            return []
+        from ada_tess import propose
+    elif engine == 'iris':
         from ada_iris import propose
     elif engine == 'jake':
         from ada_jake import propose
@@ -113175,7 +113576,7 @@ def discover(cache, seconds, *, exclude=(), report=None):
                     search_started = monotonic()
                     suggestions = []
                     advice = None
-                    if getattr(cache, 'milo_advice', None):
+                    if engine != 'tess' and getattr(cache, 'milo_advice', None):
                         from ada_milo import advice_for
                         advice = advice_for(cache, cache.rows_key[-1][0], row, statement=words, suggestions=suggestions)
                     recipe = propose(arg._branch(), goal, (), row, budget, similar=False, pattern=None,
@@ -113220,7 +113621,7 @@ def discover(cache, seconds, *, exclude=(), report=None):
 
     return sorted(results, key=score, reverse=True)
 </script>
-<script id="cooperate-source" type="text/plain" data-version="8d2683a7cdf34702b95ae3338871afc8779da08fbf8097b2bfb33ae641480df6">"""Share checked subproofs between searches for one automatic goal.
+<script id="cooperate-source" type="text/plain" data-version="d0a643647e82184ed9aaf4dc8af17262896da8818390ac32d04e3764976c7a35">"""Share checked subproofs between searches for one automatic goal.
 
 A contribution is a proposed recipe in the goal's anonymous vocabulary.
 It is useful only within this request. Every receiving lane must be able
@@ -113412,10 +113813,10 @@ def _advise(trial, request, propose, budget, config, row, max_depth, max_attempt
         # In particular lane zero keeps the engine's native search order.
         return solve(trial, request, row, nearby), None
 
-    # Iris must search the entire goal in her compressed vocabulary. Keep
-    # the lane's priorities, but never split the request or import another
-    # lane's deductions, even on a finishing round with checked subproofs.
-    if getattr(propose, '__module__', None) == 'ada_iris':
+    # Iris needs her compressed vocabulary. Tess plans independent
+    # selections together, so splitting them into serial subproofs would
+    # defeat her search. Both lanes always tackle the complete goal.
+    if getattr(propose, '__module__', None) in ('ada_iris', 'ada_tess'):
         return ordinary()
     if config.get('whole') or count <= 1 or budget <= 0 or max_depth < 3 or max_attempts < 64:
         return ordinary()
@@ -116839,6 +117240,43 @@ def _result_words(value, refs, *, literal=False, hint=None, local_aliases=None, 
     return ''
 
 
+
+def _generated_rewrite_source(note, local, names, scope):
+    """Reference only earlier lines, including assertions in local assumptions."""
+    def label(term, fixed):
+        if term in local:
+            return local[term]
+        signature = ada._proof_signature(term, fixed)
+        for fact, ref in local.items():
+            if ada._proof_signature(fact, fixed) == signature:
+                return ref
+        raise ValueError('No visible reference for a simultaneous selection.')
+
+    def positions(values):
+        return ', '.join(map(str, values))
+
+    clauses = []
+    for item, checked in zip(note.selections, note.parts):
+        if item.kind == 'cite':
+            # A normal assertion follows “by” in the v60 reader. “as in”
+            # preserves an inference intact, even one without premises.
+            clauses.extend(('as in ' if ada.isInf(fact) else 'by ') + label(fact, names)
+                           for fact in ada.components(item.source))
+            continue
+        call = checked.call
+        clause = 'by ' + (local.get(call.rule) or label(call.source, call.fixed))
+        args = _call_words(call, names, scope)
+        if args:
+            clause += ' with ' + args
+        if item.take:
+            clause += ' taking ' + positions(item.take)
+        clauses.append(clause)
+    source = ' and '.join(clauses)
+    if note.order:
+        source += ' in order ' + positions(note.order)
+    return source
+
+
 def _source_steps(A, start, refs, B, theory, stop=None, *, first=None, target=None, prove=False, readings=None, written=None):
     """Turn successful steps into editable commands. Do not trust the display
     transcript as evidence. Every inserted command goes through ADA again."""
@@ -116851,7 +117289,7 @@ def _source_steps(A, start, refs, B, theory, stop=None, *, first=None, target=No
         names = set(ada.contextTokens(value))
         facts = [(n, x) for n, x in enumerate(ada.components(value), 1) if x not in names]
         for n, x in facts:
-            if ada.isInf(x):
+            if _REWRITE_NOTE or ada.isInf(x):
                 label = '@' + key + (f'#{n}' if len(facts) > 1 else '')
                 labels.setdefault(x, label)
                 # A paragraph exports its result with fresh local names.
@@ -116972,7 +117410,9 @@ def _source_steps(A, start, refs, B, theory, stop=None, *, first=None, target=No
             elif isinstance(call, _REWRITE_NOTE):
                 source = (written or {}).get(('rewrite', id(steps), i))
                 if not source:
-                    raise ValueError('This rewrite needs its original references.')
+                    source = _generated_rewrite_source(call, local, names, scope)
+                    if any(item.kind == 'use' for item in call.selections):
+                        source += ': ' + phrase(statement, names, scope)
                 lines.append(command + source)
             elif isinstance(call, ada._Introduction):
                 # Recover the equation from the checked output so that a
@@ -117008,7 +117448,7 @@ def _source_steps(A, start, refs, B, theory, stop=None, *, first=None, target=No
             if first is not None:
                 terms = ada.components(statement)
                 for n, term in enumerate(terms, 1):
-                    if ada.isInf(term):
+                    if (_REWRITE_NOTE and term not in outputs) or ada.isInf(term):
                         local.setdefault(term, '@'+here+(f'#{n}' if len(terms)>1 else ''))
     emit(A._steps if stop is None else A._steps[:stop], A._display_notes, labels, first, _scope_names(refs), start, True)
     return lines
@@ -120594,7 +121034,7 @@ def _remember(history, key, prefix, A, refs, start, B, pending, written=None):
     def useful(i):
         call, child = A._display_notes.get(i, (None, None))
         return child or (call and call is not ada._restatement and
-                         (isinstance(call, ada._Introduction) or not call.citation))
+                         (isinstance(call, (_REWRITE_NOTE, ada._Introduction)) or not call.citation))
     if not any(useful(i) for i in range(start, stop)):
         return
     if not prefix and written and _APPLY.fullmatch(written):
@@ -120612,7 +121052,7 @@ def _remember(history, key, prefix, A, refs, start, B, pending, written=None):
                 break
             if loc not in excluded:
                 prior[_origin(loc, prefix)] = value
-        return ['Proof', *_source_steps(A, start, prior, B, False, stop), 'QED']
+        return ['Proof', *_source_steps(A, start, prior, B, False, stop, first=key+'.1' if _REWRITE_NOTE else None), 'QED']
     history[_origin(key, prefix)] = lines
 
 
@@ -120653,7 +121093,60 @@ def _existing_proof(A, request, ref, refs, history, prefix):
     return '', ['Proof', 'Conclude '+words, 'QED']
 
 
-def _proof_recipe(A, start):
+
+def _valid_search_rewrite(op):
+    def positions(values):
+        return isinstance(values, list) and all(type(n) is int and n > 0 for n in values)
+
+    if not (_REWRITE_NOTE and len(op) == 3 and isinstance(op[1], list)
+            and op[1] and positions(op[2])):
+        return False
+    for part in op[1]:
+        if not isinstance(part, list) or not part:
+            return False
+        if part[0] == 'restate':
+            if not (len(part) == 2 and isinstance(part[1], str) and ada.isSta(part[1])
+                    and part[1] and ada.N not in ada.components(part[1])
+                    and not ada.contextTokens(part[1])):
+                return False
+        elif part[0] == 'apply':
+            if not (len(part) == 5 and part[3] == [] and positions(part[4])
+                    and _valid_saved_operations([part[:4]]) and ada.isInf(part[1])):
+                return False
+            outputs = ada._inference_parts(part[1])[1]
+            if not outputs or ada.N in ada.components(outputs) or ada.contextTokens(outputs):
+                return False
+        else:
+            return False
+    return True
+
+
+def _search_rewrite_operation(note, encode):
+    parts = []
+    for item, checked in zip(note.selections, note.parts):
+        if not isinstance(item.source, str) or item.rename or item.keep or item.outputs:
+            raise ValueError('This rewrite requires its original references.')
+        if item.kind == 'cite':
+            parts.append(['restate', str(item.source)])
+        elif item.kind == 'use' and not (checked.call.derived or checked.call.citation):
+            if not all(isinstance(v, (str, ada.Abstraction)) for v in item.inputs):
+                raise ValueError('Unsupported search substitution.')
+            parts.append(['apply', str(checked.call.rule), list(map(encode, item.inputs)),
+                          [], list(item.take or ())])
+        else:
+            raise ValueError('Expected an independent citation or full application.')
+    op = ['rewrite', parts, list(note.order or ())]
+    if not _valid_search_rewrite(op):
+        raise ValueError('Unsupported simultaneous search step.')
+    return op
+
+
+def _has_search_rewrite(steps):
+    return any(op[0] == 'rewrite' or (op[0] == 'argument' and _has_search_rewrite(op[1]))
+               for op in steps)
+
+
+def _proof_recipe(A, start, *, publication=False):
     """Retain only immutable ADA operations, never a live proof or a verdict."""
     children = None
     def encode(value):
@@ -120680,6 +121173,14 @@ def _proof_recipe(A, start):
                 op = ['argument', record(local, nested), str(selected) if selected is not None else None]
             elif isinstance(call, ada._Introduction):
                 op = ['introduce', str(call.formulator), list(map(str, call.parameters)), str(call.expression)]
+            elif isinstance(call, _REWRITE_NOTE):
+                op = _search_rewrite_operation(call, encode)
+                if publication:
+                    # The immutable v60 checker understands explicit rewrites
+                    # in source. Its abbreviated-step format predates them.
+                    # Recheck each full rule and cite the exact joint output.
+                    actions.extend(part[:4] for part in op[1] if part[0] == 'apply')
+                    op = ['restate', str(value)]
             elif call is ada._restatement or (call and call.citation):
                 op = ['restate', str(value)]
             elif call:
@@ -120716,6 +121217,8 @@ def _valid_saved_operations(actions, nested=False):
         elif op[0] == 'introduce':
             valid = (len(op) == 4 and isinstance(op[1], str)
                      and strings(op[2]) and isinstance(op[3], str))
+        elif op[0] == 'rewrite':
+            valid = _valid_search_rewrite(op)
         elif op[0] == 'apply':
             valid = (len(op) in (4, 5) and op[4:] in ([], ['conditional'])
                      and isinstance(op[1], str) and isinstance(op[2], list)
@@ -120768,6 +121271,14 @@ def _reuse_proof(A, request, recipe):
                 block.assume(ada.exp(op[1]))
             elif op[0] == 'introduce':
                 block.introduce(op[1], op[2], op[3])
+            elif op[0] == 'rewrite':
+                if not _valid_search_rewrite(op):
+                    raise ValueError('Invalid simultaneous search step.')
+                parts = [ada.cite(ada.exp(part[1])) if part[0] == 'restate' else
+                         ada.use(ada.exp(part[1]), *map(decode, part[2]),
+                                 full_only=True, take=tuple(part[4]) or None)
+                         for part in op[1]]
+                block.rewrite(*parts, order=tuple(op[2]) or None)
             elif op[0] == 'apply':
                 block._apply(ada.exp(op[1]), *map(decode, op[2]),
                              full_only=op[4:] != ['conditional'], outputs=tuple(map(ada.exp, op[3])))
@@ -120933,7 +121444,7 @@ def _search_goal_body(A, request, hints, row, seconds, number, report, similar, 
             memory = getattr(report, 'memory', None)
             engine = getattr(memory, 'search_engine', 'leo')
             # Jake and Iris apply the saturation check to guided searches too.
-            if engine not in ('jake', 'iris') and (hints or engine not in ('anna', 'cole', 'lisa')):
+            if engine not in ('jake', 'iris') and (hints or engine not in ('anna', 'cole', 'lisa', 'tess')):
                 engine = 'leo'
             # Try the analogy in isolation. Iris works only with compressed
             # expressions and uses the pattern to rank its own evidence.
@@ -120957,7 +121468,11 @@ def _search_goal_body(A, request, hints, row, seconds, number, report, similar, 
                     # Send the same problem as Then. Passing the old pattern
                     # again would send the engine back to guided search.
                     similar, pattern = False, None
-            if engine == 'iris':
+            if engine == 'tess':
+                if getattr(ada, '__version__', None) != '60':
+                    raise _TimedOut('Tess requires kernel v60. Choose v60 in Proof or select another engine.')
+                from ada_tess import propose
+            elif engine == 'iris':
                 from ada_iris import propose
             elif engine == 'jake':
                 from ada_jake import propose
@@ -120971,7 +121486,7 @@ def _search_goal_body(A, request, hints, row, seconds, number, report, similar, 
                 from ada_search import propose
             priority = nearby() if nearby and not (hints or similar or pattern is not None) else ()
             advice = None
-            if (strict and getattr(memory, 'milo_advice', None) and not hints
+            if (strict and engine != 'tess' and getattr(memory, 'milo_advice', None) and not hints
                     and not similar and pattern is None and seconds > 0):
                 from ada_milo import advice_for
                 advice = advice_for(memory, number, row, suggestions=suggestions)
@@ -121147,8 +121662,8 @@ def _prove(row, A, refs, B, history, number, body, prefix, seconds, report, hint
         raise ValueError('The proof did not establish the requested result.')
     A._accept_branch(trial)
     try:
-        source = (_source_steps(trial, 0, refs, B, False) if outputs
-                  else ['Proof', *_source_steps(child, 0, refs, B, False), 'QED'])
+        source = (_source_steps(trial, 0, refs, B, False, first=number if _REWRITE_NOTE else None) if outputs
+                  else ['Proof', *_source_steps(child, 0, refs, B, False, first=number+'.1' if _REWRITE_NOTE else None), 'QED'])
     except (ValueError, TypeError, KeyError, IndexError, RecursionError):
         source = ['Proof','Prove '+body,'QED']
     row.update(proofMode='computed', proofOrigin='', proofLines=source)
@@ -123868,6 +124383,8 @@ def _search_goal(A, request, hints, row, seconds, number, report, similar, patte
         if enabled and result and row.get('checkedSteps'):
             # A replay may have converted positional inputs to named ones.
             row['checkedSteps'] = _proof_recipe(A, start)
+        if result and _has_search_rewrite(row.get('checkedSteps') or ()):
+            row['publicationSteps'] = _proof_recipe(A, start, publication=True)
         return result
 
 
@@ -138798,6 +139315,7 @@ function localChanges(base,layout){
     return node
   }
   function engineName(record){
+    if(record.engine==='tess')return 'Tess v'+record.engineVersion;
     if(record.engine==='iris')return 'Iris v'+record.engineVersion;
     if(record.engine==='jake')return 'Jake v'+record.engineVersion;
     if(record.engine==='lisa')return 'Lisa v'+record.engineVersion;
@@ -139294,7 +139812,7 @@ function validStrategy(item){
      item.version==='v22'&&(
        item.engine==='anna'&&(item.engineVersion===undefined||item.engineVersion===2||item.engineVersion===3||item.engineVersion===4)||
        item.engine==='iris'&&(item.engineVersion===1||item.engineVersion===2)||
-       (item.engine==='cole'||item.engine==='lisa'||item.engine==='jake')&&item.engineVersion===1))&&
+       (item.engine==='cole'||item.engine==='lisa'||item.engine==='jake'||item.engine==='tess')&&item.engineVersion===1))&&
    (item.version==='v22'||(item.version==='v21'&&revision21Strategies.has(item.strategy))||
     (item.version==='v20'&&revision20Strategies.has(item.strategy))||
     (item.version==='v19'&&revision19Strategies.has(item.strategy))||
@@ -139466,6 +139984,7 @@ function strategyDetails(tree,filter,open){
  return details
 }
 function strategyEngineLabel(item){
+ if(item.engine==='tess')return 'Tess v'+item.engineVersion;
  if(item.engine==='iris')return 'Iris v'+item.engineVersion;
  if(item.engine==='jake')return 'Jake v'+item.engineVersion;
  if(item.engine==='lisa')return 'Lisa v'+item.engineVersion;
@@ -139483,7 +140002,7 @@ function openProofStrategies(){
  intro.append(guide);body.append(intro);
  const rows=view?.layout.units.filter(u=>view.states[u.index]==='confirmed'&&view.strategies?.has(u.index))||[];
  if(!rows.length){
-   body.append(el('p','muted','No strategies recorded in this document. Generate a proof with Leo, Anna, Cole, Lisa, Jake or Iris to see its strategies here.'));
+   body.append(el('p','muted','No strategies recorded in this document. Generate a proof with a search engine to see its strategies here.'));
    return
  }
  const engines=new Map(),names=new Map(),nums=displayNumbering(view.layout.meta);
@@ -144959,10 +145478,15 @@ function streamEngineControl(){
    picker.setAttribute('aria-describedby',note.id);picker.autocomplete='off';
    picker.add(new Option('Default',''));
    for(const engine of $('#searchEngine').options)picker.add(engine.cloneNode(true));
-   picker.value=saved[i-1];
-   if(picker.selectedIndex<0)picker.value='';
+   const preferred=Array.from(picker.options).some(o=>o.value===saved[i-1])?saved[i-1]:'';
+   picker.dataset.preference=preferred;
+   fitEngineToKernel(picker,preferred,'');
    picker.onchange=()=>{
-     const choices=Array.from(box.querySelectorAll('select'),item=>item.value);
+     if(!picker.selectedOptions[0]||picker.selectedOptions[0].disabled){
+       fitEngineToKernel(picker,picker.dataset.preference,'');return
+     }
+     picker.dataset.preference=picker.value;
+     const choices=Array.from(box.querySelectorAll('select'),item=>item.dataset.preference);
      try{localStorage.setItem(key,JSON.stringify(choices))}catch{}
      refreshStreamEngines()
    };
@@ -145131,10 +145655,11 @@ function refreshMiloPicker(){
  toggle.setAttribute('aria-checked',String(enabled));
  $('#miloAdviceHelp').textContent=!ready?'Use the link below to train Milo for this site and browser.':
    picker.disabled?'You can change this setting when the current check or search finishes.':
-   'Milo suggests which strategies to try first.';
+   'Milo suggests which strategies to try first. Tess works independently.';
  $('#miloTraining').textContent=ready?'Milo training ↗':'Train Milo ↗';
- picker.classList.toggle('miloActive',enabled);
- picker.title=$('#searchEngineHelp').textContent+(enabled?' Milo suggestions are on.':'')
+ const guided=enabled&&picker.value!=='tess';
+ picker.classList.toggle('miloActive',guided);
+ picker.title=$('#searchEngineHelp').textContent+(guided?' Milo suggestions are on.':'')
 }
 function miloControls(){
  if(typeof miloReady!=='function')return [];
@@ -145738,6 +146263,7 @@ function kernelControl(){
    }
    currentProofView();
    kernelVersion=version;
+   refreshKernelEngines();
    refreshSearchFilters();
    sources={...sources,'ada.py':kernelSource()};
    try{localStorage.setItem(kernelPreference,version)}catch{}
@@ -145758,7 +146284,7 @@ function kernelControl(){
  return row
 }
 
-let sources={'ada.py':kernelSource(),'ada_editor_engine.py':$('#language-source').textContent,'ada_search.py':$('#search-source').textContent,'ada_anna.py':$('#anna-source').textContent,'ada_cole.py':$('#cole-source').textContent,'ada_lisa.py':$('#lisa-source').textContent,'ada_jake.py':$('#jake-source').textContent,'ada_iris.py':$('#iris-source').textContent,'ada_saturation.py':$('#saturation-source').textContent,'ada_milo.py':$('#milo-source').textContent,'ada_milo_catalogue.py':$('#milo-catalogue').textContent,'ada_identities.py':$('#identities-source').textContent,'ada_discovery.py':$('#discovery-source').textContent,'ada_cooperate.py':$('#cooperate-source').textContent};
+let sources={'ada.py':kernelSource(),'ada_editor_engine.py':$('#language-source').textContent,'ada_search.py':$('#search-source').textContent,'ada_anna.py':$('#anna-source').textContent,'ada_cole.py':$('#cole-source').textContent,'ada_lisa.py':$('#lisa-source').textContent,'ada_jake.py':$('#jake-source').textContent,'ada_iris.py':$('#iris-source').textContent,'ada_tess.py':$('#tess-source').textContent,'ada_saturation.py':$('#saturation-source').textContent,'ada_milo.py':$('#milo-source').textContent,'ada_milo_catalogue.py':$('#milo-catalogue').textContent,'ada_identities.py':$('#identities-source').textContent,'ada_discovery.py':$('#discovery-source').textContent,'ada_cooperate.py':$('#cooperate-source').textContent};
 // Prefer a background checker. If file previews or browser settings prevent
 // starting a worker, the same bundled checker can run inside this page.
 let inPage=false,startupTimer;
@@ -146339,7 +146865,7 @@ function stepTeam(t){
      cut,lines:plan.lines.slice(cut,at+1),numbers:plan.numbers.slice(cut,at+1),
      local:{first:at,restore:[],retain:[]},searchLines:[line],replayLines:packet.replayLines,
      cooperate:{index:slot.index,count:t.pool.length,round:t.round,
-       shared:slot.engine==='iris'?[]:shared,finish:!!t.finish,whole:t.whole}})
+       shared:slot.engine==='iris'||slot.engine==='tess'?[]:shared,finish:!!t.finish,whole:t.whole}})
  }
 }
 function replayTeam(t,winner,winnerEngine){
@@ -146653,7 +147179,7 @@ function changeSearchChannel(id,work,engine){
  if(!probe&&!member&&!lead)return;
  if(engine){
    const picker=$('#streamEngine'+id);
-   if(!Array.from(picker.options).some(option=>option.value===engine))return;
+   if(!Array.from(picker.options).some(option=>option.value===engine&&!option.disabled))return;
    picker.value=engine;picker.onchange()
  }
  if(member)return changeTeamChannel(team,work,engine);
@@ -147211,17 +147737,34 @@ const limit=$('#limit'),insertToggle=$('#insertSteps');
 // Keep the choice with editor preferences, outside manuscripts and proof data.
 const enginePicker=$('#searchEngine');
 function selectedSearchEngine(){
- return Array.from(enginePicker.options).some(o=>o.value===store.searchEngine)?store.searchEngine:'leo'
+ return Array.from(enginePicker.options).some(o=>o.value===store.searchEngine&&!o.disabled)?store.searchEngine:'leo'
+}
+// Preserve the default and all stream assignments across kernel switches.
+// A disabled Tess lane follows the displayed default until v60 is active.
+function fitEngineToKernel(picker,preferred,fallback){
+ const tess=picker.querySelector('option[value=tess]');
+ tess.disabled=kernelVersion!=='60';
+ tess.title=tess.disabled?'Select kernel v60 in Proof to use Tess.':'Simultaneous rewriting';
+ picker.value=preferred;
+ if(picker.selectedIndex<0||picker.selectedOptions[0].disabled)picker.value=fallback
+}
+function refreshKernelEngines(){
+ fitEngineToKernel(enginePicker,store.searchEngine,'leo');
+ for(const picker of document.querySelectorAll('#streamEngines select'))
+   fitEngineToKernel(picker,picker.dataset.preference,'');
+ refreshMiloPicker();
+ refreshStreamEngines()
 }
 enginePicker.title=$('#searchEngineHelp').textContent;
-enginePicker.value=store.searchEngine=selectedSearchEngine();
+if(!Array.from(enginePicker.options).some(o=>o.value===store.searchEngine))store.searchEngine='leo';
+fitEngineToKernel(enginePicker,store.searchEngine,'leo');
 enginePicker.onchange=()=>{
- if(!enginePicker.disabled&&enginePicker.value!==selectedSearchEngine()){
+ if(!enginePicker.disabled&&!enginePicker.selectedOptions[0]?.disabled&&enginePicker.value!==store.searchEngine){
    store.searchEngine=enginePicker.value||'leo';
    save()
  }
  enginePicker.value=selectedSearchEngine();
- refreshStreamEngines()
+ refreshMiloPicker();refreshStreamEngines()
 };
 // A worker command is not a manuscript line. The same projection is used
 // in the live editor and when deriving badges for an existing manuscript.
@@ -148083,7 +148626,7 @@ function startCheckClock(){
 
 // The worker sends occasional expressions, never proof state. Build the
 // picture on demand. Only compositor animations run between samples.
-function proofEngineName(key){return key==='iris'?'Iris':key==='jake'?'Jake':key==='lisa'?'Lisa':key==='cole'?'Cole':key==='anna'?'Anna':'Leo'}
+function proofEngineName(key){return key==='tess'?'Tess':key==='iris'?'Iris':key==='jake'?'Jake':key==='lisa'?'Lisa':key==='cole'?'Cole':key==='anna'?'Anna':'Leo'}
 const proofLens=(()=>{
  const stage=$('#proofStage'),lens=$('#proofLens'),find=selector=>lens.querySelector(selector);
  const trail=find('.lensTrail'),front=find('.lensFocus'),space=find('.lensSpace');
@@ -148602,7 +149145,7 @@ const proofLens=(()=>{
    const heading=find('h2'),title=new Set(people).size===1?characterName(people[0]):'Team';
    crystal.style.display=key?'none':'';
    showProfile(profile,key);
-   showProfile(mentor,session.milo&&people.some(person=>person!=='ada')?'milo':null);
+   showProfile(mentor,session.milo&&people.some(person=>person!=='ada'&&person!=='tess')?'milo':null);
    if(heading.textContent!==title)heading.textContent=title;
    const kicker=find('.lensKicker');
    kicker.classList.toggle('lensNotice',!!session.notice);
@@ -149976,6 +150519,22 @@ function computedSteps(r){
 }
 // Number the preview in a private scope. Only the editor's actual text
 // supplies its earlier references. No preview step is added to that text.
+
+// Translate each separate selection. Keep the numbered public address,
+// since a title can contain clause words such as “taking” or “in order”.
+function writtenRewrite(rows,i,labels,used){
+ const text=rows[i].line.text;
+ if(kernelVersion!=='60'||!/^(?:Conclude|Theorem) (?:by|as in) @/.test(text)||
+    !/ (?:and (?:by|as in) @|taking \d|in order \d)/.test(text))return;
+ const visible=new Map(citationOptions(rows,i).map(o=>[o.ref,o.qualified]));
+ return text.replace(/((?:^Conclude |^Theorem | and )(?:by|as in) )(@(?:[A-Za-z_]\w*\.)?\d+(?:\.\d+)*)/g,
+   (_,prefix,ref)=>{
+     const local=labels.get(ref);
+     if(!local)return prefix+(visible.get(ref)||ref);
+     used.add(local);
+     return prefix+'['+local.stamp+']'
+   })
+}
 function writtenProofRows(steps,r,i,line,meta=structure(editor.state.doc).rows){
  const g=meta[i]?.paragraph;
  const resolved=(s,k)=>r.proofReadings?.[k]&&/^(?:Theorem|Conclude)\s+apply\s+\[/.test(s)?
@@ -150088,7 +150647,7 @@ function writtenProofRows(steps,r,i,line,meta=structure(editor.state.doc).rows){
    const row=rows[p.at];
    // Keep application labels and directional references consistent with
    // Insert proof, using square numbers for generated paragraph steps.
-   let text=readableProofStep(rows,p.at);
+   let text=writtenRewrite(rows,p.at,labels,used)||readableProofStep(rows,p.at);
    const call=p.text.match(/^(?:Conclude|Theorem)\s+(@\d+(?:\.\d+)*)(#\d+)?(?:\((.*?)\)(?: as (.+))?)?\.$/i);
    const local=call&&labels.get(call[1]);
    if(local&&local!==row){
@@ -150484,7 +151043,7 @@ function proofStep(i,r,line,action){
     const score=r.economy;
     const describe=(n,d)=>n+(n===1?' deduction':' deductions')+' · depth sum '+d;
     const badge=el('span','proofOrigin',describe(score.selected_count,score.selected_depth));
-    const tips=['Each rule application counts once. Fitch depth starts at 1.'];
+    const tips=['A simultaneous rewrite counts as one deduction. Fitch depth starts at 1.'];
     if(score.direct_count!=null)tips.push('Direct proof · '+describe(score.direct_count,score.direct_depth));
     if(score.reuse_count!=null)tips.push('Using earlier results · '+describe(score.reuse_count,score.reuse_depth));
     if(score.strategy)tips.push('Selected strategy · '+score.strategy);
@@ -153681,14 +154240,14 @@ Theorem P({(a)(b)(c)}).</pre>
  <h3>Saved proof status</h3>
  <p>Opening a file or draft restores its last proof results. <b>Unchecked</b> means no result was saved. <b>Needs review</b> means a proof, statement or prerequisite changed. Use <b>Recheck all</b> for a fresh check and detailed output. Save the file again to keep the updated results. Automatic rechecking applies to edits after opening.</p>
  <h3>Proof search</h3>
- <p>To guide any engine, open <a href="/milo" target="_blank" rel="noopener">Train Milo</a> from The Lab. Training uses strategy records from the latest checked public editions. In this browser, turn on <b>Proof → Milo suggestions</b>. Milo ranks strategies by the shape of each goal and suggests combinations. The engine can try other methods within the same time limit. See <b>Proof output</b> for suggestions and <b>Proof strategies</b> for the methods that succeeded. Explicit directions take precedence.</p>
+ <p>To guide Leo, Anna, Cole, Lisa, Jake or Iris, open <a href="/milo" target="_blank" rel="noopener">Train Milo</a> from The Lab. Training uses strategy records from the latest checked public editions. In this browser, turn on <b>Proof → Milo suggestions</b>. Milo ranks strategies by the shape of each goal and suggests combinations. Tess plans simultaneous rewrites independently. See <b>Proof output</b> for suggestions and <b>Proof strategies</b> for the methods that succeeded. Explicit directions take precedence.</p>
  <p>Type <b>Create a theorem.</b> on its own line in a theory. Ada looks for a short consequence of the preceding axioms, definitions and proved results, including inherited results. In the editor chat the same command uses the end of the manuscript. The selected engine and <b>Proof search time</b> apply. Ada excludes direct applications and favours proofs with more deductions. This estimates difficulty within this theory. Review the checked proof, ask for another proposal or insert the theorem and proof together. Undo removes the insertion.</p>
- <p>Choose the default engine beside <b>Proof search time</b>. All engines use the same proof checker. <b>Leo</b> uses the v22 search order. <b>Anna v4</b> combines local rules, follows equations and can strengthen an induction predicate when an induction principle is available. <b>Cole</b> tries short proofs across several methods before searching deeper. <b>Lisa v1</b> uses Anna’s approach and tries Scoped rule chaining (Strategy 23) earlier. <b>Jake v1</b> searches for saturated proofs. He uses the structure of the goal and the number of places in each formulator to select relevant rules. Every use of a formulator must fill all its places. Declarations and substitution templates can still have open places. <b>Iris v2</b> recognises equality and disjunction by the structure of their inferences. She uses compressed expressions throughout automatic search and translates each solution into ordinary [ADA] steps for checking. Both engines require saturated proofs. To try another engine on the gaps, change engines after the current run and choose <b>Compute all proofs</b> again.</p>
+ <p>Choose the default engine beside <b>Proof search time</b>. All engines use the same proof checker. <b>Leo</b> uses the v22 search order. <b>Anna v4</b> combines local rules, follows equations and can strengthen an induction predicate when an induction principle is available. <b>Cole</b> tries short proofs across several methods before searching deeper. <b>Lisa v1</b> uses Anna’s approach and tries Scoped rule chaining (Strategy 23) earlier. <b>Jake v1</b> searches for saturated proofs. He uses the structure of the goal and the number of places in each formulator to select relevant rules. Every use of a formulator must fill all its places. Declarations and substitution templates can still have open places. <b>Iris v2</b> recognises equality and disjunction by the structure of their inferences. She uses compressed expressions throughout automatic search and translates each solution into ordinary [ADA] steps for checking. Jake and Iris require saturated proofs. <b>Tess v1</b> uses kernel v60 to combine independent rewrites in one deduction. She can also derive several premises together on the way to one conclusion. To try another engine on the gaps, change engines after the current run and choose <b>Compute all proofs</b> again.</p>
  <p>Click the [ADA] portrait beside QED to open a proof certificate. It shows the engine, search time for that proof, deduction count, Fitch depth sum and recorded strategy tree. Milo’s suggestions appear separately. The proof check reflects the current verdict, including when you have deferred confirmation.</p>
  <p>Open the <b>No badge</b> dropdown beside <b>Proof output</b> to see the counts. Choose <b>No badge</b> for proofs without [ADA] credit, <b>No S</b> for non-saturated proofs, <b>No Std</b> for proofs with non-standard specialisations (v57 onwards) or <b>No FS</b> for proofs outside the free-slot convention (v58 onwards). Click the count beside the dropdown to open the next match. After the last match, the search wraps to the first. A proof counts once per category, even if several steps fail. Gaps and inherited proofs are skipped. The structural counts exclude unassessed proofs.</p>
  <p>Open <b>Proof</b> for automatic checking, inserting steps, proof strategies and deleting proofs. <b>Check after search</b> is on initially. Turn it off to insert generated steps as unchecked text. Choose <b>Confirm</b> beside a theorem or <b>Recheck all</b> when ready. Publication still requires verification. <b>Find</b> and <b>Check</b> show the time spent searching and checking generated text. For one theorem, Find shows elapsed search time. For parallel searches on different theorems, it adds the time spent by each worker.</p>
  <p><b>Compute all proofs</b> looks for missing proofs in manuscript order and keeps written proofs and conjectures. <b>Proof search time</b> sets a shared limit of up to 10 hours, including local checking. The slider moves in seconds up to one minute, then in progressively larger steps. <b>Find proof</b> gives one theorem the full selected time, up to 10 hours. Changing the time during an individual search restarts that search. Moving the slider during a batch changes its total allowance and keeps the time already spent. The countdown starts after inherited theories are ready. The main search works in order with no individual timeout. It moves on when the engine finds a proof or exhausts its methods.</p>
- <p>In <b>Proof</b>, set <b>Parallel searches</b> from 1 to 8. Under <b>Engines by stream</b>, choose a different engine for each stream or leave it on <b>Default</b>. <b>Find proof</b> uses every stream on the selected theorem. With different engines, each first tries the entire theorem briefly. Iris v2 continues to search the complete goal independently. The other streams can tackle subgoals and exchange deductions. The editor checks the combined result. If several searches contributed, the certificate shows how many. Raising the slider from one restarts a solo search with the remaining time. For <b>Compute all proofs</b>, use <b>On the same proof</b> to choose how many slots work together on the current theorem, including the lead. For example, with four slots and two on the same proof, two can search ahead.</p>
+ <p>In <b>Proof</b>, set <b>Parallel searches</b> from 1 to 8. Under <b>Engines by stream</b>, choose a different engine for each stream or leave it on <b>Default</b>. <b>Find proof</b> uses every stream on the selected theorem. With different engines, each first tries the entire theorem briefly. Iris and Tess each continue to search the complete goal independently. The other streams can tackle subgoals and exchange deductions. The editor checks the combined result. If several searches contributed, the certificate shows how many. Raising the slider from one restarts a solo search with the remaining time. For <b>Compute all proofs</b>, use <b>On the same proof</b> to choose how many slots work together on the current theorem, including the lead. For example, with four slots and two on the same proof, two can search ahead.</p>
  <p>Extra workers can search later theorems using earlier statements provisionally. Their written proofs appear immediately. An amber <b>Pending</b> button marks proofs waiting on earlier results or verification. Stop keeps these paragraphs. With <b>Check after search</b> on, ADA checks them in order when the earlier proofs are available. You can also click Pending to check a proof yourself. Only confirmed proofs turn green.</p>
  <p>Click Ada to watch live expressions. Inside the circle, turn <b>Parallel searches</b> to change the total. During a batch, <b>On the same proof</b> sets how many work together on the current goal. Drag a dial up or down, tap its arc, use the plus and minus buttons or focus it and press the arrow keys.</p>
  <p>Each stream shows its engine, goal and current activity between expressions. Click the engine name to switch that stream to another engine for the same proof with the time left. <b>Skip</b> ends that stream’s attempt. Other streams working on the same goal can continue. If no one is left on that goal, it stays open and the batch moves on. Click outside the visualizer or press Escape to dismiss it.</p>
@@ -153795,7 +154354,7 @@ in $#1$</pre>
  <p>From v57 onward, <b>Std</b> means that each specialisation in this manuscript’s proofs and subproofs uses its formal inputs in order, at most once each. Inputs may be omitted. Saturation is checked separately. Select the badge for examples.</p>
  <p>From v58 onward, <b>FS</b> means that every specialisation uses a plain template. Free slots receive arguments from left to right, including across nested expressions. Declaration slots are reserved. A unary argument may occur zero, one or two times. Other arities require exactly one slot per argument. Named abstractions and explicit lists of positions are allowed but do not earn FS. The badge applies to the proof beside its theorem, or to all local proofs and subproofs beside the manuscript title.</p>
  <p>In <b>Proof</b>, turn on <b>Standard proofs only</b> to restrict new searches to standard specialisations under v57 or later. Turn on <b>Saturated proofs only</b> to require every step and specialisation template to be saturated. You can combine the two settings. They apply to all search streams and leave existing proofs and their checks unchanged.</p>
- <p><b>Uniform search</b> is on by default. All engines and parallel streams require uniform steps when finding new proofs. Saturation implies uniformity, so this setting stays on while <b>Saturated proofs only</b> is active. Otherwise, turn it off to allow non-uniform steps with Leo, Anna, Cole or Lisa. Jake and Iris always require saturation, even when the switch is off. Warnings remain visible in both modes. Your choice is saved in this browser.</p>
+ <p><b>Uniform search</b> is on by default. All engines and parallel streams require uniform steps when finding new proofs. Saturation implies uniformity, so this setting stays on while <b>Saturated proofs only</b> is active. Otherwise, turn it off to allow non-uniform steps with Leo, Anna, Cole, Lisa or Tess. Jake and Iris always require saturation, even when the switch is off. Warnings remain visible in both modes. Your choice is saved in this browser.</p>
  <h3>Formulator clashes</h3>
  <p>An amber number marks a repeated declaration or an assumption that reuses a formulator still in scope. ADA checks the current argument, its open parents and public imports for pinned and unpinned occurrences. Click the number to see the warning, then follow the link to the earlier use. A warning does not change proof validity.</p>
  <p>If an outer argument assumes <code>x</code>, an inner <code>Assume x.</code> warns. If only a subproof introduced <code>x</code>, a sibling may reuse it after <code>We have shown</code>, <code>This proves</code>, <code>Now let</code> or <code>QED</code>. A separate theory starts with its own scope.</p>
@@ -160642,7 +161201,7 @@ async function preparePublicationSteps(plan,signal,report){
  for(const k of positions){
    const n=numbers[k],row=matching&&base.raw.rows[k];
    if(verifiedResult(row)&&row.checkedSteps?.length)
-     candidates[n]=row.checkedSteps;
+     candidates[n]=row.publicationSteps||row.checkedSteps;
  }
  if(positions.every(k=>candidates[numbers[k]]))return candidates;
  const seconds=store.proofSeconds;
@@ -160682,7 +161241,7 @@ async function preparePublicationSteps(plan,signal,report){
      for(const k of positions){
        const row=m.rows?.[k];
        if(!verifiedResult(row))continue;
-       if(row.checkedSteps?.length)replayLines[numbers[k]]=row.checkedSteps;
+       if(row.checkedSteps?.length)replayLines[numbers[k]]=row.publicationSteps||row.checkedSteps;
        else if(/^Prove !choose /i.test(lines[k]))replayLines[numbers[k]]=[['choice']]
      }
      finish(null,replayLines)

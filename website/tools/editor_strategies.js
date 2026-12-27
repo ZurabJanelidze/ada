@@ -282,7 +282,7 @@ function validStrategy(item){
      item.version==='v22'&&(
        item.engine==='anna'&&(item.engineVersion===undefined||item.engineVersion===2||item.engineVersion===3||item.engineVersion===4)||
        item.engine==='iris'&&(item.engineVersion===1||item.engineVersion===2)||
-       (item.engine==='cole'||item.engine==='lisa'||item.engine==='jake')&&item.engineVersion===1))&&
+       (item.engine==='cole'||item.engine==='lisa'||item.engine==='jake'||item.engine==='tess')&&item.engineVersion===1))&&
    (item.version==='v22'||(item.version==='v21'&&revision21Strategies.has(item.strategy))||
     (item.version==='v20'&&revision20Strategies.has(item.strategy))||
     (item.version==='v19'&&revision19Strategies.has(item.strategy))||
@@ -454,6 +454,7 @@ function strategyDetails(tree,filter,open){
  return details
 }
 function strategyEngineLabel(item){
+ if(item.engine==='tess')return 'Tess v'+item.engineVersion;
  if(item.engine==='iris')return 'Iris v'+item.engineVersion;
  if(item.engine==='jake')return 'Jake v'+item.engineVersion;
  if(item.engine==='lisa')return 'Lisa v'+item.engineVersion;
@@ -471,7 +472,7 @@ function openProofStrategies(){
  intro.append(guide);body.append(intro);
  const rows=view?.layout.units.filter(u=>view.states[u.index]==='confirmed'&&view.strategies?.has(u.index))||[];
  if(!rows.length){
-   body.append(el('p','muted','No strategies recorded in this document. Generate a proof with Leo, Anna, Cole, Lisa, Jake or Iris to see its strategies here.'));
+   body.append(el('p','muted','No strategies recorded in this document. Generate a proof with a search engine to see its strategies here.'));
    return
  }
  const engines=new Map(),names=new Map(),nums=displayNumbering(view.layout.meta);

@@ -79,6 +79,28 @@ class Cooperation(TestCase):
                                      shared[0]['tree'] + shared[1]['tree'])
                     self.assertEqual(context._steps, [])
 
+    def test_tess_keeps_premises_together_even_with_complete_shared_work(self):
+        html = (ROOT / 'public/editor/index.html').read_text()
+        with runtime(html, kernel='60') as e:
+            self.editor, self.ada = e, e.ada
+            self.leo = importlib.import_module('ada_search')
+            self.team = importlib.import_module('ada_cooperate')
+            tess = importlib.import_module('ada_tess')
+            context = self.problem()
+            goal = '[S[a]]'
+            shared = self.contributions(context, goal, self.leo)
+            with patch.object(self.team, '_open', side_effect=AssertionError('Tess split the goal')):
+                for index, parts, finish in [(0, [], False), (1, shared[:1], False), (0, shared, True)]:
+                    proof, entry, score = self.run_lane(context, goal, index, parts,
+                                                        engine=tess, turn=len(parts), finish=finish)
+                    self.assertTrue(proof)
+                    self.assertIsNone(entry)
+                    self.assertNotIn('contributors', score)
+                    self.assertEqual(score['engineVersion'], 1)
+                    self.assertEqual(score['selected_count'], 2)
+                    self.assertEqual(score['simultaneous'], 1)
+            self.assertFalse(context._steps)
+
     def test_iris_solves_the_whole_goal_even_with_complete_shared_work(self):
         context = self.problem()
         goal = '[Q[a]][R[a]]'

@@ -7,11 +7,12 @@
 .team [data-member="lisa"] {--ink-tone:#006b7b;--light:#75eff6;--glow:#00cee8}
 .team [data-member="jake"] {--ink-tone:#793cb1;--light:#d8aaff;--glow:#ac66ff}
 .team [data-member="iris"] {--ink-tone:#b43a46;--light:#ffb5b1;--glow:#ff545e}
+.team [data-member="tess"] {--ink-tone:#00685c;--light:#8fffe9;--glow:#11dfc8}
 .team [data-member="milo"] {--ink-tone:#895700;--light:#ffdb69;--glow:#ffc217}
 .teamIntro{text-align:center}
 .teamIntro h1{font:400 clamp(35px,4.45vw,64px)/1.1 var(--serif);letter-spacing:-.043em;text-wrap:balance}
 .teamIntro p{color:var(--muted);font-size:clamp(16px,1.35vw,18px);text-wrap:balance;margin:10px auto 0;line-height:1.5}
-.teamPicker{display:grid;grid-template-columns:repeat(8,1fr);margin:28px auto 20px;max-width:854px}
+.teamPicker{display:grid;grid-template-columns:repeat(9,1fr);margin:28px auto 20px;max-width:948px}
 .teamPicker button{
  display:grid;justify-items:center;align-items:center;gap:10px;padding:5px 0;
  border-radius:8px;position:relative;font:500 16px/1.25 var(--ui);min-width:0
@@ -129,7 +130,7 @@
  .teamIntro p{font-size:16px;max-width:30em}
  .teamPicker{margin:19px auto 13px}
  .teamPicker button{font-size:14px;gap:8px}
- .teamPicker img{width:clamp(31px,9.4vw,55px)}
+ .teamPicker img{width:clamp(24px,8.4vw,52px)}
  .teamPicker button[aria-selected=true] img{box-shadow:0 0 0 2px var(--blush),0 0 0 4px var(--ink-tone)}
  .teamProfiles{border-radius:19px}
  .teamProfile[inert]{display:none}
@@ -155,7 +156,7 @@
 @media(max-width:400px){
  .teamIntro h1{font-size:9vw}
  .teamIntro p{font-size:15px}
- .teamPicker button{font-size:13px}
+ .teamPicker button{font-size:clamp(11px,3.4vw,13px)}
  .teamStory h2{font-size:34px}
  .teamStory h2 em{font-size:18px}
 }
@@ -176,7 +177,7 @@
  .team{padding-top:23px}
  .teamIntro h1{font-size:clamp(42px,5.9vh,54px)}
  .teamIntro p{font-size:16px;margin-top:6px}
- .teamPicker{margin-top:19px;margin-bottom:12px;max-width:795px}
+ .teamPicker{margin-top:19px;margin-bottom:12px;max-width:890px}
  .teamPicker button{gap:8px;font-size:15px}
  .teamPicker img{width:clamp(50px,7.9vh,68px)}
  .teamProfile{--size:clamp(254px,38vh,327px);padding-block:30px 44px;min-height:calc(var(--size) + 87px)}

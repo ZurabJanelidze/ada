@@ -11,7 +11,7 @@ import {
 
 test('only intact, older search modules qualify for a release refresh', () => {
   const current = file => '# ' + file + '\n';
-  const editor = ['search', 'anna', 'cole', 'lisa', 'jake', 'iris', 'saturation', 'milo', 'milo_catalogue', 'identities', 'discovery', 'cooperate'].map(name => {
+  const editor = ['search', 'anna', 'cole', 'lisa', 'jake', 'iris', 'tess', 'saturation', 'milo', 'milo_catalogue', 'identities', 'discovery', 'cooperate'].map(name => {
     const file = 'ada_' + name + '.py', tag = name === 'milo_catalogue' ? 'milo-catalogue' : name + '-source';
     const body = current(file), revision = createHash('sha256').update(body).digest('hex');
     return '<script id="' + tag + '" type="text/plain" data-version="' + revision + '">' +
@@ -23,7 +23,7 @@ test('only intact, older search modules qualify for a release refresh', () => {
   assert.deepEqual(staleSearchModules(editor, file => current(file) + (file === 'ada_lisa.py' ? '# change' : '')), ['ada_lisa.py']);
   assert.throws(() => staleSearchModules(editor.replace("'ada_lisa.py':", "'missing.py':"), current),
                 /Invalid embedded ada_lisa/);
-  for (const name of ['ada_jake', 'ada_iris', 'ada_saturation']) {
+  for (const name of ['ada_jake', 'ada_iris', 'ada_tess', 'ada_saturation']) {
     const file = name + '.py';
     assert.deepEqual(staleSearchModules(editor, f => current(f) + (f === file ? '# change' : '')), [file]);
     assert.throws(() => staleSearchModules(editor.replace("'" + file + "':", "'missing.py':"), current),

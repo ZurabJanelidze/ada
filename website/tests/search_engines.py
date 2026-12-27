@@ -599,6 +599,30 @@ class Engines(TestCase):
             self.assertTrue(propose.called)
             self.assertNotEqual(row['status'], 'ok')
 
+    def test_tess_uses_v60_and_bypasses_milo_for_single_rule(self):
+        html = (ROOT / 'public/editor/index.html').read_text()
+        self.assertEqual(source(html, 'tess-source'), (ROOT / 'src/search/ada_tess.py').read_text())
+        lines = ['Theory X', 'Formulators P(), Q(), a', 'Axiom P(a)',
+                 'Axiom For any x, if P(x) then Q(x)', 'Theorem Q(a)', 'Prove @5']
+        for version in ('59', '60'):
+            with self.subTest(version=version), runtime(html, kernel=version) as e:
+                e.ada.notebook(printing=False, mode='console')
+                cache = e.DocumentCache()
+                cache.search_engine = 'tess'
+                cache.milo_advice = lambda *_: self.fail('Tess requested a strategy ranking')
+                with patch.object(importlib.import_module('ada_search'), 'propose',
+                                  side_effect=AssertionError('Tess delegated to Leo')):
+                    row = e.run_document(lines, list('123456'), seconds=1, cache=cache)['rows'][-1]
+                if version == '59':
+                    self.assertNotEqual(row['status'], 'ok')
+                    self.assertIn('v60', row['message'])
+                    self.assertNotIn('ada_tess', sys.modules)
+                else:
+                    self.assertEqual(row['status'], 'ok', row.get('message'))
+                    score = row['economy']
+                    self.assertEqual((score['engine'], score['engineVersion']), ('tess', 1))
+                    self.assertNotIn('milo', score)
+
     def test_verification_does_not_import_engines(self):
         with runtime((ROOT / 'public/editor/index.html').read_text(encoding='utf8')) as e:
             e.ada.notebook(printing=False, mode='console')
@@ -607,7 +631,7 @@ class Engines(TestCase):
             lines = ['Theory X', 'Axiom For any x, x = x', 'Formulators a', 'Conclude by @2 with a: a = a']
             rows = e.run_document(lines, ['1', '2', '3', '4'], seconds=0, cache=cache)['rows']
             self.assertEqual(rows[-1]['status'], 'ok')
-            for name in ('ada_search', 'ada_anna', 'ada_cole', 'ada_lisa', 'ada_jake', 'ada_iris', 'ada_saturation'):
+            for name in ('ada_search', 'ada_anna', 'ada_cole', 'ada_lisa', 'ada_jake', 'ada_iris', 'ada_tess', 'ada_saturation'):
                 self.assertNotIn(name, sys.modules)
 
 

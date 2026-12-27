@@ -71,6 +71,7 @@ function kernelControl(){
    }
    currentProofView();
    kernelVersion=version;
+   refreshKernelEngines();
    refreshSearchFilters();
    sources={...sources,'ada.py':kernelSource()};
    try{localStorage.setItem(kernelPreference,version)}catch{}

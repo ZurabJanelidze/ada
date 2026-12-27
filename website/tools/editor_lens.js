@@ -1,6 +1,6 @@
 // The worker sends occasional expressions, never proof state. Build the
 // picture on demand. Only compositor animations run between samples.
-function proofEngineName(key){return key==='iris'?'Iris':key==='jake'?'Jake':key==='lisa'?'Lisa':key==='cole'?'Cole':key==='anna'?'Anna':'Leo'}
+function proofEngineName(key){return key==='tess'?'Tess':key==='iris'?'Iris':key==='jake'?'Jake':key==='lisa'?'Lisa':key==='cole'?'Cole':key==='anna'?'Anna':'Leo'}
 const proofLens=(()=>{
  const stage=$('#proofStage'),lens=$('#proofLens'),find=selector=>lens.querySelector(selector);
  const trail=find('.lensTrail'),front=find('.lensFocus'),space=find('.lensSpace');
@@ -519,7 +519,7 @@ const proofLens=(()=>{
    const heading=find('h2'),title=new Set(people).size===1?characterName(people[0]):'Team';
    crystal.style.display=key?'none':'';
    showProfile(profile,key);
-   showProfile(mentor,session.milo&&people.some(person=>person!=='ada')?'milo':null);
+   showProfile(mentor,session.milo&&people.some(person=>person!=='ada'&&person!=='tess')?'milo':null);
    if(heading.textContent!==title)heading.textContent=title;
    const kicker=find('.lensKicker');
    kicker.classList.toggle('lensNotice',!!session.notice);

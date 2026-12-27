@@ -191,7 +191,7 @@
     if(offline||location.protocol==='file:'||!window.Worker||engine)return inline(text);
     let active;
     try {
-      active=worker ||= new Worker(new URL('worker.js?v=8',here));
+      active=worker ||= new Worker(new URL('worker.js?v=9',here));
       const id=++requestNumber;
       return await new Promise((resolve,reject)=>{
         function cleanup(){

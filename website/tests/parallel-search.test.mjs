@@ -135,7 +135,7 @@ test('a mixed replay follows the winning lane even without a search record',()=>
 });
 
 test('look-ahead replay preserves the actual helper engine',()=>{
- for(const [first,helper] of [['jake','anna'],['leo','jake'],['iris','jake'],['anna','iris']]){
+ for(const [first,helper] of [['jake','anna'],['leo','jake'],['iris','jake'],['anna','iris'],['leo','tess'],['tess','leo']]){
    const {env,batch,task}=sameProof(1,{1:first});
    env.submitProofSearch({batch,probeEngine:helper,layout:task.layout},
      {searchEngine:'leo',searchLines:['2'],seconds:8,replayLines:{'2':[['restate','p']]}});
@@ -161,21 +161,23 @@ test('after the initial mixed search, engines still share subproofs on the origi
  env.closeTeam(task)
 });
 
-test('a mixed team keeps Iris independent while the other lanes exchange deductions',()=>{
- const {env,workers,task}=sameProof(3,{1:'iris',2:'anna',3:'jake'});
+for (const [engine,engineVersion] of [['iris',2],['tess',1]]) {
+test('a mixed team keeps '+engine+' independent while the other lanes exchange deductions',()=>{
+ const {env,workers,task}=sameProof(3,{1:engine,2:'anna',3:'jake'});
  for(const w of workers)w.emit('result');
  const contribution={goal:'p',recipe:[['restate','p']]};
  workers[2].emit('result',{contribution});
  workers[0].emit('result');
  workers[1].emit('result');
- assert.equal(workers[0].packet.searchEngine,'iris');
+ assert.equal(workers[0].packet.searchEngine,engine);
  assert.equal(workers[0].packet.cooperate.shared.length,0);
  assert.equal(workers[1].packet.cooperate.shared[0],contribution);
- workers[0].emit('result',{recipe:[['restate','q']],economy:{engine:'iris',engineVersion:2}});
- assert.equal(env.replay.searchEngine,'iris');
- assert.equal(task.teamResult.economy.engineVersion,2);
+ workers[0].emit('result',{recipe:[['restate','q']],economy:{engine,engineVersion}});
+ assert.equal(env.replay.searchEngine,engine);
+ assert.equal(task.teamResult.economy.engineVersion,engineVersion);
  assert.equal(task.teamResult.economy.contributors,undefined)
 });
+}
 
 test('resize a live batch, keep the lead and requeue cancelled work',()=>{
  const {env,workers,batch,found,samples,set}=fixture(12);

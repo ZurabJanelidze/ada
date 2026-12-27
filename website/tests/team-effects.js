@@ -21,6 +21,7 @@ const windows={
   lisa:[201,479,350,410,1089,727,922,729],
   jake:[356,553,462,555,935,668,795,654],
   iris:[154,315,311,291,1096,320,946,291,296,674,508,671,923,666,749,666],
+  tess:[196,408,448,408,1028,487,799,487,238,722,551,722,883,716,733,716],
   milo:[311,502,486,491,991,686,884,688]
 };
 const streams=window.adaStreams;
@@ -58,7 +59,7 @@ try{
     await until(()=>host.querySelector('img').naturalWidth&&host.offsetWidth);
     await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
     const rect=host.getBoundingClientRect();
-    const y=name==='ada'?.718:name==='iris'?904/1254:name==='milo'||name==='lisa'?.736:.711;
+    const y=name==='ada'?.718:name==='iris'?904/1254:name==='tess'?918/1254:name==='milo'||name==='lisa'?.736:.711;
     frame=null;
     host.dispatchEvent(new PointerEvent('pointermove',{pointerType:'mouse',
       clientX:rect.left+.5*rect.width,clientY:rect.top+y*rect.height}));

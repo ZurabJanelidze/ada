@@ -6,12 +6,12 @@
 <meta name="color-scheme" content="light">
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#fff8fb">
-<meta name="description" content="Meet ADA, the proof checker, the six proof search engines and Milo, their strategy adviser. Follow them through one theorem.">
+<meta name="description" content="Meet ADA, the proof checker, the seven proof search engines and Milo, their strategy adviser. Follow them through one theorem.">
 <title>Meet the team · Mathematical Theory Lab [ADA]</title>
 <link rel="stylesheet" href="assets/site.css?v=15">
 <link rel="stylesheet" href="assets/wordmark.css">
 <link rel="stylesheet" href="assets/ada-theme.css?v=30">
-<link rel="stylesheet" href="assets/team.css?v=3">
+<link rel="stylesheet" href="assets/team.css?v=4">
 <link rel="stylesheet" href="assets/ada-help/chat.css?v=3">
 <script defer src="assets/ada-help/voice.js?v=1"></script>
 <script defer src="assets/ada-help/chat.js?v=5"></script>
@@ -23,7 +23,7 @@
  <div class="wrap team">
   <header class="teamIntro">
    <h1>Meet the <span class="wordmark"><span>[</span>ADA<span>]</span></span> team</h1>
-   <p>Six engines search for proofs. Milo suggests strategies. ADA checks every step.</p>
+   <p>Seven engines search for proofs. Milo suggests strategies. ADA checks every step.</p>
   </header>
   <div class="teamPicker" hidden role="tablist" aria-label="Team members"></div>
   <div class="teamStage">
@@ -109,6 +109,16 @@
       <a href="manual.html#choosing-a-search-engine">Explore proof search</a>
      </div>
     </article>
+    <article id="profile-tess" class="teamProfile" data-member="tess">
+     <span data-team-portrait="tess"><img src="assets/portraits/tess.webp" width="768" height="768" alt="Tess holds two interlocking rings of turquoise light."></span>
+     <div class="teamStory">
+      <h2><b>Tess</b> <em>The Conductor</em></h2>
+      <blockquote>“Do we really have to wait for that first result?”</blockquote>
+      <p>When two lines of a proof use only facts already on the board, Tess likes to write them together. But if one line needs the other, she knows which must come first.</p>
+      <p>In kernel v60, Tess uses <i>simultaneous rewriting</i> to combine independent applications in one deduction. Even a single goal can give her a chance to do this when its last step needs several premises.</p>
+      <a href="manual.html#choosing-a-search-engine">Explore proof search</a>
+     </div>
+    </article>
     <article id="profile-milo" class="teamProfile" data-member="milo">
      <span data-team-portrait="milo"><img src="assets/portraits/milo-closed.webp" width="768" height="768" alt="Milo holds a golden network of connected points."></span>
      <div class="teamStory">
@@ -124,7 +134,7 @@
   </div>
 
   <details class="teamExample">
-   <summary>One theorem, eight perspectives</summary>
+   <summary>One theorem, nine perspectives</summary>
    <div class="teamProblem">
     <p>Suppose <i>f</i> is an order-preserving map between two posets. Given <i>a</i> ≤ <i>b</i> and <i>b</i> ≤ <i>c</i>, how can we prove <i>f</i>(<i>a</i>) ≤ <i>f</i>(<i>c</i>)?</p>
     <p>Here’s how the team might discuss it at the blackboard.</p>
@@ -133,14 +143,15 @@
     <dt>Leo</dt><dd>Let’s start with the two inequalities we have. By transitivity, <i>a</i> ≤ <i>c</i>.</dd>
     <dt>Anna</dt><dd>Where does <i>f</i> occur in the goal? On both sides of ≤. I’d look for the rule that says <i>f</i> preserves order.</dd>
     <dt>Lisa</dt><dd>We could also apply that rule to each assumption. The two new inequalities meet at <i>f</i>(<i>b</i>), so we can chain them.</dd>
-    <dt>Cole</dt><dd>That takes three deductions. Leo’s way takes two. Apply the rule just once to <i>a</i> ≤ <i>c</i> and we’re done.</dd>
+    <dt>Cole</dt><dd>Written separately, that takes three deductions. Leo’s way takes two. Apply the rule just once to <i>a</i> ≤ <i>c</i> and we’re done.</dd>
+    <dt>Tess</dt><dd>Both of Lisa’s applications can use the facts we already have. I’ll derive <i>f</i>(<i>a</i>) ≤ <i>f</i>(<i>b</i>) and <i>f</i>(<i>b</i>) ≤ <i>f</i>(<i>c</i>) together. Transitivity still has to wait, so that makes two deductions.</dd>
     <dt>Jake</dt><dd>Watch the input positions. The left input <i>a</i> gives <i>f</i>(<i>a</i>) on the left, and the right input <i>c</i> gives <i>f</i>(<i>c</i>) on the right.</dd>
     <dt>Iris</dt><dd>I’d write down just the three places in the chain, <i>a</i>, <i>b</i> and <i>c</i>. The middle one tells me where the two applications meet.</dd>
     <dt>Milo</dt><dd>I’d suggest trying rule matching together with chaining. You can use that combination in either order here.</dd>
     <dt>ADA</dt><dd>Both proofs work. Leo needs transitivity in the domain. Lisa needs it in the codomain. Have we established it in both? Yes, both are posets.</dd>
    </dl>
   </details>
-  <p class="teamTip">All six engines draw on the same <a href="strategies/index.html">proof strategies</a>. They differ in which ones they try first and how much time they give each. In the <a href="editor/index.html" target="_blank" rel="noopener">editor</a>, open <strong>Proof</strong> and increase <strong>Parallel searches</strong>. Choose an engine for each channel under <strong>Engines by stream</strong>. Select ADA during a search to watch them work.</p>
+  <p class="teamTip">The seven engines use different <a href="strategies/index.html">proof strategies</a>. Choose kernel v60 to try Tess on her own or alongside another engine. In the <a href="editor/index.html" target="_blank" rel="noopener">editor</a>, open <strong>Proof</strong> and increase <strong>Parallel searches</strong>. Choose an engine for each channel under <strong>Engines by stream</strong>. Select ADA during a search to watch them work.</p>
  </div>
 </main>
 <footer id="footer"></footer>
@@ -151,10 +162,10 @@
 <script src="assets/ada-face.js"></script>
 <script src="assets/ada-hands.js"></script>
 <script src="assets/ada-gem.js"></script>
-<script src="assets/team-smiles.js?v=3"></script>
-<script src="assets/team-hands.js?v=3"></script>
-<script src="assets/team-backdrop.js?v=2"></script>
-<script src="assets/team-emblems.js?v=2"></script>
-<script src="assets/team-portraits.js?v=4"></script>
+<script src="assets/team-smiles.js?v=4"></script>
+<script src="assets/team-hands.js?v=4"></script>
+<script src="assets/team-backdrop.js?v=3"></script>
+<script src="assets/team-emblems.js?v=3"></script>
+<script src="assets/team-portraits.js?v=5"></script>
 </body>
 </html>

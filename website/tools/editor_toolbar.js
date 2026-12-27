@@ -28,10 +28,15 @@ function streamEngineControl(){
    picker.setAttribute('aria-describedby',note.id);picker.autocomplete='off';
    picker.add(new Option('Default',''));
    for(const engine of $('#searchEngine').options)picker.add(engine.cloneNode(true));
-   picker.value=saved[i-1];
-   if(picker.selectedIndex<0)picker.value='';
+   const preferred=Array.from(picker.options).some(o=>o.value===saved[i-1])?saved[i-1]:'';
+   picker.dataset.preference=preferred;
+   fitEngineToKernel(picker,preferred,'');
    picker.onchange=()=>{
-     const choices=Array.from(box.querySelectorAll('select'),item=>item.value);
+     if(!picker.selectedOptions[0]||picker.selectedOptions[0].disabled){
+       fitEngineToKernel(picker,picker.dataset.preference,'');return
+     }
+     picker.dataset.preference=picker.value;
+     const choices=Array.from(box.querySelectorAll('select'),item=>item.dataset.preference);
      try{localStorage.setItem(key,JSON.stringify(choices))}catch{}
      refreshStreamEngines()
    };
@@ -200,10 +205,11 @@ function refreshMiloPicker(){
  toggle.setAttribute('aria-checked',String(enabled));
  $('#miloAdviceHelp').textContent=!ready?'Use the link below to train Milo for this site and browser.':
    picker.disabled?'You can change this setting when the current check or search finishes.':
-   'Milo suggests which strategies to try first.';
+   'Milo suggests which strategies to try first. Tess works independently.';
  $('#miloTraining').textContent=ready?'Milo training ↗':'Train Milo ↗';
- picker.classList.toggle('miloActive',enabled);
- picker.title=$('#searchEngineHelp').textContent+(enabled?' Milo suggestions are on.':'')
+ const guided=enabled&&picker.value!=='tess';
+ picker.classList.toggle('miloActive',guided);
+ picker.title=$('#searchEngineHelp').textContent+(guided?' Milo suggestions are on.':'')
 }
 function miloControls(){
  if(typeof miloReady!=='function')return [];

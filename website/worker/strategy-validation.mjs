@@ -283,7 +283,7 @@ function validStrategy(item){
      item.version==='v22'&&(
        item.engine==='anna'&&(item.engineVersion===undefined||item.engineVersion===2||item.engineVersion===3||item.engineVersion===4)||
        item.engine==='iris'&&(item.engineVersion===1||item.engineVersion===2)||
-       (item.engine==='cole'||item.engine==='lisa'||item.engine==='jake')&&item.engineVersion===1))&&
+       (item.engine==='cole'||item.engine==='lisa'||item.engine==='jake'||item.engine==='tess')&&item.engineVersion===1))&&
    (item.version==='v22'||(item.version==='v21'&&revision21Strategies.has(item.strategy))||
     (item.version==='v20'&&revision20Strategies.has(item.strategy))||
     (item.version==='v19'&&revision19Strategies.has(item.strategy))||

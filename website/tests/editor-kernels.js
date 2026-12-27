@@ -55,7 +55,17 @@ async function exported(version){
   get('close').click()
 }
 try{
-  choose('parallelSearches','2');choose('streamEngine2','anna');
+  choose('parallelSearches','2');
+  choose('searchEngine','tess');choose('streamEngine2','tess');
+  choose('proofKernel','59');
+  assert(get('searchEngine').value==='leo'&&get('streamEngine2').value===''&&
+    ['searchEngine','streamEngine2'].every(id=>get(id).querySelector('option[value=tess]').disabled),
+    'A pre-v60 kernel offered Tess');
+  choose('streamEngine1','cole');
+  choose('proofKernel','60');
+  assert(['searchEngine','streamEngine2'].every(id=>get(id).value==='tess'&&!get(id).selectedOptions[0].disabled)&&
+    get('streamEngine1').value==='cole','Lost an engine preference across kernel switches');
+  choose('searchEngine','leo');choose('streamEngine1','');choose('streamEngine2','anna');
   find('.proofBadge').click();
   assert(picker.disabled,'Kernel is unlocked during search');
   choose('proofKernel','53');

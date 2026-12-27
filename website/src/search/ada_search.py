@@ -165,10 +165,11 @@ def _sample(value, render=str):
 
 
 def cost(operations, level=0):
-    """Count rule applications and their total nesting below the proof heading."""
+    """Count deductions and their total nesting. A joint application contributes once."""
     count = total = 0
     for step in operations:
-        if step[0] == 'apply':
+        if step[0] == 'apply' or (step[0] == 'rewrite' and any(
+                part[0] == 'apply' for part in step[1])):
             count += 1
             total += max(1, level)
         elif step[0] == 'argument':
@@ -534,6 +535,8 @@ class _AnonymousScope:
             # Opcode and conditional flags are protocol fields, not expressions.
             if op[0] == 'argument':
                 steps.append([op[0], self.translate(op[1]), self.unmask(op[2])])
+            elif op[0] == 'rewrite':
+                steps.append(['rewrite', self.translate(op[1]), op[2]])
             elif op[0] == 'apply':
                 steps.append([op[0], *data(op[1:4]), *op[4:]])
             elif op[0] in ('restate', 'introduce', 'assume'):
@@ -3463,6 +3466,8 @@ def _proposal_trace(label, plan, fixed, *, expanded_terms=False):
         for op in ops:
             if op[0] == 'argument':
                 yield from applications(op[1])
+            elif op[0] == 'rewrite':
+                yield from (part[:4] for part in op[1] if part[0] == 'apply')
             elif op[0] == 'apply':
                 yield op
 

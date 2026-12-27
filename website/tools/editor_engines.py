@@ -84,7 +84,7 @@ def search_display(html):
     marker = "   }catch(err){emit({kind:'failed',id:m.id,message:stage+' failed. '+String(err).slice(-1000)})}"
     html = once(html, marker, r"""   }catch(err){
      const trace=String(err);
-     const search=/File "(?:[^"\n]*\/)?ada_(?:search|anna|cole|lisa|jake|iris|saturation|cooperate|milo)\.py"/.test(trace);
+     const search=/File "(?:[^"\n]*\/)?ada_(?:search|anna|cole|lisa|jake|iris|tess|saturation|cooperate|milo)\.py"/.test(trace);
      const activity=search?'Proof search':stage;
      emit({kind:'failed',id:m.id,message:activity+' failed. '+trace.slice(-1000)})
    }""")
@@ -149,7 +149,7 @@ def engine_picker(html):
 """ + marker)
     marker = "        cache.batch_partial=data.get('batchPartial',False)"
     html = once(html, marker, marker + """
-        cache.search_engine=data.get('searchEngine') if data.get('searchEngine') in ('anna','cole','lisa','jake','iris') else 'leo'""")
+        cache.search_engine=data.get('searchEngine') if data.get('searchEngine') in ('anna','cole','lisa','jake','iris','tess') else 'leo'""")
     # Keep already verified deductions. A cached miss must not prevent an
     # explicit retry with a different engine at the same time limit.
     marker = "                if seconds!=self.seconds and row['status']=='miss':"
@@ -182,8 +182,9 @@ def engine_picker(html):
     <option value="lisa">Lisa v1</option>
     <option value="jake">Jake v1</option>
     <option value="iris">Iris v2</option>
+    <option value="tess">Tess v1</option>
   </select>
-  <span hidden id="searchEngineHelp">Leo uses the standard search order. Anna ranks rules by relevance, combines local deductions and can strengthen an induction hypothesis. Cole tries easy proofs first. Lisa follows Anna’s approach and tries scoped rule chaining earlier. Jake indexes fully applied terms. Iris uses compressed expressions throughout automatic search, including compact forms of equality and disjunction. Jake and Iris require saturated proofs, even when Uniform search is off. All engines use the same proof checker. In the Proof menu you can assign a different engine to each parallel stream.</span>
+  <span hidden id="searchEngineHelp">Leo uses the standard search order. Anna ranks rules by relevance, combines local deductions and can strengthen an induction hypothesis. Cole tries easy proofs first. Lisa follows Anna’s approach and tries scoped rule chaining earlier. Jake indexes fully applied terms. Iris uses compressed expressions throughout automatic search, including compact forms of equality and disjunction. Jake and Iris require saturated proofs, even when Uniform search is off. Tess uses kernel v60 to rewrite independent selections in one deduction, including premises needed for a single conclusion. All engines use the same proof checker. In the Proof menu you can assign a different engine to each parallel stream.</span>
   <label for="limit">Proof search time</label>''')
     html = search_display(proof_timer(html))
     marker = 'function busy(flag){'
@@ -193,15 +194,32 @@ def engine_picker(html):
 // Keep the choice with editor preferences, outside manuscripts and proof data.
 const enginePicker=$('#searchEngine');
 function selectedSearchEngine(){
- return Array.from(enginePicker.options).some(o=>o.value===store.searchEngine)?store.searchEngine:'leo'
+ return Array.from(enginePicker.options).some(o=>o.value===store.searchEngine&&!o.disabled)?store.searchEngine:'leo'
+}
+// Preserve the default and all stream assignments across kernel switches.
+// A disabled Tess lane follows the displayed default until v60 is active.
+function fitEngineToKernel(picker,preferred,fallback){
+ const tess=picker.querySelector('option[value=tess]');
+ tess.disabled=kernelVersion!=='60';
+ tess.title=tess.disabled?'Select kernel v60 in Proof to use Tess.':'Simultaneous rewriting';
+ picker.value=preferred;
+ if(picker.selectedIndex<0||picker.selectedOptions[0].disabled)picker.value=fallback
+}
+function refreshKernelEngines(){
+ fitEngineToKernel(enginePicker,store.searchEngine,'leo');
+ for(const picker of document.querySelectorAll('#streamEngines select'))
+   fitEngineToKernel(picker,picker.dataset.preference,'');
+ refreshMiloPicker();
+ refreshStreamEngines()
 }
 enginePicker.title=$('#searchEngineHelp').textContent;
-enginePicker.value=store.searchEngine=selectedSearchEngine();
+if(!Array.from(enginePicker.options).some(o=>o.value===store.searchEngine))store.searchEngine='leo';
+fitEngineToKernel(enginePicker,store.searchEngine,'leo');
 enginePicker.onchange=()=>{
- if(!enginePicker.disabled&&enginePicker.value!==selectedSearchEngine()){
+ if(!enginePicker.disabled&&!enginePicker.selectedOptions[0]?.disabled&&enginePicker.value!==store.searchEngine){
    store.searchEngine=enginePicker.value||'leo';
    save()
  }
  enginePicker.value=selectedSearchEngine();
- refreshStreamEngines()
+ refreshMiloPicker();refreshStreamEngines()
 };""")

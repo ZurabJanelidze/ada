@@ -135,6 +135,7 @@ for(const [menu,items] of Object.entries({
     assert(id('searchEngine').querySelector('option[value=lisa]')?.text==='Lisa v1','Missing Lisa engine');
     assert(id('searchEngine').querySelector('option[value=jake]')?.text==='Jake v1','Missing Jake engine');
     assert(id('searchEngine').querySelector('option[value=iris]')?.text==='Iris v2','Missing Iris engine');
+    assert(id('searchEngine').querySelector('option[value=tess]')?.text==='Tess v1','Missing Tess engine');
     assert(assignments&&one&&two&&one.value===''&&two.value==='','Streams should follow the default');
     assert(slider.value===(saved||'1')&&slider.value===label.value,'Wrong initial parallel count');
     id('insertSteps').focus();
@@ -156,7 +157,7 @@ for(const [menu,items] of Object.entries({
           'Engine assignments overran the menu');
         for(const picker of [one,two,id('streamEngine8')]){
           assert(accessible(picker)&&!picker.disabled,'Picker unavailable '+picker.id);
-          assert(Array.from(picker.options,o=>o.value).join()===',leo,anna,cole,lisa,jake,iris','Missing picker option');
+          assert(Array.from(picker.options,o=>o.value).join()===',leo,anna,cole,lisa,jake,iris,tess','Missing picker option');
           picker.focus();
           for(const k of ['ArrowUp','ArrowDown','Home','End'])
             assert(press(picker,k)&&document.activeElement===picker,'Menu intercepted '+k);

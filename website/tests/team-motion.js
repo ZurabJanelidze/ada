@@ -11,7 +11,7 @@ const thumbnail=document.createElement('canvas');
 thumbnail.width=thumbnail.height=64;
 const g=thumbnail.getContext('2d',{willReadFrequently:true});
 const results=[];
-for(const name of ['ada','leo','anna','cole','lisa','jake','iris','milo']){
+for(const name of ['ada','leo','anna','cole','lisa','jake','iris','tess','milo']){
   document.querySelector('.teamPicker [data-member="'+name+'"]').click();
   const host=document.querySelector('[data-team-portrait="'+name+'"]');
   host.scrollIntoView({block:'center'});
@@ -46,12 +46,13 @@ for(const name of ['ada','leo','anna','cole','lisa','jake','iris','milo']){
     return g.getImageData(0,0,1,1).data[3];
   };
   const rect=host.getBoundingClientRect();
-  if(name==='iris'){
+  if(name==='iris'||name==='tess'){
     // A pointer over one pupil should close both lids. Sample the solid
     // overlays to distinguish the blink from ambient pointer illumination.
-    const lids=()=>[530,731].map(x=>alpha(x/1254,353/1254));
+    const [left,right,y]=name==='tess'?[550,722,403]:[530,731,353];
+    const lids=()=>[left,right].map(x=>alpha(x/1254,y/1254));
     host.dispatchEvent(new PointerEvent('pointermove',{pointerType:'mouse',
-      clientX:rect.left+rect.width*530/1254,clientY:rect.top+rect.height*353/1254}));
+      clientX:rect.left+rect.width*left/1254,clientY:rect.top+rect.height*y/1254}));
     await until(()=>lids().every(a=>a>180),1500);
     host.dispatchEvent(new PointerEvent('pointerleave'));
     await until(()=>lids().every(a=>a<12),1500);
