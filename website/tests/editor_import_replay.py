@@ -70,6 +70,28 @@ class ImportReplay(TestCase):
                 self.assertEqual(verify.call_count, 1)
                 self.assertEqual(check(1, local, [parent], damaged, pythonReplay=True)['reusedImports'], 0)
 
+        # Relations 6.5 starts with a local x. In Sets, x is bound by
+        # restricted comprehension, whereas a is an exported formulator.
+        sets = ['Theory Sets', 'Formulators () is a set, M(,), a',
+                'Definition Let {[]∈[]|[]} be such that for any A, F(), we have '
+                '(if A is a set then ({x∈A|F(x)}) is a set) and '
+                '(for any t, M(t,{x∈A|F(x)}) iff (M(t,A) and F(t)))']
+        imported = [dict(alias='Sets', title='Sets', lines=sets, numbers=['1', '2', '3'])]
+        proof = ['Theorem For any x, if x is a set then x is a set', 'Proof',
+                 'Assume x', 'Assume x is a set', 'Conclude x is a set', 'QED']
+        current = prepare(imported)
+        self.assertNotIn('x', dict(current['importedNames']))
+        stale = dict(current, importedNames=current['importedNames'] + [['x', 'Sets']])
+        for snap in (None, current, stale):
+            result = check(3, ['Theory Relations', *proof, 'Formulators a'], imported, snap)
+            self.assertEqual(result['reusedImports'], int(snap is not None))
+            self.assertTrue(all(row['status'] == 'ok' for row in result['rows']))
+            self.assertNotIn('formulatorClashes', result['rows'][3])
+            self.assertEqual(result['rows'][-1]['formulatorClashes'],
+                             [dict(token='a', line='', title='Sets')])
+        local_rows = check(4, [*sets, *proof], [])['rows']
+        self.assertNotIn('formulatorClashes', local_rows[len(sets)+2])
+
         # A presentation failure may lose the rendering, never the checked scope.
         with patch.object(engine, '_language_rows', side_effect=RuntimeError('Unavailable')):
             plain = check('inherit-prepare', [], [parent], captureImports=True)['verifiedPrefix']

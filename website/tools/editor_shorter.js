@@ -236,7 +236,6 @@ async function compareProofs(all){
  clearTimeout(autoTimer);clearTimeout(proofRefreshTimer);typedTheorem=null;
  running=task;busy(true);
  proofLens.begin(task,units[0].claim,null,task.started);
- proofLens.totals(0,0,0);
  task.timer=setInterval(()=>showElapsed('Comparing',task.started),120);
  summary('waiting','Checking the existing proofs…');
  $('#engine').textContent='Comparing proofs…';
@@ -275,7 +274,7 @@ async function compareProofs(all){
      if(!winner)continue;
      task.winners.push(winner);
      task.steps+=winner.count;task.saved+=target.count-winner.count;
-     proofLens.totals(0,task.winners.length,task.steps);
+     proofLens.totals(0,task.winners.length,task.steps,task.saved);
      proofLens.found()
    }
    complete=true

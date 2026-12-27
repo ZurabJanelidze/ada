@@ -11,10 +11,10 @@ const proofLens=(()=>{
  const compact=new Intl.NumberFormat('en',{notation:'compact',maximumSignificantDigits:3});
  // The controller supplies cumulative counts after selecting proofs. A
  // worker's success flash alone says nothing about which proof was kept.
- function totals(found=0,shortened=0,steps=0){
+ function totals(found=0,shortened=0,steps=0,saved=0){
    if(!session)return;
    session.hasTotals=false;
-   for(const [i,n] of [found,shortened,steps].entries()){
+   for(const [i,n] of [found,shortened,steps,saved].entries()){
      const value=Number.isSafeInteger(n)&&n>=0?n:0;
      if(value)session.hasTotals=true;
      const field=counters[i],label=field.parentElement;
@@ -646,6 +646,7 @@ const proofLens=(()=>{
      session={key,owner:active,batch:!!b,comparison:!!task.comparison,defaultEngine:fallback,started:b?.started??started,engine,
        milo:b?!!b.miloModel:miloEnabled(),
        history:[],streams:new Map(),phase:checking?'Checking':'Searching',seconds:''};
+     $('#lensSavings').hidden=!session.comparison;
      totals();
      signal()
    }

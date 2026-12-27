@@ -83,7 +83,8 @@ try{
   assert(logo.getAttribute('aria-controls')===lens.id,'Wrong disclosure target');
   logo.click();await wait(1160);
   assert(!stage.hidden&&chat.hidden&&logo.dataset.search==='open','Did not open');
-  const counts=[...get('lensTotals').querySelectorAll('b')];
+  const counts=[...get('lensTotals').querySelectorAll('span:not([hidden]) b')];
+  assert(!get('lensStepsSaved').getClientRects().length,'Ordinary search displayed the savings counter');
   assert(counts.length===3&&counts.every(n=>n.getClientRects().length&&n.dataset.count==='0'),
     'Each search must start with three visible zero counts');
   assert(getComputedStyle(lens).opacity==='0.95','Expected a 5% transparent visualizer');

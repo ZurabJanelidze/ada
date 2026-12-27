@@ -37,6 +37,8 @@ async function open(title,all){
 }
 function verify(found,steps){
  const expected=[found,0,steps].join(),record=draft(),strategies=record.proofs?.strategies;
+ const saved=id('lensStepsSaved');
+ assert(saved.parentElement.hidden&&saved.dataset.count==='0','Ordinary search exposed saved deductions');
  assert(counts()===expected,'Expected '+expected+' in the proof viewer, got '+counts()+' for '+record.title);
  assert(record.source.match(/\bQED\./g)?.length===found&&strategies?.length===found&&
         strategies.reduce((sum,s)=>sum+s.deductions,0)===steps,

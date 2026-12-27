@@ -393,7 +393,10 @@
  color:#efeaff;text-shadow:0 1px 4px #080422;
  font:500 max(9px,1.72cqw)/1.15 -apple-system,BlinkMacSystemFont,sans-serif
 }
-#proofLens #lensTotals span{
+#proofLens #lensTotals:has(#lensSavings:not([hidden])){
+ grid-template-columns:repeat(4,1fr);width:68cqw
+}
+#proofLens #lensTotals span:not([hidden]){
  display:grid;gap:.32cqw;pointer-events:auto;cursor:help;
  background:radial-gradient(ellipse at center,#46369245,transparent 72%)
 }
@@ -404,6 +407,7 @@
 }
 #proofLens #lensTotals #lensProofsShortened{color:#ffb9e3;text-shadow:0 0 1.6cqw #ff4cad95}
 #proofLens #lensTotals #lensStepsGenerated{color:#c3d7ff}
+#proofLens #lensTotals #lensStepsSaved{color:#ffe2a3;text-shadow:0 0 1.6cqw #ffa53380}
 #proofLens .lensTarget{display:flex;align-items:center;justify-content:center;gap:1.55cqw;width:54cqw}
 #proofLens #lensSoloControls{flex:none}
 #proofLens .lensFocus{

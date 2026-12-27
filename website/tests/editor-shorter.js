@@ -19,7 +19,7 @@ const original=[
  'Axiom 1.3. P(b).',
  'Axiom 1.4. For any x, if P(x) then Q(x).',
  'Axiom 1.5. For any x, if P(x) then R(x).',
- 'Axiom 1.6. For any x, if P(x) then S(x).',
+ 'Axiom 1.6. For any x, if R(x) then S(x).',
  'Axiom 1.7. For any x, if S(x) then T(x).',
  'Axiom 1.8. For any x, if P(x) then T(x).',
  '# Section (Results):',
@@ -30,7 +30,7 @@ const original=[
  'Conclude Q(a) and R(b) and P(a).',
  'QED.',
  'Lemma 1.10 (direct). T(a).',
- 'Conclude by Axiom 1.6 with a: S(a). Conclude by Axiom 1.7 with a: T(a). QED.',
+ 'Conclude by Axiom 1.5 with a: R(a). Conclude by Axiom 1.6 with a: S(a). Conclude by Axiom 1.7 with a: T(a). QED.',
  'Theorem 1.11 (minimal). Q(b).',
  'Conclude by Axiom 1.4 with b: Q( b ). QED.',
  'Theorem 1.12 (open). U(a).',
@@ -101,7 +101,9 @@ function start(single=true){
  if(id('proofOptionsPanel').hidden)id('proofOptions').click();
  const button=id(single?'shorterProof':'shorterAll');
  assert(!button.disabled,'Cannot start shortening '+trace());
- button.click()
+ button.click();
+ const saved=id('lensStepsSaved');
+ assert(!saved.parentElement.hidden&&saved.dataset.count==='0','Savings must be shown and reset on every comparison')
 }
 async function review(single=true,legacy=false){
  start(single);
@@ -118,6 +120,9 @@ async function review(single=true,legacy=false){
  assert(id('searchEngine').value==='leo','Comparing engines changed the selected engine');
  assert(!!q('#applyShorter:enabled')===!(legacy||rejectReplay)&&id('cancelShorter'),'Unexpected review actions '+trace());
  const tally=String(legacy||rejectReplay?0:single?1:2);
+ // The 2 → 1 and 3 → 1 proofs together save three deductions but generate two.
+ const savings=String(legacy||rejectReplay?0:single?1:3);
+ assert(id('lensStepsSaved').dataset.count===savings,'Wrong number of saved deductions '+trace());
  assert(id('lensProofsFound').dataset.count==='0','A replacement counted as a newly found proof');
  for(const idName of ['lensProofsShortened','lensStepsGenerated'])
    assert(id(idName).dataset.count===tally,idName+' expected '+tally+', got '+id(idName).dataset.count);

@@ -2943,7 +2943,10 @@ footer :is(#saveStatus,#location,#shortcut,#engine){min-width:0;text-overflow:el
  color:#efeaff;text-shadow:0 1px 4px #080422;
  font:500 max(9px,1.72cqw)/1.15 -apple-system,BlinkMacSystemFont,sans-serif
 }
-#proofLens #lensTotals span{
+#proofLens #lensTotals:has(#lensSavings:not([hidden])){
+ grid-template-columns:repeat(4,1fr);width:68cqw
+}
+#proofLens #lensTotals span:not([hidden]){
  display:grid;gap:.32cqw;pointer-events:auto;cursor:help;
  background:radial-gradient(ellipse at center,#46369245,transparent 72%)
 }
@@ -2954,6 +2957,7 @@ footer :is(#saveStatus,#location,#shortcut,#engine){min-width:0;text-overflow:el
 }
 #proofLens #lensTotals #lensProofsShortened{color:#ffb9e3;text-shadow:0 0 1.6cqw #ff4cad95}
 #proofLens #lensTotals #lensStepsGenerated{color:#c3d7ff}
+#proofLens #lensTotals #lensStepsSaved{color:#ffe2a3;text-shadow:0 0 1.6cqw #ffa53380}
 #proofLens .lensTarget{display:flex;align-items:center;justify-content:center;gap:1.55cqw;width:54cqw}
 #proofLens #lensSoloControls{flex:none}
 #proofLens .lensFocus{
@@ -3738,6 +3742,7 @@ body:has(#source[data-language=notebook])>#toast{position:fixed;bottom:0;max-wid
         <span title="New proofs selected for the manuscript"><b id="lensProofsFound">0</b>Found</span>
         <span title="Shorter proofs selected for review"><b id="lensProofsShortened">0</b>Shortened</span>
         <span title="Deductions in the selected new and shorter proofs only"><b id="lensStepsGenerated">0</b>Steps</span>
+        <span id="lensSavings" title="Deductions saved by the shorter proofs selected so far" hidden><b id="lensStepsSaved">0</b>Steps saved</span>
       </div>
       <div class="lensTarget">
         <div class="lensReference"></div>
@@ -119756,7 +119761,7 @@ def _formulator_history(first_use, row, number, written, prior_names, automatic,
                                         for name,(n,title) in clashes.items()]
 
     here = (number, '')
-    for token in _ambient_formulators(statement):
+    for token in _ambient_formulators(statement, definition_body=True):
         first_use.setdefault(spelling(token), here)
 
 
@@ -119841,8 +119846,8 @@ class _Frame:
         if parent is not None:
             self.first_use = parent.first_use.copy()
         else:
-            self.first_use = {str(name):('', title) for name, title in (origins or {}).items()}
-            self.first_use.update((str(name), ('', title)) for name, title in (imported_names or {}).items())
+            public = origins if imported_names is None else imported_names
+            self.first_use = {str(name):('', title) for name,title in (public or {}).items()}
         self.proving = parent.proving if parent is not None else None
         self.last_gap = None
         self.recent = parent.recent if parent is not None else None
@@ -122889,7 +122894,6 @@ def _prepare_document(boolean, imports, seconds, report, import_progress=None, s
     if boolean:
         raise ValueError("This file requires a retired add-on.")
     base, origins = None, {}
-    imported_names = dict(origins)
     entries, refs, named, aliases = [], _LineRefs(), {}, set()
     history = {}
     start = 0
@@ -122918,7 +122922,7 @@ def _prepare_document(boolean, imports, seconds, report, import_progress=None, s
     if seed:
         saved_options, entries = seed
         base, refs, named = (saved_options[k] for k in ('base','imported','named'))
-        origins, imported_names, history = (saved_options[k] for k in ('origins','imported_names','history'))
+        origins, history = saved_options['origins'], saved_options['history']
         aliases = {item['alias'] for item in imports[:start]}
     prior = 0
     if import_progress:
@@ -123003,8 +123007,6 @@ def _prepare_document(boolean, imports, seconds, report, import_progress=None, s
                             entry.setdefault('stepReadings', {})[str(j)] = rows[j]['language']
                         j += 1
                 entries.append(entry)
-                for token in _ambient_formulators(value):
-                    imported_names.setdefault(str(token), title)
                 history['public-kind',key] = rows[i]['kind']
                 for name in names.get(loc, []):
                     if note or not facts:
@@ -123017,6 +123019,9 @@ def _prepare_document(boolean, imports, seconds, report, import_progress=None, s
             return {'importError': f'{title} — {exc}', 'alias':alias}
     if prior:
         emit(0, 0)  # Start the manuscript's own tally.
+    # Rebuild even for a restored prefix. Older snapshots recorded occurrences.
+    visible = {token:name for name,token in (refs.aliases or {}).items()}
+    imported_names = {visible.get(token,token):title for token,title in origins.items()}
     options = dict(base=base,B=B,imported=refs,named=named,origins=origins,history=history,imported_names=imported_names)
     return dict(options=options, entries=entries, reused=start)
 
@@ -148839,7 +148844,6 @@ async function compareProofs(all){
  clearTimeout(autoTimer);clearTimeout(proofRefreshTimer);typedTheorem=null;
  running=task;busy(true);
  proofLens.begin(task,units[0].claim,null,task.started);
- proofLens.totals(0,0,0);
  task.timer=setInterval(()=>showElapsed('Comparing',task.started),120);
  summary('waiting','Checking the existing proofs…');
  $('#engine').textContent='Comparing proofs…';
@@ -148878,7 +148882,7 @@ async function compareProofs(all){
      if(!winner)continue;
      task.winners.push(winner);
      task.steps+=winner.count;task.saved+=target.count-winner.count;
-     proofLens.totals(0,task.winners.length,task.steps);
+     proofLens.totals(0,task.winners.length,task.steps,task.saved);
      proofLens.found()
    }
    complete=true
@@ -150517,10 +150521,10 @@ const proofLens=(()=>{
  const compact=new Intl.NumberFormat('en',{notation:'compact',maximumSignificantDigits:3});
  // The controller supplies cumulative counts after selecting proofs. A
  // worker's success flash alone says nothing about which proof was kept.
- function totals(found=0,shortened=0,steps=0){
+ function totals(found=0,shortened=0,steps=0,saved=0){
    if(!session)return;
    session.hasTotals=false;
-   for(const [i,n] of [found,shortened,steps].entries()){
+   for(const [i,n] of [found,shortened,steps,saved].entries()){
      const value=Number.isSafeInteger(n)&&n>=0?n:0;
      if(value)session.hasTotals=true;
      const field=counters[i],label=field.parentElement;
@@ -151152,6 +151156,7 @@ const proofLens=(()=>{
      session={key,owner:active,batch:!!b,comparison:!!task.comparison,defaultEngine:fallback,started:b?.started??started,engine,
        milo:b?!!b.miloModel:miloEnabled(),
        history:[],streams:new Map(),phase:checking?'Checking':'Searching',seconds:''};
+     $('#lensSavings').hidden=!session.comparison;
      totals();
      signal()
    }

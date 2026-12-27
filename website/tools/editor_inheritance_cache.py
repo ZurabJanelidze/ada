@@ -7,6 +7,28 @@ from editor_inherited_replay import install as install_replay
 
 def install(html):
     html = install_replay(html)
+    # A clash is a source warning. Derive it from the same public names as
+    # the editor's vocabulary, without changing the publication checker.
+    # A name inside a public law can be bound locally, e.g. x in {x∈A|F(x)}.
+    html = once(html, """                for token in _ambient_formulators(value):
+                    imported_names.setdefault(str(token), title)
+""", '')
+    html = once(html, '    imported_names = dict(origins)\n', '')
+    html = once(html, """        origins, imported_names, history = (saved_options[k] for k in ('origins','imported_names','history'))""",
+                """        origins, history = saved_options['origins'], saved_options['history']""")
+    marker = '    options = dict(base=base,B=B,imported=refs,named=named,origins=origins,history=history,imported_names=imported_names)'
+    html = once(html, marker, """    # Rebuild even for a restored prefix. Older snapshots recorded occurrences.
+    visible = {token:name for name,token in (refs.aliases or {}).items()}
+    imported_names = {visible.get(token,token):title for token,title in origins.items()}
+""" + marker)
+    html = once(html, """            self.first_use = {str(name):('', title) for name, title in (origins or {}).items()}
+            self.first_use.update((str(name), ('', title)) for name, title in (imported_names or {}).items())""",
+                """            public = origins if imported_names is None else imported_names
+            self.first_use = {str(name):('', title) for name,title in (public or {}).items()}""")
+    # The same binder must stay local inside the defining manuscript.
+    html = once(html, '    for token in _ambient_formulators(statement):',
+                '    for token in _ambient_formulators(statement, definition_body=True):')
+
     js = Path(__file__).with_suffix('.js').read_text(encoding='utf-8')
     start = html.index('// Resolve trusted publication metadata in the host.')
     end = html.index('function pageEngine(){', start)
