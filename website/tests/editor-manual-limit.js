@@ -73,7 +73,7 @@ try{
   assert(packets.at(-1).cut===0,'The restarted full check reused a partial result');
   badge(7).click();await until(idle,30000);
   const miss=get('checkStatus').textContent;
-  assert(miss.includes('before the time limit')&&events.at(-1)===36000,
+  assert(miss.includes('before the time limit')&&miss.includes('used of 36000 s')&&events.at(-1)===36000,
     'Early strategy exhaustion was reported as a timeout · '+miss);
   return {events,fullCheck:true,miss};
 }finally{Worker.prototype.postMessage=post}

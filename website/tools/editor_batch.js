@@ -50,74 +50,152 @@ function batchAvailable(){
  if(!editor||running||queued){blink('Wait for the current check to finish or choose Stop.');return false}
  return true
 }
-function confirmProofDeletion(scope='all'){
+// Use the proof's own deductions, independently of the theorem statement.
+// A known empty badge, an unassessed proof and a request are distinct.
+function proofBadgeGroups(view,proofs,claims=proofs.claims.keys()){
+ const units=new Map(view.layout.units.map(u=>[u.claim,u]));
+ const groups=new Map();
+ for(const claim of claims){
+   const unit=units.get(claim);
+   const request=unit&&!unitHasWrittenProof(view,unit)&&
+     (wholeRequest(view.layout,unit)||isSearch(unit.kind)||view.layout.meta[claim].proofGroup?.automatic);
+   const code=request?'request':(proofs.codes.get(unit?.index)??'?')+(view.generated?.has(unit?.index)?'A':'');
+   if(!groups.has(code))groups.set(code,[]);
+   groups.get(code).push(claim)
+ }
+ return [...groups].sort(([a],[b])=>proofGroupLabel(a).localeCompare(proofGroupLabel(b),'en',{numeric:true}))
+}
+function proofGroupLabel(code){
+ if(code==='request')return 'Search requests';
+ if(code==='?A')return 'Unassessed · A';
+ if(code==='?')return 'Unassessed';
+ return code||'No badge'
+}
+function proofGroupMark(code){
+ const label=el('span','proofGroupMark',proofGroupLabel(code));
+ if(code&&code!=='request'&&!code.startsWith('?')){
+   label.classList.add('graded');
+   label.title=window.ADAStructure.title(code,'Proof')
+ }
+ return label
+}
+function proofQuantity(n){
+ return n+(n===1?' proof':' proofs')
+}
+function confirmProofDeletion(){
  if(!batchAvailable())return;
- const doc=editor.state.doc,owner=active;
- const selective=scope!=='all',snapshot=selective?currentProofView():null;
- const structural=scope==='unsaturated'||scope==='nonstandard';
- const reading=structural?liveStructure():null;
- if(scope==='nonstandard'&&!supportsStandard()){blink('Select kernel v57 or later to check specialisations.');return}
- if(structural&&!reading){scheduleStructure(0);blink('Waiting for the structure scan. Try again when the proof counts appear.');return}
- if(selective&&!snapshot){blink('Proof badges are unavailable. No proofs were removed.');return}
- // Use precisely the same selection as the navigation counter, even for
- // hidden proofs and proofs bearing a generation certificate.
- const targets=snapshot&&new Set(matchingProofs(snapshot,scope,reading).map(u=>u.claim));
- const {changes,count,skipped}=allProofDeletions(doc,targets);
- const kept=skipped?' Kept '+skipped+' command'+(skipped===1?'':'s')+' whose removal could also delete a statement.':'';
- const kind=scope==='nonstandard'?'non-standard':selective?proofFilters[scope].label:'all';
- const unknown=reading?.proofs.unknown[scope]||0;
- const unassessed=unknown?' '+unknown+' unassessed proof'+(unknown===1?' was':'s were')+' excluded.':'';
- if(!changes.length){blink((scope==='unbadged'?'No proofs without A to delete.':'No '+(selective?kind:'separate')+' proofs to delete.')+kept+unassessed);return}
- const label=scope==='unbadged'?'Delete proofs without A':'Delete '+kind+' proofs';
- const action='Delete'+scope[0].toUpperCase()+scope.slice(1)+'Proofs';
- showDialog(label+'?');
- const warning=el('div','batchWarning');
- const selection={
-   all:'all proofs from the current manuscript',
-   unbadged:'proofs without Ada generation credit',
-   unsaturated:'proofs with unsaturated steps, even if Ada generated them',
-   nonstandard:'proofs with non-standard specialisations, even if Ada generated them'
- }[scope];
- warning.append(icon('triangle-alert'),el('strong','','This will remove '+selection+', including the sections and subsections inside them.'));
- const details=el('p','',count+' '+(count===1?'proof will':'proofs will')+' be removed. The statements and inherited theories will stay in place. Undo restores the proofs together.'+kept+unassessed);
- const actions=el('div','headingActions proofActions');
+ const doc=editor.state.doc,owner=active,imports=importSet;
+ const {claims,skipped}=allProofDeletions(doc);
+ if(!claims.size){
+   blink(skipped?'No proof can be removed without losing a statement.':'No separate proofs to delete.');return
+ }
+ showDialog('Delete proofs');
+ const panel=el('div','proofSelection'),actions=el('div','headingActions proofActions');
  const cancel=button('Cancel',null,closeDialog);
- cancel.id='cancel'+action;
- const remove=button(label,'trash-2',()=>{
-   closeDialog();
-   if(active!==owner||editor.state.doc!==doc||!batchAvailable()||selective&&currentProofView()!==snapshot||
-      structural&&liveStructure()!==reading){
-     blink('The manuscript changed. Review it before deleting proofs.');return
+ cancel.id='cancelDeleteProofs';
+ const remove=button('Delete proofs','trash-2',null,'batchDanger');
+ remove.id='confirmDeleteProofs';remove.disabled=true;
+ actions.append(el('span','grow'),cancel,remove);
+ body.append(panel,actions);cancel.focus();
+ const current=()=>dialog.open&&panel.isConnected&&active===owner&&editor.state.doc===doc&&importSet===imports;
+ function populate(){
+   if(!current()){
+     if(panel.isConnected)panel.textContent='The manuscript changed. Close this dialog and review it again.';
+     return
    }
-   // The fold guard blocks keyboard deletions that touch hidden text.
-   // A confirmed manuscript operation includes proofs inside folded sections.
-   const tr=proofBatchEdit(changes,'proofs.remove');
-   if(!tr.docChanged){blink('No proofs were removed. The manuscript is unchanged.');return}
-   commitProofBatch(tr);
-   // Project the surviving badges and dependencies across the edit. Keep
-   // the original baseline for Undo and avoid running unrelated searches.
-   const view=currentProofView();
-   const retained=view?.generated?.size||skipped||view?.layout.units.some(u=>u.body.length||isSearch(u.kind)||u.kind==='proof');
-   if(!selective&&store.auto&&retained)requestCheck(false,true);
-   else{
-     if(view&&(selective||!retained)){
-       clearTimeout(proofRefreshTimer);
-       localBase=checkedMemory=null;
-       resetProofOutput();
-       if(!selective){
-         const bare=newProofView(view.layout);
+   const reading=liveStructure(),view=currentProofView();
+   if(!reading||!view){panel.textContent='Proof readings are unavailable. Close the dialog and try Assign badges.';return}
+   const groups=proofBadgeGroups(view,reading.proofs,claims);
+   const controls=el('div','proofPresets'),list=el('div'),summary=el('p');
+   list.id='proofKeepList';list.setAttribute('role','group');list.setAttribute('aria-label','Proofs to keep');
+   summary.id='proofDeleteSummary';summary.setAttribute('aria-live','polite');
+   const boxes=new Map();
+   function targets(){
+     return new Set(groups.flatMap(([code,rows])=>boxes.get(code).checked?[]:rows))
+   }
+   function refresh(){
+     const selected=targets(),requests=groups.find(([code])=>code==='request')?.[1]||[];
+     const lost=requests.filter(i=>selected.has(i)).length;
+     const count=selected.size-lost,kept=claims.size-requests.length-count;
+     summary.textContent=proofQuantity(count)+' will be deleted. '+proofQuantity(kept)+' will be kept.'+
+       (requests.length?' '+requests.length+(requests.length===1?' search request':' search requests')+
+        ' will be '+(lost?'deleted.':'kept.'):'');
+     summary.classList.toggle('removing',!!selected.size);
+     remove.disabled=!selected.size;
+     remove.textContent=lost?'Delete '+selected.size+(selected.size===1?' item':' items'):
+       count?'Delete '+proofQuantity(count):'Delete proofs'
+   }
+   function preset(name,label,explain,keep){
+     const action=button(label,null,()=>{
+       for(const [code,box] of boxes)box.checked=keep(code);
+       refresh()
+     });
+     action.id='keep'+name+'Proofs';action.title=explain;
+     action.setAttribute('aria-label',explain);
+     controls.append(action)
+   }
+   preset('All','Keep all','Keep every proof and search request',()=>true);
+   preset('No','Keep none','Clear every checkbox',()=>false);
+   preset('Ada','A','Keep proofs generated by Ada and search requests',code=>code==='request'||code.endsWith('A'));
+   preset('Saturated','S','Keep saturated proofs, unassessed proofs and search requests',
+     code=>code==='request'||code.startsWith('?')||code.startsWith('S'));
+   preset('Standard','I0 or I1','Keep proofs with I0 or I1, unassessed proofs and search requests',
+     code=>code==='request'||code.startsWith('?')||/I[01]A?$/.test(code));
+   for(const [code,rows] of groups){
+     const item=el('label'),box=el('input');
+     box.type='checkbox';box.value=code;box.checked=true;box.onchange=refresh;
+     boxes.set(code,box);
+     item.append(box,proofGroupMark(code),el('span','proofGroupCount',String(rows.length)));
+     list.append(item)
+   }
+   panel.replaceChildren(el('strong','','Which proofs should Ada keep?'),
+     el('p','','Keep the checked groups. Ada will delete the rest.'),controls,list,summary,
+     el('p','muted','Statements and inherited theories stay in place. Deleting a proof removes the sections and subsections inside it. Undo restores the whole selection.'));
+   if(skipped)panel.append(el('p','muted','Excluded '+skipped+' command'+(skipped===1?'':'s')+' that could not be removed safely.'));
+   refresh();
+   remove.onclick=()=>{
+     if(!current()||!batchAvailable()||currentProofView()!==view||liveStructure()!==reading){
+       closeDialog();blink('The manuscript or its badges changed. Review the selection again.');return
+     }
+     const selected=targets();
+     if(!selected.size)return;
+     const {changes,claims:actual}=allProofDeletions(doc,selected);
+     closeDialog();
+     if(!changes.length||actual.size!==selected.size||[...actual].some(i=>!selected.has(i))){
+       blink('The selection changed. No proofs were removed.');return
+     }
+     // One transaction, including folded proofs, preserves the undo boundary.
+     const tr=proofBatchEdit(changes,'proofs.remove');
+     if(!tr.docChanged){blink('No proofs were removed. The manuscript is unchanged.');return}
+     commitProofBatch(tr);
+     const next=currentProofView();
+     clearTimeout(proofRefreshTimer);
+     localBase=checkedMemory=null;
+     resetProofOutput();
+     if(next){
+       if(selected.size===claims.size&&!skipped&&!next.generated?.size&&
+          !next.layout.units.some(u=>u.body.length||isSearch(u.kind)||u.kind==='proof')){
+         const bare=newProofView(next.layout);
          setProofView(bare)
        }
        showProofView(currentProofView(),true);save()
      }
-     setVerification();busy(false)
+     setVerification();busy(false);
+     blink('Selection deleted. Undo restores it.')
    }
-   blink('Removed '+count+(count===1?' proof.':' proofs.')+' Undo restores them.')
- },'batchDanger');
- remove.id='confirm'+action;
- actions.append(el('span','grow'),cancel,remove);
- body.append(warning,details,actions);
- cancel.focus()
+ }
+ if(liveStructure())populate();
+ else{
+   panel.textContent='Reading proof badges…';
+   const ready=()=>{cleanup();populate()};
+   function cleanup(){
+     window.removeEventListener('ada-structure-ready',ready);
+     dialog.removeEventListener('close',cleanup)
+   }
+   window.addEventListener('ada-structure-ready',ready);
+   dialog.addEventListener('close',cleanup);
+   scheduleStructure(0)
+ }
 }
 function computeAllProofs(){
  if(!batchAvailable())return;
@@ -433,7 +511,4 @@ function finishProofBatch(done,m){
  runProofBatch(b)
 }
 $('#computeAllProofs').onclick=computeAllProofs;
-$('#deleteAllProofs').onclick=()=>confirmProofDeletion();
-$('#deleteUnbadgedProofs').onclick=()=>confirmProofDeletion('unbadged');
-$('#deleteUnsaturatedProofs').onclick=()=>confirmProofDeletion('unsaturated');
-$('#deleteNonstandardProofs').onclick=()=>confirmProofDeletion('nonstandard');
+$('#deleteProofs').onclick=confirmProofDeletion;

@@ -14,9 +14,9 @@ from ada import (
     _isDeclarationToken, _state, components, contextTokens, isInf,
 )
 from ada_search import (
-    _AnonymousScope, _checked_plan, _eligible_goal, _net_head, _net_names, _net_read,
+    _AnonymousScope, _branch_proposals, _checked_plan, _eligible_goal, _net_head, _net_names, _net_read,
     _net_rule, _net_seq, _net_sub, _net_terms, _net_text, _net_unify, _proposal_trace,
-    _record, _root_key, _sample, _scope_tokens,
+    _record, _root_key, _sample, _scope_tokens, _witness_route,
 )
 
 
@@ -38,12 +38,27 @@ def propose(trial, request, hints, row, budget, *, similar, pattern, max_depth,
     try:
         search = _Search(scope.trial, max_attempts, deadline, budget)
         proposal = search.plan(scope.request, max_depth, scope.preferred(nearby) if nearby else ())
-        if not proposal or monotonic() >= deadline:
+        if monotonic() >= deadline:
             return None
-        plan, batches = proposal
-        checked = _checked_plan(scope.trial, scope.request, plan)
+        label = 'Joint specialisation'
+        if proposal:
+            plan, batches = proposal
+            checked = _checked_plan(scope.trial, scope.request, plan)
+        else:
+            checked = None
         if not checked:
-            return None
+            # The graph can use an existing premise, but a fresh witness
+            # has to be introduced in a subargument of its own.
+            if max_depth < 3 or not search.needs_witness:
+                return None
+            for label, plan in _branch_proposals(scope.trial, scope.request, deadline):
+                search.charge()
+                checked = _checked_plan(scope.trial, scope.request, plan)
+                if checked:
+                    checked, batches = search.group_steps(scope.request, checked)
+                    break
+            if not checked:
+                return None
         result = scope.translate(checked)
         # A goal may supply every rule and premise in its own assumptions.
         # Use the editor's distinction between local and earlier evidence.
@@ -59,7 +74,7 @@ def propose(trial, request, hints, row, budget, *, similar, pattern, max_depth,
         return None
     if monotonic() >= deadline:
         return None
-    label, trace = _proposal_trace('Joint specialisation', checked, scope.trial._fixed_tokens)
+    label, trace = _proposal_trace(label, checked, scope.trial._fixed_tokens)
     route = 'direct' if local else 'reuse'
     _record(row, None, None, others=[(route, label, checked)], traces={id(checked): trace})
     row['economy'].update(simultaneous=batches, engineVersion=1)
@@ -103,6 +118,7 @@ class _Search:
         self.trial = trial
         self.remaining = attempts
         self.deadline = deadline
+        self.needs_witness = False
         badge = getattr(ada, 'search_badge', None)
         self.bound = badge[0] if badge else None
         # A graph holds entire candidate substitutions. Allow more on
@@ -180,7 +196,37 @@ class _Search:
 
         if all(self.known(t) for t in targets):
             return [['restate', str(_state(goals))]], 0
-        return self.solve(targets, depth)
+        solution = self.solve(targets, depth)
+        if not solution and local and not self.needs_witness:
+            self.needs_witness = _witness_route(self.trial, targets)
+        return solution
+
+    def group_steps(self, request, plan):
+        """Join independent neighbours in a subargument only after kernel replay."""
+        def blocks(steps):
+            for op in steps:
+                if op[0] == 'argument':
+                    yield from blocks(op[1])
+            yield steps
+
+        batches = 0
+        for block in blocks(plan):
+            for i in reversed(range(len(block) - 1)):
+                self.charge()
+                pair = block[i:i+2]
+                if any(len(op) != 4 or op[0] != 'apply' or op[3] for op in pair):
+                    continue
+                block[i:i+2] = [['rewrite', [op + [[]] for op in pair], []]]
+                try:
+                    # Simultaneous selections see the same earlier evidence.
+                    # This also checks the scope and final witness selection.
+                    if _checked_plan(self.trial, request, plan):
+                        batches += 1
+                        continue
+                except (ValueError, KeyError, RecursionError):
+                    pass
+                block[i:i+1] = pair
+        return plan, batches
 
     def known(self, term):
         # Index earlier inferences as intact evidence on first demand.

@@ -15,33 +15,35 @@ const lines=['// @imports '+JSON.stringify([parent]),'Theory 2 (Child).',
 const transfer=new DataTransfer(),input=get('upload');
 transfer.items.add(new File([lines.join('\n')],'Child.ada',{type:'text/plain'}));
 input.files=transfer.files;
-await input.onchange({target:input});await until(idle);
 const limit=n=>{
   get('limit').value=String(n);
   for(const type of ['input','change'])get('limit').dispatchEvent(new Event(type,{bubbles:true}))
 };
 const post=Worker.prototype.postMessage,grants=[];
-let release;
+let release,analyses=0;
 Worker.prototype.postMessage=function(packet,...args){
-  if(packet.batchPartial&&packet.searchLines?.length){
-    grants.push(packet.seconds);
-    if(grants.length===1&&packet.imports?.length){
+  if(packet.id==='inherit-prepare'){
+    analyses++;
+    if(analyses===1){
       release=()=>post.call(this,packet,...args);
       return
     }
   }
+  if(packet.batchPartial&&packet.searchLines?.length)grants.push(packet.seconds);
   return post.call(this,packet,...args)
 };
 try{
+  await input.onchange({target:input});
+  await until(()=>idle()&&release,30000);
   limit(2);get('computeAllProofs').click();
-  await until(()=>release||idle(),20000);
-  assert(release,'First search did not include the inherited theory');
   await wait(2200);
-  assert(!idle()&&get('timeLeft').textContent.includes('after preparation'),
+  assert(!idle()&&!grants.length&&!get('timeLeft').textContent,
     'Inherited preparation consumed the search budget '+get('checkStatus').textContent);
   release();await until(idle,10000);
   assert(grants.length===4&&grants[0]>1.7&&grants[0]<=2,'Short run failed '+grants);
-  get('deleteAllProofs').click();get('confirmDeleteAllProofs').click();
+  get('deleteProofs').click();
+  await until(()=>get('keepNoProofs')&&!get('keepNoProofs').disabled,30000);
+  get('keepNoProofs').click();get('confirmDeleteProofs').click();
   await until(idle);
   limit(40);get('computeAllProofs').click();await until(idle,15000);
   const retry=grants.slice(4);
@@ -50,5 +52,6 @@ try{
   const el=document.querySelector('.cm-content');
   const doc=(el.cmView?.view||el.cmView?.rootView?.view||el.cmTile.root.view).state.doc.toString();
   assert((doc.match(/QED\./g)||[]).length===4,'Incomplete batch '+doc);
-  return {grants}
+  assert(analyses===1,'Deletion triggered repeated inheritance checks');
+  return {analyses,grants}
 }finally{Worker.prototype.postMessage=post}

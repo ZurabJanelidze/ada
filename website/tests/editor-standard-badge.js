@@ -30,7 +30,7 @@ async function upload(raw){
 }
 async function dialog(expected){
  const source=read().source;
- id('checkUniformity').click();
+ id('assignBadges').click();
  await until(()=>idle()&&id('dialog').open,25000);
  const mark=find('#dialog .structureVerdict .structureBadge');
  assert((mark?.dataset.saturationBadge??null)===expected,id('dialog').innerText);

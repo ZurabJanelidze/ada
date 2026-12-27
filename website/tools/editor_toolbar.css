@@ -41,7 +41,7 @@ body #computeBar{margin:0;padding:6px 16px;gap:7px;flex-wrap:nowrap;min-height:4
 #computeBar #proofTime{grid-template-columns:113px;grid-template-rows:1fr;align-content:center;height:32px;margin-left:6px}
 #computeBar #proofTime:has(#timing:not(:empty)){grid-template-rows:1fr 1fr}
 #computeBar #proofTimes:not([hidden]){flex:0 0 93px;padding:0 3px 0 7px;border-left:1px solid var(--line);row-gap:1px}
-body #computeBar #limit{flex:1 1 110px;min-width:44px;max-width:190px}
+body #computeBar #limit{flex:1 1 44px;min-width:44px;max-width:190px}
 #computeBar #duration{width:6ch;flex:none;padding-right:4px}
 #computeBar .proofActions{gap:5px}
 #computeBar .proofActions>button{display:inline-flex;margin:0;padding-inline:9px}
@@ -55,7 +55,9 @@ body #computeBar #limit{flex:1 1 110px;min-width:44px;max-width:190px}
 #computeBar #run.running{color:#ac2141}
 #computeBar #combo,#computeBar #stopCompute span{display:none}
 #computeBar #stopCompute{width:30px;padding:0;justify-content:center}
-#computeBar .proofStatus{margin-left:auto;min-width:min-content;flex:1 0 315px;justify-content:flex-end;gap:6px}
+/* Keep the slider in place when Find and Check appear. Both times
+   share the status area with the output button and the proof filter. */
+#computeBar .proofStatus{margin-left:auto;min-width:min-content;flex:1 0 323px;justify-content:flex-end;gap:6px}
 #computeBar #openOutput{container-type:inline-size;flex:1 1 auto;max-width:405px;min-width:34px;overflow:hidden;margin-left:0}
 #computeBar #openOutput>span:first-of-type{display:inline}
 #computeBar #openOutput #checkStatus{display:block}
@@ -148,12 +150,12 @@ body .editorMenu{position:fixed;z-index:2000;background:white;border-radius:11px
  background-color:var(--mint);border-color:var(--teal)}
 #streamEngines select:focus-visible{outline:2px solid var(--teal);outline-offset:1px}
 #streamEngines select:disabled{opacity:.8;cursor:default}
-#editorHeader #proofOptionsPanel :is(#deleteUnbadgedProofs,#deleteUnsaturatedProofs,#deleteNonstandardProofs,#deleteAllProofs){color:#b52344;border:0}
-#editorHeader #proofOptionsPanel #deleteUnbadgedProofs{border-top:1px solid var(--line);margin-top:4px;height:39px}
-#editorHeader #proofOptionsPanel :is(#deleteUnbadgedProofs,#deleteUnsaturatedProofs,#deleteNonstandardProofs,#deleteAllProofs):enabled:hover{color:#a5193e;background:#fff0f4}
+#editorHeader #proofOptionsPanel #deleteProofs{color:#b52344;border:0}
+#editorHeader #proofOptionsPanel #deleteProofs{border-bottom:1px solid var(--line);margin-bottom:4px;height:37px}
+#editorHeader #proofOptionsPanel #deleteProofs:enabled:hover{color:#a5193e;background:#fff0f4}
 #editorHeader #proofOptionsPanel [role=switch]{flex-direction:row-reverse;justify-content:space-between;gap:12px}
 #editorHeader #proofOptionsPanel .switch{display:inline-block;flex:none}
-#editorHeader #proofOptionsPanel :is(#autoRecheck,#checkAfterSearch,#insertSteps,#deleteUnbadgedProofs,#deleteUnsaturatedProofs,#deleteNonstandardProofs,#deleteAllProofs)>span:not(.switch),
+#editorHeader #proofOptionsPanel :is(#autoRecheck,#checkAfterSearch,#insertSteps,#deleteProofs)>span:not(.switch),
 #editorHeader #proofOptionsPanel [role=switch] span span{display:inline;white-space:nowrap;width:auto;font-size:13px}
 #editorHeader #proofOptionsPanel #insertSteps>span:last-child:after{content:none}
 #editorHeader #proofOptionsPanel [role=switch]{padding:0 10px}
@@ -176,9 +178,6 @@ body .editorMenu{position:fixed;z-index:2000;background:white;border-radius:11px
  #computeBar .proofActions>button#computeAllProofs>span{display:none}
  #computeBar .proofActions>button#computeAllProofs{width:33px}
  #source .toolbar #formulators span{display:none}
-}
-@media(max-width:860px){
- #computeBar .proofStatus{flex-basis:285px}
 }
 @media(max-width:920px){
  #editorHeader{gap:3px;padding-inline:6px}
@@ -244,7 +243,6 @@ body .editorMenu{position:fixed;z-index:2000;background:white;border-radius:11px
    Keep the filter and count together when the line warnings also appear. */
 @media(min-width:781px){
  #computeBar:has(#proofTimes:not([hidden])){flex-wrap:wrap}
- #computeBar:has(#proofTimes:not([hidden])) #limit{flex-basis:44px}
 }
 @media(max-width:480px){
  #computeBar #proofNavigation{flex-wrap:wrap;justify-content:flex-end;max-width:calc(100vw - 56px)}

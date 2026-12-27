@@ -63,8 +63,8 @@ function restoreProofs(){''')
     if 'function insertBatchProof(done,m)' in html:
         # Deleting the paragraphs clears all verdicts. Keep only their
         # fingerprints so Undo can restore the corresponding badges.
-        marker = 'const bare=newProofView(view.layout);'
-        html = once(html, marker, marker + '\n       retainOrigins(bare);')
+        marker = 'const bare=newProofView(next.layout);'
+        html = once(html, marker, marker + '\n         retainOrigins(bare);')
         # Streaming editor. Commit each checked item immediately, even on Stop.
         html = once(html, 'runProofBatch(b,{change,value:header.value});',
                     'runProofBatch(b,{change,value:header.value,outcome:compactStrategy(m.rows[g.start])});')

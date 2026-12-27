@@ -21,7 +21,7 @@ async function load(lines){
  return e.cmView?.view||e.cmView?.rootView?.view||e.cmTile?.root?.view
 }
 async function scan(){
- id('checkUniformity').click();
+ id('assignBadges').click();
  await until(()=>idle()&&id('dialog').open,25000);
  const text=id('dialog').innerText;
  id('close').click();

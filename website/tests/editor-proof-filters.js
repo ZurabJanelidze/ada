@@ -95,27 +95,52 @@ select('unbadged');
 move('nextUnbadged',13);
 assert(source()===original,'Navigation changed the source');
 
+const boxes=()=>[...document.querySelectorAll('#proofKeepList input[type=checkbox]')];
+const kept=()=>boxes().filter(b=>b.checked).map(b=>b.value).sort().join();
+const all=['S2I1','S2','I0','S2I2','?'].sort().join();
+const summary=()=>id('proofDeleteSummary').textContent;
+async function deletion(){
+  click('deleteProofs');
+  await until(()=>boxes().length&&id('keepNoProofs')&&!id('keepNoProofs').disabled,30000);
+  assert(id('dialog').open&&document.activeElement===id('cancelDeleteProofs'),'Expected focus on Cancel');
+  assert(kept()===all&&boxes().length===5,'Wrong badge types or duplicate I0 rows '+kept());
+  assert(id('confirmDeleteProofs').disabled,'Opening deletion selected proofs for removal')
+}
+function choose(scope){
+  if(scope==='Manual'){
+    // Two proofs share I0. Keep both together with the duplicated replacement
+    // and the unassessed citation. The other two badges must be removed.
+    click('keepNoProofs');
+    assert(!kept()&&/6 proofs will be deleted/i.test(summary()),'Keep none miscounted '+summary());
+    click('keepAllProofs');
+    assert(kept()===all&&id('confirmDeleteProofs').disabled,'Keep all was not safe');
+    for(const b of boxes())if(['S2I1','S2I2'].includes(b.value))b.click();
+    assert(kept()==='?,I0,S2','Wrong set of manual selections '+kept())
+  }else{
+    click('keep'+scope+'Proofs');
+    const expected=scope==='Standard'?'?,I0,S2I1':'?,S2,S2I1,S2I2';
+    assert(kept()===expected,'Unexpected '+scope+' selection '+kept())
+  }
+  assert(!id('confirmDeleteProofs').disabled&&/2 proofs will be deleted/i.test(summary())&&
+    /4 proofs will be kept/i.test(summary()),'Wrong selection preview '+summary())
+}
 async function removeAndUndo(scope,removed,after){
-  const suffix=scope+'Proofs';
-  const request='delete'+suffix,cancel='cancelDelete'+suffix,confirm='confirmDelete'+suffix;
-  click(request);
-  assert(id('dialog').open&&/\b2 proofs\b/i.test(id('dialog').innerText)&&
-    document.activeElement===id(cancel),'Expected confirmation for two '+scope+' proofs');
-  click(cancel);
+  await deletion();
+  choose(scope);
+  click('cancelDeleteProofs');
   assert(!id('dialog').open&&source()===original,'Cancelling deletion changed the draft');
   counts(6,2);
-  click(request);
-  click(confirm);
+  await deletion();
+  choose(scope);
+  click('confirmDeleteProofs');
   await until(idle);
   const expected=lines.filter((_,i)=>!removed.includes(i+1)).join('\n');
   assert(source()===expected,scope+' deletion changed the wrong lines.\n'+source());
   await ready();
   counts(4,after);
-  // A count of zero disables jumping but must leave the selector usable.
-  const empty=scope.toLowerCase();
-  if(jumps[empty]){
-    select(empty);
-    assert(id(jumps[empty]).getClientRects().length&&id(jumps[empty]).disabled,'Missing zero-count filter')
+  if(!after){
+    select('unsaturated');
+    assert(id(sat).getClientRects().length&&id(sat).disabled,'Missing zero-count filter')
   }
   select('unbadged');
   click('undo');
@@ -123,19 +148,47 @@ async function removeAndUndo(scope,removed,after){
   await ready();
   counts(6,2)
 }
-await removeAndUndo('Nonstandard',[9,14],2);
-await removeAndUndo('Unsaturated',[11,12,16],0);
+await removeAndUndo('Manual',[7,14],2);
+await removeAndUndo('Standard',[9,14],2);
+await removeAndUndo('Saturated',[11,12,16],0);
 // A saved reading cannot override the checked proof inputs.
 assert(!window.adaRestoreStructure(structuredClone(read())),'Accepted a serialised reading without replay');
-click('deleteNonstandardProofs');
+await deletion();
+choose('Standard');
 assert(window.adaRestoreStructure(read()),'The current reading was lost');
-click('confirmDeleteNonstandardProofs');
+click('confirmDeleteProofs');
 assert(!id('dialog').open&&source()===original,'A superseded selection removed proofs');
-click('deleteUnsaturatedProofs');
+await deletion();
+choose('Saturated');
 view.dispatch({changes:{from:0,insert:'// New note\n'}});
 assert(!read()&&id(sat).disabled,'An edit left stale navigation active');
-click('confirmDeleteUnsaturatedProofs');
+click('confirmDeleteProofs');
 assert(source()==='// New note\n'+original,'Stale dialog removed text after an edit');
 await ready();
 counts(6,2);
-return {dropdown:true,unsaturated:2,nonstandard:2,folded:true,wrap:true,cancel:true,undo:true,unknownPreserved:true,staleGuard:true};
+
+// A complete proof can have no S, I or A. This must be a separate
+// selectable group from an unfinished proof whose grade is unknown.
+const ungraded=[
+  ...lines.slice(0,4),
+  'Theorem 1.4. V(b,b).',
+  'Conclude M(P(),P()). Conclude by Axiom 1.2 with (u,v,w) ↦ (V(v,v)): V(b,b). QED.',
+  'Theorem 1.5. V(d,d).',
+  'Conclude V(d,d) by citation. QED.'
+];
+const next=new DataTransfer();
+next.items.add(new File([ungraded.join('\n')],'Unknown.ada',{type:'text/plain'}));
+input.files=next.files;
+await input.onchange({target:input});
+await ready();
+assert(read().structureLines[5].saturationBadge===''&&read().structureLines[7].saturationBadge===null,
+  'Expected one unbadged proof and one unassessed proof');
+click('deleteProofs');
+await until(()=>boxes().length===2,30000);
+assert(kept()===',?','Missing separate unbadged and unassessed groups');
+boxes().find(b=>b.value==='').click();
+assert(kept()==='?'&&/1 proof will be deleted/i.test(summary()),'Wrong no-badge preview '+summary());
+click('confirmDeleteProofs');
+await until(idle);
+assert(source()===ungraded.filter((_,i)=>i!==5).join('\n'),'Unassessed proof was removed with the unbadged proof');
+return {keepMultiple:true,dropdown:true,unsaturated:2,nonstandard:2,folded:true,wrap:true,cancel:true,undo:true,unknownPreserved:true,staleGuard:true};

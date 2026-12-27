@@ -1,36 +1,22 @@
 // These preferences apply to new searches on this device. Freeze them per
 // request so that parallel attempts and their final replay agree.
 const uniformNext=$('#nextNonuniform');
-function searchPreference(name,defaultValue){
- const button=$('#'+name+'Search'),key='ada-proof-editor-'+name+'-search';
- let value=defaultValue;
- try{value=(localStorage.getItem(key)??String(defaultValue))==='true'}catch{}
- button.onclick=()=>{
-   if(button.disabled)return;
-   value=!value;
-   try{localStorage.setItem(key,String(value))}catch{}
-   refreshSearchFilters();
-   const on={uniform:'New proofs must use uniform steps.',
-     saturated:'New proofs must be saturated. This includes uniformity.',
-     standard:'New proofs must use only standard specialisations.'};
-   const off={uniform:'Uniform search is off. Jake and Iris still require saturation.',
-     saturated:'The saturation filter is off. Jake and Iris still require saturation.',
-     standard:'Search may use non-standard specialisations.'};
-   blink((value?on:off)[name])
- };
- return {button,get enabled(){return value}}
-}
-const uniformFilter=searchPreference('uniform',true);
-const saturatedFilter=searchPreference('saturated',false);
-const standardFilter=searchPreference('standard',false);
-const badgeChoice=$('#badgeSearch'),badgeBound=$('#badgeBound'),badgeHelp=$('#badgeSearchHelp');
+const badgeSaturated=$('#badgeSaturated'),badgeBound=$('#badgeBound'),badgeInjection=$('#badgeInjection');
 const badgePreference='ada-proof-editor-badge-search';
+const badgeStops=[...document.querySelectorAll('#badgeStops button')];
+let requireS=false;
 try{
  const saved=JSON.parse(localStorage.getItem(badgePreference));
- if(saved&&[...badgeChoice.options].some(option=>option.value===saved.code)){
-   badgeChoice.value=saved.code;
-   if(Number.isSafeInteger(saved.bound)&&saved.bound>=0)badgeBound.value=saved.bound
+ const code=typeof saved?.code==='string'&&/^S?(?:I[012])?$/.test(saved.code)?saved.code:'';
+ requireS=code.startsWith('S');
+ let rank=code.includes('I')?Number(code.at(-1)):3;
+ if(saved?.version!==2){
+   // Old profiles could combine several switches with the badge selector.
+   requireS||=localStorage.getItem('ada-proof-editor-saturated-search')==='true';
+   if(localStorage.getItem('ada-proof-editor-standard-search')==='true')rank=Math.min(rank,1)
  }
+ badgeInjection.value=rank;
+ if(Number.isSafeInteger(saved?.bound)&&saved.bound>=0)badgeBound.value=saved.bound
 }catch{}
 function badgeLimit(){
  return badgeBound.validity.valid&&Number.isSafeInteger(badgeBound.valueAsNumber)?badgeBound.valueAsNumber:null
@@ -41,52 +27,49 @@ function saveBadgeChoice(){
    blink('Enter a whole number from zero upwards, or leave the limit empty.')
  }
  badgeBound.dataset.previous=badgeBound.value;
- try{localStorage.setItem(badgePreference,JSON.stringify({code:badgeChoice.value,bound:badgeLimit()}))}catch{}
+ const code=(requireS?'S':'')+(badgeInjection.value==='3'?'':'I'+badgeInjection.value);
+ try{localStorage.setItem(badgePreference,JSON.stringify({version:2,code,bound:badgeLimit()}))}catch{}
  refreshSearchFilters()
 }
 badgeBound.dataset.previous=badgeBound.value;
-badgeChoice.onchange=badgeBound.oninput=saveBadgeChoice;
+badgeSaturated.onclick=()=>{requireS=!requireS;saveBadgeChoice()};
+badgeBound.oninput=badgeInjection.oninput=saveBadgeChoice;
+for(const button of badgeStops)button.onclick=()=>{
+ badgeInjection.value=button.dataset.position;saveBadgeChoice()
+};
 function searchFilters(snapshot){
- const code=badgeChoice.value;
- const saturatedSearch=snapshot?.saturatedSearch??(code.startsWith('S')||saturatedFilter.enabled);
- // Preserve explicit nulls when replaying a request without a limit.
- const badgeBound=snapshot&&'badgeBound' in snapshot?snapshot.badgeBound:code.startsWith('S')?badgeLimit():null;
- const badgeInjection=snapshot&&'badgeInjection' in snapshot?snapshot.badgeInjection:code.includes('I')?Number(code.at(-1)):null;
- return {
-   uniformSearch:saturatedSearch||(snapshot?.uniformSearch??uniformFilter.enabled),
-   saturatedSearch,badgeBound,badgeInjection,
-   standardSearch:supportsStandard()&&(snapshot?.standardSearch??standardFilter.enabled)
- }
+ const saturatedSearch=snapshot?.saturatedSearch??requireS;
+ // Keep explicit nulls in packets for a search with an unbounded S or I off.
+ const badgeBound=snapshot&&'badgeBound' in snapshot?snapshot.badgeBound:saturatedSearch?badgeLimit():null;
+ const badgeInjection=snapshot&&'badgeInjection' in snapshot?snapshot.badgeInjection:currentI();
+ return {uniformSearch:saturatedSearch,saturatedSearch,badgeBound,badgeInjection}
+}
+function currentI(){
+ return badgeInjection.value==='3'?null:badgeInjection.valueAsNumber
 }
 function refreshSearchFilters(busy=$('#searchEngine').disabled){
- const options=searchFilters();
- const reflect=(item,value,locked=false)=>{
-   item.button.setAttribute('aria-checked',String(value));
-   item.button.disabled=busy||locked
- };
- reflect(uniformFilter,options.uniformSearch,options.saturatedSearch);
- const saturatedBadge=badgeChoice.value.startsWith('S');
- reflect(saturatedFilter,options.saturatedSearch,saturatedBadge);
- badgeChoice.disabled=badgeBound.disabled=busy;
- badgeBound.hidden=badgeBound.labels[0].hidden=!saturatedBadge;
- const required=(saturatedBadge?'S'+(options.badgeBound??''):'')+
-   (options.badgeInjection===null?'':'I'+options.badgeInjection)+'A';
- const constraint=['Use all arguments in order or none.','Keep the original order. Omissions are allowed.',
-   options.standardSearch?'The standard filter also requires the original order.':'Reordering is allowed. Repetitions are excluded.'][options.badgeInjection];
- const n=options.badgeBound;
- const limit=n===null?'':n===0?'Pass on no arguments. ':'Pass on at most '+n+' argument occurrence'+(n===1?'':'s')+'. ';
- badgeHelp.replaceChildren(el('strong','',required),document.createTextNode(' · '+
-   (badgeChoice.value?limit+(constraint||'The proof must be saturated.'):'Ada generates the proof. The filters below still apply.')));
- badgeChoice.title='S requires saturation. Each occurrence passed on by a replacement counts towards n. A is automatic.';
- reflect(standardFilter,options.standardSearch,!supportsStandard());
- $('#deleteNonstandardProofs').disabled=busy||!supportsStandard();
- uniformFilter.button.title=options.saturatedSearch?'Saturated proofs are always uniform. The current search requires saturation.':
-   'Require uniform steps and specialisation templates.';
- standardFilter.button.title=supportsStandard()?'Use formal inputs at most once each, in their original order. Unused inputs are allowed.':
-   'Select kernel v57 or later to search for standard specialisations.';
+ badgeSaturated.disabled=badgeBound.disabled=badgeInjection.disabled=busy;
+ badgeSaturated.setAttribute('aria-checked',String(requireS));
+ $('#badgeLimitRow').hidden=!requireS;
+ const rank=currentI(),n=requireS?badgeLimit():null;
+ for(const button of badgeStops){
+   button.disabled=busy;
+   button.setAttribute('aria-pressed',String(button.dataset.position===badgeInjection.value))
+ }
+ const label=rank===null?'Off':'I'+rank;
+ badgeInjection.setAttribute('aria-valuetext',label);
+ const code=(requireS?'S'+(n??''):'')+(rank===null?'':label)+'A';
+ $('#badgeSearchHelp strong').textContent=code;
+ const descriptions=[
+   'Pass on all arguments in order or none.',
+   'Keep arguments in order without repetition. Omissions are allowed.',
+   'Allow omissions and reordering without repetition.',
+   'Arguments may be repeated, reordered or omitted.'
+ ];
+ $('#badgeExplanation').textContent=n===0?'No replacement may pass on any arguments.':descriptions[rank??3]
 }
 refreshSearchFilters();
-$('#checkUniformity').onclick=()=>requestCheck(true,true,false,true);
+$('#assignBadges').onclick=()=>requestCheck(true,true,false,true);
 
 const saturationNext=$('#nextUnsaturated');
 function structureDiagnostics(cell,raw,results){
@@ -207,7 +190,7 @@ uniformNext.onclick=()=>nextStructureLine('uniformity');
 saturationNext.onclick=()=>nextStructureLine('saturation');
 
 function showUniformity(issues,details,clash){
- showDialog('Saturation and uniformity');
+ showDialog(details?'Proof badges':'Saturation and uniformity');
  if(details){
    const report=el('div','structureVerdict');
    for(const [label,count,kind] of [['Unsaturated',details.saturation,'openSlots'],['Non-uniform',details.uniformity,'mixed']]){
@@ -218,8 +201,18 @@ function showUniformity(issues,details,clash){
    }
    if(details.badge)report.append(editorStructureBadge(details.badge,'Theory'));
    body.append(report);
+   if(details.groups?.length){
+     const totals=el('div');totals.id='badgeTotals';
+     const count=details.groups.reduce((sum,[,claims])=>sum+claims.length,0);
+     body.append(el('strong','',proofQuantity(count)+' in this manuscript'),totals);
+     for(const [code,claims] of details.groups){
+       const item=el('span');
+       item.append(proofGroupMark(code),el('span','proofGroupCount',String(claims.length)));
+       totals.append(item)
+     }
+   }
    if(details.incomplete)body.append(el('p','structurePartial','Scan incomplete. Some statements or steps are unfinished or could not be inspected. Counts cover only the lines ADA could read.'));
-   body.append(el('p','muted','This scan covers the current manuscript and its proofs. Inherited manuscripts were not rescanned. Proof verdicts are unchanged.'));
+   body.append(el('p','muted','Badges describe the local deductions. This scan leaves proof verdicts and Ada generation credit unchanged.'));
    if(details.saturation&&details.uniformity)
      body.append(el('p','muted','A line can appear in both counts.'))
  }
@@ -255,7 +248,9 @@ function finishUniformity(task,m){
    return
  }
  const report=captureStructure(m);
- const badge=qualifiedBadge(report?.saturationBadge,generatedTheory(badgeView(editor.state.doc)));
+ const view=currentProofView();
+ const badge=qualifiedBadge(report?.saturationBadge,generatedTheory(view));
+ const groups=report&&view?proofBadgeGroups(view,structureProofs(report,view)):[];
  const prior=editor.state.field(statuses);
  // Preserve confirmation states, pending proofs and unrelated warnings.
  const next=m.rows.map((r,i)=>{
@@ -271,5 +266,5 @@ function finishUniformity(task,m){
  const text=incomplete?'Scan incomplete.':issues.all.length?
    saturation+' unsaturated · '+uniformity+' non-uniform':'Saturated and uniform.';
  summary(issues.all.length||incomplete?'incomplete':'good',text);
- showUniformity(issues.all,{incomplete,saturation,uniformity,badge})
+ showUniformity(issues.all,{incomplete,saturation,uniformity,badge,groups})
 }

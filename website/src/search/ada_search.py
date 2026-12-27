@@ -666,6 +666,26 @@ def _prioritise(methods, advice):
     return tuple(sorted(methods, key=rank))
 
 
+def _witness_route(trial, results):
+    """Does a visible rule give a requested conclusion from an existence claim?"""
+    heads = {_net_head(t) for t in results if not _net_rule(t)}
+    if not heads:
+        return False
+    for law in trial._available():
+        if not isInf(law) or heads.isdisjoint(_rule_tokens(law)):
+            continue
+        # A criterion can supply two implications. Only the direction
+        # which *requires* the witness can establish the requested fact.
+        info = _branch_rule(law, frozenset(trial._fixed_tokens & _rule_tokens(law)))
+        if _r_head(info) != _R_ALL:
+            continue
+        for rule in (info, *info[3]):
+            if (_r_head(rule) == _R_ALL and any(_r_head(h) == _R_EXISTS for h in rule[2])
+                    and any(_r_head(g) in heads for g in rule[3])):
+                return True
+    return False
+
+
 def _structured_methods(trial, request, shared, inferences, scoped_first):
     """Order general rule planners by the structure of the current query."""
     # Local premises can supply witnesses or a choice of cases even
@@ -1019,6 +1039,8 @@ def _structured_methods(trial, request, shared, inferences, scoped_first):
             # inside a defined hypothesis.
             if terms or set(map(_net_head, premises)).intersection(d.token for d in trial._definitions):
                 scoped_methods += (_defined_outputs_proposals,)
+        if args and not outputs and not nested and not equations and _witness_route(trial, results):
+            scoped_methods = (_branch_proposals,) + scoped_methods
         if scoped_methods:
             methods = tuple(dict.fromkeys(scoped_methods + methods))
         # Give short chains in a scoped argument an early turn, before
@@ -1051,10 +1073,14 @@ def _search_anonymous(
     inferences = all(map(isInf, components(request)))
     direct_label = 'Direct proof'
     traces = {}
+    # Keep the initial allowances for short searches. Longer manual limits
+    # also widen the number of candidate applications in each bounded pass.
+    # The deadlines and the request's remaining attempt count still apply.
+    effort = max(1.0, budget / 10)
     if inferences and max_depth >= 2:
         # Strategy 01 plans locally with an evidence-sensitive path. Its
         # output is a proposal until replay succeeds in the private context.
-        cap = min(2048, max_attempts // 4)
+        cap = min(int(2048 * effort), max_attempts // 4)
         planner = _LocalPlans(cap, start + budget * 0.20)
         local = private._branch()
         try:
@@ -1068,11 +1094,11 @@ def _search_anonymous(
             pass
         max_attempts -= cap - planner.remaining
         if not direct and max_attempts >= 8:
-            cap = min(4096, max_attempts // 4)
+            cap = min(int(4096 * effort), max_attempts // 4)
             search = _CombiningSearch(cap, start + budget * 0.40)
             local = private._branch()
             try:
-                if search.solve(local, request, min(18, max_depth)):
+                if search.solve(local, request, min(int(18 * effort), max_depth)):
                     steps = _proof_recipe(local, 0)
                     if _reuse_proof(private._branch(), request, steps):
                         direct = steps
@@ -1332,7 +1358,7 @@ def _search_anonymous(
             # Leave time for translation and replay of a completed plan.
             if direct or choices:
                 end = min(end, monotonic() + 0.18)
-            library = _WithTheorems(trial, min(145000, max_attempts // 2), end)
+            library = _WithTheorems(trial, min(int(145000 * effort), max_attempts // 2), end)
             applications = (
                 ('Equality substitution', _transport_search),
                 ('Witness selection', _witness_search),
@@ -4033,7 +4059,12 @@ class _BranchClosure(_GuardedRules):
             (binder,) = g[1]
             for term in terms:
                 inst = tuple(_branch_standard(_r_sub(f, {binder: term})) for f in g[2])
-                if not all(h in paths for h in inst):
+                # This is only a test for promising witnesses. An equation
+                # which becomes t=t on substitution does not require a
+                # separate reflexivity theorem to suggest the candidate.
+                # The fresh name's actual equations must still be derived
+                # below and the entire subargument replayed.
+                if not all(h in paths or (_r_head(h) == _R_EQ and h[1] == h[2]) for h in inst):
                     continue
                 name = self.fresh('w')
                 wanted = tuple(_branch_standard(_r_sub(f, {binder: name})) for f in g[2])

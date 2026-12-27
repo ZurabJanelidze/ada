@@ -788,8 +788,8 @@ if(step===13) {
   testEditor.view.dispatch({changes:{from:at,to:at+14,insert:'Conclude F(y).'},userEvent:'input.type'});
   // Save in the same tick, before the typing debounce can update the badges.
   assert(await open(testEditor.saveSource())==='review,review,review,confirmed','only affected proofs need review');
-  // The inherited check has its own total. A declarations-only child
-  // must not report a proof, even when the parent has a verified theorem.
+  // The inherited check runs in the background. A declarations-only
+  // child must reuse the prepared parent without counting its proofs.
   const parent={title:second.title,filename:'Parent.ada',alias:'Parent',inherited:true,
     parents:[],source:legacy.slice(legacy.search(/^Theory 1/m))};
   await open('// @imports '+JSON.stringify([parent])+'\nTheory 2 ('+second.theorem+').\nFormulators 2.1. S().\n');
@@ -797,8 +797,8 @@ if(step===13) {
   select('#run').click();
   await until(()=>!testEditor.checking);
   const inherited=imported();
-  assert(inherited.join()==='0/1 Inherited · 0 of 1 proof verified,1/1 Inherited · 1 of 1 proof verified',
-    'inherited proof count: '+inherited);
+  assert(!inherited.length&&testEditor.result()?.response.reusedImports===1,
+    'The prepared parent was checked again: '+inherited);
   assert(select('#openOutput .proofProgress').hidden&&select('#checkStatus').textContent==='2 lines checked',
     'declarations must stay out of the proof tally');
   // Load the actual published edition again, including its pinned parent.
@@ -821,8 +821,8 @@ if(step===13) {
     'editor failed to reuse the pinned parent chain: '+localCounts+' '+testEditor.verdicts);
   assert(localCounts.join()==='0/1 0 of 1 proof verified,1/1 1 of 1 proof verified',
     'restored imports appeared in editor progress: '+localCounts);
-  // A device without a shared context verifies the source once. On
-  // the next check use that strict fallback result inside this tab.
+  // Losing access to the publication cache must not invalidate a
+  // prepared editor context. Both parents stay available offline.
   const {resolve,remember}=window.adaContexts;
   let transient=false;
   window.adaContexts.resolve=async()=>[];
@@ -833,13 +833,13 @@ if(step===13) {
   try{
     select('#run').click();
     await until(()=>!testEditor.checking);
-    assert(testEditor.result()?.response.reusedImports===0&&testEditor.verdicts.join()==='confirmed',
-      'the cold pass must independently verify the inputs');
-    assert(transient,'newly verified imports must stay in this tab');
+    assert(testEditor.result()?.response.reusedImports===2&&testEditor.verdicts.join()==='confirmed',
+      'The editor lost its prepared context without the publication cache');
+    assert(!transient,'Repeated checks must not store the same parents again');
   }finally{Object.assign(window.adaContexts,{resolve,remember})}
   select('#run').click();
   await until(()=>!testEditor.checking);
-  assert(testEditor.result()?.response.reusedImports===2,'the cold pass did not retain its verified imports');
+  assert(testEditor.result()?.response.reusedImports===2,'the editor lost its verified imports');
   // An explicit Python export needs the original proof commands. A
   // cancelled export must leave ordinary context reuse intact.
   const anchor=HTMLAnchorElement.prototype,click=anchor.click,downloads=[];
@@ -856,7 +856,7 @@ if(step===13) {
     assert(testEditor.result()?.response.reusedImports===2&&!downloads.length,'cancelled export leaked into a check');
     testEditor.exportPython();
     await until(()=>!testEditor.checking);
-    assert(downloads.length===1&&testEditor.result()?.response.reusedImports===0&&
+    assert(downloads.length===1&&testEditor.result()?.response.reusedImports===2&&
       testEditor.result()?.response.pythonTheory,'Python export omitted procedural proofs');
   }finally{anchor.click=click}
   select('#editCover').click();
@@ -892,8 +892,10 @@ if(step===14) {
   // Recreate the same proof through ADA before saving the independent draft.
   // The two earlier, hand-written versions must retain their own attribution.
   if(select('#autoRecheck').getAttribute('aria-checked')==='true')select('#autoRecheck').click();
-  select('#deleteAllProofs').click();
-  select('#confirmDeleteAllProofs').click();
+  select('#deleteProofs').click();
+  await appear('#keepNoProofs:enabled');
+  select('#keepNoProofs').click();
+  select('#confirmDeleteProofs').click();
   select('#computeAllProofs').click();
   // The proof completes after the save dialog opens. Clearing storage below
   // makes the next page depend entirely on the server's saved manuscript.
@@ -1367,7 +1369,7 @@ if(step===28) {
     return post.call(this,data,...options);
   };
   try {
-    select('#checkUniformity').click();
+    select('#assignBadges').click();
     await until(()=>select('#dialog').open&&select('#stopCompute').disabled,30000);
     const report=select('#dialog').innerText;
     assert(report.includes('Saturated')&&report.includes('Uniform')&&select('#dialog [data-structure=S]')&&!report.includes('Scan incomplete'),report);

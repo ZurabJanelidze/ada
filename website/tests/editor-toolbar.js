@@ -39,7 +39,7 @@ function checkClosedMenu(){
 }
 checkClosedMenu();
 let openAppearance;
-const filterJumps={unbadged:'nextUnbadged',unsaturated:'nextUnsaturatedProof',nonstandard:'nextNonstandardProof',noFreeSlots:'nextNoFreeSlotsProof'};
+const filterJumps={unbadged:'nextUnbadged',unsaturated:'nextUnsaturatedProof'};
 function layout(scope='unbadged'){
   for(const row of rows)assert(row.scrollWidth<=row.clientWidth+1,'Toolbar overflow '+row.id+' '+row.scrollWidth);
   for(const [key,name] of Object.entries(filterJumps))
@@ -60,17 +60,17 @@ assert(id('renderAll').innerText.trim()||accessible(id('renderAll').lastElementC
 const top=box(rows[2]).bottom;
 assert(top<=(innerWidth<=780?185:150),'Crowded header '+top);
 const filter=id('proofFilterMenu'),choices=id('proofFilterMenuPanel');
-assert(filter.innerText.includes('No badge')&&choices.hidden,'Expected No badge as the default filter');
+assert(filter.innerText.includes('No A')&&choices.hidden,'Expected No A as the default filter');
 press(filter,'ArrowDown');
 assert(choices.contains(document.activeElement),'Keyboard did not enter the proof filter');
 press(document.activeElement,'End');
-assert(document.activeElement.dataset.scope==='noFreeSlots','Could not reach No FS from keyboard');
+assert(document.activeElement.dataset.scope==='unsaturated','Could not reach No S from keyboard');
 press(document.activeElement,'Escape');
-assert(choices.hidden&&document.activeElement===filter&&filter.innerText.includes('No badge'),
+assert(choices.hidden&&document.activeElement===filter&&filter.innerText.includes('No A'),
   'Escape should preserve the filter and restore focus');
-for(const [scope,label] of [['unsaturated','No S'],['nonstandard','No Std'],['noFreeSlots','No FS'],['unbadged','No badge']]){
+for(const [scope,label] of [['unsaturated','No S'],['unbadged','No A']]){
   const panel=open('proofFilterMenu'),items=Array.from(panel.querySelectorAll('button[data-scope]'));
-  assert(panel===choices&&items.length===4&&panel.scrollWidth<=panel.clientWidth+1&&
+  assert(panel===choices&&items.length===2&&panel.scrollWidth<=panel.clientWidth+1&&
     box(panel).top>=box(filter).bottom&&box(panel).bottom<=innerHeight,'Clipped proof filter menu');
   for(const item of items){
     const r=box(item);
@@ -87,7 +87,7 @@ for(const [scope,label] of [['unsaturated','No S'],['nonstandard','No Std'],['no
 for(const [menu,items] of Object.entries({
   theoryMenu:['editCover','importFolder','depGraph'],viewMenu:['displaySettings','headings','axiomsFirst'],
   helpMenu:['guide','examples'],exportMenu:['exportPDF','exportLatex'],
-  proofOptions:['proofKernel','checkAfterSearch','autoRecheck','insertSteps','showInferredInputs','deleteUnbadgedProofs','deleteUnsaturatedProofs','deleteNonstandardProofs','deleteAllProofs']
+  proofOptions:['proofKernel','badgeSaturated','assignBadges','checkAfterSearch','autoRecheck','insertSteps','showInferredInputs','deleteProofs']
 })){
   const panel=open(menu);
   if(menu==='theoryMenu')openAppearance=menuAppearance(menu);
@@ -103,6 +103,18 @@ for(const [menu,items] of Object.entries({
   }
   if(menu==='proofOptions'){
     assert(panel.textContent.includes('Proof strategies'),'No strategy viewer');
+    assert(id('assignBadges').innerText.trim()==='Assign badges'&&id('deleteProofs').innerText.trim()==='Delete proofs…',
+      'Missing badge actions');
+    assert(!panel.querySelector('#uniformSearch,#saturatedSearch,#standardSearch,#checkUniformity,#deleteUnbadgedProofs,#deleteAllProofs,#deleteUnsaturatedProofs,#deleteNonstandardProofs'),
+      'Obsolete proof controls still in menu');
+    const requirement=id('badgeSearchControl'),injection=id('badgeInjection');
+    assert(panel.contains(requirement)&&!requirement.querySelector('select')&&
+      requirement.contains(id('badgeSaturated'))&&id('badgeSaturated').getAttribute('role')==='switch'&&
+      requirement.contains(injection)&&injection.type==='range'&&injection.min==='0'&&injection.max==='3'&&
+      ['I0','I1','I2','Off'].every(t=>requirement.innerText.includes(t)),'Expected S and an I slider');
+    injection.focus();
+    for(const key of ['ArrowUp','ArrowDown','Home','End'])
+      assert(press(injection,key)&&document.activeElement===injection,'Menu intercepted I slider '+key);
     if(id('workspacePublish')){
       const advice=id('miloAdvice'),training=id('miloTraining');
       assert(panel.contains(advice)&&advice.getAttribute('role')==='switch'&&

@@ -1,9 +1,8 @@
-#computeBar :is(#computeAllProofs,#deleteAllProofs){
+#computeBar #computeAllProofs{
  background:white;border:1px solid var(--line);color:var(--green);white-space:nowrap;gap:6px
 }
-#computeBar #deleteAllProofs{color:#9e2941}
-#computeBar :is(#computeAllProofs,#deleteAllProofs):enabled:hover{background:var(--mint);border-color:var(--teal)}
-#computeBar :is(#computeAllProofs,#deleteAllProofs):disabled{opacity:.5}
+#computeBar #computeAllProofs:enabled:hover{background:var(--mint);border-color:var(--teal)}
+#computeBar #computeAllProofs:disabled{opacity:.5}
 .batchWarning{display:flex;align-items:center;gap:10px;color:#99213a;padding:12px;border:1px solid #f4c7d2;border-radius:8px;background:#fff2f5}
 .batchWarning svg{flex:none;width:22px;height:22px}
 #dialog .batchDanger{background:#a21d3d;color:white;height:36px;font-weight:600}
@@ -16,8 +15,8 @@
  #computeBar #depGraph span,#computeBar #stopCompute span{display:none}
 }
 @media(max-width:1190px){
- #computeBar #importFolder span,#computeBar #deleteAllProofs span,#computeBar #computeAllProofs span{display:none}
- #computeBar :is(#computeAllProofs,#deleteAllProofs){padding:0 8px}
+ #computeBar #importFolder span,#computeBar #computeAllProofs span{display:none}
+ #computeBar #computeAllProofs{padding:0 8px}
 }
 @media(max-width:870px){
  #computeBar{flex-wrap:wrap;gap:2px 6px;margin-inline:8px}
@@ -26,14 +25,50 @@
  #computeBar #depGraph{margin-right:auto}
 }
 @media(min-width:630px) and (max-width:870px){
- #computeBar #deleteAllProofs span,#computeBar #computeAllProofs span{display:inline}
+ #computeBar #computeAllProofs span{display:inline}
 }
 @media(max-width:480px){
  #computeBar{gap:0 4px}
  #computeBar #stopCompute span,#computeBar #importFolder span{display:none}
- #computeBar :is(#computeAllProofs,#deleteAllProofs){padding:0 6px}
+ #computeBar #computeAllProofs{padding:0 6px}
 }
 #steps .stoppedProofs{max-width:100%;margin:0;grid-template-columns:minmax(0,1fr)}
 #steps .stoppedProofs>p{margin:0 0 6px;line-height:1.5}
 #steps .stoppedProofs>button{background:var(--soft,#f5f8f8);overflow-wrap:anywhere}
 #steps .checkedParagraph>summary{cursor:pointer;margin:1px 9px 6px;color:var(--green);font-weight:600}
+
+/* Group the local proofs by the complete badge printed on the proof. */
+#dialog .proofSelection{font-size:14px}
+#dialog .proofSelection p{margin:3px 0 12px;line-height:1.45}
+#dialog .proofSelection .muted{font-size:13px}
+#dialog .proofPresets{display:flex;gap:5px;align-items:center;flex-wrap:wrap;margin:12px 0}
+#dialog .proofPresets button{
+ height:29px;padding:0 10px;border-radius:7px;background:var(--mint);color:var(--green);
+ border:1px solid transparent;font-weight:550;font-size:12px
+}
+#dialog .proofPresets :is(#keepAllProofs,#keepNoProofs){background:white;border-color:var(--line);color:var(--ink)}
+#dialog .proofPresets button:hover{border-color:var(--teal)}
+#proofKeepList{
+ display:grid;grid-template-columns:repeat(auto-fit,minmax(min(195px,100%),1fr));
+ gap:7px;max-height:min(38vh,320px);overflow:auto;padding:2px;margin:0 -2px
+}
+#proofKeepList label{
+ display:flex;align-items:center;min-height:42px;gap:9px;padding:5px 10px;cursor:pointer;
+ border:1px solid var(--line);border-radius:8px;font-size:13px
+}
+#proofKeepList label:focus-within,#proofKeepList label:hover{border-color:var(--teal)}
+#proofKeepList label:has(input:not(:checked)){border-color:#f2ccd5;background:#fff5f7}
+#proofKeepList input{accent-color:var(--teal);margin:0;width:16px;height:16px;flex:none}
+.proofGroupCount{margin-left:auto;color:var(--sub);font-variant-numeric:tabular-nums}
+.proofGroupMark{overflow-wrap:anywhere}
+.proofGroupMark.graded{
+ font:700 12px/1.6 system-ui;letter-spacing:.025em;color:var(--green);
+ border-radius:999px;background:var(--mint);padding:1px 8px
+}
+#dialog .proofSelection #proofDeleteSummary{
+ color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums;margin:14px 0 6px
+}
+#dialog .proofSelection #proofDeleteSummary.removing{color:#9b213d}
+#dialog #confirmDeleteProofs:disabled{opacity:.47;cursor:default}
+#badgeTotals{display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap;padding:10px 0 12px}
+#badgeTotals>span{display:inline-flex;align-items:center;gap:5px;font-size:13px}

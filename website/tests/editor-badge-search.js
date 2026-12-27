@@ -6,6 +6,8 @@ const checked=name=>id(name).getAttribute('aria-checked')==='true';
 const claims=()=>[...document.querySelectorAll('#editor .proofBadge')];
 const states=()=>claims().map(node=>node.dataset.state).join();
 const badge=()=>document.querySelector('#manuscriptStructure .structureBadge')?.dataset.saturationBadge;
+const preview=()=>id('badgeSearchHelp').querySelector('strong').textContent;
+const hasBound=()=>!id('badgeLimitRow').hidden;
 function set(name,value){
  const input=id(name);
  assert(input&&!input.disabled,name+' unavailable');
@@ -21,19 +23,34 @@ async function open(lines){
 }
 await until(()=>id('proofKernel')&&document.querySelector('.cm-content')&&idle());
 if(checked('autoRecheck'))id('autoRecheck').click();
-assert(id('badgeSearch').closest('#proofOptionsPanel')&&id('badgeSearch').value===''&&
-       id('badgeBound').hidden,'Missing default badge selector');
+const toggle=id('badgeSaturated'),slider=id('badgeInjection');
+assert(toggle.closest('#proofOptionsPanel')&&toggle.getAttribute('role')==='switch'&&!checked(toggle.id),
+       'Expected an S switch in the Proof menu');
+assert(slider.closest('#proofOptionsPanel')&&slider.type==='range'&&slider.min==='0'&&slider.max==='3'&&
+       slider.valueAsNumber===3&&!hasBound()&&preview()==='A','Expected I off and no S bound by default');
+assert(!document.querySelector('select#badgeSearch,#saturatedSearch,#standardSearch,#uniformSearch'),
+       'Retired controls still present');
 if(id('proofKernel').value!=='60')set('proofKernel','60');
 set('searchEngine','leo');
 set('limit',5);
-set('badgeSearch','SI0');
+id('proofOptions').click();
+const stops=[...id('badgeStops').querySelectorAll('button')];
+assert(stops.map(b=>b.textContent).join()==='I0,I1,I2,Off','Unexpected I slider stops');
+for(const [position,button] of stops.entries()){
+ button.click();
+ assert(!id('proofOptionsPanel').hidden&&slider.valueAsNumber===position&&
+        slider.getAttribute('aria-valuetext')===button.textContent&&button.getAttribute('aria-pressed')==='true',
+        'Clicking '+button.textContent+' should update the slider and leave the menu open');
+}
+toggle.click();
+set('badgeInjection',0);
 set('badgeBound',0);
-assert(!id('badgeBound').hidden&&checked('saturatedSearch')&&checked('uniformSearch')&&
-       id('saturatedSearch').disabled&&id('uniformSearch').disabled,'S must require saturation and uniformity');
-assert(id('badgeSearchHelp').querySelector('strong').textContent==='S0I0A','Lost zero in the badge preview');
+assert(hasBound()&&checked(toggle.id)&&!toggle.disabled,'S must expose the bound');
+assert(preview()==='S0I0A','Lost zero in the badge preview');
 set('badgeBound',-1);
 const saved=JSON.parse(localStorage.getItem('ada-proof-editor-badge-search'));
 assert(id('badgeBound').value==='0'&&saved.bound===0&&saved.code==='SI0','Invalid bound replaced zero');
+id('proofOptions').click();
 
 const post=Worker.prototype.postMessage,jobs=[];
 let batch=false,release;
@@ -54,9 +71,11 @@ const trace=()=>JSON.stringify({states:states(),badge:badge(),message:id('checkS
 async function search(button,saturated,bound,injection){
  jobs.length=0;
  button.click();
- assert(id('badgeSearch').disabled&&id('badgeBound').disabled,'Badge choice changed during a search');
+ assert(toggle.disabled&&slider.disabled&&stops.every(b=>b.disabled)&&(!hasBound()||id('badgeBound').disabled),
+        'Badge controls must be locked during a search');
  await until(()=>jobs.length&&idle(),30000);
- assert(jobs.every(p=>p.saturatedSearch===saturated&&p.badgeBound===bound&&p.badgeInjection===injection),
+ assert(jobs.every(p=>p.saturatedSearch===saturated&&p.uniformSearch===saturated&&
+                      p.badgeBound===bound&&p.badgeInjection===injection),
         'Wrong worker restrictions '+trace())
 }
 async function verify(code,expected='confirmed'){
@@ -79,8 +98,9 @@ try{
 
  // The I qualifier is independent of S. Hiding the previous bound must
  // remove it from the request. An unsaturated proof can still earn I0.
- set('badgeSearch','I2');
- assert(id('badgeBound').hidden&&!checked('saturatedSearch')&&states()==='confirmed',
+ toggle.click();
+ set('badgeInjection',2);
+ assert(!hasBound()&&!checked(toggle.id)&&preview()==='I2A'&&states()==='confirmed',
         'Changing the filter changed an existing proof or retained saturation');
  await open(['Theory 1 (Open).','Formulators 1.1. P(), M().',
    'Axiom 1.2. M(P()).','Theorem 1.3. M(P()).']);
@@ -90,16 +110,20 @@ try{
  assert(jobs.filter(job=>job.cooperate?.whole).length>=2,'Missing same-goal workers '+trace());
  await verify('I0');
 
- set('badgeSearch','S');
+ set('badgeInjection',3);
+ assert(preview()==='A','Turning off the I qualifier still restricted the request');
+ toggle.click();
+ assert(id('badgeBound').value==='1'&&preview()==='S1A','Toggling S lost the previous bound');
  set('badgeBound','');
- assert(id('badgeSearchHelp').querySelector('strong').textContent==='SA','Blank bound became zero');
+ assert(preview()==='SA','Blank bound became zero');
  await open(['Theory 1 (Unbounded).','Formulators 1.1. P(), a, b.',
    'Axiom 1.2. For any F(), if F(a) then F(b).','Axiom 1.3. P(a).','Theorem 1.4. P(b).']);
  await search(claims()[0],true,null,null);
  await verify('S1I0');
 
- set('badgeSearch','SI1');
+ set('badgeInjection',1);
  set('badgeBound',0);
+ assert(preview()==='S0I1A','Missing I1 in the badge preview');
  await open(['Theory 1 (Parallel).','Formulators 1.1. P(), Q(), R(), a.',
    'Axiom 1.2. P(a).','Axiom 1.3. If P(a) then Q(a).','Axiom 1.4. If P(a) then R(a).',
    'Theorem 1.5. Q(a).','Theorem 1.6. R(a).']);

@@ -88,7 +88,9 @@ try{
  resume();await until(idle);
  assert(events[2]>35990&&requests[1]>3590&&requests[1]<=3600,'Lost shared budget '+JSON.stringify({events,requests}));
  assert(document.querySelectorAll('.proofBadge[data-state="confirmed"]').length===3,'Unconfirmed proof');
- id('deleteAllProofs').click();id('confirmDeleteAllProofs').click();await until(idle);
+ id('deleteProofs').click();
+ await until(()=>id('keepNoProofs')&&!id('keepNoProofs').disabled,30000);
+ id('keepNoProofs').click();id('confirmDeleteProofs').click();await until(idle);
  hold=true;resume=null;alarm=null;id('computeAllProofs').click();await until(()=>resume&&alarm);
  delay+=36001000;alarm();await until(idle);
  assert(id('checkStatus').textContent.includes('Batch time limit reached (10 h)'),id('checkStatus').textContent);

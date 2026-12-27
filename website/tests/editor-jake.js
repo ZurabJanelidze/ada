@@ -15,7 +15,7 @@ const source=['Theory 1 (Arity).','Formulators 1.1. P(), M().','Axiom 1.2. M(P()
 await until(()=>document.querySelector('.cm-content')&&idle());
 if(checked('autoRecheck'))id('autoRecheck').click();
 if(!checked('checkAfterSearch'))id('checkAfterSearch').click();
-if(checked('uniformSearch'))id('uniformSearch').click();
+if(checked('badgeSaturated'))id('badgeSaturated').click();
 const transfer=new DataTransfer(),input=id('upload');
 transfer.items.add(new File([source],'Arity.ada',{type:'text/plain'}));
 input.files=transfer.files;
@@ -35,18 +35,18 @@ try{
  set('limit',10);
  set('searchEngine','jake');
  await find();
- assert(packets.some(p=>p.searchEngine==='jake'&&p.uniformSearch===false),'Expected Jake with Uniform search off');
+ assert(packets.some(p=>p.searchEngine==='jake'&&!p.saturatedSearch&&p.uniformSearch===false),
+   'Expected Jake to impose its own saturation requirement');
  assert(badge().dataset.state==='missing'&&id('checkStatus').textContent.includes('saturated goal'),
    'Jake should explain the blocked goal. '+id('checkStatus').textContent);
  // A different stream can solve the same goal. Replay must use its own
  // policy, even though the main worker just refused the same request.
- id('uniformSearch').click();
  set('parallelSearches',2);
  set('streamEngine2','leo');
  await find();
  const team=packets.filter(p=>p.cooperate?.whole);
  const replay=packets.find(p=>p.probeAt==null&&p.replayLines?.[p.searchLines?.[0]]);
- assert(team.length===2&&team.every(p=>p.uniformSearch)&&
+ assert(team.length===2&&team.every(p=>!p.saturatedSearch&&p.uniformSearch===false)&&
    team.map(p=>p.searchEngine).join()==='jake,leo','Expected mixed search on one goal');
  assert(replay?.searchEngine==='leo'&&badge().dataset.state==='confirmed',
    'The winning stream should replay its proof in the original scope. '+id('checkStatus').textContent);

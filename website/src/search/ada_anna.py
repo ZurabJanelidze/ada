@@ -1718,7 +1718,8 @@ def _structured_joins(trial, request, report, end, record, attempts, advice, *, 
         return
     jobs = []
     labels = _join_methods()
-    if scoped_first and root[1] and not _Demand.sides(root):
+    if (root[1] and not _Demand.sides(root) and
+            (scoped_first or (not nested and leo._witness_route(trial, root[4])))):
         jobs.append(("Scoped rule chaining", _scoped_plan))
     if nested:
         jobs.append((labels[_comparison_plan], _comparison_plan))

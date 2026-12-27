@@ -92,7 +92,7 @@ function allProofDeletions(doc,onlyClaims=null){
        const match=/^\s*(?:Prove|Compute)\s+@([\d.]+)(?:#\d+)?(?:\s+by\s+using\b|$)/i.exec(plan.lines[u.head]);
        const target=match&&numbers.get(match[1]);
        if(target!=null&&(proofClaim(rows[target])||rows[target].cmd==='conjecture')){
-         removed.add(u.claim);claims.add(target);
+         removed.add(u.claim);claims.add(u.claim);
        }else skipped.add(u.claim);
      }
    }
@@ -118,7 +118,7 @@ function allProofDeletions(doc,onlyClaims=null){
  }
  changes.sort((a,b)=>a.from-b.from);
  if(changes[0]?.from===0&&changes[0].to<doc.length)changes[0].to++;
- return {changes,count:claims.size,skipped:skipped.size}
+ return {changes,claims,count:claims.size,skipped:skipped.size}
 }
 
 // In "By Axiom 1.2: P." keep P. A citation alone cannot be removed

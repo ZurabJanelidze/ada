@@ -195,29 +195,40 @@ await open(first+'\nTheorem 1.11. R(a).','Another theorem');
 const appended=checkOrigins(await download(),'New statement leaves authorship intact',generated+'0');
 assert(JSON.stringify(appended.strategies)===JSON.stringify(record(first).strategies),'Moved proof lost certificate');
 const beforeDelete=source();
-// The two written proofs lack badges. The gap at 1.11 and the three
+// The two written proofs lack A. The gap at 1.11 and the three
 // generated proofs must survive a selective deletion, even in source view.
 const withoutManual=beforeDelete
   .replace('\nLet x be such that P(x). Conclude P(x). QED.','')
   .replace('\nAssume P(a). Then Q(a). QED.','');
 assert(countUnbadged()===2,'A missing proof counted as unbadged');
-click('deleteUnbadgedProofs');
-assert(/\b2 proofs\b/i.test(find('#dialog[open]').innerText)&&
-  document.activeElement===find('#cancelDeleteUnbadgedProofs'),'Expected confirmation for two proofs');
-click('cancelDeleteUnbadgedProofs');
+async function keepProofs(category){
+  click('deleteProofs');
+  await until(()=>find('#proofKeepList input[type=checkbox]')&&find('#keepNoProofs:enabled'),30000);
+  assert(find('#confirmDeleteProofs').disabled&&document.activeElement===find('#cancelDeleteProofs'),
+    'Deletion must start with every proof kept and cancellation focused');
+  click('keep'+category+'Proofs');
+  if(category==='Ada'){
+    for(const box of document.querySelectorAll('#proofKeepList input[type=checkbox]'))
+      assert(box.checked===box.value.endsWith('A'),'Incorrect generation selection for '+box.value)
+  }
+}
+await keepProofs('Ada');
+assert(/2 proofs will be deleted/i.test(find('#proofDeleteSummary').textContent),'Expected two manual proofs');
+click('cancelDeleteProofs');
 assert(!find('#dialog').open&&source()===beforeDelete,'Cancelling selective deletion changed the draft');
-click('deleteUnbadgedProofs');click('confirmDeleteUnbadgedProofs');await until(idle);
+await keepProofs('Ada');click('confirmDeleteProofs');await until(idle);
 assert(source()===withoutManual,'Selective deletion removed the wrong proofs or statements');
 await until(()=>countUnbadged()===0);
 const retained=checkOrigins(await download(),'Selective deletion',generated+'0');
 assert(JSON.stringify(retained.strategies)===JSON.stringify(appended.strategies),'Selective deletion lost a certificate');
-click('deleteUnbadgedProofs');
-assert(!find('#dialog').open&&source()===withoutManual,'Offered to remove proofs when no eligible proofs remain');
+await keepProofs('Ada');
+assert(find('#confirmDeleteProofs').disabled&&source()===withoutManual,'Offered to remove proofs when no eligible proofs remain');
+click('cancelDeleteProofs');
 click('undo');await until(()=>source()===beforeDelete&&countUnbadged()===2&&idle());
 const restored=checkOrigins(await download(),'Undo selective deletion',generated+'0');
 assert(JSON.stringify(restored.strategies)===JSON.stringify(appended.strategies),'Selective undo lost a certificate');
 
-click('deleteAllProofs');click('confirmDeleteAllProofs');await until(idle);
+await keepProofs('No');click('confirmDeleteProofs');await until(idle);
 checkOrigins(await download(),'No paragraph to credit','------000000');
 click('undo');await until(()=>source()===beforeDelete&&idle());
 const undone=checkOrigins(await download(),'Undo proof deletion',generated+'0');

@@ -1882,12 +1882,11 @@ footer .proofProgress>span{flex:none}
 <script defer src="../assets/ada-help/voice.js?v=1"></script>
 <script defer src="../assets/ada-help/chat.js?v=9"></script>
 <style>
-#computeBar :is(#computeAllProofs,#deleteAllProofs){
+#computeBar #computeAllProofs{
  background:white;border:1px solid var(--line);color:var(--green);white-space:nowrap;gap:6px
 }
-#computeBar #deleteAllProofs{color:#9e2941}
-#computeBar :is(#computeAllProofs,#deleteAllProofs):enabled:hover{background:var(--mint);border-color:var(--teal)}
-#computeBar :is(#computeAllProofs,#deleteAllProofs):disabled{opacity:.5}
+#computeBar #computeAllProofs:enabled:hover{background:var(--mint);border-color:var(--teal)}
+#computeBar #computeAllProofs:disabled{opacity:.5}
 .batchWarning{display:flex;align-items:center;gap:10px;color:#99213a;padding:12px;border:1px solid #f4c7d2;border-radius:8px;background:#fff2f5}
 .batchWarning svg{flex:none;width:22px;height:22px}
 #dialog .batchDanger{background:#a21d3d;color:white;height:36px;font-weight:600}
@@ -1900,8 +1899,8 @@ footer .proofProgress>span{flex:none}
  #computeBar #depGraph span,#computeBar #stopCompute span{display:none}
 }
 @media(max-width:1190px){
- #computeBar #importFolder span,#computeBar #deleteAllProofs span,#computeBar #computeAllProofs span{display:none}
- #computeBar :is(#computeAllProofs,#deleteAllProofs){padding:0 8px}
+ #computeBar #importFolder span,#computeBar #computeAllProofs span{display:none}
+ #computeBar #computeAllProofs{padding:0 8px}
 }
 @media(max-width:870px){
  #computeBar{flex-wrap:wrap;gap:2px 6px;margin-inline:8px}
@@ -1910,17 +1909,53 @@ footer .proofProgress>span{flex:none}
  #computeBar #depGraph{margin-right:auto}
 }
 @media(min-width:630px) and (max-width:870px){
- #computeBar #deleteAllProofs span,#computeBar #computeAllProofs span{display:inline}
+ #computeBar #computeAllProofs span{display:inline}
 }
 @media(max-width:480px){
  #computeBar{gap:0 4px}
  #computeBar #stopCompute span,#computeBar #importFolder span{display:none}
- #computeBar :is(#computeAllProofs,#deleteAllProofs){padding:0 6px}
+ #computeBar #computeAllProofs{padding:0 6px}
 }
 #steps .stoppedProofs{max-width:100%;margin:0;grid-template-columns:minmax(0,1fr)}
 #steps .stoppedProofs>p{margin:0 0 6px;line-height:1.5}
 #steps .stoppedProofs>button{background:var(--soft,#f5f8f8);overflow-wrap:anywhere}
 #steps .checkedParagraph>summary{cursor:pointer;margin:1px 9px 6px;color:var(--green);font-weight:600}
+
+/* Group the local proofs by the complete badge printed on the proof. */
+#dialog .proofSelection{font-size:14px}
+#dialog .proofSelection p{margin:3px 0 12px;line-height:1.45}
+#dialog .proofSelection .muted{font-size:13px}
+#dialog .proofPresets{display:flex;gap:5px;align-items:center;flex-wrap:wrap;margin:12px 0}
+#dialog .proofPresets button{
+ height:29px;padding:0 10px;border-radius:7px;background:var(--mint);color:var(--green);
+ border:1px solid transparent;font-weight:550;font-size:12px
+}
+#dialog .proofPresets :is(#keepAllProofs,#keepNoProofs){background:white;border-color:var(--line);color:var(--ink)}
+#dialog .proofPresets button:hover{border-color:var(--teal)}
+#proofKeepList{
+ display:grid;grid-template-columns:repeat(auto-fit,minmax(min(195px,100%),1fr));
+ gap:7px;max-height:min(38vh,320px);overflow:auto;padding:2px;margin:0 -2px
+}
+#proofKeepList label{
+ display:flex;align-items:center;min-height:42px;gap:9px;padding:5px 10px;cursor:pointer;
+ border:1px solid var(--line);border-radius:8px;font-size:13px
+}
+#proofKeepList label:focus-within,#proofKeepList label:hover{border-color:var(--teal)}
+#proofKeepList label:has(input:not(:checked)){border-color:#f2ccd5;background:#fff5f7}
+#proofKeepList input{accent-color:var(--teal);margin:0;width:16px;height:16px;flex:none}
+.proofGroupCount{margin-left:auto;color:var(--sub);font-variant-numeric:tabular-nums}
+.proofGroupMark{overflow-wrap:anywhere}
+.proofGroupMark.graded{
+ font:700 12px/1.6 system-ui;letter-spacing:.025em;color:var(--green);
+ border-radius:999px;background:var(--mint);padding:1px 8px
+}
+#dialog .proofSelection #proofDeleteSummary{
+ color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums;margin:14px 0 6px
+}
+#dialog .proofSelection #proofDeleteSummary.removing{color:#9b213d}
+#dialog #confirmDeleteProofs:disabled{opacity:.47;cursor:default}
+#badgeTotals{display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap;padding:10px 0 12px}
+#badgeTotals>span{display:inline-flex;align-items:center;gap:5px;font-size:13px}
 
 </style>
 <style data-editor-only>
@@ -2029,7 +2064,7 @@ body #computeBar{margin:0;padding:6px 16px;gap:7px;flex-wrap:nowrap;min-height:4
 #computeBar #proofTime{grid-template-columns:113px;grid-template-rows:1fr;align-content:center;height:32px;margin-left:6px}
 #computeBar #proofTime:has(#timing:not(:empty)){grid-template-rows:1fr 1fr}
 #computeBar #proofTimes:not([hidden]){flex:0 0 93px;padding:0 3px 0 7px;border-left:1px solid var(--line);row-gap:1px}
-body #computeBar #limit{flex:1 1 110px;min-width:44px;max-width:190px}
+body #computeBar #limit{flex:1 1 44px;min-width:44px;max-width:190px}
 #computeBar #duration{width:6ch;flex:none;padding-right:4px}
 #computeBar .proofActions{gap:5px}
 #computeBar .proofActions>button{display:inline-flex;margin:0;padding-inline:9px}
@@ -2043,7 +2078,9 @@ body #computeBar #limit{flex:1 1 110px;min-width:44px;max-width:190px}
 #computeBar #run.running{color:#ac2141}
 #computeBar #combo,#computeBar #stopCompute span{display:none}
 #computeBar #stopCompute{width:30px;padding:0;justify-content:center}
-#computeBar .proofStatus{margin-left:auto;min-width:min-content;flex:1 0 315px;justify-content:flex-end;gap:6px}
+/* Keep the slider in place when Find and Check appear. Both times
+   share the status area with the output button and the proof filter. */
+#computeBar .proofStatus{margin-left:auto;min-width:min-content;flex:1 0 323px;justify-content:flex-end;gap:6px}
 #computeBar #openOutput{container-type:inline-size;flex:1 1 auto;max-width:405px;min-width:34px;overflow:hidden;margin-left:0}
 #computeBar #openOutput>span:first-of-type{display:inline}
 #computeBar #openOutput #checkStatus{display:block}
@@ -2136,12 +2173,12 @@ body .editorMenu{position:fixed;z-index:2000;background:white;border-radius:11px
  background-color:var(--mint);border-color:var(--teal)}
 #streamEngines select:focus-visible{outline:2px solid var(--teal);outline-offset:1px}
 #streamEngines select:disabled{opacity:.8;cursor:default}
-#editorHeader #proofOptionsPanel :is(#deleteUnbadgedProofs,#deleteUnsaturatedProofs,#deleteNonstandardProofs,#deleteAllProofs){color:#b52344;border:0}
-#editorHeader #proofOptionsPanel #deleteUnbadgedProofs{border-top:1px solid var(--line);margin-top:4px;height:39px}
-#editorHeader #proofOptionsPanel :is(#deleteUnbadgedProofs,#deleteUnsaturatedProofs,#deleteNonstandardProofs,#deleteAllProofs):enabled:hover{color:#a5193e;background:#fff0f4}
+#editorHeader #proofOptionsPanel #deleteProofs{color:#b52344;border:0}
+#editorHeader #proofOptionsPanel #deleteProofs{border-bottom:1px solid var(--line);margin-bottom:4px;height:37px}
+#editorHeader #proofOptionsPanel #deleteProofs:enabled:hover{color:#a5193e;background:#fff0f4}
 #editorHeader #proofOptionsPanel [role=switch]{flex-direction:row-reverse;justify-content:space-between;gap:12px}
 #editorHeader #proofOptionsPanel .switch{display:inline-block;flex:none}
-#editorHeader #proofOptionsPanel :is(#autoRecheck,#checkAfterSearch,#insertSteps,#deleteUnbadgedProofs,#deleteUnsaturatedProofs,#deleteNonstandardProofs,#deleteAllProofs)>span:not(.switch),
+#editorHeader #proofOptionsPanel :is(#autoRecheck,#checkAfterSearch,#insertSteps,#deleteProofs)>span:not(.switch),
 #editorHeader #proofOptionsPanel [role=switch] span span{display:inline;white-space:nowrap;width:auto;font-size:13px}
 #editorHeader #proofOptionsPanel #insertSteps>span:last-child:after{content:none}
 #editorHeader #proofOptionsPanel [role=switch]{padding:0 10px}
@@ -2164,9 +2201,6 @@ body .editorMenu{position:fixed;z-index:2000;background:white;border-radius:11px
  #computeBar .proofActions>button#computeAllProofs>span{display:none}
  #computeBar .proofActions>button#computeAllProofs{width:33px}
  #source .toolbar #formulators span{display:none}
-}
-@media(max-width:860px){
- #computeBar .proofStatus{flex-basis:285px}
 }
 @media(max-width:920px){
  #editorHeader{gap:3px;padding-inline:6px}
@@ -2232,7 +2266,6 @@ body .editorMenu{position:fixed;z-index:2000;background:white;border-radius:11px
    Keep the filter and count together when the line warnings also appear. */
 @media(min-width:781px){
  #computeBar:has(#proofTimes:not([hidden])){flex-wrap:wrap}
- #computeBar:has(#proofTimes:not([hidden])) #limit{flex-basis:44px}
 }
 @media(max-width:480px){
  #computeBar #proofNavigation{flex-wrap:wrap;justify-content:flex-end;max-width:calc(100vw - 56px)}
@@ -2483,7 +2516,7 @@ footer :is(#saveStatus,#location,#shortcut,#engine){min-width:0;text-overflow:el
 }
 @media(max-width:355px){
  #computeBar{column-gap:2px}
- #computeBar :is(#importFolder,#stopCompute,#computeAllProofs,#deleteAllProofs){padding-inline:4px}
+ #computeBar :is(#importFolder,#stopCompute,#computeAllProofs){padding-inline:4px}
  #proofTime{width:72px}
  #computeBar #searchEngine{font-size:11px}
  #computeBar label[for=limit]::before{font-size:10px}
@@ -2944,8 +2977,6 @@ footer :is(#saveStatus,#location,#shortcut,#engine){min-width:0;text-overflow:el
 #dialog #insertCreatedTheorem:hover{background:var(--teal)}
 </style>
 <style data-editor-only>
-#editorHeader #proofOptionsPanel :is(#uniformSearch,#standardSearch,#saturatedSearch)>span:not(.switch),
-#editorHeader #proofOptionsPanel #checkUniformity span{display:inline;white-space:nowrap;font-size:13px}
 #computeBar :is(#nextNonuniform,#nextUnsaturated):not([hidden]){
  order:4;width:auto;height:25px;margin-inline-start:4px;padding:0 6px;
  display:inline-flex;gap:4px;align-items:center;background:#fff2d5;color:#7a4400;
@@ -3025,17 +3056,41 @@ body.hideStructureBadges :is(.structureBadge,#manuscriptStructure){display:none!
 #editorHeader #proofFilterMenuPanel button[hidden]{display:none!important}
 
 #proofOptionsPanel #badgeSearchControl {
- display:grid;grid-template-columns:minmax(0,1fr) 94px;gap:6px 8px;align-items:center;
- padding:6px 10px 9px;border-bottom:1px solid var(--line);margin-bottom:3px;
+ padding:6px 10px 10px;border-bottom:1px solid var(--line);margin-bottom:4px;
  font:500 13px system-ui;color:var(--ink)
 }
-#badgeSearchControl :is(select,input) {
- box-sizing:border-box;min-width:0;width:100%;height:30px;padding:0 6px;border:1px solid var(--line);
- border-radius:6px;background:var(--mint);color:var(--green);font:inherit;font-size:12px
+#badgeSearchHelp,#badgeLimitRow,#editorHeader #proofOptionsPanel #badgeSaturated{
+ display:flex;align-items:center;justify-content:space-between;gap:8px
 }
-#badgeSearchControl [hidden]{display:none}
-#badgeSearchHelp{grid-column:1/-1;color:var(--sub);font:400 12px/1.4 system-ui;white-space:normal}
-#badgeSearchHelp strong{color:var(--green)}
+#badgeSearchHelp{font-weight:650;min-height:24px}
+#badgeSearchHelp strong{
+ font:700 12px/1.5 system-ui;letter-spacing:.02em;word-break:break-all;
+ padding:1px 9px;background:var(--mint);color:var(--green);border-radius:999px
+}
+#editorHeader #proofOptionsPanel #badgeSaturated{
+ font:inherit;width:100%;height:34px;padding:0;border:0;border-radius:5px;background:transparent
+}
+#editorHeader #proofOptionsPanel #badgeSaturated:hover{color:var(--green)}
+#editorHeader #proofOptionsPanel #badgeSaturated span:not(.switch){font:inherit;display:inline}
+#badgeLimitRow[hidden]{display:none}
+#badgeLimitRow{padding:0 0 6px;font-size:12px}
+#badgeBound{
+ width:78px;height:29px;padding:0 6px;border:1px solid var(--line);box-sizing:border-box;
+ border-radius:6px;background:var(--mint);color:var(--green);font:inherit
+}
+#badgeSearchControl .badgeScale{padding:0 10px}
+#editorHeader #badgeInjection{
+ display:block;cursor:pointer;accent-color:var(--teal);width:100%;height:22px;
+ min-width:0;padding:0;margin:0
+}
+#badgeStops{display:flex;justify-content:space-between;margin:0 -9px}
+#editorHeader #badgeStops button{
+ flex:none;width:34px;height:22px;padding:0;border:0;border-radius:5px;justify-content:center;
+ font:550 12px system-ui;background:transparent;color:var(--sub)
+}
+#editorHeader #badgeStops button:is([aria-pressed=true],:hover){background:var(--mint);color:var(--green)}
+#editorHeader #badgeStops button[aria-pressed=true]{font-weight:750}
+#badgeExplanation{color:var(--sub);font:400 12px/1.4 system-ui;white-space:normal;margin-top:6px}
 
 </style>
 <style data-editor-only>
@@ -3259,7 +3314,7 @@ body:has(#source[data-language=notebook])>#toast{position:fixed;bottom:0;max-wid
     <option value="iris">Iris v2</option>
     <option value="tess">Tess v1</option>
   </select>
-  <span hidden id="searchEngineHelp">Leo uses the standard search order. Anna ranks rules by relevance, combines local deductions and can strengthen an induction hypothesis. Cole tries easy proofs first. Lisa follows Anna’s approach and tries scoped rule chaining earlier. Jake indexes fully applied terms. Iris uses compressed expressions throughout automatic search, including compact forms of equality and disjunction. Jake and Iris require saturated proofs, even when Uniform search is off. Tess uses kernel v60 to rewrite independent selections in one deduction, including premises needed for a single conclusion. All engines use the same proof checker. In the Proof menu you can assign a different engine to each parallel stream.</span>
+  <span hidden id="searchEngineHelp">Leo uses the standard search order. Anna ranks rules by relevance, combines local deductions and can strengthen an induction hypothesis. Cole tries easy proofs first. Lisa follows Anna’s approach and tries scoped rule chaining earlier. Jake indexes fully applied terms. Iris uses compressed expressions throughout automatic search, including compact forms of equality and disjunction. Jake and Iris always require saturated proofs. Tess uses kernel v60 to rewrite independent selections in one deduction, including premises needed for a single conclusion. All engines use the same proof checker. In the Proof menu you can assign a different engine to each parallel stream.</span>
   <span id="proofTime">
     <label for="limit">Proof search time</label>
     <span id="timing" role="timer"></span>
@@ -3271,41 +3326,34 @@ body:has(#source[data-language=notebook])>#toast{position:fixed;bottom:0;max-wid
   <input id="limit" type="range" min="0" max="600" step="1" value="60" aria-label="Proof search time" title="Manual searches can use up to 10 hours. Automatic searches can use up to 10 minutes. Slide to zero to stop.">
   <output id="duration" for="limit">60 s</output>
   <button id="computeAllProofs" title="Compute all proofs within one time limit, including checking" aria-label="Compute all proofs" aria-describedby="batchHelp"><i data-i="play"></i><span>Compute all proofs</span></button>
-  <button id="deleteUnbadgedProofs" title="Delete only proofs without Ada generation credit" aria-haspopup="dialog"><i data-i="trash-2"></i><span>Delete proofs without A</span></button>
-  <button id="deleteUnsaturatedProofs" title="Delete only proofs with unsaturated steps" aria-haspopup="dialog"><i data-i="trash-2"></i><span>Delete non-saturated proofs</span></button>
-  <button id="deleteNonstandardProofs" title="Delete only proofs with non-standard specialisations" aria-haspopup="dialog"><i data-i="trash-2"></i><span>Delete non-standard proofs</span></button>
-  <button id="deleteAllProofs" title="Delete all proofs" aria-label="Delete all proofs" aria-haspopup="dialog"><i data-i="trash-2"></i><span>Delete all proofs</span></button>
+  <button id="deleteProofs" title="Choose which proofs to keep" aria-haspopup="dialog"><i data-i="trash-2"></i><span>Delete proofs…</span></button>
   <span hidden id="batchHelp">Adjust Parallel searches and On the same proof in the Proof menu or in the visualizer. The remaining slots search ahead. The main search works in order with one batch time limit of up to 10 hours. Check after search controls verification of generated text. Insertions stay in place when time runs out or you choose Stop. Run again to retry the gaps.</span>
   <button id="stopCompute" disabled data-icon="square" title="Stop the current check without editing the source"><span>Stop</span></button>
   <div class="grow"></div>
   <button id="depGraph" data-icon="dependence" aria-haspopup="dialog" title="Dependence graph"><span>Dependence graph</span></button>
   <button id="checkEdit" hidden title="Check the pending edits and affected proofs" aria-keyshortcuts="Control+Enter Meta+Enter"><i data-i="circle-check"></i>Check edit</button>
-  <div id="badgeSearchControl">
-    <label for="badgeSearch">Required badge</label>
-    <select id="badgeSearch" autocomplete="off" aria-describedby="badgeSearchHelp">
-      <option value="">Any</option>
-      <option value="S">S</option>
-      <option value="SI0">S with I0</option>
-      <option value="SI1">S with I1</option>
-      <option value="SI2">S with I2</option>
-      <option value="I0">I0</option>
-      <option value="I1">I1</option>
-      <option value="I2">I2</option>
-    </select>
-    <label for="badgeBound" hidden>Maximum per replacement</label>
-    <input id="badgeBound" hidden type="number" min="0" step="1" inputmode="numeric" placeholder="Any"
-      title="Maximum number of argument occurrences passed on by each replacement. Leave blank for no limit.">
-    <div id="badgeSearchHelp"></div>
+  <div id="badgeSearchControl" role="group" aria-labelledby="badgeSearchTitle">
+    <div id="badgeSearchHelp"><span id="badgeSearchTitle">Required badge</span><strong aria-live="polite"></strong></div>
+    <button id="badgeSaturated" type="button" role="switch" aria-checked="false" aria-label="S · Saturated">
+      <span class="switch"></span><span>S · Saturated</span>
+    </button>
+    <label id="badgeLimitRow" hidden>Maximum per replacement
+      <input id="badgeBound" type="number" min="0" step="1" inputmode="numeric" placeholder="Any"
+        title="Maximum number of argument occurrences passed on by each replacement. Leave blank for no limit.">
+    </label>
+    <div class="badgeScale">
+      <input id="badgeInjection" aria-label="I qualifier" aria-describedby="badgeExplanation" type="range"
+        min="0" max="3" step="1" value="3" autocomplete="off">
+      <div id="badgeStops">
+        <button type="button" data-position="0">I0</button>
+        <button type="button" data-position="1">I1</button>
+        <button type="button" data-position="2">I2</button>
+        <button type="button" data-position="3">Off</button>
+      </div>
+    </div>
+    <div id="badgeExplanation"></div>
   </div>
-  <button id="uniformSearch" role="switch" aria-checked="true" aria-label="Uniform search"
-    title="Require uniform steps and specialisation templates. Jake and Iris always require saturated proofs.">
-    <span class="switch"></span><span>Uniform search</span></button>
-  <button id="saturatedSearch" role="switch" aria-checked="false" aria-label="Saturated proofs only"
-    title="Require saturation throughout new proofs, including specialisation templates. Jake and Iris always require saturation.">
-    <span class="switch"></span><span>Saturated proofs only</span></button>
-  <button id="standardSearch" role="switch" aria-checked="false" aria-label="Standard proofs only">
-    <span class="switch"></span><span>Standard proofs only</span></button>
-  <button id="checkUniformity" title="Check saturation, uniformity and replacement mappings without changing proof verdicts."><i data-i="list-checks"></i><span>Check saturation &amp; uniformity</span></button>
+  <button id="assignBadges" title="Inspect the manuscript and assign badges without searching or changing proof verdicts." aria-haspopup="dialog"><i data-i="list-checks"></i><span>Assign badges</span></button>
   <button id="checkAfterSearch" role="switch" aria-checked="true" aria-label="Check after search"
     title="Check generated proof text after search. Turn off to insert unchecked text and use Confirm later.">
     <span class="switch"></span><span>Check <span>after </span>search</span></button>
@@ -3738,11 +3786,11 @@ def check_document(raw):
                 cache.restored[pos]=(registry[handle],alias)
             cache.restart_at=local['first']
         cache.search_lines=set(data['searchLines']) if 'searchLines' in data else None
-        cache.uniform_search=data.get('uniformSearch',True) is not False
+        cache.uniform_search=data.get('saturatedSearch') is True
         cache.saturated_search=data.get('saturatedSearch') is True
         cache.badge_bound=data.get('badgeBound')
         cache.badge_injection=data.get('badgeInjection')
-        cache.standard_search=data.get('standardSearch') is True and getattr(ada,'__version__',None) in ('57','58','59','60')
+        cache.standard_search=False
         cache.replay_lines=data.get('replayLines', {})
         stored = data.get('structureReplay') if getattr(ada, '__version__', None) in ('57', '58', '59', '60') else None
         cache.structure_replay = stored if isinstance(stored, dict) else {}
@@ -65969,7 +66017,7 @@ def extract_extensions(files):
         raise ValueError("No theory found. Export theory = ada.argument(...) or a no-argument class ending in Theory with a .theory attribute.")
     return exported
 </script>
-<script id="search-source" type="text/plain" data-version="5ee43e343dd31c221186d4ae7c94da2a324b68e8469cf186d590d9dc31a9a202">"""Interactive proof search for the Lab.
+<script id="search-source" type="text/plain" data-version="fbe8592d4f0b4f8b3d819642473d0bef2580c4fa66cac2423d8ee7f816ea31e3">"""Interactive proof search for the Lab.
 
 Only the editor imports this module, inside its positive search deadline.
 Automatic tactics are uniform over the visible evidence. Do not select
@@ -66637,6 +66685,26 @@ def _prioritise(methods, advice):
     return tuple(sorted(methods, key=rank))
 
 
+def _witness_route(trial, results):
+    """Does a visible rule give a requested conclusion from an existence claim?"""
+    heads = {_net_head(t) for t in results if not _net_rule(t)}
+    if not heads:
+        return False
+    for law in trial._available():
+        if not isInf(law) or heads.isdisjoint(_rule_tokens(law)):
+            continue
+        # A criterion can supply two implications. Only the direction
+        # which *requires* the witness can establish the requested fact.
+        info = _branch_rule(law, frozenset(trial._fixed_tokens & _rule_tokens(law)))
+        if _r_head(info) != _R_ALL:
+            continue
+        for rule in (info, *info[3]):
+            if (_r_head(rule) == _R_ALL and any(_r_head(h) == _R_EXISTS for h in rule[2])
+                    and any(_r_head(g) in heads for g in rule[3])):
+                return True
+    return False
+
+
 def _structured_methods(trial, request, shared, inferences, scoped_first):
     """Order general rule planners by the structure of the current query."""
     # Local premises can supply witnesses or a choice of cases even
@@ -66990,6 +67058,8 @@ def _structured_methods(trial, request, shared, inferences, scoped_first):
             # inside a defined hypothesis.
             if terms or set(map(_net_head, premises)).intersection(d.token for d in trial._definitions):
                 scoped_methods += (_defined_outputs_proposals,)
+        if args and not outputs and not nested and not equations and _witness_route(trial, results):
+            scoped_methods = (_branch_proposals,) + scoped_methods
         if scoped_methods:
             methods = tuple(dict.fromkeys(scoped_methods + methods))
         # Give short chains in a scoped argument an early turn, before
@@ -67022,10 +67092,14 @@ def _search_anonymous(
     inferences = all(map(isInf, components(request)))
     direct_label = 'Direct proof'
     traces = {}
+    # Keep the initial allowances for short searches. Longer manual limits
+    # also widen the number of candidate applications in each bounded pass.
+    # The deadlines and the request's remaining attempt count still apply.
+    effort = max(1.0, budget / 10)
     if inferences and max_depth >= 2:
         # Strategy 01 plans locally with an evidence-sensitive path. Its
         # output is a proposal until replay succeeds in the private context.
-        cap = min(2048, max_attempts // 4)
+        cap = min(int(2048 * effort), max_attempts // 4)
         planner = _LocalPlans(cap, start + budget * 0.20)
         local = private._branch()
         try:
@@ -67039,11 +67113,11 @@ def _search_anonymous(
             pass
         max_attempts -= cap - planner.remaining
         if not direct and max_attempts >= 8:
-            cap = min(4096, max_attempts // 4)
+            cap = min(int(4096 * effort), max_attempts // 4)
             search = _CombiningSearch(cap, start + budget * 0.40)
             local = private._branch()
             try:
-                if search.solve(local, request, min(18, max_depth)):
+                if search.solve(local, request, min(int(18 * effort), max_depth)):
                     steps = _proof_recipe(local, 0)
                     if _reuse_proof(private._branch(), request, steps):
                         direct = steps
@@ -67303,7 +67377,7 @@ def _search_anonymous(
             # Leave time for translation and replay of a completed plan.
             if direct or choices:
                 end = min(end, monotonic() + 0.18)
-            library = _WithTheorems(trial, min(145000, max_attempts // 2), end)
+            library = _WithTheorems(trial, min(int(145000 * effort), max_attempts // 2), end)
             applications = (
                 ('Equality substitution', _transport_search),
                 ('Witness selection', _witness_search),
@@ -70004,7 +70078,12 @@ class _BranchClosure(_GuardedRules):
             (binder,) = g[1]
             for term in terms:
                 inst = tuple(_branch_standard(_r_sub(f, {binder: term})) for f in g[2])
-                if not all(h in paths for h in inst):
+                # This is only a test for promising witnesses. An equation
+                # which becomes t=t on substitution does not require a
+                # separate reflexivity theorem to suggest the candidate.
+                # The fresh name's actual equations must still be derived
+                # below and the entire subargument replayed.
+                if not all(h in paths or (_r_head(h) == _R_EQ and h[1] == h[2]) for h in inst):
                     continue
                 name = self.fresh('w')
                 wanted = tuple(_branch_standard(_r_sub(f, {binder: name})) for f in g[2])
@@ -109192,7 +109271,7 @@ def _defined_outputs_proposals(trial, request, deadline):
     p = _DefinedOutputs(trial, request, deadline).complete(trial, request)
     return [('Unfolding terms for schematic rules', p)] if p else []
 </script>
-<script id="anna-source" type="text/plain" data-version="92fc7867223fdd920597cf9dedb35e395343a48618bb3cd930e06304c2a4c5f2">"""Anna v4. Join related premises locally and widen the search in stages.
+<script id="anna-source" type="text/plain" data-version="e8afe0ff196b1cac51b1b1a50ddd3ae83e76065aee5b1f2e78dfcad796ba4a44">"""Anna v4. Join related premises locally and widen the search in stages.
 
 Only candidate generation uses reduced views. Each proposal is replayed in
 the original scope. If the previews fail, the ordinary search retains the
@@ -110912,7 +110991,8 @@ def _structured_joins(trial, request, report, end, record, attempts, advice, *, 
         return
     jobs = []
     labels = _join_methods()
-    if scoped_first and root[1] and not _Demand.sides(root):
+    if (root[1] and not _Demand.sides(root) and
+            (scoped_first or (not nested and leo._witness_route(trial, root[4])))):
         jobs.append(("Scoped rule chaining", _scoped_plan))
     if nested:
         jobs.append((labels[_comparison_plan], _comparison_plan))
@@ -112798,7 +112878,7 @@ def propose(trial, request, hints, row, budget, *, similar, pattern, max_depth,
         finally:
             net._node_pool.reset(token)
 </script>
-<script id="tess-source" type="text/plain" data-version="13a43e51b24c132ff7ca5e029bd37daabc26e4d6398110b8ef3f897d965389fb">"""Tess v1. Search for a short sequence of simultaneous rewrites in ADA v60.
+<script id="tess-source" type="text/plain" data-version="4a9651dec455700426ed81009d834281ad9c4afa2e752f0c53e042b6f4a9825c">"""Tess v1. Search for a short sequence of simultaneous rewrites in ADA v60.
 
 All goals at a boundary share one graph of possible rule applications.
 Work backwards to discover relevant instances and forwards to determine
@@ -112814,9 +112894,9 @@ from ada import (
     _isDeclarationToken, _state, components, contextTokens, isInf,
 )
 from ada_search import (
-    _AnonymousScope, _checked_plan, _eligible_goal, _net_head, _net_names, _net_read,
+    _AnonymousScope, _branch_proposals, _checked_plan, _eligible_goal, _net_head, _net_names, _net_read,
     _net_rule, _net_seq, _net_sub, _net_terms, _net_text, _net_unify, _proposal_trace,
-    _record, _root_key, _sample, _scope_tokens,
+    _record, _root_key, _sample, _scope_tokens, _witness_route,
 )
 
 
@@ -112838,12 +112918,27 @@ def propose(trial, request, hints, row, budget, *, similar, pattern, max_depth,
     try:
         search = _Search(scope.trial, max_attempts, deadline, budget)
         proposal = search.plan(scope.request, max_depth, scope.preferred(nearby) if nearby else ())
-        if not proposal or monotonic() >= deadline:
+        if monotonic() >= deadline:
             return None
-        plan, batches = proposal
-        checked = _checked_plan(scope.trial, scope.request, plan)
+        label = 'Joint specialisation'
+        if proposal:
+            plan, batches = proposal
+            checked = _checked_plan(scope.trial, scope.request, plan)
+        else:
+            checked = None
         if not checked:
-            return None
+            # The graph can use an existing premise, but a fresh witness
+            # has to be introduced in a subargument of its own.
+            if max_depth < 3 or not search.needs_witness:
+                return None
+            for label, plan in _branch_proposals(scope.trial, scope.request, deadline):
+                search.charge()
+                checked = _checked_plan(scope.trial, scope.request, plan)
+                if checked:
+                    checked, batches = search.group_steps(scope.request, checked)
+                    break
+            if not checked:
+                return None
         result = scope.translate(checked)
         # A goal may supply every rule and premise in its own assumptions.
         # Use the editor's distinction between local and earlier evidence.
@@ -112859,7 +112954,7 @@ def propose(trial, request, hints, row, budget, *, similar, pattern, max_depth,
         return None
     if monotonic() >= deadline:
         return None
-    label, trace = _proposal_trace('Joint specialisation', checked, scope.trial._fixed_tokens)
+    label, trace = _proposal_trace(label, checked, scope.trial._fixed_tokens)
     route = 'direct' if local else 'reuse'
     _record(row, None, None, others=[(route, label, checked)], traces={id(checked): trace})
     row['economy'].update(simultaneous=batches, engineVersion=1)
@@ -112903,6 +112998,7 @@ class _Search:
         self.trial = trial
         self.remaining = attempts
         self.deadline = deadline
+        self.needs_witness = False
         badge = getattr(ada, 'search_badge', None)
         self.bound = badge[0] if badge else None
         # A graph holds entire candidate substitutions. Allow more on
@@ -112980,7 +113076,37 @@ class _Search:
 
         if all(self.known(t) for t in targets):
             return [['restate', str(_state(goals))]], 0
-        return self.solve(targets, depth)
+        solution = self.solve(targets, depth)
+        if not solution and local and not self.needs_witness:
+            self.needs_witness = _witness_route(self.trial, targets)
+        return solution
+
+    def group_steps(self, request, plan):
+        """Join independent neighbours in a subargument only after kernel replay."""
+        def blocks(steps):
+            for op in steps:
+                if op[0] == 'argument':
+                    yield from blocks(op[1])
+            yield steps
+
+        batches = 0
+        for block in blocks(plan):
+            for i in reversed(range(len(block) - 1)):
+                self.charge()
+                pair = block[i:i+2]
+                if any(len(op) != 4 or op[0] != 'apply' or op[3] for op in pair):
+                    continue
+                block[i:i+2] = [['rewrite', [op + [[]] for op in pair], []]]
+                try:
+                    # Simultaneous selections see the same earlier evidence.
+                    # This also checks the scope and final witness selection.
+                    if _checked_plan(self.trial, request, plan):
+                        batches += 1
+                        continue
+                except (ValueError, KeyError, RecursionError):
+                    pass
+                block[i:i+1] = pair
+        return plan, batches
 
     def known(self, term):
         # Index earlier inferences as intact evidence on first demand.
@@ -121972,15 +122098,22 @@ def _search_goal_body(A, request, hints, row, seconds, number, report, similar, 
                 from ada_search import set_search_observer
                 set_search_observer(observe)
             try:
+                # Automatic searches may explore the kernel's entire depth
+                # range. Keep explicit directions on their original path.
+                depth = 32 if hints or similar or pattern is not None else 64
+                budget = search_deadline - monotonic()
+                if budget <= 0:
+                    raise _TimedOut(f"Time limit reached ({seconds:g} s). No step was added.")
+                attempts = max(4096, int(budget * 1000000))
                 team = getattr(memory, 'cooperate', None)
                 if team and strict and not hints and not similar and pattern is None:
                     from ada_cooperate import advise
                     recipe, memory.contribution = advise(
-                        A._branch(), request, propose, budget, team, row, max_depth=32,
-                        max_attempts=max(4096, int(seconds * 1000000)), advice=advice, nearby=priority)
+                        A._branch(), request, propose, budget, team, row, max_depth=depth,
+                        max_attempts=attempts, advice=advice, nearby=priority)
                 else:
                     recipe = propose(A._branch(), request, hints, row, budget, similar=similar, pattern=pattern,
-                                     max_depth=32, max_attempts=max(4096, int(seconds * 1000000)),
+                                     max_depth=depth, max_attempts=attempts,
                                      **({'advice': advice} if advice else {}),
                                      **({'nearby': priority} if priority else {}))
             finally:
@@ -123250,6 +123383,17 @@ def _public_support(run, numbers, rows):
             rows[j]['uses'] = cached[:]
 
 
+def _search_miss(report, number, seconds):
+    elapsed = getattr(report, 'spent', {}).get(number)
+    if elapsed is None or seconds <= 0:
+        return 'No proof was found. No step was added.'
+    if elapsed >= seconds:
+        return f'Time limit reached ({seconds:g} s). No step was added.'
+    duration = f'{elapsed:.2f} s' if elapsed >= .01 else f'{elapsed*1000:.1f} ms'
+    return (f'Search ended before the time limit ({duration} used of {seconds:g} s). '
+            'The engine found no proof with the current settings. No step was added.')
+
+
 class _DocumentBudget:
     """All passes share the user's time allowance for each source line."""
     def __init__(self, report):
@@ -124050,7 +124194,7 @@ def _run_lines(lines, numbers, base, B, imported, named, origins, seconds, repor
                         value, message = None, str(exc)
                     if not value:
                         frame.bad = True
-                        row.update(status='miss', message=message or 'The engine finished searching before the time limit and found no proof. No step was added.')
+                        row.update(status='miss', message=message or _search_miss(report, prefix+number, seconds))
                         continue
                 elif not body:
                     command = 'Prove' if kind == 'compute' else kind.capitalize()
@@ -124214,7 +124358,7 @@ def _run_lines(lines, numbers, base, B, imported, named, origins, seconds, repor
                         value, message = None, str(exc)
                     if not value:
                         frame.bad = True
-                        row.update(status='miss', message=message or "The engine finished searching before the time limit and found no proof. No step was added.")
+                        row.update(status='miss', message=message or _search_miss(report, prefix+number, seconds))
                         continue
                 if not value:
                     raise ValueError("This line did not establish a result.")
@@ -124887,7 +125031,7 @@ def _uniform_target(goal, fixed, row, report=None):
             row.pop('checkedSteps', None)
             if mode == 'saturated':
                 raise _TimedOut('This search requires a saturated goal. Fill the empty arguments outside '
-                                'declarations, or select a badge without S and turn off “Saturated proofs only”.')
+                                'declarations, or turn off S under Proof → Required badge.')
             raise _TimedOut(f'{mode.title()} requires a saturated goal. Fill every place outside declarations '
                             'or choose another engine.')
         return
@@ -124896,7 +125040,7 @@ def _uniform_target(goal, fixed, row, report=None):
         row.pop('checkedSteps', None)
         message = _uniform_message('goal', issues[0])
         row['uniformity'] = [message]
-        raise _TimedOut(message + ' Revise the goal or turn off Uniform search.')
+        raise _TimedOut(message + ' Revise the goal.')
 
 
 def _uniform_enabled(report, seconds, row):
@@ -124926,7 +125070,7 @@ def _standard_instance(rule, inputs, fixed, occupied, **kwargs):
                 continue
             scope = fixed & set(ada.reservedTokens(ada._input_body(value)))
             if ada.specialisationKind(token, value, scope) != 'standard':
-                raise _NonUniform('“Standard proofs only” requires inputs in increasing order without repetition.')
+                raise _NonUniform('Standard specialisation requires inputs in increasing order without repetition.')
     instance = _uniform_instance if _uniform_active() else _normal_instance
     return instance(rule, inputs, fixed, occupied, **kwargs)
 
@@ -146425,7 +146569,7 @@ function arrangeEditorTools(){
    panel.addEventListener('click',e=>{
      const b=e.target.closest('button');
      if(b?.id==='axiomsFirst'){setLanguage('source');closeGroup(true)}
-     else if(b&&b.getAttribute('role')!=='switch')closeGroup()
+     else if(b&&b.getAttribute('role')!=='switch'&&!b.closest('#badgeStops'))closeGroup()
    });
    return trigger
  }
@@ -146475,7 +146619,7 @@ function arrangeEditorTools(){
  let selectedInputs;
  const inspect=button('Show inferred inputs…','braces',()=>showInferredInputs(selectedInputs?.doc===editor.state.doc?selectedInputs.request:selectedInputRequest()));
  inspect.id='showInferredInputs';
- const proofOptions=group(menus,'proofOptions','Proof',[kernelControl(),'badgeSearchControl','uniformSearch','saturatedSearch','standardSearch','checkUniformity','checkAfterSearch','autoRecheck','insertSteps',inspect,parallelSearchControl(),...miloControls(),strategies,'deleteUnbadgedProofs','deleteUnsaturatedProofs','deleteNonstandardProofs','deleteAllProofs'],'list-checks');
+ const proofOptions=group(menus,'proofOptions','Proof',[kernelControl(),'badgeSearchControl','assignBadges','deleteProofs','checkAfterSearch','autoRecheck','insertSteps',inspect,parallelSearchControl(),...miloControls(),strategies],'list-checks');
  proofOptions.addEventListener('pointerdown',()=>{
    selectedInputs={doc:editor.state.doc,request:selectedInputRequest()}
  });
@@ -147413,7 +147557,7 @@ function allProofDeletions(doc,onlyClaims=null){
        const match=/^\s*(?:Prove|Compute)\s+@([\d.]+)(?:#\d+)?(?:\s+by\s+using\b|$)/i.exec(plan.lines[u.head]);
        const target=match&&numbers.get(match[1]);
        if(target!=null&&(proofClaim(rows[target])||rows[target].cmd==='conjecture')){
-         removed.add(u.claim);claims.add(target);
+         removed.add(u.claim);claims.add(u.claim);
        }else skipped.add(u.claim);
      }
    }
@@ -147439,7 +147583,7 @@ function allProofDeletions(doc,onlyClaims=null){
  }
  changes.sort((a,b)=>a.from-b.from);
  if(changes[0]?.from===0&&changes[0].to<doc.length)changes[0].to++;
- return {changes,count:claims.size,skipped:skipped.size}
+ return {changes,claims,count:claims.size,skipped:skipped.size}
 }
 
 // In "By Axiom 1.2: P." keep P. A citation alone cannot be removed
@@ -148103,75 +148247,153 @@ function batchAvailable(){
  if(!editor||running||queued){blink('Wait for the current check to finish or choose Stop.');return false}
  return true
 }
-function confirmProofDeletion(scope='all'){
+// Use the proof's own deductions, independently of the theorem statement.
+// A known empty badge, an unassessed proof and a request are distinct.
+function proofBadgeGroups(view,proofs,claims=proofs.claims.keys()){
+ const units=new Map(view.layout.units.map(u=>[u.claim,u]));
+ const groups=new Map();
+ for(const claim of claims){
+   const unit=units.get(claim);
+   const request=unit&&!unitHasWrittenProof(view,unit)&&
+     (wholeRequest(view.layout,unit)||isSearch(unit.kind)||view.layout.meta[claim].proofGroup?.automatic);
+   const code=request?'request':(proofs.codes.get(unit?.index)??'?')+(view.generated?.has(unit?.index)?'A':'');
+   if(!groups.has(code))groups.set(code,[]);
+   groups.get(code).push(claim)
+ }
+ return [...groups].sort(([a],[b])=>proofGroupLabel(a).localeCompare(proofGroupLabel(b),'en',{numeric:true}))
+}
+function proofGroupLabel(code){
+ if(code==='request')return 'Search requests';
+ if(code==='?A')return 'Unassessed · A';
+ if(code==='?')return 'Unassessed';
+ return code||'No badge'
+}
+function proofGroupMark(code){
+ const label=el('span','proofGroupMark',proofGroupLabel(code));
+ if(code&&code!=='request'&&!code.startsWith('?')){
+   label.classList.add('graded');
+   label.title=window.ADAStructure.title(code,'Proof')
+ }
+ return label
+}
+function proofQuantity(n){
+ return n+(n===1?' proof':' proofs')
+}
+function confirmProofDeletion(){
  if(!batchAvailable())return;
- const doc=editor.state.doc,owner=active;
- const selective=scope!=='all',snapshot=selective?currentProofView():null;
- const structural=scope==='unsaturated'||scope==='nonstandard';
- const reading=structural?liveStructure():null;
- if(scope==='nonstandard'&&!supportsStandard()){blink('Select kernel v57 or later to check specialisations.');return}
- if(structural&&!reading){scheduleStructure(0);blink('Waiting for the structure scan. Try again when the proof counts appear.');return}
- if(selective&&!snapshot){blink('Proof badges are unavailable. No proofs were removed.');return}
- // Use precisely the same selection as the navigation counter, even for
- // hidden proofs and proofs bearing a generation certificate.
- const targets=snapshot&&new Set(matchingProofs(snapshot,scope,reading).map(u=>u.claim));
- const {changes,count,skipped}=allProofDeletions(doc,targets);
- const kept=skipped?' Kept '+skipped+' command'+(skipped===1?'':'s')+' whose removal could also delete a statement.':'';
- const kind=scope==='nonstandard'?'non-standard':selective?proofFilters[scope].label:'all';
- const unknown=reading?.proofs.unknown[scope]||0;
- const unassessed=unknown?' '+unknown+' unassessed proof'+(unknown===1?' was':'s were')+' excluded.':'';
- if(!changes.length){blink((scope==='unbadged'?'No proofs without A to delete.':'No '+(selective?kind:'separate')+' proofs to delete.')+kept+unassessed);return}
- const label=scope==='unbadged'?'Delete proofs without A':'Delete '+kind+' proofs';
- const action='Delete'+scope[0].toUpperCase()+scope.slice(1)+'Proofs';
- showDialog(label+'?');
- const warning=el('div','batchWarning');
- const selection={
-   all:'all proofs from the current manuscript',
-   unbadged:'proofs without Ada generation credit',
-   unsaturated:'proofs with unsaturated steps, even if Ada generated them',
-   nonstandard:'proofs with non-standard specialisations, even if Ada generated them'
- }[scope];
- warning.append(icon('triangle-alert'),el('strong','','This will remove '+selection+', including the sections and subsections inside them.'));
- const details=el('p','',count+' '+(count===1?'proof will':'proofs will')+' be removed. The statements and inherited theories will stay in place. Undo restores the proofs together.'+kept+unassessed);
- const actions=el('div','headingActions proofActions');
+ const doc=editor.state.doc,owner=active,imports=importSet;
+ const {claims,skipped}=allProofDeletions(doc);
+ if(!claims.size){
+   blink(skipped?'No proof can be removed without losing a statement.':'No separate proofs to delete.');return
+ }
+ showDialog('Delete proofs');
+ const panel=el('div','proofSelection'),actions=el('div','headingActions proofActions');
  const cancel=button('Cancel',null,closeDialog);
- cancel.id='cancel'+action;
- const remove=button(label,'trash-2',()=>{
-   closeDialog();
-   if(active!==owner||editor.state.doc!==doc||!batchAvailable()||selective&&currentProofView()!==snapshot||
-      structural&&liveStructure()!==reading){
-     blink('The manuscript changed. Review it before deleting proofs.');return
+ cancel.id='cancelDeleteProofs';
+ const remove=button('Delete proofs','trash-2',null,'batchDanger');
+ remove.id='confirmDeleteProofs';remove.disabled=true;
+ actions.append(el('span','grow'),cancel,remove);
+ body.append(panel,actions);cancel.focus();
+ const current=()=>dialog.open&&panel.isConnected&&active===owner&&editor.state.doc===doc&&importSet===imports;
+ function populate(){
+   if(!current()){
+     if(panel.isConnected)panel.textContent='The manuscript changed. Close this dialog and review it again.';
+     return
    }
-   // The fold guard blocks keyboard deletions that touch hidden text.
-   // A confirmed manuscript operation includes proofs inside folded sections.
-   const tr=proofBatchEdit(changes,'proofs.remove');
-   if(!tr.docChanged){blink('No proofs were removed. The manuscript is unchanged.');return}
-   commitProofBatch(tr);
-   // Project the surviving badges and dependencies across the edit. Keep
-   // the original baseline for Undo and avoid running unrelated searches.
-   const view=currentProofView();
-   const retained=view?.generated?.size||skipped||view?.layout.units.some(u=>u.body.length||isSearch(u.kind)||u.kind==='proof');
-   if(!selective&&store.auto&&retained)requestCheck(false,true);
-   else{
-     if(view&&(selective||!retained)){
-       clearTimeout(proofRefreshTimer);
-       localBase=checkedMemory=null;
-       resetProofOutput();
-       if(!selective){
-         const bare=newProofView(view.layout);
-       retainOrigins(bare);
+   const reading=liveStructure(),view=currentProofView();
+   if(!reading||!view){panel.textContent='Proof readings are unavailable. Close the dialog and try Assign badges.';return}
+   const groups=proofBadgeGroups(view,reading.proofs,claims);
+   const controls=el('div','proofPresets'),list=el('div'),summary=el('p');
+   list.id='proofKeepList';list.setAttribute('role','group');list.setAttribute('aria-label','Proofs to keep');
+   summary.id='proofDeleteSummary';summary.setAttribute('aria-live','polite');
+   const boxes=new Map();
+   function targets(){
+     return new Set(groups.flatMap(([code,rows])=>boxes.get(code).checked?[]:rows))
+   }
+   function refresh(){
+     const selected=targets(),requests=groups.find(([code])=>code==='request')?.[1]||[];
+     const lost=requests.filter(i=>selected.has(i)).length;
+     const count=selected.size-lost,kept=claims.size-requests.length-count;
+     summary.textContent=proofQuantity(count)+' will be deleted. '+proofQuantity(kept)+' will be kept.'+
+       (requests.length?' '+requests.length+(requests.length===1?' search request':' search requests')+
+        ' will be '+(lost?'deleted.':'kept.'):'');
+     summary.classList.toggle('removing',!!selected.size);
+     remove.disabled=!selected.size;
+     remove.textContent=lost?'Delete '+selected.size+(selected.size===1?' item':' items'):
+       count?'Delete '+proofQuantity(count):'Delete proofs'
+   }
+   function preset(name,label,explain,keep){
+     const action=button(label,null,()=>{
+       for(const [code,box] of boxes)box.checked=keep(code);
+       refresh()
+     });
+     action.id='keep'+name+'Proofs';action.title=explain;
+     action.setAttribute('aria-label',explain);
+     controls.append(action)
+   }
+   preset('All','Keep all','Keep every proof and search request',()=>true);
+   preset('No','Keep none','Clear every checkbox',()=>false);
+   preset('Ada','A','Keep proofs generated by Ada and search requests',code=>code==='request'||code.endsWith('A'));
+   preset('Saturated','S','Keep saturated proofs, unassessed proofs and search requests',
+     code=>code==='request'||code.startsWith('?')||code.startsWith('S'));
+   preset('Standard','I0 or I1','Keep proofs with I0 or I1, unassessed proofs and search requests',
+     code=>code==='request'||code.startsWith('?')||/I[01]A?$/.test(code));
+   for(const [code,rows] of groups){
+     const item=el('label'),box=el('input');
+     box.type='checkbox';box.value=code;box.checked=true;box.onchange=refresh;
+     boxes.set(code,box);
+     item.append(box,proofGroupMark(code),el('span','proofGroupCount',String(rows.length)));
+     list.append(item)
+   }
+   panel.replaceChildren(el('strong','','Which proofs should Ada keep?'),
+     el('p','','Keep the checked groups. Ada will delete the rest.'),controls,list,summary,
+     el('p','muted','Statements and inherited theories stay in place. Deleting a proof removes the sections and subsections inside it. Undo restores the whole selection.'));
+   if(skipped)panel.append(el('p','muted','Excluded '+skipped+' command'+(skipped===1?'':'s')+' that could not be removed safely.'));
+   refresh();
+   remove.onclick=()=>{
+     if(!current()||!batchAvailable()||currentProofView()!==view||liveStructure()!==reading){
+       closeDialog();blink('The manuscript or its badges changed. Review the selection again.');return
+     }
+     const selected=targets();
+     if(!selected.size)return;
+     const {changes,claims:actual}=allProofDeletions(doc,selected);
+     closeDialog();
+     if(!changes.length||actual.size!==selected.size||[...actual].some(i=>!selected.has(i))){
+       blink('The selection changed. No proofs were removed.');return
+     }
+     // One transaction, including folded proofs, preserves the undo boundary.
+     const tr=proofBatchEdit(changes,'proofs.remove');
+     if(!tr.docChanged){blink('No proofs were removed. The manuscript is unchanged.');return}
+     commitProofBatch(tr);
+     const next=currentProofView();
+     clearTimeout(proofRefreshTimer);
+     localBase=checkedMemory=null;
+     resetProofOutput();
+     if(next){
+       if(selected.size===claims.size&&!skipped&&!next.generated?.size&&
+          !next.layout.units.some(u=>u.body.length||isSearch(u.kind)||u.kind==='proof')){
+         const bare=newProofView(next.layout);
+         retainOrigins(bare);
          setProofView(bare)
        }
        showProofView(currentProofView(),true);save()
      }
-     setVerification();busy(false)
+     setVerification();busy(false);
+     blink('Selection deleted. Undo restores it.')
    }
-   blink('Removed '+count+(count===1?' proof.':' proofs.')+' Undo restores them.')
- },'batchDanger');
- remove.id='confirm'+action;
- actions.append(el('span','grow'),cancel,remove);
- body.append(warning,details,actions);
- cancel.focus()
+ }
+ if(liveStructure())populate();
+ else{
+   panel.textContent='Reading proof badges…';
+   const ready=()=>{cleanup();populate()};
+   function cleanup(){
+     window.removeEventListener('ada-structure-ready',ready);
+     dialog.removeEventListener('close',cleanup)
+   }
+   window.addEventListener('ada-structure-ready',ready);
+   dialog.addEventListener('close',cleanup);
+   scheduleStructure(0)
+ }
 }
 function computeAllProofs(){
  if(!batchAvailable())return;
@@ -148492,19 +148714,15 @@ function finishProofBatch(done,m){
  runProofBatch(b)
 }
 $('#computeAllProofs').onclick=computeAllProofs;
-$('#deleteAllProofs').onclick=()=>confirmProofDeletion();
-$('#deleteUnbadgedProofs').onclick=()=>confirmProofDeletion('unbadged');
-$('#deleteUnsaturatedProofs').onclick=()=>confirmProofDeletion('unsaturated');
-$('#deleteNonstandardProofs').onclick=()=>confirmProofDeletion('nonstandard');
+$('#deleteProofs').onclick=confirmProofDeletion;
 
 function busy(flag){
  if($('#proofKernel'))$('#proofKernel').disabled=flag||!!publicationKernel;
  $('#searchEngine').disabled=flag;refreshMiloPicker();refreshStreamEngines();
  $('#checkAfterSearch').disabled=flag;
- refreshSearchFilters(flag);$('#checkUniformity').disabled=flag;
+ refreshSearchFilters(flag);$('#assignBadges').disabled=flag;
  if(!flag)clearTimeout(batchAlarm);
- $('#deleteNonstandardProofs').disabled=flag||!supportsStandard();
- $('#deleteUnsaturatedProofs').disabled=$('#deleteUnbadgedProofs').disabled=$('#deleteAllProofs').disabled=$('#computeAllProofs').disabled=flag;
+ $('#deleteProofs').disabled=$('#computeAllProofs').disabled=flag;
  if(!flag)showProofProgress();
  $('#stopCompute').disabled=!flag;
  $('#run').classList.toggle('running',flag);
@@ -148536,7 +148754,7 @@ function requestCheck(manual=false,force=false,pythonReplay=false,uniformOnly=fa
    setVerification(first<0?null:activity(first))
  }
  queued=true;
- if(uniformOnly)summary('waiting','Checking saturation and uniformity…');
+ if(uniformOnly)summary('waiting','Assigning badges…');
  else if(force||!currentBase())clearProof();
  else summary('waiting','Checking edits…');
  busy(true);
@@ -149038,36 +149256,22 @@ function scanStructure(){
 // These preferences apply to new searches on this device. Freeze them per
 // request so that parallel attempts and their final replay agree.
 const uniformNext=$('#nextNonuniform');
-function searchPreference(name,defaultValue){
- const button=$('#'+name+'Search'),key='ada-proof-editor-'+name+'-search';
- let value=defaultValue;
- try{value=(localStorage.getItem(key)??String(defaultValue))==='true'}catch{}
- button.onclick=()=>{
-   if(button.disabled)return;
-   value=!value;
-   try{localStorage.setItem(key,String(value))}catch{}
-   refreshSearchFilters();
-   const on={uniform:'New proofs must use uniform steps.',
-     saturated:'New proofs must be saturated. This includes uniformity.',
-     standard:'New proofs must use only standard specialisations.'};
-   const off={uniform:'Uniform search is off. Jake and Iris still require saturation.',
-     saturated:'The saturation filter is off. Jake and Iris still require saturation.',
-     standard:'Search may use non-standard specialisations.'};
-   blink((value?on:off)[name])
- };
- return {button,get enabled(){return value}}
-}
-const uniformFilter=searchPreference('uniform',true);
-const saturatedFilter=searchPreference('saturated',false);
-const standardFilter=searchPreference('standard',false);
-const badgeChoice=$('#badgeSearch'),badgeBound=$('#badgeBound'),badgeHelp=$('#badgeSearchHelp');
+const badgeSaturated=$('#badgeSaturated'),badgeBound=$('#badgeBound'),badgeInjection=$('#badgeInjection');
 const badgePreference='ada-proof-editor-badge-search';
+const badgeStops=[...document.querySelectorAll('#badgeStops button')];
+let requireS=false;
 try{
  const saved=JSON.parse(localStorage.getItem(badgePreference));
- if(saved&&[...badgeChoice.options].some(option=>option.value===saved.code)){
-   badgeChoice.value=saved.code;
-   if(Number.isSafeInteger(saved.bound)&&saved.bound>=0)badgeBound.value=saved.bound
+ const code=typeof saved?.code==='string'&&/^S?(?:I[012])?$/.test(saved.code)?saved.code:'';
+ requireS=code.startsWith('S');
+ let rank=code.includes('I')?Number(code.at(-1)):3;
+ if(saved?.version!==2){
+   // Old profiles could combine several switches with the badge selector.
+   requireS||=localStorage.getItem('ada-proof-editor-saturated-search')==='true';
+   if(localStorage.getItem('ada-proof-editor-standard-search')==='true')rank=Math.min(rank,1)
  }
+ badgeInjection.value=rank;
+ if(Number.isSafeInteger(saved?.bound)&&saved.bound>=0)badgeBound.value=saved.bound
 }catch{}
 function badgeLimit(){
  return badgeBound.validity.valid&&Number.isSafeInteger(badgeBound.valueAsNumber)?badgeBound.valueAsNumber:null
@@ -149078,52 +149282,49 @@ function saveBadgeChoice(){
    blink('Enter a whole number from zero upwards, or leave the limit empty.')
  }
  badgeBound.dataset.previous=badgeBound.value;
- try{localStorage.setItem(badgePreference,JSON.stringify({code:badgeChoice.value,bound:badgeLimit()}))}catch{}
+ const code=(requireS?'S':'')+(badgeInjection.value==='3'?'':'I'+badgeInjection.value);
+ try{localStorage.setItem(badgePreference,JSON.stringify({version:2,code,bound:badgeLimit()}))}catch{}
  refreshSearchFilters()
 }
 badgeBound.dataset.previous=badgeBound.value;
-badgeChoice.onchange=badgeBound.oninput=saveBadgeChoice;
+badgeSaturated.onclick=()=>{requireS=!requireS;saveBadgeChoice()};
+badgeBound.oninput=badgeInjection.oninput=saveBadgeChoice;
+for(const button of badgeStops)button.onclick=()=>{
+ badgeInjection.value=button.dataset.position;saveBadgeChoice()
+};
 function searchFilters(snapshot){
- const code=badgeChoice.value;
- const saturatedSearch=snapshot?.saturatedSearch??(code.startsWith('S')||saturatedFilter.enabled);
- // Preserve explicit nulls when replaying a request without a limit.
- const badgeBound=snapshot&&'badgeBound' in snapshot?snapshot.badgeBound:code.startsWith('S')?badgeLimit():null;
- const badgeInjection=snapshot&&'badgeInjection' in snapshot?snapshot.badgeInjection:code.includes('I')?Number(code.at(-1)):null;
- return {
-   uniformSearch:saturatedSearch||(snapshot?.uniformSearch??uniformFilter.enabled),
-   saturatedSearch,badgeBound,badgeInjection,
-   standardSearch:supportsStandard()&&(snapshot?.standardSearch??standardFilter.enabled)
- }
+ const saturatedSearch=snapshot?.saturatedSearch??requireS;
+ // Keep explicit nulls in packets for a search with an unbounded S or I off.
+ const badgeBound=snapshot&&'badgeBound' in snapshot?snapshot.badgeBound:saturatedSearch?badgeLimit():null;
+ const badgeInjection=snapshot&&'badgeInjection' in snapshot?snapshot.badgeInjection:currentI();
+ return {uniformSearch:saturatedSearch,saturatedSearch,badgeBound,badgeInjection}
+}
+function currentI(){
+ return badgeInjection.value==='3'?null:badgeInjection.valueAsNumber
 }
 function refreshSearchFilters(busy=$('#searchEngine').disabled){
- const options=searchFilters();
- const reflect=(item,value,locked=false)=>{
-   item.button.setAttribute('aria-checked',String(value));
-   item.button.disabled=busy||locked
- };
- reflect(uniformFilter,options.uniformSearch,options.saturatedSearch);
- const saturatedBadge=badgeChoice.value.startsWith('S');
- reflect(saturatedFilter,options.saturatedSearch,saturatedBadge);
- badgeChoice.disabled=badgeBound.disabled=busy;
- badgeBound.hidden=badgeBound.labels[0].hidden=!saturatedBadge;
- const required=(saturatedBadge?'S'+(options.badgeBound??''):'')+
-   (options.badgeInjection===null?'':'I'+options.badgeInjection)+'A';
- const constraint=['Use all arguments in order or none.','Keep the original order. Omissions are allowed.',
-   options.standardSearch?'The standard filter also requires the original order.':'Reordering is allowed. Repetitions are excluded.'][options.badgeInjection];
- const n=options.badgeBound;
- const limit=n===null?'':n===0?'Pass on no arguments. ':'Pass on at most '+n+' argument occurrence'+(n===1?'':'s')+'. ';
- badgeHelp.replaceChildren(el('strong','',required),document.createTextNode(' · '+
-   (badgeChoice.value?limit+(constraint||'The proof must be saturated.'):'Ada generates the proof. The filters below still apply.')));
- badgeChoice.title='S requires saturation. Each occurrence passed on by a replacement counts towards n. A is automatic.';
- reflect(standardFilter,options.standardSearch,!supportsStandard());
- $('#deleteNonstandardProofs').disabled=busy||!supportsStandard();
- uniformFilter.button.title=options.saturatedSearch?'Saturated proofs are always uniform. The current search requires saturation.':
-   'Require uniform steps and specialisation templates.';
- standardFilter.button.title=supportsStandard()?'Use formal inputs at most once each, in their original order. Unused inputs are allowed.':
-   'Select kernel v57 or later to search for standard specialisations.';
+ badgeSaturated.disabled=badgeBound.disabled=badgeInjection.disabled=busy;
+ badgeSaturated.setAttribute('aria-checked',String(requireS));
+ $('#badgeLimitRow').hidden=!requireS;
+ const rank=currentI(),n=requireS?badgeLimit():null;
+ for(const button of badgeStops){
+   button.disabled=busy;
+   button.setAttribute('aria-pressed',String(button.dataset.position===badgeInjection.value))
+ }
+ const label=rank===null?'Off':'I'+rank;
+ badgeInjection.setAttribute('aria-valuetext',label);
+ const code=(requireS?'S'+(n??''):'')+(rank===null?'':label)+'A';
+ $('#badgeSearchHelp strong').textContent=code;
+ const descriptions=[
+   'Pass on all arguments in order or none.',
+   'Keep arguments in order without repetition. Omissions are allowed.',
+   'Allow omissions and reordering without repetition.',
+   'Arguments may be repeated, reordered or omitted.'
+ ];
+ $('#badgeExplanation').textContent=n===0?'No replacement may pass on any arguments.':descriptions[rank??3]
 }
 refreshSearchFilters();
-$('#checkUniformity').onclick=()=>requestCheck(true,true,false,true);
+$('#assignBadges').onclick=()=>requestCheck(true,true,false,true);
 
 const saturationNext=$('#nextUnsaturated');
 function structureDiagnostics(cell,raw,results){
@@ -149244,7 +149445,7 @@ uniformNext.onclick=()=>nextStructureLine('uniformity');
 saturationNext.onclick=()=>nextStructureLine('saturation');
 
 function showUniformity(issues,details,clash){
- showDialog('Saturation and uniformity');
+ showDialog(details?'Proof badges':'Saturation and uniformity');
  if(details){
    const report=el('div','structureVerdict');
    for(const [label,count,kind] of [['Unsaturated',details.saturation,'openSlots'],['Non-uniform',details.uniformity,'mixed']]){
@@ -149255,8 +149456,18 @@ function showUniformity(issues,details,clash){
    }
    if(details.badge)report.append(editorStructureBadge(details.badge,'Theory'));
    body.append(report);
+   if(details.groups?.length){
+     const totals=el('div');totals.id='badgeTotals';
+     const count=details.groups.reduce((sum,[,claims])=>sum+claims.length,0);
+     body.append(el('strong','',proofQuantity(count)+' in this manuscript'),totals);
+     for(const [code,claims] of details.groups){
+       const item=el('span');
+       item.append(proofGroupMark(code),el('span','proofGroupCount',String(claims.length)));
+       totals.append(item)
+     }
+   }
    if(details.incomplete)body.append(el('p','structurePartial','Scan incomplete. Some statements or steps are unfinished or could not be inspected. Counts cover only the lines ADA could read.'));
-   body.append(el('p','muted','This scan covers the current manuscript and its proofs. Inherited manuscripts were not rescanned. Proof verdicts are unchanged.'));
+   body.append(el('p','muted','Badges describe the local deductions. This scan leaves proof verdicts and Ada generation credit unchanged.'));
    if(details.saturation&&details.uniformity)
      body.append(el('p','muted','A line can appear in both counts.'))
  }
@@ -149292,7 +149503,9 @@ function finishUniformity(task,m){
    return
  }
  const report=captureStructure(m);
- const badge=qualifiedBadge(report?.saturationBadge,generatedTheory(badgeView(editor.state.doc)));
+ const view=currentProofView();
+ const badge=qualifiedBadge(report?.saturationBadge,generatedTheory(view));
+ const groups=report&&view?proofBadgeGroups(view,structureProofs(report,view)):[];
  const prior=editor.state.field(statuses);
  // Preserve confirmation states, pending proofs and unrelated warnings.
  const next=m.rows.map((r,i)=>{
@@ -149308,7 +149521,7 @@ function finishUniformity(task,m){
  const text=incomplete?'Scan incomplete.':issues.all.length?
    saturation+' unsaturated · '+uniformity+' non-uniform':'Saturated and uniform.';
  summary(issues.all.length||incomplete?'incomplete':'good',text);
- showUniformity(issues.all,{incomplete,saturation,uniformity,badge})
+ showUniformity(issues.all,{incomplete,saturation,uniformity,badge,groups})
 }
 
 const afterSearchToggle=$('#checkAfterSearch');
@@ -151456,6 +151669,19 @@ function writtenRewrite(rows,i,labels,used){
    })
 }
 function writtenProofRows(steps,r,i,line,meta=structure(editor.state.doc).rows){
+ // A checked paragraph exports its header's result under a private line
+ // number. Cite the corresponding public statement in a generated proof.
+ // Leave selections, imported references and nested proof steps intact.
+ if(r.proofMode==='computed'&&steps.some(s=>s.includes('@'))){
+   const headers=new Map();
+   for(let j=0;j<i;j++){
+     const group=meta[j]?.paragraph;
+     if(group?.attached&&group.closed&&group.start===j&&group.end<i)
+       headers.set(String(group.number),'@'+group.targetNumber)
+   }
+   if(headers.size)steps=steps.map(s=>/^(?:Conclude|Theorem) /.test(s)?
+     mapFormalAddresses(s,(token,alias,n)=>!alias&&headers.get(n)||token):s)
+ }
  const g=meta[i]?.paragraph;
  const resolved=(s,k)=>r.proofReadings?.[k]&&/^(?:Theorem|Conclude)\s+apply\s+\[/.test(s)?
    s.split(' ')[0]+' '+embeddedReading(r.proofReadings[k])+'.':s;
@@ -153974,10 +154200,7 @@ $('#file').onclick=()=>menu($('#file'),[
  ...(!store.auto?[['Check edit','circle-check',()=>requestCheck(true),editShortcut,!!(running||queued)]]:[]),
  ['Recheck all','play',()=>requestCheck(true,true),fullShortcut,!!(running||queued)],null,
  ['Compute all proofs','play',computeAllProofs,'',!!(running||queued)],
- ['Delete proofs without A…','trash-2',()=>confirmProofDeletion('unbadged'),'',!!(running||queued)],
- ['Delete non-saturated proofs…','trash-2',()=>confirmProofDeletion('unsaturated'),'',!!(running||queued)],
- ['Delete non-standard proofs…','trash-2',()=>confirmProofDeletion('nonstandard'),'',!!(running||queued||!supportsStandard())],
- ['Delete all proofs…','trash-2',()=>confirmProofDeletion(),'',!!(running||queued)],
+ ['Delete proofs…','trash-2',confirmProofDeletion,'',!!(running||queued)],
  ['Proof strategies…','history',openProofStrategies],
  ['Dependence graph…','dependence',openDependence],
  ['Formulator catalogue…','layers',openCatalogue],
@@ -155175,7 +155398,7 @@ Theorem P({(a)(b)(c)}).</pre>
  <p>Each stream shows its engine, goal and current activity between expressions. Click the engine name to switch that stream to another engine for the same proof with the time left. <b>Skip</b> ends that stream’s attempt. Other streams working on the same goal can continue. If no one is left on that goal, it stays open and the batch moves on. Click outside the visualizer or press Escape to dismiss it.</p>
  <p>A flash means a search has found a proposed proof. The badge shows whether the written proof has been checked. The editor inserts each written proof beside its theorem, even when <b>Insert proof steps</b> is off. If time runs out or you choose <b>Stop</b>, those insertions stay in place. Choose <b>Compute all proofs</b> again to retry the gaps or <b>Find proof</b> to give one statement its own time limit. <b>Undo</b> removes all proofs inserted by that run in one step.</p>
  <p>Choose <b>View → Axioms first</b> for a list of axioms and axiom-definitions at the start of each theory. Follow an arrow to the original line. This view leaves the source and line numbers unchanged.</p>
- <p>The <b>Proof</b> menu offers <b>Delete proofs without A</b>, <b>Delete non-saturated proofs</b> and <b>Delete non-standard proofs</b>. The last two can remove [ADA]-generated proofs. <b>Delete all proofs</b> starts a fresh draft of the proofs. Review the count before confirming. Sections and subsections inside the selected proofs are removed with them. The editor keeps theory headings, theorem statements, axioms and inherited theories. Undo reverses each bulk action in one step.</p>
+ <p>Use <b>Proof → Delete proofs…</b> to choose which proofs to keep. Each checkbox represents a complete proof badge. Initially all proofs are kept. Uncheck the groups you want to remove, or choose <b>Keep none</b> to remove every separate proof. Review the counts before confirming. Sections and subsections inside the selected proofs are removed with them. The editor keeps theory headings, theorem statements, axioms and inherited theories. Undo restores the proofs together.</p>
  <p>In Proof output, open <b>Proof</b> to read the computed steps as editor commands. Choose <b><span class="wordmark"><span>[</span>ADA<span>]</span></span> source</b> to inspect the formal expression and trace. After a successful automatic proof, choose <b>Computed proof</b> or <b>Computed remainder</b> in Source to read or copy the steps. Opening a preview leaves your manuscript unchanged.</p>
  <p>Use <code>Prove Q(a).</code> to search for a proof of a statement. Use <code>Prove Identity.</code> to prove a named statement or recall its proof. Both forms use the assumptions and notation available on the current line.</p>
  <p>For a goal such as <code>P(a) iff R(a)</code>, ADA can follow definitions and proved equivalences in either direction. If it finds <code>P(a) iff Q(a)</code>, it can try to prove <code>Q(a) iff R(a)</code> as an intermediate lemma. The computed proof shows how each direction follows. The search uses the same time limit as the rest of the proof.</p>
@@ -155273,11 +155496,10 @@ in $#1$</pre>
  <h3>Saturation and uniformity</h3>
  <p>Use <b>Show [ADA] expression</b> to inspect the current expression. In v60, disregard the empty brackets of one declaration of each local formulator in its scope, wherever that declaration occurs. The number of remaining empty bracket pairs is the <b>order</b>. An expression is <b>saturated</b> exactly when this number is zero. With earlier kernels the declaration must be directly on a statement line or directly among the premises or conclusions of an inference.</p>
  <p>A <b>uniform</b> expression fills the same places at every use of each formulator in its scope. For example, if <code>P()</code> is already declared, <code>M(P(),P())</code> is uniform but unsaturated. In <code>M(P(),P(a))</code> the two uses disagree, so the expression is neither. From v58 onward, the checker treats free slots in a plain template as filled by the supplied arguments. In v57, a positional template must reserve the same places consistently to be uniform.</p>
- <p>Use <b>Proof → Check saturation &amp; uniformity</b> to scan the current manuscript and its proofs, including folded proofs. In v60 an argument is saturated exactly when its complete expression and every replacement supplied in its deductions are saturated. This includes all subarguments. Proof verdicts stay unchanged. Click a marked line number for details, or use the <b>Unsaturated</b> and <b>Non-uniform</b> counts to move between lines. One line can appear in both counts.</p>
+ <p>Use <b>Proof → Assign badges</b> to scan the current manuscript and its proofs, including folded proofs. In v60 an argument is saturated exactly when its complete expression and every replacement supplied in its deductions are saturated. This includes all subarguments. Proof verdicts stay unchanged. Click a marked line number for details, or use the <b>Unsaturated</b> and <b>Non-uniform</b> counts to move between lines. One line can appear in both counts.</p>
  <p>The badge combines three independent facts. <b>S</b> means saturated. Its number is the greatest number of argument occurrences passed on by one replacement, counting repetition. The number is zero when there are none. Read each replacement from left to right and list the original positions of the arguments it uses. <b>I0</b> means every list is empty or contains all argument positions once in their original order. Otherwise, <b>I1</b> means every list is strictly increasing. If that fails, <b>I2</b> means no list repeats a position. A repeated position removes the I qualifier. <b>A</b> means Ada generated every proof in question. Both the I qualifier and A can appear without S.</p>
- <p>Use <b>Proof → Required badge</b> to set a requirement for new proofs. For <b>S2I1A</b>, select <b>S with I1</b> and enter <b>2</b> as the maximum. More restrictive proofs also qualify. Leave the maximum blank for no numerical limit. The displayed badge reports the proof that Ada actually generated. Choose <b>Any</b> to remove this requirement. The other search settings still apply.</p>
- <p>In <b>Proof</b>, turn on <b>Standard proofs only</b> to restrict new searches to standard specialisations under v57 or later. Turn on <b>Saturated proofs only</b> to require every step and specialisation template to be saturated. You can combine the two settings. They apply to all search streams and leave existing proofs and their checks unchanged.</p>
- <p><b>Uniform search</b> is on by default. All engines and parallel streams require uniform steps when finding new proofs. Saturation implies uniformity, so this setting stays on while <b>Saturated proofs only</b> is active. Otherwise, turn it off to allow non-uniform steps with Leo, Anna, Cole, Lisa or Tess. Jake and Iris always require saturation, even when the switch is off. Warnings remain visible in both modes. Your choice is saved in this browser.</p>
+ <p>In <b>Proof → Required badge</b>, turn on <b>S</b> to require saturation. Enter a maximum number of argument occurrences per replacement, or leave it blank for no numerical limit. Move the slider to <b>I0</b>, <b>I1</b> or <b>I2</b> to require the corresponding restriction. <b>Off</b> removes the I restriction. The slider works with S on or off. To request <b>S2I1A</b>, turn on S, enter 2 and select I1. Stronger badges also qualify. The proof displays the badge it actually earns.</p>
+ <p>These settings apply to all new searches, including parallel streams. With S off, Leo, Anna, Cole, Lisa and Tess can consider non-uniform proofs. Jake and Iris always require saturation. The settings leave existing proofs and their verdicts unchanged.</p>
  <h3>Formulator clashes</h3>
  <p>An amber number marks a repeated declaration or an assumption that reuses a formulator still in scope. ADA checks the current argument, its open parents and public imports for pinned and unpinned occurrences. Click the number to see the warning, then follow the link to the earlier use. A warning does not change proof validity.</p>
  <p>If an outer argument assumes <code>x</code>, an inner <code>Assume x.</code> warns. If only a subproof introduced <code>x</code>, a sibling may reuse it after <code>We have shown</code>, <code>This proves</code>, <code>Now let</code> or <code>QED</code>. A separate theory starts with its own scope.</p>

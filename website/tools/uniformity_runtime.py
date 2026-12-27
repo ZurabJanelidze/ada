@@ -472,7 +472,7 @@ def _uniform_target(goal, fixed, row, report=None):
             row.pop('checkedSteps', None)
             if mode == 'saturated':
                 raise _TimedOut('This search requires a saturated goal. Fill the empty arguments outside '
-                                'declarations, or select a badge without S and turn off “Saturated proofs only”.')
+                                'declarations, or turn off S under Proof → Required badge.')
             raise _TimedOut(f'{mode.title()} requires a saturated goal. Fill every place outside declarations '
                             'or choose another engine.')
         return
@@ -481,7 +481,7 @@ def _uniform_target(goal, fixed, row, report=None):
         row.pop('checkedSteps', None)
         message = _uniform_message('goal', issues[0])
         row['uniformity'] = [message]
-        raise _TimedOut(message + ' Revise the goal or turn off Uniform search.')
+        raise _TimedOut(message + ' Revise the goal.')
 
 
 def _uniform_enabled(report, seconds, row):
@@ -511,7 +511,7 @@ def _standard_instance(rule, inputs, fixed, occupied, **kwargs):
                 continue
             scope = fixed & set(ada.reservedTokens(ada._input_body(value)))
             if ada.specialisationKind(token, value, scope) != 'standard':
-                raise _NonUniform('“Standard proofs only” requires inputs in increasing order without repetition.')
+                raise _NonUniform('Standard specialisation requires inputs in increasing order without repetition.')
     instance = _uniform_instance if _uniform_active() else _normal_instance
     return instance(rule, inputs, fixed, occupied, **kwargs)
 

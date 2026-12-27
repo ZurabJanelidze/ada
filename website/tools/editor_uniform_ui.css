@@ -1,5 +1,3 @@
-#editorHeader #proofOptionsPanel :is(#uniformSearch,#standardSearch,#saturatedSearch)>span:not(.switch),
-#editorHeader #proofOptionsPanel #checkUniformity span{display:inline;white-space:nowrap;font-size:13px}
 #computeBar :is(#nextNonuniform,#nextUnsaturated):not([hidden]){
  order:4;width:auto;height:25px;margin-inline-start:4px;padding:0 6px;
  display:inline-flex;gap:4px;align-items:center;background:#fff2d5;color:#7a4400;
@@ -79,14 +77,38 @@ body.hideStructureBadges :is(.structureBadge,#manuscriptStructure){display:none!
 #editorHeader #proofFilterMenuPanel button[hidden]{display:none!important}
 
 #proofOptionsPanel #badgeSearchControl {
- display:grid;grid-template-columns:minmax(0,1fr) 94px;gap:6px 8px;align-items:center;
- padding:6px 10px 9px;border-bottom:1px solid var(--line);margin-bottom:3px;
+ padding:6px 10px 10px;border-bottom:1px solid var(--line);margin-bottom:4px;
  font:500 13px system-ui;color:var(--ink)
 }
-#badgeSearchControl :is(select,input) {
- box-sizing:border-box;min-width:0;width:100%;height:30px;padding:0 6px;border:1px solid var(--line);
- border-radius:6px;background:var(--mint);color:var(--green);font:inherit;font-size:12px
+#badgeSearchHelp,#badgeLimitRow,#editorHeader #proofOptionsPanel #badgeSaturated{
+ display:flex;align-items:center;justify-content:space-between;gap:8px
 }
-#badgeSearchControl [hidden]{display:none}
-#badgeSearchHelp{grid-column:1/-1;color:var(--sub);font:400 12px/1.4 system-ui;white-space:normal}
-#badgeSearchHelp strong{color:var(--green)}
+#badgeSearchHelp{font-weight:650;min-height:24px}
+#badgeSearchHelp strong{
+ font:700 12px/1.5 system-ui;letter-spacing:.02em;word-break:break-all;
+ padding:1px 9px;background:var(--mint);color:var(--green);border-radius:999px
+}
+#editorHeader #proofOptionsPanel #badgeSaturated{
+ font:inherit;width:100%;height:34px;padding:0;border:0;border-radius:5px;background:transparent
+}
+#editorHeader #proofOptionsPanel #badgeSaturated:hover{color:var(--green)}
+#editorHeader #proofOptionsPanel #badgeSaturated span:not(.switch){font:inherit;display:inline}
+#badgeLimitRow[hidden]{display:none}
+#badgeLimitRow{padding:0 0 6px;font-size:12px}
+#badgeBound{
+ width:78px;height:29px;padding:0 6px;border:1px solid var(--line);box-sizing:border-box;
+ border-radius:6px;background:var(--mint);color:var(--green);font:inherit
+}
+#badgeSearchControl .badgeScale{padding:0 10px}
+#editorHeader #badgeInjection{
+ display:block;cursor:pointer;accent-color:var(--teal);width:100%;height:22px;
+ min-width:0;padding:0;margin:0
+}
+#badgeStops{display:flex;justify-content:space-between;margin:0 -9px}
+#editorHeader #badgeStops button{
+ flex:none;width:34px;height:22px;padding:0;border:0;border-radius:5px;justify-content:center;
+ font:550 12px system-ui;background:transparent;color:var(--sub)
+}
+#editorHeader #badgeStops button:is([aria-pressed=true],:hover){background:var(--mint);color:var(--green)}
+#editorHeader #badgeStops button[aria-pressed=true]{font-weight:750}
+#badgeExplanation{color:var(--sub);font:400 12px/1.4 system-ui;white-space:normal;margin-top:6px}

@@ -180,7 +180,20 @@ def install(html):
     html = html.replace('Each rule application counts once. Fitch depth starts at 1.',
                         'A simultaneous rewrite counts as one deduction. Fitch depth starts at 1.')
     marker = 'function writtenProofRows(steps,r,i,line,meta=structure(editor.state.doc).rows){'
-    html = once(html, marker, PARAGRAPH + marker)
+    html = once(html, marker, PARAGRAPH + marker + '''
+ // A checked paragraph exports its header's result under a private line
+ // number. Cite the corresponding public statement in a generated proof.
+ // Leave selections, imported references and nested proof steps intact.
+ if(r.proofMode==='computed'&&steps.some(s=>s.includes('@'))){
+   const headers=new Map();
+   for(let j=0;j<i;j++){
+     const group=meta[j]?.paragraph;
+     if(group?.attached&&group.closed&&group.start===j&&group.end<i)
+       headers.set(String(group.number),'@'+group.targetNumber)
+   }
+   if(headers.size)steps=steps.map(s=>/^(?:Conclude|Theorem) /.test(s)?
+     mapFormalAddresses(s,(token,alias,n)=>!alias&&headers.get(n)||token):s)
+ }''')
     html = once(html, '   let text=readableProofStep(rows,p.at);',
                 '   let text=writtenRewrite(rows,p.at,labels,used)||readableProofStep(rows,p.at);')
     # The offline search editor omits the publication UI.

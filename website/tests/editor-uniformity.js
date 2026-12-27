@@ -8,7 +8,7 @@ const numbered=()=>Number(id('nextNonuniform').querySelector('.uniformCount').te
 const selected=()=>view.state.doc.lineAt(view.state.selection.main.head).number;
 const packets=[],post=Worker.prototype.postMessage;
 await until(()=>find('.cm-content')&&idle());
-assert(active('uniformSearch'),'Default search must be uniform');
+assert(!id('uniformSearch')&&!active('badgeSaturated'),'Default search should allow non-uniform goals');
 if(active('autoRecheck'))id('autoRecheck').click();
 const open=async source=>{
   const files=new DataTransfer(),input=id('upload');
@@ -40,23 +40,21 @@ async function act(button){
   await wait(75)
 }
 try{
+  id('badgeSaturated').click();
   await act(badge());
-  assert(packets[0].uniformSearch&&badge().dataset.state==='missing'&&view.state.doc.toString()===source,
-    'Strict search accepted a non-uniform goal');
-  assert(id('checkStatus').textContent.includes('Non-uniform'),'No explanation for blocked goal');
-  id('uniformSearch').click();
-  assert(!active('uniformSearch')&&localStorage.getItem('ada-proof-editor-uniform-search')==='false',
-    'Preference not saved');
+  assert(packets[0].saturatedSearch&&packets[0].uniformSearch&&badge().dataset.state==='missing'&&
+    view.state.doc.toString()===source,'S admitted a non-uniform goal');
+  assert(id('checkStatus').textContent.includes('saturated goal'),'No explanation for blocked goal');
+  id('badgeSaturated').click();
   await act(badge());
-  assert(packets.every(p=>p.uniformSearch===false)&&badge().dataset.state==='confirmed',
-    'Relaxed search could not retry the same request');
+  assert(packets.every(p=>!p.saturatedSearch&&p.uniformSearch===false)&&badge().dataset.state==='confirmed',
+    'A search without S could not retry the same request');
   const generated=view.state.doc.toString();
   assert(generated.includes('Conclude')&&numbered()===4,'Warnings missing from relaxed proof');
   assert(find('#steps .uniformityWarning')?.textContent.includes('empty and filled'),'Proof output lacks details');
-  id('uniformSearch').click();
-  await act(id('checkUniformity'));
+  await act(id('assignBadges'));
   const scan=packets[0];
-  assert(packets.length===1&&scan.uniformSearch&&scan.seconds===0&&!scan.searchLines.length&&
+  assert(packets.length===1&&!scan.uniformSearch&&scan.seconds===0&&!scan.searchLines.length&&
     scan.local.first===0&&!scan.local.restore.length&&!scan.deferProofLines,'Scan searched or skipped proofs');
   assert(id('dialog').open&&id('dialog').innerText.includes('Step 7.1')&&
     badge().dataset.state==='confirmed'&&view.state.doc.toString()===generated,'Scan altered a confirmed proof');
@@ -67,7 +65,7 @@ try{
   const before=badge().dataset.state;
   id('fold').click();
   await until(()=>!badge());
-  await act(id('checkUniformity'));
+  await act(id('assignBadges'));
   assert(numbered()===4&&find('#editor .uniformAlert')&&id('dialog').querySelectorAll('.uniformCard').length===4,
     'Folded proofs missing from report');
   assert(id('dialog').innerText.includes('F()')&&id('dialog').innerText.includes('P()'),'No formulator names');

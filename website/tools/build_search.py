@@ -83,15 +83,22 @@ INTERACTIVE = '''            # Measure the successful search separately from man
                 from ada_search import set_search_observer
                 set_search_observer(observe)
             try:
+                # Automatic searches may explore the kernel's entire depth
+                # range. Keep explicit directions on their original path.
+                depth = 32 if hints or similar or pattern is not None else 64
+                budget = search_deadline - monotonic()
+                if budget <= 0:
+                    raise _TimedOut(f"Time limit reached ({seconds:g} s). No step was added.")
+                attempts = max(4096, int(budget * 1000000))
                 team = getattr(memory, 'cooperate', None)
                 if team and strict and not hints and not similar and pattern is None:
                     from ada_cooperate import advise
                     recipe, memory.contribution = advise(
-                        A._branch(), request, propose, budget, team, row, max_depth=32,
-                        max_attempts=max(4096, int(seconds * 1000000)), advice=advice, nearby=priority)
+                        A._branch(), request, propose, budget, team, row, max_depth=depth,
+                        max_attempts=attempts, advice=advice, nearby=priority)
                 else:
                     recipe = propose(A._branch(), request, hints, row, budget, similar=similar, pattern=pattern,
-                                     max_depth=32, max_attempts=max(4096, int(seconds * 1000000)),
+                                     max_depth=depth, max_attempts=attempts,
                                      **({'advice': advice} if advice else {}),
                                      **({'nearby': priority} if priority else {}))
             finally:
@@ -697,8 +704,24 @@ def attach_search(html, path=SEARCH):
     marker = '    with _search_clock(seconds, number, report) as budget:'
     html = once(html, marker, marker + '\n        search_deadline = monotonic() + budget')
     html = once(html, ORIGINAL, INTERACTIVE)
-    html = html.replace('No proof found within ADA’s search limits. No step was added.',
-                        'The engine finished searching before the time limit and found no proof. No step was added.')
+    # Conditional searches run on private copies of their result row. The
+    # document clock is shared, so it also covers those discarded attempts.
+    marker = 'class _DocumentBudget:'
+    html = once(html, marker, '''def _search_miss(report, number, seconds):
+    elapsed = getattr(report, 'spent', {}).get(number)
+    if elapsed is None or seconds <= 0:
+        return 'No proof was found. No step was added.'
+    if elapsed >= seconds:
+        return f'Time limit reached ({seconds:g} s). No step was added.'
+    duration = f'{elapsed:.2f} s' if elapsed >= .01 else f'{elapsed*1000:.1f} ms'
+    return (f'Search ended before the time limit ({duration} used of {seconds:g} s). '
+            'The engine found no proof with the current settings. No step was added.')
+
+
+''' + marker)
+    for quote in ("'", '"'):
+        html = once(html, quote + 'No proof found within ADA’s search limits. No step was added.' + quote,
+                    '_search_miss(report, prefix+number, seconds)')
     # An uncommitted proof has no entries in the notebook registry. Record
     # its own child arguments so explicit witness selections survive replay.
     marker = "nested, local = child\n                if children is None:\n                    "

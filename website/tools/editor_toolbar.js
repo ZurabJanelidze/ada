@@ -310,7 +310,7 @@ function arrangeEditorTools(){
    panel.addEventListener('click',e=>{
      const b=e.target.closest('button');
      if(b?.id==='axiomsFirst'){setLanguage('source');closeGroup(true)}
-     else if(b&&b.getAttribute('role')!=='switch')closeGroup()
+     else if(b&&b.getAttribute('role')!=='switch'&&!b.closest('#badgeStops'))closeGroup()
    });
    return trigger
  }
@@ -360,7 +360,7 @@ function arrangeEditorTools(){
  let selectedInputs;
  const inspect=button('Show inferred inputs…','braces',()=>showInferredInputs(selectedInputs?.doc===editor.state.doc?selectedInputs.request:selectedInputRequest()));
  inspect.id='showInferredInputs';
- const proofOptions=group(menus,'proofOptions','Proof',['checkAfterSearch','autoRecheck','insertSteps',inspect,parallelSearchControl(),...miloControls(),strategies,'deleteUnbadgedProofs','deleteUnsaturatedProofs','deleteNonstandardProofs','deleteAllProofs'],'list-checks');
+ const proofOptions=group(menus,'proofOptions','Proof',['deleteProofs','checkAfterSearch','autoRecheck','insertSteps',inspect,parallelSearchControl(),...miloControls(),strategies],'list-checks');
  proofOptions.addEventListener('pointerdown',()=>{
    selectedInputs={doc:editor.state.doc,request:selectedInputRequest()}
  });

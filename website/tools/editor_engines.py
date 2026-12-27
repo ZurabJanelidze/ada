@@ -184,7 +184,7 @@ def engine_picker(html):
     <option value="iris">Iris v2</option>
     <option value="tess">Tess v1</option>
   </select>
-  <span hidden id="searchEngineHelp">Leo uses the standard search order. Anna ranks rules by relevance, combines local deductions and can strengthen an induction hypothesis. Cole tries easy proofs first. Lisa follows Anna’s approach and tries scoped rule chaining earlier. Jake indexes fully applied terms. Iris uses compressed expressions throughout automatic search, including compact forms of equality and disjunction. Jake and Iris require saturated proofs, even when Uniform search is off. Tess uses kernel v60 to rewrite independent selections in one deduction, including premises needed for a single conclusion. All engines use the same proof checker. In the Proof menu you can assign a different engine to each parallel stream.</span>
+  <span hidden id="searchEngineHelp">Leo uses the standard search order. Anna ranks rules by relevance, combines local deductions and can strengthen an induction hypothesis. Cole tries easy proofs first. Lisa follows Anna’s approach and tries scoped rule chaining earlier. Jake indexes fully applied terms. Iris uses compressed expressions throughout automatic search, including compact forms of equality and disjunction. Jake and Iris always require saturated proofs. Tess uses kernel v60 to rewrite independent selections in one deduction, including premises needed for a single conclusion. All engines use the same proof checker. In the Proof menu you can assign a different engine to each parallel stream.</span>
   <label for="limit">Proof search time</label>''')
     html = search_display(proof_timer(html))
     marker = 'function busy(flag){'

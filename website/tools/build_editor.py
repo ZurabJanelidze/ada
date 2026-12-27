@@ -347,28 +347,21 @@ def parallel_search(html):
 def proof_batch_controls(html):
     """Add web editing commands without changing the shared proof checker."""
     controls = """  <button id="computeAllProofs" title="Compute all proofs within one time limit, including checking" aria-label="Compute all proofs" aria-describedby="batchHelp"><i data-i="play"></i><span>Compute all proofs</span></button>
-  <button id="deleteUnbadgedProofs" title="Delete only proofs without Ada generation credit" aria-haspopup="dialog"><i data-i="trash-2"></i><span>Delete proofs without A</span></button>
-  <button id="deleteUnsaturatedProofs" title="Delete only proofs with unsaturated steps" aria-haspopup="dialog"><i data-i="trash-2"></i><span>Delete non-saturated proofs</span></button>
-  <button id="deleteNonstandardProofs" title="Delete only proofs with non-standard specialisations" aria-haspopup="dialog"><i data-i="trash-2"></i><span>Delete non-standard proofs</span></button>
-  <button id="deleteAllProofs" title="Delete all proofs" aria-label="Delete all proofs" aria-haspopup="dialog"><i data-i="trash-2"></i><span>Delete all proofs</span></button>
+  <button id="deleteProofs" title="Choose which proofs to keep" aria-haspopup="dialog"><i data-i="trash-2"></i><span>Delete proofs…</span></button>
   <span hidden id="batchHelp">Adjust Parallel searches and On the same proof in the Proof menu or in the visualizer. The remaining slots search ahead. The main search works in order with one batch time limit of up to 10 hours. Check after search controls verification of generated text. Insertions stay in place when time runs out or you choose Stop. Run again to retry the gaps.</span>
 """
     marker = '  <button id="stopCompute"'
     html = replace_once(html, marker, controls + marker)
     graph = " ['Dependence graph…','dependence',openDependence],"
     html = replace_once(html, graph, """ ['Compute all proofs','play',computeAllProofs,'',!!(running||queued)],
- ['Delete proofs without A…','trash-2',()=>confirmProofDeletion('unbadged'),'',!!(running||queued)],
- ['Delete non-saturated proofs…','trash-2',()=>confirmProofDeletion('unsaturated'),'',!!(running||queued)],
- ['Delete non-standard proofs…','trash-2',()=>confirmProofDeletion('nonstandard'),'',!!(running||queued||!supportsStandard())],
- ['Delete all proofs…','trash-2',()=>confirmProofDeletion(),'',!!(running||queued)],
+ ['Delete proofs…','trash-2',confirmProofDeletion,'',!!(running||queued)],
 """ + graph)
     html = replace_once(html, '</head>', '<style>\n' + (TOOLS / 'editor_batch.css').read_text(encoding='utf-8') + '\n</style>\n</head>')
     code = '\n'.join((TOOLS / name).read_text(encoding='utf-8') for name in ('editor_erase.js', 'editor_cooperate.js', 'editor_parallel.js', 'editor_batch.js'))
     html = replace_once(html, 'function busy(flag){', code + """
 function busy(flag){
  if(!flag)clearTimeout(batchAlarm);
- $('#deleteNonstandardProofs').disabled=flag||!supportsStandard();
- $('#deleteUnsaturatedProofs').disabled=$('#deleteUnbadgedProofs').disabled=$('#deleteAllProofs').disabled=$('#computeAllProofs').disabled=flag;""")
+ $('#deleteProofs').disabled=$('#computeAllProofs').disabled=flag;""")
     html = replace_once(html, " worker.postMessage(proposedPayload(running));\n setVerification(activity(i));",
                         " submitProofSearch(running,proposedPayload(running));\n setVerification(activity(i));")
     marker = " const task=running?.id===m.id?running:null;\n if(!task?.local)rememberResponse(m,received);"
@@ -520,7 +513,7 @@ function busy(flag){
  <p>Each stream shows its engine, goal and current activity between expressions. Click the engine name to switch that stream to another engine for the same proof with the time left. <b>Skip</b> ends that stream’s attempt. Other streams working on the same goal can continue. If no one is left on that goal, it stays open and the batch moves on. Click outside the visualizer or press Escape to dismiss it.</p>
  <p>A flash means a search has found a proposed proof. The badge shows whether the written proof has been checked. The editor inserts each written proof beside its theorem, even when <b>Insert proof steps</b> is off. If time runs out or you choose <b>Stop</b>, those insertions stay in place. Choose <b>Compute all proofs</b> again to retry the gaps or <b>Find proof</b> to give one statement its own time limit. <b>Undo</b> removes all proofs inserted by that run in one step.</p>
  <p>Choose <b>View → Axioms first</b> for a list of axioms and axiom-definitions at the start of each theory. Follow an arrow to the original line. This view leaves the source and line numbers unchanged.</p>
- <p>The <b>Proof</b> menu offers <b>Delete proofs without A</b>, <b>Delete non-saturated proofs</b> and <b>Delete non-standard proofs</b>. The last two can remove [ADA]-generated proofs. <b>Delete all proofs</b> starts a fresh draft of the proofs. Review the count before confirming. Sections and subsections inside the selected proofs are removed with them. The editor keeps theory headings, theorem statements, axioms and inherited theories. Undo reverses each bulk action in one step.</p>""")
+ <p>Use <b>Proof → Delete proofs…</b> to choose which proofs to keep. Each checkbox represents a complete proof badge. Initially all proofs are kept. Uncheck the groups you want to remove, or choose <b>Keep none</b> to remove every separate proof. Review the counts before confirming. Sections and subsections inside the selected proofs are removed with them. The editor keeps theory headings, theorem statements, axioms and inherited theories. Undo restores the proofs together.</p>""")
     return html
 
 

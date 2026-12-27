@@ -83,20 +83,23 @@ assert(badges()==='confirmed,missing,missing','Initial verdicts '+badges()+' '+f
 
 const lines=text=>text.split('\n').filter(l=>l.trim());
 const bare=lines(initial).filter(line=>line!==written);
-function removeProofs(confirm){
+async function removeProofs(confirm){
   const before=source();
-  click('deleteAllProofs');
+  click('deleteProofs');
+  await until(()=>find('#keepNoProofs:enabled'),30000);
   const dialog=find('#dialog[open]');
-  assert(dialog&&/remove all proofs/i.test(dialog.innerText),'Missing proof deletion warning');
+  assert(dialog&&find('#confirmDeleteProofs').disabled,'Proof deletion must initially keep every proof');
+  assert(document.activeElement===find('#cancelDeleteProofs'),'Cancellation must have initial focus');
+  click('keepNoProofs');
+  assert(find('#confirmDeleteProofs:enabled'),'No proofs selected for deletion');
   assert(/sections and subsections/i.test(dialog.innerText),'Warning must include the proof headings');
-  assert(document.activeElement===find('#cancelDeleteAllProofs'),'Cancellation must have initial focus');
   assert(source()===before,'Proofs removed before confirmation');
-  click(confirm?'confirmDeleteAllProofs':'cancelDeleteAllProofs');
+  click(confirm?'confirmDeleteProofs':'cancelDeleteProofs');
   assert(!dialog.open,'Warning did not close');
 }
 async function compute(keep){
   click('computeAllProofs');
-  assert(!idle()&&find('#computeAllProofs').disabled&&find('#deleteAllProofs').disabled&&find('#deleteUnbadgedProofs').disabled,
+  assert(!idle()&&find('#computeAllProofs').disabled&&find('#deleteProofs').disabled,
     'Concurrent actions must be unavailable during proof search');
   await until(idle,45000);
   const result=source(),parts=lines(result);
@@ -111,14 +114,14 @@ async function compute(keep){
   assert(!result.includes('The proof is easy.'),'Leaked search placeholder');
   return result;
 }
-removeProofs(false);
+await removeProofs(false);
 assert(source()===initial,'Cancelled deletion altered the draft');
 const both=await compute(true);
-removeProofs(true);
+await removeProofs(true);
 await until(()=>lines(source()).join('\n')===bare.join('\n')&&idle());
 click('undo');
 await until(()=>source()===both);
-removeProofs(true);
+await removeProofs(true);
 await until(()=>lines(source()).join('\n')===bare.join('\n')&&idle());
 const noProofs=source();
 const generatedBoth=await compute(false);
@@ -207,7 +210,7 @@ const names=[
 ];
 await open(names);
 const withNames=source();
-removeProofs(true);
+await removeProofs(true);
 const definitions=source();
 assert(definitions.includes('Theorem-Definition')&&!definitions.includes('QED.'),'Excessive deletion');
 click('computeAllProofs');await until(idle,35000);
@@ -246,18 +249,21 @@ const originalHeadings=source();
 click('fold');
 await until(()=>find('#editor .clusterFold'));
 // Both written proofs are folded. Keep the compact search instruction,
-// which has no written proof and is absent from the No badge count.
+// which has no written proof and is absent from the No A count.
 const requested=outer.slice();
 requested.splice(13,0,'# Section (Automatic):','The proof is easy.','# End Section');
 click('file');
-const selective=[...document.querySelectorAll('.menuitem')].find(b=>b.textContent==='Delete unbadged proofs…');
-assert(selective,'Missing selective deletion in File');
-selective.click();
-assert(/2 proofs/.test(find('#dialog').innerText),'Wrong folded proof count '+find('#dialog').innerText);
-click('confirmDeleteUnbadgedProofs');
+const selective=[...document.querySelectorAll('.menuitem')].filter(b=>b.textContent.startsWith('Delete ')&&b.textContent.includes('proofs'));
+assert(selective.length===1&&selective[0].textContent==='Delete proofs…','Expected one deletion entry in File');
+selective[0].click();
+await until(()=>find('#keepAdaProofs:enabled'),30000);
+click('keepAdaProofs');
+assert(find('#proofKeepList input[value="request"]:checked'),'Lost the folded search request');
+assert(/2 proofs will be deleted/i.test(find('#proofDeleteSummary').textContent),'Wrong folded proof count '+find('#dialog').innerText);
+click('confirmDeleteProofs');
 assert(source()===requested.join('\n'),'Changed a search request or left proof headings behind\n'+source());
 click('undo');await until(()=>source()===originalHeadings);
-removeProofs(true);
+await removeProofs(true);
 assert(source()===outer.join('\n'),'Wrong section boundaries after deletion\n'+source());
 click('undo');await until(()=>source()===originalHeadings);
 click('redo');await until(()=>source()===outer.join('\n'));
@@ -279,7 +285,7 @@ await open(witness);
 const empty=source();
 click('file');
 const action=label=>[...document.querySelectorAll('.menuitem')].find(button=>button.textContent===label);
-assert(action('Delete all proofs…')&&action('Compute all proofs'),'Missing File entries');
+assert(action('Delete proofs…')&&action('Compute all proofs'),'Missing File entries');
 action('Compute all proofs').click();
 await until(idle,50000);
 assert((source().match(/QED\./g)||[]).length===6,'Expected six written proofs');
@@ -291,7 +297,9 @@ click('run');await until(idle,30000);
 assert(badges()==='confirmed,confirmed,confirmed,confirmed,confirmed,confirmed'&&source()===generated,'Witness proofs did not replay with search disabled');
 limit.value='2';limit.dispatchEvent(new Event('input'));
 for(const id of ['autoRecheck','insertSteps'])click(id);
-removeProofs(true);
+// Re-enabling automatic checks refreshes the reading used by the dialog.
+await until(idle,30000);
+await removeProofs(true);
 await until(idle,30000);
 assert(source()===empty,'Auto recheck rewrote the missing proofs');
 click('computeAllProofs');

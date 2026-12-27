@@ -64,7 +64,7 @@
 }
 @media(max-width:355px){
  #computeBar{column-gap:2px}
- #computeBar :is(#importFolder,#stopCompute,#computeAllProofs,#deleteAllProofs){padding-inline:4px}
+ #computeBar :is(#importFolder,#stopCompute,#computeAllProofs){padding-inline:4px}
  #proofTime{width:72px}
  #computeBar #searchEngine{font-size:11px}
  #computeBar label[for=limit]::before{font-size:10px}
