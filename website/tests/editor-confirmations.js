@@ -57,7 +57,7 @@ async function inspect(raw,total,valid,label,ids=['first']){
  const model=await adaReadingModel(raw,ids,{signal}),plan=model.verification;
  const contexts=await api.getPublicationContexts(plan,signal,kernel);
  assert(contexts.length===ids.length,'Missing editor snapshot '+label);
- const steps=await api.preparePublicationSteps(plan,signal,()=>{});
+ const steps=await api.preparePublicationSteps(plan,signal,()=>{},contexts);
  if(steps)plan.replayLines=steps;
  const result=await api.checkConfirmedPublication(model,{kernel,contexts,signal,onProgress(){},report(){}});
  if(!total){
@@ -102,6 +102,11 @@ confirmationTest.reset();
 await inspect(file(child,saved),2,true,'damaged cache');
 const changed={...parent,publicationId:'second',source:parent.source.replace('Theorem 1.4. Q(a).','Theorem 1.4. P(a).').replace('Conclude by lifting with a: Q(a).','Conclude P(a).')};
 const other=file(child,saved,changed);
+// The replacement is a different certified publication. Selecting it must
+// invalidate only confirmations that depended on the old parent.
+confirmationTest.catalogue.second={id:'second',title:changed.title,version:1,author:'Test',
+ parents:[],ancestors:[],kernel:'60',manuscriptHash:await confirmationTest.digest(changed.source),
+ proofStats:{provenance:'publisher',version:'0'.repeat(64),kernel:'60',confirmed:1,theorems:1}};
 await open(other);
 const missing=await inspect(other,2,false,'changed import',['second']);
 assert(missing.verdicts['2.4']!=='confirmed'&&missing.verdicts['2.6']==='confirmed','Replaced inherited fact still available');

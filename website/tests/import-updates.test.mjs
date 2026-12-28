@@ -122,8 +122,9 @@ test('unmatched imports stop publication before review, without blocking private
     library.indexOf("$('#workspaceSave').onclick="));
   const base={id:'base',ancestors:[],manuscriptHash:hash(original)};
   const other={...pinned,alias:'F',title:'Formulae',publicationId:'extra',source:'Theory 2 (Formulae).',parents:['B']};
-  const catalogue=[base],calls=[],buttons={};
+  const catalogue=[base],calls=[],buttons={},seen=[];
   const api=editor(catalogue,{items:[{...pinned,publicationId:undefined},other],
+    rememberPublishedImports:(items,catalogue)=>seen.push({items,catalogue}),
     offlineLibrary:false,publicationKernel:null,kernelVersion:'55',$:k=>buttons[k]??={},blink:msg=>calls.push(msg),
     showDialog:()=>{},body:{append:msg=>calls.push(msg)},button:()=>{},el:(_,cls,msg)=>msg,closeDialog:()=>{},
     window:{ADACloud:{save:()=>calls.push('saved'),publish:ids=>calls.push(Array.from(ids))}},
@@ -138,6 +139,8 @@ test('unmatched imports stop publication before review, without blocking private
   catalogue.push({id:'extra',ancestors:['base'],manuscriptHash:hash(other.source)});
   await api.workspaceAction('publish');
   assert.deepEqual(calls,['Formulae','saved',['base','extra']]);
+  assert.equal(seen.at(-1).items,api.importList());
+  assert.equal(seen.at(-1).catalogue,catalogue);
   api.publishedEditions=async()=>{throw Error('offline')};
   await api.workspaceAction('publish');
   assert.match(calls.at(-1),/Could not check inherited editions/);

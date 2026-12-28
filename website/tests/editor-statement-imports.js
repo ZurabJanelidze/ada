@@ -53,17 +53,52 @@ async function confirm(count){
  assert(document.querySelector('#editor .proofBadge[data-state="confirmed"]')&&
         calls.some(c=>typeof c.id==='number'&&c.reused===count),'Child proof failed '+diagnostic())
 }
+const relative=[];
+async function publishRelative(ids,expected=1) {
+ const api=openTest.api(),signal=new AbortController().signal,kernel=get('proofKernel').value;
+ const model=await window.adaReadingModel(api.getSource(),ids,{signal});
+ const plan=model.verification;
+ const contexts=await api.getPublicationContexts(plan,signal,kernel);
+ assert(contexts?.length===1,'No public import context '+diagnostic());
+ const steps=await api.preparePublicationSteps(plan,signal,()=>{},contexts);
+ if(steps)plan.replayLines=steps;
+ const result=await api.checkConfirmedPublication(model,{signal,kernel,contexts,onProgress(){},report(){}});
+ assert(result?.complete&&result.reusedImports===ids.length&&result.reusedProofs===expected,
+        'Failed child release '+JSON.stringify([result?.reusedProofs,result?.verdicts,result?.pythonError])+diagnostic());
+ const bodies=result.python.bodies;
+ assert(bodies.length===ids.length+1&&bodies[0].includes('# Published theorem used as a premise')&&
+        !bodies.at(-1).includes('# Published theorem used as a premise'),'Unexpected inherited proof in Python replay '+bodies[0].slice(0,330));
+ relative.push({kernel,bodies})
+}
 try{
  await open([first,second],source);
  await confirm(2);
+ await publishRelative(['first','second']);
+ assert(calls.some(c=>c.id==='confirmed-publication'&&c.size.join(',')==='5,3'&&c.scope===2),
+        'Child publication received inherited proof bodies '+diagnostic());
  assert(calls.some(c=>c.id==='inherit-statements'&&c.size.join(',')==='5,3'),'Proof bodies were included '+diagnostic());
+ // v60 child of an older parent. No archive can be rebound across kernels.
+ openTest.catalogue.first.kernel=openTest.catalogue.first.proofStats.kernel='53';
+ await open([first],'Theory 2 (Definitions).\nFormulators 2.1. S().');
+ await publishRelative(['first'],0);
+ await open([first],'Theory 2 (Child).\nTheorem 2.1. Q(a).\nThe proof is easy.');
+ await publishRelative(['first'],0);
+ assert(calls.some(c=>c.id==='publication-steps'&&c.size[0]===5&&c.scope===1),
+        'Missing scoped abbreviation worker '+diagnostic());
  const altered={...first,source:first.source.replace('Conclude by lifting with a: Q(a).','Conclude P(a).')};
  await open([altered],source);
  assert(openTest.state().deferred&&!openTest.state().snapshot,'Changed public copy was trusted '+diagnostic());
+ {
+   const api=openTest.api(),signal=new AbortController().signal;
+   const model=await window.adaReadingModel(api.getSource(),['first'],{signal});
+   assert(!(await api.getPublicationContexts(model.verification,signal,'60')).length,
+          'Changed import accepted for publication '+diagnostic());
+ }
  if(large){
    const parent=await add('principles',large,185);
    await open([parent],'Theory 2 (Child).\nTheorem 2.1. For any x we have x = x.\nConclude for any x we have x = x. QED.');
    await confirm(1);
+   await publishRelative(['principles']);
    if(archive){
      const fetchOriginal=window.fetch;
      try{
@@ -84,11 +119,12 @@ try{
        const result=await api.checkConfirmedPublication(model,{signal,kernel:'60',contexts,onProgress(){},report(){}});
        assert(result?.complete&&result.reusedImports===1&&result.reusedProofs===1&&result.python.bodies.length===2,
          'Could not release a child of Principles '+JSON.stringify([result?.complete,result?.reusedImports,result?.reusedProofs,result?.pythonError]));
-       return {calls,bodies:result.python.bodies}
+       assert(!calls.some(c=>c.id==='inherit-prepare'||c.error),'Replayed imports '+diagnostic());
+       return {calls,relative,bodies:result.python.bodies}
      }finally{window.fetch=fetchOriginal}
    }
  }
  assert(calls.some(c=>c.id==='structure'&&c.scope===2&&c.done),'Automatic scan missed the public scope '+diagnostic());
  assert(!calls.some(c=>c.id==='inherit-prepare'||c.error),'Replayed imported proofs '+diagnostic());
- return calls
+ return {calls,relative}
 }finally{Worker.prototype.postMessage=post}

@@ -21,8 +21,8 @@ function fixture(kernel='60'){
   const plan={boolean:false,imports:[{...input,...parent}]};
   const controller=new AbortController();
   const sources={},items=[parent],importPayload=[input];
-  const script=editorCode+'\n'+cache+'\n({checkedPublicationContexts,writeADAContext,use:j=>inheritanceJob=j})';
-  const host=runInNewContext(script,{...globals,sources,importList:()=>items,importPayload});
+  const script=editorCode+'\n'+cache+'\n({checkedPublicationContexts,publicationInputs,writeADAContext,use:j=>inheritanceJob=j})';
+  const host=runInNewContext(script,{...globals,sources,kernelVersion:kernel,importList:()=>items,importPayload});
   const job=host.use({items,imports:importPayload,version:kernel,selected:sources,
     boolean:false,signal:new AbortController().signal});
   const get=()=>host.checkedPublicationContexts(plan,controller.signal,kernel);
@@ -122,12 +122,13 @@ test('a cold editor shares a published context only after the worker accepted th
 });
 
 test('the publication worker can take a reduced context if per-line display rows exceed limits',async()=>{
-  const {job,plan,get}=fixture();
-  job.snapshot={format:1,bindings:[['P','Parent']],kernel:'60',pythonImports:['imported_1 = ada.argument()'],
+  const {host,job,plan,get}=fixture();
+  job.snapshot={format:1,bindings:[['P','Parent']],scopes:[{}],kernel:'60',pythonImports:['imported_1 = ada.argument()'],
     languageEdits:[],languageImports:[],editorReplay:'60'};
   const candidates=await get();
-  const restore=runInNewContext(editorCode+'\nreadADAContext',globals);
-  const reduced=await restore(plan.imports,false,candidates);
+  const {snapshot:reduced}=host.publicationInputs(plan,candidates);
+  assert.throws(()=>host.publicationInputs({...plan},candidates),/changed/);
+  assert.equal(host.publicationInputs(plan,[{...candidates[0]}]).snapshot,undefined);
   assert.deepEqual(Array.from(reduced.pythonImports),job.snapshot.pythonImports);
   assert.equal(reduced.languageImports,undefined);
   assert.equal(job.snapshot.editorReplay,'60');

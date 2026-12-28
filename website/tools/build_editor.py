@@ -190,7 +190,8 @@ function draftStorage(){return scopedDraft?window.sessionStorage:window.localSto
  ['Review publication…','layers',()=>workspaceAction('publish')],""")
     html = replace_once(html, '<input type="file" id="inheritFile" accept=".ada" hidden>\n', "")
     strip_between("function pickParent(replace=''){", "function checkLineage(list)")
-    strip_between("$('#inheritFile').onchange=", "function loadSnapshot(data)")
+    # The Lab's inheritance manager and edition picker live in editor_library.js.
+    strip_between("function openInherited(){", "function loadSnapshot(data)")
     # Keep the original imports, including extensions and local Python consent.
     # Neither a file input nor a folder can invoke the library chooser.
     html = replace_once(html, "async function readFolder(files,inherit=false,reload=''){",
@@ -217,8 +218,6 @@ function draftStorage(){return scopedDraft?window.sessionStorage:window.localSto
     html = replace_once(html, " ['Inherit theory…','layers',openInherited,'.ada'],",
                         """ ['Inherit theory…','layers',openInherited,'Lab'],
  ['Extend a theory…','file-plus',openExtendTheory],""")
-    marker = "line.append(detail,save,update,remove);desk.append(line)\n }"
-    html = replace_once(html, marker, marker+"\n inheritedBadges(desk,items);")
     marker = '     item.parents=[...new Set(d.parents||[])];'
     html = replace_once(html, marker, marker + """
      if(d.boundAncestors!==undefined){
@@ -245,15 +244,8 @@ function draftStorage(){return scopedDraft?window.sessionStorage:window.localSto
 
     html = replace_once(html, " setTitle(active.title);sync();syncMathMode();syncTextStyles();",
                         " setTitle(active.title);sync();syncMathMode();syncTextStyles();\n   proofUploadFor(active).display();")
-    html = replace_once(html, "showDialog('Inherited theories');", "showDialog('Inherited theories',true);")
     html = replace_once(html, "Load a theory without including its text in this document",
                         "Inherit a published theory from the Lab")
-    html = replace_once(html, "Reload a file here to use a newer version.",
-                        "Select another published edition to update a citation.")
-    html = replace_once(html, "button('Reload','folder-open',", "button('Change edition','layers',")
-    html = replace_once(html, "if(users.length){remove.disabled=true;remove.title=",
-                        "if(users.length){update.disabled=remove.disabled=true;update.title=remove.title=")
-    html = replace_once(html, "button('Load another theory…'", "button('Inherit another theory…'")
     html = replace_once(html, "to load an external .ada file.", "to select a published edition from the Lab.")
     html = replace_once(html, "reload it after changes, add another theory or remove one. Reloading",
                         "change its edition, add another publication or remove one. Changing editions")
@@ -594,7 +586,7 @@ def build(editor, theories, output):
                         f'<script src="../assets/checker-version.js?v=20"></script>\n'
                         f'<script src="../assets/contexts.js?v=30"></script>\n'
                         f'<script src="../assets/edition-stats.js?v=23"></script>\n'
-                        f'<script src="../assets/cloud-editor.js?v=55"></script>\n{boot}')
+                        f'<script src="../assets/cloud-editor.js?v=56"></script>\n{boot}')
     html = style_pdf(style_latex(html, replace_once), replace_once)
     output.parent.mkdir(parents=True, exist_ok=True)
     if output.resolve() in {p.resolve() for p in [editor, *theories]}:
@@ -654,6 +646,8 @@ def build(editor, theories, output):
     html = install_confirmations(install_editor_status(html))
     from editor_statement_imports import install as install_statement_imports
     html = install_statement_imports(html)
+    from editor_premise_modules import install as install_premise_modules
+    html = install_premise_modules(html)
     output.write_text(opening_screen(html), encoding="utf-8")
     if output.resolve() == (SITE / "public/editor/index.html").resolve():
         from build_publication_export import build as build_export

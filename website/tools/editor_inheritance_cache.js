@@ -140,7 +140,7 @@ function publicDeclarations(job,identities){
 }
 // An editor scope is enough to check the child. Only a download or
 // publication needs the Python bodies. They never come from a draft.
-async function replayForPublication(job,signal){
+async function preparePythonDownload(job,signal){
  if(!job?.snapshot?.publishedStatements||job.snapshot.pythonImports||job.context)return;
  if(!job.modules){
    job.modules=(async()=>{
@@ -153,6 +153,7 @@ async function replayForPublication(job,signal){
      // Historical ZIPs, different kernels and reordered chains cannot
      // supply the requested executable. Prepare once on explicit export,
      // keeping the statement scope available to ordinary editor tasks.
+     // Publish and Update do not call this download action.
      const replay={items:job.items,imports:job.imports,importProofs:job.importProofs,
        boolean:job.boolean,version:job.version,selected:job.selected,signal:job.signal,explicitReplay:true};
      await analyseImports(replay,false);
@@ -199,21 +200,54 @@ async function checkedPublicationContexts(plan,signal,kernel){
       original.publicationId&&item.publicationId!==original.publicationId||
       commands(item)!==commands(job.imports[index]))return []
  }
+ // A catalogue may have become available since the file opened. Only
+ // retry the declaration-only path. Missing trust must never start a check.
  if(job.deferred){
-   await startInheritance(job,job.force,false);
+   await startInheritance(job,false,true);
    signal.throwIfAborted();
-   if(!matches()||job.failure)return []
+   if(!matches()||job.failure||job.deferred)return []
  }
- await replayForPublication(job,signal);
- let context=job.context;
- if(!context&&job.snapshot?.pythonImports){
-   // A full editor view can exceed the compressed context limit. Try the
-   // same checked public scope without the optional line-by-line displays.
-   const {languageImports,languageEdits,editorReplay,...snapshot}=job.snapshot;
-   try{context=await writeADAContext(job.imports,job.boolean,snapshot)}catch{}
-   signal.throwIfAborted()
+ const length=plan.imports.length;
+ if(job.context)return [{...job.context,length,kernel}];
+ if(!job.snapshot)return [];
+ const {languageImports,languageEdits,editorReplay,publicPythonImports,...snapshot}=job.snapshot;
+ if(snapshot.publishedStatements){
+   if(!job.declarations||job.identities?.length!==length||
+       job.identities.some((p,i)=>p?.id!==plan.imports[i].publicationId))return [];
+   // An executable parent is optional. When unavailable, the downloaded
+   // child explicitly takes the published statements as premises.
+   if(!snapshot.pythonImports){
+     const modules=await publishedPythonImports(job.items,kernel,signal,job.identities);
+     signal.throwIfAborted();
+     if(!matches())return [];
+     if(modules)job.snapshot.pythonImports=modules;
+     snapshot.pythonImports=modules||publicPythonImports
+   }
  }
- return context&&matches()?[{...context,length:plan.imports.length,kernel}]:[]
+ if(snapshot.bindings?.length!==length||snapshot.pythonImports?.length!==snapshot.scopes?.length||
+    !snapshot.pythonImports?.length)return [];
+ const token={length,kernel};
+ publicationScopes.set(token,{job,plan,snapshot});
+ return [token]
+}
+
+// Bind live scopes to one reviewed plan. They need no compression or proof
+// paragraphs in transit. Sealed contexts still use the worker's plan hash.
+const publicationScopes=new WeakMap();
+function publicationInputs(plan,contexts){
+ const {imports}=plan;
+ if(!imports.length)return {imports:[]};
+ const context=contexts?.[0];
+ if(!context||contexts.length!==1||context.length!==imports.length||context.kernel!==kernelVersion)
+   throw Error('A complete set of published statements is required.');
+ const live=publicationScopes.get(context);
+ if(live){
+   if(live.plan!==plan||live.job!==inheritanceJob||live.job.signal.aborted)
+     throw Error('The inherited editions changed during publication.');
+   return {imports:live.job.declarations||live.job.imports.slice(),snapshot:live.snapshot}
+ }
+ return {contexts,imports:imports.map(({alias,title,lines,numbers,names,labels,branch,replayLines})=>
+   ({alias,title,lines,numbers,names,labels,branch,replayLines}))}
 }
 
 // Preparing a new plan uses a dedicated worker, with search disabled.
@@ -385,14 +419,14 @@ function withCheckedImports(instance){
          message={...message,noImportReplay:true};
          if(job.deferred)failure={importError:'Local imports are waiting for a check.'}
        }
-       if(message.pythonReplay)await replayForPublication(job,job.signal);
+       if(message.pythonReplay)await preparePythonDownload(job,job.signal);
        if(job.context)message={...message,contexts:[job.context]};
        else if(job.snapshot&&(!message.pythonReplay||job.snapshot.pythonImports)){
          // A public scope has already been bound to this exact import plan.
          // The live worker needs no proof text or archived Python to use it.
          const snapshot=job.snapshot;
          if(job.declarations&&!message.pythonReplay){
-           const {pythonImports,...publicScope}=snapshot;
+           const {pythonImports,publicPythonImports,...publicScope}=snapshot;
            message={...message,imports:job.declarations,snapshot:publicScope}
          }else message={...message,snapshot}
        }

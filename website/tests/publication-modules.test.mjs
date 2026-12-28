@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
-import {gzipSync} from 'node:zlib';
+import {gzipSync,inflateRawSync} from 'node:zlib';
+import {readZip} from './zip-helper.mjs';
 import {spawnSync} from 'node:child_process';
 import worker from '../worker/index.mjs';
 import {archiveStatements,pythonArchive,storedPython} from '../worker/python.mjs';
@@ -110,6 +111,36 @@ test('module lookup requires matching ancestor bodies, IDs, order, kernel and pr
   assert.equal(await lookup([items[0],{...items[1],boundAncestors:['other']}],'53'),null);
   assert.equal(await lookup(items,'53',AbortSignal.abort()),null);
   assert.equal(requests.length,before);
+});
+
+test('public premises are identified in the ZIP and remain labelled when a descendant reuses it',async()=>{
+  const mark='# Published theorem used as a premise of this replay.';
+  const base=parent.replace("imported_1.assume('[P[]][theory][P[theory]]')",[
+    "imported_1.assume('[P[]][theory]')",mark,"imported_1.assume('[P[theory]]')"
+  ].join('\n'));
+  const names=['First','Second','Third'];
+  async function archive(bodies){
+    const editions=names.slice(0,bodies.length).map(title=>({title,id:title.toLowerCase(),version:'v1'}));
+    const zip=await pythonArchive(editions,{kernel:'60',bodies},false,'60');
+    const bytes=Buffer.concat(zip.parts.map(s=>Buffer.from(s,'base64')));
+    const text=readZip(bytes).map(f=>inflateRawSync(f.compressed).toString());
+    return {bytes,text};
+  }
+  const regular=await archive([parent,child]);
+  assert.doesNotMatch(regular.text.join('\n'),/relative to published theorems|marked published theorems/);
+  const relative=await archive([base,child]);
+  const [first,second]=await importedPython(relative.bytes,2,'60');
+  assert.equal(first,base);
+  assert.doesNotMatch(second,/^# /m);
+  const descendant=await archive([first,second,child.replace('imported_1','imported_2')]);
+  for(const {text} of [relative,descendant]){
+    assert.match(text[1],/uses marked published theorems as premises/);
+    assert.ok(text[1].includes(mark+"\nimported_1.assume('[P[theory]]')"));
+    assert.match(text.at(-2),/relative to the inherited premises/);
+    assert.match(text.at(-1),/relative to published theorems/);
+    assert.match(text.at(-1),/First_v1\.py  \|  Edition ID  first/);
+    assert.doesNotMatch(text.at(-1),/Second_v1\.py  \|  Edition ID  second/);
+  }
 });
 
 test('stale or damaged archive data cannot supply modules',async t=>{

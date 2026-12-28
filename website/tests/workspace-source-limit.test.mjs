@@ -66,3 +66,32 @@ test('the hosted editor keeps the optional import seal for a large uncapped draf
   assert.match(draft.recordProofs(raw,{kernel:'60'},null),/"importSeal":"seal"/);
   assert.doesNotMatch(draft.recordProofs(raw,{kernel:'60'},1_800_000),/"importSeal"/);
 });
+
+test('a lost certificate upload preserves the source revision and never repeats the write',async()=>{
+  const events=[];
+  const win=tab(async (path,options)=>{
+    if(path==='/api/session')return Response.json({user:normal});
+    events.push([path,options.method]);
+    const {raw,revision,title}=JSON.parse(options.body);
+    return Response.json({draft:{id:'draft',title,raw,revision:revision+1}});
+  });
+  let notice,saved;
+  const source='Theory 1 (Title).';
+  const captureCertificates=raw=>{
+    assert.equal(raw,source);
+    return async draft=>{
+      events.push(['certificates',draft.revision]);
+      assert.equal(draft.raw,source);
+      throw Object.assign(Error('Interrupted'),{status:0});
+    };
+  };
+  await win.ADACloud.save({...editor,getSource:()=>source,captureCertificates,
+    setSavedDraft:d=>{saved=d},notify:message=>{notice=message}});
+  assert.equal(saved.revision,2);
+  assert.match(notice,/Revision 2.*certificates could not sync/);
+  const next=await win.ADACloud.autosaveProof('draft',2,'Title',source,captureCertificates(source));
+  assert.equal(next.revision,3);
+  assert.equal(next.certificateCount,false);
+  assert.deepEqual(events,[['/api/drafts/draft','PUT'],['certificates',2],
+    ['/api/drafts/draft?autosave=1','PUT'],['certificates',3]]);
+});

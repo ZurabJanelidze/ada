@@ -131,7 +131,12 @@ class Browser(qa.Preview):
             app.exit(status)
 
 if __name__=='__main__':
-    driver=(root/'tests/browser.js').read_text()
+    # A separate, short itinerary for cross-device proof confirmation.
+    itinerary='browser.js'
+    if sys.argv[1:2]==['--confirmations']:
+        itinerary='browser-confirmations.js'
+        del sys.argv[1]
+    driver=(root/'tests'/itinerary).read_text()
     output=Path(sys.argv[1]) if len(sys.argv)>1 else None
     if output: output.mkdir(parents=True,exist_ok=True)
     with tempfile.TemporaryDirectory() as tmp:
@@ -170,8 +175,10 @@ const onReveal=new MutationObserver(()=>{
 });
 onReveal.observe(document.documentElement,{attributes:true,attributeFilter:['data-editor-loading']});
 """
-        editor.write_text(editor.read_text().replace("return checkConfirmedPublication(model,options)",
-                          "return window.testEditor?.forceFresh?undefined:checkConfirmedPublication(model,options)").replace("\nstartLibraryEditor()",hook+"\nstartLibraryEditor()")
+        editor.write_text(editor.read_text().replace("return checkConfirmedPublication(model,options)", """
+     if(window.testEditor?.failInherited && model.verification.imports.length)
+       throw Error(window.testEditor.failInherited);
+     return window.testEditor?.forceFresh?undefined:checkConfirmedPublication(model,options)""").replace("\nstartLibraryEditor()",hook+"\nstartLibraryEditor()")
                           .replace(' worker=instance;',""" worker=instance;
  const post=instance.postMessage.bind(instance);
  instance.postMessage=(msg,...rest)=>{

@@ -17,6 +17,7 @@ def main():
         html = (ROOT/'public/editor/index.html').read_text()
         hook = """window.confirmationTest = {
   api(){publicationKernel=kernelVersion;return workspaceAPI()},
+  catalogue:bundledEditions, digest:inheritedDigest,
   reset(){confirmationMemory.clear()},
   db:confirmationStorage
 };

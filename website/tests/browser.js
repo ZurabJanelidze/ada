@@ -188,12 +188,18 @@ function checkerLoaded() {
 async function failedChecker(expected,mismatchedReplay=false) {
   const kernel=select('#proofKernel').value;
   const entry='adaCheckPythonEdition'+(kernel==='53'?'':'V'+kernel);
-  let check=window[entry];
+  let check=window[entry],fallback=0;
   const message=mismatchedReplay?'must both use ada.py v'+kernel:'Simulated checker interruption';
   try {
-    // Simulate a device with no usable local confirmation store.
-    window.testEditor.forceFresh=true;
-    const failure=mismatchedReplay?async()=>({kernel,python:{kernel:'55'}}):async()=>{throw Error(message)};
+    // The standalone draft may fall back to the independent worker.
+    // A hosted checker interruption on a child must leave it private.
+    window.testEditor.forceFresh=mismatchedReplay;
+    window.testEditor.failInherited=mismatchedReplay?null:message;
+    const failure=async()=>{
+      fallback++;
+      if(!mismatchedReplay)throw Error('Unexpected inherited replay');
+      return {kernel,python:{kernel:'55'}}
+    };
     // A cache hit may have deferred loading the independent worker until now.
     Object.defineProperty(window,entry,{configurable:true,get:()=>failure,set:value=>{check=value}});
     await reviewPublication(expected);
@@ -201,9 +207,13 @@ async function failedChecker(expected,mismatchedReplay=false) {
     await appear('.cloud-form > a');
     assert(select('.cloud-form').textContent.includes(message)&&
       !select('.cloud-form a[href*="publication.html"]'),'a saved confirmation cannot replace a failed publication check');
+    assert(fallback===(mismatchedReplay?1:0),'unexpected independent checker invocation');
     select('.cloud-form .cloud-submit').click();
     await appear('#workspacePublish:enabled');
-  } finally { delete window[entry];window[entry]=check;window.testEditor.forceFresh=false; }
+  } finally {
+    delete window[entry];window[entry]=check;
+    window.testEditor.forceFresh=false;window.testEditor.failInherited=null;
+  }
 }
 async function checkedProof() {
   await until(()=>window.testEditor.result()?.rows.some(row=>row?.verdict?.state==='confirmed'),20000);

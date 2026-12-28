@@ -9,7 +9,8 @@ def install(html):
     # The manuscript reader cannot set this option. No new ADA syntax.
     marker = "        cache.capture_imports=data.get('captureImports',False)"
     html = once(html, marker, marker + """
-        cache.no_import_replay = data['id']=='structure' and bool(data.get('noImportReplay'))
+        cache.no_import_replay = (data['id'] in ('publication-steps', 'confirmed-publication')
+                                  or data['id']=='structure' and bool(data.get('noImportReplay')))
         cache.catalogue = data['id']=='inherit-statements' and cache.capture_imports""")
     html = once(html, '                                       language_imports=projections)',
                 "                                       language_imports=projections, catalogue=getattr(self, 'catalogue', False))")
@@ -66,12 +67,17 @@ def install(html):
     marker = "                import_search.check_sample=getattr(self,'check_sample',None)"
     html = once(html, marker, marker + """
                 import_search.no_import_replay = getattr(self, 'no_import_replay', False)
-                if import_search.no_import_replay and imports and not self.import_snapshot:
-                    return dict(importError='Inherited statements are not available.')""")
+                if import_search.no_import_replay and imports and (
+                        not self.import_snapshot or len(self.import_snapshot.get('bindings', ())) != len(imports)):
+                    return dict(importError='The inherited statements do not match the full edition chain. Review the inherited editions.')""")
     html = once(html, 'import_search if capture or import_search.check_sample is not None else report,',
                 'import_search if capture or import_search.check_sample is not None or import_search.no_import_replay else report,')
     # An explicit Python download needs a new request, even if the same
     # worker already holds the public statements for a previous proof.
     html = once(html, ' const same=sent&&sent.importSet===task.importSet&&sent.boolean===task.boolean;',
                 ' const same=!task.pythonReplay&&sent&&sent.importSet===task.importSet&&sent.boolean===task.boolean;')
+    # Refreshing an in-place edition during the publication review must not
+    # launch a concurrent automatic editor check of the whole manuscript.
+    marker = ' currentProofView();save();\n if(store.auto)requestCheck();'
+    html = once(html, marker, marker.replace('if(store.auto)', 'if(store.auto&&!publicationKernel)'))
     return html

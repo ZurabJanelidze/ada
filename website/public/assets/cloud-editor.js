@@ -536,28 +536,31 @@
         throw Error('The checker could not identify every theorem in this edition.');
       claims.add(c.stamp);
     }
-    // Resolve abbreviated steps before comparing their recorded operations.
+    // Resolve once, before either child worker. A prefix cannot authorise
+    // an unchecked remainder, even for an edition with no local proofs.
+    const inherited=plan.imports.length;
+    if(inherited)report('Matching published statements and preparing the Python download…');
+    const contexts=inherited?await editor.getPublicationContexts?.(plan,signal,kernel):[];
+    signal.throwIfAborted();
+    if(inherited&&(!Array.isArray(contexts)||contexts.length!==1||
+        contexts[0]?.length!==inherited||contexts[0].kernel!==kernel))
+      throw Error('Could not match every inherited edition to its published statements. Review the inherited theories and try again.');
     let replayLines;
     if (['57','58','59','60'].includes(kernel) && prepareSteps) {
-      replayLines=await prepareSteps(plan,signal,report);
+      replayLines=await prepareSteps(plan,signal,report,contexts);
       signal.throwIfAborted();
       if (replayLines) {
         plan.replayLines=replayLines;
         if (plan.exportItem) plan.exportItem.replayLines=replayLines;
-        report('Verifying the written proof and every filled step with ada.py v'+kernel+'…');
+        report('Matching filled steps with saved confirmations for ada.py v'+kernel+'…');
         progress.update(counts.theorems,0,0);
       }
     }
-    const local=await editor.getPublicationContexts?.(plan,signal,kernel);
-    const contexts=local?.length?local:await window.adaContexts?.resolve(plan.imports,plan.boolean,{signal,forPython:true,kernel})||[];
-    signal.throwIfAborted();
-    const inheritedTotal=skip=>plan.imports.slice(skip).reduce((n,item)=>n+(item.proofs?.length||0),0);
-    const onProgress=({checked,confirmed,inherited,reusedImports=0})=>{
-      const total=inherited?inheritedTotal(reusedImports):counts.theorems;
-      progress.update(total,checked,confirmed,inherited);
-      if(!checked)report(inherited?'Checking inherited theories first…':total?
-        'Checking proofs without a matching confirmation…':'Checking the declarations in this theory…');
-      else if(checked===total)report(inherited?'Finishing inherited checks…':'Finalizing proof results…');
+    const onProgress=({checked,confirmed})=>{
+      progress.update(counts.theorems,checked,confirmed);
+      if(!checked)report(counts.theorems?'Checking proofs without a matching confirmation…':
+        'Checking the declarations in this theory…');
+      else if(checked===counts.theorems)report('Finalizing proof results…');
     };
     let result;
     report('Matching saved confirmations to this manuscript…');
@@ -565,15 +568,18 @@
       result=await editor.checkConfirmedPublication?.(model,{signal,contexts,kernel,onProgress,report});
     } catch(error) {
       signal.throwIfAborted();
-      // Cache/storage or binding failure must not grant a verdict.
+      if(inherited)throw error;
+      // The independent checker is only a fallback for standalone work.
       console.warn('ADA could not reuse this confirmation set.',error);
     }
+    if(inherited&&result?.reusedImports!==inherited)
+      throw Error('Could not restore the full set of published statements. Review the inherited editions before publishing.');
     if(!result){
       await loadCheckerScript(asset,checker,signal,report);
       signal.throwIfAborted();
       const check=window[entry];
       if(typeof check!=='function')throw new CheckerLoadError('The publication checker could not start.');
-      onProgress({checked:0,confirmed:0,inherited:!!inheritedTotal(contexts[0]?.length||0),reusedImports:contexts[0]?.length||0});
+      onProgress({checked:0,confirmed:0});
       // Generating a new import context here would run the entire local
       // manuscript again after returning its verdict.
       result=await check(model,{signal,onProgress,contexts});
@@ -603,7 +609,7 @@
     // to the checker on this device until the Lab independently rebuilds it.
     const prepared=result.contextReady&&{items:[...plan.imports,plan.exportItem],boolean:plan.boolean,ready:result.contextReady};
     const python=result.python&&{...result.python,kernel};
-    return {prepared,python,replayLines,version,kernel,sourceHash:hash,axioms:counts.axioms,theorems:counts.theorems,
+    return {prepared,python,replayLines,reusedProofs:result.reusedProofs,version,kernel,sourceHash:hash,axioms:counts.axioms,theorems:counts.theorems,
       formulators:result.formulators,theoremFormulators:result.theoremFormulators,
       confirmed:result.confirmed,stamps:result.stamps.slice(),complete:result.complete&&!plan.unfinished,
       verdicts:result.verdicts,prerequisites:result.prerequisites,missing};
@@ -636,7 +642,7 @@
           const {prepared,python,...results}=result;
           const hash=await saveResults(results,signal);
           if (signal.aborted||!dialog.open) return;
-          const {verdicts,prerequisites,missing,replayLines,...stats}=results;
+          const {verdicts,prerequisites,missing,replayLines,reusedProofs,...stats}=results;
           stats.sourceHash=hash;
           if (stats.complete===true&&stats.confirmed===stats.theorems) return done({stats,prepared,python});
           host.querySelector('h2').textContent='Unconfirmed proofs';
@@ -735,7 +741,18 @@
   // A lost response and an edit elsewhere can both leave this tab one
   // revision behind. Compare the entire saved file, including proof records.
   // Never apply a different manuscript to a revision we have not reviewed.
-  async function saveRevision(id, revision, title, raw, sourcePublicationId, {autosave=false,forPublication=false}={}) {
+  async function saveRevision(id, revision, title, raw, sourcePublicationId, {autosave=false,forPublication=false,certificates}={}) {
+    // A certificate upload is a separate, revision-bound operation. A lost
+    // acknowledgement must never cause the successful source write to retry.
+    async function saved(result) {
+      rememberStructure(result);
+      if(certificates) {
+        try { result.certificateCount=await certificates(result.draft); }
+        catch { result.certificateCount=false; }
+      }
+      return result;
+    }
+    if (certificates?.loaded) await certificates.loaded;
     // A publication checks its own proof credits. Send structure separately
     // via rememberStructure so it cannot prevent the private save either.
     const metadata=forPublication ? {forPublication:true} : {structureReport:structureFor(raw)};
@@ -744,7 +761,7 @@
       const draft=result.draft;
       if (!draft?.id || draft.revision!==1 || draft.title!==title || draft.raw!==raw)
         throw Error('The new draft differs from the manuscript. Review your workspace before continuing.');
-      return rememberStructure(result);
+      return saved(result);
     }
     const path='drafts/'+encodeURIComponent(id);
     async function write(base, retry) {
@@ -774,15 +791,17 @@
         throw error;
       }
     }
-    return rememberStructure(await write(revision,true));
+    return saved(await write(revision,true));
   }
 
   // No account dialogs, new copies, publication credits or public broadcasts
   // during a background write. Only update the draft the user already owns.
-  async function autosaveProof(id,revision,title,raw) {
+  async function autosaveProof(id,revision,title,raw,certificates) {
     if (!id || !Number.isSafeInteger(revision) || revision<1) throw Error('Open a private draft first.');
     checkSourceSize(raw);
-    return (await saveRevision(id,revision,title,raw,null,{autosave:true})).draft;
+    const {draft,certificateCount}=await saveRevision(id,revision,title,raw,null,{autosave:true,certificates});
+    if(certificateCount===false)draft.certificateCount=false;
+    return draft;
   }
   function warnWhileSaving(event) {
     event.preventDefault();
@@ -814,7 +833,8 @@
         const text = publish ? raw : await editor.getSource(details.title,true);
         if (!publish) checkSourceSize(text,user);
         return saveRevision(id,revision,details.title,text,
-          publish ? details.continueFrom : editor.getPublicationId?.() || null,{forPublication:publish});
+          publish ? details.continueFrom : editor.getPublicationId?.() || null,
+          {forPublication:publish,certificates:editor.captureCertificates?.(text)});
       };
       let result;
       try { result = await write(); }
@@ -883,6 +903,8 @@
         if (result.credited?.sameManuscript && result.credited.adaGenerated)
           editor.published?.(result.credited,draft.id,draft.revision);
         editor.notify('Saved “'+draft.title+'” to your workspace · Revision '+draft.revision+
+          (result.certificateCount===false?' · Proof certificates could not sync. Save again to retry.':
+            result.certificateCount?' · '+result.certificateCount+' proof certificate'+(result.certificateCount===1?'':'s'):'')+
           (result.credited?' · Published proof credit updated':'')+
           (editor.searchRunning?.()?' · New proofs will save automatically.':''));
         return;
@@ -902,12 +924,19 @@
         const updated=await editor.recordProofs(raw,stats,workspaceLimit(user));
         signal.throwIfAborted();
         sameRevision();
-        if (updated===raw) return stats.sourceHash;
+        if (updated===raw) {
+          if (stats.reusedProofs!==stats.confirmed || result.certificateCount===false) {
+            try { await editor.captureCertificates?.(raw)?.(draft); }
+            catch { /* Optional private storage does not affect the checked result. */ }
+          }
+          return stats.sourceHash;
+        }
         const manuscript=value=>value.replace(/^\/\/ @proofs v1 [^\r\n]*\r?\n/m,'');
         if (typeof updated!=='string'||manuscript(updated)!==manuscript(raw))
           throw Error('The draft changed during checking. Review the latest revision before publishing.');
         checkSourceSize(updated,user);
-        const {draft:next,credited,checkerVersions}=await saveRevision(draft.id,draft.revision,draft.title,updated,null,{forPublication:true});
+        const {draft:next,credited,checkerVersions}=await saveRevision(draft.id,draft.revision,draft.title,updated,null,
+          {forPublication:true,certificates:editor.captureCertificates?.(updated)});
         if (credited) notifyPublications();
         sameRevision();
         if (next?.id!==draft.id||next.revision<=draft.revision||next.raw!==updated)

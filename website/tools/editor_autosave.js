@@ -41,13 +41,14 @@ function proofUploadFor(owner){
    const base=owner.workspaceRevision;
    try{
      if(owner.workspaceId!==id)throw Error('The open draft changed.');
-     const draft=await window.ADACloud.autosaveProof(id,base,title,raw);
+     const draft=await window.ADACloud.autosaveProof(id,base,title,raw,...(item.certificates?[item.certificates]:[]));
      if(owner.workspaceId!==id||owner.workspaceRevision!==base)return;
      owner.workspaceRevision=draft.revision;
      owner.workspaceTitle=draft.title;
      retries=0;
      if(active===owner)save();
-     if(!pending)show('saved','Generated proofs saved in revision '+draft.revision)
+     if(!pending)show('saved','Generated proofs saved in revision '+draft.revision+
+       (draft.certificateCount===false?' · Save again to sync proof certificates.':''))
    }catch(error){
      pending??=item;
      if(error.status===0||error.status===408||error.status===429||error.status>=500){
@@ -70,6 +71,7 @@ function proofUploadFor(owner){
    enqueue(){
      const title=owner.title.trim()||owner.workspaceTitle;
      pending={id:owner.workspaceId,title,raw:theoryFile(fileCopy(owner))};
+     if(typeof workspaceCertificateSave==='function')pending.certificates=workspaceCertificateSave(owner,pending.raw);
      if(blocked)return;
      show('saving','Saving generated proofs…');
      schedule()

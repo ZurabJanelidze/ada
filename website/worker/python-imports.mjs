@@ -3,6 +3,10 @@
 // archives, filenames, runtimes or Python supplied with an import request.
 import {validateReplay} from './replay.mjs';
 
+// The hosted serializer emits this fixed line before each public theorem
+// that serves as a premise. It has no role in deciding what is trusted.
+export const premiseMarker = '# Published theorem used as a premise of this replay.';
+
 function ensure(ok) {
   if (!ok) throw Error('Incompatible Python archive.');
 }
@@ -22,7 +26,8 @@ function importedBody(source, index, last, kernel) {
   // the requested chain. A standalone module from another chain is unsafe.
   validateReplay(body,index,last,kernel);
   // Editorial comments can contain the exporter's own section delimiters.
-  body=body.replace(/^# .*$/gm,'').trim();
+  // Keep the disclosure on every inherited premise through later exports.
+  body=body.replace(/^# .*$/gm,line=>!last&&line===premiseMarker?line:'').trim();
   if (last) {
     const footer='\ntheories = (theory,)';
     ensure(body.endsWith(footer));

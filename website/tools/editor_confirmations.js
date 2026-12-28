@@ -140,6 +140,7 @@ function confirmationInputs(receipt,idx){
 }
 function rememberConfirmations(plan,units,items,selected,version,found){
  if(!found.length)return;
+ const owner=active;
  const job=(async()=>{
    const idx=await confirmationIndex(plan,units,items,selected,version,items===importPayload?importProofs:null);
    const entries=[];
@@ -157,7 +158,8 @@ function rememberConfirmations(plan,units,items,selected,version,found){
      keepConfirmation(key,value);
      entries.push([key,value])
    }));
-   void optionalStorage(()=>saveConfirmations(entries))
+   void optionalStorage(()=>saveConfirmations(entries));
+   if(entries.length)queueWorkspaceConfirmations(owner)
  })().catch(()=>{});
  confirmationWrites.add(job);
  job.finally(()=>confirmationWrites.delete(job))
@@ -215,20 +217,22 @@ function confirmedPublicationReport(plan,response,kernel){
 }
 async function publicationMatches(plan,kernel,signal,fill=false){
  const {imports,claims}=plan,selected=sources;
- if(!claims.length||kernel!==kernelVersion||plan.boolean||imports.some(i=>i.python||i.branch))return;
+ if(kernel!==kernelVersion||plan.boolean||imports.some(i=>i.python||i.branch))return;
  const byHead=new Map(claims.map(c=>[c.at,c]));
  const units=plan.units.map(({at})=>({at,claim:byHead.get(at[0])}));
  const candidates=units.filter(u=>u.claim),confirmations=[],remaining=[];
  if(candidates.length!==claims.length)return;
- await Promise.all([...confirmationWrites]);
+ const owner=active;
+ const [remote]=await Promise.all([workspaceRecordsFor(owner,kernel),...confirmationWrites]);
+ signal.throwIfAborted();
+ if(owner!==active||kernel!==kernelVersion)throw Error('The open document or kernel changed.');
  const idx=await confirmationIndex(plan,units,imports,selected,kernel);
  const keys=await Promise.all(candidates.map(u=>idx.key(idx.byPosition.get(u.at[0]))));
  await optionalStorage(()=>readConfirmations(keys));
  signal.throwIfAborted();
  for(const [i,{claim,at}] of candidates.entries()){
    const p=claim.paragraph,closed=!p||p.closed&&!p.unfinished;
-   const saved=closed&&confirmationMemory.get(keys[i]);
-   const current=saved&&rebindConfirmation(saved,idx.byPosition.get(at[0]),idx,plan,fill);
+   const current=closed&&matchedConfirmation(keys[i],idx.byPosition.get(at[0]),idx,plan,fill,remote)?.receipt;
    if(current)confirmations.push([at,current]);
    else remaining.push([at,closed])
  }
@@ -236,12 +240,22 @@ async function publicationMatches(plan,kernel,signal,fill=false){
 }
 async function checkConfirmedPublication(model,{signal,contexts,kernel,onProgress,report}){
  const plan=model.verification,{imports,lines,numbers,claims}=plan;
- const matched=await publicationMatches(plan,kernel,signal);
- if(!matched)return;
+ const scope=publicationInputs(plan,contexts);
+ let matched;
+ try{matched=await publicationMatches(plan,kernel,signal)}
+ catch(error){signal.throwIfAborted();if(!imports.length)throw error}
+ if(!matched){
+   if(!imports.length)return;
+   // The optional local proof store may be unavailable. Check just this
+   // manuscript against the already bound declarations in the same worker.
+   const groups=new Map(plan.units.map(g=>[g.stamp,g.at]));
+   const remaining=claims.map(({stamp,at,paragraph:p})=>[groups.get(stamp)||[at],!p||p.closed&&!p.unfinished]);
+   matched={confirmations:[],remaining,units:[],candidates:[],selected:sources}
+ }
  const {confirmations,remaining,units,candidates,selected}=matched;
  // A cold document with written proofs also benefits from collecting
  // individual confirmations, even if a later theorem blocks this release.
- if(!confirmations.length&&!candidates.some(({claim})=>claim.paragraph?.closed))return;
+ if(!imports.length&&!confirmations.length&&!candidates.some(({claim})=>claim.paragraph?.closed))return;
  const reused=confirmations.length;
  if(!reused){
    onProgress({checked:0,confirmed:0});
@@ -262,9 +276,8 @@ async function checkConfirmedPublication(model,{signal,contexts,kernel,onProgres
    instance.onmessage=({data:m})=>{
      if(m.kind==='ready'){
        clearTimeout(startup);
-       instance.postMessage({id:'confirmed-publication',boolean:false,imports:imports.map(
-         ({title,alias,lines,numbers,names,labels,branch,replayLines})=>({title,alias,lines,numbers,names,labels,branch,replayLines})),
-         contexts,lines,numbers,proofGroups:remaining,seconds:0,searchLines:[],structureReplay:plan.replayLines,
+       instance.postMessage({id:'confirmed-publication',boolean:false,...scope,
+         lines,numbers,proofGroups:remaining,seconds:0,searchLines:[],structureReplay:plan.replayLines,
          confirmations,headings:claims.map(c=>[String(c.num),model.rows[c.index].line])});
      }else if(m.kind==='proof-progress')onProgress({...m,checked:m.checked+reused,confirmed:m.confirmed+reused});
      else if(m.kind==='result')finish(null,m);
@@ -273,6 +286,9 @@ async function checkConfirmedPublication(model,{signal,contexts,kernel,onProgres
    instance.postMessage({packed,sources:selected})
  });
  signal.throwIfAborted();
+ if(response.importError)throw Error(response.importError);
+ if(imports.length&&response.reusedImports!==imports.length)
+   throw Error('The inherited statements could not be restored.');
  const result=confirmedPublicationReport(plan,response,kernel);
  // A reused derivation remains on file when a prerequisite is missing,
  // but it cannot be reported as confirmed until that prerequisite passes.
@@ -290,8 +306,8 @@ async function checkConfirmedPublication(model,{signal,contexts,kernel,onProgres
    result.stamps=result.stamps.filter(stamp=>!blocked.has(stamp));
    result.confirmed=result.stamps.length
  }
- if(result.complete&&!result.python)return;
- rememberConfirmations(plan,units,imports,selected,kernel,response.rows.flatMap((r,k)=>
+ if(result.complete&&!result.python&&!imports.length)return;
+ if(units.length)rememberConfirmations(plan,units,imports,selected,kernel,response.rows.flatMap((r,k)=>
    r.confirmedReplay?[[k,r.confirmedReplay]]:[]));
  result.reusedProofs=reused;
  return result

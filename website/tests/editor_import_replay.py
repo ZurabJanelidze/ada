@@ -46,6 +46,17 @@ class ImportReplay(TestCase):
                          numbers=['1', '2'])
         local = ['Theory Child', 'Theorem Q(a)']
         prefix = prepare([parent])
+        # Both publication workers must reject missing, malformed or partial
+        # scopes before touching even a single proof of a parent.
+        with patch.object(engine, '_verify_import', side_effect=AssertionError('Rechecked an import')):
+            for job in ('publication-steps', 'confirmed-publication'):
+                for invalid in (None, dict(prefix, entries=None), dict(prefix, kernel='unknown'), prefix):
+                    items = [parent, second] if invalid is prefix else [parent]
+                    packet = dict(id=job, lines=local, numbers=['1','2'], imports=items, snapshot=invalid,
+                                  seconds=0, searchLines=[], confirmations=[], headings=[])
+                    failure = json.loads(check_document(json.dumps(packet)))
+                    self.assertIn('importError', failure)
+                    self.assertNotIn('bodies', failure)
         for imports, snapshot in (
                 ([dict(parent, alias='New', title='New')], prefix),
                 ([parent, second], prepare([parent, second], prefix)),

@@ -4294,7 +4294,8 @@ def check_document(raw):
         cache.import_snapshot=(snapshot if isinstance(snapshot, dict)
                                and snapshot.get('kernel', '53')==family else None)
         cache.capture_imports=data.get('captureImports',False)
-        cache.no_import_replay = data['id']=='structure' and bool(data.get('noImportReplay'))
+        cache.no_import_replay = (data['id'] in ('publication-steps', 'confirmed-publication')
+                                  or data['id']=='structure' and bool(data.get('noImportReplay')))
         cache.catalogue = data['id']=='inherit-statements' and cache.capture_imports
         cache.prepare_replay=cache.capture_imports and data['id'] in ('inherit-prepare','inherit-check')
         cache.requested_replay=bool(data.get('pythonReplay'))
@@ -118831,6 +118832,10 @@ def _python_steps(A, start, stop=None, *, target=None, children=None, theorem=No
                 line = parent + '.assume(' + literal(premise) + ')'
                 if owner and i in owner._definition_indices:
                     line = parent + ".learn_definition(" + line + ", origin='axiom')"
+            elif (parent.startswith('imported_') and steps is A._steps and
+                  i in getattr(A, '_published_claims', ())):
+                code.append('# Published theorem used as a premise of this replay.')
+                line = parent + '.assume(' + literal(statement) + ')'
             elif child:
                 if children is None:
                     children = {id(a._steps): a for a in ada._Exp.values()
@@ -124024,8 +124029,9 @@ class DocumentCache:
                         report(number,limit)
                 import_search.check_sample=getattr(self,'check_sample',None)
                 import_search.no_import_replay = getattr(self, 'no_import_replay', False)
-                if import_search.no_import_replay and imports and not self.import_snapshot:
-                    return dict(importError='Inherited statements are not available.')
+                if import_search.no_import_replay and imports and (
+                        not self.import_snapshot or len(self.import_snapshot.get('bindings', ())) != len(imports)):
+                    return dict(importError='The inherited statements do not match the full edition chain. Review the inherited editions.')
                 data=_prepare_document(boolean,imports,0 if getattr(self,'search_lines',None) is not None else seconds,
                                        import_search if capture or import_search.check_sample is not None or import_search.no_import_replay else report,
                                        getattr(self,'import_progress',None),getattr(self,'import_snapshot',None),
@@ -124043,6 +124049,10 @@ class DocumentCache:
                         self.captured_imports=_dump_import_context(self.options,self.entries,imports)
                     except Exception:
                         self.captured_imports=None
+                    if self.captured_imports and getattr(self, 'catalogue', False):
+                        replay = _python_theory([], [], [], [], self.options, imports, imports_only=True)
+                        if 'pythonImports' in replay:
+                            self.captured_imports['publicPythonImports'] = replay['pythonImports']
                     if self.captured_imports and getattr(self,'prepare_replay',False):
                         try:
                             _save_editor_replay(self.captured_imports,imports,self.options,projections)
@@ -125382,6 +125392,9 @@ def _run_lines(lines, numbers, base, B, imported, named, origins, seconds, repor
                             if ada.contextTokens(target):
                                 raise ValueError('An inherited theorem cannot declare new names.')
                             value = A._record('conclusion', target)
+                            if not hasattr(A, '_published_claims'):
+                                A._published_claims = set()
+                            A._published_claims.add(len(A._steps) - 1)
                         else:
                             if draft is not None and draft.get(number) == str(target):
                                 frame.last_gap = (number, len(A._steps), len(A._witness_tokens),
@@ -148371,6 +148384,8 @@ function kernelControl(){
    refreshImports(true);
    renderSourceProofs([]);
    restoreProofs();
+   const records=workspaceRecords.get(active);
+   if(records)void restoreWorkspaceProofs(active,records,kernelVersion).catch(()=>{});
    editor.dispatch({effects:[validate.of([]),verificationEffect.of(null),structureEffect.of(null)]});
    if(!liveStructure())scheduleStructure();
    if(languageMode==='ada'||languageMode==='python')setLanguage(languageMode,true);
@@ -148526,7 +148541,7 @@ function publicDeclarations(job,identities){
 }
 // An editor scope is enough to check the child. Only a download or
 // publication needs the Python bodies. They never come from a draft.
-async function replayForPublication(job,signal){
+async function preparePythonDownload(job,signal){
  if(!job?.snapshot?.publishedStatements||job.snapshot.pythonImports||job.context)return;
  if(!job.modules){
    job.modules=(async()=>{
@@ -148539,6 +148554,7 @@ async function replayForPublication(job,signal){
      // Historical ZIPs, different kernels and reordered chains cannot
      // supply the requested executable. Prepare once on explicit export,
      // keeping the statement scope available to ordinary editor tasks.
+     // Publish and Update do not call this download action.
      const replay={items:job.items,imports:job.imports,importProofs:job.importProofs,
        boolean:job.boolean,version:job.version,selected:job.selected,signal:job.signal,explicitReplay:true};
      await analyseImports(replay,false);
@@ -148585,21 +148601,54 @@ async function checkedPublicationContexts(plan,signal,kernel){
       original.publicationId&&item.publicationId!==original.publicationId||
       commands(item)!==commands(job.imports[index]))return []
  }
+ // A catalogue may have become available since the file opened. Only
+ // retry the declaration-only path. Missing trust must never start a check.
  if(job.deferred){
-   await startInheritance(job,job.force,false);
+   await startInheritance(job,false,true);
    signal.throwIfAborted();
-   if(!matches()||job.failure)return []
+   if(!matches()||job.failure||job.deferred)return []
  }
- await replayForPublication(job,signal);
- let context=job.context;
- if(!context&&job.snapshot?.pythonImports){
-   // A full editor view can exceed the compressed context limit. Try the
-   // same checked public scope without the optional line-by-line displays.
-   const {languageImports,languageEdits,editorReplay,...snapshot}=job.snapshot;
-   try{context=await writeADAContext(job.imports,job.boolean,snapshot)}catch{}
-   signal.throwIfAborted()
+ const length=plan.imports.length;
+ if(job.context)return [{...job.context,length,kernel}];
+ if(!job.snapshot)return [];
+ const {languageImports,languageEdits,editorReplay,publicPythonImports,...snapshot}=job.snapshot;
+ if(snapshot.publishedStatements){
+   if(!job.declarations||job.identities?.length!==length||
+       job.identities.some((p,i)=>p?.id!==plan.imports[i].publicationId))return [];
+   // An executable parent is optional. When unavailable, the downloaded
+   // child explicitly takes the published statements as premises.
+   if(!snapshot.pythonImports){
+     const modules=await publishedPythonImports(job.items,kernel,signal,job.identities);
+     signal.throwIfAborted();
+     if(!matches())return [];
+     if(modules)job.snapshot.pythonImports=modules;
+     snapshot.pythonImports=modules||publicPythonImports
+   }
  }
- return context&&matches()?[{...context,length:plan.imports.length,kernel}]:[]
+ if(snapshot.bindings?.length!==length||snapshot.pythonImports?.length!==snapshot.scopes?.length||
+    !snapshot.pythonImports?.length)return [];
+ const token={length,kernel};
+ publicationScopes.set(token,{job,plan,snapshot});
+ return [token]
+}
+
+// Bind live scopes to one reviewed plan. They need no compression or proof
+// paragraphs in transit. Sealed contexts still use the worker's plan hash.
+const publicationScopes=new WeakMap();
+function publicationInputs(plan,contexts){
+ const {imports}=plan;
+ if(!imports.length)return {imports:[]};
+ const context=contexts?.[0];
+ if(!context||contexts.length!==1||context.length!==imports.length||context.kernel!==kernelVersion)
+   throw Error('A complete set of published statements is required.');
+ const live=publicationScopes.get(context);
+ if(live){
+   if(live.plan!==plan||live.job!==inheritanceJob||live.job.signal.aborted)
+     throw Error('The inherited editions changed during publication.');
+   return {imports:live.job.declarations||live.job.imports.slice(),snapshot:live.snapshot}
+ }
+ return {contexts,imports:imports.map(({alias,title,lines,numbers,names,labels,branch,replayLines})=>
+   ({alias,title,lines,numbers,names,labels,branch,replayLines}))}
 }
 
 // Preparing a new plan uses a dedicated worker, with search disabled.
@@ -148771,14 +148820,14 @@ function withCheckedImports(instance){
          message={...message,noImportReplay:true};
          if(job.deferred)failure={importError:'Local imports are waiting for a check.'}
        }
-       if(message.pythonReplay)await replayForPublication(job,job.signal);
+       if(message.pythonReplay)await preparePythonDownload(job,job.signal);
        if(job.context)message={...message,contexts:[job.context]};
        else if(job.snapshot&&(!message.pythonReplay||job.snapshot.pythonImports)){
          // A public scope has already been bound to this exact import plan.
          // The live worker needs no proof text or archived Python to use it.
          const snapshot=job.snapshot;
          if(job.declarations&&!message.pythonReplay){
-           const {pythonImports,...publicScope}=snapshot;
+           const {pythonImports,publicPythonImports,...publicScope}=snapshot;
            message={...message,imports:job.declarations,snapshot:publicScope}
          }else message={...message,snapshot}
        }
@@ -156518,7 +156567,7 @@ function renderImports(){
 function reviewImports(){
  clearTimeout(autoTimer);clearTimeout(proofRefreshTimer);
  currentProofView();save();
- if(store.auto)requestCheck();
+ if(store.auto&&!publicationKernel)requestCheck();
  else{
    restoreProofs();
    editor.dispatch({effects:[validate.of([]),verificationEffect.of(null)]})
@@ -156602,35 +156651,6 @@ async function downloadParent(item){
  }catch{} // The embedded manuscript remains downloadable offline.
  if(!copy.proofs&&item.replayLines)copy.proofs={replayLines:item.replayLines};
  download(sourceName(copy),theoryFile(copy))
-}
-function openInherited(){
- const items=inheritedItems();
- if(!items.length){pickParent();return}
- showDialog('Inherited theories',true);
- body.append(el('p','muted','These theories are checked before the current document. A saved copy travels with it. Select another published edition to update a citation.'));
- const desk=el('div','inheritList');
- for(const item of items){
-   const line=el('div','inheritLine'),detail=el('div','grow');
-   const parents=parentCopies(item).map(x=>x.title);
-   detail.append(el('strong','',item.title),el('div','muted',[item.filename,parents.length?'Inherits '+parents.join(', '):'',item.cover?.author].filter(Boolean).join(' · ')));
-   const save=button('Download','download',()=>downloadParent(item));
-   save.title='Download an editable copy with its dependencies';
-   const update=button('Change edition','layers',()=>{closeDialog();pickParent(item.alias)});
-   const remove=button('Remove','',async()=>{
-     const owner=active,list=importList().filter(x=>x!==item);
-     await cacheImports(list);
-     if(owner!==active||!line.isConnected)return;
-     closeDialog();changeImports(list);
-     blink('Removed '+item.title+' from this document.')
-   });
-   const users=importList().filter(x=>x.parents?.includes(item.alias));
-   if(users.length){update.disabled=remove.disabled=true;update.title=remove.title='Required by '+users.map(x=>x.title).join(', ')}
-   line.append(detail,save,update,remove);desk.append(line)
- }
- inheritedBadges(desk,items);
- const foot=el('div','importFoot');
- foot.append(button('Inherit another theory…','file-plus',()=>{closeDialog();pickParent()}),el('span','grow'),button('Done','',closeDialog,'primary'));
- body.append(desk,foot)
 }
 function loadSnapshot(data){
  if(!Array.isArray(data))throw Error('Unexpected imports in this document.');
@@ -164088,13 +164108,14 @@ function proofUploadFor(owner){
    const base=owner.workspaceRevision;
    try{
      if(owner.workspaceId!==id)throw Error('The open draft changed.');
-     const draft=await window.ADACloud.autosaveProof(id,base,title,raw);
+     const draft=await window.ADACloud.autosaveProof(id,base,title,raw,...(item.certificates?[item.certificates]:[]));
      if(owner.workspaceId!==id||owner.workspaceRevision!==base)return;
      owner.workspaceRevision=draft.revision;
      owner.workspaceTitle=draft.title;
      retries=0;
      if(active===owner)save();
-     if(!pending)show('saved','Generated proofs saved in revision '+draft.revision)
+     if(!pending)show('saved','Generated proofs saved in revision '+draft.revision+
+       (draft.certificateCount===false?' · Save again to sync proof certificates.':''))
    }catch(error){
      pending??=item;
      if(error.status===0||error.status===408||error.status===429||error.status>=500){
@@ -164117,6 +164138,7 @@ function proofUploadFor(owner){
    enqueue(){
      const title=owner.title.trim()||owner.workspaceTitle;
      pending={id:owner.workspaceId,title,raw:theoryFile(fileCopy(owner))};
+     if(typeof workspaceCertificateSave==='function')pending.certificates=workspaceCertificateSave(owner,pending.raw);
      if(blocked)return;
      show('saving','Saving generated proofs…');
      schedule()
@@ -164376,10 +164398,11 @@ function appendEditionBadge(node,publication){
  const mark=window.ADAStructure?.editionBadge(publication);
  if(mark)node.append(mark)
 }
-async function inheritedBadges(desk,items){
- if(offlineLibrary)return;
+async function inheritedBadges(desk,items,catalogue){
+ if(!catalogue)return;
  try{
-   const editions=await publishedEditions(undefined,true);
+   const editions=await catalogue;
+   if(!desk.isConnected)return;
    const records=await inspectInheritance(items,editions);
    if(!desk.isConnected)return;
    desk.querySelectorAll('.inheritLine .grow strong').forEach((title,i)=>{
@@ -164392,6 +164415,75 @@ async function inheritedBadges(desk,items){
      }
    })
  }catch{} // The saved copies must remain available offline.
+}
+// checkLineage puts each prerequisite before its users. Walking backwards
+// lets every surviving branch protect its whole ancestry, even when an
+// older file records just the direct parents of each theory.
+function inheritedRemoval(list,item){
+ const candidates=new Set([item.alias]),required=new Set(),removed=new Set();
+ for(let i=list.length-1;i>=0;i--){
+   const entry=list[i];
+   const drop=entry.inherited&&candidates.has(entry.alias)&&!required.has(entry.alias);
+   if(drop)removed.add(entry);
+   const parents=drop?candidates:required;
+   for(const alias of entry.parents||[])parents.add(alias)
+ }
+ return removed
+}
+
+function openInherited(){
+ if(!inheritedItems().length){pickParent();return}
+ const owner=active,catalogue=offlineLibrary?null:publishedEditions(undefined,true);
+ showDialog('Inherited theories',true);
+ const intro=el('p','muted','Removing a theory also removes its prerequisites unless another theory in this draft needs them.');
+ const foot=el('div','importFoot'),notice=el('span','grow muted');
+ notice.setAttribute('role','status');
+ const add=button('Inherit another theory…','file-plus',()=>{closeDialog();pickParent()});
+ foot.append(add,notice,button('Done','',closeDialog,'primary'));
+ let desk=el('div','inheritList');
+ body.append(intro,desk,foot);
+ function render(){
+   const list=importList(),items=inheritedItems();
+   const next=el('div','inheritList'),actions=[];
+   for(const item of items){
+     const line=el('div','inheritLine'),detail=el('div','grow');
+     const parents=parentCopies(item).map(x=>x.title);
+     detail.append(el('strong','',item.title),el('div','muted',[item.filename,
+       parents.length?'Inherits '+parents.join(', '):'',item.cover?.author].filter(Boolean).join(' · ')));
+     const save=button('Download','download',()=>downloadParent(item));
+     save.title='Download an editable copy with its dependencies';
+     const update=button('Change edition','layers',()=>{closeDialog();pickParent(item.alias)});
+     const removed=inheritedRemoval(list,item),index=actions.length;
+     const remove=button('Remove','',()=>{
+       if(!removed.size||active!==owner||importList()!==list||!dialog.open||!line.isConnected)return;
+       const scroll=body.scrollTop;
+       // Commit once, synchronously. changeImports also caches the new list.
+       changeImports(list.filter(x=>!removed.has(x)));
+       notice.textContent=removed.size===1?'Removed '+item.title+'.':'Removed '+removed.size+' theories.';
+       const buttons=render();
+       body.scrollTop=scroll;
+       (buttons[index]||buttons.at(-1)||add).focus({preventScroll:true})
+     });
+     if(!removed.size){
+       const users=list.filter(x=>x.parents?.includes(item.alias));
+       update.disabled=remove.disabled=true;
+       update.title=remove.title='Required by '+users.map(x=>x.title).join(', ')
+     }else{
+       actions.push(remove);
+       const extra=[...removed].filter(x=>x!==item).map(x=>x.title);
+       if(extra.length)detail.append(el('div','muted','Also removes '+extra.join(', ')));
+       remove.setAttribute('aria-label','Remove '+[item.title,...extra].join(', '))
+     }
+     line.append(detail,save,update,remove);
+     next.append(line)
+   }
+   if(!items.length)next.append(el('p','muted','This draft has no inherited theories.'));
+   intro.hidden=!items.length;
+   desk.replaceWith(next);desk=next;
+   if(items.length)inheritedBadges(desk,items,catalogue);
+   return actions
+ }
+ render()
 }
 function clearEditionBadge(){
  $('#docname .adaProofBadge')?.remove()
@@ -164841,7 +164933,7 @@ window.adaStructureForFile=raw=>{
 // Fill only explicit requests inside a written proof. Candidates do not
 // establish a result. The independent publication worker replays each
 // operation under its own assumptions with search switched off.
-async function preparePublicationSteps(plan,signal,report){
+async function preparePublicationSteps(plan,signal,report,contexts){
  const {lines,numbers,claims,imports}=plan;
  const positions=claims.flatMap(c=>c.paragraph?.checks||[])
    .filter(k=>/^(?:Prove|Compute|Similarly)\b/i.test(lines[k]));
@@ -164877,7 +164969,8 @@ async function preparePublicationSteps(plan,signal,report){
  const groups=new Map(plan.units.map(g=>[g.stamp,g.at]));
  const proofGroups=matched?.remaining||claims.map(({stamp,at,paragraph:p})=>[groups.get(stamp)||[at],!p||p.closed&&!p.unfinished]);
  report('Filling abbreviated proof steps before verification…');
- const contexts=await checkedPublicationContexts(plan,signal,kernelVersion);
+ contexts??=await checkedPublicationContexts(plan,signal,kernelVersion);
+ const scope=publicationInputs(plan,contexts);
  signal.throwIfAborted();
  return new Promise((resolve,reject)=>{
    const task=workerEngine();
@@ -164894,8 +164987,7 @@ async function preparePublicationSteps(plan,signal,report){
      if(m.kind==='ready'){
        task.postMessage({id:'publication-steps',strictInsertion:true,lines,numbers,boolean:false,seconds,confirmations,
          searchEngine:selectedSearchEngine(),...searchFilters(),searchLines,proofGroups,
-         replayLines:candidates,contexts,imports:imports.map(({alias,title,lines,numbers,names,labels,branch,replayLines})=>
-            ({alias,title,lines,numbers,names,labels,branch,replayLines}))});
+         replayLines:candidates,...scope});
        return
      }
      if(m.kind==='proof-progress'){
@@ -165061,6 +165153,7 @@ function confirmationInputs(receipt,idx){
 }
 function rememberConfirmations(plan,units,items,selected,version,found){
  if(!found.length)return;
+ const owner=active;
  const job=(async()=>{
    const idx=await confirmationIndex(plan,units,items,selected,version,items===importPayload?importProofs:null);
    const entries=[];
@@ -165078,7 +165171,8 @@ function rememberConfirmations(plan,units,items,selected,version,found){
      keepConfirmation(key,value);
      entries.push([key,value])
    }));
-   void optionalStorage(()=>saveConfirmations(entries))
+   void optionalStorage(()=>saveConfirmations(entries));
+   if(entries.length)queueWorkspaceConfirmations(owner)
  })().catch(()=>{});
  confirmationWrites.add(job);
  job.finally(()=>confirmationWrites.delete(job))
@@ -165216,20 +165310,22 @@ function confirmedPublicationReport(plan,response,kernel){
 }
 async function publicationMatches(plan,kernel,signal,fill=false){
  const {imports,claims}=plan,selected=sources;
- if(!claims.length||kernel!==kernelVersion||plan.boolean||imports.some(i=>i.python||i.branch))return;
+ if(kernel!==kernelVersion||plan.boolean||imports.some(i=>i.python||i.branch))return;
  const byHead=new Map(claims.map(c=>[c.at,c]));
  const units=plan.units.map(({at})=>({at,claim:byHead.get(at[0])}));
  const candidates=units.filter(u=>u.claim),confirmations=[],remaining=[];
  if(candidates.length!==claims.length)return;
- await Promise.all([...confirmationWrites]);
+ const owner=active;
+ const [remote]=await Promise.all([workspaceRecordsFor(owner,kernel),...confirmationWrites]);
+ signal.throwIfAborted();
+ if(owner!==active||kernel!==kernelVersion)throw Error('The open document or kernel changed.');
  const idx=await confirmationIndex(plan,units,imports,selected,kernel);
  const keys=await Promise.all(candidates.map(u=>idx.key(idx.byPosition.get(u.at[0]))));
  await optionalStorage(()=>readConfirmations(keys));
  signal.throwIfAborted();
  for(const [i,{claim,at}] of candidates.entries()){
    const p=claim.paragraph,closed=!p||p.closed&&!p.unfinished;
-   const saved=closed&&confirmationMemory.get(keys[i]);
-   const current=saved&&rebindConfirmation(saved,idx.byPosition.get(at[0]),idx,plan,fill);
+   const current=closed&&matchedConfirmation(keys[i],idx.byPosition.get(at[0]),idx,plan,fill,remote)?.receipt;
    if(current)confirmations.push([at,current]);
    else remaining.push([at,closed])
  }
@@ -165237,12 +165333,22 @@ async function publicationMatches(plan,kernel,signal,fill=false){
 }
 async function checkConfirmedPublication(model,{signal,contexts,kernel,onProgress,report}){
  const plan=model.verification,{imports,lines,numbers,claims}=plan;
- const matched=await publicationMatches(plan,kernel,signal);
- if(!matched)return;
+ const scope=publicationInputs(plan,contexts);
+ let matched;
+ try{matched=await publicationMatches(plan,kernel,signal)}
+ catch(error){signal.throwIfAborted();if(!imports.length)throw error}
+ if(!matched){
+   if(!imports.length)return;
+   // The optional local proof store may be unavailable. Check just this
+   // manuscript against the already bound declarations in the same worker.
+   const groups=new Map(plan.units.map(g=>[g.stamp,g.at]));
+   const remaining=claims.map(({stamp,at,paragraph:p})=>[groups.get(stamp)||[at],!p||p.closed&&!p.unfinished]);
+   matched={confirmations:[],remaining,units:[],candidates:[],selected:sources}
+ }
  const {confirmations,remaining,units,candidates,selected}=matched;
  // A cold document with written proofs also benefits from collecting
  // individual confirmations, even if a later theorem blocks this release.
- if(!confirmations.length&&!candidates.some(({claim})=>claim.paragraph?.closed))return;
+ if(!imports.length&&!confirmations.length&&!candidates.some(({claim})=>claim.paragraph?.closed))return;
  const reused=confirmations.length;
  if(!reused){
    onProgress({checked:0,confirmed:0});
@@ -165263,9 +165369,8 @@ async function checkConfirmedPublication(model,{signal,contexts,kernel,onProgres
    instance.onmessage=({data:m})=>{
      if(m.kind==='ready'){
        clearTimeout(startup);
-       instance.postMessage({id:'confirmed-publication',boolean:false,imports:imports.map(
-         ({title,alias,lines,numbers,names,labels,branch,replayLines})=>({title,alias,lines,numbers,names,labels,branch,replayLines})),
-         contexts,lines,numbers,proofGroups:remaining,seconds:0,searchLines:[],structureReplay:plan.replayLines,
+       instance.postMessage({id:'confirmed-publication',boolean:false,...scope,
+         lines,numbers,proofGroups:remaining,seconds:0,searchLines:[],structureReplay:plan.replayLines,
          confirmations,headings:claims.map(c=>[String(c.num),model.rows[c.index].line])});
      }else if(m.kind==='proof-progress')onProgress({...m,checked:m.checked+reused,confirmed:m.confirmed+reused});
      else if(m.kind==='result')finish(null,m);
@@ -165274,6 +165379,9 @@ async function checkConfirmedPublication(model,{signal,contexts,kernel,onProgres
    instance.postMessage({packed,sources:selected})
  });
  signal.throwIfAborted();
+ if(response.importError)throw Error(response.importError);
+ if(imports.length&&response.reusedImports!==imports.length)
+   throw Error('The inherited statements could not be restored.');
  const result=confirmedPublicationReport(plan,response,kernel);
  // A reused derivation remains on file when a prerequisite is missing,
  // but it cannot be reported as confirmed until that prerequisite passes.
@@ -165291,11 +165399,182 @@ async function checkConfirmedPublication(model,{signal,contexts,kernel,onProgres
    result.stamps=result.stamps.filter(stamp=>!blocked.has(stamp));
    result.confirmed=result.stamps.length
  }
- if(result.complete&&!result.python)return;
- rememberConfirmations(plan,units,imports,selected,kernel,response.rows.flatMap((r,k)=>
+ if(result.complete&&!result.python&&!imports.length)return;
+ if(units.length)rememberConfirmations(plan,units,imports,selected,kernel,response.rows.flatMap((r,k)=>
    r.confirmedReplay?[[k,r.confirmedReplay]]:[]));
  result.reusedProofs=reused;
  return result
+}
+
+// Private workspace confirmations belong to one open document. Never copy
+// remote records to the shared browser cache or read them from an .ada file.
+const workspaceRecords=new WeakMap();
+function proofStorePath(id){return 'drafts/'+encodeURIComponent(id)+'/confirmations'}
+function workspaceRecordsFor(owner,kernel){
+ const state=workspaceRecords.get(owner);
+ if(!state||owner.workspaceId!==state.id||owner.workspaceRevision!==state.revision)return;
+ if(!state.byKernel.has(kernel)){
+   const {id,revision,raw}=state,version=window.adaCheckerVersions?.[kernel];
+   const request=(async()=>{
+     const [response,hash]=await Promise.all([
+       libraryJSON(proofStorePath(id)+'?revision='+revision+'&kernel='+kernel,AbortSignal.timeout(15000)),
+       analysisDigest(raw)
+     ]);
+     if(!version||response.id!==id||response.revision!==revision||response.sourceHash!==hash||
+        response.kernel!==kernel||response.version!==version||response.format!==1||
+        !Array.isArray(response.entries))return;
+     return new Map(response.entries)
+   })().catch(()=>{
+     // Do not cache a transient failure across a later save or publication.
+     state.byKernel.delete(kernel)
+   });
+   state.byKernel.set(kernel,request)
+ }
+ return state.byKernel.get(kernel)
+}
+function loadWorkspaceRecords(owner,draft){
+ if(draft.id!==owner.workspaceId||draft.revision!==owner.workspaceRevision)return;
+ const state={id:draft.id,revision:draft.revision,raw:draft.raw,byKernel:new Map()};
+ workspaceRecords.set(owner,state);
+ void restoreWorkspaceProofs(owner,state,kernelVersion).catch(()=>{})
+}
+
+// A title, cover and display verdict can change during a save. Match the
+// actual manuscript, inherited sources and checking options to the same
+// immutable layout before taking any entries from this browser.
+function workspacePlan(owner,raw){
+ if(owner!==active||owner.boolean||typeof raw!=='string')return;
+ const view=currentProofView(),source=editor.state.doc.toString();
+ if(!view||!source||!raw.endsWith(source))return;
+ const prefix=raw.slice(0,raw.length-source.length);
+ const base=theoryFile({...portable(owner),cover:null,proofs:null,source});
+ if(prefix.replace(/^\/\/ @(?:cover|proofs) v1 [^\n]*\n/gm,'')+source!==base)return;
+ const log=prefix.match(/^\/\/ @proofs v1 (.*)$/m);
+ const replayLines=log?JSON.parse(log[1])?.replayLines:null;
+ const {layout}=view;
+ const units=layout.units.map(u=>({at:u.at,claim:proofClaim(layout.meta[u.claim])}));
+ return {view,units,plan:{...layout.plan,replayLines},imports:importPayload,groups:importProofs,
+   kernel:kernelVersion,selected:sources}
+}
+function matchedConfirmation(key,record,idx,plan,fill,remote){
+ const local=confirmationMemory.get(key);
+ if(local){
+   const receipt=rebindConfirmation(local,record,idx,plan,fill);
+   if(receipt)return {receipt,parents:local.parents}
+ }
+ const saved=remote?.get(key);
+ if(saved)try{
+   const receipt=rebindConfirmation(saved,record,idx,plan,fill);
+   if(receipt)return {receipt,parents:saved.parents}
+ }catch{} // An unreadable optional record is a cache miss.
+}
+async function workspaceMatches(snapshot,remote,restore=false){
+ const {plan,units,imports,groups,kernel,selected}=snapshot;
+ const idx=await confirmationIndex(plan,units,imports,selected,kernel,groups);
+ const claims=idx.records.filter(r=>r.claim);
+ const keys=await Promise.all(claims.map(idx.key));
+ if(!restore)await optionalStorage(()=>readConfirmations(keys));
+ const matches=[];
+ for(const [i,record] of claims.entries()){
+   const key=keys[i];
+   if(restore&&!remote?.has(key))continue;
+   const value=matchedConfirmation(key,record,idx,plan,true,remote);
+   if(!value)continue;
+   const uses=confirmationInputs(value.receipt,idx);
+   if(uses)matches.push({index:record.index,key,value:{...value,uses}})
+ }
+ return matches
+}
+
+// An unchanged saved draft can acquire a certificate when Confirm is used
+// after saving. Restore its display and dependency edges only when all
+// required local theorems also have matching evidence.
+async function restoreWorkspaceProofs(owner,state,kernel){
+ const remote=await workspaceRecordsFor(owner,kernel);
+ const current=()=>active===owner&&workspaceRecords.get(owner)===state&&kernelVersion===kernel&&
+   state.id===owner.workspaceId&&state.revision===owner.workspaceRevision&&!running&&!queued;
+ if(!remote?.size||!current())return;
+ const snapshot=workspacePlan(owner,state.raw);
+ if(!snapshot)return;
+ const {view,units}=snapshot;
+ const matches=await workspaceMatches(snapshot,remote,true);
+ if(!current()||view!==currentProofView())return;
+ const valid=new Set();
+ let changed=false;
+ for(const {index,value} of matches){
+   const parents=value.uses.map(([,binding])=>binding[0]);
+   if(parents.some(i=>units[i].claim&&!valid.has(i)))continue;
+   valid.add(index);
+   if(view.states[index]==='confirmed')continue;
+   for(const i of parents)view.children[i].add(index);
+   if(value.parents===null)view.independent.add(index);
+   view.states[index]='confirmed';
+   changed=true
+ }
+ if(changed){setProofView(view);showProofView(view,true);save()}
+}
+
+// Capture before starting the revision write. This matters for a generated
+// batch where a new proof can arrive before the previous upload completes.
+function workspaceCertificateSave(owner,raw){
+ if(!window.ADACloud?.api||offlineLibrary)return;
+ let snapshot;
+ try{snapshot=workspacePlan(owner,raw)}catch{return}
+ if(!snapshot)return;
+ const {kernel}=snapshot,version=window.adaCheckerVersions?.[kernel];
+ if(!version)return;
+ const remote=workspaceRecordsFor(owner,kernel);
+ // Only compute the index for snapshots actually being sent. The autosave
+ // queue may coalesce many generated proofs into a single revision.
+ const writes=[...confirmationWrites];
+ async function prepare(){
+   const [records]=await Promise.all([remote,...writes]);
+   const matches=await workspaceMatches(snapshot,records);
+   return [...new Map(matches.map(({key,value})=>[key,value]))]
+ }
+ const send=async draft=>{
+   const {id,revision}=draft;
+   if(draft.raw!==raw||!validLibraryId(id)||!Number.isSafeInteger(revision))return;
+   const entries=await prepare().catch(()=>null);
+   if(!entries)return false;
+   let count=0;
+   if(entries.length)try{
+     const sourceHash=await analysisDigest(raw);
+     const result=await window.ADACloud.api(proofStorePath(id),'PUT',
+       {format:1,kernel,version,revision,sourceHash,entries},AbortSignal.timeout(30000));
+     count=result?.count===entries.length?entries.length:false
+   }catch{count=false}
+   // The owner still points at its previous revision until this returns.
+   // Keep those records accessible to any generated proof queued meanwhile.
+   const prior=workspaceRecords.get(owner);
+   if(!prior||prior.id===id&&prior.revision<revision||prior.id!==id&&owner.workspaceId===prior.id){
+     workspaceRecords.set(owner,{id,revision,raw,byKernel:new Map([[kernel,Promise.resolve(new Map(entries))]])})
+   }else if(prior.id===id&&prior.revision===revision){
+     prior.byKernel.set(kernel,Promise.resolve(new Map(entries)))
+   }
+   return count
+ };
+ // Finish reading the previous revision before replacing it on the server.
+ send.loaded=remote;
+ return send
+}
+
+// A manual confirmation of an already saved manuscript does not change
+// that draft's source or revision. Never upload an unsaved edit here.
+function queueWorkspaceConfirmations(owner){
+ const state=workspaceRecords.get(owner);
+ if(!state||owner!==active||publicationKernel||owner.workspaceId!==state.id||
+    owner.workspaceRevision!==state.revision)return;
+ clearTimeout(state.timer);
+ state.timer=setTimeout(async()=>{
+   await state.sending;
+   if(owner!==active||workspaceRecords.get(owner)!==state||publicationKernel)return;
+   const send=workspaceCertificateSave(owner,state.raw);
+   if(!send)return;
+   state.sending=send(state).catch(()=>false);
+   if(await state.sending===false&&owner===active&&workspaceRecords.get(owner)===state)
+     blink('Proof certificates could not sync. Save to workspace to try again.')
+ },850)
 }
 
 function workspaceAPI(resolvedParents){
@@ -165319,6 +165598,7 @@ function workspaceAPI(resolvedParents){
  }
  return {
    createProofProgress,getPublicationKernel,preparePublicationSteps,
+   captureCertificates(raw){return workspaceCertificateSave(owner,raw)},
    checkConfirmedPublication(model,options){
      if(options.kernel!==getPublicationKernel())throw Error('The proof kernel changed during publication.');
      return checkConfirmedPublication(model,options)
@@ -165478,6 +165758,7 @@ async function workspaceAction(action){
      const records=await inspectInheritance(items,catalogue);
      if(active!==owner||current!==revision||items!==importList())throw Error('The draft changed. Review it before publishing.');
      if(records.some(r=>r.problem)){showInheritanceProblems(records,catalogue);return}
+     rememberPublishedImports(items,catalogue);
      parents=records.map(r=>r.p.id)
    }
    if(owner===active)await service[action](workspaceAPI(parents))
@@ -165561,6 +165842,7 @@ async function startLibraryEditor(){
        throw Error('The requested draft is unavailable.');
      if(sameTab&&active.workspaceId===draft&&active.workspaceRevision===entry.revision){
        load(active,true);
+       loadWorkspaceRecords(active,entry);
        const owner=active,stored=await decodeSource(entry.raw);
        if(active===owner&&editor.state.doc.toString()===stored.source){
          if(sameDraft({...active,title:stored.title},stored))applyStoredStructure(entry,true);
@@ -165611,6 +165893,7 @@ async function startLibraryEditor(){
      d.workspaceId===incoming.workspaceId&&d.workspaceRevision===incoming.workspaceRevision&&sameDraft(d,incoming));
    if(existing)load({...existing,proofs:incoming.proofs||existing.proofs},true);
    else load(incoming);
+   if(draft!==null)loadWorkspaceRecords(active,structureEntry);
    // Old editions omitted the kernel. v53 and v54 share replay rules.
    const publishedKernel=edition?.kernel??report?.kernel??'53';
    if(report&&!incoming.proofs&&!refreshedImports.has(incoming.imports)&&Array.isArray(report.stamps)&&
@@ -165787,7 +166070,7 @@ async function publishedPythonImports(items,kernel,signal,identities){
 window.adaCheckerVersions={"53": "4b556629251aaf767c715c2488cf4f847201bafde22e6f4d58939fe97135db5e", "54": "6b9d177413273f011c7e9313234fd8edb1661d4fdfcff63e944a1a1bdc36c02e", "55": "d3b9d8fbfa89f10272a7b4aa25e6994f6d6cdc23ed88da90864188b752e37d36", "57": "1b596440a0ab0b941eac3acbf2fb4194b606537a5abd9ee24c784b712c0d7b50", "58": "7b800291688e750e65daea822a17df131e53655352455e9eed52351682478eed", "59": "3416d82e9b3a5ee3fbc3d02b48d8902010288171385e19474dd2a917e925f7d2", "60": "29970125212aed828d9720b30f28abb4f2f6e9fbc6258489874cb293584afe30"};window.adaCheckerIntegrity={"reader-model": "sha256-RUqqcyuRm0yjbJMUERoe5AIGFZptA2ozJwdl5RJJrgg=", "publication-checker": "sha256-QCWG3DqCykUpjgOeshPx/oAEv1amS2yMUxpxMxuplus=", "python-export": "sha256-0xJNFC03aHEkOWcqy3eAOG+w0VSZb2Gcy/BXCDVCqkw=", "python-export-v54": "sha256-t8GtfcScNZGlTNw09FUnMwkdFirMVQ44htD4OcpbmpY=", "python-export-v55": "sha256-Q5oxT9mPOm7ZYm9AyglirEUopYSgVJw6GPjLhHlU5IQ=", "python-export-v57": "sha256-QW2hXce8FsNrmFKP0SGw6j561rAXjRzhBBRYvHz9Jbs=", "python-export-v58": "sha256-PhuxafT/Y02IPd9S5TyRlu39Gz1pBZyVvcWxJiGklNw=", "python-export-v59": "sha256-EbIhThUdGaSCCB9beYVPHivPf+qI9uIaSaIGUSn7HQQ=", "python-export-v60": "sha256-XWt6PCWO6+qeh3SnPpkcG6KlCTrEFa0lkRzgQP0I4n0="};</script>
 <script src="../assets/contexts.js?v=30"></script>
 <script src="../assets/edition-stats.js?v=23"></script>
-<script src="../assets/cloud-editor.js?v=55"></script>
+<script src="../assets/cloud-editor.js?v=56"></script>
 <script>try{startADAEditor(ADAEditorModules)}catch(error){
  document.getElementById('editorSplash')?.reveal();
  throw error

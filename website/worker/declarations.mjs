@@ -29,6 +29,11 @@ export function publicationProofKeys(body, imports=[], displays={}, identities=f
   return parseManuscript(body, imports, displays, identities?'origins':true);
 }
 
+// Match private confirmations to the editor's exact commands and line numbers.
+export function draftProofCommands(body, imports=[], displays={}) {
+  return parseManuscript(body, imports, displays, 'certificates');
+}
+
 // Public statements in manuscript order. Keep both the canonical citation
 // address and the number a reader sees with this edition's display options.
 export function publicationStatements(body, imports=[], displays={}, ancestors, scans, sharedImports) {
@@ -39,7 +44,7 @@ function parseManuscript(body, imports, displays, withProofs, ancestors, scans, 
   const active={imports,displays};
   // The public citation table needs inherited declarations and labels,
   // but no private proof commands when validating portable local identities.
-  const localOnly=withProofs==='localOrigins';
+  const localOnly=withProofs==='localOrigins'||withProofs==='certificates';
   let addParagraphRow=withProofs&&withProofs!=='statements'&&!localOnly?addProofRow:addDeclarationRow;
   const stepWords=['Then','So','Therefore','Hence','Thus','This yields','We obtain','This gives','We have','Similarly'];
 // These are presentation roles. They never feed back into the proof grammar.
@@ -3212,6 +3217,10 @@ function inlineProofStart(rows,i,body=citationBody(rows[i])){
 }
   if(withProofs==='structure')return structureLayout(rows,checkingPlan({meta:rows}));
   const layout=localLayout(rows,checkingPlan({meta:rows}));
+  if(withProofs==='certificates')return {localReferences,units:layout.units.map(u=>({
+    claim:!!proofClaim(rows[u.claim]),
+    commands:u.at.map(k=>[String(layout.plan.numbers[k]),layout.plan.lines[k]])
+  }))};
   const claims=[];
   for(const unit of layout.units){
     const r=rows[unit.claim];

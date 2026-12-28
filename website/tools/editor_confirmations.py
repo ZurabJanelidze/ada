@@ -1,4 +1,4 @@
-"""Build the device-local confirmation path, leaving historical checkers intact."""
+"""Build the editor and private workspace confirmation path, leaving historical checkers intact."""
 from pathlib import Path
 from build_reader import once
 from build_checker import VERIFY
@@ -107,6 +107,7 @@ def install(html):
     verdict += VERIFY[VERIFY.index('    const raw=response?.rows;'):]
     verdict += REPORT[:REPORT.index('    report.python=null;')]
     js = (HERE/'editor_confirmations.js').read_text().replace('/* PUBLICATION_VERDICTS */', verdict)
+    js += '\n' + (HERE/'editor_workspace_confirmations.js').read_text()
     html = once(html, 'function workspaceAPI(resolvedParents){', js + '\nfunction workspaceAPI(resolvedParents){')
     html = once(html, ' teamEconomy(task,rows);', ''' captureConfirmations(task,rows);
  teamEconomy(task,rows);''')

@@ -53,10 +53,11 @@ function appendEditionBadge(node,publication){
  const mark=window.ADAStructure?.editionBadge(publication);
  if(mark)node.append(mark)
 }
-async function inheritedBadges(desk,items){
- if(offlineLibrary)return;
+async function inheritedBadges(desk,items,catalogue){
+ if(!catalogue)return;
  try{
-   const editions=await publishedEditions(undefined,true);
+   const editions=await catalogue;
+   if(!desk.isConnected)return;
    const records=await inspectInheritance(items,editions);
    if(!desk.isConnected)return;
    desk.querySelectorAll('.inheritLine .grow strong').forEach((title,i)=>{
@@ -69,6 +70,75 @@ async function inheritedBadges(desk,items){
      }
    })
  }catch{} // The saved copies must remain available offline.
+}
+// checkLineage puts each prerequisite before its users. Walking backwards
+// lets every surviving branch protect its whole ancestry, even when an
+// older file records just the direct parents of each theory.
+function inheritedRemoval(list,item){
+ const candidates=new Set([item.alias]),required=new Set(),removed=new Set();
+ for(let i=list.length-1;i>=0;i--){
+   const entry=list[i];
+   const drop=entry.inherited&&candidates.has(entry.alias)&&!required.has(entry.alias);
+   if(drop)removed.add(entry);
+   const parents=drop?candidates:required;
+   for(const alias of entry.parents||[])parents.add(alias)
+ }
+ return removed
+}
+
+function openInherited(){
+ if(!inheritedItems().length){pickParent();return}
+ const owner=active,catalogue=offlineLibrary?null:publishedEditions(undefined,true);
+ showDialog('Inherited theories',true);
+ const intro=el('p','muted','Removing a theory also removes its prerequisites unless another theory in this draft needs them.');
+ const foot=el('div','importFoot'),notice=el('span','grow muted');
+ notice.setAttribute('role','status');
+ const add=button('Inherit another theory…','file-plus',()=>{closeDialog();pickParent()});
+ foot.append(add,notice,button('Done','',closeDialog,'primary'));
+ let desk=el('div','inheritList');
+ body.append(intro,desk,foot);
+ function render(){
+   const list=importList(),items=inheritedItems();
+   const next=el('div','inheritList'),actions=[];
+   for(const item of items){
+     const line=el('div','inheritLine'),detail=el('div','grow');
+     const parents=parentCopies(item).map(x=>x.title);
+     detail.append(el('strong','',item.title),el('div','muted',[item.filename,
+       parents.length?'Inherits '+parents.join(', '):'',item.cover?.author].filter(Boolean).join(' · ')));
+     const save=button('Download','download',()=>downloadParent(item));
+     save.title='Download an editable copy with its dependencies';
+     const update=button('Change edition','layers',()=>{closeDialog();pickParent(item.alias)});
+     const removed=inheritedRemoval(list,item),index=actions.length;
+     const remove=button('Remove','',()=>{
+       if(!removed.size||active!==owner||importList()!==list||!dialog.open||!line.isConnected)return;
+       const scroll=body.scrollTop;
+       // Commit once, synchronously. changeImports also caches the new list.
+       changeImports(list.filter(x=>!removed.has(x)));
+       notice.textContent=removed.size===1?'Removed '+item.title+'.':'Removed '+removed.size+' theories.';
+       const buttons=render();
+       body.scrollTop=scroll;
+       (buttons[index]||buttons.at(-1)||add).focus({preventScroll:true})
+     });
+     if(!removed.size){
+       const users=list.filter(x=>x.parents?.includes(item.alias));
+       update.disabled=remove.disabled=true;
+       update.title=remove.title='Required by '+users.map(x=>x.title).join(', ')
+     }else{
+       actions.push(remove);
+       const extra=[...removed].filter(x=>x!==item).map(x=>x.title);
+       if(extra.length)detail.append(el('div','muted','Also removes '+extra.join(', ')));
+       remove.setAttribute('aria-label','Remove '+[item.title,...extra].join(', '))
+     }
+     line.append(detail,save,update,remove);
+     next.append(line)
+   }
+   if(!items.length)next.append(el('p','muted','This draft has no inherited theories.'));
+   intro.hidden=!items.length;
+   desk.replaceWith(next);desk=next;
+   if(items.length)inheritedBadges(desk,items,catalogue);
+   return actions
+ }
+ render()
 }
 function clearEditionBadge(){
  $('#docname .adaProofBadge')?.remove()
@@ -516,7 +586,7 @@ window.adaStructureForFile=raw=>{
 // Fill only explicit requests inside a written proof. Candidates do not
 // establish a result. The independent publication worker replays each
 // operation under its own assumptions with search switched off.
-async function preparePublicationSteps(plan,signal,report){
+async function preparePublicationSteps(plan,signal,report,contexts){
  const {lines,numbers,claims,imports}=plan;
  const positions=claims.flatMap(c=>c.paragraph?.checks||[])
    .filter(k=>/^(?:Prove|Compute|Similarly)\b/i.test(lines[k]));
@@ -552,7 +622,8 @@ async function preparePublicationSteps(plan,signal,report){
  const groups=new Map(plan.units.map(g=>[g.stamp,g.at]));
  const proofGroups=matched?.remaining||claims.map(({stamp,at,paragraph:p})=>[groups.get(stamp)||[at],!p||p.closed&&!p.unfinished]);
  report('Filling abbreviated proof steps before verification…');
- const contexts=await checkedPublicationContexts(plan,signal,kernelVersion);
+ contexts??=await checkedPublicationContexts(plan,signal,kernelVersion);
+ const scope=publicationInputs(plan,contexts);
  signal.throwIfAborted();
  return new Promise((resolve,reject)=>{
    const task=workerEngine();
@@ -569,8 +640,7 @@ async function preparePublicationSteps(plan,signal,report){
      if(m.kind==='ready'){
        task.postMessage({id:'publication-steps',strictInsertion:true,lines,numbers,boolean:false,seconds,confirmations,
          searchEngine:selectedSearchEngine(),...searchFilters(),searchLines,proofGroups,
-         replayLines:candidates,contexts,imports:imports.map(({alias,title,lines,numbers,names,labels,branch,replayLines})=>
-            ({alias,title,lines,numbers,names,labels,branch,replayLines}))});
+         replayLines:candidates,...scope});
        return
      }
      if(m.kind==='proof-progress'){
@@ -615,6 +685,7 @@ function workspaceAPI(resolvedParents){
  }
  return {
    createProofProgress,getPublicationKernel,preparePublicationSteps,
+   captureCertificates(raw){return workspaceCertificateSave(owner,raw)},
    checkConfirmedPublication(model,options){
      if(options.kernel!==getPublicationKernel())throw Error('The proof kernel changed during publication.');
      return checkConfirmedPublication(model,options)
@@ -774,6 +845,7 @@ async function workspaceAction(action){
      const records=await inspectInheritance(items,catalogue);
      if(active!==owner||current!==revision||items!==importList())throw Error('The draft changed. Review it before publishing.');
      if(records.some(r=>r.problem)){showInheritanceProblems(records,catalogue);return}
+     rememberPublishedImports(items,catalogue);
      parents=records.map(r=>r.p.id)
    }
    if(owner===active)await service[action](workspaceAPI(parents))
@@ -857,6 +929,7 @@ async function startLibraryEditor(){
        throw Error('The requested draft is unavailable.');
      if(sameTab&&active.workspaceId===draft&&active.workspaceRevision===entry.revision){
        load(active,true);
+       loadWorkspaceRecords(active,entry);
        const owner=active,stored=await decodeSource(entry.raw);
        if(active===owner&&editor.state.doc.toString()===stored.source){
          if(sameDraft({...active,title:stored.title},stored))applyStoredStructure(entry,true);
@@ -907,6 +980,7 @@ async function startLibraryEditor(){
      d.workspaceId===incoming.workspaceId&&d.workspaceRevision===incoming.workspaceRevision&&sameDraft(d,incoming));
    if(existing)load({...existing,proofs:incoming.proofs||existing.proofs},true);
    else load(incoming);
+   if(draft!==null)loadWorkspaceRecords(active,structureEntry);
    // Old editions omitted the kernel. v53 and v54 share replay rules.
    const publishedKernel=edition?.kernel??report?.kernel??'53';
    if(report&&!incoming.proofs&&!refreshedImports.has(incoming.imports)&&Array.isArray(report.stamps)&&

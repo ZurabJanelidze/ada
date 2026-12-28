@@ -59,6 +59,8 @@ function kernelControl(){
    refreshImports(true);
    renderSourceProofs([]);
    restoreProofs();
+   const records=workspaceRecords.get(active);
+   if(records)void restoreWorkspaceProofs(active,records,kernelVersion).catch(()=>{});
    editor.dispatch({effects:[validate.of([]),verificationEffect.of(null),structureEffect.of(null)]});
    if(!liveStructure())scheduleStructure();
    if(languageMode==='ada'||languageMode==='python')setLanguage(languageMode,true);

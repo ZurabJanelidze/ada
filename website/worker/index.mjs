@@ -1,4 +1,5 @@
 import {encodeSource, readSource, writeSource} from './workspace-source.mjs';
+import {validConfirmations, readConfirmations, writeConfirmations} from './draft-confirmations.mjs';
 import {ADAExtend} from './extend.mjs';
 import {pythonArchive, archiveStatements, matchingArchive, storedPython} from './python.mjs';
 import {importedPython} from './python-imports.mjs';
@@ -380,6 +381,30 @@ async function finishStructure(request,db,user,id) {
   return json({structure:packed[0],...specialisationFlags(packed.slice(-32)),published:!!published.results.length});
 }
 const conflict = 'This draft has changed. Reopen it or save your edits as a new draft.';
+async function draftConfirmations(request,url,db,user,id) {
+  const put=request.method==='PUT';
+  if (put) await rate(db,'draft-confirmations',user.id,120,60);
+  const draft=await ownedDraft(db,user,id);
+  const data=put ? await input(request,24*1024*1024) : {
+    revision:Number(url.searchParams.get('revision')),kernel:url.searchParams.get('kernel')
+  };
+  const {revision,kernel}=data,version=checkerVersion(kernel);
+  requireValue(version && Number.isSafeInteger(revision) && revision>0,'Invalid checker or draft revision.');
+  requireValue(revision===draft.revision,conflict,409);
+  const sourceHash=await digest(draft.raw);
+  const header={id,revision,sourceHash,kernel,version,format:1};
+  if (put) {
+    requireValue(data.sourceHash===sourceHash,conflict,409);
+    requireValue(data.version===version,'The proof checker has changed.',409);
+    requireValue(validConfirmations(data,await savedManuscript(draft.raw)),'Invalid proof confirmations.',422);
+    requireValue(await writeConfirmations(db,user.id,header,data.entries,digest),conflict,409);
+    return json({count:data.entries.length});
+  }
+  const entries=await readConfirmations(db,user.id,header,digest);
+  requireValue(await db.prepare('SELECT 1 FROM drafts WHERE id=? AND owner=? AND revision=?')
+    .bind(id,user.id,revision).first(),conflict,409);
+  return json({...header,entries});
+}
 function optionalId(id) {
   requireValue(id == null || (typeof id === 'string' && /^[a-z0-9_-]{1,64}$/.test(id)),
     'Invalid draft or publication ID.');
@@ -1573,6 +1598,13 @@ async function route(request, env) {
       if (key) await db.prepare('DELETE FROM sessions WHERE digest=?').bind(key).run();
       return json({ user: null }, 200, { 'Set-Cookie': cookie(url, '', 0) });
     }
+  }
+  const confirmations=path.match(/^\/api\/drafts\/([a-z0-9_-]{1,64})\/confirmations$/);
+  if (confirmations) {
+    requireValue(method==='GET'||method==='PUT','Method not allowed.',405);
+    const user=await signedIn(request,url,db);
+    requireValue(user,'Sign in to access your workspace.',401);
+    return draftConfirmations(request,url,db,user,confirmations[1]);
   }
   const structure=path.match(/^\/api\/drafts\/([a-z0-9_-]{1,64})\/structure$/);
   if (structure) {
