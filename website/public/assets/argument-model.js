@@ -189,6 +189,9 @@
       if (books.has(doc.id)) throw Error('Duplicate theory in argument map.');
       const label=(doc.title||'Untitled theory')+(doc.version?' · v'+String(doc.version).replace(/^v/i,''):'');
       const root=add(nodes[0],i?(doc.role==='inheritor'?'inheritor':'import'):'root',label,label,{docId:doc.id});
+      const limits=doc.displays?.depthClasses?.limits;
+      if(Array.isArray(limits)&&limits.length===3&&limits.every(x=>typeof x==='string'&&/^[1-9]\d{0,8191}$/.test(x))&&
+         BigInt(limits[0])<BigInt(limits[1])&&BigInt(limits[1])<BigInt(limits[2]))root.depthLimits=limits;
       books.set(doc.id,{doc,root,addresses:new Map(),names:new Map(),pins:new Map()});
     }
 
@@ -240,7 +243,9 @@
         for (const [key,n] of Object.entries(doc.importNames?.[i]||{})) register(key,parent.addresses.get(String(n)));
       }
       const source=(doc.source||'').replace(/^( *#+[ \t]+(?:Subsection|Section))[ \t]*:[ \t]*(.+)$/gim,'$1 ($2):');
-      const p=globalThis.ADAArgumentParser(source,imports,doc.displays);
+      // A split needs inherited vocabulary, but no edges inside imported
+      // proofs. Their declarations still run through the same scoped model.
+      const p=doc.parsed||globalThis.ADAArgumentParser(source,imports,doc.displays);
       const {rows,numbers}=p;
       // Keep the compiler's actual command numbers. Several proof sentences
       // and nested arguments can all share one physical manuscript line.
@@ -318,7 +323,7 @@
         }
       }
       function uses(node,text,env,bindings=[]) {
-        if (!text||!env.size) return;
+        if (doc.declarationsOnly||!text||!env.size) return;
         const names=new Set(env.keys());
         const locals=bindings.concat(binders(p,text));
         for (const m of p.readFormulatorPatterns(text,names,names)) {
@@ -330,10 +335,13 @@
         const role=p.resultKind(r);
         const kind=role==='notation'||role==='definition'||role==='axiom'?'axiom':
           role==='assume'?'assumption':r.depth||r.physical!=null||role==='conclude'||role==='conclusion'&&!r.theory?'conclusion':'theorem';
-        const title=display||((p.citationLabels[role]||r.cmd)+' '+(numbers.stamp(r)||r.stamp));
+        const caption=role==='introduce'&&!r.depth&&r.physical==null?'Definition':p.citationLabels[role]||r.cmd;
+        const title=display||(caption+' '+(numbers.stamp(r)||r.stamp));
         const node=add(parent,kind,title+(r.name?' · '+r.name:''),r.raw||r.line.text,meta(r,line));
         if (!r.depth&&r.physical==null&&p.citationLabels[r.cmd]&&r.cmd!=='proof'){
           node.declaration=true;
+          if(root.depthLimits&&r.theory&&['theorem','lemma','proposition','corollary','conclusion'].includes(role))
+            node.classifiable=true;
           node.statementText=(r.clean||'').replace(/^[\w-]+\s*:?\s*/,'');
           node.statementUnits=node.proofUnits=node.complexityUnits=null;
         }
@@ -359,7 +367,7 @@
         // applications, never a request to search for a proof of the claim.
         if (r.easy||r.rest) return node;
         const body=command.replace(/^[\w-]+\s*:?\s*/,'').replace(/^!choose\s+/,'').split(/\s+by\s+using\s+/i)[0];
-        cite(node,body,data,k);
+        if(!doc.declarationsOnly)cite(node,body,data,k);
         const colon=p.conclusionColon(body);
         const at=body.search(/\s+(?:by|from)\s+(?=[@$]|Step\s+\d)/i);
         const application=/^(?:by|as in|from)\s+|^[@$]/i.test(body);
@@ -402,6 +410,7 @@
 
       for (const [i,r] of rows.entries()) {
         if (r.hidden||include&&!include.has(r.root)) continue;
+        if (doc.declarationsOnly&&(r.depth||r.paragraph||r.cmd==='prooflink')) continue;
         const line=i+1;
         if (r.cmd==='argument'||r.cmd==='theory') {
           const title=r.name||r.clean.replace(/^(?:argument|theory)\s*:?\s*/i,'').trim()||r.cmd+' '+r.stamp;

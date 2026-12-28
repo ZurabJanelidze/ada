@@ -373,7 +373,7 @@ function arrangeEditorTools(){
  refreshMiloPicker();refreshStreamEngines();
  const language=languageControls(source);
  const reference=manuscriptAids();
- group(menus,'viewMenu','View',[...language,reference.view,'displaySettings','headings',axiomControl(),...badgeControls()],'settings-2');
+ group(menus,'viewMenu','View',[...language,reference.view,'displaySettings','headings',...theoryDepthControls(),axiomControl(),...badgeControls()],'settings-2');
  const manual=button('Documentation ↗','book-open',()=>window.open(document.getElementById('library-editions')?'../manual.html':'https://ada-library.pages.dev/manual','_blank','noopener'));
  manual.id='openManual';
  group(menus,'helpMenu','Help',[reference.help,manual,'guide','examples'],'circle-help');

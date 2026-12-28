@@ -696,13 +696,16 @@ class Notebook{
          r.left=el('div','nbSide nbLeft');r.right=el('div','nbSide nbRight');
          r.page.element.append(r.left,r.right)
        }
+       const score=theoryMarginScore(state.doc,i);
        const top=Math.max(bottom,r.y+1);
        if(r.marginTop!==top){r.marginTop=top;r.left.style.top=r.right.style.top=top+'px'}
-       bottom=top+13;
+       // Leave the proof controls on their own line. The metrics stay
+       // outside the typeset paragraph and its editable glyph map.
+       bottom=top+(score&&(code||phase||proofSeal)?21:13);
        r.left.toggleAttribute('data-current',i===this.edit?.key);
        const tex=nbTeXSource(raw)!==null;
        const comment=!!row.cluster?.title||nbProseLine(raw);
-       const sig=JSON.stringify([i,row.n,tex,comment,structureValue,code,verdict?.message,reason,phase,cert,proofSeal]);
+       const sig=JSON.stringify([i,row.n,tex,comment,structureValue,code,verdict?.message,reason,phase,cert,proofSeal,score?.key]);
        if(r.signature===sig)continue;
        r.signature=sig;
        r.left.replaceChildren();r.right.replaceChildren();
@@ -743,6 +746,12 @@ class Notebook{
          const mark=el('span','nbVerified','✓');mark.title='Verified line '+row.n;r.right.append(mark)
        }
        if(cert!=null&&proofSeal)r.right.append(proofUnitBadge(cert,proofSeal));
+       if(score){
+         const pair=el('span','theoryScore nbTheoryScore');
+         pair.title=score.title;pair.setAttribute('aria-label',score.title);
+         pair.append(el('span','','C'+score.c),' ',el('span','','D'+score.d));
+         r.right.append(pair)
+       }
      }
    }
  }

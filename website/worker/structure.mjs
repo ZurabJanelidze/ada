@@ -143,3 +143,28 @@ export function readStructure(record) {
   }
   return rest;
 }
+
+// A partition moves whole declarations with their proof rows. Select the
+// corresponding existing readings, then recompute the aggregate for that
+// subset. The caller still checks the row and step layout of the new source.
+export function splitStructure(packed,indices){
+  if(!packed)return null;
+  const report=readStructure({structure_lines:packed});
+  delete report.adaGenerated;
+  if(!indices)return report;
+  const rows=indices.map(i=>report.structureLines[i]);
+  if(rows.some(row=>row===undefined))return null;
+  const content=rows.filter(Boolean);
+  report.structureLines=rows;
+  report.structure=combine(content.map(row=>row.value));
+  if(report.saturationVersion===60){
+    report.saturationBadge=gradeOf(rows);
+  }else{
+    for(const field of ['standard','freeSlots']){
+      if(content.length&&content.every(line=>typeof line[field]==='boolean'))
+        report[field]=content.every(line=>line[field]);
+      else if(report[field]!==true)delete report[field];
+    }
+  }
+  return report;
+}

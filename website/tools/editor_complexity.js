@@ -88,12 +88,11 @@ function openTheoryComplexity(){
  const meta=structure(doc).rows,nums=displayNumbering(meta),plan=checkingPlan({meta});
  const layout=localLayout(meta,plan);
  const eligible=new Set(layout.units.filter(unit=>comparisonEdit(layout,unit,true)).map(unit=>unit.claim));
- const replayLines=structureScanOptions(plan).structureReplay;
- const evidence=JSON.stringify(replayLines||{});
+ const items=theoryItems(meta);
  const root={id:'editor:draft',docId:'editor:draft',kind:'root',label:active.title.trim()||'Current theory'};
  const nodes=new Map([[root.id,root]]);
- for(const [i,r] of meta.entries()){
-   if(r.hidden||r.paragraph||r.depth||!citationLabels[r.cmd]||['proof','prove','compute'].includes(r.cmd))continue;
+ for(const i of items){
+   const r=meta[i];
    const kind=resultKind(r);
    const label=nums.citation(r,resultLabel(r))+(r.name?' · '+r.name:'');
    nodes.set(i,{id:i,docId:root.id,kind:['definition','notation','axiom','assume'].includes(kind)?'axiom':'theorem',
@@ -101,10 +100,8 @@ function openTheoryComplexity(){
      declaration:true,address:r.n,improvable:eligible.has(i)})
  }
  const graph={nodes,root:root.id,order:[...nodes.values()],measuring:new Set([root.id])};
- const session=complexitySession(selected,(book,done)=>{
-   if(book.id===root.id)$('#am-chart-total').textContent='Measuring · '+Math.round(done*100/book.lines.length)+'%';
- });
- const dispose=session.close;
+ let request,closed=false;
+ function dispose(){closed=true;request?.release()}
  function locate(i,improve=false){
    if(!current()){blink('The manuscript changed. Reopen Complexity.');return}
    if(improve){compareProofs(false,true,i);return}
@@ -117,23 +114,26 @@ function openTheoryComplexity(){
      openProofRevision()
    }}});
  async function measure(){
-   const imports=complexityImports();
-   const draft={id:root.id,lines:plan.lines,numbers:plan.numbers,imports,replayLines,boolean:active.boolean};
-   const cached=measuredManuscripts.get(doc);
-   let result;
-   if(cached?.context===context&&cached.selected===selected&&cached.evidence===evidence)result=cached.result;
-   else{
-     result=await session.scores(draft,graph.order.filter(n=>n.declaration).map(n=>n.address));
-     measuredManuscripts.set(doc,{context,selected,evidence,result})
-   }
-   if(session.closed)return;
+   request=scoreRequestFor(doc,meta,plan,items,done=>{
+     if(!closed)$('#am-chart-total').textContent='Measuring · '+Math.round(done*100/plan.lines.length)+'%';
+   });
+   const reading=await request.promise;
+   if(closed)return;
    if(!current()){ADAArgumentChart.close();blink('The manuscript changed. Reopen Complexity.');return}
-   ADAArgumentComplexity.apply(graph,root.id,result);
+   if(active.displays.depthClasses){
+     if(viewScores?.result!==reading.result)showMeasuredScores(reading);
+     const numbering=displayNumbering(meta);
+     for(const i of items){
+       const r=meta[i];
+       nodes.get(i).label=numbering.citation(r,resultLabel(r))+(r.name?' · '+r.name:'')
+     }
+   }
+   ADAArgumentComplexity.apply(graph,root.id,reading.result);
    graph.measuring.clear();
    ADAArgumentChart.refresh({graph,pending:false})
  }
  measure().catch(()=>{
-   if(session.closed)return;
+   if(closed)return;
    graph.error='Measurement unavailable';
    graph.measuring.clear();
    ADAArgumentChart.refresh({graph,pending:false})

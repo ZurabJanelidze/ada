@@ -160,7 +160,9 @@
       const version = published ? item.version : 'Revision '+item.revision;
       const time = item.publishedAt || item.updatedAt;
       const edit = published ? '<a class="edit-cover-link" href="'+href+'&amp;editCover=1" aria-label="Edit cover for '+
-        esc(item.title+' '+version)+'">Edit cover</a>'+deleteButton(item) : '';
+        esc(item.title+' '+version)+'">Edit cover</a>'+
+        (item.id===item.latestId?'<a class="split-link" href="'+href+'&amp;split=1" aria-label="Split '+esc(item.title)+'">Split theory</a>':'')+
+        deleteButton(item) : '';
       const link = '<a class="doc-link" href="'+href+'" '+(published?'':'target="_blank" rel="noopener"')+'>'+
         icon(published?'book':'file',21)+'<span class="doc-title">'+brandedText(item.title)+'</span>'+
         '<span class="doc-version">'+esc(version)+'</span><time datetime="'+esc(time)+'">'+(published?editionDate:draftDate).format(new Date(time))+'</time>'+
@@ -239,7 +241,7 @@
   function loadRenderer() {
     if (!publicationRenderer) publicationRenderer = new Promise((resolve,reject) => {
       const script = document.createElement('script');
-      script.src = 'assets/publication-export.js?v=32';
+      script.src = 'assets/publication-export.js?v=33';
       script.onload = () => typeof window.adaExportEdition==='function' ? resolve(window.adaExportEdition) : reject();
       script.onerror = () => reject();
       document.head.append(script);
@@ -468,18 +470,73 @@
     document.body.append(dialog);
     dialog.showModal();
   }
+  // Keep the graph local until review. The server supplies each exact
+  // manuscript to check and stores the completed checks so they can resume.
+  function splitTheory(item) {
+    const path='publications/'+encodeURIComponent(item.id)+'/split';
+    let fingerprint,checked;
+    window.openTheorySplitter({
+      item,
+      async load(signal){
+        const graph=await api(path,'GET',null,signal);
+        fingerprint=graph.fingerprint;
+        return graph;
+      },
+      async preview(plan,progress,signal){
+        checked=null;
+        progress('Preparing the inheritance tree and renumbering citations…');
+        const review=await api(path,'POST',{plan,fingerprint},signal);
+        const base=path+'/'+review.job;
+        for(;;){
+          signal.throwIfAborted();
+          const {edition,position,ready}=await api(base+'/next','POST',{},signal);
+          if(ready)break;
+          const label=(position+1)+' of '+review.total+' · '+edition.title+' '+edition.version+' · ';
+          const report=await window.checkSplitEdition(edition,message=>progress(label+message),
+            {signal,produceContext:position+1<review.total});
+          signal.throwIfAborted();
+          progress(label+'Saving the checked proof record…');
+          await api(base+'/check','POST',{id:edition.id,...report},signal);
+        }
+        checked={base,plan:JSON.stringify(plan)};
+        return review;
+      },
+      async commit(plan,progress){
+        if(checked?.plan!==JSON.stringify(plan))throw Error('Review your current partition first.');
+        progress('Publishing all checked editions together…');
+        const {base}=checked;
+        let result;
+        try{({result}=await api(base+'/commit','POST',{}))}
+        catch(e){
+          if(e.status&&e.status<500)throw e;
+          progress('Confirming whether the editions were published…');
+          try{({result}=await api(base+'/receipt'))}catch{}
+          if(!result)throw Error('Publication was not confirmed. Check the catalogue or resume this review before trying again.');
+        }
+        try{
+          const channel=new BroadcastChannel('ada-library-publications');
+          channel.postMessage('published');
+          channel.close();
+        }catch{}
+        document.getElementById('split-theory')?.remove();
+        return result;
+      }
+    });
+  }
   async function offerEditionActions(item) {
     const url=new URL(location.href), requested=url.searchParams.get('editCover')==='1';
-    if(requested){
+    const splitRequested=url.searchParams.get('split')==='1';
+    if(requested||splitRequested){
       url.searchParams.delete('editCover');
+      url.searchParams.delete('split');
       history.replaceState(history.state,'',url.href);
     }
     const session=await api('session').catch(()=>null);
     if(!item.cover||item.builtin||!session?.user||session.user.username!==item.author){
-      if(requested){
+      if(requested||splitRequested){
         const message=document.createElement('p');
         message.className='cloud-help';
-        message.textContent='Sign in as the publisher to edit this cover.';
+        message.textContent=splitRequested?'Only the publication author can split a theory.':'Sign in as the publisher to edit this cover.';
         document.querySelector('.byline').after(message);
       }
       return;
@@ -493,7 +550,20 @@
     document.querySelector('.byline').append(edit);
     edit.insertAdjacentHTML('afterend',deleteButton(item));
     edit.nextElementSibling.onclick=()=>reviewDeletion(item.id);
-    if(requested)edit.click();
+    if(item.id===item.latestId){
+      const split=document.createElement('button');
+      split.type='button';split.id='split-theory';split.textContent='Split theory';
+      split.setAttribute('aria-haspopup','dialog');
+      split.onclick=()=>splitTheory(item);
+      edit.after(split);
+      if(splitRequested)split.click();
+    }else if(splitRequested){
+      const latest=document.createElement('a');
+      latest.href=route(item.latestId)+'&split=1';
+      latest.textContent='Split the current edition';
+      edit.after(latest);
+    }
+    if(requested&&!splitRequested)edit.click();
   }
   // Update keeps the public URL and date. A notification is only a hint.
   // Read this edition again and ignore activity in unrelated theories.
@@ -590,6 +660,9 @@
       '<div class="byline author"><span id="cover-author" hidden></span>'+esc(author)+(item.publishedAt?' <i></i> '+editionDate.format(new Date(item.publishedAt)):'')+
       '<button class="square" id="copy-link" title="Copy link" aria-label="Copy link">'+icon('link',16)+'</button>'+
       '<button type="button" id="addToLibrary" aria-haspopup="dialog">'+icon('libraries',16)+'Add to library</button></div>'+
+      (item.split?'<p class="split-credit">'+(item.split.part?'Split from ':
+        'Inheritance and citations revised from <a href="'+route(item.split.previous)+'">the previous edition</a> after the split of ')+
+        '<a href="'+route(item.split.source)+'">the original theory</a> by @'+esc(item.split.by)+'.</p>':'')+
       (address?'<div id="cover-address">'+esc(address)+'</div>':'')+
       '<p class="lead abstract"'+(item.summary?'':' hidden')+'>'+brandedText(item.summary||'')+'</p>'+
       (msc?'<p id="cover-msc"><strong>Mathematics Subject Classification.</strong> '+esc(msc)+'</p>':'')+

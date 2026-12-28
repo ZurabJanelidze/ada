@@ -36,12 +36,17 @@
   function apply(graph,docId,result){
     const {values,theoryUnits}=result;
     const headings=[],depths=proofDepths(result);
+    const cuts=graph.theories?.get(docId)?.depthLimits?.map(BigInt);
     for(const n of graph.order){
       if(n.docId!==docId)continue;
       if(n.declaration){
         const cost=depths.get(String(n.address));
         n.depthUnits=cost?.depthUnits??null;
         n.substantialityUnits=cost?.substantialityUnits??null;
+        if(cuts&&n.classifiable&&cost){
+          const name=['Observation','Lemma','Proposition','Theorem'][depthBand(cost.depthUnits,cuts)];
+          n.label=n.label.replace(/^\S+/,name);
+        }
       }
       if(['root','inheritor','import'].includes(n.kind)){
         n.complexityUnits=theoryUnits;
@@ -120,5 +125,9 @@
     }
     return depths;
   }
-  globalThis.ADAArgumentComplexity={units,format,apply,scores,proofDepths,proofMetric};
+  function depthBand(depth,cuts){
+    if(depth==null)return -1;
+    return depth<cuts[0]?0:depth<cuts[1]?1:depth<cuts[2]?2:3;
+  }
+  globalThis.ADAArgumentComplexity={units,format,apply,scores,proofDepths,proofMetric,depthBand};
 })();

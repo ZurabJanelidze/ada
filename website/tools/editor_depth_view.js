@@ -1,0 +1,186 @@
+// The chart, margin and classification dialog share one read-only snapshot.
+// Edits invalidate the snapshot immediately, including edits made in Notebook.
+let scoresVisible=false,viewScores=null,scoreTimer,scoreRequest,scoreGeneration=0;
+const scoreRedraw=StateEffect.define(),scorePreference='ada-editor-margin-scores';
+try{scoresVisible=localStorage.getItem(scorePreference)==='true'}catch{}
+function currentReading(reading,doc=editor?.state.doc){
+ return !!reading&&reading.doc===doc&&reading.owner===active&&reading.context===importSet&&
+   reading.selected===sources&&reading.boolean===active.boolean
+}
+function theoryDepthLabels(rows){
+ if(!active?.displays?.depthClasses)return null;
+ if(rows===viewScores?.rows&&currentReading(viewScores))return viewScores.labels;
+ return savedDepthLabels(rows)
+}
+function theoryMarginScore(doc,i){
+ if(!scoresVisible||!currentReading(viewScores,doc))return;
+ return viewScores.margin.get(i)
+}
+function depthDecimal(value){
+ if(value==null)return '';
+ const n=BigInt(value);
+ return (n/100n)+'.'+String(n%100n).padStart(2,'0')
+}
+function shortScore(value){
+ if(!value)return '–';
+ if(value.length<=6)return value;
+ const places=value.indexOf('.')-1;
+ return value[0]+'.'+value[1]+'e'+places
+}
+function marginScore(complexity,depth,kind){
+ const fullC=depthDecimal(complexity),fullD=depthDecimal(depth);
+ const title=kind+' complexity '+(fullC||'unavailable')+' · Depth '+(fullD||(kind==='Proof'?'unavailable':'not applicable'));
+ return {fullC,fullD,c:shortScore(fullC),d:shortScore(fullD),key:title,title}
+}
+function scoreElement(score,i){
+ const cell=el('span','theoryScore');
+ cell.title=score.title;cell.setAttribute('aria-label',score.title);
+ Object.assign(cell.dataset,{line:i+1,complexity:score.fullC,depth:score.fullD});
+ for(const [key,value] of [['C',score.c],['D',score.d]]){
+   const item=el('span');
+   item.append(el('b','',key),document.createTextNode(value));
+   cell.append(item)
+ }
+ return cell
+}
+class TheoryScoreMarker extends GutterMarker{
+ constructor(i,score){super();this.i=i;this.score=score}
+ eq(other){return this.i===other.i&&this.score.key===other.score.key}
+ toDOM(){return scoreElement(this.score,this.i)}
+}
+const theoryScoreGutter=gutter({
+ class:'theoryScores',
+ lineMarker(view,line){
+   if(!scoresVisible)return null;
+   const {doc}=view.state,i=doc.lineAt(line.from).number-1,score=theoryMarginScore(doc,i);
+   return score?new TheoryScoreMarker(i,score):null
+ },
+ lineMarkerChange:update=>update.docChanged||update.transactions.some(tr=>tr.effects.some(e=>e.is(scoreRedraw)))
+});
+function theoryItems(rows){
+ return rows.flatMap((r,i)=>r.hidden||r.depth||r.paragraph||!citationLabels[r.cmd]||
+   ['proof','prove','compute'].includes(r.cmd)?[]:[i])
+}
+function scoreTable(reading,result){
+ const {rows,items}=reading,depths=ADAArgumentComplexity.proofDepths(result);
+ const margin=new Map(),claims=[];
+ for(const i of items){
+   const r=rows[i],value=result.values[r.n],depth=depths.get(String(r.n))?.depthUnits;
+   const proof=proofClaim(r)||value?.[1]!=null;
+   margin.set(i,marginScore(value?.[proof?1:0],depth,proof?'Proof':'Statement'));
+   if(depthClassifiable(r))claims.push({i,stamp:r.stamp,depth})
+ }
+ return {...reading,result,margin,claims}
+}
+function scoreRequestFor(doc,rows,plan,items,progress){
+ const replayLines=structureScanOptions(plan).structureReplay,evidence=JSON.stringify(replayLines||{});
+ const match=r=>currentReading(r,doc)&&r.evidence===evidence;
+ const cached=measuredManuscripts.get(doc);
+ if(match(cached))return {promise:Promise.resolve(cached),release(){}};
+ if(!match(scoreRequest)){
+   scoreRequest?.reader.close();
+   const listeners=new Set(),reader=complexitySession(sources,(_,done)=>{
+     for(const notify of listeners)notify(done)
+   });
+   const request=scoreRequest={doc,rows,items,evidence,context:importSet,selected:sources,
+     owner:active,boolean:active.boolean,reader,listeners};
+   const draft={id:'editor:draft',lines:plan.lines,numbers:plan.numbers,imports:complexityImports(),
+     replayLines,boolean:active.boolean};
+   request.promise=reader.scores(draft,items.map(i=>rows[i].n)).then(result=>{
+     if(!currentReading(request))throw Error('The manuscript changed.');
+     const {owner,context,selected,boolean}=request;
+     const data=scoreTable({doc,rows,items,evidence,owner,context,selected,boolean},result);
+     measuredManuscripts.set(doc,data);
+     return data
+   }).finally(()=>{
+     reader.close();
+     if(scoreRequest===request)scoreRequest=null
+   })
+ }
+ const request=scoreRequest,listener=progress||(()=>{});
+ request.listeners.add(listener);
+ return {promise:request.promise,release(){
+   request.listeners.delete(listener);
+   if(!request.listeners.size&&scoreRequest===request){scoreRequest=null;request.reader.close()}
+ }}
+}
+function requestCurrentScores(){
+ const doc=editor.state.doc,rows=structure(doc).rows;
+ return scoreRequestFor(doc,rows,checkingPlan({meta:rows}),theoryItems(rows))
+}
+const {depthBand}=ADAArgumentComplexity;
+function assignedDepthClasses(reading,cuts){
+ const labels=new Map();
+ let classes='';
+ for(const {stamp,depth} of reading.claims){
+   const band=depthBand(depth,cuts);
+   classes+=band<0?'-':String(band);
+   if(band>=0)labels.set(stamp,depthNames[band])
+ }
+ return {labels,settings:{limits:cuts.map(String),classes,source:depthDisplaySource(reading.rows)}}
+}
+function repaintTheoryScores(labels=false){
+ if(!editor)return;
+ document.body.classList.toggle('showTheoryScores',scoresVisible);
+ editor.dispatch({effects:scoreRedraw.of(null)});
+ if(labels)refreshVisuals();
+ editor.requestMeasure();
+ if(languageMode==='notebook'){
+   if(labels)notebook?.refresh();
+   notebook?.updateMargins(true)
+ }
+ if(languageMode==='ada'&&languageCache?.doc===editor.state.doc){
+   const pane=$('#languageView'),top=pane.scrollTop;
+   paintLanguage(languageCache);pane.scrollTop=top
+ }
+}
+function showMeasuredScores(reading,choice=active.displays.depthClasses){
+ if(!currentReading(reading))return;
+ const assigned=choice&&assignedDepthClasses(reading,choice.limits.map(BigInt));
+ viewScores={...reading,labels:assigned?.labels??null};
+ // Refresh only the saved presentation for an edited manuscript. Loading
+ // a file or showing its scores must never affect its proof certificates.
+ if(assigned&&(choice.source!==assigned.settings.source||choice.classes!==assigned.settings.classes)&&
+    active.source===reading.doc.toString())
+   saveDisplays({...active.displays,depthClasses:assigned.settings});
+ repaintTheoryScores(!!choice)
+}
+function scheduleTheoryScores(delay=0){
+ clearTimeout(scoreTimer);
+ const generation=++scoreGeneration;
+ if(scoreRequest&&!currentReading(scoreRequest))scoreRequest.reader.close();
+ if(viewScores&&!currentReading(viewScores))viewScores=null;
+ if(!editor||(!scoresVisible&&!active.displays.depthClasses))return;
+ scoreTimer=setTimeout(async()=>{
+   if(generation!==scoreGeneration)return;
+   let request;
+   try{
+     request=requestCurrentScores();
+     const reading=await request.promise;
+     if(generation!==scoreGeneration||!currentReading(reading))return;
+     if(currentReading(viewScores)&&viewScores.result===reading.result)return;
+     showMeasuredScores(reading)
+   }catch{
+     if(generation===scoreGeneration&&!currentReading(viewScores))blink('Complexity and depth are unavailable for this draft.')
+   }finally{request?.release()}
+ },delay)
+}
+function theoryDepthControls(){
+ const show=button('Complexity and depth',null,()=>{
+   scoresVisible=!scoresVisible;
+   show.setAttribute('aria-checked',String(scoresVisible));
+   try{localStorage.setItem(scorePreference,String(scoresVisible))}catch{}
+   repaintTheoryScores();
+   scheduleTheoryScores()
+ });
+ show.id='showTheoryScores';show.type='button';
+ show.title='Show C for complexity and D for depth in the margin. Axioms show statement complexity.';
+ show.setAttribute('role','switch');show.setAttribute('aria-checked',String(scoresVisible));
+ show.append(el('span','switch'));
+ document.body.classList.toggle('showTheoryScores',scoresVisible);
+ const choose=button('Classify theorems…',null,openDepthClassification);
+ choose.id='classifyTheorems';choose.type='button';
+ choose.title='Set the depth ranges for observations, lemmas, propositions and theorems';
+ choose.insertAdjacentHTML('afterbegin',complexityIcon('chart',18));
+ return [show,choose]
+}

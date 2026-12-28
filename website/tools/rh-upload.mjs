@@ -11,13 +11,22 @@ const folder=new URL('prepared/',programme);
 const bundle=file=>new URL(file+'.json',folder);
 const backwardsI={
   file:'RH_Backwards_I.ada',
+  id:'24db6163-58fe-45c7-ad4c-1aebf2aa52cb',
+  hash:'98d75b4a92a76ff8e9ac37157b404c3516685cbd483dba13339ae9d49d1c0a77',
   digest:'98a528d7445695efc663dd1580bfe689b28a186dba40ed766e0819ed233e116d',
   preparedHash:'f5e09c23f9e3effbfcc4622d27378b844aed6e693fcca790004d74f5a842dbfe'
 };
+const backwardsII={
+  file:'RH_Backwards_II.ada',
+  digest:'85adc81a6800f9fdd05a873cc9d44fae615f273964376073b831036810ab77d3',
+  preparedHash:'1ff43420cba585c1f58378c82919eab186b89faedf471e326e830462a5305598',
+  extension:backwardsI
+};
+const volumes=new Map([['I',backwardsI],['II',backwardsII]]);
 
 function prepared(spec){
   let bytes;
-  const hint=spec===backwardsI?' Restore the prepared Backwards I packet.':' Run --check-rh separately.';
+  const hint=spec===backwardsI||spec===backwardsII?' Restore the prepared '+spec.file+'.json.':' Run --check-rh separately.';
   try{bytes=readFileSync(bundle(spec.file))}
   catch{throw Error('Missing prepared edition for '+spec.file+'.'+hint)}
   assert(hash(bytes)===spec.preparedHash,'Prepared data changed for '+spec.file+'.'+hint);
@@ -35,9 +44,11 @@ function pending(spec){
   return {...b,source:{parts,stored}};
 }
 
-export async function uploadRHBackwards({apply,log=console.log}){
-  const item=pending(backwardsI);
-  await apply(standaloneRHSQL(item));
+export async function uploadRHBackwards({apply,log=console.log},volume='I'){
+  const spec=volumes.get(volume);
+  assert(spec,'Unknown RH volume.');
+  const item=pending(spec);
+  await apply(standaloneRHSQL(item,spec.extension));
   log('Published '+item.title+' · https://ada-library.pages.dev/publication.html?id='+item.id);
 }
 

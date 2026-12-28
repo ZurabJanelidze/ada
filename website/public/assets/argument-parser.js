@@ -2733,7 +2733,7 @@ function proofPlan(meta){
   }
   addParagraphRow=addProofRow;
   const {rows}=structure(manuscript(sectionHeadings(body),displays));
-  return {rows, proofPlan, numbers:displayNumbering(rows), citationLabels, resultKind, stepContext, stepDisplay,
+  return {rows, importedSource, proofPlan, numbers:displayNumbering(rows), citationLabels, resultKind, stepContext, stepDisplay,
     citationBody, citationOptions, referenceSites, commandAt, conclusionColon, orderedProofPremise,
     renameToken, renameBinders, introductionHead, readFormulatorPatterns, spelling, isSearch};
 };

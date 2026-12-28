@@ -45,6 +45,10 @@
 .nbPaper .nbSide{position:absolute;display:flex;align-items:center;z-index:2;font:500 8px/1 system-ui;gap:2px;top:0;color:#5f5f69}
 .nbPaper .nbLeft{left:2px;width:61px;justify-content:flex-end}
 .nbPaper .nbRight{right:3px;width:60px;justify-content:flex-start}
+.nbPaper .nbRight:has(.nbTheoryScore){width:64px;flex-wrap:wrap;row-gap:0}
+.nbPaper .nbTheoryScore{display:flex;gap:4px;flex-basis:100%;min-width:0;font:600 8px/1 system-ui;font-variant-numeric:tabular-nums;color:#44405a}
+.nbPaper .nbTheoryScore span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nbPaper .nbTheoryScore span:last-child{color:#8e1e4f}
 #languageView .nbSide button:not(.adaQedBadge),#languageView .nbCoverTools button,#languageView .nbAdd{display:inline-flex;align-items:center;justify-content:center;font:inherit;line-height:1.2;color:inherit;white-space:nowrap;padding:2px 3px;height:auto;width:auto;min-width:0;min-height:0;background:none;border:none;border-radius:3px;gap:0;cursor:pointer}
 #languageView .nbSide button:not(.adaQedBadge):is(:hover,:focus-visible),#languageView .nbCoverTools button:is(:hover,:focus-visible),#languageView .nbAdd:is(:hover,:focus-visible){color:var(--green);background:var(--mint)}
 .nbPaper .nbSide .structureBadge,.nbPaper .nbSide .adaQedBadge{height:12px;width:12px;min-width:12px;flex:none;font-size:7px;vertical-align:middle}

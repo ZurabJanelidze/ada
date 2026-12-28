@@ -247,8 +247,14 @@ function fitchCommands(host,rows,lines,numbers,locations,copy){
    row.dataset.depth=depth;row.dataset.kind=r.kind;
    const claim=/^(notation|definition|introduce|lemma|theorem|corollary|proposition|conjecture|axiom)$/.test(place?.cmd);
    const kind=(claim?place.cmd:r.resultKind)||r.kind;
-   const label=claim&&kind==='introduce'?'Theorem-Definition':
-     names[kind]||kind.charAt(0).toUpperCase()+kind.slice(1);
+   const local=place&&structure(editor.state.doc).rows;
+   const projected=local&&displayNumbering(local).kind(local[place.i]);
+   const label=projected||(claim&&kind==='introduce'?'Definition':
+     names[kind]||kind.charAt(0).toUpperCase()+kind.slice(1));
+   if(place&&claim){
+     const score=theoryMarginScore(editor.state.doc,place.i);
+     if(score)ref.append(scoreElement(score,place.i))
+   }
    const missing=!line.trim()&&!comment;
    if(isHeading||comment||missing){
      row.classList.add(comment?'explicitNote':isHeading?'explicitTitle':'explicitGap');

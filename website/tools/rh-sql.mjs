@@ -1,7 +1,7 @@
 // One D1 file transaction. All manuscript and archive data are encoded as
 // text literals. Only the reviewed uploader and the local rehearsal call this.
 import {randomUUID} from 'node:crypto';
-import {author,primeId} from './rh-editions.mjs';
+import {author} from './rh-editions.mjs';
 
 const hex=s=>"CAST(X'"+Buffer.from(s,'utf8').toString('hex')+"' AS TEXT)";
 function check(ok,message){if(!ok)throw Error(message)}
@@ -10,9 +10,9 @@ export function rhSQL({prime,existing,items},archiveFormat){
   return insertRH([prime,...existing],items,archiveFormat);
 }
 
-// The consolidated volume belongs to the same author but has no predecessors.
-export function standaloneRHSQL(item){
-  return insertRH([], [item]);
+// A volume can extend one earlier volume without inheriting any theories.
+export function standaloneRHSQL(item,extension){
+  return insertRH(extension?[extension]:[], [item]);
 }
 
 function insertRH(predecessors,items,archiveFormat){
@@ -66,14 +66,15 @@ function insertRH(predecessors,items,archiveFormat){
     if(parts.length){
       insist('EXISTS(SELECT 1 FROM workspace_unlimited w JOIN accounts u ON u.id=w.owner WHERE u.username='+owner+')');
     }
-    // Standalone volumes can be published without the Prime Sums draft.
+    // Use the guarded source for this publication, including after retirement
+    // of the incremental series. Volume I has no source publication.
     const from=predecessors.length
-      ? ' FROM publications p JOIN drafts d ON d.id=p.draft_id WHERE p.id='+hex(primeId)
+      ? ' FROM publications p JOIN drafts d ON d.id=p.draft_id WHERE p.id='+hex(predecessors[0].id)
       : ' FROM accounts d WHERE d.username='+owner;
     add('INSERT INTO drafts(id,owner,title,raw,revision,updated_at,source_publication_id,structure_lines) '+
       'SELECT '+draft+','+(predecessors.length?'d.owner':'d.id')+','+title+','+value(stored)+
       ',1,'+stamp+',NULL,'+value(b.structureLines)+from);
-    if(!predecessors.length)insist('changes()=1');
+    insist('changes()=1');
     parts.forEach((part,i)=>add('INSERT INTO workspace_source_parts(source,part,data) VALUES('+
       hex(stored)+','+i+','+value(part)+')'));
     if(parts.length)insist('(SELECT count(*) FROM workspace_source_parts WHERE source='+hex(stored)+')='+parts.length);

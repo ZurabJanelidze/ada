@@ -12,15 +12,16 @@ import {needsLogin, signIn} from './cloudflare-access.mjs';
 import {d1Failure,parseD1Receipt} from './d1-receipt.mjs';
 
 const mode = process.argv[2] || '';
+const rhVolumes = new Map([['--publish-rh-i','I'],['--publish-rh-ii','II']]);
 if (mode === '--pages-zip' && (process.argv.length !== 4 || !/\.zip$/i.test(process.argv[3])))
   throw Error('Usage: bash deploy.sh --pages-zip FILE.zip');
-if (mode !== '--pages-zip' && (process.argv.length > 3 || !['', '--check', '--github-only', '--cloudflare-only', '--migrate', '--structure-badges', '--standard-specialisations', '--check-revision', '--revise-theories', '--check-cardinals-s2', '--cardinals-s2','--check-rh','--publish-rh','--publish-rh-i','--check-category','--publish-category','--check-algebra','--publish-algebra','--check-pointed','--publish-pointed'].includes(mode)))
+if (mode !== '--pages-zip' && (process.argv.length > 3 || !['', '--check', '--github-only', '--cloudflare-only', '--migrate', '--structure-badges', '--standard-specialisations', '--check-revision', '--revise-theories', '--check-cardinals-s2', '--cardinals-s2','--check-rh','--publish-rh',...rhVolumes.keys(),'--check-category','--publish-category','--check-algebra','--publish-algebra','--check-pointed','--publish-pointed'].includes(mode)))
   throw Error('Unexpected deploy option');
 // Ordinary uploads use the files already built in this workspace. Only the
 // explicit check/maintenance paths load the release inspection tools.
 const websiteUpload = ['', '--cloudflare-only', '--github-only'].includes(mode);
 const pagesBundlesWorker = websiteUpload || mode === '--check';
-const rhUpload = mode === '--publish-rh' || mode === '--publish-rh-i';
+const rhUpload = mode === '--publish-rh' || rhVolumes.has(mode);
 const uploadOnly = websiteUpload || rhUpload;
 const checks = uploadOnly || mode === '--check-rh' ? null : await import('./release-checks.mjs');
 const github = 'https://github.com/ZurabJanelidze/ada.git';
@@ -136,6 +137,9 @@ function inspectSnapshot() {
       'tools/editor_workspace_confirmations.js', 'worker/draft-confirmations.mjs',
       'migrations/0018_draft_confirmations.sql', 'tests/backend-confirmations.test.mjs',
       'tests/browser-confirmations.js', 'tests/editor-inheritance-removal.js',
+      'worker/theory-split.mjs', 'worker/split-plan.mjs', 'worker/split-core.mjs', 'migrations/0019_theory_splits.sql',
+      'public/assets/theory-splitter.js', 'public/assets/theory-splitter.css', 'public/assets/split-check.js',
+      'tests/backend-split.test.mjs', 'tests/split-core.test.mjs', 'tests/browser-split.js', 'tests/split-check.js', 'tests/splitter-ui.js',
       'public/milo.html', 'public/assets/milo.css', 'public/assets/milo-storage.js',
       'worker/milo-model.mjs','migrations/0015_milo_models.sql','tools/build_milo_validation.py', 'public/assets/milo-page.js', 'public/assets/milo.js', 'public/assets/milo-train.js', 'public/assets/milo-theorems.js',
       'tools/milo.js', 'tools/editor_milo.py', 'tools/editor_milo.js', 'tools/build_milo_catalogue.py',
@@ -566,10 +570,11 @@ async function rhProgramme(){
   // Never fall back to verification during publication. The upload module
   // reads prepared editions and has no dependency on the proof checker.
   const publisher=await import('./rh-upload.mjs');
-  const uploadRH=mode==='--publish-rh-i'?publisher.uploadRHBackwards:publisher.uploadRH;
   mkdirSync(pages,{recursive:true});
   configureCloudflare();
-  await uploadRH(maintenanceDB('rh'));
+  const db=maintenanceDB('rh');
+  if(rhVolumes.has(mode))return publisher.uploadRHBackwards(db,rhVolumes.get(mode));
+  return publisher.uploadRH(db);
 }
 
 async function categoryTheory(){

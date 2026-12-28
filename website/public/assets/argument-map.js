@@ -349,7 +349,10 @@
     const focus=graph.nodes.get(graph.selected.size===1?[...graph.selected][0]:graph.root);
     if(focus.docId===id)updateControls();
     const target=graph.nodes.get(hovered);
-    if(target?.docId===id)el('tooltip').querySelector('p').textContent='Complexity · '+metricText(target);
+    if(target?.docId===id){
+      el('tooltip').querySelector('strong').textContent=target.label.slice(0,155);
+      el('tooltip').querySelector('p').textContent='Complexity · '+metricText(target);
+    }
     ADAArgumentChart.refresh({graph:manuscript,pending:!!manuscript.measuring.size});
   }
   el('complexity').onclick=async()=>{
@@ -500,7 +503,7 @@ Conclude by Theorem 1.10 with a: R(a,a). QED.`;
     };
     if(location.protocol==='file:'||!globalThis.Worker)return fallback();
     return new Promise((resolve,reject)=>{
-      worker=new Worker('assets/argument-worker.js?v=7');
+      worker=new Worker('assets/argument-worker.js?v=8');
       const active=worker;
       signal.addEventListener('abort',()=>{active.terminate();reject(signal.reason)},{once:true});
       active.onmessage=({data})=>data.error?reject(Error(data.error)):resolve(data.model);

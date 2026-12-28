@@ -27,6 +27,13 @@ function release(t, args = [], {production = true, isolated = false, auth = '', 
           console.log('Prepared offline');
         }
       `);
+    } else if (args.some(arg=>arg.startsWith('--publish-rh-'))) {
+      writeFileSync(join(site, 'tools/rh-upload.mjs'), `
+        export async function uploadRHBackwards({apply},volume) {
+          console.log('Prepared volume '+volume);
+          apply('SELECT 2;');
+        }
+      `);
     } else if (args.includes('--publish-rh')) {
       writeFileSync(join(site, 'tools/rh-upload.mjs'), `
         export async function uploadRH({select, apply}) {
@@ -105,7 +112,7 @@ esac
   assert.ifError(run.error);
   assert.equal(run.status, success ? 0 : 1, run.stdout + run.stderr);
   const commands = readFileSync(trace, 'utf8');
-  if (!args.includes('--publish-rh')) assert.doesNotMatch(commands, /^wrangler d1 execute/m);
+  if (!args.some(arg=>arg.startsWith('--publish-rh'))) assert.doesNotMatch(commands, /^wrangler d1 execute/m);
   if (!args.includes('--migrate') && !auth)
     assert.doesNotMatch(commands, /^wrangler (whoami|login|pages project|deploy --dry-run|pages functions build)/m);
   return {commands, stdout:run.stdout, stderr:run.stderr};
@@ -141,6 +148,12 @@ test('RH upload only uses the prepared publisher and its database connection', t
   assert.deepEqual(commands.trim().split('\n').map(cmd=>cmd.split(' ').slice(0,3).join(' ')),
     ['wrangler d1 list', 'wrangler d1 execute', 'wrangler d1 execute']);
   assert.match(commands, /--file .*\/rh\.sql --yes --json/);
+});
+
+for(const volume of ['I','II'])test('Backwards '+volume+' uploads only its own prepared edition', t => {
+  const {commands,stdout}=release(t,['--publish-rh-'+volume.toLowerCase()],{isolated:true});
+  assert.equal(stdout.trim(),'Prepared volume '+volume);
+  assert.match(commands,/^wrangler d1 list --json\nwrangler d1 execute DB --remote --file [^\n]+\/rh\.sql --yes --json\n$/);
 });
 
 test('explicit RH preparation cannot trigger a remote command', t => {

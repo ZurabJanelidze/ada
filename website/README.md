@@ -16,6 +16,12 @@ Each library follows the latest surviving edition of each selected publication h
 
 Apply migration `0016_libraries.sql` through `bash deploy.sh --migrate` before uploading the site. The Worker serves public and own libraries via `GET /api/libraries`. Only the curator can save or delete a library. Updates and deletions check the revision. Run `node --test tests/backend-libraries.test.mjs` for access, membership and edition tests.
 
+## Theory splitter
+
+On the current edition, the author can choose **Split theory** in the workspace or reader. Draw regions or assign results, check the directed parts graph and enter each cover. One chosen part continues the series. A private review constructs the manuscripts on the server, rewrites affected citations and inheritance in dependency order, and checks each output with the publication checker. Reviews can resume for seven days. Publication uses one conditional database transaction, including the new Python archives. Prior editions and working drafts remain available.
+
+Apply migration `0019_theory_splits.sql` via `bash deploy.sh --migrate` before uploading the site. Run `node --test tests/backend-split.test.mjs tests/split-core.test.mjs` and `python3 -B tests/browser.py --split` to exercise the parser, permissions, rollback, checking and publication in an isolated database.
+
 ## Documentation and editor languages
 
 **Learn → Documentation** and **Help → Documentation** open the [manual](https://ada-library.pages.dev/manual). The [v60 walkthrough](https://ada-library.pages.dev/manual#v60) shows which applications can share a rewrite. All 26 editable examples use the strict v60 checker with search disabled. You can edit, check, reset, copy or save each one. The online manual can also open the example in a fresh editor tab. Choose **View → Notebook** to edit words and mathematics directly in the PDF layout. Beside **+ Paragraph** choose **Auto**, **Sections**, **Expressions**, **Raw [ADA]**, **LaTeX** or **Deductions**. Auto recognises declarations, prose, scoped formulators and argument steps. Type `$\frac{1}{2}$` in prose, or complete a symbol such as `\alpha` with Tab. Raw [ADA] keeps bracket expressions literal. Start a handwritten proof with `Proof.` and finish with `QED.`. Notebook prefixes ordinary prose with `# ` in Source and explicit [ADA]. The marker appears in the left margin on the page. Double quotes in prose become “typographic quotes”. Confirm, find proofs and inspect diagnostics in the margins. The editor uses the same document and cover in all views.
@@ -954,8 +960,10 @@ The script uses Node.js, npm, Wrangler and Git. It uses the existing Cloudflare 
 
 | Command | Purpose |
 | --- | --- |
-| `bash deploy.sh --publish-rh` | Upload outstanding prepared RH editions to the Lab. |
-| `bash deploy.sh --check-rh` | Check and prepare the RH editions locally. |
+| `bash deploy.sh --publish-rh-ii` | Publish Backwards II as an extension of Backwards I. |
+| `bash deploy.sh --publish-rh-i` | Publish the first consolidated volume on its own. |
+| `bash deploy.sh --publish-rh` | Upload outstanding editions in the older incremental series. |
+| `bash deploy.sh --check-rh` | Check and prepare the incremental series locally. |
 | `bash deploy.sh --check-revision` | Check the local website snapshot, the 11 revised editions, their inheritance and their Python archives offline. |
 | `bash deploy.sh --revise-theories` | Deploy the website and install the reviewed editions, then sync the website to GitHub. |
 | `bash deploy.sh --structure-badges` | Install the badge columns, upload to Cloudflare and populate missing or incomplete readings. |
@@ -994,7 +1002,9 @@ Use `bash deploy.sh --check-pointed` for an optional local rehearsal. It checks 
 
 ### Publishing the RH extensions
 
-Run `bash deploy.sh --publish-rh` on its own to publish prepared editions. The current series extends Prime Sums through the star inequality, Theorems A, B and C, Single Lifts at Good Twists, Twists with Few Congruences, and Selmer Twisting. Each new edition receives its own workspace draft and v1 publication. The website, GitHub, earlier editions and private drafts stay unchanged.
+Run `bash deploy.sh --publish-rh-ii` to upload the prepared edition of *Riemann-Alpöge Theorem Backwards II*. One database transaction creates its draft and publication with the Python download and an extension link to Volume I, Theorem 1.466. It requires the original Volume I edition, leaves it unchanged and works after retirement of the incremental series. The command skips proof replay, website deployment and GitHub sync. A repeat attempt cannot create a duplicate.
+
+The older `bash deploy.sh --publish-rh` command is specific to the incremental series. That series extends Prime Sums through the star inequality, Theorems A, B and C, Single Lifts at Good Twists, Twists with Few Congruences, and Selmer Twisting.
 
 The uploader reads the IDs and manuscript hashes for this series in one D1 query. It sends only missing editions from the adjacent `RH_Programme/prepared/` folder in one transaction. The upload uses the prepared proof records, saturation reports, extension links and Python archives directly. It skips proof and ZIP replay, catalogue scans and download verification. Another run skips matching editions. A conflict or a missing or changed package stops the upload.
 

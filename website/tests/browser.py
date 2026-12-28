@@ -157,6 +157,9 @@ if __name__=='__main__':
     if sys.argv[1:2]==['--confirmations']:
         itinerary='browser-confirmations.js'
         del sys.argv[1]
+    elif sys.argv[1:2]==['--split']:
+        itinerary='browser-split.js'
+        del sys.argv[1]
     driver=(root/'tests'/itinerary).read_text()
     output=Path(sys.argv[1]) if len(sys.argv)>1 else None
     if output: output.mkdir(parents=True,exist_ok=True)

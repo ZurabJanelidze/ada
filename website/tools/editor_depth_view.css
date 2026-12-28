@@ -1,0 +1,57 @@
+/* Keep proof measurements separate from the editor's existing margin
+   buttons. At smaller widths the two readings fit on a single text line
+   by stacking the numbers in the height of that line. */
+#editor .theoryScores{display:none}
+.showTheoryScores #editor .theoryScores{display:flex;width:116px;flex:none;color:var(--ink);border-right:1px solid var(--line)}
+#editor .theoryScores .cm-gutterElement{width:100%;padding:0 5px}
+#editor .theoryScore,.explicitRef .theoryScore{
+ display:grid;grid-template-columns:1fr 1fr;align-content:center;gap:5px;min-height:1.65em;
+ font:500 11px/1.1 var(--ui,system-ui);font-variant-numeric:tabular-nums;text-align:right
+}
+#editor .theoryScore{height:calc(var(--size,16px)*var(--lh,1.6));max-height:34px}
+#editor .theoryScore span,.explicitRef .theoryScore span{white-space:nowrap}
+#editor .theoryScore b,.explicitRef .theoryScore b{margin-right:3px;font-weight:650;font-size:9px;color:var(--sub)}
+#editor .theoryScore span:last-child b{color:var(--green)}
+.explicitRef .theoryScore{display:flex;flex-wrap:wrap;margin-top:2px;gap:2px 6px}
+.explicitRef .theoryScore b{color:#9dbbff}
+.explicitRef .theoryScore span:last-child b{color:#ffacd8}
+@media(max-width:1000px){
+ .showTheoryScores #editor .theoryScores{width:57px}
+ #editor .theoryScore{grid-template-columns:1fr;gap:1px;font-size:10px;line-height:1}
+}
+#dialog .depthPanel{font-size:14px;line-height:1.45;color:var(--ink)}
+#dialog .depthIntro{margin:0 0 15px}
+#dialog .depthSummary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));background:var(--bg);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+#dialog .depthSummary>div{display:grid;text-align:center;gap:4px;padding:12px 3px}
+#dialog .depthSummary>div+div{border-left:1px solid var(--line)}
+#dialog .depthName{font-size:13px;font-weight:600}
+#dialog .depthSummary strong{font:500 26px/1.1 Georgia,serif;font-variant-numeric:tabular-nums}
+#dialog .depthInterval{font-size:11.5px;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--sub)}
+#dialog .depthControls{display:grid;margin:18px 0 10px;gap:10px}
+#dialog .depthControl{display:grid;grid-template-columns:124px minmax(0,1fr) 90px;align-items:center;gap:14px}
+#dialog .depthControl label{margin:0;font-size:13px;font-weight:600}
+#dialog .depthControl input[type=text]{width:100%;min-width:0;border:1px solid var(--line);border-radius:7px;padding:7px 9px;text-align:right;font:500 14px var(--ui,system-ui);font-variant-numeric:tabular-nums;background:white;color:var(--ink)}
+#dialog .depthControl input[type=range]{margin:0;width:100%;min-width:0;height:30px;accent-color:var(--green);cursor:pointer;padding:0}
+#dialog .depthInfo{display:flex;align-items:baseline;justify-content:space-between;gap:6px;flex-wrap:wrap}
+#dialog .depthExamples{flex:1}
+#dialog .depthExamples[open]{flex-basis:100%}
+#dialog .depthExamples summary{color:var(--ink);font-size:13px;cursor:pointer}
+#dialog .depthSample{max-height:166px;overflow:auto;margin:8px 0 0}
+#dialog .depthSample>div{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;font-size:12px;padding:6px 0;border-top:1px solid var(--line)}
+#dialog .depthSample span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+#dialog .depthSample span:last-child{max-width:10em}
+#dialog .depthNote{margin:12px 0 18px;font-size:13px}
+#dialog .depthInfo button{color:var(--green);padding:4px;font-size:13px}
+#dialog .depthError:not(:empty){color:var(--red);font-size:13px;margin:8px 0}
+#dialog .depthActions{display:flex;align-items:center;gap:7px;border-top:1px solid var(--line);padding-top:14px;flex-wrap:wrap}
+@media(max-width:540px){
+ #dialog .depthSummary{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #dialog .depthSummary>div{grid-template-columns:1fr auto;gap:2px;padding:8px 10px;text-align:left;align-items:center}
+ #dialog .depthSummary>div:nth-child(3){border-left:0}
+ #dialog .depthSummary>div:nth-child(n+3){border-top:1px solid var(--line)}
+ #dialog .depthSummary strong{font-size:21px}
+ #dialog .depthInterval{grid-column:1/-1}
+ #dialog .depthControl{grid-template-columns:110px minmax(0,1fr) 66px;gap:8px}
+ #dialog .depthControl label{font-size:12px}
+ #dialog .depthActions button{padding:0 7px}
+}

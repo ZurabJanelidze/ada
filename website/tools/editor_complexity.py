@@ -12,6 +12,9 @@ def install(html, standalone=False):
     if standalone:
         html = catalogue_reader(html)
     css = (assets / 'argument-chart.css').read_text() + (tools / 'editor_complexity.css').read_text()
+    from depth_view import editor_metrics
+    html = editor_metrics(html, once)
+    css += (tools / 'editor_depth_view.css').read_text()
     chart = (assets / 'argument-chart.js').read_text()
     scores = (assets / 'argument-complexity.js').read_text()
     reader = (tools / 'argument_measure.py').read_text()
@@ -38,5 +41,6 @@ self.onmessage=async ({data})=>{
                 scripts + '<script id="complexity-score">\n' + scores + '</script>\n' +
                 '<script>\n' + chart + '</script>\n</head>')
     anchor = 'function improveProofControl(){'
-    controls = (tools / 'editor_complexity.js').read_text()
+    controls = '\n'.join((tools / name).read_text() for name in
+                         ['editor_complexity.js','editor_depth_view.js','editor_depth_dialog.js'])
     return once(html, anchor, controls + '\n' + anchor)

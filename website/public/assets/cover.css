@@ -1,11 +1,11 @@
 /* The cover belongs to a particular published edition. */
 .document-list .published-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center}
-.document-list .edit-cover-link,#edit-cover{
+.document-list .edit-cover-link,#edit-cover,#split-theory{
   display:inline-flex;align-items:center;justify-content:center;min-height:34px;
   padding:6px 11px;border-radius:7px;font:550 14px/1.4 var(--ui);color:var(--berry);
 }
-#edit-cover{background:var(--faint)}
-.edit-cover-link:hover,#edit-cover:hover{text-decoration:underline;text-underline-offset:3px}
+#edit-cover,#split-theory{background:var(--faint)}
+.edit-cover-link:hover,#edit-cover:hover,#split-theory:hover{text-decoration:underline;text-underline-offset:3px}
 #cover-address,#cover-msc,#cover-acknowledgements p{white-space:pre-line;color:var(--muted);font:14px/1.6 var(--ui)}
 #cover-address{margin:1px 0 14px}
 #cover-msc{margin:12px 0}
@@ -85,3 +85,9 @@ html:has(#delete-publication[open]){overflow:hidden}
   .published-row .delete-edition{margin:0 0 9px}
   .delete-actions .btn{padding-inline:12px}
 }
+
+.document-list .published-row:has(.split-link){grid-template-columns:minmax(0,1fr) auto auto auto}
+.split-link{padding:7px 10px;font:550 14px/1.4 var(--ui);color:var(--berry)}
+.split-link:hover{text-decoration:underline;text-underline-offset:3px}
+.split-credit{margin:10px 0;color:var(--muted);font:14px/1.5 var(--ui)}
+.split-credit a{color:var(--berry);text-decoration:underline}

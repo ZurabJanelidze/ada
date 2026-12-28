@@ -3221,6 +3221,10 @@ body.hideStructureBadges :is(.structureBadge,#manuscriptStructure){display:none!
 .nbPaper .nbSide{position:absolute;display:flex;align-items:center;z-index:2;font:500 8px/1 system-ui;gap:2px;top:0;color:#5f5f69}
 .nbPaper .nbLeft{left:2px;width:61px;justify-content:flex-end}
 .nbPaper .nbRight{right:3px;width:60px;justify-content:flex-start}
+.nbPaper .nbRight:has(.nbTheoryScore){width:64px;flex-wrap:wrap;row-gap:0}
+.nbPaper .nbTheoryScore{display:flex;gap:4px;flex-basis:100%;min-width:0;font:600 8px/1 system-ui;font-variant-numeric:tabular-nums;color:#44405a}
+.nbPaper .nbTheoryScore span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nbPaper .nbTheoryScore span:last-child{color:#8e1e4f}
 #languageView .nbSide button:not(.adaQedBadge),#languageView .nbCoverTools button,#languageView .nbAdd{display:inline-flex;align-items:center;justify-content:center;font:inherit;line-height:1.2;color:inherit;white-space:nowrap;padding:2px 3px;height:auto;width:auto;min-width:0;min-height:0;background:none;border:none;border-radius:3px;gap:0;cursor:pointer}
 #languageView .nbSide button:not(.adaQedBadge):is(:hover,:focus-visible),#languageView .nbCoverTools button:is(:hover,:focus-visible),#languageView .nbAdd:is(:hover,:focus-visible){color:var(--green);background:var(--mint)}
 .nbPaper .nbSide .structureBadge,.nbPaper .nbSide .adaQedBadge{height:12px;width:12px;min-width:12px;flex:none;font-size:7px;vertical-align:middle}
@@ -3595,6 +3599,63 @@ body:has(#am-chart[open]){overflow:hidden}
 #dialog .revisionModes input{flex:none;accent-color:var(--teal);margin:3px 0;width:16px;height:16px}
 #dialog .revisionModes .muted{display:block;margin-top:3px;font-size:13px;line-height:1.5}
 #dialog .revisionList summary b{white-space:normal;overflow-wrap:anywhere}
+/* Keep proof measurements separate from the editor's existing margin
+   buttons. At smaller widths the two readings fit on a single text line
+   by stacking the numbers in the height of that line. */
+#editor .theoryScores{display:none}
+.showTheoryScores #editor .theoryScores{display:flex;width:116px;flex:none;color:var(--ink);border-right:1px solid var(--line)}
+#editor .theoryScores .cm-gutterElement{width:100%;padding:0 5px}
+#editor .theoryScore,.explicitRef .theoryScore{
+ display:grid;grid-template-columns:1fr 1fr;align-content:center;gap:5px;min-height:1.65em;
+ font:500 11px/1.1 var(--ui,system-ui);font-variant-numeric:tabular-nums;text-align:right
+}
+#editor .theoryScore{height:calc(var(--size,16px)*var(--lh,1.6));max-height:34px}
+#editor .theoryScore span,.explicitRef .theoryScore span{white-space:nowrap}
+#editor .theoryScore b,.explicitRef .theoryScore b{margin-right:3px;font-weight:650;font-size:9px;color:var(--sub)}
+#editor .theoryScore span:last-child b{color:var(--green)}
+.explicitRef .theoryScore{display:flex;flex-wrap:wrap;margin-top:2px;gap:2px 6px}
+.explicitRef .theoryScore b{color:#9dbbff}
+.explicitRef .theoryScore span:last-child b{color:#ffacd8}
+@media(max-width:1000px){
+ .showTheoryScores #editor .theoryScores{width:57px}
+ #editor .theoryScore{grid-template-columns:1fr;gap:1px;font-size:10px;line-height:1}
+}
+#dialog .depthPanel{font-size:14px;line-height:1.45;color:var(--ink)}
+#dialog .depthIntro{margin:0 0 15px}
+#dialog .depthSummary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));background:var(--bg);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+#dialog .depthSummary>div{display:grid;text-align:center;gap:4px;padding:12px 3px}
+#dialog .depthSummary>div+div{border-left:1px solid var(--line)}
+#dialog .depthName{font-size:13px;font-weight:600}
+#dialog .depthSummary strong{font:500 26px/1.1 Georgia,serif;font-variant-numeric:tabular-nums}
+#dialog .depthInterval{font-size:11.5px;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--sub)}
+#dialog .depthControls{display:grid;margin:18px 0 10px;gap:10px}
+#dialog .depthControl{display:grid;grid-template-columns:124px minmax(0,1fr) 90px;align-items:center;gap:14px}
+#dialog .depthControl label{margin:0;font-size:13px;font-weight:600}
+#dialog .depthControl input[type=text]{width:100%;min-width:0;border:1px solid var(--line);border-radius:7px;padding:7px 9px;text-align:right;font:500 14px var(--ui,system-ui);font-variant-numeric:tabular-nums;background:white;color:var(--ink)}
+#dialog .depthControl input[type=range]{margin:0;width:100%;min-width:0;height:30px;accent-color:var(--green);cursor:pointer;padding:0}
+#dialog .depthInfo{display:flex;align-items:baseline;justify-content:space-between;gap:6px;flex-wrap:wrap}
+#dialog .depthExamples{flex:1}
+#dialog .depthExamples[open]{flex-basis:100%}
+#dialog .depthExamples summary{color:var(--ink);font-size:13px;cursor:pointer}
+#dialog .depthSample{max-height:166px;overflow:auto;margin:8px 0 0}
+#dialog .depthSample>div{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;font-size:12px;padding:6px 0;border-top:1px solid var(--line)}
+#dialog .depthSample span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+#dialog .depthSample span:last-child{max-width:10em}
+#dialog .depthNote{margin:12px 0 18px;font-size:13px}
+#dialog .depthInfo button{color:var(--green);padding:4px;font-size:13px}
+#dialog .depthError:not(:empty){color:var(--red);font-size:13px;margin:8px 0}
+#dialog .depthActions{display:flex;align-items:center;gap:7px;border-top:1px solid var(--line);padding-top:14px;flex-wrap:wrap}
+@media(max-width:540px){
+ #dialog .depthSummary{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #dialog .depthSummary>div{grid-template-columns:1fr auto;gap:2px;padding:8px 10px;text-align:left;align-items:center}
+ #dialog .depthSummary>div:nth-child(3){border-left:0}
+ #dialog .depthSummary>div:nth-child(n+3){border-top:1px solid var(--line)}
+ #dialog .depthSummary strong{font-size:21px}
+ #dialog .depthInterval{grid-column:1/-1}
+ #dialog .depthControl{grid-template-columns:110px minmax(0,1fr) 66px;gap:8px}
+ #dialog .depthControl label{font-size:12px}
+ #dialog .depthActions button{padding:0 7px}
+}
 </style>
 <script type="text/plain" id="complexity-source">"""Measure the v60 kernel's recorded expressions in the mapper's private worker.
 
@@ -129025,6 +129086,55 @@ function upgradeDisplayImports(list){
    return displays?{...item,displays}:item
  })
 }
+// These are presentation choices. No assigned name, display threshold or
+// saved class ever enters a command, proof certificate or checking plan.
+const depthNames=['Observation','Lemma','Proposition','Theorem'];
+function depthClassifiable(r){
+ return r.theory&&r.cmd!=='introduce'&&proofClaim(r)
+}
+function depthDisplayData(value){
+ const limits=value?.limits;
+ if(!Array.isArray(limits)||limits.length!==3||
+    !limits.every(x=>typeof x==='string'&&/^[1-9]\d{0,8191}$/.test(x))||
+    !(BigInt(limits[0])<BigInt(limits[1])&&BigInt(limits[1])<BigInt(limits[2])))return;
+ const copy={limits:limits.slice()};
+ if(typeof value.classes==='string'&&/^[0123-]{0,1000000}$/.test(value.classes)&&
+    typeof value.source==='string'&&/^[a-z0-9]{1,8}\.[a-z0-9]{1,8}$/.test(value.source)){
+   copy.classes=value.classes;
+   copy.source=value.source
+ }
+ return copy
+}
+// The reader and the PDF downloader have no proof engine. Only use a
+// saved sequence of labels when the corresponding source still matches.
+function depthDisplaySource(rows){
+ let sum=5381;
+ for(const r of rows){
+   const s=r.line.text;
+   for(let i=0;i<s.length;i++)sum=Math.imul(sum,33)^s.charCodeAt(i);
+   sum=Math.imul(sum,33)^10
+ }
+ return rows.length.toString(36)+'.'+(sum>>>0).toString(36)
+}
+const depthDisplayCache=new WeakMap();
+function savedDepthLabels(rows){
+ const data=active?.displays?.depthClasses;
+ if(!data?.classes||!editor||structure(editor.state.doc).rows!==rows)return null;
+ const prior=depthDisplayCache.get(rows);
+ if(prior?.data===data)return prior.labels;
+ const labels=new Map();
+ if(depthDisplaySource(rows)===data.source){
+   let j=0;
+   for(const r of rows)if(depthClassifiable(r)){
+     const label=depthNames[data.classes[j++]];
+     if(label)labels.set(r.stamp,label)
+   }
+   if(j!==data.classes.length)labels.clear()
+ }
+ depthDisplayCache.set(rows,{data,labels});
+ return labels
+}
+
 function displayData(data){
  if(typeof data?.enabled!=='boolean'||!Array.isArray(data.entries)||data.entries.length>5000)return null;
  const legacy=data.templateSyntax===undefined;
@@ -129077,6 +129187,10 @@ function displayData(data){
  for(const key of ['numberSections','numberSubsections','nestItemNumbers']){
    if(data[key]!==undefined&&typeof data[key]!=='boolean')return null;
    if(data[key])result[key]=true
+ }
+ if(data.depthClasses){
+   const choice=depthDisplayData(data.depthClasses);
+   if(choice)result.depthClasses=choice
  }
  if(data.latexUnpinned!==undefined){
    const ids=data.latexUnpinned;
@@ -129143,7 +129257,7 @@ function copyDisplays(data){
  }
  return copy
 }
-function hasDisplays(data){return data&&(data.definitionParagraphs||!!data.localGraphs||!!data.dependence||!!data.clusterDependence||!!data.subclusterDependence||!data.enabled||data.showSpecialisations===false||data.showPartNumbers===false||data.showTheoryNumbers===false||!!data.numberSections||!!data.numberSubsections||!!data.nestItemNumbers||!!data.headingLevels||!!data.textSize||!!data.renderAll||!!data.textStyles||!!data.latexUnpinned?.length||!!data.implicitPremises?.length||data.entries.length>0||!!data.explanations?.length)}
+function hasDisplays(data){return data&&(!!data.depthClasses||data.definitionParagraphs||!!data.localGraphs||!!data.dependence||!!data.clusterDependence||!!data.subclusterDependence||!data.enabled||data.showSpecialisations===false||data.showPartNumbers===false||data.showTheoryNumbers===false||!!data.numberSections||!!data.numberSubsections||!!data.nestItemNumbers||!!data.headingLevels||!!data.textSize||!!data.renderAll||!!data.textStyles||!!data.latexUnpinned?.length||!!data.implicitPremises?.length||data.entries.length>0||!!data.explanations?.length)}
 function saveDisplays(data=active.displays){
  const next=displayData(data);
  if(!next){
@@ -129839,11 +129953,50 @@ function stepTagLabel(rows,step,tag){
  return label&&mark&&!raw.slice(step.next||0,tag.from).trim()&&raw.slice(tag.to).trim()!=='.'?label+'.':label
 }
 
+// Project the names of results at the display boundary. Source commands,
+// proof obligations, citation targets and insertion text keep their roles.
+function projectedResultLabels(rows,depthLabels){
+ const byStamp=new Map();
+ function kind(row){
+   if(!row||row.depth||row.paragraph||row.physical!=null||row.waiting||!row.stamp)return;
+   const cmd=row.cmd||row.kind;
+   if(cmd==='introduce'&&(row.theory||row.root===-1||row.prefix))return 'Definition';
+   if(row.prefix||!depthLabels||!(theoremWords.has(cmd)||row.theory&&['conclude','conclusion'].includes(cmd)))return;
+   return depthLabels.get(String(row.stamp))
+ }
+ for(const row of rows){
+   const label=kind(row);
+   if(label||row.cmd==='definition'&&!row.depth&&!row.waiting&&row.stamp)
+     byStamp.set(String(row.stamp),{kind:resultKind(row),cmd:row.cmd,theory:row.theory,
+       label:label||citationLabels.definition})
+ }
+ // Only substitute a result keyword that actually denotes this entry.
+ // In particular, an imported label can have the same stamp as a local one.
+ function keyword(id,word,qualified){
+   const entry=byStamp.get(id);
+   if(!entry||qualified&&entry.cmd!=='introduce'&&entry.cmd!=='definition')return;
+   if(labelMatches(entry,word))return entry.label
+ }
+ function headingEdit(row){
+   if(!row||row.waiting||row.physical!=null)return;
+   const value=kind(row)||(['introduce','definition'].includes(row.cmd)&&citationLabels[row.cmd]);
+   if(!value)return;
+   const raw=row.line.text,head=stepHead.exec(raw);
+   if(!head)return;
+   const from=head[1].length,to=definitionPrefix(raw)?.end||head[0].replace(/:$/,'').length;
+   if(raw.slice(from,to)!==value)return {from,to,value}
+ }
+ return {kind,keyword,headingEdit,hasLabels:byStamp.size>0||importedSource.size>0}
+}
+
 function displayNumbering(rows){
  const cfg=active?.displays||{},show=cfg.showTheoryNumbers!==false,
   sections=!!cfg.numberSections,subs=!!cfg.numberSubsections,nest=!!cfg.nestItemNumbers&&(sections||subs);
  const key=[show,sections,subs,nest].join('-'),old=displayNumberCache.get(rows);
- if(old?.key===key)return old;
+ const depthLabels=typeof theoryDepthLabels==='function'?theoryDepthLabels(rows):
+   typeof savedDepthLabels==='function'?savedDepthLabels(rows):null;
+ if(old?.key===key&&old.depthLabels===depthLabels)return old;
+ const projection=projectedResultLabels(rows,depthLabels);
  const changed=!show||sections||subs;
  const map=new Map(),headings=new Map(),titles=new Map();
  if(changed){
@@ -129903,8 +130056,11 @@ function displayNumbering(rows){
    return source&&source!==rows?displayNumbering(source):null
  }
  function citation(r,words){
-   if(!changed||!r?.stamp||!words||r.name&&(words===r.name||words===r.named))return words;
-   const id=String(r.stamp),value=(foreign(r.prefix)||api).number(id);
+   if(!r?.stamp||!words||r.name&&(words===r.name||words===r.named))return words;
+   const id=String(r.stamp),target=foreign(r.prefix)||api,value=target.number(id);
+   const label=target.kind(r)||(r.cmd==='definition'&&citationLabels.definition);
+   if(label)words=words.replace(/^(\(?(?:[A-Za-z_]\w*\.)?)([^.\d]+?)(?=\s+\d+(?:\.\d+)+\b)/i,
+     (hit,lead,word)=>target.keyword(id,word,lead.includes('.'))===label?lead+label:hit);
    if(value===id)return words;
    // Replace only the referenced stamp, never a part number or an @address.
    const at=words.indexOf(id);
@@ -129913,7 +130069,7 @@ function displayNumbering(rows){
  }
  function edits(words){
    const changes=[];
-   if(!changed||!words||!/\d/.test(words))return changes;
+   if(!changed&&!projection.hasLabels||!words||!/\d/.test(words))return changes;
    // Mathematical text (including literal bracketed decimals) is not a reference.
    const math=/\$|\{\{|\\[([]/.test(words)?Array.from(headingPieces(words)).filter(
      p=>p.literal||p.ada!==undefined||p.latex!==undefined):[];
@@ -129922,6 +130078,11 @@ function displayNumbering(rows){
      const [,prefix,kind,stamp,tag]=m,id=stamp||tag;
      if(!id||prefix&&!importedSource.has(prefix))continue;
      const target=foreign(prefix)||api;
+     const label=kind&&target.keyword(id,kind,!!prefix);
+     if(label&&label!==kind){
+       const from=m.index+(prefix?.length||0);
+       changes.push({from,to:from+kind.length,value:label})
+     }
      let value=target.number(id),to=m.index+m[0].length-(tag?1:0),from=to-id.length;
      if(value===id)continue;
      if(!value){
@@ -129936,8 +130097,12 @@ function displayNumbering(rows){
    }
    return changes
  }
- function project(words,marks=[],extra=[]){
+ function project(words,marks=[],extra=[],row){
    const changes=edits(words);
+   if(row&&words===row.line.text){
+     const head=projection.headingEdit(row);
+     if(head&&!changes.some(c=>c.from<head.to&&head.from<c.to))changes.unshift(head)
+   }
    if(extra.length){changes.push(...extra);changes.sort((a,b)=>a.from-b.from)}
    if(!changes.length)return {text:words,marks};
    let start=0,text='';
@@ -129954,7 +130119,7 @@ function displayNumbering(rows){
    }
    return {text,marks:marks.map(m=>({...m,from:offset(m.from),to:offset(m.to)}))}
  }
- const api={key,changed,number,stamp,heading,citation,project,edits,titles,rows,text:words=>project(words).text};
+ const api={key,changed,depthLabels,...projection,number,stamp,heading,citation,project,edits,titles,rows,text:words=>project(words).text};
  displayNumberCache.set(rows,api);
  return api
 }
@@ -130692,6 +130857,7 @@ function refreshImports(force=false){
  docMaps=new WeakMap();
  completed.clear();pythonHistory=[];
  importSet++;vocabulary=null;libraryEntries=[];libraryOrigins={};
+ queueMicrotask(()=>scheduleTheoryScores(120));
  stopStructureWorker();
  queueMicrotask(()=>{
    if(!editor||liveStructure())return;
@@ -133323,7 +133489,7 @@ function drawDisplayWords(node,visible=false){
    const suffix=source.text.slice(from,to),value=displayedPart(partTarget,suffix,editor.state.doc,prefix,i);
    if(value!==suffix)parts.push({from,to,value})
  }
- const {text,marks}=heading?source:nums.project(source.text,source.marks,parts);
+ const {text,marks}=heading?source:nums.project(source.text,source.marks,parts,nums.rows[i]);
  const settings=visualEnv(i,prefix);
  const env=settings&&source.readingRole?{...settings,readingRole:source.readingRole}:settings;
  if(heading){
@@ -133720,7 +133886,7 @@ function fitchSet(rows,folds,open,sources){
    buttons.set(bottom,{pos,label,expanded});
    if(expanded){
      kept.add(pos);
-     items.push(Decoration.widget({widget:new FitchPanel(g,pos,nums.changed?nums:null),block:true,side:2}).range(end))
+     items.push(Decoration.widget({widget:new FitchPanel(g,pos,nums.changed||nums.hasLabels?nums:null),block:true,side:2}).range(end))
    }
  }
  return {open:kept,buttons,decorations:Decoration.set(items,true)}
@@ -139216,7 +139382,7 @@ function visualCatalogue(doc=editor.state.doc){
        if(!token?.trim()||g.own.has(token)||!displayName(token)||/[\n\r]/.test(token))return;
        const number=nums.stamp(r);
        g.own.set(token,{token,group:g,i,source:r.line.text,reference:prefix&&!nums.changed?(g.n==='0'?'':g.n):number,
-         location:(citationLabels[r.cmd]||r.cmd[0].toUpperCase()+r.cmd.slice(1))+(number?' '+number:'')})
+         location:(nums.kind(r)||citationLabels[r.cmd]||r.cmd[0].toUpperCase()+r.cmd.slice(1))+(number?' '+number:'')})
      };
      const u=result&&r.cmd!=='introduce'&&!/\bcalling\s|\)\s+as\s/i.test(r.line.text)?null:renameUnit(data,i);
      if(r.cmd==='notation'&&u?.text.trim())for(const d of renameNotation(u.text))add(d.token);
@@ -140336,12 +140502,12 @@ function templateSpans(text,env,matches,paint,surface=text){
 // Hide the raw spelling only while reading. Moving the cursor onto
 // the line restores its exact spelling, including old Introduce lines.
 class DefinitionLabel extends WidgetType{
- constructor(kind){super();this.kind=kind}
- eq(other){return other.kind===this.kind}
+ constructor(kind,label){super();this.kind=kind;this.label=label}
+ eq(other){return other.kind===this.kind&&other.label===this.label}
  toDOM(view){
-   const node=el('span','kw definitionOrigin '+this.kind,citationLabels[this.kind]);
+   const node=el('span','kw definitionOrigin '+this.kind,this.label);
 
-   node.title=citationLabels[this.kind];
+   node.title=this.label;
    node.onmousedown=event=>{
      if(event.button||event.shiftKey)return;
      event.preventDefault();
@@ -140352,7 +140518,7 @@ class DefinitionLabel extends WidgetType{
  }
 }
 function definitionDecorations(view){
- const {doc,selection}=view.state,rows=structure(doc).rows,ds=[];
+ const {doc,selection}=view.state,rows=structure(doc).rows,ds=[],nums=displayNumbering(rows);
  const busy=new Set(view.hasFocus?selection.ranges.map(r=>doc.lineAt(r.head).number):[]);
  for(const visible of view.visibleRanges){
    const end=doc.lineAt(visible.to).number;
@@ -140360,11 +140526,10 @@ function definitionDecorations(view){
      if(busy.has(n))continue;
      const row=rows[n-1];
      for(const r of row.steps||[row]){
-       if(r.waiting||r.physical!=null||!['introduce','definition'].includes(r.cmd))continue;
-       const head=/^(\s*)(Definition|Introduce)\b/i.exec(r.line.text);
-       if(!head)continue;
-       const from=r.line.from+head[1].length,to=r.line.from+(definitionPrefix(r.line.text)?.end||head[0].length);
-       if(from>=visible.from&&to<=visible.to)ds.push(Decoration.replace({widget:new DefinitionLabel(r.cmd)}).range(from,to))
+       const edit=nums.headingEdit(r);
+       if(!edit)continue;
+       const from=r.line.from+edit.from,to=r.line.from+edit.to;
+       if(from>=visible.from&&to<=visible.to)ds.push(Decoration.replace({widget:new DefinitionLabel(r.cmd,edit.value)}).range(from,to))
      }
    }
  }
@@ -140484,7 +140649,7 @@ function manuscriptNumbers(view,index,ranges){
    const end=doc.lineAt(visible.to).number;
    for(let n=doc.lineAt(visible.from).number;n<=end;n++){
      const i=n-1,row=rows[i],{line}=row;
-     if(!nums.changed&&!/[#\[]/.test(line.text)&&!numericStepSyntax.test(line.text))continue;
+     if(!nums.changed&&!nums.hasLabels&&!/[#\[]/.test(line.text)&&!numericStepSyntax.test(line.text))continue;
      let ctx;
      const visuals=index.spans?.get(i);
      function replace(from,to,value,part=false){
@@ -140509,7 +140674,7 @@ function manuscriptNumbers(view,index,ranges){
            replace(line.from+from+k+(k===1?0:extra),line.from+from+k+1+extra,value[k],true)
        }
      }
-     if(!nums.changed)continue;
+     if(!nums.changed&&!nums.hasLabels)continue;
      for(const r of row.steps||[row]){
        const raw=r.raw??line.text,base=r.from??line.from,shift=r.offset||0;
        if(!/\d/.test(raw))continue;
@@ -142290,7 +142455,7 @@ function typeVisibleParts(tr){
  return [tr,{changes,sequential:true,selection:tr.newSelection.map(changes,1)}]
 }
 
-function extensions(){return [EditorState.transactionFilter.of(typeVisibleParts),smartCommentQuotes,EditorView.lineWrapping,visualHistory,EditorView.decorations.of(definitionDecorations),EditorView.decorations.of(visualDecorations),history({joinToEvent:joinManuscriptHistory}),extractedStatement,linkedName,proofNameEdits,EditorState.transactionFilter.of(formatHeadings),EditorState.transactionFilter.of(followProofNames),EditorState.transactionFilter.of(typeStepReferences),EditorState.transactionFilter.of(completeEasyCommand),EditorState.transactionFilter.of(createTheoremCommand),EditorState.transactionFilter.of(propagateRename),EditorState.transactionFilter.of(spaceCommas),EditorState.transactionFilter.of(spaceEquality),EditorState.transactionFilter.of(keepFolds),sourceProofState,statuses,verification,numbering,structureState,highlightActiveLineGutter(),highlightActiveLine(),marks,EditorView.decorations.of(visibleSyntax),bracketMatching(),highlightSelectionMatches(),
+function extensions(){return [EditorState.transactionFilter.of(typeVisibleParts),smartCommentQuotes,EditorView.lineWrapping,visualHistory,EditorView.decorations.of(definitionDecorations),EditorView.decorations.of(visualDecorations),history({joinToEvent:joinManuscriptHistory}),extractedStatement,linkedName,proofNameEdits,EditorState.transactionFilter.of(formatHeadings),EditorState.transactionFilter.of(followProofNames),EditorState.transactionFilter.of(typeStepReferences),EditorState.transactionFilter.of(completeEasyCommand),EditorState.transactionFilter.of(createTheoremCommand),EditorState.transactionFilter.of(propagateRename),EditorState.transactionFilter.of(spaceCommas),EditorState.transactionFilter.of(spaceEquality),EditorState.transactionFilter.of(keepFolds),sourceProofState,statuses,verification,theoryScoreGutter,numbering,structureState,highlightActiveLineGutter(),highlightActiveLine(),marks,EditorView.decorations.of(visibleSyntax),bracketMatching(),highlightSelectionMatches(),
  EditorView.contentAttributes.of({'aria-label':'ADA source',spellcheck:'false',autocorrect:'off',autocapitalize:'off',translate:'no'}),
  placeholder('Start with Theory, Argument or Formulators. End each line with a full stop.'),
  restoredClusterItems,updateClusters,foldService.of((s,p)=>foldAt(s,p)),codeFolding({preparePlaceholder:prepareFold,placeholderDOM:foldButton}),visibleProofs,theoremBadges,fitchPanels,clusterPreviews,axiomPreviews,
@@ -142327,6 +142492,8 @@ function extensions(){return [EditorState.transactionFilter.of(typeVisibleParts)
       update.transactions.some(t=>t.effects.some(e=>e.is(proofVerdicts)||e.is(originRedraw))))
      refreshStructureMarks(update.state);
    if(update.docChanged)scheduleStructure();
+   if(update.docChanged||update.transactions.some(t=>t.effects.some(e=>e.is(proofVerdicts))))
+     scheduleTheoryScores(update.docChanged?550:100);
    if(update.startState.field(statuses)!==update.state.field(statuses))refreshUniformity(update.state);
    commandReference?.changed(update);
    if(update.docChanged){
@@ -146531,13 +146698,16 @@ class Notebook{
          r.left=el('div','nbSide nbLeft');r.right=el('div','nbSide nbRight');
          r.page.element.append(r.left,r.right)
        }
+       const score=theoryMarginScore(state.doc,i);
        const top=Math.max(bottom,r.y+1);
        if(r.marginTop!==top){r.marginTop=top;r.left.style.top=r.right.style.top=top+'px'}
-       bottom=top+13;
+       // Leave the proof controls on their own line. The metrics stay
+       // outside the typeset paragraph and its editable glyph map.
+       bottom=top+(score&&(code||phase||proofSeal)?21:13);
        r.left.toggleAttribute('data-current',i===this.edit?.key);
        const tex=nbTeXSource(raw)!==null;
        const comment=!!row.cluster?.title||nbProseLine(raw);
-       const sig=JSON.stringify([i,row.n,tex,comment,structureValue,code,verdict?.message,reason,phase,cert,proofSeal]);
+       const sig=JSON.stringify([i,row.n,tex,comment,structureValue,code,verdict?.message,reason,phase,cert,proofSeal,score?.key]);
        if(r.signature===sig)continue;
        r.signature=sig;
        r.left.replaceChildren();r.right.replaceChildren();
@@ -146578,6 +146748,12 @@ class Notebook{
          const mark=el('span','nbVerified','✓');mark.title='Verified line '+row.n;r.right.append(mark)
        }
        if(cert!=null&&proofSeal)r.right.append(proofUnitBadge(cert,proofSeal));
+       if(score){
+         const pair=el('span','theoryScore nbTheoryScore');
+         pair.title=score.title;pair.setAttribute('aria-label',score.title);
+         pair.append(el('span','','C'+score.c),' ',el('span','','D'+score.d));
+         r.right.append(pair)
+       }
      }
    }
  }
@@ -147968,8 +148144,14 @@ function fitchCommands(host,rows,lines,numbers,locations,copy){
    row.dataset.depth=depth;row.dataset.kind=r.kind;
    const claim=/^(notation|definition|introduce|lemma|theorem|corollary|proposition|conjecture|axiom)$/.test(place?.cmd);
    const kind=(claim?place.cmd:r.resultKind)||r.kind;
-   const label=claim&&kind==='introduce'?'Theorem-Definition':
-     names[kind]||kind.charAt(0).toUpperCase()+kind.slice(1);
+   const local=place&&structure(editor.state.doc).rows;
+   const projected=local&&displayNumbering(local).kind(local[place.i]);
+   const label=projected||(claim&&kind==='introduce'?'Definition':
+     names[kind]||kind.charAt(0).toUpperCase()+kind.slice(1));
+   if(place&&claim){
+     const score=theoryMarginScore(editor.state.doc,place.i);
+     if(score)ref.append(scoreElement(score,place.i))
+   }
    const missing=!line.trim()&&!comment;
    if(isHeading||comment||missing){
      row.classList.add(comment?'explicitNote':isHeading?'explicitTitle':'explicitGap');
@@ -149425,7 +149607,7 @@ function arrangeEditorTools(){
  refreshMiloPicker();refreshStreamEngines();
  const language=languageControls(source);
  const reference=manuscriptAids();
- group(menus,'viewMenu','View',[...language,reference.view,'displaySettings','headings',axiomControl(),...badgeControls()],'settings-2');
+ group(menus,'viewMenu','View',[...language,reference.view,'displaySettings','headings',...theoryDepthControls(),axiomControl(),...badgeControls()],'settings-2');
  const manual=button('Documentation ↗','book-open',()=>window.open(document.getElementById('library-editions')?'../manual.html':'https://ada-library.pages.dev/manual','_blank','noopener'));
  manual.id='openManual';
  group(menus,'helpMenu','Help',[reference.help,manual,'guide','examples'],'circle-help');
@@ -151380,12 +151562,11 @@ function openTheoryComplexity(){
  const meta=structure(doc).rows,nums=displayNumbering(meta),plan=checkingPlan({meta});
  const layout=localLayout(meta,plan);
  const eligible=new Set(layout.units.filter(unit=>comparisonEdit(layout,unit,true)).map(unit=>unit.claim));
- const replayLines=structureScanOptions(plan).structureReplay;
- const evidence=JSON.stringify(replayLines||{});
+ const items=theoryItems(meta);
  const root={id:'editor:draft',docId:'editor:draft',kind:'root',label:active.title.trim()||'Current theory'};
  const nodes=new Map([[root.id,root]]);
- for(const [i,r] of meta.entries()){
-   if(r.hidden||r.paragraph||r.depth||!citationLabels[r.cmd]||['proof','prove','compute'].includes(r.cmd))continue;
+ for(const i of items){
+   const r=meta[i];
    const kind=resultKind(r);
    const label=nums.citation(r,resultLabel(r))+(r.name?' · '+r.name:'');
    nodes.set(i,{id:i,docId:root.id,kind:['definition','notation','axiom','assume'].includes(kind)?'axiom':'theorem',
@@ -151393,10 +151574,8 @@ function openTheoryComplexity(){
      declaration:true,address:r.n,improvable:eligible.has(i)})
  }
  const graph={nodes,root:root.id,order:[...nodes.values()],measuring:new Set([root.id])};
- const session=complexitySession(selected,(book,done)=>{
-   if(book.id===root.id)$('#am-chart-total').textContent='Measuring · '+Math.round(done*100/book.lines.length)+'%';
- });
- const dispose=session.close;
+ let request,closed=false;
+ function dispose(){closed=true;request?.release()}
  function locate(i,improve=false){
    if(!current()){blink('The manuscript changed. Reopen Complexity.');return}
    if(improve){compareProofs(false,true,i);return}
@@ -151409,27 +151588,362 @@ function openTheoryComplexity(){
      openProofRevision()
    }}});
  async function measure(){
-   const imports=complexityImports();
-   const draft={id:root.id,lines:plan.lines,numbers:plan.numbers,imports,replayLines,boolean:active.boolean};
-   const cached=measuredManuscripts.get(doc);
-   let result;
-   if(cached?.context===context&&cached.selected===selected&&cached.evidence===evidence)result=cached.result;
-   else{
-     result=await session.scores(draft,graph.order.filter(n=>n.declaration).map(n=>n.address));
-     measuredManuscripts.set(doc,{context,selected,evidence,result})
-   }
-   if(session.closed)return;
+   request=scoreRequestFor(doc,meta,plan,items,done=>{
+     if(!closed)$('#am-chart-total').textContent='Measuring · '+Math.round(done*100/plan.lines.length)+'%';
+   });
+   const reading=await request.promise;
+   if(closed)return;
    if(!current()){ADAArgumentChart.close();blink('The manuscript changed. Reopen Complexity.');return}
-   ADAArgumentComplexity.apply(graph,root.id,result);
+   if(active.displays.depthClasses){
+     if(viewScores?.result!==reading.result)showMeasuredScores(reading);
+     const numbering=displayNumbering(meta);
+     for(const i of items){
+       const r=meta[i];
+       nodes.get(i).label=numbering.citation(r,resultLabel(r))+(r.name?' · '+r.name:'')
+     }
+   }
+   ADAArgumentComplexity.apply(graph,root.id,reading.result);
    graph.measuring.clear();
    ADAArgumentChart.refresh({graph,pending:false})
  }
  measure().catch(()=>{
-   if(session.closed)return;
+   if(closed)return;
    graph.error='Measurement unavailable';
    graph.measuring.clear();
    ADAArgumentChart.refresh({graph,pending:false})
  }).finally(dispose)
+}
+
+// The chart, margin and classification dialog share one read-only snapshot.
+// Edits invalidate the snapshot immediately, including edits made in Notebook.
+let scoresVisible=false,viewScores=null,scoreTimer,scoreRequest,scoreGeneration=0;
+const scoreRedraw=StateEffect.define(),scorePreference='ada-editor-margin-scores';
+try{scoresVisible=localStorage.getItem(scorePreference)==='true'}catch{}
+function currentReading(reading,doc=editor?.state.doc){
+ return !!reading&&reading.doc===doc&&reading.owner===active&&reading.context===importSet&&
+   reading.selected===sources&&reading.boolean===active.boolean
+}
+function theoryDepthLabels(rows){
+ if(!active?.displays?.depthClasses)return null;
+ if(rows===viewScores?.rows&&currentReading(viewScores))return viewScores.labels;
+ return savedDepthLabels(rows)
+}
+function theoryMarginScore(doc,i){
+ if(!scoresVisible||!currentReading(viewScores,doc))return;
+ return viewScores.margin.get(i)
+}
+function depthDecimal(value){
+ if(value==null)return '';
+ const n=BigInt(value);
+ return (n/100n)+'.'+String(n%100n).padStart(2,'0')
+}
+function shortScore(value){
+ if(!value)return '–';
+ if(value.length<=6)return value;
+ const places=value.indexOf('.')-1;
+ return value[0]+'.'+value[1]+'e'+places
+}
+function marginScore(complexity,depth,kind){
+ const fullC=depthDecimal(complexity),fullD=depthDecimal(depth);
+ const title=kind+' complexity '+(fullC||'unavailable')+' · Depth '+(fullD||(kind==='Proof'?'unavailable':'not applicable'));
+ return {fullC,fullD,c:shortScore(fullC),d:shortScore(fullD),key:title,title}
+}
+function scoreElement(score,i){
+ const cell=el('span','theoryScore');
+ cell.title=score.title;cell.setAttribute('aria-label',score.title);
+ Object.assign(cell.dataset,{line:i+1,complexity:score.fullC,depth:score.fullD});
+ for(const [key,value] of [['C',score.c],['D',score.d]]){
+   const item=el('span');
+   item.append(el('b','',key),document.createTextNode(value));
+   cell.append(item)
+ }
+ return cell
+}
+class TheoryScoreMarker extends GutterMarker{
+ constructor(i,score){super();this.i=i;this.score=score}
+ eq(other){return this.i===other.i&&this.score.key===other.score.key}
+ toDOM(){return scoreElement(this.score,this.i)}
+}
+const theoryScoreGutter=gutter({
+ class:'theoryScores',
+ lineMarker(view,line){
+   if(!scoresVisible)return null;
+   const {doc}=view.state,i=doc.lineAt(line.from).number-1,score=theoryMarginScore(doc,i);
+   return score?new TheoryScoreMarker(i,score):null
+ },
+ lineMarkerChange:update=>update.docChanged||update.transactions.some(tr=>tr.effects.some(e=>e.is(scoreRedraw)))
+});
+function theoryItems(rows){
+ return rows.flatMap((r,i)=>r.hidden||r.depth||r.paragraph||!citationLabels[r.cmd]||
+   ['proof','prove','compute'].includes(r.cmd)?[]:[i])
+}
+function scoreTable(reading,result){
+ const {rows,items}=reading,depths=ADAArgumentComplexity.proofDepths(result);
+ const margin=new Map(),claims=[];
+ for(const i of items){
+   const r=rows[i],value=result.values[r.n],depth=depths.get(String(r.n))?.depthUnits;
+   const proof=proofClaim(r)||value?.[1]!=null;
+   margin.set(i,marginScore(value?.[proof?1:0],depth,proof?'Proof':'Statement'));
+   if(depthClassifiable(r))claims.push({i,stamp:r.stamp,depth})
+ }
+ return {...reading,result,margin,claims}
+}
+function scoreRequestFor(doc,rows,plan,items,progress){
+ const replayLines=structureScanOptions(plan).structureReplay,evidence=JSON.stringify(replayLines||{});
+ const match=r=>currentReading(r,doc)&&r.evidence===evidence;
+ const cached=measuredManuscripts.get(doc);
+ if(match(cached))return {promise:Promise.resolve(cached),release(){}};
+ if(!match(scoreRequest)){
+   scoreRequest?.reader.close();
+   const listeners=new Set(),reader=complexitySession(sources,(_,done)=>{
+     for(const notify of listeners)notify(done)
+   });
+   const request=scoreRequest={doc,rows,items,evidence,context:importSet,selected:sources,
+     owner:active,boolean:active.boolean,reader,listeners};
+   const draft={id:'editor:draft',lines:plan.lines,numbers:plan.numbers,imports:complexityImports(),
+     replayLines,boolean:active.boolean};
+   request.promise=reader.scores(draft,items.map(i=>rows[i].n)).then(result=>{
+     if(!currentReading(request))throw Error('The manuscript changed.');
+     const {owner,context,selected,boolean}=request;
+     const data=scoreTable({doc,rows,items,evidence,owner,context,selected,boolean},result);
+     measuredManuscripts.set(doc,data);
+     return data
+   }).finally(()=>{
+     reader.close();
+     if(scoreRequest===request)scoreRequest=null
+   })
+ }
+ const request=scoreRequest,listener=progress||(()=>{});
+ request.listeners.add(listener);
+ return {promise:request.promise,release(){
+   request.listeners.delete(listener);
+   if(!request.listeners.size&&scoreRequest===request){scoreRequest=null;request.reader.close()}
+ }}
+}
+function requestCurrentScores(){
+ const doc=editor.state.doc,rows=structure(doc).rows;
+ return scoreRequestFor(doc,rows,checkingPlan({meta:rows}),theoryItems(rows))
+}
+function depthBand(depth,cuts){
+ if(depth==null)return -1;
+ return depth<cuts[0]?0:depth<cuts[1]?1:depth<cuts[2]?2:3
+}
+function assignedDepthClasses(reading,cuts){
+ const labels=new Map();
+ let classes='';
+ for(const {stamp,depth} of reading.claims){
+   const band=depthBand(depth,cuts);
+   classes+=band<0?'-':String(band);
+   if(band>=0)labels.set(stamp,depthNames[band])
+ }
+ return {labels,settings:{limits:cuts.map(String),classes,source:depthDisplaySource(reading.rows)}}
+}
+function repaintTheoryScores(labels=false){
+ if(!editor)return;
+ document.body.classList.toggle('showTheoryScores',scoresVisible);
+ editor.dispatch({effects:scoreRedraw.of(null)});
+ if(labels)refreshVisuals();
+ editor.requestMeasure();
+ if(languageMode==='notebook'){
+   if(labels)notebook?.refresh();
+   notebook?.updateMargins(true)
+ }
+ if(languageMode==='ada'&&languageCache?.doc===editor.state.doc){
+   const pane=$('#languageView'),top=pane.scrollTop;
+   paintLanguage(languageCache);pane.scrollTop=top
+ }
+}
+function showMeasuredScores(reading,choice=active.displays.depthClasses){
+ if(!currentReading(reading))return;
+ const assigned=choice&&assignedDepthClasses(reading,choice.limits.map(BigInt));
+ viewScores={...reading,labels:assigned?.labels??null};
+ // Refresh only the saved presentation for an edited manuscript. Loading
+ // a file or showing its scores must never affect its proof certificates.
+ if(assigned&&choice.source!==assigned.settings.source&&active.source===reading.doc.toString())
+   saveDisplays({...active.displays,depthClasses:assigned.settings});
+ repaintTheoryScores(!!choice)
+}
+function scheduleTheoryScores(delay=0){
+ clearTimeout(scoreTimer);
+ const generation=++scoreGeneration;
+ if(scoreRequest&&!currentReading(scoreRequest))scoreRequest.reader.close();
+ if(viewScores&&!currentReading(viewScores))viewScores=null;
+ if(!editor||(!scoresVisible&&!active.displays.depthClasses))return;
+ scoreTimer=setTimeout(async()=>{
+   if(generation!==scoreGeneration)return;
+   let request;
+   try{
+     request=requestCurrentScores();
+     const reading=await request.promise;
+     if(generation!==scoreGeneration||!currentReading(reading))return;
+     if(currentReading(viewScores)&&viewScores.result===reading.result)return;
+     showMeasuredScores(reading)
+   }catch{
+     if(generation===scoreGeneration&&!currentReading(viewScores))blink('Complexity and depth are unavailable for this draft.')
+   }finally{request?.release()}
+ },delay)
+}
+function theoryDepthControls(){
+ const show=button('Complexity and depth',null,()=>{
+   scoresVisible=!scoresVisible;
+   show.setAttribute('aria-checked',String(scoresVisible));
+   try{localStorage.setItem(scorePreference,String(scoresVisible))}catch{}
+   repaintTheoryScores();
+   scheduleTheoryScores()
+ });
+ show.id='showTheoryScores';show.type='button';
+ show.title='Show C for complexity and D for depth in the margin. Axioms show statement complexity.';
+ show.setAttribute('role','switch');show.setAttribute('aria-checked',String(scoresVisible));
+ show.append(el('span','switch'));
+ document.body.classList.toggle('showTheoryScores',scoresVisible);
+ const choose=button('Classify theorems…',null,openDepthClassification);
+ choose.id='classifyTheorems';choose.type='button';
+ choose.title='Set the depth ranges for observations, lemmas, propositions and theorems';
+ choose.insertAdjacentHTML('afterbegin',complexityIcon('chart',18));
+ return [show,choose]
+}
+
+// Use exact hundredths for cutoffs. Slider stops represent distinct depths
+// so a few very deep dependency chains cannot compress the useful range.
+function depthStops(claims){
+ return [...new Set(claims.flatMap(c=>c.depth==null?[]:[c.depth]))].sort((a,b)=>a<b?-1:a>b?1:0)
+}
+function defaultDepthCuts(depths){
+ if(!depths.length)return [10n,50n,100n];
+ const cuts=[];
+ for(let i=1;i<=3;i++){
+   const boundary=depths[Math.ceil(i*depths.length/4)]??(depths.at(-1)+1n);
+   cuts.push(boundary>(cuts.at(-1)??0n)?boundary:(cuts.at(-1)??0n)+1n)
+ }
+ return cuts
+}
+function parseDepthCut(text){
+ const match=/^(\d{0,8190})(?:[.,](\d{1,2}))?$/.exec(text.trim());
+ if(!match||!match[1]&&!match[2])return;
+ return BigInt((match[1]||'0')+(match[2]||'').padEnd(2,'0'))
+}
+async function openDepthClassification(){
+ commitInput();
+ showDialog('Classify theorems');
+ const panel=el('div','depthPanel'),status=el('p','muted','Measuring local proof depths…');
+ status.setAttribute('role','status');
+ panel.append(status);body.append(panel);
+ let request;
+ const current=()=>dialog.open&&panel.isConnected;
+ try{
+   request=requestCurrentScores();
+   dialog.addEventListener('close',request.release,{once:true});
+   const reading=await request.promise;
+   if(!current())return;
+   if(!currentReading(reading))throw Error('The manuscript changed.');
+   depthClassControls(panel,reading)
+ }catch(error){
+   if(current())status.textContent='The proof depths could not be measured. Reopen this view after checking the draft.'
+ }finally{request?.release()}
+}
+function depthClassControls(panel,reading){
+ const prior=active.displays.depthClasses,depths=depthStops(reading.claims);
+ const defaults=defaultDepthCuts(depths);
+ let cuts=prior?.limits.map(BigInt)||defaults.slice();
+ const known=reading.claims.filter(r=>r.depth!=null),missing=reading.claims.length-known.length;
+ const stops=depths.length?[...depths,depths.at(-1)+1n]:[];
+ if(!stops.length)for(let i=1n;i<=200n;i++)stops.push(i);
+ const intro=el('p','depthIntro','Each slider sets the minimum depth for its label. Equal depths always share a label.');
+ const summary=el('div','depthSummary');
+ summary.setAttribute('aria-live','polite');
+ const bands=depthNames.map(label=>{
+   const item=el('div'),count=el('strong'),interval=el('span','depthInterval');
+   item.append(el('span','depthName',label),count,interval);summary.append(item);
+   return {count,interval}
+ });
+ const controls=el('div','depthControls');
+ const fields=depthNames.slice(1).map((name,i)=>{
+   const row=el('div','depthControl'),label=el('label','',name+' from'),slider=el('input'),field=el('input');
+   slider.type='range';slider.min=0;slider.max=stops.length-1;slider.step=1;
+   slider.id=label.htmlFor='depthSlider'+i;
+   field.type='text';field.id='depthCut'+i;field.inputMode='decimal';field.autocomplete='off';
+   field.setAttribute('aria-label','Minimum depth for '+name);
+   field.title='Enter the exact minimum depth in hundredths';
+   slider.oninput=()=>{
+     const stop=stops[+slider.value];
+     cuts[i]=stop>BigInt(i)?stop:BigInt(i+1);
+     for(let k=i-1;k>=0;k--)if(cuts[k]>=cuts[k+1])cuts[k]=cuts[k+1]-1n;
+     for(let k=i+1;k<3;k++)if(cuts[k]<=cuts[k-1])cuts[k]=cuts[k-1]+1n;
+     update()
+   };
+   field.oninput=()=>update(true);
+   field.onchange=()=>{if(!apply.disabled)update()};
+   row.append(label,slider,field);controls.append(row);
+   return {field,slider}
+ });
+ const error=el('div','depthError');
+ error.setAttribute('role','alert');
+ const reset=button('Suggest cutoffs',null,()=>{cuts=defaults.slice();update()});
+ reset.id='suggestDepthCuts';
+ reset.title='Divide the distinct measured depths into four groups';
+ const note=el('p','muted depthNote',
+   'Proved definitions appear as Definition and keep their proofs. '+
+   (missing?missing+(missing===1?' result has':' results have')+' no measured depth and '+(missing===1?'keeps its label.':'keep their labels.')+' ':'')+
+   'Labels change in the manuscript and its references. The original commands stay editable.');
+ const details=el('details','depthExamples'),head=el('summary','',known.length+' measured '+(known.length===1?'result':'results'));
+ const examples=el('div','depthSample');
+ details.append(head,examples);
+ details.ontoggle=()=>{if(details.open)preview()};
+ const clear=button('Original labels',null,()=>saveChoice(null));clear.id='clearDepthClassification';
+ clear.title='Return to the labels written in this theory';clear.hidden=!prior;
+ const cancel=button('Cancel',null,closeDialog);
+ const apply=button('Apply labels',null,()=>saveChoice(cuts),'primary');apply.id='applyDepthClassification';
+ const actions=el('div','depthActions');
+ actions.append(clear,el('span','grow'),cancel,apply);
+ function preview(){
+   if(!details.open)return;
+   const numbers=displayNumbering(reading.rows);
+   const nodes=known.map(({i,depth})=>{
+     const r=reading.rows[i],row=el('div'),label=depthNames[depthBand(depth,cuts)];
+     row.append(el('strong','',label+' '+numbers.stamp(r)),
+       el('span','',r.name||citationBody(r).s),el('span','',depthDecimal(depth)));
+     return row
+   });
+   examples.replaceChildren(...nodes)
+ }
+ function update(typing=false){
+   if(typing){
+     const values=fields.map(({field})=>parseDepthCut(field.value));
+     const ok=values.every((n,i)=>n!=null&&n>(values[i-1]??0n));
+     error.textContent=ok?'':'Enter three increasing positive depths with up to two decimal places.';
+     apply.disabled=!ok;
+     if(!ok)return;
+     cuts=values
+   }
+   error.textContent='';apply.disabled=false;
+   const text=cuts.map(depthDecimal),counts=[0,0,0,0];
+   for(const {depth} of known)counts[depthBand(depth,cuts)]++;
+   for(const [i,{count,interval}] of bands.entries()){
+     count.textContent=counts[i].toLocaleString('en');
+     interval.textContent=i===0?'D < '+text[0]:i===3?'D ≥ '+text[2]:text[i-1]+' ≤ D < '+text[i];
+     interval.title=interval.textContent
+   }
+   fields.forEach(({field,slider},i)=>{
+     if(!typing)field.value=text[i];
+     const at=stops.findIndex(d=>d>=cuts[i]);
+     slider.value=at<0?stops.length-1:at;
+     slider.setAttribute('aria-valuetext',text[i]);
+     slider.style.setProperty('--fill',100*slider.value/slider.max+'%')
+   });
+   preview()
+ }
+ function saveChoice(values){
+   if(!currentReading(reading)){closeDialog();blink('The manuscript changed. Reopen Classify theorems.');return}
+   const assigned=values&&assignedDepthClasses(reading,values);
+   if(!saveDisplays({...active.displays,depthClasses:assigned?.settings}))return;
+   viewScores={...reading,labels:assigned?.labels??null};
+   closeDialog();
+   repaintTheoryScores(true)
+ }
+ const foot=el('div','depthInfo');
+ foot.append(details,reset);
+ panel.replaceChildren(intro,summary,controls,error,foot,note,actions);
+ update()
 }
 
 function improveProofControl(){
@@ -162917,8 +163431,8 @@ function latexDocument(notify=()=>{},forPDF=false,notebook=false,nativeRow=null)
    }
    for(const [name,r] of seen)if(r&&name.length>1)tokens.push(name);
    tokens.sort((a,b)=>b.length-a.length);
-   for(const m of text.matchAll(nums.changed?displayRefPattern:/\b(Theory|Argument|Theorem|(?:Theorem|Axiom)-Definition|Definition(?:\s+\((?:Axiom|Theorem)\))?|Introduce|Lemma|Proposition|Corollary|Assumption|Conclusion|Axiom|Formulators|Notation|Goal|Conjecture)\s+\d+(?:\.\d+)*(?!\w)/gi)){
-     const prefix=nums.changed&&m[1];
+   for(const m of text.matchAll(nums.changed||nums.hasLabels?displayRefPattern:/\b(Theory|Argument|Theorem|(?:Theorem|Axiom)-Definition|Definition(?:\s+\((?:Axiom|Theorem)\))?|Introduce|Lemma|Proposition|Corollary|Assumption|Conclusion|Axiom|Formulators|Notation|Goal|Conjecture)\s+\d+(?:\.\d+)*(?!\w)/gi)){
+     const prefix=(nums.changed||nums.hasLabels)&&m[1];
      const target=prefix?targetOf(rows,publicCitations.find(e=>e.prefix===prefix&&e.stamp===m[3]&&labelMatches(e,m[2]))):
        byLabel.get(citationKey(m[0].replace(/^Notation\b/i,'Formulators')));
      const shown=target?nums.citation(target,printedCitation(target,m[0])):nums.text(m[0]);
@@ -163617,7 +164131,7 @@ function latexDocument(notify=()=>{},forPDF=false,notebook=false,nativeRow=null)
      return
    }
    const body=cmd?citationBody({...row,line:{text:source}}).s:source.trim().replace(/\.$/,'');
-   const label=citationLabels[resultKind(row)]||cmd.replace(/^./,c=>c.toUpperCase());
+   const label=nums.kind(row)||citationLabels[resultKind(row)]||cmd.replace(/^./,c=>c.toUpperCase());
    const previous=rows[i-1];
    let name=row.name;
    if(cmd==='proof'&&!row.depth&&!name&&!body&&previous?.stamp&&(previous.cmd==='conjecture'||resultForms.has(resultKind(previous)))){

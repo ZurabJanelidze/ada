@@ -668,7 +668,7 @@ async function extensionSources(env,url,body) {
   return [...ids];
 }
 
-async function validatePublication(env, url, raw, snapshots) {
+async function validatePublication(env, url, raw, snapshots, staged) {
   const manuscript = splitFile(raw);
   rejectBoolean(manuscript);
   const { body, imports, displays, cover } = manuscript;
@@ -690,7 +690,11 @@ async function validatePublication(env, url, raw, snapshots) {
       /^[a-z_]\w*$/i.test(item.alias) && !records.has(item.alias) &&
       (item.parents === undefined || Array.isArray(item.parents)), 'Invalid inherited theory data.', 422);
     safeMetadata(item);
-    const matched = await resolveImport(env, url, item);
+    // During a split a prerequisite may be a private, server-built
+    // snapshot awaiting the same atomic commit as this manuscript.
+    const pending = staged?.get(item.publicationId);
+    if (pending) requireValue(await digest(item.source)===pending.hash,unverified,422);
+    const matched = pending || await resolveImport(env, url, item);
     const claimed = (item.parents || []).map(alias => records.get(alias));
     let valid;
     if (Object.hasOwn(item,'boundAncestors')) {
@@ -1048,6 +1052,7 @@ function published(record) {
   if (stats) delete stats.editionState;
   return { ...row, adaGenerated:!!adaGenerated, latestId:row.latestId||row.id, version:'v'+edition,
     parents:JSON.parse(parents), ancestors:JSON.parse(ancestors),
+    ...(state?.split ? {split:state.split} : {}),
     ...(state?.extensions?.length ? {extends:state.extensions} : {}),
     ...(state?.updateId ? {updated:true,previousSources:state.previousSources,
       previousManuscriptHashes:[...new Set(state.previousSources.flatMap(s=>s.hashes))].filter(h=>h!==row.manuscriptHash)} : {}),
@@ -1373,10 +1378,10 @@ async function publish(request, url, env, user, updateId=null) {
   return json({publication:{...published(row),adaProofs,adaGenerated:!!originHash,deductions:archive.deductions,pythonReady:true}},201);
 }
 
-async function editionFiles(db, ancestors, edition, python, report, editionState, methods) {
-  const chain=ancestors.length ? (await db.prepare(`SELECT p.id,p.title,'v'||p.edition AS version
+async function editionFiles(db, ancestors, edition, python, report, editionState, methods, preparedChain) {
+  const chain=preparedChain ?? (ancestors.length ? (await db.prepare(`SELECT p.id,p.title,'v'||p.edition AS version
     FROM json_each(?) s JOIN publications p ON p.id=s.value ORDER BY s.key`)
-    .bind(JSON.stringify(ancestors)).all()).results : [];
+    .bind(JSON.stringify(ancestors)).all()).results : []);
   requireValue(chain.length===ancestors.length,unverified,422);
   let archive;
   try {
@@ -1551,6 +1556,17 @@ async function route(request, env) {
   const path = url.pathname;
   if (method === 'GET' && path === '/api/google/config') return googleChallenge(request, url, env);
   if (method === 'GET' && path === '/api/session') return json({ user: await signedIn(request, url, db) });
+  const split = path.match(/^\/api\/publications\/([a-z0-9_-]{1,64})\/split(?:\/([a-z0-9-]{36})\/(next|check|commit|receipt))?$/);
+  if (split) {
+    const user=await signedIn(request,url,db);
+    requireValue(user,'Sign in as the author to split this theory.',401);
+    const {theorySplit}=await import('./theory-split.mjs');
+    return theorySplit(request,env,url,user,split.slice(1),{
+      input,json,rate,uid,timestamp,digest,requireValue,Problem,checkerVersions,workspaceBody,
+      fileHeaders,effectiveCover,validateCover,safeMetadata,splitFile,savedManuscript,
+      proofDetails,validatePublication,publicationProofs,editionFiles,draftStructure
+    });
+  }
   const library = path.match(/^\/api\/libraries(?:\/([a-z0-9_-]{1,64}))?$/);
   if (library) {
     return libraries(request, library[1], db, await signedIn(request, url, db),
