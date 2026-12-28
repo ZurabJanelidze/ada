@@ -109,6 +109,37 @@ test('category import rejects changes of ownership, edition data, previous sourc
   await assert.rejects(categoryInsert({...item,archive:{...archive,digest:hash('bad')}}),/archive/);
 });
 
+test('a reviewed continuation keeps the old draft, checks the family and honours reserved edition numbers',async t=>{
+  const {db,select,item,commit}=fixture(t);
+  commit(await categoryInsert({...item,newDraftId:'old'}));
+  const old=select("SELECT * FROM publications WHERE id='gct'")[0];
+  const text="Theory 1.\n# New section.\n",sourceHash=hash(text);
+  const newer={...item,id:'gct2',newDraftId:'new',raw:text,sourceHash,hash:sourceHash,edition:2,
+    prior:{id:'gct',hash:item.hash,edition:1,series:'old'},
+    proofStats:JSON.stringify({...JSON.parse(item.proofStats),sourceHash})};
+  const sql=await categoryInsert(newer);
+  for(const change of [
+    "UPDATE publications SET next_edition=3 WHERE id='gct'",
+    "UPDATE publications SET manuscript_hash='changed' WHERE id='gct'",
+    "UPDATE publications SET series_id='d' WHERE id='gct'",
+    "INSERT INTO publication_covers(publication_id,cover) VALUES('gct',json_object('title','Other'))"
+  ]){
+    db.exec('BEGIN');
+    db.exec(change);
+    assert.throws(()=>db.exec(sql),/CHECK constraint/);
+    db.exec('ROLLBACK');
+  }
+  commit(sql);
+  assert.deepEqual(select("SELECT * FROM publications WHERE id='gct'")[0],old);
+  assert.equal(select("SELECT raw FROM drafts WHERE id='old'")[0].raw,item.raw);
+  assert.equal(select("SELECT source_publication_id FROM drafts WHERE id='new'")[0].source_publication_id,'gct');
+  const row=select("SELECT * FROM publications WHERE id='gct2'")[0];
+  assert.equal(row.series_id,'old');
+  assert.equal(row.edition,2);
+  assert.equal(row.raw,text);
+  assert.throws(()=>commit(sql),/CHECK constraint/);
+});
+
 test('a large private source is read in bounded pages and requires an exact inventory',async t=>{
   const {randomBytes}=await import('node:crypto');
   const {encodeSource}=await import('../worker/workspace-source.mjs');

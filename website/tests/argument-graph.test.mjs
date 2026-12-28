@@ -90,7 +90,62 @@ test('an inheriting proof cites the selected theory across every level, includin
   assert.equal(g.nodes.get(edge.to).stamp,'1.2');
 });
 
-test('layout is deterministic, finite and genuinely three dimensional at both scales',()=>{
+function inheritance(){
+  // As in a published manuscript, the ordered imports include indirect
+  // prerequisites. The catalogue need not put parents before children.
+  const docs=[
+    ['Principles'],['Cardinals','Principles','Sets','Relations','Functions','Ordinals'],
+    ['Functions','Principles','Sets','Relations'],['Ordinals','Principles','Sets'],
+    ['Peano','Principles'],['Sets','Principles'],['Relations','Principles','Sets']
+  ].map(([id,...imports],i)=>({id,title:id,role:i?'inheritor':'root',imports,
+    source:'Theory 1.\n# Section (First):\nAxiom 1.1. P.'}));
+  const g=new ArgumentGraph(globalThis.ADAArgumentModel.build(docs)).project();
+  const id=title=>g.order.find(n=>n.label===title).id;
+  const green=()=>g.shown.filter(n=>n.kind==='inheritor').map(n=>n.label).sort();
+  function toggle(title){g.toggle(id(title));g.project()}
+  return {g,id,green,toggle};
+}
+
+test('the overview and each expansion show just the immediate inheritors',()=>{
+  const {g,id,green,toggle}=inheritance();
+  assert.deepEqual(green(),['Peano','Sets']);
+  toggle('Sets');
+  assert.deepEqual(green(),['Ordinals','Peano','Relations','Sets']);
+  toggle('Relations');
+  assert.deepEqual(green(),['Functions','Ordinals','Peano','Relations','Sets']);
+  toggle('Sets');
+  assert.deepEqual(green(),['Peano','Sets']);
+  g.reveal(id('Cardinals'));g.project();
+  assert.deepEqual(green(),['Cardinals','Ordinals','Peano','Relations','Sets']);
+  g.overview();g.project();
+  assert.deepEqual(green(),['Peano','Sets']);
+  g.fold(true,true);g.project();
+  assert.equal(g.shown.length,g.nodes.size);
+  assert.equal(g.canExpand(),false);
+});
+
+test('a shared theory has one subtree and an upward link from each open direct parent',()=>{
+  const {g,id,green,toggle}=inheritance();
+  for(const name of ['Sets','Relations','Functions','Cardinals'])toggle(name);
+  const join=id('Cardinals');
+  assert.equal(g.nodes.get(join).parent,id('Functions'));
+  assert.deepEqual(g.extraLinks,[]);
+  toggle('Ordinals');
+  assert.deepEqual(g.extraLinks,[{id:join,parent:id('Ordinals')}]);
+  assert.equal(green().filter(t=>t==='Cardinals').length,1);
+  const positions=layout(g);
+  for(const {id,parent} of g.shown.concat(g.extraLinks))if(parent)
+    assert.ok(positions.get(id).y<positions.get(parent).y);
+  toggle('Functions');
+  assert.equal(g.nodes.get(join).parent,id('Ordinals'));
+  assert.deepEqual(g.extraLinks,[]);
+  assert.ok(g.open.has(join));
+  assert.ok(g.shown.some(n=>n.parent===join));
+  toggle('Ordinals');
+  assert.ok(!g.open.has(join)&&!green().includes('Cardinals'));
+});
+
+test('layout is deterministic, bottom-up, finite and three dimensional at both scales',()=>{
   const g=tree();
   for(const n of [12,2000]){
     if(n>12){
@@ -103,6 +158,8 @@ test('layout is deterministic, finite and genuinely three dimensional at both sc
     assert.deepEqual(coords,layout(g));
     assert.ok([...coords.values()].every(v=>Object.values(v).every(Number.isFinite)));
     assert.ok(new Set([...coords.values()].map(p=>p.z)).size>5);
+    for(const node of g.shown)if(node.parent)
+      assert.ok(coords.get(node.id).y<coords.get(node.parent).y);
   }
   const view=basis(.79,-.4);
   const world=view.inverse(43,-21,7),camera=view.rotate(world);

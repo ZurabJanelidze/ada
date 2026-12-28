@@ -44,6 +44,9 @@ test('local gzip files preserve scopes and strip proof, display, and cover heade
   assert.equal(root.displays.showTheoryNumbers, false);
   assert.equal(root.boolean, true);
   assert.deepEqual(root.imports, [p.id, q.id]);
+  assert.deepEqual(root.directParents, [q.id]);
+  assert.deepEqual(q.directParents, [p.id]);
+  assert.deepEqual(p.directParents, []);
   assert.deepEqual(root.aliases, ['P', 'Q']);
   assert.deepEqual(q.imports, [p.id]);
   assert.deepEqual(q.importNames, [{'1.2':'first'}]);
@@ -74,6 +77,8 @@ test('published maps follow pinned ancestry, including transitive users and sepa
     ['grandchild','inheritor'],['other','import'],['stillPinned','inheritor']]);
   const [, child, grandchild] = documents;
   assert.deepEqual(grandchild.imports, ['old','other','child']);
+  assert.deepEqual(grandchild.directParents, ['other','child']);
+  assert.deepEqual(child.directParents, ['old']);
   assert.deepEqual(grandchild.aliases, ['Older','other','child']);
   assert.deepEqual(child.aliases, ['old']);
   assert.deepEqual(warnings, []);
@@ -90,6 +95,7 @@ test('legacy parent-only chains and diamonds load once, tolerating one unavailab
   const {documents, warnings} = structuredClone(await api.published('a', rows));
   assert.deepEqual(documents.map(d => d.id), ['a','b','c','d']);
   assert.ok(documents.slice(1).every(d => d.role === 'inheritor'));
+  assert.deepEqual(documents.map(d => d.directParents), [[], ['a'], ['a'], ['b','c']]);
   assert.equal(requests.length, 5);
   assert.ok(warnings.some(w => /load e.*503/.test(w)));
   await assert.rejects(api.published('e', rows), /503/);
@@ -135,8 +141,61 @@ test('archived sources and rebound prerequisites keep the IDs of the actual manu
   assert.deepEqual(documents.map(d => d.id), ['c','a2','b','d']);
   assert.deepEqual(documents[0].imports, ['a2','b']);
   assert.deepEqual(documents[2].imports, ['a2']);
+  assert.deepEqual(documents.map(d => d.directParents), [['b'], [], ['a2'], ['c']]);
   assert.equal(documents[0].source, source('earlier'));
   assert.equal(documents[3].role, 'inheritor');
+});
+
+test('only one generation is direct even when every alias is inherited through several paths', async () => {
+  const {api} = setup();
+  const chain = [
+    item('Principles'), item('Sets',['Principles']), item('Relations',['Principles','Sets']),
+    item('Functions',['Principles','Sets','Relations']), item('Ordinals',['Principles','Sets']),
+    item('Arithmetic',['Ordinals']), item('Other')
+  ];
+  const {documents} = structuredClone(await api.local(ada(chain, source('Cardinals'), true)));
+  assert.deepEqual(documents[0].imports, chain.map(d => d.alias));
+  assert.deepEqual(documents.map(d => d.directParents), [
+    ['Functions','Arithmetic','Other'], [], ['Principles'], ['Sets'], ['Relations'], ['Sets'], ['Ordinals'], []
+  ]);
+});
+
+test('a published snapshot can rebind an intermediate without pulling in its former parent', async () => {
+  const rows = [
+    row('old', [], {latestId:'new'}), row('new'), row('mid',['old'], {ancestors:['old']}),
+    row('other'), row('top',['mid','other'], {ancestors:['new','mid','other']})
+  ];
+  const imports = [item('new'),item('mid',['new'],{boundAncestors:['old']}),item('other')];
+  const {api, requests} = setup(rows, {top:ada(imports,source('top'))});
+  const {documents} = structuredClone(await api.published('new',rows));
+  assert.deepEqual(documents.map(d => [d.id,d.role,d.directParents]), [
+    ['new','root',[]], ['top','inheritor',['mid','other']], ['mid','inheritor',['new']], ['other','import',[]]
+  ]);
+  assert.equal(requests.length,2);
+});
+
+test('the API identifies immediate parents in older publications with incomplete nested aliases', async () => {
+  const rows = [row('a'), row('b',['a']), row('c',['b'],{ancestors:['a','b']})];
+  const files = {b:ada([item('a')],source('b')), c:ada([item('a'),item('b')],source('c'))};
+  const {api} = setup(rows, files);
+  const {documents} = structuredClone(await api.published('a',rows));
+  assert.deepEqual(documents[2].imports,['a','b']);
+  assert.deepEqual(documents[2].directParents,['b']);
+});
+
+test('a missing intermediate is recovered from an embedded copy or its disconnected branch is omitted', async () => {
+  const rows = [row('a'), row('b',['a']), row('c',['b'],{ancestors:['a','b']})];
+  const files = {b:false, c:ada([item('a'),item('b',['a'])],source('c'))};
+  const {api} = setup(rows, files);
+  const rescued = structuredClone(await api.published('a',rows));
+  assert.deepEqual(rescued.documents.map(d => [d.id,d.role,d.directParents]), [
+    ['a','root',[]], ['c','inheritor',['b']], ['b','inheritor',['a']]
+  ]);
+  assert.deepEqual(rescued.documents[1].imports,['a','b']);
+  files.c = ada([item('a')],source('c'));
+  const broken = structuredClone(await api.published('a',rows));
+  assert.deepEqual(broken.documents.map(d => d.id),['a']);
+  assert.ok(broken.warnings.some(w => w.includes('connect c to a')));
 });
 
 test('identical published bodies require an explicit disambiguating publication link', async () => {

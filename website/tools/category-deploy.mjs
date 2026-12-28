@@ -1,4 +1,4 @@
-// Explicit first editions, outside the website upload. Never infer the
+// Explicit reviewed editions, outside the website upload. Never infer the
 // manuscript from a title, the newest Downloads file, or an old draft.
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
@@ -104,15 +104,17 @@ async function prepare(source,dependencies,tmp,log){
     scan.adaGenerated=!!origin;
     const structureLines=worker.draftStructure(raw,scan);
     assert(structureLines,'Incomplete structure report.');
-    const {proofStats,archive}=await worker.editionFiles(db,m.ancestors,{id,title,version:'v1'},
+    const edition=source.edition??1;
+    const {proofStats,archive}=await worker.editionFiles(db,m.ancestors,{id,title,version:'v'+edition},
       python,report,{adaProofs,extensions:m.extensions},methods);
     if(!archiveDigest||archive.digest!==archiveDigest){
       log('Replaying the checked Python archive for '+title+'…');
+      writeFileSync(join(tmp,'ada.py'),kernels['60'],{mode:0o600});
       writeFileSync(join(tmp,'checked.zip'),Buffer.from(archive.parts.join(''),'base64'),{mode:0o600});
       await runPython(tmp,'certify.py',['replay',archive.digest,String(m.ancestors.length+1)]);
     }
     log('Verified '+archive.deductions+' local deductions. Structure grade '+scan.saturationBadge+'.');
-    return {id,title,raw,sourceHash,summary:source.summary,hash:m.hash,proofStats,structureLines,
+    return {id,title,edition,raw,sourceHash,summary:source.summary,hash:m.hash,proofStats,structureLines,
       archive,origin,parents:m.parents,ancestors:m.ancestors,dependencies};
   }finally{index.close()}
 }
@@ -140,11 +142,12 @@ function storedSource(query,ref,label){
 async function verified(query,source,id,expected){
   const ref=key(id),{title,n}=source;
   const [p]=query(
-    "SELECT p.author,p.title,p.edition,p.manuscript_hash,substr(p.raw,1,160) AS prefix,"+
+    "SELECT p.author,p.title,p.edition,coalesce(p.series_id,p.draft_id) AS family,p.manuscript_hash,substr(p.raw,1,160) AS prefix,"+
     "length(CAST(p.raw AS BLOB)) AS bytes,p.proof_stats,p.structure_lines,p.ancestors,p.parents "+
     "FROM publications p JOIN drafts d ON d.id=p.draft_id JOIN accounts a ON d.owner=a.id "+
     "WHERE p.id="+ref+" AND a.username='"+author+"'","reading the saved edition");
-  assert(p&&p.author===author&&p.title===title&&p.manuscript_hash===source.hash&&p.structure_lines&&p.edition===1,
+  assert(p&&p.author===author&&p.title===title&&p.manuscript_hash===source.hash&&p.structure_lines&&
+    p.edition===(source.edition??1)&&(!source.prior||p.family===source.prior.series),
     'The stored edition differs from the selected manuscript. No replacement was attempted.');
   if(p.prefix.startsWith('@ada-source:')){
     assert(storedSource(query,p.prefix,'published manuscript')===source.raw,'Stored source differs from the selected file.');
@@ -178,21 +181,35 @@ async function verified(query,source,id,expected){
     parts.push(...rows);
   }
   assert(await archiveBytes(parts.map(part=>({...zip,...part}))), 'The stored Python archive could not be verified.');
-  if(expected)assert(p.edition===1&&p.proof_stats===expected.proofStats&&p.structure_lines===expected.structureLines&&
+  if(expected)assert(p.edition===expected.edition&&p.proof_stats===expected.proofStats&&p.structure_lines===expected.structureLines&&
     p.parents===JSON.stringify(expected.parents)&&zip.payload_hash===expected.archive.digest&&
     zip.deductions===expected.archive.deductions,'The stored edition differs from its verified publication package.');
 }
 
 async function planEdition(source,owner,query,pending,tmp,log){
   const {title}=source;
-  assert(['General Category Theory','Universal Algebra','Abelian Categories'].includes(title));
+  assert(['General Category Theory','Universal Algebra','Abelian Categories','Pointed Varieties with Normal Projections'].includes(title));
   const ids=source.m.imports.map(i=>key(i.publicationId)).join(',');
   log('Looking for an existing edition of '+title+'…');
   const existing=query(
-    "SELECT p.id FROM publications p JOIN drafts d ON d.id=p.draft_id JOIN accounts a ON d.owner=a.id "+
+    "SELECT p.id,p.title,p.author,p.manuscript_hash,p.use_boolean,p.edition,coalesce(p.series_id,p.draft_id) AS family,"+
+    "coalesce(p.next_edition,p.edition+1) AS next,coalesce(json_extract(c.cover,'$.title'),p.title) AS display "+
+    "FROM publications p JOIN drafts d ON d.id=p.draft_id JOIN accounts a ON d.owner=a.id "+
     "LEFT JOIN publication_covers c ON c.publication_id=p.id WHERE a.username='"+author+"' AND ("+
     "lower(trim(p.title))=lower('"+title+"') OR lower(trim(json_extract(c.cover,'$.title')))=lower('"+title+"') "+
     "OR p.manuscript_hash='"+source.hash+"')",'looking for an existing edition');
+  if(source.prior){
+    // Continue only the pinned history. Other titles and similar editions
+    // cannot supply a family ID, even if they belong to the same account.
+    const k=existing.findIndex(p=>p.id===source.prior.id);
+    const prev=existing[k];
+    assert(prev&&prev.title===title&&prev.display===title&&prev.author===author&&prev.use_boolean===0&&
+      prev.edition===source.prior.edition&&prev.manuscript_hash===source.prior.hash,
+      'The reviewed predecessor of '+title+' is missing or has changed. No new editions were submitted.');
+    assert(prev.next===source.edition,'The next edition number has changed for '+title+'. Check its publication history.');
+    source={...source,prior:{...source.prior,series:prev.family}};
+    existing.splice(k,1);
+  }
   if(existing.length){
     assert.equal(existing.length,1,'Several editions already exist. No edition was changed.');
     if(source.id)assert.equal(existing[0].id,source.id,'A different edition already exists for '+title+'. No changes.');
@@ -210,8 +227,8 @@ async function planEdition(source,owner,query,pending,tmp,log){
   for(const {item:a} of pending){
     if(source.m.imports.some(i=>i.publicationId===a.id)){
       assert(a.newDraftId&&!dependencies.some(d=>d.id===a.id),'Conflicting prerequisite edition.');
-      dependencies.push({id:a.id,title:a.title,edition:1,ancestors:JSON.stringify(a.ancestors),manuscript_hash:a.hash,
-        series_id:a.newDraftId,draft_id:a.newDraftId,previous:null});
+      dependencies.push({id:a.id,title:a.title,edition:a.edition,ancestors:JSON.stringify(a.ancestors),manuscript_hash:a.hash,
+        series_id:a.prior?.series??a.newDraftId,draft_id:a.newDraftId,previous:null});
     }
   }
   assert.equal(dependencies.length,source.m.imports.length,'One or more pinned prerequisite editions are missing.');
@@ -229,12 +246,13 @@ async function planEdition(source,owner,query,pending,tmp,log){
   try{item=await prepare(source,dependencies,tmp,log)}
   finally{clearInterval(progress)}
   item.ownerId=owner.id;
+  item.prior=source.prior;
   item.draft=draft;
   if(!draft)item.newDraftId=randomUUID();
   pending.push({source,item,sql:await categoryInsert(item)});
 }
 
-export async function installCategory({source,sources=[source],tmp,select,apply,log=console.log}){
+export async function installCategory({source,sources=[source],tmp,select,apply,log=console.log,retryMode}){
   const query=categoryReader(select,log);
   const [owner]=query(
     "SELECT a.id FROM accounts a JOIN workspace_unlimited w ON w.owner=a.id WHERE a.username='"+author+"'",
@@ -253,7 +271,7 @@ export async function installCategory({source,sources=[source],tmp,select,apply,
       const ids=pending.map(({item})=>key(item.id)).join(',');
       saved=query("SELECT id FROM publications WHERE id IN ("+ids+")",'checking the upload receipt');
     }catch(lookup){
-      const mode=sources.length===1?'--publish-category':'--publish-algebra';
+      const mode=retryMode??(sources.length===1?'--publish-category':'--publish-algebra');
       throw Error(error.message+' '+lookup.message+' Rerun '+mode+' to check the existing editions.');
     }
     if(saved.length!==pending.length)throw error;
@@ -261,6 +279,6 @@ export async function installCategory({source,sources=[source],tmp,select,apply,
   for(const {source:book,item} of pending){
     log('Reading back '+item.title+' and its Python archive…');
     await verified(query,book,item.id,item);
-    log('Verified '+item.title+' v1 · '+address(item.id));
+    log('Verified '+item.title+' v'+item.edition+' · '+address(item.id));
   }
 }

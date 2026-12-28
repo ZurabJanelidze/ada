@@ -1,4 +1,4 @@
-// A first edition only. The caller runs one D1 file import via deploy.sh.
+// Append-only publication. The caller runs one D1 file import via deploy.sh.
 import assert from 'node:assert/strict';
 import {createHash,randomUUID} from 'node:crypto';
 import {checkerVersion} from '../worker/checker-versions.mjs';
@@ -13,7 +13,7 @@ const positive=n=>Number.isSafeInteger(n)&&n>0;
 
 export async function categoryInsert(item){
   const {raw,sourceHash,hash,proofStats,archive,origin,structureLines,draft,dependencies,parents,ancestors}=item;
-  assert(['General Category Theory','Universal Algebra','Abelian Categories'].includes(item.title)&&identifier(item.id)&&identifier(item.ownerId)&&
+  assert(['General Category Theory','Universal Algebra','Abelian Categories','Pointed Varieties with Normal Projections'].includes(item.title)&&identifier(item.id)&&identifier(item.ownerId)&&
     typeof raw==='string'&&raw.trim()&&!raw.includes('\0')&&sha(raw)===sourceHash&&digest(hash),
     'Unexpected category theory manuscript.');
   const stats=JSON.parse(proofStats);
@@ -70,11 +70,29 @@ export async function categoryInsert(item){
   const owner=hex(item.ownerId),author=hex('zurabjanelidze'),title=hex(item.title),id=hex(item.id);
   if(item.newDraftId)assert(!draft&&identifier(item.newDraftId),'Invalid new draft ID.');
   const draftId=hex(draft?.id??item.newDraftId??randomUUID()),stamp=hex(new Date().toISOString());
+  const prior=item.prior,edition=item.edition??1;
+  assert(positive(edition)&&(prior ? !draft&&identifier(prior.id)&&identifier(prior.series)&&
+    digest(prior.hash)&&prior.edition===1&&edition===2 : edition===1),'Unexpected edition history.');
+  const family=prior?hex(prior.series):draftId;
   requireRow('EXISTS(SELECT 1 FROM accounts a JOIN workspace_unlimited w ON w.owner=a.id WHERE a.id='+
     owner+' AND a.username='+author+')');
+  // Recheck the exact predecessor under the same write lock as the new
+  // draft. Deleting a later edition can reserve its number permanently.
+  if(prior){
+    requireRow('EXISTS(SELECT 1 FROM publications p JOIN drafts d ON d.id=p.draft_id '+
+      'LEFT JOIN publication_covers c ON c.publication_id=p.id WHERE p.id='+hex(prior.id)+
+      ' AND p.author='+author+' AND d.owner='+owner+' AND p.title='+title+
+      " AND coalesce(json_extract(c.cover,'$.title'),p.title)="+title+
+      ' AND p.use_boolean=0 AND p.manuscript_hash='+hex(prior.hash)+
+      ' AND coalesce(p.series_id,p.draft_id)='+family+' AND p.edition='+prior.edition+
+      ' AND coalesce(p.next_edition,p.edition+1)='+edition+' AND NOT EXISTS('+
+      'SELECT 1 FROM publications q WHERE coalesce(q.series_id,q.draft_id)='+family+
+      ' AND q.edition>p.edition))');
+  }
   requireRow('NOT EXISTS(SELECT 1 FROM publications p JOIN drafts d ON d.id=p.draft_id '+
     'LEFT JOIN publication_covers c ON c.publication_id=p.id WHERE p.id='+id+
-    ' OR p.draft_id='+draftId+' OR p.series_id='+draftId+' OR ((p.author='+author+' OR d.owner='+owner+') AND ('+
+    ' OR p.draft_id='+draftId+' OR p.series_id='+draftId+' OR ((p.author='+author+' OR d.owner='+owner+')'+
+    (prior?' AND p.id<>'+hex(prior.id):'')+' AND ('+
     'p.manuscript_hash='+hex(hash)+' OR lower(trim(p.title))=lower('+title+') OR '+
     "lower(trim(json_extract(c.cover,'$.title')))=lower("+title+'))))');
   for(const d of dependencies){
@@ -91,8 +109,8 @@ export async function categoryInsert(item){
     requireRow('EXISTS(SELECT 1 FROM drafts WHERE id='+draftId+' AND owner='+owner+
       ' AND source_publication_id IS NULL AND revision='+draft.revision+' AND raw='+stored+')');
   }else{
-    add('INSERT INTO drafts(id,owner,title,raw,revision,updated_at,structure_lines) VALUES('+
-      [draftId,owner,title,stored,1,stamp,structure].join(',')+')');
+    add('INSERT INTO drafts(id,owner,title,raw,revision,updated_at,structure_lines,source_publication_id) VALUES('+
+      [draftId,owner,title,stored,1,stamp,structure,prior?hex(prior.id):'NULL'].join(',')+')');
     source.parts.forEach((part,i)=>add('INSERT INTO workspace_source_parts(source,part,data) VALUES('+
       stored+','+i+','+value(part)+')'));
   }
@@ -103,7 +121,7 @@ export async function categoryInsert(item){
   }
   add('INSERT INTO publications(id,draft_id,revision,series_id,edition,author,title,raw,manuscript_hash,'+
     'use_boolean,parents,ancestors,summary,published_at,proof_stats,ada_source_hash,structure_lines) '+
-    'SELECT '+id+',id,revision,id,1,'+author+','+title+',raw,'+hex(hash)+',0,'+value(direct)+','+
+    'SELECT '+id+',id,revision,'+family+','+edition+','+author+','+title+',raw,'+hex(hash)+',0,'+value(direct)+','+
     value(lineage)+','+value(item.summary)+','+stamp+','+value(proofStats)+','+hex(origin)+','+structure+
     ' FROM drafts WHERE id='+draftId);
   add('INSERT INTO publication_python(publication_id,edition,ancestors,source_hash,checker_version,format,'+

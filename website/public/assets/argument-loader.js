@@ -148,13 +148,21 @@
 
   function documents(file, edition, byId, options, warnings) {
     const list = [], aliases = new Map(), used = new Set([edition?.id]);
+    const ancestry = new Map();
     const ids = edition && lineage(edition);
     if (edition?.ancestors && ids.length !== file.imports.length)
       warnings.push('The embedded prerequisites of ' + edition.title + ' differ from the catalogue.');
     function bind(doc, names) {
       const parents = names.map(name => aliases.get(name)).filter(Boolean);
       if (parents.length !== names.length) warnings.push('Some prerequisites of ' + doc.title + ' are unavailable.');
-      return {...doc, imports:parents.map(p => p.id), aliases:parents.map(p => p.alias),
+      // A file's ordered aliases include indirect imports needed by the
+      // parser. Compute one-step links separately from the aliases actually
+      // bound here. Older copies may only list each item's direct parents.
+      const imports = parents.map(p => p.id);
+      const indirect = new Set(imports.flatMap(id => ancestry.get(id)));
+      const directParents = imports.filter(id => !indirect.has(id));
+      ancestry.set(doc.id, [...new Set([...imports, ...indirect])]);
+      return {...doc, imports, directParents, aliases:parents.map(p => p.alias),
         importNames:parents.map(p => p.names)};
     }
     for (const [i, item] of file.imports.entries()) {
@@ -219,6 +227,16 @@
     for (const key of ['version','latestId','ancestors','parents']) if (p[key] != null) edition[key] = p[key];
     const file = await readFile(p.raw, options.signal);
     const pack = documents(file, edition, byId, {}, warnings);
+    // Publication metadata carries the direct IDs even for legacy files
+    // missing the per-item ancestry. Local and rebound copies instead keep
+    // the exact bindings calculated above, independent of newer editions.
+    if (Array.isArray(edition.parents) && edition.parents.length) {
+      const direct = new Set(edition.parents.filter(validId));
+      const matches = pack.root.directParents.filter(id => direct.has(id));
+      // If an intermediate source is absent, retain its ID for the
+      // connectivity check. Never attach a grandchild to its grandparent.
+      pack.root.directParents = matches.concat([...direct].filter(id => !pack.root.imports.includes(id)));
+    }
     return {...pack, edition};
   }
 
@@ -230,7 +248,6 @@
     function addImports(items) {
       for (const item of items) {
         if (docs.has(item.id)) continue;
-        if (reachable.has(item.id)) item.role = 'inheritor';
         docs.set(item.id, item);
       }
     }
@@ -252,6 +269,29 @@
         docs.set(root.id, {...root, role:'inheritor'});
         addImports(imports);
       });
+    }
+    // Only follow actual one-step links from the loaded edition. An
+    // intermediate may have survived inside another publication even if
+    // its request failed, or be rebound in that particular snapshot.
+    const children = new Map();
+    for (const doc of docs.values()) for (const parent of doc.directParents) {
+      if (!children.has(parent)) children.set(parent, []);
+      children.get(parent).push(doc.id);
+    }
+    const connected = new Set([pack.root.id]);
+    for (const id of connected) for (const child of children.get(id) || []) connected.add(child);
+    // Keep each visible manuscript's complete citation context. A broken
+    // inheritance chain cannot create a shortcut to the starting theory.
+    const retained = new Set(connected);
+    for (const id of retained) for (const parent of docs.get(id).imports) {
+      if (docs.has(parent)) retained.add(parent);
+    }
+    for (const [id, doc] of docs) {
+      if (id === pack.root.id) continue;
+      if (reachable.has(id) && !connected.has(id))
+        warnings.push('Could not connect ' + doc.title + ' to ' + pack.root.title + ' through its direct parents.');
+      if (!retained.has(id)) docs.delete(id);
+      else doc.role = connected.has(id) ? 'inheritor' : 'import';
     }
     return {documents:[...docs.values()], warnings:[...new Set(warnings)]};
   }

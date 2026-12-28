@@ -52,11 +52,14 @@
       this.canvas.width=Math.round(this.w*dpr);
       this.canvas.height=Math.round(this.h*dpr);
       this.pen.setTransform(dpr,0,0,dpr,0,0);
+      if(this.graph)this.places=ADAArgumentGraph.layout(this.graph,this.w/this.h);
       this.fit();
     }
     reset(){
       this.offsets.clear();
-      this.yaw=-.24;this.pitch=.21;this.scale=1;this.x=this.y=0;
+      // Keep screen height independent of horizontal distance in the
+      // initial view, even for a band thousands of nodes across.
+      this.yaw=-.14;this.pitch=0;this.scale=1;this.x=this.y=0;
       this.hover=null;
       this.fit();
     }
@@ -69,10 +72,10 @@
       if(reset) this.reset();
       this.hover=null;
       this.actions.hover(null);
-      this.places=ADAArgumentGraph.layout(graph);
+      this.places=ADAArgumentGraph.layout(graph,this.w/this.h);
       this.visible=[];this.labelBoxes=[];
       this.points=new Map(graph.shown.map(n=>[n.id,{n}]));
-      this.tree=graph.shown.filter(n=>n.parent!=null);
+      this.tree=graph.shown.filter(n=>n.parent!=null).concat(graph.extraLinks);
       this.fit();
       // Keep the active branch under the pointer when exploring up close.
       if(retain&&this.points.has(anchor)){
@@ -311,7 +314,9 @@
       const ctx=this.pen,w=this.w,h=this.h;
       const rank=p=>hot(p.n.id)?-2:neighbors.has(p.n.id)?-1:p.n.depth;
       const candidates=visible.filter(p=>hot(p.n.id)||(this.labels&&(p.r>4.3||p.n.depth<=1||neighbors.has(p.n.id))));
-      candidates.sort((a,b)=>rank(a)-rank(b)||b.depth-a.depth);
+      candidates.sort((a,b)=>rank(a)-rank(b)||
+        Number(b.n.kind==='inheritor')-Number(a.n.kind==='inheritor')||
+        (w<550&&a.n.kind==='inheritor'?a.x-b.x:b.depth-a.depth));
       const boxes=this.labelBoxes=[];
       const intersects=(a,b)=>a.x<b.x+b.w&&b.x<a.x+a.w&&a.y<b.y+b.h&&b.y<a.y+a.h;
       // Group obstacles by screen row so a large selection does not turn
@@ -336,15 +341,18 @@
         const n=p.n,active=hot(n.id),focal=active||neighbors.has(n.id);
         const primary=n.depth===0||n.kind==='section'||n.kind==='inheritor'||n.kind==='import';
         let label=n.label;
+        if(w<550&&!active&&n.kind==='inheritor')label=label.replace(/ · v\d+$/,'');
         if(n.stamp&&label.includes(' · ')&&!n.component)label=label.replace(/^[A-Za-z-]+\s+(?=\d)/,'');
         if(w<550&&!primary&&n.stamp&&!n.component)label=label.split(' · ')[0];
-        const max=active?44:primary?27:w<640?14:27;
+        const max=active?44:w<550&&n.kind==='section'?15:primary?27:w<640?14:27;
         if(label.length>max)label=label.slice(0,max-1).trimEnd()+'…';
         ctx.font=(primary||active?'600 ':'500 ')+(primary?13:12)+'px -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif';
         const width=ctx.measureText(label).width+12;
         const offset=p.r+8;
         let box;
-        for(const [x,y] of [[-width/2,offset],[-width/2,-offset-21],[offset,-10],[-offset-width,-10]]){
+        const placements=[[-width/2,offset],[-width/2,-offset-21],[offset,-10],[-offset-width,-10]];
+        if(w<550&&primary)placements.push([-width+8,offset],[-width+8,-offset-21],[-8,offset],[-8,-offset-21]);
+        for(const [x,y] of placements){
           const rect={x:clamp(p.x+x,3,w-width-3),y:p.y+y,w:width,h:21};
           if(rect.y<2||rect.y+21>h-2||boxes.some(b=>intersects(b,rect))||blocked(rect))continue;
           box=rect;break;

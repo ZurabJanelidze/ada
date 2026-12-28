@@ -13,7 +13,7 @@ import {d1Failure,parseD1Receipt} from './d1-receipt.mjs';
 const mode = process.argv[2] || '';
 if (mode === '--pages-zip' && (process.argv.length !== 4 || !/\.zip$/i.test(process.argv[3])))
   throw Error('Usage: bash deploy.sh --pages-zip FILE.zip');
-if (mode !== '--pages-zip' && (process.argv.length > 3 || !['', '--check', '--github-only', '--cloudflare-only', '--migrate', '--structure-badges', '--standard-specialisations', '--check-revision', '--revise-theories', '--check-cardinals-s2', '--cardinals-s2','--check-rh','--publish-rh','--check-category','--publish-category','--check-algebra','--publish-algebra'].includes(mode)))
+if (mode !== '--pages-zip' && (process.argv.length > 3 || !['', '--check', '--github-only', '--cloudflare-only', '--migrate', '--structure-badges', '--standard-specialisations', '--check-revision', '--revise-theories', '--check-cardinals-s2', '--cardinals-s2','--check-rh','--publish-rh','--check-category','--publish-category','--check-algebra','--publish-algebra','--check-pointed','--publish-pointed'].includes(mode)))
   throw Error('Unexpected deploy option');
 // Ordinary uploads use the files already built in this workspace. Only the
 // explicit check/maintenance paths load the release inspection tools.
@@ -581,7 +581,22 @@ async function algebra(){
   await installCategory({sources,tmp,...maintenanceDB('algebra')});
 }
 
+async function pointedVarieties(){
+  const {pointedSources}=await import('./pointed-source.mjs');
+  const {installCategory}=await import('./category-deploy.mjs');
+  const sources=await pointedSources(tmp);
+  if(mode==='--check-pointed'){
+    const {checkPointed}=await import('../tests/pointed-rehearsal.mjs');
+    return checkPointed(sources,tmp);
+  }
+  mkdirSync(pages,{recursive:true});
+  writePagesConfig();
+  configureCloudflare();
+  await installCategory({sources,tmp,...maintenanceDB('pointed'),retryMode:mode});
+}
+
 async function main() {
+  if(mode==='--check-pointed'||mode==='--publish-pointed')return pointedVarieties();
   if(mode==='--check-algebra'||mode==='--publish-algebra')return algebra();
   if(mode==='--check-category'||mode==='--publish-category')return categoryTheory();
   if(mode==='--publish-rh'||mode==='--check-rh')return rhProgramme();

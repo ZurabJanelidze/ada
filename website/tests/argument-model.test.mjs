@@ -218,3 +218,21 @@ Theorem 1.3. For any x, F(x) = D(x,x).`);
   assert.ok(targets(row('1.2.1',2),'formulator').includes(row('1.2.1',1)));
   assert.ok(targets(row('1.3'),'formulator').includes(row('1.2',1)));
 });
+
+test('a raw proof address names the completed argument in its original scope',()=>{
+  const {row,targets,parent,warnings}=map(`Theory 1.
+Theorem 1.1. P.
+Conclude P. QED.
+Theorem 1.2. P.
+Conclude @3. Conclude @5. QED.
+Theory 2.
+Theorem 2.1. P.
+Conclude @3. QED.`);
+  const proof=parent(row('1.1.1'));
+  assert.equal(proof.kind,'subargument');
+  assert.equal(parent(proof),row('1.1'));
+  assert.deepEqual(targets(row('1.2.1')),[proof]);
+  assert.deepEqual(targets(row('1.2.2')),[]); // Still in progress.
+  assert.deepEqual(targets(row('2.1.1')),[]); // Unrelated theory.
+  assert.deepEqual(warnings,['Main · 2 unresolved citations']);
+});

@@ -241,7 +241,7 @@ The 3D view reads public manuscripts on demand with the publication reader. Cros
 
 Open **The Lab → Argument mapper**, choose **Argument mapper** in the publication outline, or choose **Theory → Argument mapper** in the hosted editor. The editor sends a one-time snapshot of the current manuscript and its imports directly to a new tab. You can also drop an .ada file on the map. The mapper reads sources locally. It never submits a draft, searches for a proof or changes the manuscript.
 
-The purple node represents the starting theory. Red theory nodes represent its prerequisites. Green nodes represent direct and transitive inheritors of that edition. The mapper uses the newest matching edition of each inheriting publication and preserves any other editions pinned by those manuscripts. A local manuscript gains these public links only when its body and ordered ancestry identify a published edition. An unrelated file with the same title stays independent.
+The purple starting theory sits at the bottom of the map. Red theory nodes represent its prerequisites. Green nodes show the theories that inherit the starting edition directly. Each expansion reveals the next generation above its parent. A shared theory appears once and stays visible while any of its direct parents is open. The mapper uses the newest matching edition of each inheriting publication and preserves any other editions pinned by those manuscripts. A local manuscript gains these public links only when its body and ordered ancestry identify a published edition. An unrelated file with the same title stays independent.
 
 Drag the background to rotate, use the pan tool or two fingers to pan, and scroll or pinch to zoom. Drag a node to move its branch, or Alt-drag to move it in depth. Shift-click to toggle a selection, Shift-drag to add a rectangle, or use the box tool. Double-click to toggle a branch. **Expand** and **Collapse** operate on the selection, or on the whole map with no selection. **One level** opens the next closed nodes or closes the deepest open nodes of each branch. **All levels** runs through the entire subtree. Find searches inside closed branches.
 
@@ -952,6 +952,21 @@ Existing manuscripts remain inline. Larger saves use immutable, compressed block
 Run `bash deploy.sh --publish-category` for the first edition of General Category Theory. It accepts only the reviewed `~/Downloads/General_Category_Theory.ada` and the original workspace account. It matches all seven embedded theories to their published editions, requires a complete kernel v60 report for the exact file, and replays the Python ZIP before writing. An identical saved draft can supply the publication revision. Other drafts stay unchanged. A retry verifies the stored edition and download. If a different edition already exists the command stops.
 
 Run `bash deploy.sh --check-category` for a local rehearsal. It uses the embedded dependencies and a temporary SQLite database. Both commands can reuse a temporary local proof report if its checksum, source and checker version match the verified run. Otherwise they run the native checker and structure scan again.
+
+### Publishing the four revisions for pointed varieties
+
+Run `bash deploy.sh --publish-pointed` from `ADA_Website` to publish the checked local manuscripts for `zurabjanelidze`. This command uses the four sibling theory folders and the checked Python exports in `Theories/Normal_Projections_Rebased/Pointed_Publications.json.gz`. It does not use Downloads or require an open editor.
+
+| Source folder under Theories | Publication | Edition |
+| --- | --- | --- |
+| General_Category_Theory_Hom_Sets | General Category Theory | v2 |
+| Universal_Algebra_Relatively_Free | Universal Algebra | v2 |
+| Abelian_Categories_Rebased | Abelian Categories | v2 |
+| Normal_Projections_Rebased | Pointed Varieties with Normal Projections | v1 |
+
+The uploader checks each source digest, links the new editions in memory, and validates the exact published prerequisites. It creates new drafts and preserves the existing edition histories. A single D1 import saves the missing editions, proof reports and Python downloads. The command then reads back the publications and prints their links. If the connection drops, repeat the same command to check what was stored. A changed source, conflicting history or different prerequisite stops the upload.
+
+Use `bash deploy.sh --check-pointed` for an optional local rehearsal. It exercises rollback on a failed final archive, a lost import receipt, duplicate protection and the public reader. Neither command deploys the website or applies migrations.
 
 ### Publishing the RH extensions
 

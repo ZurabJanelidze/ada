@@ -10,25 +10,62 @@
       this.selected=new Set();
       this.shown=[];
       this.root=nodes.find(n=>n.parent==null)?.id;
+      this.shared=[];
       for(const n of this.nodes.values()){
-        const parent=this.nodes.get(n.parent);
-        if(parent){
+        if(n.parents)this.shared.push(n);
+        for(const id of n.parents||[n.parent]){
+          const parent=this.nodes.get(id);
+          if(!parent)continue;
           parent.children.push(n.id);
-          if(n.component) parent.components.push(n.id);
+          if(n.component)parent.components.push(n.id);
         }
       }
-      // A preorder range indexes the descendants of any node, independent
-      // of whether the model was produced in preorder.
+      this.index();
+      this.overview();
+    }
+    // Every path through a shared edition leads to the same proof nodes.
+    // Give it one layout parent, chosen from the expanded paths. All the
+    // other open direct parents still receive hierarchy lines.
+    index(){
+      if(this.order&&!this.shared.length)return;
+      let changed=!this.order;
+      const paths=new Map(),visiting=new Set();
+      const route=id=>{
+        if(paths.has(id))return paths.get(id);
+        if(visiting.has(id))throw Error('Circular theory inheritance in this manuscript.');
+        visiting.add(id);
+        const node=this.nodes.get(id);
+        let depth=0,accessible=true;
+        if(node.parent!=null){
+          const candidates=(node.parents||[node.parent]).map(route);
+          // Prefer the deepest visible parent. This places a join above
+          // every open parent, including paths of unequal lengths.
+          candidates.sort((a,b)=>Number(b.through)-Number(a.through)||
+            b.reached-a.reached||a.depth-b.depth);
+          const best=candidates[0];
+          if(node.parent!==best.id){node.parent=best.id;changed=true}
+          depth=best.depth+1;
+          accessible=best.through;
+        }
+        const path={id,depth,through:accessible&&this.open.has(id),
+          reached:accessible?depth:paths.get(node.parent).reached};
+        paths.set(id,path);visiting.delete(id);
+        return path;
+      };
+      for(const n of this.shared)route(n.id);
+      if(!changed)return;
+      // Preorder intervals index the actual displayed subtrees. Each
+      // citation has exactly one projected pair even at a shared edition.
       this.order=[];
       const visit=(id,depth)=>{
         const node=this.nodes.get(id);
         node.depth=depth;
         node.start=this.order.push(node)-1;
-        for(const child of node.children) visit(child,depth+1);
+        for(const child of node.children)if(this.nodes.get(child).parent===id)visit(child,depth+1);
         node.end=this.order.length;
       };
       visit(this.root,0);
-      this.overview();
+      if(this.order.length!==this.nodes.size)throw Error('The theory hierarchy is disconnected or circular.');
     }
     overview(){
       this.selected.clear();
@@ -84,31 +121,55 @@
       }
       return out;
     }
-    fold(expand,recursive,ids=this.selected){
-      const scope=this.targets(ids);
-      const change=id=>{
+    canExpand(){
+      const seen=new Set();
+      const available=id=>{
+        if(seen.has(id))return false;
+        seen.add(id);
         const n=this.nodes.get(id);
-        if(!n.children.length) return;
-        if(recursive){
-          for(let i=n.start;i<n.end;i++){
-            const sub=this.order[i];
-            if(sub.children.length) expand?this.open.add(sub.id):this.open.delete(sub.id);
-          }
-        }else if(expand){
-          if(this.open.has(id)) n.children.forEach(change);
-          else this.open.add(id);
+        return n.children.length>0&&(!this.open.has(id)||n.children.some(available));
+      };
+      return this.targets().some(available);
+    }
+    fold(expand,recursive,ids=this.selected){
+      // Compute the whole change against one snapshot. If a shared child
+      // is reached twice, a one-level action still changes just one level.
+      const seen=new Set(),changes=[];
+      const visit=id=>{
+        if(seen.has(id))return;
+        seen.add(id);
+        const n=this.nodes.get(id);
+        if(!n.children.length)return;
+        if(expand){
+          if(!this.open.has(id))changes.push(id);
+          if(recursive||this.open.has(id))n.children.forEach(visit);
         }else if(this.open.has(id)){
+          if(recursive){changes.push(id);return}
           const branches=n.children.filter(c=>this.open.has(c));
-          if(branches.length) branches.forEach(change);
-          else this.open.delete(id);
+          if(branches.length)branches.forEach(visit);
+          else changes.push(id);
         }
       };
-      scope.forEach(change);
+      this.targets(ids).forEach(visit);
+      for(const id of changes)expand?this.open.add(id):this.open.delete(id);
+      if(!expand&&recursive){
+        // Close a hidden subtree, preserving a shared theory's expansion
+        // while it is still reachable through another open parent.
+        const reachable=new Set();
+        const keep=id=>{
+          if(reachable.has(id)||!this.open.has(id))return;
+          reachable.add(id);
+          this.nodes.get(id).children.forEach(keep);
+        };
+        keep(this.root);
+        for(const id of this.open)if(!reachable.has(id))this.open.delete(id);
+      }
     }
     toggle(id){
       this.fold(!this.open.has(id),this.open.has(id),new Set([id]));
     }
     project({direct=false,dependence=true,formulators=true}={}){
+      this.index();
       const visible=new Set(), frontier=new Map(), shown=[];
       // Expanded nodes keep their own direct citations but never act as
       // stand-ins for their descendants in the dependence layer.
@@ -140,110 +201,50 @@
         if(e.kind==='formulator') p.formulators++;
         else p.citations++;
       }
+      this.extraLinks=[];
+      for(const n of this.shared)if(visible.has(n.id)){
+        for(const parent of n.parents)if(parent!==n.parent&&visible.has(parent)&&this.open.has(parent))
+          this.extraLinks.push({id:n.id,parent});
+      }
       this.shown=shown;
       this.links=Array.from(pairs.values());
       return this;
     }
   }
 
-  // Allocate angular spans by visible subtree size, keeping proof lines in
-  // source order. Each level occupies its own shell, with depth varying
-  // both along a branch and across siblings.
-  function layout(graph){
-    const {shown,open,nodes}=graph;
-    const weights=new Map(), totals=[];
-    for(let i=shown.length-1;i>=0;i--){
-      const n=shown[i];
-      let w=1;
-      if(open.has(n.id)){
-        w=0;
-        for(const id of n.children) w+=weights.get(id);
+  // Grow upwards from the selected theory. Pack each depth in its own
+  // horizontal band, wrapping wide bands into staggered rows. Consecutive
+  // nodes in preorder sit together, even when the full book is expanded.
+  function layout(graph,aspect=1.5){
+    const {shown}=graph,levels=[],positions=new Map();
+    for(const n of shown)(levels[n.depth]??=[]).push(n);
+    const width=Math.max(4,Math.ceil(Math.sqrt(shown.length*Math.max(.55,Math.min(2.2,aspect)))));
+    const columns=levels.map(level=>Math.min(level.length,width));
+    const maxCols=Math.max(...columns);
+    const pitch=146,step=96;
+    let y=0;
+    for(const [depth,level] of levels.entries()){
+      const rows=Math.ceil(level.length/width),cols=Math.ceil(level.length/rows);
+      // Where only one branch opens, centre its children over it. A
+      // complete level uses the full width, with space on both sides.
+      let center=0;
+      if(depth){
+        for(const n of level)center+=positions.get(n.parent).x;
+        const slack=(maxCols-cols)*pitch/2;
+        center=Math.max(-slack,Math.min(slack,center/level.length));
       }
-      weights.set(n.id,w);
-      totals[n.depth]=(totals[n.depth]||0)+1;
-    }
-    const positions=new Map();
-    const tau=2*Math.PI;
-    const phase=i=>Math.sin(i*2.3999632297);
-    const radii=[0];
-    for(let d=1;d<totals.length;d++){
-      radii[d]=Math.max(radii[d-1]+(d===1?124:95),Math.sqrt(totals[d])*45);
-    }
-    function place(n,begin,end,z){
-      const d=n.depth,i=n.start;
-      const angle=(begin+end)*.5;
-      const r=d?radii[d]+phase(i)*Math.min(21,radii[d]*.1):0;
-      const point={
-        x:r*Math.cos(angle)*1.25,
-        y:r*Math.sin(angle),
-        z:z+(d?(Math.cos(i*2.4)*.48+Math.sin(angle*2)*.35)*100:0)
-      };
-      positions.set(n.id,point);
-      if(!open.has(n.id))return;
-      let a=begin;
-      for(const id of n.children){
-        const b=a+(end-begin)*weights.get(id)/weights.get(n.id);
-        place(nodes.get(id),a,b,point.z);
-        a=b;
+      for(const [i,n] of level.entries()){
+        if(!depth){positions.set(n.id,{x:0,y:0,z:0});continue}
+        const column=Math.floor(i/rows),row=i%rows;
+        const stagger=rows>1?((row%2)-.5)*.42:0;
+        const x=center+(column-(cols-1)/2+stagger)*pitch;
+        const phase=n.start*2.39996323;
+        const z=Math.cos(phase)*Math.min(230,55+shown.length*.03);
+        // The depth variation adds parallax. The vertical gap between
+        // bands is larger than its projection at the default camera angle.
+        positions.set(n.id,{x,y:y-row*step+Math.sin(phase)*12,z});
       }
-    }
-    place(nodes.get(graph.root),-Math.PI/2,1.5*Math.PI,0);
-    // Resolve projected collisions with a spatial hash. Unlike a pairwise
-    // force simulation this stays tractable when an entire book opens.
-    const initial=shown.map(n=>positions.get(n.id));
-    const large=shown.length>450;
-    if(large){
-      // Give dense regions area proportional to their population. Subdivide
-      // contiguous ranges so nearby steps stay close even at high depth.
-      const width=104*Math.sqrt(shown.length),height=width*.72;
-      function split(start,end,x,y,w,h){
-        if(end-start===1){
-          const p=initial[start];
-          const u=2*(x+w*(.5+phase(start)*.23))/width;
-          const v=2*(y+h*(.5+phase(start*3)*.23))/height;
-          // Bend the packed volumes into an ellipsoid.
-          const a=u*Math.sqrt(1-v*v/2),b=v*Math.sqrt(1-u*u/2);
-          p.x=width*a*.5;
-          p.y=height*b*.5;
-          p.z+=phase(start*7)*width*.18*Math.sqrt(Math.max(0,1-a*a-b*b));
-          return;
-        }
-        const mid=Math.floor((start+end)/2),q=(mid-start)/(end-start);
-        if(w>h){
-          split(start,mid,x,y,w*q,h);
-          split(mid,end,x+w*q,y,w*(1-q),h);
-        }else{
-          split(start,mid,x,y,w,h*q);
-          split(mid,end,x,y+h*q,w,h*(1-q));
-        }
-      }
-      split(0,shown.length,-width/2,-height/2,width,height);
-      Object.assign(initial[0],{x:0,y:0,z:0});
-    }else{
-      for(let pass=0;pass<28;pass++){
-        const bins=new Map();
-        let overlap=false;
-        for(let i=0;i<initial.length;i++){
-          const p=initial[i],x=Math.floor(p.x/102),y=Math.floor(p.y/68);
-          for(let a=x-1;a<=x+1;a++)for(let b=y-1;b<=y+1;b++){
-            const bin=bins.get(a*100000+b);
-            if(!bin) continue;
-            for(const q of bin){
-              const dx=p.x-q.x,dy=p.y-q.y;
-              const dist=Math.hypot(dx/102,dy/68);
-              if(dist>=.995)continue;
-              overlap=true;
-              const k=.52*(1-dist)/(dist||1);
-              p.x+=dx*k;p.y+=dy*k;
-              if(q!==initial[0]){q.x-=dx*k;q.y-=dy*k}
-            }
-          }
-          const key=x*100000+y;
-          if(!bins.has(key)) bins.set(key,[]);
-          bins.get(key).push(p);
-        }
-        if(!overlap)break;
-      }
+      y-=step*(rows-1)+(depth===0?155:136);
     }
     return positions;
   }

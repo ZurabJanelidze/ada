@@ -154,6 +154,34 @@
       books.set(doc.id,{doc,root,addresses:new Map(),names:new Map(),pins:new Map()});
     }
 
+    // Inheritance is a DAG over editions. Keep the complete import lists
+    // below for resolving aliases, but nest green nodes one step at a time.
+    // Standalone callers can supply just the ordered import snapshots.
+    const focus=documents[0],base=new Set(focus.imports||[]);
+    const displayParent=id=>id===focus.id||books.get(id)?.doc.role==='inheritor';
+    function direct(doc){
+      if(doc.directParents)return doc.directParents;
+      const imports=doc.imports||[];
+      const indirect=new Set(imports.flatMap(id=>books.get(id)?.doc.imports||[]));
+      return imports.filter(id=>!indirect.has(id));
+    }
+    for(const {doc,root} of books.values()){
+      if(doc===focus)continue;
+      let parentIds;
+      if(doc.role==='inheritor'){
+        parentIds=direct(doc).filter(displayParent);
+      }else if(!base.has(doc.id)){
+        // A prerequisite brought in only by a descendant belongs with
+        // that descendant. Do not expose it alongside the starting book.
+        const consumers=documents.filter(d=>d.role==='inheritor'&&d.imports?.includes(doc.id));
+        const ids=new Set(consumers.map(d=>d.id));
+        parentIds=consumers.filter(d=>!d.imports.some(id=>ids.has(id))).map(d=>d.id);
+      }
+      const parents=[...new Set(parentIds||[])].map(id=>books.get(id)?.root.id).filter(Boolean);
+      if(parents.length)root.parent=parents[0];
+      if(parents.length>1)root.parents=parents;
+    }
+
     function read(book) {
       if (book.started) return;
       book.started=true;
@@ -182,6 +210,11 @@
       const include=doc.branch?new Set([branch,...(rows[rows[branch]?.end]?.bases||[])]):null;
       const many=rows.filter(r=>!r.depth&&['argument','theory'].includes(r.cmd)&&(!include||include.has(r.root))).length>1;
       const heads=new Map(),contexts=new Map(),roots=new Map(),local=new Map();
+      // The editor gives a completed paragraph its own private argument
+      // address. Preserve that distinction when a later step cites the
+      // proof itself, whose parameters may differ from the theorem's.
+      const proofNumbers=new Set(Array.from(source.matchAll(/@(\d+)(?!\d|\.\d)/g),m=>m[1]));
+      const completed=new Map();
       const scope=(parent,env)=>({parent,env:new Map(env)});
       let chapter=scope(root,imported),proof,unresolved=0;
       const meta=(r,line)=>({docId:doc.id,stamp:r.stamp||'',line});
@@ -212,6 +245,10 @@
           }
           else if (ref.name) target=names.get(ref.name)||inheritedNames.get(ref.name);
           else if (ref.prefix) target=aliases.get(ref.prefix)?.addresses.get(ref.num);
+          else if (completed.has(ref.num)) {
+            const prior=completed.get(ref.num);
+            if (prior.root===data[k].beforeRoot||data[k].bases?.includes(prior.root)) target=prior.node;
+          }
           else if (!data[k].clean.includes('@')||p.citationOptions(data,k,'@'+ref.num).length)
             target=local.get(ref.num);
           if (!target) { unresolved++;continue; }
@@ -315,7 +352,8 @@
           const g=r.paragraph;
           if (i===g.start) {
             const base=local.get(rows[g.claim]?.n)||heads.get(r.cursor?.top?.clusters?.index)||chapter.parent;
-            const parent=g.attached?base:add(base,'subargument','Argument '+g.stamp,r.line.text,meta(r,line));
+            const separate=!g.attached||g.closed&&proofNumbers.has(g.number);
+            const parent=separate?add(base,'subargument','Argument '+g.stamp,r.line.text,meta(r,line)):base;
             proof={data:p.stepContext(rows,g),scopes:new Map(),heads:new Map(),base:scope(parent,chapter.env)};
             // Outputs are available after the proof. Its own Introduce or
             // witness step must introduce the local name independently.
@@ -350,7 +388,11 @@
             if (!node) node=lineNode(step,proof.data,k,step.open?frame.parent:part,frame.env,line,display);
             local.set(step.n,node);
           }
-          if (i===g.end) proof=null;
+          if (i===g.end) {
+            if (g.closed&&proofNumbers.has(g.number))
+              completed.set(g.number,{root:r.root,node:proof.base.parent});
+            proof=null;
+          }
           continue;
         }
         const path=r.cmd==='proof'?r.cursor?.top?.up?.clusters:r.cursor?.top?.clusters;

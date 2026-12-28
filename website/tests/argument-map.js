@@ -19,6 +19,8 @@ const count=()=>map.shown.length;
 const initial=count();
 const one=kind=>map.order.find(n=>n.kind===kind);
 const read=id=>space.points.get(id);
+const upward=()=>space.tree.every(({id,parent})=>read(id).y<read(parent).y);
+check(upward(),'Overview grows upward');
 const point=id=>({x:read(id).x,y:read(id).y});
 const mouse=(type,{x,y},shiftKey=false)=>{
   const canvas=cloud.getBoundingClientRect();
@@ -60,10 +62,12 @@ check(map.open.has(cycles)&&map.open.has(cluster)&&count()>initial,'Expand selec
 const oneLevel=count();
 el('all').click();el('open').click();await frame();
 check(count()>oneLevel,'Expand deeper');
+check(upward(),'Expanded branches grow upward');
 el('close').click();await frame();
 check(count()===initial,'Close both branches');
 el('clear').click();el('open').click();await frame();
 check(count()===map.nodes.size,'Full expansion');
+check(upward(),'Fully expanded map grows upward');
 el('direct').click();el('dependence').click();await frame();
 check(map.links.every(p=>p.direct),'Direct endpoints only');
 const all=map.links.length;

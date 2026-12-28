@@ -158,26 +158,34 @@
     }
     more.onclick=fill;fill();
   }
+  function contents(node){
+    let hidden=0;
+    const children=node.children.filter(id=>{
+      if(graph.open.has(node.id)||graph.nodes.get(id).kind!=='inheritor')return true;
+      hidden++;
+      return false;
+    });
+    if(hidden){
+      const label=hidden===1?'1 inheriting theory':format(hidden)+' inheriting theories';
+      const expand=element('button','Expand to see '+label,'am-jump');
+      expand.prepend(dot('inheritor'));
+      expand.onclick=()=>toggle(node.id);
+      detail.append(expand);
+    }
+    linkList('Contents',children.map(id=>[id]));
+  }
   function updateControls(){
     const ids=graph.selected,count=ids.size;
     el('count').textContent=count?format(count)+' selected':'Whole map';
     el('clear').hidden=!count;
     const targets=graph.targets();
-    const canExpand=targets.some(id=>{
-      const node=graph.nodes.get(id);
-      for(let i=node.start;i<node.end;i++){
-        const n=graph.order[i];
-        if(n.children.length&&!graph.open.has(n.id))return true;
-      }
-      return false;
-    });
-    el('open').disabled=!canExpand;
+    el('open').disabled=!graph.canExpand();
     el('close').disabled=!targets.some(id=>graph.open.has(id));
     detail.replaceChildren();
     if(!count){
       const root=graph.nodes.get(graph.root);
       detail.append(element('h2',root.label),element('p','Select a node to see its source and citations. Shift-click to select several nodes.'));
-      linkList('Contents',root.children.map(id=>[id]));
+      contents(root);
       return;
     }
     if(count>1){
@@ -227,11 +235,12 @@
       if(p.from===id&&(!p.direct||p.citations+p.formulators>1))targetsOut.push([p.to,note]);
       if(p.to===id&&(!p.direct||p.citations+p.formulators>1))targetsIn.push([p.from,note]);
     }
+    if(n.parents)linkList('Parent branches',n.parents.map(p=>[p]));
     linkList('Cites',outgoing);
     linkList('Cited by',incoming);
     linkList('Depends on',targetsOut,other=>[id,other]);
     linkList('Used by',targetsIn,other=>[other,id]);
-    linkList('Contents',n.children.map(c=>[c]));
+    contents(n);
   }
 
   function search(){
@@ -365,7 +374,7 @@ Conclude by Theorem 1.10 with a: R(a,a). QED.`;
         await new Promise((resolve,reject)=>{
           const tag=document.createElement('script');
           tag.onload=resolve;tag.onerror=()=>reject(Error('The argument parser could not be loaded.'));
-          tag.src='assets/argument-'+name+'.js?v=1';document.head.append(tag);
+          tag.src='assets/argument-'+name+'.js?v=2';document.head.append(tag);
         });
       }
       signal.throwIfAborted();
@@ -373,7 +382,7 @@ Conclude by Theorem 1.10 with a: R(a,a). QED.`;
     };
     if(location.protocol==='file:'||!globalThis.Worker)return fallback();
     return new Promise((resolve,reject)=>{
-      worker=new Worker('assets/argument-worker.js?v=1');
+      worker=new Worker('assets/argument-worker.js?v=2');
       const active=worker;
       signal.addEventListener('abort',()=>{active.terminate();reject(signal.reason)},{once:true});
       active.onmessage=({data})=>data.error?reject(Error(data.error)):resolve(data.model);
