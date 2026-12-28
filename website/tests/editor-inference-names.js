@@ -48,7 +48,7 @@ assert(/^(?:\[1\.1\.1\] )?Let x, y, X\(\), Y\(\) be such that /.test(steps)&&
 const claim=await printed(2),proof=await printed(3);
 assert(claim==='Theorem 1.1. If we are given '+premise+' then '+result+'.',claim);
 const opening='Assume we are given '+premise+'.';
-assert(proof.startsWith('Proof. Step 1. '+opening)&&proof.includes('Conclude '+result+'.'),proof);
+assert(proof.startsWith('Proof. (Assumption 1) '+opening)&&proof.includes('Conclude '+result+'.'),proof);
 const ink=[...document.querySelectorAll('.nbPaper>svg text')].map(t=>t.textContent).join('').replace(/\s/g,'');
 assert(ink.includes(opening.replace(/\s/g,'')),'The notebook page lost the original names');
 assert(source()===written,'Inspecting the proof changed the manuscript');

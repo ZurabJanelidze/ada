@@ -38,7 +38,7 @@ for(const [name,enabled,exceptTokens,showPartNumbers] of cases){
   const options={enabled:true,entries:[],showPartNumbers,implicitPremises:[{theory:'1',enabled,exceptTokens}]};
   const body=name==='typed'?source.replace('Let x, y, F() be such that','Assume we are given'):source;
   const raw='// @displays v1 '+JSON.stringify(options)+'\n'+body;
-  const {verification,blocks}=await window.adaReadingModel(raw);
+  const {verification,blocks}=await window.adaDisplayModel(raw);
   const [{runs},sibling]=blocks.filter(block=>block.kind==='proof');
   const tex=await (await window.adaExportEdition(raw,'tex')).text();
   const [texProof,siblingTex]=tex.split('\n').filter(line=>line.startsWith('\\adaproofstep'));
@@ -65,7 +65,7 @@ return results;
 
 def run(tmp):
     scripts = ''.join(f'<script src="{(SITE / "public/assets" / name).as_uri()}"></script>'
-                      for name in ('reader-model.js', 'publication-export.js'))
+                      for name in ('reader-display.js', 'publication-export.js'))
     page = tmp / 'test.html'
     page.write_text('<!DOCTYPE html><meta charset="utf-8"><body>' + scripts)
     script = tmp / 'test.js'
@@ -100,7 +100,7 @@ def check(tmp, results):
         else:
             assert item['lines'] == lines, f'{name} changed the checker input'
         assert assumption + ' x = y, F(x).' in item['proof'], item['proof']
-        refs = ['Step 1' + part for part in parts]
+        refs = ['Assumption 1' + part for part in parts]
         assert item['links'] == ''.join(refs), (name, 'reader links', item['links'])
         tex = item['tex'].replace(r'\#', '#')
         assert re.findall(r'\\adaref\{6\.1\}\{([^}]+)\}', tex) == refs, (name, 'LaTeX links', tex)
@@ -118,7 +118,7 @@ def check(tmp, results):
                 assert 'NowAssume' not in compact, (name, output)
         else:
             assert 'Now let x, F() be such that' in item['sibling']
-        citations = re.findall(r'Conclude(?:by|asin)(Step\d+(?:#\d+)?)', re.sub(r'\s+', '', text))
+        citations = re.findall(r'Conclude(?:by|asin)(Assumption\d+(?:#\d+)?)', re.sub(r'\s+', '', text))
         assert citations == [ref.replace(' ', '') for ref in refs], (name, 'PDF citations', citations, text[-800:])
         print(name, ' '.join(refs), 'OK')
 

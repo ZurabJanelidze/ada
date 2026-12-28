@@ -86,7 +86,7 @@ selection.setBaseAndExtent(field.firstChild,0,field.firstChild,field.textContent
 write(first+'.'+tail);
 selection.setBaseAndExtent(field.firstChild,first.length,field.firstChild,first.length+1);
 write(':');
-const displayedTail=' Conclude Q(a). Step 3. Conclude Q(a). Conclude as in Step 3. QED.';
+const displayedTail=' Conclude Q(a). (Conclusion 3) Conclude Q(a). Conclude as in Conclusion 3. QED.';
 await until(()=>field.textContent===first+' with a.'+displayedTail,10000);
 assert(source().endsWith('Conclude Q(a) by lift with a.'+tail),'Inspection changed internal proof references');
 q('#run').click();await until(idle,30000);

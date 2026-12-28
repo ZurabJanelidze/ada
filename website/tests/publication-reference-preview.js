@@ -9,7 +9,7 @@ const raw=['// @imports '+JSON.stringify([parent]),'Theory 2 (Reader).',
  'Theorem 2.3. If P(a), Q(a) then Q(a).',
  'Assume P(a), Q(a).',
  'Conclude by Assumption 2.3.1#2: Q(a). Conclude as in Conclusion 2.3.2. We have shown that if P(a), Q(a) then Q(a). QED.'].join('\n');
-const model=await adaReadingModel(raw,['parent']),snapshot=JSON.stringify(model);
+const model=await adaPublicationView(raw,['parent']),snapshot=JSON.stringify(model);
 document.getElementById('content').innerHTML='<div class="wrap reading published-work">'+
  '<div id="chapter-label"></div><div id="theory-contents"></div>'+
  '<div id="reading-status"></div><div id="reading-tools"></div><section id="article"></section></div>';
@@ -61,14 +61,14 @@ assert(pos.right<=innerWidth&&pos.bottom<=innerHeight&&pos.left>=0&&pos.top>=0,'
 assert(popup().querySelector('a').href===external.href,'Inherited target changed');
 document.body.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}));
 assert(!popup(),'Outside dismissal');
-// The same Step 1 occurs in both proofs. Resolve these unmarked sentences
+// The same Assumption 1 occurs in both proofs. Resolve these unmarked sentences
 // by address even when the nested conclusion begins a new paragraph.
 const other=document.getElementById('item-2.3');
 for(const kind of ['proof','fitch']){
  other.querySelector('[data-tool="'+kind+'"]').click();
  const [part,nested]=other.querySelectorAll('a[href^="#step-"].localref');
- assert(part?.textContent==='Step 1#2'&&nested?.textContent==='Step 1.1','Missing unmarked links in '+kind);
- for(const [link,expected] of [[part,'Assume'],[nested,'Conclude by Step 1#2']]){
+ assert(part?.textContent==='Assumption 1#2'&&nested?.textContent==='Conclusion 1','Missing unmarked links in '+kind);
+ for(const [link,expected] of [[part,'Assume'],[nested,'Conclude by Assumption 1#2']]){
    const original=document.getElementById(link.hash.slice(1));
    assert(!press(link)&&popup()?.querySelector('#referenceTitle').textContent===link.textContent,'Lost '+link.textContent);
    const text=popup().querySelector('.math').textContent.trim();

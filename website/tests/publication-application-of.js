@@ -12,7 +12,7 @@ const raw=[
   'We prove Local law. Let x be such that P(x). Conclude by Implication with x: Q(x).',
   'Next, Then Q(a) by application of Local law. Then Q(a) by application of Implication. QED.'
 ].join('\n');
-const model=await adaReadingModel(raw,[]),snapshot=JSON.stringify(model);
+const model=await adaPublicationView(raw,[]),snapshot=JSON.stringify(model);
 const targets=[['6.2','6.1'],['6.4','6.3'],['6.6','6.5'],['6.10','6.7'],['6.11','4']];
 for(const plan of [model.verification,model.verification.exportItem]){
   const commands=new Map(plan.numbers.map((n,i)=>[n,plan.lines[i].trim()]));
@@ -23,8 +23,8 @@ for(const plan of [model.verification,model.verification.exportItem]){
   }
 }
 // The next theorem must not be able to reuse the first theorem's local rule.
-for(const title of ['Local law','Step First rule','Step (7)','Step 1']){
-  const bad=await adaReadingModel(raw+'\nTheorem 12.5. Q(a).\nThen Q(a) by application of '+title+'. QED.',[]);
+for(const title of ['Local law','Step First rule','Step (7)','Step 1','Conclusion 1']){
+  const bad=await adaPublicationView(raw+'\nTheorem 12.5. Q(a).\nThen Q(a) by application of '+title+'. QED.',[]);
   const {numbers,lines}=bad.verification,command=lines[numbers.indexOf('12.1')];
   assert(command?.startsWith('!citation-error '),'Reference escaped its proof '+title+' '+command)
 }
@@ -37,7 +37,7 @@ const text=node=>node.textContent.trim().replace(/\s+/g,' ');
 for(const kind of ['proof','fitch']){
   entry.querySelector('[data-tool="'+kind+'"]').click();
   const panel=entry.querySelector('.drawer');
-  for(const [target,label] of [['step-6.1','Step 1'],['step-6.3','Step (7)'],['step-6.5','Step First rule'],
+  for(const [target,label] of [['step-6.1','Conclusion 1'],['step-6.3','Step (7)'],['step-6.5','Step First rule'],
                                ['step-6.7','Local law'],['item-12.3','Implication']]){
     const links=panel.querySelectorAll('a[href="#'+target+'"]');
     assert([...links].some(link=>text(link)===label)&&document.getElementById(target),

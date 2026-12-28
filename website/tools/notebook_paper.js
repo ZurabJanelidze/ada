@@ -82,15 +82,15 @@ async function notebookPaper(model,tick=async()=>{}){
  function formula(pg,item,p,x,baseline){
    // Position the same glyphs used by the PDF. A nested SVG supplies the
    // clip window for a displayed expression split across multiple lines.
-   const scale=(p.full||p.w)/item.width;
    const height=p.a+p.d,top=baseline-p.a;
+   const scale=height/(item.above+item.below);
    let host=layer(pg),left=x;
    if(p.full){
      host=svg('svg',host,{x,y:top,width:p.w,height,overflow:'hidden'});
      left=-p.shift;baseline=p.a
    }
-   if(item.ink)svg('image',host,{x:left,y:baseline-p.a,width:p.full||p.w,height,
-     preserveAspectRatio:'none',href:item.ink});
+   if(item.ink)svg('image',host,{x:left-item.inset*scale,y:baseline-p.a,width:item.inkWidth*scale,height,
+     preserveAspectRatio:'none',href:item.ink,style:'mix-blend-mode:multiply'});
    const glyphs=item.glyphs;
    for(let i=0;i<glyphs.length;){
      const first=glyphs[i],positions=[];

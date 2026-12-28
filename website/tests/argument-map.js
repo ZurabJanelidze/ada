@@ -137,7 +137,7 @@ await direction('direct','outgoing');
 check(map.links.some(p=>p.to===target)&&map.links.every(p=>p.from===source)&&el('detail').textContent.includes('Cited by ('),
   'A cited axiom points to its users');
 space.actions.select([source,target]);
-check(el('detail').textContent.includes('Step 1 cites '+map.nodes.get(source).label),'Two-node detail preserves who cites whom');
+check(el('detail').textContent.includes('Conclusion 1 cites '+map.nodes.get(source).label),'Two-node detail preserves who cites whom');
 await direction('direct','all');
 space.actions.select([]);
 el('formulators').click();await frame();

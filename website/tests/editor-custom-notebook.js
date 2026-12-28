@@ -92,10 +92,10 @@ paste('Proof.\nStep: (5).\nAssume P(a).\nStep: First case.\nConclude as in Step 
 check(raw().endsWith('\nStep: (5). Assume P(a).\nStep: First case. Conclude as in Step (5).\nConclude as in Step First case. QED.'),raw());
 await confirm();
 
-// Ordinary Step. still displays a hierarchical address alongside a custom one.
+// A custom number still counts towards the next automatic conclusion.
 await initialise('Mixed labels');
 type('Proof. Step.Assume P(a). Step: (9). Conclude as in Step 1. Step.Conclude as in Step (9). QED.');
-check(field().textContent==='Proof. Step 1. Assume P(a). Step: (9). Conclude as in Step 1. Step 1.2. Conclude as in Step (9). QED.',field().textContent);
+check(field().textContent==='Proof. (Assumption 1) Assume P(a). Step: (9). Conclude as in Assumption 1. (Conclusion 2) Conclude as in Step (9). QED.',field().textContent);
 check(raw().endsWith('[1.2.1] Assume P(a). Step: (9). Conclude as in [1.2.1]. [1.2.3] Conclude as in Step (9). QED.'),raw());
 await confirm();
 return {customNumbers:true,customNames:true,next:true,menu:true,insert:true,split:true,paste:true,mixed:true}

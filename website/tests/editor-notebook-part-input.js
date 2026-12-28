@@ -25,7 +25,7 @@ const click=async n=>{
 };
 const write=s=>assert(document.execCommand('insertText',false,s),'Notebook lost text focus');
 const proof=()=>view.state.doc.line(6).text;
-const shown=text=>text.replace(/^\[1\.4\.1\]/,'Step 1.').replaceAll('[1.4.1]','Step 1');
+const shown=text=>text.replace(/^\[1\.4\.1\]/,'(Assumption 1)').replaceAll('[1.4.1]','Assumption 1');
 function match(visible,stored){
  visible=shown(visible);
  assert(buffer().textContent==='Proof. '+visible,'Expected '+visible+', saw '+buffer().textContent);
@@ -43,10 +43,10 @@ const start=assumption+' Conclude as in [1.4.1]#2. Conclude by [1.4.1]#';
 write('Proof. '+shown(start));
 write('1');
 match(start+'1',start.replace('#2','#5')+'4');
-await until(()=>ink().includes('ConcludebyStep1#1Aliteral'));
+await until(()=>ink().includes('ConcludebyAssumption1#1Aliteral'));
 write('0');
 match(start+'10',start.replace('#2','#5')+'13');
-await until(()=>ink().includes('ConcludebyStep1#10Aliteral'));
+await until(()=>ink().includes('ConcludebyAssumption1#10Aliteral'));
 assert(document.execCommand('delete'),'Could not delete the second digit');
 match(start+'1',start.replace('#2','#5')+'4');
 write(': F(y)');write('.');
@@ -57,14 +57,14 @@ match(start+'1: F(y).',start.replace('#2','#5')+'4: F(y).');
 // #1, even though the stored citation uses #4.
 const prefix=start.slice(0,start.lastIndexOf('Conclude by '));
 select(7+shown(prefix).length,buffer().textContent.length);
-write('Conclude F(y) by Step 1#1');write(':');
+write('Conclude F(y) by Assumption 1#1');write(':');
 const visible=prefix+'Conclude F(y) by [1.4.1]#1 with F().',stored=visible.replace('#2','#5').replace('#1','#4');
 try{await until(()=>proof()===stored,15000)}
 catch{throw Error('No inferred inputs, got '+proof()+' and '+buffer().textContent)}
 match(visible,stored);
 write(' QED.');
 match(visible+' QED.',stored+' QED.');
-await until(()=>ink().includes('ConcludeF(y)byStep1#1withF().'));
+await until(()=>ink().includes('ConcludeF(y)byAssumption1#1withF().'));
 await click(7);
 assert(buffer().textContent==='A literal [1.4.1]#4 in prose.','A comment was renumbered');
 await click(6);match(visible+' QED.',stored+' QED.');

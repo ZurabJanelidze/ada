@@ -84,9 +84,9 @@ const firstOnly=[
    'A(a) iff ∃R(,)(R(a,b) ∧ R(b,a))']
 ];
 
-for(const logicConvention of [1,2])
+for(const logicConvention of [1,2,3])
 for(const renderAll of [false,true])test('Convention '+logicConvention+' with LaTeX for expressions '+renderAll,async()=>{
-  const cases=examples.concat(logicConvention===2?higher:firstOnly);
+  const cases=examples.concat(logicConvention>=2?higher:firstOnly);
   const raw=file(cases.map(([body],i)=>'Theorem 1.'+(i+1)+'. '+body+'.').join('\n'),{renderAll,logicConvention});
   const book=await display(raw);
   const statements=content(book);
@@ -113,7 +113,7 @@ test('proof commands and local references keep their source addresses',async()=>
   assert.ok(content(book)[0].includes('(ifandonlyif)'));
   assert.match(proof,/given∀yP\(y\)\./);
   assert.match(proof,/Wehaveshownthatif∀xP\(x\)thenP\(a\)/);
-  assert.match(proof,/ConcludebyStep1witha:P\(a\)/);
+  assert.match(proof,/ConcludebyAssumption1witha:P\(a\)/);
   assert.equal(content(book,'comment').at(-1),'Foranyy,ifP(y)thenQ(y).');
   assert.deepEqual(content(await display(file(source,{logicConvention:9}))),content(await verify(file(source))))
 });

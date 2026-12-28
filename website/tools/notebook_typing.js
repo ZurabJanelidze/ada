@@ -73,7 +73,7 @@ function notebookHeading(text){
 // A custom label's stop belongs to the prefix of its command. A citation
 // such as “Step (7)” or “Step Identity argument” has no colon.
 const nbCustomLabel=/Step\s*:\s*(?:\(\d+\)|[^\s.(][^.\n]*)\./;
-const nbRegularLabel=/\[(?:(?:\d+\.)+\d+)?\]|Step\s+\d+(?:\.\d+)*[.:]?/;
+const nbRegularLabel=/\[(?:(?:\d+\.)+\d+)?\]|Step\s+\d+(?:\.\d+)*[.:]?|\((?:Assumption|Conclusion|Argument|Step)(?:\s+\d+)?\)/;
 const nbStepPrefix=new RegExp('^\\s*(?:(?:'+nbRegularLabel.source+'|'+nbCustomLabel.source+')\\s*)?','i');
 const nbPendingCustom=new RegExp('(?:^|\\.\\s+)((?:Next\\s*,\\s*)?'+nbCustomLabel.source+')\\s*$','i');
 // Check a complete command word, including the editor's own compound step
@@ -323,7 +323,8 @@ function nbEntry(text,context={},original='',mode='auto'){
  // never convert the surrounding command to a comment or a new assertion.
  const preference=protectedLead||first?.labelled||context.opening||first?.cmd==='qed'?'auto':mode;
  const inside=!!(context.inside||opener);
- const stepLead=inside&&/^\s*Step(?:\.|\s*:|[ \t]+\d+(?:\.\d+)*\.)/i.test(plain);
+ const stepLead=inside&&(/^\s*(?:Step(?:\.|\s*:|[ \t]+\d+(?:\.\d+)*\.)|(?:Assumption|Conclusion|Argument)\.)/i.test(plain)||
+   plain.trimStart().startsWith('(')&&!!plain.match(nbStepPrefix)[0].trim());
  const bare=!first&&plain.trim()&&!isComment(plain);
  const raw=mode==='raw'&&bare;
  if(opener){

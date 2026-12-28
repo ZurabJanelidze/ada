@@ -111,7 +111,45 @@ function nbAlign(chars,ink){
    u=x+1;v=y+1
  }
 }
-function nbCaretMap(regions,value){
+// Use the same hidden characters for both hit testing and arrow navigation.
+// Between a keystroke and the next page layout, parse the current prose
+// instead of applying the previous paragraph's offsets to the new text.
+function nbExpressionMarks(value,stops,edit){
+ if(!value.includes('{{'))return;
+ const marks=new Map();
+ for(const piece of headingPieces(value)){
+   const {from,to,ada}=piece;
+   if(!ada||(!stops&&!nbInProse(edit,from)))continue;
+   for(const [outer,inner] of [[from,from+2],[to,to-2]]){
+     const middle=(outer+inner)/2;
+     // Visible braces have their own printed positions.
+     if(stops?.has(middle))continue;
+     marks.set(middle-1,piece);marks.set(middle,piece);
+     const edge=stops?.get(inner)??stops?.get(outer);
+     if(edge)for(const at of [outer,middle,inner])stops.set(at,{...edge,at})
+   }
+ }
+ return marks
+}
+function nbSkipMarks(marks,at,dir,anchor=null){
+ while(marks){
+   const piece=marks.get(dir<0?at-1:at);
+   if(!piece||at===anchor)break;
+   // Shift selects the wrappers with a whole expression, but leaves them
+   // out when selecting just the surrounding prose or the contents.
+   if(anchor!=null){
+     const outward=(at-anchor)*dir>0;
+     const opening=at<=piece.from+2;
+     if(opening===(dir>0)||outward&&anchor>piece.from&&anchor<piece.to){
+       // Reversing a selection can return to the other side of a pair.
+       return !outward&&nbSkipMarks(marks,at,dir)*dir>=anchor*dir?anchor:at
+     }
+   }
+   at+=dir
+ }
+ return at
+}
+function nbCaretMap(regions,value,source=value){
  const rows=nbPrintedRows(regions),ink=rows.flatMap(r=>r.glyphs);
  nbAlign(nbCharacters(value),ink);
  const stops=new Map();
@@ -136,6 +174,7 @@ function nbCaretMap(regions,value){
      end.points.push(p);stops.set(p.at,p)
    }
  }
+ const marks=nbExpressionMarks(value,stops);
  const offsets=[...stops.keys()].sort((a,b)=>a-b);
  function point(at){
    if(stops.has(at))return stops.get(at);
@@ -165,7 +204,7 @@ function nbCaretMap(regions,value){
    }
    return best
  }
- return {rows,point,onRow,hit,offsets}
+ return {rows,point,onRow,hit,offsets,source,marks}
 }
 function nbPaintSelection(edit,a,b,scale){
  for(const n of edit.marks||[])n.remove();

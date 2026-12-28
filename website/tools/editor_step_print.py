@@ -1,7 +1,7 @@
 """Print proof-local numbers while preserving the parser's citation targets."""
 
 
-def step_print(html, once):
+def step_print(html, once, verification=False):
     # This is the same formatter for Notebook, PDF, LaTeX and the reader.
     # A resolved reference keeps its original target and optional part.
     html = once(html, ' function links(scope,k,raw){', r""" function printedStepMark(label){
@@ -21,14 +21,19 @@ def step_print(html, once):
        if(source!==shown)out.push({from,to,ref:plain(shown)})''',
                 '''       const {from,to}=r.mark,source=raw.slice(from,to),label=stepTagLabel(rows,r,r.mark);
        const shown=label||nums.citation(r,source);
-       if(source!==shown||r.mark.custom||r.mark.title)out.push({from,to,ref:label?printedStepMark(label):plain(shown)})''')
+       if(source!==shown||''' + ('r.mark.custom||r.mark.title' if verification else 'label') + ''')out.push({from,to,ref:label?printedStepMark(label):plain(shown)})''')
     # Older manuscripts with explicit Proof / QED have headings in addition
     # to local step numbers. Preserve the role and any author-supplied name.
     html = once(html, "   const heading=label+(stamp?' '+stamp:'')+(name?' ('+manuscript(name)+')':'')+'.';",
                 """   const localStep=stepDisplay(rows,row);
    const heading=label+(stamp&&!localStep?' '+stamp:'')+(name?' ('+manuscript(name)+')':'')+'.';""")
     html = once(html, '     let caption=plain(heading);',
-                "     let caption=(localStep?printedStepMark(localStep+'.')+' ':'')+plain(heading);")
+                "     let caption=(localStep?printedStepMark(localStep+'.')+' ':'')+plain(heading);" if verification else
+                """     let caption=plain(heading);
+     if(localStep){
+       const mark=printedStepMark('('+localStep+')');
+       caption=localStep.startsWith(label+' ')&&!name?mark:mark+' '+caption
+     }""")
     html = once(html, "       else if(cmd==='textit')scan(group(),{...style,italic:true});",
                 """       else if(cmd==='adaproofmark')scan(group(),{...style,stepMark:true});
        else if(cmd==='textit')scan(group(),{...style,italic:true});""")

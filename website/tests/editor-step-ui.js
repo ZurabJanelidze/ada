@@ -1,5 +1,5 @@
-// Run with tools/preview_test.py. Each proof has its own Step 1. Discharging
-// an assumption returns to the parent count and keeps the source link.
+// Run with tools/preview_test.py. Nested subarguments share the proof’s
+// independent counters. Closing a scope yields a separately numbered argument.
 const q=s=>document.querySelector(s),qa=s=>[...document.querySelectorAll(s)];
 const assert=(ok,message)=>{if(!ok)throw Error(message)};
 const idle=()=>q('#stopCompute')?.disabled;
@@ -19,9 +19,10 @@ const initial=['Theory 1 (Substitution).','Formulators 1.1. P(), Q(), a.','Formu
 dt.items.add(new File(['// @displays v1 '+JSON.stringify(settings)+'\n'+initial],'Steps.ada',{type:'text/plain'}));
 input.files=dt.files;await input.onchange({target:input});await until(idle);
 q('#run').click();await until(idle,30000);
-const expected=['1','1.1','1.2','1','1.1','1.1.1','1.1.2','1.2','2'].map(n=>'Step '+n).join('|');
+const expected=['Assumption 1','Conclusion 1','Conclusion 2','Assumption 1','Assumption 2',
+ 'Conclusion 1','Conclusion 2','Argument 1','Argument 2'].join('|');
 function checkLabels(selector){
- const labels=qa(selector).map(e=>e.textContent).filter(s=>s.startsWith('Step ')).join('|');
+ const labels=qa(selector).map(e=>e.textContent).filter(s=>/^(Assumption|Conclusion|Argument) \d+$/.test(s)).join('|');
  assert(labels===expected,selector+' numbering was '+labels);
 }
 await until(()=>qa('#steps .paragraphOutput .refnum').length===11);
@@ -33,16 +34,16 @@ checkLabels('.fitchNumber');
 for(const s of qa('.fitchStep'))s.open=true;
 await until(()=>qa('.fitchExplanation').length===11);
 const prose=qa('.fitchSentence').map(e=>e.textContent).join(' ');
-assert(prose.includes('Conclude as in Step 1#2. Conclude by Step 1#1 with F()')&&
- prose.includes('Conclude as in Step 1.1.1.'),'Wrong visible citations. '+prose);
-assert(qa('.fitchExplanation').some(e=>e.textContent.includes('from Step 1.1 through Step 1.1.2')),
+assert(prose.includes('Conclude as in Assumption 1#2. Conclude by Assumption 1#1 with F()')&&
+ prose.includes('Conclude as in Conclusion 1.'),'Wrong visible citations. '+prose);
+assert(qa('.fitchExplanation').some(e=>e.textContent.includes('from Assumption 2 through Conclusion 2')),
  'The subproof summary lost its local range');
 const mode=q('#languageMode');
 mode.value='ada';mode.dispatchEvent(new Event('change'));
 await until(()=>q('.explicitRef'),40000);
 checkLabels('.explicitRef');
 assert(q('#languageView').textContent.includes('Prose [1.5.3].'),'Quoted text was rewritten');
-qa('.explicitRef').find(e=>e.textContent==='Step 1.1.1').click();
+qa('.explicitRef').filter(e=>e.textContent==='Conclusion 1').at(-1).click();
 await until(()=>mode.value==='source');
 assert(view.state.selection.main.head===initial.indexOf('[1.5.3]'),'Nested step targeted the wrong source sentence');
 assert(view.state.doc.toString()===initial,'Changing views modified the checker input');

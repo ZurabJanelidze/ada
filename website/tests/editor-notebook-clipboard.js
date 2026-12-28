@@ -10,10 +10,10 @@ const settings={enabled:true,templateSyntax:'latex',entries:[],showPartNumbers:t
    {theory:'4',enabled:true}]};
 const theorem='Theorem 1.4. For any x, y, F() if x = y, F(x) then F(y).';
 const assumption='[1.4.1] Let x, y, F() be such that x = y, F(x).';
-const given='Step 1. Assume we are given x = y, F(x).';
+const given='(Assumption 1) Assume we are given x = y, F(x).';
 const canonical=assumption+' Conclude as in [1.4.1]#5. Conclude by [1.4.1]#4 with F(): F(y). QED.';
-const printed=canonical.replace('[1.4.1]','Step 1.').replaceAll('[1.4.1]','Step 1');
-const visible='Proof. '+given+' Conclude as in Step 1#2. Conclude by Step 1#1 with F(): F(y). QED.';
+const printed=canonical.replace('[1.4.1]','(Assumption 1)').replaceAll('[1.4.1]','Assumption 1');
+const visible='Proof. '+given+' Conclude as in Assumption 1#2. Conclude by Assumption 1#1 with F(): F(y). QED.';
 const literal='A literal '+assumption+' See [1.4.1]#4 in prose.';
 const expanded=canonical.replaceAll('1.4.1','2.1.1');
 const partial=canonical.replaceAll('1.4.1','3.1.1');
@@ -88,7 +88,7 @@ assert(source()===initial,'Copy changed the manuscript');
 const editText=buffer().textContent,end=editText.indexOf(' Conclude as');
 select(7,end);
 assert(transfer('copy')===given,'The labelled step was not copied as displayed');
-select(end,'Proof. Step 1. '.length);
+select(end,'Proof. (Assumption 1) '.length);
 assert(transfer('copy')==='Assume we are given x = y, F(x).','The selected assumption leaked its declarations');
 select(end+1);
 assert(transfer('copy')===visible.slice(visible.indexOf('Conclude as')),'An earlier abbreviation shifted the selection');
@@ -120,7 +120,7 @@ const split=copied.replace(' Conclude as','\nConclude as').replace(' Conclude by
 transfer('paste',split);
 const expected=initial.replace(canonical,canonical.replace(' Conclude as','\nConclude as').replace(' Conclude by','\nConclude by'));
 assert(stored()===expected,'A multiline paste changed the proof. '+source());
-assert(buffer().textContent.includes('Step 1#1'),'Pasted paragraph exposed internal selector');
+assert(buffer().textContent.includes('Assumption 1#1'),'Pasted paragraph exposed internal selector');
 const pasted=source();
 q('#run').click();await until(idle,30000);
 await until(()=>document.querySelectorAll('.nbVerdict[data-state="confirmed"]').length===4,20000);
@@ -134,7 +134,7 @@ q('#display').click();
 [...document.querySelectorAll('#pop button')].find(b=>b.textContent.includes('Polish current proof')).click();
 await until(()=>q('.copyPolished'));
 q('.copyPolished').click();await until(()=>written);
-assert(written.startsWith('Proof. '+given)&&written.includes('Step 1#1')&&!written.includes('Step 1#4'),
+assert(written.startsWith('Proof. '+given)&&written.includes('Assumption 1#1')&&!written.includes('Assumption 1#4'),
  'Polished proof did not use the displayed assumption and numbers. '+written);
 assert(source()===pasted,'Copy applied the polished proof');
 assert(written.includes('Conclude F(x).')&&written.includes('with F(): F(y).')&&

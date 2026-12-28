@@ -15,6 +15,26 @@ def paper_patch(html, once):
 
     change('async function pdfFormulaImages(requests,tick=async()=>{})',
            'async function pdfFormulaImages(requests,tick=async()=>{},forPaper=false)')
+    # The safety border catches overhanging strokes. Only the fallback
+    # bitmap owns it. Glyphs, line breaks and adjacent punctuation use
+    # the unrounded advance of the typeset expression on both devices.
+    change('const {glyphs,placed}=pdfGlyphs(text,box,base,pad,em);',
+           'const {glyphs,placed}=pdfGlyphs(text,box,base,0,em);')
+    change('const metrics={width:pixelWidth/(em*scale),above,',
+           '''const metrics={width:box.width/em,inkWidth:pixelWidth/(em*scale),inset:pad/em,
+     above,''')
+    change('cuts.push(tx/(em*scale));found=true;',
+           '''const cut=tx/(em*scale)-metrics.inset;
+             if(cut>0&&cut<metrics.width)cuts.push(cut);
+             found=true;''')
+    # Use the measured height for scaling so a zero-advance TeX run can
+    # still draw its ink. White bitmap borders must not hide nearby text.
+    change('const item=imgs[p.img],scale=(p.full||p.w)/item.width;',
+           'const item=imgs[p.img],scale=(p.a+p.d)/(item.above+item.below);')
+    change('BitsPerComponent:8,ColorSpace:\'DeviceGray\',Interpolate:true',
+           "BitsPerComponent:8,ColorSpace:'DeviceGray',Interpolate:true,Mask:[255,255]")
+    change("num(p.full||p.w)+' 0 0 '+num(h)+' '+num(origin)",
+           "num(item.inkWidth*scale)+' 0 0 '+num(h)+' '+num(origin-item.inset*scale)")
     change('   const levels=mask(placed);', '''   const levels=mask(placed);
    if(forPaper)return {...metrics,cuts,ink:levels.some(k=>k!==255)?canvas.toDataURL():null};''')
     change('async function pdfBook(model,tick){', '''async function pdfBook(model,tick,paper=null){

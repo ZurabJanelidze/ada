@@ -13,8 +13,8 @@ function directions(n,formula,part){
    '. [1.'+n+'.3] Now assume we are given '+formula+'. Conclude as in [1.'+n+'.3]#'+part+'. QED.'
 }
 function displayed(formula){
- return 'Proof. Step 1. Assume we are given '+formula+'. Conclude as in Step 1#1.'+
-   ' Step 2. Now assume we are given '+formula+'. Conclude as in Step 2#1. QED.'
+ return 'Proof. (Assumption 1) Assume we are given '+formula+'. Conclude as in Assumption 1#1.'+
+   ' (Assumption 2) Now assume we are given '+formula+'. Conclude as in Assumption 2#1. QED.'
 }
 // G(x,y) first mentions G, x, y. Even the order of the two variables
 // differs from the theorem, so sorting names by arity would fail.

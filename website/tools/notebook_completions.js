@@ -68,7 +68,7 @@ function nbCompletionCatalogue(){
    '(name) 1.3.','Expression preview','Tab','Tab 1.2.','// @rule …','.',
    'P(…)','R(…, …)','… precedes …','… is valid','Raw [ADA]','$','#1, #2, …','#3(x)',
    'We have shown ... (three dots)','This proves ... (three dots)','Bare assertion',
-   'Bare assertion by …','title','@','Step …','Step (n)','Step name','prefix.title','$prefix.name(…)',
+   'Bare assertion by …','title','@','Assumption …','(Assumption n)','(Conclusion n)','(Argument n)','Step (n)','Step name','prefix.title','$prefix.name(…)',
    'with P()','with R(,c)'
  ]);
  function add(category,topic,label,description,template,match){

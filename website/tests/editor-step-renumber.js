@@ -19,11 +19,11 @@ function check(expected){
 }
 function checkVisible(number){
  const text=node.innerText.replace(/\s+/g,'');
- assert(text.includes('Step'+number+'.Thena.ConcludeasinStep'+number+'.'),
-   'The visible target and reference must both be Step '+number+' in '+text)
+ assert(text.includes('(Conclusion'+number+')Thena.ConcludeasinConclusion'+number+'.'),
+   'The visible target and reference must both be Conclusion '+number+' in '+text)
 }
 check(initial);
-checkVisible('1.1');
+checkVisible('1');
 const start=head.length+first.length;
 function replace(from,to,insert,userEvent){
  view.dispatch({changes:{from,to,insert},selection:{anchor:from+insert.length},userEvent})
@@ -42,23 +42,23 @@ function removeInserted(n){
 }
 write('Then a. ');
 check(head+first+'Then a. '+rest(3)+tail);
-checkVisible('1.2');
+checkVisible('2');
 removeInserted(3);
 write('Step 1.1. Assume a. Then a. We have shown that if a then a. ');
 check(head+first+'[1.1.2] Assume a. Then a. We have shown that if a then a. '+rest(5)+tail);
-checkVisible('1.3');
+checkVisible('2');
 removeInserted(5);
 const qed=source().indexOf('QED.');
-write('Conclude as in Step 1.1. ',qed);
+write('Conclude as in Conclusion 1. ',qed);
 check(initial.slice(0,qed)+'Conclude as in [1.1.2]. '+initial.slice(qed));
 replace(qed,source().indexOf('QED.'),'','delete.forward');
 check(initial);
 const copied='[1.2.2] Then a. Conclude as in [1.2.2].\n';
 const after=head+first+copied.replaceAll('[1.2.2]','[1.1.2]')+rest(4)+tail;
 replace(start,start,copied,'input.paste');
-check(after);checkVisible('1.3');
-q('#undo').click();check(initial);checkVisible('1.1');
-q('#redo').click();check(after);checkVisible('1.3');
+check(after);checkVisible('3');
+q('#undo').click();check(initial);checkVisible('1');
+q('#redo').click();check(after);checkVisible('3');
 q('#undo').click();check(initial);
 replace(start,start+'[1.1.2] Then a. '.length,'','delete.forward');
 assert(source().includes('Conclude as in [?1.1.2].')&&source().endsWith(tail),

@@ -109,12 +109,12 @@ function uniformLine(row,index,meta){
      issue[key]??=step.from??meta[index].line?.from??0;
      messages.push(...result[key])
    }
-   if(messages.length)issue.steps.push({at:step.from,n:row.steps?step.n:null,
+   if(messages.length)issue.steps.push({at:step.from,label:stepDisplay(meta,step),
      text:[...new Set(messages)].join('\n')})
  }
  if(!issue.steps.length)return null;
  issue.at=issue.steps[0].at;
- issue.text=issue.steps.map(s=>(s.n?'Step '+s.n+' · ':'')+s.text).join('\n');
+ issue.text=issue.steps.map(s=>(s.label?s.label+' · ':'')+s.text).join('\n');
  return issue
 }
 function uniformNotice(result){
@@ -220,7 +220,7 @@ function showUniformity(issues,details,clash){
  for(const issue of issues){
    const card=el('div',issue.uniformity!=null?'uniformCard':'saturationCard');
    for(const step of issue.steps){
-     const link=button('Go to line '+issue.n+(step.n?' · Step '+step.n:''),'arrow-right',()=>{
+     const link=button('Go to line '+issue.n+(step.label?' · '+step.label:''),'arrow-right',()=>{
        closeDialog();revealUniformLine(issue,step.at)
      });
      card.append(link,el('div','uniformDetails',step.text))

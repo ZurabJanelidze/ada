@@ -5,6 +5,8 @@ from pathlib import Path
 def install_step_numbers(html, once):
     from editor_rewrite import deduction_commands
     html = deduction_commands(html, once)
+    from step_syntax import step_syntax
+    html = step_syntax(html, once)
     point = 'function displayNumbering(rows){'
     code = Path(__file__).with_suffix('.js').read_text(encoding='utf-8')
     return once(html, point, code + '\n' + point)
@@ -25,7 +27,30 @@ def proof_steps(html, once):
         html = once(html, old, new)
 
     point = 'function typeVisibleParts(tr){'
-    change(point, Path(__file__).with_name('step_input.js').read_text(encoding='utf-8') + '\n' + point)
+    step_menus = r"""
+// Source and Notebook offer the same roles. The legacy Step and square
+// bracket triggers still browse eligible lines, with their current labels.
+function stepOptionMatches(label,typed){
+ const query=typed.toLowerCase().replace(/\s+/g,' ');
+ if(label.toLowerCase().startsWith(query))return true;
+ const legacy=query.match(/^(?:\[|st(?:e(?:p ?)?)?)([\d.]*)$/);
+ return !!legacy&&label.split(' ').at(-1).startsWith(legacy[1])
+}
+function stepMarkerChoice(left,after){
+ const token=left.match(/(?:^|[ \t])(\([a-z]{2,})$/i)?.[1];
+ if(!token)return;
+ const role=['Assumption','Conclusion','Argument','Step'].find(name=>name.toLowerCase().startsWith(token.slice(1).toLowerCase()));
+ if(!role)return;
+ const head=left.slice(0,-token.length),lead=/(?:^|\.\s+)\s*(?:Next\s*,\s*)?$/i.test(head);
+ if(!lead&&(beforeStepNumber.test(head)||!/^\)?\s*(?:\.(?:\s|$)|$)/.test(after)))return;
+ const label='('+role+')',space=lead&&!/^\)?\s/.test(after);
+ return {token,label,insert:label+(space?' ':'')}
+}
+function stepMenuText(scope,row){
+ return proofStepText(scope,row).replace(/^\((?:Assumption|Conclusion|Argument|Step) \d+\)\s*|\s+\((?:Assumption|Conclusion|Argument|Step) \d+\)(?=\.?$)/,'').trim()
+}
+"""
+    change(point, Path(__file__).with_name('step_input.js').read_text(encoding='utf-8') + step_menus + point)
     # Every inline search opener, including “This yields”, participates in
     # the same incremental proof recognition and citation menus as “Then”.
     change("if(!['','assume','introduce','conclude','then'].includes(base.rows[j].cmd))break;",
@@ -126,7 +151,7 @@ def proof_steps(html, once):
    if(!label)continue;
    entry.localStep=label;
    entry.stepInput=stepCitation(target,target.stamp);
-   entry.text=proofStepText(rows,target).replace(/^Step [\d.]+\s*/,'')
+   entry.text=stepMenuText(rows,target)
  }
  const checked=equalPrefix(vocabulary,rows,i)?vocabulary.rows:null;""")
     change("   const caption=nums.citation(entry,printed),short=nums.citation(entry,label);",
@@ -136,21 +161,40 @@ def proof_steps(html, once):
     # Selecting a menu item inserts its stored identity, not its caption.
     change(" const options=markedSteps(scope,k).filter(c=>nums.number(c.stamp).startsWith(match[1])||c.stamp.startsWith(match[1])).map(c=>{\n   const label='['+nums.number(c.stamp)+']',row=scope[c.index];",
            """ const options=markedSteps(scope,k).filter(c=>
-   stepDisplay(rows,scope[c.index]).slice(5).startsWith(match[1])||
+   stepOptionMatches(stepDisplay(rows,scope[c.index]),'['+match[1])||
    nums.number(c.stamp).startsWith(match[1])||c.stamp.startsWith(match[1])).map(c=>{
    const row=scope[c.index],label=stepDisplay(rows,row)||'['+nums.number(c.stamp)+']';""")
     change(r"detail:nums.text((row.raw||row.line.text).replace(/\s*\[[\d.]+\]/,'').trim())",
-           r"detail:nums.text(proofStepText(scope,row).replace(/^Step [\d.]+\s*/,'').trim())")
+           "detail:nums.text(stepMenuText(scope,row))")
+    change("options.push({label:'[]',detail:'Show this step’s number so you can cite it later.',input:'[]',apply:replace});",
+           """options.push({label:'('+(stepDisplay(scope,scope[k])||stepRole(scope[k]))+')',
+     detail:'Label this line so you can cite it later.',input:'[]',apply:replace});""")
+    change("give the name of an open subproof or a Step inside it.",
+           "give the name of an open subproof or cite a line inside it.")
+    change("Close the named subproof or the one containing a Step, including any subproofs inside it.",
+           "Close a subproof by name or cite a line inside it. This also closes its nested subproofs.")
+    change("if('step'.startsWith(query))options.push({label:'Step',apply:'Step ',detail:completesHelp});",
+           """for(const o of proofStepOptions(ctx.state.doc,ctx.pos))
+     if(citationKey(o.label).startsWith(query))options.push({label:o.label,apply:o.input,detail:o.detail});""")
     change(" const brackets=bracketMenu(ctx,rows,i);",
-           r""" const typedStep=stepQuery(raw);
+           r""" const marker=stepMarkerChoice(raw,ctx.state.sliceDoc(ctx.pos,line.to));
+ if(marker&&(here.paragraph||here.depth)){
+   const apply=(view,option,from,to)=>{
+     if(view.state.sliceDoc(to,to+1)===')')to++;
+     view.dispatch({changes:{from,to,insert:marker.insert},selection:{anchor:from+marker.insert.length},
+       userEvent:'input.type',scrollIntoView:true})
+   };
+   return {from:ctx.pos-marker.token.length,filter:false,options:[
+     {label:marker.label,detail:'Number this line in the current proof.',apply}]}
+ }
+ const typedStep=stepQuery(raw);
  if(typedStep){
-   const needle=typedStep.toLowerCase().replace(/\s+/g,' ');
-   const options=proofStepOptions(ctx.state.doc,ctx.pos).filter(o=>o.label.toLowerCase().startsWith(needle))
+   const options=proofStepOptions(ctx.state.doc,ctx.pos).filter(o=>stepOptionMatches(o.label,typedStep))
      .map(o=>({label:o.label,detail:o.detail,apply:o.input}));
    return options.length?{from:ctx.pos-typedStep.length,options,filter:false}:null
  }
  if(/\bStep[ \t]*$/i.test(raw))return null;
  const brackets=bracketMenu(ctx,rows,i);""")
     change(r"if(/(?:^|[\s)}])\[[\d.]*$/.test(raw)||sentence&&",
-           r"if(/\bSte?p?(?:\s+[\d.]*)?$/i.test(raw)||/(?:^|[\s)}])\[[\d.]*$/.test(raw)||sentence&&")
+           r"if(stepQuery(raw)||stepMarkerChoice(raw,'')||/(?:^|[\s)}])\[[\d.]*$/.test(raw)||sentence&&")
     return html

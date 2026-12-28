@@ -63,7 +63,7 @@ function nbSearchHints(at){
  const from=at-(prefix.length-hints.from);
  return hints.options.filter(o=>o.citation||o.ruleHint||o.label==='by'||o.label==='and').map(o=>({
    item:{label:o.label,match:o.label,topic:'Proof search hints',description:o.detail,category:'deductions',continuation:o.continuation||!o.citation&&!o.ruleHint},
-   from,insert:/^Step\s+/i.test(o.label)?o.label:o.apply
+   from,insert:/^(?:Step\s+|(?:Assumption|Conclusion|Argument)\s+\d+$)/i.test(o.label)?o.label:o.apply
  }))
 }
 // The end of a subproof names an open argument. A later citation names
@@ -84,31 +84,36 @@ function nbProofNames(left,at){
      description:closing?'Close this subproof.':'Use the conclusion of this subproof.'},
    from:at-match[1].length,insert:name
  }))
- if(closing&&'step'.startsWith(query))choices.push({
-   item:{label:'Step',match:'Step',category:'deductions',topic:'Open subproofs',
-     description:'Choose a line in the subproof to close.',continuation:true},
-   from:at-match[1].length,insert:'Step '
- });
+ if(closing)for(const o of proofStepOptions(doc,pos)){
+   if(!citationKey(o.label).startsWith(query))continue;
+   choices.push({item:{label:o.label,match:o.label,category:'deductions',topic:'Proof steps',description:o.detail},
+     from:at-match[1].length,insert:o.label})
+ }
  return choices
 }
 function nbSuggestionsFor(edit,at){
  const text=edit.node.textContent,left=text.slice(0,at),after=text.slice(at);
- const typed=!edit.field&&edit.mode!=='latex'&&edit.mode!=='raw'&&
+ const proof=!edit.field&&!edit.context?.explicitComment&&edit.mode!=='latex'&&edit.mode!=='raw';
+ const marker=proof&&(edit.context?.inside||nbOpener.test(left))&&stepMarkerChoice(left,after);
+ if(marker)return [{
+   item:{label:marker.label,match:marker.label,category:'deductions',topic:'Proof labels',
+     description:'Number this line in the current proof.',marker:true},
+   from:at-marker.token.length,insert:marker.insert
+ }];
+ const typed=proof&&
    (stepQuery(left)||left.match(/\b(?:by|from|as in|using|of|and)\s+(\[[\d.]*)$/i)?.[1]);
  if(typed){
-   const query=typed.toLowerCase().replace(/\s+/g,' ').replace(/^\[/,'step ');
    const options=proofStepOptions(editor.state.doc,editor.state.selection.main.head,typed.startsWith('['))
-     .filter(o=>o.label.toLowerCase().startsWith(query))
+     .filter(o=>stepOptionMatches(o.label,typed))
      .map(o=>({item:{label:o.label,match:o.label,topic:'Proof steps',description:o.detail,category:'deductions'},
        from:at-typed.length,insert:o.label}));
    if(options.length)return options
  }
- if(!edit.field&&!edit.context?.explicitComment&&edit.mode!=='latex'&&edit.mode!=='raw'&&
-    edit.node.dataset.category==='deductions'){
+ if(proof&&edit.node.dataset.category==='deductions'){
    const names=nbProofNames(left,at);
    if(names.length)return names
  }
- if(!edit.field&&edit.mode!=='latex'&&edit.mode!=='raw'&&/\s(?:b$|by(?:\s|$))/i.test(left)&&
+ if(proof&&/\s(?:b$|by(?:\s|$))/i.test(left)&&
     !/\bby\s+S(?:t(?:e(?:p)?)?)?$/i.test(left)){
    const hints=nbSearchHints(at);
    if(hints.length)return hints
@@ -306,7 +311,8 @@ class NotebookSuggestions{
    }else{
      const rest=this.value.slice(right);
      const suffix=insert.slice(this.at-from).trimEnd();
-     if(suffix&&rest.startsWith(suffix))right+=suffix.length;
+     if(item.marker&&rest.startsWith(')'))right++;
+     else if(suffix&&rest.startsWith(suffix))right+=suffix.length;
      node.textContent=this.value.slice(0,from)+insert+this.value.slice(right)
    }
    this.close();nbSelect(node,a,b);

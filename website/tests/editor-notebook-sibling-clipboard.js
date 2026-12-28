@@ -13,8 +13,8 @@ const step=(n,lead,part)=>'['+n+'.1.1] '+lead+' F(x). Conclude as in ['+n+'.1.1]
 const names='x, F()';
 const proof=n=>step(n,'Let '+names+' be such that',3);
 const visible=n=>'Proof. '+(n===1?step(n,'Assume we are given',1):step(n,'Let x be such that we are given',2))
- .replace('['+n+'.1.1]','Step 1.').replace('['+n+'.1.1]','Step 1')
- .replace('['+n+'.1.3]','Step 2.').replace('['+n+'.1.3]','Step 2');
+ .replace('['+n+'.1.1]','(Assumption 1)').replace('['+n+'.1.1]','Assumption 1')
+ .replace('['+n+'.1.3]','(Assumption 2)').replace('['+n+'.1.3]','Assumption 2');
 const initial=[1,2].flatMap(n=>['Theory '+n+' (Example '+n+').',
  'Theorem '+n+'.1. For any '+names+', F(x) iff F(x).',proof(n)]).join('\n');
 const input=q('#upload'),dt=new DataTransfer();
@@ -66,7 +66,7 @@ const title=transfer('copy');
 assert(title==='Theorem 1.1. We always have: F(x) iff F(x).','Incorrect iff heading. '+title);
 await focus(3);select();transfer('cut');
 await focus(2);select();transfer('cut');
-transfer('paste',title+'\n'+visible(1).replace(' Step 2.','\nStep 2.'));
+transfer('paste',title+'\n'+visible(1).replace(' (Assumption 2)','\n(Assumption 2)'));
 assert(view.state.doc.line(2).text==='Theorem 1.1. For any x, F(), F(x) iff F(x).','Lost shared inputs');
 assert(view.state.doc.line(3).text+' '+view.state.doc.line(4).text===proof(1),'Multiline paste changed the proof');
 // Input from a theory which hides x is still valid where x is shown.

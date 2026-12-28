@@ -1,4 +1,4 @@
-// Both conventions work on one user-language sentence. Every span
+// All conventions work on one user-language sentence. Every span
 // addresses the original text. Never change a proof step, citation or token.
 function logicalNotation(text,masked,marks,env){
  if(!/[∀∃¬∧∨⇒⇔⊤⊥]|\b(?:for|if|iff|implies|and|or|there|false|true|contradiction|we)\b/i.test(masked))return [];
@@ -79,7 +79,7 @@ function logicalNotation(text,masked,marks,env){
  // The editor recognises P(), R(,), [] and underscore slots, including
  // slots in infix patterns, and skips commas inside them.
  function bindsSlots(b){
-   if(env.convention!==2||!b)return false;
+   if(!b||env.convention===1)return false;
    let found=false;
    renameList(text,first(b.names),end(b.names),({token})=>{
      if(displayArgs(token))found=true
@@ -87,7 +87,7 @@ function logicalNotation(text,masked,marks,env){
    return found
  }
  function namesOnly(a){
-   if(env.convention!==2)return !!a.length&&!!renameToken(take(a));
+   if(env.convention===1)return !!a.length&&!!renameToken(take(a));
    let from=0;
    for(let i=0;i<=a.length;i++)if(i===a.length||a[i].kind==='and'){
      if(i===from||!renameToken(take(a.slice(from,i))))return false;

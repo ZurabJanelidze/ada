@@ -410,8 +410,8 @@ assert A.end() == "[[F[]][x][F[x]]:[b][F[b]]]"</code></pre>
 </tbody>
 </table>
 <p>The disjunction accepts a common target and two ways to reach it. For instance, specialise <code>R[]</code> to a fixed <code>S[]</code> and <i>u</i> to <i>a</i>. Evidence that each alternative implies <code>S[a]</code> now gives <code>S[a]</code>. Contradiction offers the same arbitrary target without either case. Negation takes an assertion to contradiction.</p>
-<p>If <code>Step 1</code> states <code>P(a) or Q(a)</code> and you have shown that each alternative leads to contradiction, write</p>
-<pre><code>Conclude by Step 1 with contradiction: contradiction.</code></pre>
+<p>If <code>Assumption 1</code> states <code>P(a) or Q(a)</code> and you have shown that each alternative leads to contradiction, write</p>
+<pre><code>Conclude by Assumption 1 with contradiction: contradiction.</code></pre>
 <p>Here <code>with contradiction</code> supplies the constant unary formulator <code>(t) ↦ (contradiction)</code>. Since the argument <i>u</i> occurs only in <i>R</i>(<i>u</i>), it disappears on substitution. [ADA] still checks both cases. The longer spelling <code>with (t) ↦ (contradiction), a</code> also works.</p>
 <p>The phrase <code>Law of Excluded Middle</code> expands to double-negation elimination for arbitrary <i>x</i> and unary <i>X</i>. In words, if “<i>X</i>(<i>x</i>) is false” is false, conclude <i>X</i>(<i>x</i>). Recognising the phrase adds no evidence. To use that principle, supply an assumption or an established result with the required force.</p>
 

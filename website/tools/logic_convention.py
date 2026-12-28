@@ -9,10 +9,10 @@ def install(html, once, *, editor=False):
 
     # Older files, and unknown future choices, retain their authored spelling.
     change(' if(data.renderAll)result.renderAll=true;',
-           ' if(data.renderAll)result.renderAll=true;\n if([1,2].includes(data.logicConvention))result.logicConvention=data.logicConvention;')
-    change('data.definitionParagraphs||!!data.localGraphs', '[1,2].includes(data.logicConvention)||data.definitionParagraphs||!!data.localGraphs')
+           ' if(data.renderAll)result.renderAll=true;\n if([1,2,3].includes(data.logicConvention))result.logicConvention=data.logicConvention;')
+    change('data.definitionParagraphs||!!data.localGraphs', '[1,2,3].includes(data.logicConvention)||data.definitionParagraphs||!!data.localGraphs')
     change('return active.displays?.implicitPremises?.length||active.displays?.renderAll',
-           'return [1,2].includes(active.displays?.logicConvention)||active.displays?.implicitPremises?.length||active.displays?.renderAll')
+           'return [1,2,3].includes(active.displays?.logicConvention)||active.displays?.implicitPremises?.length||active.displays?.renderAll')
     change(' const all=!!active.displays.renderAll;\n if(!g)return all?{tokens:[],',
            ''' const all=!!active.displays.renderAll,convention=active.displays.logicConvention;
  if(!g)return all||convention?{convention,tokens:[],''')
@@ -27,7 +27,7 @@ def install(html, once, *, editor=False):
     change(' const edits=declaration?[]:premiseEdits(text,marks,env).filter',
            ' let edits=declaration?[]:premiseEdits(text,marks,env).filter')
     change(' let masked=expressionMask(text,marks);\n if(edits.length){', ''' let masked=expressionMask(text,marks);
- if(!declaration&&[1,2].includes(env.convention)){
+ if(!declaration&&[1,2,3].includes(env.convention)){
    const logic=logicalNotation(text,masked,marks,env);
    if(logic.length){
      // In a symbolic subformula retain its binders. Elsewhere the existing
@@ -44,8 +44,44 @@ def install(html, once, *, editor=False):
            ')).concat(edits).sort((a,b)=>a.from-b.from||a.to-b.to)\n}')
     change('if(p.ref||p.from<at||p.stop||p.tex&&hasLayout(p.tex))break;',
            'if(p.logicProseEnd||p.ref||p.from<at||p.stop||p.tex&&hasLayout(p.tex))break;')
+    from colon_layout import install as colon_layout
+    html = colon_layout(html, once)
     if not editor:
         return html
+
+    # Mark the outside of the existing spans, so the source can keep its
+    # normal widgets, reference targets, and verbatim line while editing.
+    assets = Path(__file__).resolve().parents[1] / 'public' / 'assets'
+    anchor = 'function visualDecorations(view){'
+    change(anchor, (assets / 'colon-fit.js').read_text(encoding='utf-8') + """
+const sourceTail=Decoration.mark({tagName:'ada-colon'});
+function sourceColonDecorations(view){
+ if(active.displays.logicConvention!==3)return Decoration.none;
+ const {doc,selection}=view.state,index=visualCatalogue(doc),ranges=[];
+ const busy=new Set(view.hasFocus?selection.ranges.map(s=>doc.lineAt(s.head).number):[]);
+ for(const visible of view.visibleRanges){
+   const end=doc.lineAt(visible.to).number;
+   for(let n=doc.lineAt(visible.from).number;n<=end;n++){
+     if(busy.has(n))continue;
+     for(const tail of index.spans?.get(n-1)?.tails||[]){
+       if(tail.from>=visible.from&&tail.to<=visible.to)ranges.push(tail)
+     }
+   }
+ }
+ return Decoration.set(ranges,true)
+}
+""" + anchor)
+    change('EditorView.decorations.of(visualDecorations),',
+           'EditorView.decorations.of(visualDecorations),EditorView.outerDecorations.of(sourceColonDecorations),')
+    anchor = '         for(const {from,to,tex,stop,words} of parts){'
+    change(anchor, r"""         if(env?.convention===3&&!row.cluster&&row.cmd!=='notation'){
+           const start=row.heading&&!step?row.heading.end:0;
+           for(const [mark,end] of outerColonTails(u.raw,start,parts,note)){
+             const begin=mark+1+u.raw.slice(mark+1,end).match(/^\s*/)[0].length;
+             if(begin<end)(items.tails??=[]).push(sourceTail.range(u.base+begin,u.base+end))
+           }
+         }
+""" + anchor)
 
     # A conditional written with an infix arrow needs an extra leading "If".
     change('ranges.push(Decoration.replace({widget:new FormulatorDisplay(m.raw,m.tex,m.stop,m.words)}).range(m.from,m.to))',
@@ -67,7 +103,7 @@ def install(html, once, *, editor=False):
  const logicHelp=el('span');
  logicLabel.htmlFor=convention.id='dsLogicConvention';
  logicHelp.id='dsLogicHelp';convention.setAttribute('aria-describedby',logicHelp.id);
- convention.append(new Option('As written',''),new Option('Convention 1','1'),new Option('Convention 2','2'));
+ convention.append(new Option('As written',''),new Option('Convention 1','1'),new Option('Convention 2','2'),new Option('Convention 3','3'));
  convention.value=String(active.displays.logicConvention||'');
  convention.onchange=()=>{
    drawPreview();notice('The wiki and PDF use the setting saved at publication.')
@@ -78,7 +114,9 @@ def install(html, once, *, editor=False):
     change(anchor, "   convention.value='';\n" + anchor)
     change('Reset text styles, expression colour', 'Reset logical notation, text styles, expression colour')
     anchor = "   const premise=()=>['(',styledWord('forAny','for any')"
-    change(anchor, """   logicHelp.textContent=convention.value==='2'?
+    change(anchor, """   logicHelp.textContent=convention.value==='3'?
+     'Use Convention 2 and keep the text after an outer colon together. If it needs its own line, center it. Longer text wraps normally.':
+     convention.value==='2'?
      'Nested inferences use symbols unless they bind a formulator with argument slots, such as P().':
      convention.value==='1'?'Use words at the outer level and symbols in nested inferences.':
      'Keep the notation in the manuscript.';
@@ -96,5 +134,6 @@ def install(html, once, *, editor=False):
     anchor = "     showTheoryNumbers,numberSections,numberSubsections,nestItemNumbers:!nest.disabled"
     change(anchor,"     logicConvention:Number(convention.value)||undefined,\n" + anchor)
     css = Path(__file__).with_suffix('.css').read_text(encoding='utf-8')
+    css += '\n' + (assets / 'colon-fit.css').read_text(encoding='utf-8')
     change('</head>', '<style data-editor-only>\n' + css + '</style>\n</head>')
     return html

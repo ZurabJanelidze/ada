@@ -27,6 +27,6 @@ for(const separator of [' ','\n']){
  q('#run').click();await until(idle,30000);
  await until(()=>q('#editor .proofBadge[data-state="confirmed"]')||q('#editor .proofBadge[data-state="invalid"]'),10000);
  const hints=all('.proofHints').map(n=>n.textContent).join(' ');
- assert(q('#editor .proofBadge[data-state="confirmed"]')&&['Step 2','Axiom 1.3','Local inference'].every(s=>hints.includes(s)),'Invalid hints '+hints);
+ assert(q('#editor .proofBadge[data-state="confirmed"]')&&['Conclusion 2','Axiom 1.3','Local inference'].every(s=>hints.includes(s)),'Invalid hints '+hints);
 }
 return {literalNumbers:true,renamed:true,compoundTitle:true,confirmed:true};

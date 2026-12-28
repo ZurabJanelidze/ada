@@ -14,6 +14,10 @@ const source=['Theory 1 (Steps).','Formulators 1.1. P(), Q(), a.',
 const input=q('#upload'),data=new DataTransfer();
 data.items.add(new File([source],'LocalSteps.ada',{type:'text/plain'}));
 input.files=data.files;await input.onchange({target:input});await until(idle);
+// Let CodeMirror finish measuring the longer role labels before testing
+// pixel coordinates. A citation may move across a wrap when fonts load.
+await document.fonts.ready;
+await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
 const mode=q('#languageMode');
 async function check(x,y,label,want){
  const target=document.elementFromPoint(x,y);
@@ -34,11 +38,17 @@ async function check(x,y,label,want){
  document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));
  await until(()=>!q('#referencePreview'),1000)
 }
-const cases=[['[1.2.3]','Step 1.1.1','ConcludeasinStep1.','4.3'],
- ['Assumption 1.3.1','Step 1','AssumeQ(a).','6.1'],['Step 1','Step 1','AssumeP(a).','8.1']];
+const cases=[['[1.2.3]','Conclusion 1','ConcludeasinAssumption1.','4.3'],
+ ['Assumption 1.3.1','Assumption 1','AssumeQ(a).','6.1'],['Step 1','Assumption 1','AssumeP(a).','8.1']];
 for(const [key,label,want] of cases){
- const a=view.coordsAtPos(source.lastIndexOf(key)),b=view.coordsAtPos(source.lastIndexOf(key)+key.length);
- await check((a.left+b.left)/2,(a.top+a.bottom)/2,label,want)
+ const start=source.lastIndexOf(key);
+ const line=view.domAtPos(start).node;
+ const root=(line.nodeType===Node.TEXT_NODE?line.parentNode:line).closest('.cm-line');
+ const mark=[...root.querySelectorAll('.manuscriptNumber')].find(e=>e.textContent===label);
+ assert(mark,'Missing displayed role for '+key+' in '+root.textContent);
+ const ink=mark?.getClientRects()[0];
+ const a=ink||view.coordsAtPos(start),b=ink||view.coordsAtPos(start+key.length,-1);
+ await check((a.left+b.right)/2,(a.top+a.bottom)/2,label,want)
 }
 mode.value='notebook';mode.dispatchEvent(new Event('change'));
 await until(()=>q('.nbHit[data-line="8"]'),30000);

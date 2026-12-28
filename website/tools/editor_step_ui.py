@@ -89,9 +89,9 @@ def apply_step_ui(html, once):
     change("const p=el('span','writtenStep'),marks=[];",
            "const p=el('span','writtenStep'),marks=labels.get(part)||[];")
     change("['stepNumber','Proof labels','#2a648f','bold','[1.13.2]']",
-           "['stepNumber','Proof labels','#2a648f','bold','Step 1.2']")
+           "['stepNumber','Proof labels','#2a648f','bold','(Assumption 1)']")
     change("const number=previewItemNumber(),step='['+number+'.1]';",
-           "const number=previewItemNumber(),step='Step 1';")
+           "const number=previewItemNumber(),step='Assumption 1';")
     change("proof.append(styledWord('stepNumber',step),' ',styledWord('let')",
-           "proof.append(styledWord('stepNumber',step+'.'),' ',styledWord('let')")
+           "proof.append(styledWord('stepNumber','('+step+')'),' ',styledWord('let')")
     return html

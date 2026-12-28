@@ -33,12 +33,12 @@ async function verify(expected,state){
 const claim=await begin('Announcements','If P(a) then P(a)');
 const goals=['We will show if P(a) then P(a).','We will show that P(a).','We want to show P(a).','We want to show that P(a).'];
 const [first,second,third,fourth]=goals;
-type('Proof. '+first+' Step.Assume P(a). '+second+' Step.Conclude as in Step 1. '+third+' '+fourth+' Conclude as in Step 1.1. QED.');
-const shown=first+' Step 1. Assume P(a). '+second+' Step 1.1. Conclude as in Step 1. '+third+' '+fourth+' Conclude as in Step 1.1. QED.';
+type('Proof. '+first+' Assumption.Assume P(a). '+second+' Conclusion.Conclude as in Assumption 1. '+third+' '+fourth+' Conclude as in Conclusion 1. QED.');
+const shown=first+' (Assumption 1) Assume P(a). '+second+' (Conclusion 1) Conclude as in Assumption 1. '+third+' '+fourth+' Conclude as in Conclusion 1. QED.';
 const saved=first+' [1.2.1] Assume P(a). '+second+' [1.2.2] Conclude as in [1.2.1]. '+third+' '+fourth+' Conclude as in [1.2.2]. QED.';
 check(field().textContent==='Proof. '+shown,'Unexpected Notebook text '+field().textContent);
 await verify(claim+saved,'confirmed');
-await until(()=>paper().includes('ConcludeasinStep1.1.'));
+await until(()=>paper().includes('ConcludeasinConclusion1.'));
 for(const text of goals)check(paper().includes(text.replace(/\s/g,'')),'Missing '+text+' on the page '+paper());
 
 // With no premise or axiom for Q(a), its announcement cannot supply a citation.

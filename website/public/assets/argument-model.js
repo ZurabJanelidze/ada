@@ -148,7 +148,7 @@
   function references(text) {
     const result=[];
     let depth=0;
-    for (const m of text.matchAll(/[\[\]]|(?<![\p{L}\p{N}_@\\])(?:@([a-z_]\w*\.)?(\d+(?:\.\d+)*)|\$([a-z_]\w*(?:\.[a-z_]\w*)?)|Step\s+(\d+(?:\.\d+)*))(?![\p{L}\p{N}_]|\.[\p{L}\p{N}_])(?:#(\d+))?/giu)) {
+    for (const m of text.matchAll(/[\[\]]|(?<![\p{L}\p{N}_@\\])(?:@([a-z_]\w*\.)?(\d+(?:\.\d+)*)|\$([a-z_]\w*(?:\.[a-z_]\w*)?)|(Step\s+\d+(?:\.\d+)*|(?:Assumption|Conclusion|Argument)\s+\d+))(?![\p{L}\p{N}_]|\.[\p{L}\p{N}_])(?:#(\d+))?/giu)) {
       if (m[0]==='[') depth++;
       else if (m[0]===']') depth=Math.max(0,depth-1);
       else if (!depth) {
@@ -311,8 +311,9 @@
         for (const ref of references(command)) {
           let target;
           if (ref.step) {
-            const match=p.citationOptions(data,k).find(e=>!e.prefix&&p.stepDisplay(rows,data[e.index])==='Step '+ref.step);
-            target=local.get(data[match?.index]?.n);
+            const step=p.stepByLabel(rows,data[k],ref.step);
+            if (step&&p.citationOptions(data,k).some(e=>!e.prefix&&data[e.index]?.n===step.n))
+              target=local.get(step.n);
           }
           else if (ref.name) target=names.get(ref.name)||inheritedNames.get(ref.name);
           else if (ref.prefix) target=aliases.get(ref.prefix)?.addresses.get(ref.num);
@@ -373,7 +374,7 @@
         const body=command.replace(/^[\w-]+\s*:?\s*/,'').replace(/^!choose\s+/,'').split(/\s+by\s+using\s+/i)[0];
         if(!doc.declarationsOnly)cite(node,body,data,k);
         const colon=p.conclusionColon(body);
-        const at=body.search(/\s+(?:by|from)\s+(?=[@$]|Step\s+\d)/i);
+        const at=body.search(/\s+(?:by|from)\s+(?=[@$]|(?:Step|Assumption|Conclusion|Argument)\s+\d)/i);
         const application=/^(?:by|as in|from)\s+|^[@$]/i.test(body);
         const result=colon>=0?body.slice(colon+1).trim():application?'':at>=0?body.slice(0,at):body;
         const inputs=colon>=0?body.slice(0,colon):application?body:at>=0?body.slice(at):'';
@@ -466,7 +467,7 @@
             const part=proofParent(r.proofClusters,frame);
             let node;
             if (step.open) {
-              const name=step.namedProof||'Subargument '+display.replace(/^Step /,'');
+              const name=step.namedProof||'Subargument '+display.replace(/^(?:Step|Assumption) /,'');
               const child=add(part,'subargument',name,step.raw,{docId:doc.id,line,address:step.namedProof?step.n:step.n+'.0'});
               frame=scope(child,frame.env);
               proof.scopes.set(path.at(-1),frame);
@@ -490,7 +491,7 @@
           const claim=rows[i-1];
           const owner=claim&&['theorem','lemma','proposition','corollary','introduce'].includes(claim.cmd)&&
             /^\s*Proof\b/i.test(r.line.text)?local.get(claim.n):null;
-          node=add(owner||parent,'subargument',r.name||'Argument '+r.stamp,r.line.text,meta(r,line));
+          node=add(owner||parent,'subargument',r.name||p.stepDisplay(rows,r)||'Argument '+r.stamp,r.line.text,meta(r,line));
           contexts.set(i,scope(node,context.env));
         } else node=lineNode(r,rows,i,parent,context.env,line,p.stepDisplay(rows,r));
         local.set(r.n,node);

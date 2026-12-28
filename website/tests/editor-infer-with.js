@@ -131,5 +131,5 @@ assert(document.execCommand('delete'),'Could not remove the full stop');
 assert(source().includes('[1.9.2]'),'Test needs a renumbered step, got '+source().split('\n').at(-1));
 write('.');
 await expect(notebook+'\n'+step+tail);
-assert(field.textContent==='Proof. '+step+tail.replace('[1.9.3]','Step 3.').replace('[1.9.3]','Step 3'),'Later citations changed after completion');
+assert(field.textContent==='Proof. '+step+tail.replace('[1.9.3]','(Conclusion 3)').replace('[1.9.3]','Conclusion 3'),'Later citations changed after completion');
 return {source:true,notebook:true,middle:true,order:true,ambiguous:true,missingPremise:true,explicit:true,load:true}

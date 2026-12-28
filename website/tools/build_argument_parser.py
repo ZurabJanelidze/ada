@@ -36,7 +36,7 @@ globalThis.ADAArgumentParser = function parseArguments(body, imports=[], display
   }
   addParagraphRow=addProofRow;
   const {rows}=structure(manuscript(sectionHeadings(body),displays));
-  return {rows, importedSource, proofPlan, numbers:displayNumbering(rows), citationLabels, resultKind, stepContext, stepDisplay,
+  return {rows, importedSource, proofPlan, numbers:displayNumbering(rows), citationLabels, resultKind, stepContext, stepDisplay, stepByLabel,
     citationBody, citationOptions, referenceSites, commandAt, conclusionColon, orderedProofPremise,
     renameToken, renameBinders, introductionHead, readFormulatorPatterns, spelling, isSearch};
 };'''

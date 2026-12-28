@@ -15,5 +15,5 @@ const states=all('#editor .proofBadge').map(b=>b.dataset.state);
 const hints=all('#steps .paragraphOutput .step.compute').map(n=>n.querySelector('.proofHints')?.textContent||'');
 show('notebook');await until(()=>q('.nbHit[data-line="6"]'));q('.nbHit[data-line="6"]').click();
 const text=q('.nbType').textContent;
-if(states[0]!=='confirmed'||!text.includes('by application of Step 1.')||!hints[0]?.includes('Step 1')||hints[1]||!hints[2]?.includes('Step (7)'))throw Error(JSON.stringify({states,hints,text,issues:all('.nbWarning').map(b=>b.title)}));
+if(states[0]!=='confirmed'||!text.includes('by application of Conclusion 1.')||!hints[0]?.includes('Conclusion 1')||hints[1]||!hints[2]?.includes('Step (7)'))throw Error(JSON.stringify({states,hints,text,issues:all('.nbWarning').map(b=>b.title)}));
 return {states,hints,text};

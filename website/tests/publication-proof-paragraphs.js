@@ -6,8 +6,8 @@ const split=['# Part: First implication',first,'','## Subpart (Application):',la
 const tail=['# Part: Ordinary comment','# Section (Next section):',
  'Theorem 12.3. If P(a) then P(a).','Assume P(a). Conclude P(a). QED.'];
 const raw=[...header,...split,...tail].join('\n');
-const model=await adaReadingModel(raw,[]);
-const flat=await adaReadingModel([...header,first+' '+last,...tail].join('\n'),[]);
+const model=await adaPublicationView(raw,[]);
+const flat=await adaPublicationView([...header,first+' '+last,...tail].join('\n'),[]);
 function commands({verification:{units,lines,numbers}}){
  const unit=units.find(u=>u.stamp==='12.2');
  return unit.at.map(i=>[numbers[i],lines[i].trim()])
@@ -17,7 +17,7 @@ assert(JSON.stringify(commands(model))===JSON.stringify(commands(flat)),'Heading
 assert(model.rows[3].depth===1&&model.rows[3].cluster==='Section'&&
  model.rows[6].depth===1&&model.rows[6].cluster==='Subsection','Missing proof headings');
 assert(model.rows[8].depth===0&&!model.rows[8].cluster&&model.rows[9].cluster==='Section','A proof heading escaped into the theory');
-assert(model.rows[4].stepLabels[0]==='Step 1'&&model.rows[7].stepLabels[0]==='Step 1.1','Discontinuous step labels');
+assert(model.rows[4].stepLabels[0]==='Assumption 1'&&model.rows[7].stepLabels[0]==='Conclusion 1','Discontinuous step labels');
 const proof=model.blocks.filter(b=>b.kind.startsWith('proof')).slice(0,4);
 assert(proof.map(b=>b.kind).join()==='proofHeading,proof,proofHeading,proof','Merged paragraphs');
 assert(proof.flatMap(b=>b.runs).filter(r=>r.text==='Proof.').length===1,'Repeated proof heading');
@@ -31,7 +31,7 @@ const entry=document.getElementById('item-12.2');
 entry.querySelector('[data-tool="proof"]').click();
 const drawer=entry.querySelector('.drawer');
 assert(drawer.querySelectorAll('h5').length===2&&drawer.querySelectorAll('p').length===2,'Reader collapsed proof paragraphs');
-assert(drawer.querySelector('a[href="#step-4.1"]')?.textContent==='Step 1','Citation across paragraphs failed');
+assert(drawer.querySelector('a[href="#step-4.1"]')?.textContent==='Assumption 1','Citation across paragraphs failed');
 assert(!document.getElementById('theory-contents').textContent.includes('Application'),'Local heading leaked into contents');
 const script=document.createElement('script');script.src='assets/publication-export.js';document.head.append(script);
 await until(()=>window.adaExportEdition);

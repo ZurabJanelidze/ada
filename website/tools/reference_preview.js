@@ -5,17 +5,19 @@ function localStepEntry(scope,k,stamp){
    c.index!==scope[k].claim&&stepDisplay(scope,scope[c.index]))
 }
 // Resolve against the sentence that owns each citation. Two paragraphs
-// can both contain "Step 1", and an inherited title may shadow a local one.
+// can both contain "Assumption 1", and an inherited title may shadow a local one.
 // A label may still have its visible spelling during editing or in an
 // imported manuscript. Match it to an earlier sentence in this proof only.
 function visibleStepSites(scope,k,raw){
  const sites=[];
- if(!/\bStep\s+\d/i.test(raw))return sites;
+ if(!visibleStepSyntax.test(raw))return sites;
  let available;
- for(const m of raw.matchAll(/\bStep[ \t]+([1-9]\d*(?:\.[1-9]\d*)*)(?![\p{L}\p{N}_])/giu)){
-   if(!beforeStepNumber.test(raw.slice(0,m.index)))continue;
+ for(const m of raw.matchAll(visibleStepTokens)){
+   if(!m[2]||!beforeStepNumber.test(raw.slice(0,m.index)))continue;
+   const line=stepByLabel(scope,scope[k],m[2]);
+   if(!line)continue;
    available??=citationOptions(scope,k).filter(c=>!c.prefix&&c.index!==scope[k].claim);
-   const target=available.find(c=>stepDisplay(scope,scope[c.index])==='Step '+m[1]);
+   const target=available.find(c=>c.stamp===line.stamp);
    if(target)sites.push({target,from:m.index,to:m.index+m[0].length})
  }
  return sites
@@ -114,7 +116,12 @@ function referenceReading({target,part=''}){
      const from=row.physical==null?0:row.from-doc.line(i+1).from;
      const end=row.physical==null?row.line.text.length:from+row.raw.length;
      text=reading.text.slice(reading.offset(from),reading.offset(end));
-     if(row.mark)text=text.slice(0,row.mark.from)+text.slice(reading.offset(from+row.mark.to)-reading.offset(from))
+     if(row.mark){
+       const a=reading.offset(from+row.mark.from)-reading.offset(from);
+       const b=reading.offset(from+row.mark.to)-reading.offset(from);
+       const before=text.slice(0,a).trimEnd(),after=text.slice(b).trimStart();
+       text=before+(before&&after&&!after.startsWith('.')?' ':'')+after
+     }
    }else{
      text=citationBody(row).s||row.line.text;
      if(!row.waiting&&!text.endsWith('.'))text+='.'

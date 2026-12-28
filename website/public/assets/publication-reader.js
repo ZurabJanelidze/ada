@@ -6,18 +6,17 @@
   const fold = text => text.normalize('NFKC').toLocaleLowerCase().replace(/\s+/g,' ');
   const authorLink = (id,stamp='') => 'publication.html?id='+encodeURIComponent(id)+(stamp?'#item-'+encodeURIComponent(stamp):'');
   const label = r => r.kind+(r.visible?' '+r.visible:'');
-  const originsURL=new URL('reader-origins.js?v=9',document.currentScript.src);
-  const displayURL=new URL('reader-display.js?v=3',document.currentScript.src);
-  // The proof checker pins the original reader. Load the additional
-  // typesetter once, and select a reader afresh for each saved edition.
-  const usesLogicalNotation=displays=>[1,2].includes(displays?.logicConvention);
+  const originsURL=new URL('reader-origins.js?v=10',document.currentScript.src);
+  const displayURL=new URL('reader-display.js?v=4',document.currentScript.src);
+  // The checker pins the original reader. All wiki editions share one
+  // display reader for proof labels, with notation chosen per edition.
+  const usesLogicalNotation=displays=>[1,2,3].includes(displays?.logicConvention);
   let displayReader;
-  async function editionReader(displays){
-    if(!usesLogicalNotation(displays))return window.adaReadingModel;
+  async function editionReader(){
     if(typeof window.adaDisplayModel==='function')return window.adaDisplayModel;
     return displayReader??=new Promise((resolve,reject)=>{
       const script=document.createElement('script');
-      const fail=()=>reject(Error('Could not load the published logical notation. Reload this publication to try again.'));
+      const fail=()=>reject(Error('Could not load the publication reader. Reload this publication to try again.'));
       script.src=displayURL.href;
       script.onload=()=>typeof window.adaDisplayModel==='function'?resolve(window.adaDisplayModel):fail();
       script.onerror=fail;
@@ -600,7 +599,7 @@
   // Only comment layout needs a second pass for notebook TeX paragraphs.
   window.adaPublicationView = async (raw,ancestors)=>{
     const displays=publicationDisplays(raw);
-    const read=await editionReader(displays);
+    const read=await editionReader();
     const model=await read(raw,ancestors);
     let blocks=model.blocks;
     if(raw.includes('// @latex ')&&window.adaPreviewManuscript)try{
@@ -683,9 +682,15 @@
             esc(tag[3])+(stamp?' · Theorem '+esc(stamp):'')+'</a>'
         }
       }
-      let text='',link='';
+      let text='',link='',colon;
       for (let i=0;i<runs.length;i++){
         const r=runs[i];
+        if(r.colon!==colon){
+          if(link){text+='</a>';link=''}
+          if(colon)text+='</ada-colon>';
+          if(r.colon)text+='<ada-colon>';
+          colon=r.colon
+        }
         const href=interactive&&r.link?reference(r.link):'';
         if(link!==href){
           if(link)text+='</a>';
@@ -702,7 +707,7 @@
         else if(r.quad)text+=' ';
         else if(r.qed)text+=' ∎';
       }
-      return text+(link?'</a>':'')
+      return text+(link?'</a>':'')+(colon?'</ada-colon>':'')
     }
     entryViews.set(item,(stamp,source)=>{
       const entry=lookup.get('item-'+stamp);
@@ -797,7 +802,7 @@
       if(!inheritedPreviews.has(id)){
         const displays=model.importDisplays?.get(id);
         const raw=displays?'// @displays v1 '+JSON.stringify(displays)+'\n'+parent.source:parent.source;
-        const pending=editionReader(displays).then(read=>read(raw,[])).then(book=>{
+        const pending=editionReader().then(read=>read(raw,[])).then(book=>{
           const indexed=indexManuscript(book,new Set(),structureIndex(book));
           return new Map(indexed.entries.map(e=>[e.id,{...entry(e),origin:parent.title}]))
         }).catch(()=>null);
@@ -885,7 +890,7 @@
         const box=document.createElement('details'),next=lines[i+1];
         box.className='fitchStep';
         if(line.note)box.classList.add('note');
-        if(number&&!/^Step (?:\d+(?:\.\d+)*|\(\d+\))$/.test(number))box.classList.add('titled');
+        if(number&&!/^(?:(?:Assumption|Conclusion|Argument) \d+|Step (?:\d+(?:\.\d+)*|\(\d+\)))$/.test(number))box.classList.add('titled');
         if(line.premise&&(!next?.premise||next.open))box.classList.add('lastPremise');
         const summary=document.createElement('summary');
         summary.innerHTML=icon('right',16)+'<span class="math fitchSentence">'+proofProse(e,runs,i===lines.length-1)+'</span>'+

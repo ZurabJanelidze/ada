@@ -134,8 +134,21 @@ test('an inheriting proof cites the selected theory across every level, includin
   assert.equal(link.citations,1);
   assert.ok(link.formulators>=2);
   const edge=g.trace(link.from,link.to,false)[0];
-  assert.equal(g.nodes.get(edge.from).label,'Step 1');
+  assert.equal(g.nodes.get(edge.from).label,'Conclusion 1');
   assert.equal(g.nodes.get(edge.to).stamp,'1.2');
+});
+
+test('the graph resolves role citations across a named subargument without resetting conclusions',()=>{
+  const source=[
+    'Theory 1.','Formulators 1.1. a, P().','Theorem 1.2. If P(a) then P(a).',
+    '(Argument 1) We prove Identity. (Assumption 1) Assume P(a). Conclude as in Assumption 1 (Conclusion 1).',
+    'Next, Conclude as in Argument 1. Conclude as in Conclusion 2. QED.'
+  ].join('\n');
+  const model=globalThis.ADAArgumentModel.build([{id:'main',title:'Logic',source}]);
+  assert.deepEqual(model.warnings,[]);
+  const g=new ArgumentGraph(model);
+  assert.deepEqual(g.edges.filter(e=>e.kind==='citation').map(e=>[g.nodes.get(e.from).label,g.nodes.get(e.to).label]),
+    [['Conclusion 1','Assumption 1'],['Conclusion 2','Identity'],['Conclusion 3','Conclusion 2']]);
 });
 
 const theoryArrows=g=>g.tree.flatMap(({from,to})=>{

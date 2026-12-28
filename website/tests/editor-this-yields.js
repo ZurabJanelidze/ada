@@ -42,18 +42,18 @@ for(const notebook of [false,true]){
  await choose('Axiom 1.3');
  type('. Then Q(a) by Step');
  await wait(300);
- assert(!labels().includes('Step 1'),mode.value+' opened the Step picker before the space');
+ assert(!labels().includes('Conclusion 1'),mode.value+' opened the Step picker before the space');
  type(' ');
- await choose('Step 1');
+ await choose('Conclusion 1');
  type(' ');
  await choose('and');
  await until(()=>labels().includes('Axiom 1.3'),5000);
- assert(!labels().includes('Step 1'),mode.value+' offered the same hint twice');
+ assert(!labels().includes('Conclusion 1'),mode.value+' offered the same hint twice');
  type('Implication. QED.');
  const proof=n=>'[1.4.'+n+'] This yields Q(a) by Axiom 1.3. Then Q(a) by [1.4.'+n+'] and Implication. QED.';
  assert(source()===claim+'\n'+proof(1),mode.value+' changed a hint '+source());
  if(notebook){
-   const at=field().textContent.indexOf('Step 1.');
+   const at=field().textContent.indexOf('(Conclusion 1)');
    getSelection().collapse(field().firstChild,at)
  }else view.dispatch({selection:{anchor:claim.length+1}});
  type('Then P(a). ');

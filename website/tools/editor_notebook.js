@@ -1044,7 +1044,7 @@ class Notebook{
      }
      value=value.trimEnd()
    }
-   edit.map=nbCaretMap(this.places.get(edit.key)||[r],value);
+   edit.map=nbCaretMap(this.places.get(edit.key)||[r],value,edit.node.textContent);
    this.paint(true)
  }
  paint(scroll=false){
@@ -1376,7 +1376,7 @@ class Notebook{
        nbSelect(edit.node,start)
      }
    }
-   if(edit.node.dataset.kind==='proof'&&/(?:^|\.\s+)Next\s*,\s*Step(?:\s+\d+(?:\.\d+)*)?\.\s*$/i.test(value)&&
+   if(edit.node.dataset.kind==='proof'&&/(?:^|\.\s+)Next\s*,\s*(?:Step\.|\((?:Step|Assumption|Conclusion|Argument) \d+\))\s*$/i.test(value)&&
       nbSelection(edit.node).every(at=>at===value.length)){
      // Keep the new label with the command that is about to receive it.
      edit.node.textContent=value.trimEnd()+' ';nbSelect(edit.node,edit.node.textContent.length);this.input(edit);return
@@ -1485,7 +1485,7 @@ class Notebook{
      return
    }
    if(mod||e.altKey)return;
-   const [a,b]=nbSelection(node),end=node.textContent.length;
+   const [a,b]=nbSelection(node),text=node.textContent,end=text.length;
    if(!field&&a===b&&((e.key==='Backspace'&&a===0)||(e.key==='Delete'&&a===end))){
      e.preventDefault();this.join(edit,e.key==='Delete'?1:-1);return
    }
@@ -1494,22 +1494,38 @@ class Notebook{
    if(!map)return;
    // Cross a rendered control sequence as one symbol, so deleting α in a
    // printed $…$ fragment cannot leave a half-spelled LaTeX command.
-   const p=map.point(b);
    const left=e.key==='ArrowLeft'||e.key==='Backspace',right=e.key==='ArrowRight'||e.key==='Delete';
+   const dir=e.key==='ArrowLeft'?-1:e.key==='ArrowRight'?1:0;
+   const marks=dir&&(a===b||e.shiftKey)&&node.dataset.category!=='latex'&&
+     (map.source===text?map.marks:nbExpressionMarks(text,null,edit));
+   const pos=nbSkipMarks(marks,b,dir),p=map.point(pos);
    if((left||right)&&(a===b||e.shiftKey)){
-     const fold=edit.folds.find(s=>left?s.from<b&&b<=s.to:s.from<=b&&b<s.to);
+     const move=target=>{
+       e.preventDefault();
+       const at=nbSkipMarks(marks,target,dir,e.shiftKey?a:null);
+       nbSelect(node,e.shiftKey?a:at,at);this.paint(true)
+     };
+     const fold=edit.folds.find(s=>left?s.from<pos&&pos<=s.to:s.from<=pos&&pos<s.to);
      if(fold){
-       e.preventDefault();
-       const at=left?fold.from:fold.to;
-       nbSelect(node,e.shiftKey?a:at,at);this.paint(true);return
+       move(left?fold.from:fold.to);return
      }
-     const glyph=p.row.glyphs.find(g=>(left?g.to:g.from)===b&&g.to-g.from>1);
-     if(glyph&&/^\\[A-Za-z]+$/.test(node.textContent.slice(glyph.from,glyph.to))){
-       e.preventDefault();
-       const to=left?glyph.from:glyph.to;
-       if(e.key.startsWith('Arrow')){nbSelect(node,e.shiftKey?a:to,to);this.paint(true)}
-       else{nbSelect(node,glyph.from,glyph.to);this.insertText(edit,'')}
+     const glyph=p.row.glyphs.find(g=>(left?g.to:g.from)===pos&&g.to-g.from>1);
+     if(glyph&&/^\\[A-Za-z]+$/.test(text.slice(glyph.from,glyph.to))){
+       if(dir)move(left?glyph.from:glyph.to);
+       else{e.preventDefault();nbSelect(node,glyph.from,glyph.to);this.insertText(edit,'')}
        return
+     }
+     // A click, a direction change or newly typed text can leave the
+     // caret on either side of a zero-width pair. Cross one real character
+     // between those boundaries using the browser's grapheme navigation.
+     if(marks&&(pos!==b||marks.has(left?pos-2:pos+1))){
+       if(left?pos>0:pos<end){
+         nbSelect(node,pos);
+         getSelection().modify('move',left?'backward':'forward','character');
+         move(nbSelection(node)[1]);return
+       }
+       e.preventDefault();
+       if(!e.shiftKey)move(pos)
      }
    }
    if(up||down||e.key==='Home'||e.key==='End'){
@@ -1521,7 +1537,7 @@ class Notebook{
      }
    }
    if(e.shiftKey||field||a!==b)return;
-   const prev=up||e.key==='ArrowLeft'&&!a,next=down||e.key==='ArrowRight'&&a===end;
+   const prev=up||e.key==='ArrowLeft'&&!pos,next=down||e.key==='ArrowRight'&&pos===end;
    if(prev&&key>0||next&&key+1<this.doc.lines){
      const i=this.nextVisibleLine(key,prev?-1:1);
      if(i>=0&&i<this.doc.lines){e.preventDefault();this.start(i,up||down?a:prev?null:0,'navigate')}

@@ -272,12 +272,22 @@ def import_references(code):
 """ + marker)
 
 
-def declarations(html):
+def declarations(html, verification=False):
     # The print formatter and the Fitch margin use the same local paths.
     # Install them only on the reader copy, leaving the checker source alone.
     from editor_step_print import step_print
     from step_numbers import install_step_numbers
-    html = step_print(install_step_numbers(html, once), once)
+    if verification:
+        # All existing kernel versions include this exact code in their
+        # verification fingerprint. Use current notation only for display.
+        from editor_rewrite import deduction_commands
+        html = deduction_commands(html, once)
+        point = 'function displayNumbering(rows){'
+        frozen = Path(__file__).with_name('verification_steps.js').read_text(encoding='utf-8')
+        html = once(html, point, frozen + '\n' + point)
+    else:
+        html = install_step_numbers(html, once)
+    html = step_print(html, once, verification=verification)
     code = import_references(editor_ranges(html, RANGES))
     # The Library resolves every inherited snapshot in dependency order.
     # Its edition IDs supersede any ID in the uploaded file.
@@ -347,7 +357,7 @@ def build(editor_path=EDITOR, output_path=ASSET):
 
 
 def write_reader(html, output_path, wrapper):
-    body = once(MODEL, "/* ADA_DECLARATIONS */", declarations(html))
+    body = once(MODEL, "/* ADA_DECLARATIONS */", declarations(html, verification=wrapper == WRAPPER))
     sandbox = "\n".join([
         '<!doctype html><meta charset="utf-8">',
         '''<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">''',

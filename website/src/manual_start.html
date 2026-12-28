@@ -80,7 +80,7 @@ Formulators 1.1. a, b, P(), R(,).
 Axiom 1.2 (name for a fact). P(a).
 Lemma 1.3 (name for a result). P(a).
 Conclude as in Axiom 1.2. QED.</code></pre>
-<p>Theory numbers distinguish roots. Within a root, the two parts of <code>1.3</code> identify the theory and the item. Section headings have their own hierarchy. They do not open a proof scope. A label such as <code>Step 1</code> identifies a deduction within one proof. In an expression, square brackets instead belong to the explicit syntax.</p>
+<p>Theory numbers distinguish roots. Within a root, the two parts of <code>1.3</code> identify the theory and the item. Section headings have their own hierarchy. They do not open a proof scope. A label such as <code>(Conclusion 1)</code> identifies a line within a proof. Cite it as <code>Conclusion 1</code>. See <a href="#labelling-and-citing-proof-lines">Labelling and citing proof lines</a>. In an expression, square brackets instead belong to the explicit syntax.</p>
 <table>
 <thead><tr><th>Declaration</th><th>Effect</th></tr></thead><tbody>
 <tr><td><code>Formulators</code></td><td>Fix patterns. The arity and literal parts together identify each one.</td></tr>
@@ -148,7 +148,7 @@ For any x, if P(x) then (there exists y such that R(x,y))
 </tbody></table>
 <p>Inspect <a href="#logic">the default expansions</a> of <code>true</code>, <code>false</code>, <code>contradiction</code>, disjunction and equality. In particular, if your theory declares <code>() = ()</code> then equality can be its own binary formulator. The rules for transporting properties must come from your theory in that case.</p>
 <h3>Paragraphs and named subproofs</h3>
-<p>Press Enter between sentences to start another paragraph in the same proof. You can leave a blank line and use <code># Part: …</code> or <code># Subpart: …</code> on a line of its own. These comments organise the proof without adding assumptions, closing subproofs or taking Step numbers.</p>
+<p>Press Enter between sentences to start another paragraph in the same proof. You can leave a blank line and use <code># Part: …</code> or <code># Subpart: …</code> on a line of its own. These comments organise the proof without adding assumptions, closing subproofs or changing the proof line numbers.</p>
 <pre data-example><code>Theory 1 (Local arguments).
 Formulators 1.1. a, P().
 Theorem 1.2. If P(a) then P(a).
@@ -160,7 +160,7 @@ Conclude P(a).
 Next, Conclude as in Identity. QED.</code></pre>
 <p><code>We prove Identity.</code> opens a subproof called <i>Identity</i>. A first <code>Assume</code> or <code>Let</code> supplies its premises. Here the result called <i>Identity</i> is the inference <code>If P(a) then P(a)</code>. Its premise <code>P(a)</code> remains local. Once closed, the subproof can be cited by name, including with <code>by</code> to apply an inference.</p>
 <p><code>Next,</code> closes one level before the rest of the sentence. You can follow it with any proof command, including <code>We prove</code> to open a sibling. Type <code>Next, Step.</code> and continue writing. The number labels the sentence that follows.</p>
-<p>To leave several levels at once, write <code>This completes the proof of Identity.</code> It closes the innermost subproof first and continues up to and including <i>Identity</i>. Alternatively, <code>This completes the proof of Step 1.1.</code> closes through the subproof containing that step. Each argument must have a justified conclusion. Then continue at the enclosing level.</p>
+<p>To leave several levels at once, write <code>This completes the proof of Identity.</code> It closes the innermost subproof first and continues up to and including <i>Identity</i>. Alternatively, <code>This completes the proof of Assumption 1.</code> closes through the subproof containing that assumption. Each argument must have a justified conclusion. Then continue at the enclosing level.</p>
 <h3>Opening and closing a paragraph proof</h3>
 <table><thead><tr><th>Sentence</th><th>Effect on the current argument</th></tr></thead><tbody>
 <tr><td><code>Let R(), u be arbitrary.</code></td><td>Open a child with a unary parameter and a nullary parameter. No fact about them is assumed.</td></tr>
@@ -175,7 +175,7 @@ Next, Conclude as in Identity. QED.</code></pre>
 <tr><td><code>QED.</code></td><td>Finish the proof. A final chain of unclosed subarguments can be closed here. Write out intermediate closures while learning or whenever the scope is hard to see.</td></tr>
 </tbody></table>
 <h3>Custom step numbers and names</h3>
-<p>Put a label before a deduction on the same line. Write <code>Step</code> followed by its number in parentheses or by its name to refer to the step.</p>
+<p>To choose your own number or name, use the separate <code>Step:</code> command before the deduction. Cite the custom label using <code>Step</code> followed by its number in parentheses or by its name. For automatic numbering by role, use <a href="#labelling-and-citing-proof-lines"><code>Step.</code></a></p>
 <pre data-example><code>Theory 1 (Step labels).
 Formulators 1.1. a, P().
 Theorem 1.2. If P(a) then P(a).
@@ -197,7 +197,7 @@ We have shown F(a) = F(b).
 We have shown that for any a, b, F(), if a = b then F(a) = F(b). QED.</code></pre>
 <p>The declarations <code>a</code>, <code>b</code> and <code>F()</code> occupy the first three places. Component 4 is the equality. Its input is a unary test. Substituting <code>P(F())</code> makes its premise exactly the fact in the second line of the proof. Try using <code>P()</code> alone. Which premise is missing now?</p>
 <details><summary>Work it out</summary><p>The shorter test requires <code>P(a)</code> and gives <code>P(b)</code>. The available premise is <code>P(F(a))</code>. You can also try <code>(z) ↦ (P(F(z)))</code> as an explicit one-parameter abstraction. Compare the input recorded in the two Python views.</p></details>
-<p>Type <code>[]</code> before a deduction to mark it. In this example, cite the first deduction as <code>Step 1</code>. The source file above uses its stored address <code>[1.1.1]</code>. With all three declarations shown here, append <code>#4</code> to select the equality. If the three declarations are hidden, append <code>#1</code>. For a named equivalence, try <code>the forward direction of</code> and <code>the reverse direction of</code>. An address such as <code>@4</code> refers to the editor's line numbering, which can differ from a theorem number.</p>
+<p>The practice file uses the stored address <code>[1.1.1]</code>. In the editor, type <code>Step.</code> before <code>Let</code> to produce <code>(Assumption 1)</code>. Cite it as <code>Assumption 1</code>. With all three declarations shown here, append <code>#4</code> to select the equality. If the three declarations are hidden, append <code>#1</code>. For a named equivalence, try <code>the forward direction of</code> and <code>the reverse direction of</code>. An address such as <code>@4</code> refers to the editor's line numbering, which can differ from a theorem number.</p>
 <pre data-example><code>Theory 1 (Two ways to test a point).
 Formulators 1.1. P(), Q(), a, b.
 Axiom-Definition 1.2 (comparison). For any x, P(x) iff Q(x).

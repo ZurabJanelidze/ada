@@ -80,6 +80,7 @@ print(rule)</code></pre>
 <section id="practice">
 <h2>Problems to work through</h2>
 <p>Each example is a complete theory. Check the supplied proof, then remove the indicated sentences and try to replace them. Use the answers after making a prediction. The checker verifies the manuscript as edited. If you weaken the theorem or add it as an axiom, a successful check answers a different question.</p>
+<p>These files show stored proof addresses. For instance, the first example marks <code>Let x …</code> with <code>[1.4.1]</code>. Open it in the editor to see <code>(Assumption 1)</code>. A reference to the second component appears as <code>Assumption 1#2</code> when both components are visible.</p>
 <h3>1 · Eliminate a disjunction</h3>
 <p>Suppose two separate rules have a common conclusion. Prove that a choice between their premises suffices. Try removing one case. Can the remaining rule prove the result by itself?</p>
 <pre data-example><code>Theory 1 (Two certificates of entry).
@@ -118,7 +119,7 @@ Conclude by [1.1.1]#4 with P(): P(y).
 Conclude by [1.1.1]#5 with P(): P(z).
 We have shown x = z.
 We have shown that for any x, y, z, if x = y and y = z then x = z. QED.</code></pre>
-<p>Now turn on <strong>Omit repeated inputs</strong>. How many parts do you see in the first step? The two equalities are now the first and second visible parts. The citations read <code>Step 1#1</code> and <code>Step 1#2</code>. Try typing these references yourself. Then turn off <strong>Omit repeated inputs</strong> and see what happens to the two numbers.</p>
+<p>Now turn on <strong>Omit repeated inputs</strong>. How many parts do you see in the first step? The two equalities are now the first and second visible parts. The citations read <code>Assumption 1#1</code> and <code>Assumption 1#2</code>. Try typing these references yourself. Then turn off <strong>Omit repeated inputs</strong> and see what happens to the two numbers.</p>
 <details><summary>Try symmetry with a named template</summary><p>Hold <i>x</i> fixed. First establish <code>x = x</code>. Then the property of <i>z</i> given by <code>z = x</code> can be transported from <i>x</i> to <i>y</i>. The explicit template shows why a test of a test is useful here.</p>
 <pre data-example><code>Theory 1 (Symmetry).
 Theorem 1.1. For any x, y, if x = y then y = x.

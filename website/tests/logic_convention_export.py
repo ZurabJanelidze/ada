@@ -27,7 +27,7 @@ const source=[
   'Theorem 1.4. For any x, if (for any h, b, P(h) iff (for any R(,), if (for any i, j, R(i,j)) then R(h,b))) then P(x).'
 ].join('\n');
 const results=[];
-for(const convention of [0,1,2,0]){
+for(const convention of [0,1,2,3,0]){
   const settings={enabled:true,entries:[]};
   if(convention)settings.logicConvention=convention;
   const raw='// @displays v1 '+JSON.stringify(settings)+'\n'+source;
@@ -63,8 +63,9 @@ def exports(tmp):
 
 def check(tmp, results):
     app = QGuiApplication([])
-    assert [item['convention'] for item in results] == [0, 1, 2, 0]
+    assert [item['convention'] for item in results] == [0, 1, 2, 3, 0]
     assert results[1]['tex'][:3] == results[2]['tex'][:3], 'The two conventions differ outside the mixed example'
+    assert results[2]['tex'] == results[3]['tex'], 'Sentence without a colon changed in Convention 3'
     original = None
     for index, item in enumerate(results):
         path = tmp / f'edition-{index}.pdf'
@@ -74,7 +75,7 @@ def check(tmp, results):
         statement, symbolic, proof, mixed = item['tex']
         assert 'Theorem 1.2.' in statement and 'Theorem 1.3.' in symbolic, item['tex']
         assert 'For any ' in statement and ' if ' in statement and ' then ' in statement, statement
-        assert r'\adadest{5.1}' in proof and r'\adaref{5.1}{Step 1\#2}' in proof, proof
+        assert r'\adadest{5.1}' in proof and r'\adaref{5.1}{Assumption 1\#2}' in proof, proof
         texts = [re.sub(r'\s+', '', pdf.getAllText(i).text()) for i in range(pdf.pageCount())]
         page = next(i for i, text in enumerate(texts) if 'Theorem1.2.' in text)
         rendered = pdf.render(page, pdf.pagePointSize(page).toSize() * 2)
@@ -89,12 +90,12 @@ def check(tmp, results):
         links.setDocument(pdf)
         links.setPage(page)
         # The book header links to the cover. The proof's only link on
-        # this page should instead point back to Step 1 on the same page.
+        # this page should instead point back to Assumption 1 on the same page.
         targets = [links.data(links.index(i, 0), QPdfLinkModel.Role.Page.value)
                    for i in range(links.rowCount(QModelIndex()))]
         assert targets.count(page) == 1, targets
         text = ''.join(texts)
-        assert 'ConcludeasinStep1#2.' in text, text
+        assert 'ConcludeasinAssumption1#2.' in text, text
         if item['convention']:
             assert r'\forall' in statement and r'\Rightarrow' in statement and 'for any' not in statement, statement
             assert 'For any ' in symbolic and ' if ' in symbolic and ' then ' in symbolic, symbolic

@@ -1,0 +1,5 @@
+/* Convention 3 measures an unbroken sentence ending in its own column.
+   A wider ending keeps the ordinary line breaks of the manuscript. */
+ada-colon{display:inline-block;width:max-content;max-width:100%;vertical-align:baseline;text-align:start}
+ada-colon:is([data-layout="display"],:state(display)){display:block;margin:.35em auto;text-align:center}
+ada-colon:is([data-layout="wrap"],:state(wrap)){display:block;overflow-wrap:anywhere}

@@ -14,7 +14,7 @@ const raw=[
   'Assume P(a). Step: a custom name for the step. Conclude as in Theorem 12.2. Step: the first conclusion of this argument. Conclude by Step a custom name for the step: P(a).',
   'Conclude as in Step the first conclusion of this argument. QED.'
 ].join('\n');
-const model=await adaReadingModel(raw,[]),snapshot=JSON.stringify(model);
+const model=await adaPublicationView(raw,[]),snapshot=JSON.stringify(model);
 const {verification:{lines,numbers}}=model;
 const commands=new Map(numbers.map((n,i)=>[n,lines[i].trim()]));
 for(const [from,to] of [['4.3','4.2'],['4.4','4.1'],['4.5','4.4'],['9.2','9.1'],['11.4','11.3']])

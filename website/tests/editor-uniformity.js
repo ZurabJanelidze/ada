@@ -56,7 +56,7 @@ try{
   const scan=packets[0];
   assert(packets.length===1&&!scan.uniformSearch&&scan.seconds===0&&!scan.searchLines.length&&
     scan.local.first===0&&!scan.local.restore.length&&!scan.deferProofLines,'Scan searched or skipped proofs');
-  assert(id('dialog').open&&id('dialog').innerText.includes('Step 7.1')&&
+  assert(id('dialog').open&&id('dialog').innerText.includes('Go to line 7 · Conclusion 1')&&
     badge().dataset.state==='confirmed'&&view.state.doc.toString()===generated,'Scan altered a confirmed proof');
   id('close').click();
 
