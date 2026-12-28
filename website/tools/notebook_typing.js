@@ -277,6 +277,7 @@ function nbIsExpression(text,context={}){
  }
  const operands=chars.join('');
  const rest=operands
+   .replace(/\bTruth\b/g,' ')
    .replace(/(?<=\s)holds(?=[\s,.)]|$)/gi,' ')
    .replace(/\b(?:for\s+(?:any|all|some)|if\s+we\s+are\s+given|there\s+(?:exists|is\s+some|does\s+not\s+exist)|such\s+that|it\s+is\s+(?:false|not\s+true)\s+that|law\s+of\s+excluded\s+middle|we\s+have|is\s+false|contradiction|true|false|if|then|and|or|iff|implies)\b/gi,' ')
    .replace(/[\p{L}_][\p{L}\p{M}\p{N}_'′]*(?=[(\[])/gu,'');
@@ -285,7 +286,7 @@ function nbIsExpression(text,context={}){
  for(const m of rest.matchAll(/[\p{L}\p{M}\p{N}_'′]+/gu))
    if(!/^(?:\p{L}\p{M}*[\p{N}_'′]*|[\p{N}_]+)$/u.test(m[0])&&!pins.has(m[0]))return false;
  return /[=≠≤≥∈∉⊂⊆∪∩¬∧∨⇒⇔∀∃→↦←↔⟨⟩∅⊤⊥+\-−×·⋅÷*/^<>()[\]{}]|^[\p{L}\p{N}][\p{N}_'′]*$|\b(?:iff|implies|true|false|contradiction|then|and|or|such\s+that|excluded\s+middle|for\s+(?:any|all))\b/iu.test(body)
-   ||operands!==body
+   ||/\bTruth\b/.test(body)||operands!==body
 }
 function nbClassify(text,context={},original='',mode='auto'){
  return nbEntry(text,context,original,mode).category

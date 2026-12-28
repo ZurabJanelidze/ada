@@ -497,7 +497,8 @@ def _literal_inputs(html):
             if ada.isInf(x):
                 before, after = ada._inference_parts(x)
                 pins = ada.components(after)
-                if not before and len(pins) == 1 and ada.isVar(pins[0]):
+                if (not before and len(pins) == 1 and ada.isVar(pins[0])
+                        and (not shortcuts or pins[0] in env.names or not _is_truth('Truth', env))):
                     return str(x)
             return render(ada._state(x),env) if x else ''
         values = [printed_input(x) for x in args]""")

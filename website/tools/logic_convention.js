@@ -1,7 +1,7 @@
 // All conventions work on one user-language sentence. Every span
 // addresses the original text. Never change a proof step, citation or token.
 function logicalNotation(text,masked,marks,env){
- if(!/[∀∃¬∧∨⇒⇔⊤⊥]|\b(?:for|if|iff|implies|and|or|there|false|true|contradiction|we)\b/i.test(masked))return [];
+ if(!/[∀∃¬∧∨⇒⇔⊤⊥]|\b(?:for|if|iff|implies|and|or|there|false|truth|true|contradiction|we)\b/i.test(masked))return [];
  const edits=[],groups=[],clauses=[];
  const spelling={forall:'For any',exists:'There is some',not:'It is false that'};
  const symbolic={'∧':'and','∨':'or','⇒':'implies','⇔':'iff','¬':'not','∀':'forall','∃':'exists','⊤':'true','⊥':'false'};
@@ -26,7 +26,7 @@ function logicalNotation(text,masked,marks,env){
  const native=new Set();
  for(const token of env.firstOrder||[])native.add(displayName(token));
  for(const token of ['⊤','⊥'])if(!env.tokens.includes(token))native.add(token);
- const lex=/[\x01()[\]{}⟨⟩:;,.∀∃¬∧∨⇒⇔⊤⊥]|(?<![\p{L}\p{M}\p{N}_])(?:it\s+is\s+(?:false|not\s+true)\s+that|for\s+(?:any|all|some)|there\s+(?:is\s+some|exists|does\s+not\s+exist)|we\s+have|such\s+that|is\s+false|if|then|iff|implies|and|or|true|false|contradiction)(?![\p{L}\p{M}\p{N}_])/giu;
+ const lex=/[\x01()[\]{}⟨⟩:;,.∀∃¬∧∨⇒⇔⊤⊥]|(?<![\p{L}\p{M}\p{N}_])(?:it\s+is\s+(?:false|not\s+true)\s+that|for\s+(?:any|all|some)|there\s+(?:is\s+some|exists|does\s+not\s+exist)|we\s+have|such\s+that|is\s+false|if|then|iff|implies|and|or|truth|true|false|contradiction)(?![\p{L}\p{M}\p{N}_])/giu;
  const close={'(':')','[':']','{':'}','⟨':'⟩'};
  let list=[],start=0,opaque=0;
  function literal(stop){
@@ -63,6 +63,7 @@ function logicalNotation(text,masked,marks,env){
      const symbol=symbolic[raw];
      if(symbol?!native.has(raw):!keywords.has(from))continue;
      const key=raw.toLowerCase().replace(/\s+/g,' ');
+     if(key==='truth'&&(raw!=='Truth'||env.tokens.includes(raw)))continue;
      literal(from);list.push({kind:symbol||named[key]||key,from,to,symbol:!!symbol})
    }
    start=to
@@ -234,6 +235,7 @@ function logicalNotation(text,masked,marks,env){
      const arg=a.slice(0,-1);
      return '\\neg '+(arg.length===1&&group(head)?sub(arg):parens(sub(arg)))
    }
+   if(a.length===1&&k==='truth')return '\\mathrm{Truth}';
    if(a.length===1&&['true','false','contradiction'].includes(k))return k==='true'?'\\top ':'\\bot ';
    // Parenthesized operands keep their exact scopes. A nested application
    // can itself have a parameter that is an inference.

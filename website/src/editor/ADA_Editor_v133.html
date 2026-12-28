@@ -11566,6 +11566,8 @@ def _infix(item, refs):
     """
     # A complete English operand can also occur inside P(…) or beside =.
     # Literal ADA brackets and explicitly declared spellings stay opaque.
+    if _is_truth(item, refs):
+        return _truth(refs)
     if _is_excluded_middle(item, refs):
         return _excluded_middle(refs)
     if not item or ada.isValue(item):
@@ -12070,7 +12072,7 @@ _NEGATIVE = re.compile(r'(?<!\S)is\s+false$', re.I)
 _CONSTANTS = {'true': 'true', 'false': 'false', 'contradiction': 'false'}
 _LAW = 'Law of Excluded Middle'
 _LAW_PATTERN = re.compile(r'law\s+of\s+excluded\s+middle', re.I)
-_LOGICAL = re.compile(r'(?<!\w)(?:true|false|contradiction|or|' + _LAW_PATTERN.pattern + r')(?!\w)|=(?!>)', re.I)
+_LOGICAL = re.compile(r'(?<!\w)(?:(?-i:Truth)|true|false|contradiction|or|' + _LAW_PATTERN.pattern + r')(?!\w)|=(?!>)', re.I)
 _SUBSCRIPT = str.maketrans('0123456789', '₀₁₂₃₄₅₆₇₈₉')
 
 
@@ -12202,6 +12204,11 @@ def _equality(text, position, refs):
     return rule
 
 
+def _is_truth(item, refs):
+    # Preserve both the old identity shortcut and explicitly declared names.
+    return item == 'Truth' and item not in getattr(refs, 'names', ())
+
+
 def _is_excluded_middle(item, refs):
     return _LAW_PATTERN.fullmatch(item) is not None and item not in getattr(refs, 'names', ())
 
@@ -12226,7 +12233,7 @@ def _holds_operand(item, refs):
 
 
 def _logical(item, refs):
-    return (item.lower() in _CONSTANTS or _is_excluded_middle(item, refs)
+    return (item.lower() in _CONSTANTS or _is_truth(item, refs) or _is_excluded_middle(item, refs)
             or _NEGATIVE.search(item) or _FALSE_PREFIX.match(item) or _holds_operand(item, refs) is not None
             or _alternatives(item, refs) or _equals_position(item, refs, detect=True) is not None)
 
@@ -12294,16 +12301,17 @@ def _binding_scope(refs, names):
     return local
 
 
-def _fresh_suffix(refs, cases, patterns):
+def _fresh_suffix(refs, cases, patterns, *, plain=False):
     # A surrounding pin would turn a binder into a condition. Avoid imported
     # names, local declarations, explicit source spellings and nested binders.
     used = set(getattr(refs, 'names', ()))
     used.update(getattr(refs, 'literal_names', ()))
+    used.update((getattr(refs, 'aliases', None) or {}).values())
     for case in cases:
         used.update(ada.reservedTokens(case))
-    i = 0
+    i = -1 if plain else 0
     while True:
-        suffix = str(i).translate(_SUBSCRIPT)
+        suffix = '' if i < 0 else str(i).translate(_SUBSCRIPT)
         if all(pattern.format(suffix) not in used for pattern in patterns):
             return suffix
         i += 1
@@ -12313,6 +12321,12 @@ def _target(refs, cases=()):
     suffix = _fresh_suffix(refs, cases, ('R{}[]', 'u{}'))
     f, u = 'R'+suffix, 'u'+suffix
     return '['+f+'[]]['+u+']', '['+f+'['+u+']]'
+
+
+def _truth(refs):
+    # This is the same inference as "There exists x", with a local output.
+    name = 'x' + _fresh_suffix(refs, (), ('x{}',), plain=True)
+    return ada.exp(':[' + name + ']')
 
 
 def _constant(name, refs):
@@ -12808,6 +12822,12 @@ def _introduce(A, body, refs, row, *, theorem=False):
     if token in refs.names:
         raise ValueError(_source_expression(token) + ' is already in scope. Choose a fresh formulator.')
     scope = _binding_scope(_template_scope(refs), params)
+    if 'Truth' in right:
+        # The new name is not in scope on its own right-hand side.
+        # Reserve it without making it available to the definition.
+        scope = _LineRefs(scope)
+        scope.bind([*refs.names, *scope.inputs])
+        scope.literal_names = scope.literal_names.union((token,))
     statement = _statement(right, scope, cite=True)
     terms = ada.components(statement)
     if len(terms) != 1 or not terms[0]:
@@ -13312,6 +13332,8 @@ def _first_order(statement, refs):
             eq = _equals_position(v, scope)
             if eq is not None:
                 v = _equality(v, eq, scope)
+            elif _is_truth(v, scope) and v not in bound:
+                v = _truth(scope)
             elif v.lower() in _CONSTANTS:
                 v = _constant(_CONSTANTS[v.lower()], scope)
             elif ada.isVar(v):
@@ -13337,13 +13359,15 @@ def _statement(source, refs, notation=False, cite=False, *, introducing=False):
 
 
 def _parse_statement(source, refs, notation=False, cite=False, *, introducing=False):
-    if not notation and re.search(r"[FRuxX][₀-₉]", source) and _LOGICAL.search(source):
+    if not notation and (re.search(r"[FRuxX][₀-₉]", source) or
+                         'Truth' in source and re.search(r'\bx\b', source)) and _LOGICAL.search(source):
         # Parentheses are translated before the outer For any is read.
         # Reserve explicit names on the entire line, also in nested groups.
         scope = _LineRefs(refs)
         scope.bind(getattr(refs, 'names', ()))
-        scope.literal_names = {name+'[]' if name[0] in 'FRX' else name
-                               for name in re.findall(r'[FRuxX][₀-₉]+', source)}
+        scope.literal_names = scope.literal_names.union(
+            name+'[]' if name[0] in 'FRX' else name
+            for name in re.findall(r'[FRuxX][₀-₉]+|\bx\b', source))
         refs = scope
     if not notation:
         pair = _iff_statement(source, refs)
@@ -13665,6 +13689,9 @@ def _logical_words(value, refs, render, *, standalone):
             return prefix + p + ' iff ' + q
         return None
 
+    if (not left and len(right) == 1 and ada.isVar(right[0])
+            and right[0] not in fixed and _is_truth('Truth', refs)):
+        return 'Truth'
     if len(right) != 1 or not left:
         return None
 
@@ -19271,7 +19298,7 @@ def _run_lines(lines, numbers, base, B, imported, named, origins, seconds, repor
                     shortcut = _LOGICAL.search(_spellings(body))
                     if _fo_syntax(body) or _and_list(body, refs=preview) != body or shortcut and (
                             _logical(_spellings(body), preview) or body.startswith('(') and
-                            (re.search(r'\b(?:or|true|false|contradiction)\b', body, re.I) or _LAW_PATTERN.search(body) or
+                            (re.search(r'\b(?:or|(?-i:Truth)|true|false|contradiction)\b', body, re.I) or _LAW_PATTERN.search(body) or
                              not any(op.strip() == '=' for op in preview.operators))):
                         preview.preview = []
                         stmt = _statement(body, preview)
@@ -20742,7 +20769,7 @@ textGroup('Logical wording','#173968','bold',[
  ['suchThat','Such that'],['weHave','We have'],['weDefine','We define'],
  ['if','If'],['then','Then'],['and','And'],['or','Or'],['implies','Implies'],['iff','Iff'],
  ['holds','Holds'],['isFalse','Is false'],['itIsFalse','It is false that'],['notTrue','It is not true that'],
- ['true','True'],['false','False'],['contradiction','Contradiction'],['excludedMiddle',excludedMiddle]
+ ['truth','Truth'],['true','True'],['false','False'],['contradiction','Contradiction'],['excludedMiddle',excludedMiddle]
 ]);
 textGroup('Proof wording','#08743f','bold',[
  ['let','Let'],['nowLet','Now let'],['weCanLet','We can let'],['arbitrary','Be arbitrary'],
@@ -21742,7 +21769,7 @@ function unnumbered(text,words=[],readOrigin=true){
  if(gap&&!sep.includes(':')&&!/^(?:Argument|Theory|Extension|Proof|Formulators|Notation)$/i.test(cmd.trim())){
    if(isSearch(commandKey(cmd))&&/^by\b/i.test(rest))return {text,name:'',skip:0};
    if(/^(?:and|or|iff|implies|holds|is(?:\s+f(?:a(?:l(?:se?)?)?)?)?)(?=\s|$)/i.test(rest)||
-     (!rest&&(/^(?:true|false|contradiction|law\s+of\s+excluded\s+middle)(?:\s+(?:and|or|true|false|contradiction|law\s+of\s+excluded\s+middle|is\s+false))*$/i.test(raw.trim())||
+     (!rest&&(/^(?:truth|true|false|contradiction|law\s+of\s+excluded\s+middle)(?:\s+(?:and|or|truth|true|false|contradiction|law\s+of\s+excluded\s+middle|is\s+false))*$/i.test(raw.trim())||
        /[^=<>!:\s]\s*=(?!=|>)\s*\S/.test(raw))))return {text,name:'',skip:0}
  }
  if(gap&&!sep.includes(':')&&rest){
@@ -21922,7 +21949,7 @@ function addPublicCitations(item,data){
 function plainTitle(name){
  const title=name.trim().replace(/\s+/g,' ');
  if(!title||/^[?$@#(\\[]|^\d+(?:\.\d+)+\b|\.$/.test(title)||numberedCitation.test(title)||
-    /^(?:true|false|contradiction|boolean|if|for any|for all|there is some|there exists|there does not exist|it is false that|it is not true that|by|from|that|with|as in|and|or|calling|speciali[sz]ing)$/i.test(title)||
+    /^(?:truth|true|false|contradiction|boolean|if|for any|for all|there is some|there exists|there does not exist|it is false that|it is not true that|by|from|that|with|as in|and|or|calling|speciali[sz]ing)$/i.test(title)||
     /^[A-Za-z_]\w*\.\S/.test(title))return '';
  return title
 }
@@ -22338,7 +22365,7 @@ function findReferenceSites(rows,i){
      if(!prefix&&!at&&citationKey(par?.[1]||token)===citationKey(excludedMiddle)&&
         !/^\s+(?:with|calling|as)\b/i.test(val.slice(token.length)))entries=[];
      const titleOnly=par&&(isSearch(r.cmd)||r.cmd==='qed')&&!r.name&&at===0&&
-       par[0].length===s.length&&!/[∈⊆=→↔∧∨⊢<>]|\b(true|false|contradiction|law\s+of\s+excluded\s+middle|and|or|if|iff|implies)\b/i.test(par[1]);
+       par[0].length===s.length&&!/[∈⊆=→↔∧∨⊢<>]|\b(truth|true|false|contradiction|law\s+of\s+excluded\s+middle|and|or|if|iff|implies)\b/i.test(par[1]);
      if(token&&(entries.length||label||prefix||par&&strict||titleOnly)){
        const raw=prefix+token,from=start+at,to=from+raw.length,target=entries.length===1?entries[0]:null;
        const error=target?'':entries.length?'“'+raw+'” is ambiguous. Use '+entries.map(e=>e.qualified).join(' or ')+'.':
@@ -24122,7 +24149,7 @@ function readFormulatorPatterns(text,visibleTokens,chosen,{oldToken,newToken,dis
        // A compact atom or application is self-describing, including a
        // binder such as F(,) or a literal spelling such as P[x][y].
        const head=/^([^\s\0\x01[\](),;:.@#$\\]+)(\0*)$/u.exec(s);
-       if(head&&!/^(?:that|arbitrary|be|we|have|we have|such|not|true|false|contradiction|QED|apply|witness|moreover|using|_+)$/i.test(head[1])){
+       if(head&&!/^(?:that|arbitrary|be|we|have|we have|such|not|truth|true|false|contradiction|QED|apply|witness|moreover|using|_+)$/i.test(head[1])){
          const slots=openings(from+head[1].length,to);
          if(slots)discover(head[1]+'[]'.repeat(slots.length),from)
        }
@@ -26417,7 +26444,8 @@ function sourceMarks(data,i,mark,s=data[i].line.text){
    let square=0;
    // A line terminator is punctuation outside the final logical word.
    const keywords=data[i].raw!=null?s.replaceAll(':',' '):s;
-   for(const w of keywords.replace(/\.\s*$/,'').matchAll(/[\[\]]|(?<!\S)(?:and|or)(?=\s|$)|(?<=\s)holds(?=[\s,)]|$)|(?<![^\s(,])(?:it\s+is\s+(?:false|not\s+true)\s+that|there\s+does\s+not\s+exist|there\s+exists|for\s+all|is\s+false|true|false|contradiction|law\s+of\s+excluded\s+middle)(?=\s|[),]|$)|\b(?:for\s+any|for\s+each|we\s+define|for\s+some|there\s+is\s+some|if|iff|implies|then|we\s+have|we\s+are\s+given|such\s+that)\b(?=[(\[]|\s|,|$)/gi)){
+   for(const w of keywords.replace(/\.\s*$/,'').matchAll(/[\[\]]|(?<!\S)(?:and|or)(?=\s|$)|(?<=\s)holds(?=[\s,)]|$)|(?<![^\s(,])(?:it\s+is\s+(?:false|not\s+true)\s+that|there\s+does\s+not\s+exist|there\s+exists|for\s+all|is\s+false|truth|true|false|contradiction|law\s+of\s+excluded\s+middle)(?=\s|[),]|$)|\b(?:for\s+any|for\s+each|we\s+define|for\s+some|there\s+is\s+some|if|iff|implies|then|we\s+have|we\s+are\s+given|such\s+that)\b(?=[(\[]|\s|,|$)/gi)){
+     if(w[0].toLowerCase()==='truth'&&w[0]!=='Truth')continue;
      if(w[0]==='['){square++;continue}
      if(w[0]===']'){square=Math.max(0,square-1);continue}
      if(square||inWording(w.index)||inCitation(w.index)||w.index<(info.to||0)||cmd==='notation'&&!/^and$/i.test(w[0]))continue;
@@ -26810,9 +26838,12 @@ function nextGuidance(prefix, context={}){
  const alternatives='Add an alternative. To use the disjunction, derive the same conclusion in each case.';
  const holdsDetail='Optional after an assertion. “P(a) holds” means “P(a)”.';
  const negation='Negate the preceding assertion. “P(a) is false” means “If P(a) then false”.';
+ const truthDetail='There exists x. The editor chooses a fresh name if x is in use.';
+ const isConstant=value=>value==='Truth'||/^(?:true|false|contradiction)$/i.test(value);
  function constants(space='',preview=false){
    const lead=preview?'Preview only. ':'';
    add('true',lead+'Identity. Every assertion implies itself.',space+'true');
+   add('Truth',lead+truthDetail,space+'Truth');
    add('false',lead+'Falsity. From false you can derive any admissible conclusion.',space+'false');
    add('contradiction',lead+'Another word for “false”. To negate an assertion, write “is false”.',space+'contradiction');
    add(excludedMiddle,lead+doubleNegation+' Use the law as a hypothesis when a proof needs it.',space+excludedMiddle)
@@ -26821,11 +26852,13 @@ function nextGuidance(prefix, context={}){
    const query=fragment.toLowerCase().replace(/\s+/g,' ');
    result.from-=fragment.length;
    result.options=options.filter(item=>item.label.toLowerCase().startsWith(query));
+   // Tab completes “Tru” as Truth and “tru” as true, just like Notebook.
+   if(/^Tru?$/.test(fragment))result.options.sort((a,b)=>Number(b.label==='Truth')-Number(a.label==='Truth'));
    return result
  }
  if(isComment(prefix))return result;
  const head=start.match(commandPattern)?.[0]||'', cmd=commandKey(head);
- const preview=!head&&(/^(?:for\s+(?:any|all|each)|we\s+define|if|there\s+(?:is\s+some|exists|does\s+not\s+exist)|it\s+is\s+(?:false|not\s+true)\s+that|we\s+have|true|false|contradiction|law\s+of\s+excluded\s+middle)(?=[\s,]|$)/i.test(start)
+ const preview=!head&&(/^Truth(?=[\s,]|$)/.test(start)||/^(?:for\s+(?:any|all|each)|we\s+define|if|there\s+(?:is\s+some|exists|does\s+not\s+exist)|it\s+is\s+(?:false|not\s+true)\s+that|we\s+have|true|false|contradiction|law\s+of\s+excluded\s+middle)(?=[\s,]|$)/i.test(start)
    || /[()[\]]|\s(?:iff|implies)(?:\s|$)|\S\s+\S+\s+\S|\S\p{Sm}\S|\S\s*=(?!>)/iu.test(start));
  const bareList=!head&&/^[^\s]+\s+(?:a|an|and|o|or|is)?$/i.test(start);
  if(!head&&(!preview&&!bareList||!theory&&stepWords.some(w=>w.toLowerCase().startsWith(start.toLowerCase())))){
@@ -26946,6 +26979,12 @@ function nextGuidance(prefix, context={}){
  const shortcuts=listLevel&&!notation&&(!call||reference.test(call[0]));
  const infixOr=context.infixOr;
  const nativeEquality=shortcuts&&!boolean&&!context.infixEquality&&!call;
+ // Truth also works directly as a term in P(Truth) and x = Truth.
+ if(!notation&&!raw&&!outputs){
+   const term=text.match(/=\s*(Tr(?:u(?:t)?)?)$/)||
+     group==='('&&!grouped&&text.match(/(?:^|,)\s*(Tr(?:u(?:t)?)?)$/);
+   if(term){add('Truth',truthDetail);return filterFrom(term[1])}
+ }
  // The equation is one assumption. Only the outer level separates the
  // two terms. Within parentheses keep the ordinary argument completions.
  if(cmd==='introduce'&&top){
@@ -27024,7 +27063,7 @@ function nextGuidance(prefix, context={}){
    const left=text.slice(0,text.length-fragment.length).trimEnd();
    const last=left.split(/,|(?:^|\s)(?:if|then|we\s+have|such\s+that)(?=\s|$)/i).at(-1).trim();
    // Exclude bare input names and empty slots from a For any declaration.
-   if(!/^(?:for\s+(?:any|some)|there\s+is\s+some)\b/i.test(last)&&(/•|\S\s+\S+\s+\S|\S\p{Sm}\S|^(?:true|false|contradiction)$/iu.test(last)||reference.test(last))){
+   if(!/^(?:for\s+(?:any|some)|there\s+is\s+some)\b/i.test(last)&&(/•|\S\s+\S+\s+\S|\S\p{Sm}\S/iu.test(last)||isConstant(last)||reference.test(last))){
      result.from-=fragment.length;
      if('iff'.startsWith(fragment.toLowerCase()))add('iff','State both directions in the current scope. The remaining assertion forms the right side.',(fragment?'':pad)+'iff ');
      if(allowImplies&&'implies'.startsWith(fragment.toLowerCase()))add('implies','Give the conclusion. “P(a) implies Q(a)” means “If P(a) then Q(a)”.',(fragment?'':pad)+'implies ');
@@ -27096,7 +27135,7 @@ function nextGuidance(prefix, context={}){
      options.length=0;constants();
      return filterFrom(lawPrefix)
    }
-   if(!/\s$/.test(tail)&&['true','false','contradiction'].some(word=>
+   if(!/\s$/.test(tail)&&['true','truth','false','contradiction'].some(word=>
        item.length<word.length&&word.startsWith(item.toLowerCase()))){
      options.length=0;constants();
      if(tail.trim()===item)leads('',false,!!pair||!!english);
@@ -27185,7 +27224,7 @@ function nextGuidance(prefix, context={}){
  }
  if(defining&&!pair&&(!decl||lhsReady)&&!item.includes('=')){
    add('=','Define the left-hand term by the term on the right.',pad+'= ')
- }else if(nativeEquality&&assertion&&!/^(?:true|false|contradiction)$/i.test(item)&&/^[^\s,:=@$]+$/.test(item)&&!/(?:[<>!+\-]|\(\)|\[\])$/.test(item)){
+ }else if(nativeEquality&&assertion&&!isConstant(item)&&/^[^\s,:=@$]+$/.test(item)&&!/(?:[<>!+\-]|\(\)|\[\])$/.test(item)){
    add('=','Leibniz equality. For x = y, every property of x holds for y.',pad+'= ')
    if(!context.infixInequality&&!item.includes('≠'))add('≠','Inequality. Write x ≠ y for ¬(x = y).',pad+'≠ ')
  }
@@ -31811,7 +31850,7 @@ function catalogueChange(plan,input,order=null){
  const {old,origin,declaration}=plan;
  const name=input.trim(),arity=displayArgs(old);
  let next=renameToken(name);
- if(!next||/[\r\n\t]/.test(name)||/^(?:if|then|iff|implies|for any|for some|we have|such that|is false|and|or|true|false|contradiction|law\s+of\s+excluded\s+middle|by|with|calling)$/i.test(name))
+ if(!next||/[\r\n\t]/.test(name)||/^(?:if|then|iff|implies|for any|for some|we have|such that|is false|and|or|truth|true|false|contradiction|law\s+of\s+excluded\s+middle|by|with|calling)$/i.test(name))
    throw Error('Enter a valid ADA formulator, including any argument positions.');
  if(arity&&renameHead(next)?.arity===0&&renameHead(old))next+='[]'.repeat(arity);
  if(displayArgs(next)!==arity)throw Error(arity?'Keep all '+arity+' argument position'+(arity===1?'':'s')+'.':'This formulator has no argument positions.');
@@ -38631,8 +38670,10 @@ Prove R(a).</pre>
  <p>Line 3 introduces a fresh formulator and input for the common conclusion. The last line chooses <code>T()</code> and <code>a</code>. Lines 4 to 6 supply the three cases, so the result is <code>T(a)</code>.</p>
  <p>For a preview, type a statement on its own and finish it with a full stop. If you declare <code>() or ()</code> explicitly, the editor uses that infix notation in its scope.</p>
  <h3>Truth, falsity and negation</h3>
+ <p>Write <code>Truth</code> with a capital T for <code>[:[x]]</code>. If <code>x</code> is already in use, the editor chooses a fresh name, for example <code>[:[x₀]]</code>. Both <code>true</code> and <code>True</code> keep their identity expansion.</p>
  <p>These shortcuts expand into ordinary ADA inferences. They work with ADA_Boolean off. The editor chooses fresh local names for <code>R()</code> and <code>u</code>. Each alternative must be an assertion. Declare <code>P()</code> and <code>a</code> before using <code>P(a)</code> repeatedly for the same assertion.</p>
  <div class="syntax">
+ <code>Truth</code><code>There exists x</code>
  <code>true</code><code>For any R(), u, if R(u) then R(u)</code>
  <code>false</code><code>For any R(), u, we have R(u)</code>
  <code>contradiction</code><code>false</code>
@@ -39453,7 +39494,16 @@ const dictionaryPages = [
     "notes": [32, 31],
     "rows": [
       {
-        "title": "Truth",
+        "title": "Truth by existence",
+        "src": "Truth",
+        "out": "[:[x]]",
+        "why": "The inference has one fresh output and no premise. If x is in use the editor chooses another name. The spelling «True» still has the same meaning as «true».",
+        "rev": "Truth",
+        "kind": "ADA statement",
+        "keys": " Truth existence fresh"
+      },
+      {
+        "title": "Truth by identity",
         "src": "true",
         "out": "[[R₀[]][u₀][R₀[u₀]]:[R₀[u₀]]]",
         "why": "For any property and input, if the property holds of that input, it holds of that input.",

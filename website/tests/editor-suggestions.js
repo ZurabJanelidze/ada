@@ -47,6 +47,8 @@ assert(getSelection().toString()==='x','Select Let parameter');
 type('Proof. Q');first(/^QED/);
 mode('raw');type('R');first(/^R\[\]\[\]/);key('Tab');next('R[][]');
 mode('expressions');type('Long');first(/^LongName/);key('Tab');next('LongName');
+type('Tru');first(/^Truth$/);key('Tab');next('Truth ');
+type('tru');first(/^true$/);key('Tab');next('true ');
 type('Loc');first(/^LocalName/);q('#nbOptions [aria-selected=true]').click();next('LocalName');
 type('a pre');first(/precedes/);key('Tab');next('a precedes ');
 mode('sections');type('Le');assert(!list().some(s=>s.startsWith('Let … be arbitrary')),'Deduction in Sections');

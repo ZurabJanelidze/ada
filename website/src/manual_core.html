@@ -403,12 +403,14 @@ assert A.end() == "[[F[]][x][F[x]]:[b][F[b]]]"</code></pre>
 <tr><td><code>P(a) iff Q(a)</code></td><td><code>[[P[a]]:[Q[a]]][[Q[a]]:[P[a]]]</code></td></tr>
 <tr><td><code>For any x, P(x)</code></td><td><code>[[x]:[P[x]]]</code></td></tr>
 <tr><td><code>There exists x such that P(x)</code></td><td><code>[:[x][P[x]]]</code></td></tr>
-<tr><td><code>true</code></td><td><code>[[R[]][u][R[u]]:[R[u]]]</code></td></tr>
+<tr><td><code>Truth</code></td><td><code>[:[x]]</code></td></tr>
+<tr><td><code>true</code> or <code>True</code></td><td><code>[[R[]][u][R[u]]:[R[u]]]</code></td></tr>
 <tr><td><code>contradiction</code> or <code>false</code></td><td><code>[[R[]][u]:[R[u]]]</code></td></tr>
 <tr><td><code>P(a) is false</code></td><td><code>[[P[a]]:[[R[]][u]:[R[u]]]]</code></td></tr>
 <tr><td><code>P(a) or Q(a)</code></td><td><code>[[R[]][u][[P[a]]:[R[u]]][[Q[a]]:[R[u]]]:[R[u]]]</code></td></tr>
 </tbody>
 </table>
+<p><code>Truth</code> abbreviates <code>There exists x</code>. The output is local to the inference. If <i>x</i> is already pinned, the editor tries <code>x₀</code>, <code>x₁</code> and so on. For example, <code>For any x, we have Truth</code> expands to <code>[[x]:[:[x₀]]]</code> when <code>x₀</code> is free. The default equality expansion also chooses a fresh unary formulator <code>F₀[]</code>, and the default <code>or</code> expansion chooses a fresh pair <code>R₀[]</code> and <code>u₀</code>. The editor skips a subscript if either name in the pair is in use.</p>
 <p>The disjunction accepts a common target and two ways to reach it. For instance, specialise <code>R[]</code> to a fixed <code>S[]</code> and <i>u</i> to <i>a</i>. Evidence that each alternative implies <code>S[a]</code> now gives <code>S[a]</code>. Contradiction offers the same arbitrary target without either case. Negation takes an assertion to contradiction.</p>
 <p>If <code>Assumption 1</code> states <code>P(a) or Q(a)</code> and you have shown that each alternative leads to contradiction, write</p>
 <pre><code>Conclude by Assumption 1 with contradiction: contradiction.</code></pre>

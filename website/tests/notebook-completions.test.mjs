@@ -27,6 +27,8 @@ test('the reference supplies safe, current, single-line completions',()=>{
 });
 test('insert only commands or editable templates, never sample assertions',()=>{
  assert.equal(find('Theorem').insert,'Theorem ');
+ assert.equal(find('Truth').insert,'Truth ');
+ assert.equal(find('true').insert,'true ');
  assert.equal(find('… holds').insert,'holds ');
  assert.equal(find('Reserve: …').insert,'Reserve: ');
  assert.equal(find('Proof.').insert,'Proof. ');

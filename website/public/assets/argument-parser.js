@@ -225,7 +225,7 @@ function unnumbered(text,words=[],readOrigin=true){
  if(gap&&!sep.includes(':')&&!/^(?:Argument|Theory|Extension|Proof|Formulators|Notation)$/i.test(cmd.trim())){
    if(isSearch(commandKey(cmd))&&/^by\b/i.test(rest))return {text,name:'',skip:0};
    if(/^(?:and|or|iff|implies|holds|is(?:\s+f(?:a(?:l(?:se?)?)?)?)?)(?=\s|$)/i.test(rest)||
-     (!rest&&(/^(?:true|false|contradiction|law\s+of\s+excluded\s+middle)(?:\s+(?:and|or|true|false|contradiction|law\s+of\s+excluded\s+middle|is\s+false))*$/i.test(raw.trim())||
+     (!rest&&(/^(?:truth|true|false|contradiction|law\s+of\s+excluded\s+middle)(?:\s+(?:and|or|truth|true|false|contradiction|law\s+of\s+excluded\s+middle|is\s+false))*$/i.test(raw.trim())||
        /[^=<>!:\s]\s*=(?!=|>)\s*\S/.test(raw))))return {text,name:'',skip:0}
  }
  if(gap&&!sep.includes(':')&&rest){
@@ -398,7 +398,7 @@ function addPublicCitations(item,data){
 function plainTitle(name){
  const title=name.trim().replace(/\s+/g,' ');
  if(!title||/^[?$@#(\\[]|^\d+(?:\.\d+)+\b|\.$/.test(title)||numberedCitation.test(title)||
-    /^(?:true|false|contradiction|boolean|if|for any|for all|there is some|there exists|there does not exist|it is false that|it is not true that|by|from|that|with|as in|and|or|calling|speciali[sz]ing)$/i.test(title)||
+    /^(?:truth|true|false|contradiction|boolean|if|for any|for all|there is some|there exists|there does not exist|it is false that|it is not true that|by|from|that|with|as in|and|or|calling|speciali[sz]ing)$/i.test(title)||
     /^[A-Za-z_]\w*\.\S/.test(title))return '';
  return title
 }
@@ -1557,7 +1557,7 @@ function findReferenceSites(rows,i){
      if(!prefix&&!at&&citationKey(par?.[1]||token)===citationKey(excludedMiddle)&&
         !/^\s+(?:with|calling|as)\b/i.test(val.slice(token.length)))entries=[];
      const titleOnly=par&&(isSearch(r.cmd)||r.cmd==='qed')&&!r.name&&at===0&&
-       par[0].length===s.length&&!/[∈⊆=→↔∧∨⊢<>]|\b(true|false|contradiction|law\s+of\s+excluded\s+middle|and|or|if|iff|implies)\b/i.test(par[1]);
+       par[0].length===s.length&&!/[∈⊆=→↔∧∨⊢<>]|\b(truth|true|false|contradiction|law\s+of\s+excluded\s+middle|and|or|if|iff|implies)\b/i.test(par[1]);
      if(token&&(entries.length||label||local||prefix||par&&strict||titleOnly)){
        const raw=prefix+token,from=start+at,to=from+raw.length,target=entries.length===1?entries[0]:null;
        const error=target?'':entries.length?'“'+raw+'” is ambiguous. Use '+entries.map(e=>e.qualified).join(' or ')+'.':
@@ -2180,7 +2180,7 @@ function readFormulatorPatterns(text,visibleTokens,chosen,{oldToken,newToken,dis
        // A compact atom or application is self-describing, including a
        // binder such as F(,) or a literal spelling such as P[x][y].
        const head=/^([^\s\0\x01[\](),;:.@#$\\]+)(\0*)$/u.exec(s);
-       if(head&&!/^(?:that|arbitrary|be|we|have|we have|such|not|true|false|contradiction|QED|apply|witness|moreover|using|_+)$/i.test(head[1])){
+       if(head&&!/^(?:that|arbitrary|be|we|have|we have|such|not|truth|true|false|contradiction|QED|apply|witness|moreover|using|_+)$/i.test(head[1])){
          const slots=openings(from+head[1].length,to);
          if(slots)discover(head[1]+'[]'.repeat(slots.length),from)
        }

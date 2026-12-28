@@ -25,6 +25,7 @@ function content(model,kind='paragraph'){
   return Array.from(model.blocks).filter(b=>b.kind===kind).map(b=>strip(b.runs.map(p=>p.tex??p.text??'').join('')))
 }
 const examples=[
+  ['If (Truth implies true) then Truth','If \\mathrm{Truth} ⇒ \\top then Truth'],
   ['∀(x)(P(x) ⇒ Q(x))','For any x, if P(x) then Q(x)'],
   ['∃(x)(P(x) ∧ Q(x))','There is some x such that P(x) and Q(x)'],
   ['For any x, we have P(x) ⇒ Q(x)','For any x, if P(x) then Q(x)'],
