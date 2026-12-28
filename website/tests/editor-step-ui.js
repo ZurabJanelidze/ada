@@ -1,5 +1,5 @@
 // Run with tools/preview_test.py. Nested subarguments share the proof’s
-// independent counters. Closing a scope yields a separately numbered argument.
+// independent counters. Closing a scope adds a conclusion to the enclosing proof.
 const q=s=>document.querySelector(s),qa=s=>[...document.querySelectorAll(s)];
 const assert=(ok,message)=>{if(!ok)throw Error(message)};
 const idle=()=>q('#stopCompute')?.disabled;
@@ -20,7 +20,7 @@ dt.items.add(new File(['// @displays v1 '+JSON.stringify(settings)+'\n'+initial]
 input.files=dt.files;await input.onchange({target:input});await until(idle);
 q('#run').click();await until(idle,30000);
 const expected=['Assumption 1','Conclusion 1','Conclusion 2','Assumption 1','Assumption 2',
- 'Conclusion 1','Conclusion 2','Argument 1','Argument 2'].join('|');
+ 'Conclusion 1','Conclusion 2','Conclusion 3','Conclusion 4'].join('|');
 function checkLabels(selector){
  const labels=qa(selector).map(e=>e.textContent).filter(s=>/^(Assumption|Conclusion|Argument) \d+$/.test(s)).join('|');
  assert(labels===expected,selector+' numbering was '+labels);

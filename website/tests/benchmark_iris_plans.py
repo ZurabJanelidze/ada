@@ -28,7 +28,13 @@ import {strict as assert} from 'node:assert';
 const code = readFileSync('worker/declarations.mjs', 'utf8');
 const marker = 'const layout=localLayout(rows,checkingPlan({meta:rows}));';
 assert.equal(code.split(marker).length, 2, 'Worker layout changed');
-const instrumented = code.replace(marker, marker + `
+// The worker streams each import into its context. Capture the same
+// payloads in the offline benchmark without parsing the library twice.
+const stream='yield JSON.stringify(readImport(item));';
+assert.equal(code.split(stream).length, 2, 'Worker import stream changed');
+const instrumented = code.replace('function* contextJSON(', 'const importPayload=[]; function* contextJSON(')
+ .replace(stream, 'const data=readImport(item); importPayload.push(data); yield JSON.stringify(data);')
+ .replace(marker, marker + `
   const stamps = Object.fromEntries(layout.units
     .map(u => [layout.plan.numbers[u.head], rows[u.claim].stamp])
     .filter(([, stamp]) => stamp));

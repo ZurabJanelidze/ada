@@ -168,17 +168,25 @@
       if (!target.has(name)) target.set(name,node);
   }
 
-  function build(documents,measure=true) {
+  function build(documents,measure=true,visitEdge=null) {
     if (!Array.isArray(documents)||!documents.length) throw Error('Choose a theory to map.');
     const nodes=[],edges=[],warnings=[],seen=new Set(),components=new Map();
     const books=new Map(),plans=[];
+    // The splitter consumes each link immediately and groups it by result.
+    // Keep the same scopes and references without building a second graph
+    // containing every proof sentence, component and citation.
+    let serial=0;
     const add=(parent,kind,label,text,metadata={})=>{
-      const node={id:'d'+nodes.length,parent:parent?.id??null,kind,label,text,...metadata};
-      nodes.push(node);
+      // Only the physical owner (and any token pinned below) matters to
+      // an edge consumer. No labels, statement text or metric fields.
+      if (visitEdge&&metadata.line) return {docId:metadata.docId,line:metadata.line};
+      const node={id:'d'+serial++,parent:parent?.id??null,kind,label,text,...metadata};
+      if (!visitEdge||!parent) nodes.push(node);
       return node;
     };
     const link=(a,b,kind='citation')=>{
       if (!a||!b||a===b) return;
+      if (visitEdge) return visitEdge(a,b,kind);
       const key=a.id+'>'+b.id+kind;
       if (!seen.has(key)) {
         seen.add(key);
@@ -321,15 +329,19 @@
             const prior=completed.get(ref.num);
             if (prior.root===data[k].beforeRoot||data[k].bases?.includes(prior.root)) target=prior.node;
           }
-          else if (!data[k].clean.includes('@')||p.citationOptions(data,k,'@'+ref.num).length)
+          else if (!data[k].clean.includes('@')||p.citationOptions(data,k,'@'+ref.num,true).length)
             target=local.get(ref.num);
           if (!target) { unresolved++;continue; }
           link(node,components.get(target)?.[ref.part-1]||target);
         }
       }
+      // Each proof scope starts with its inherited vocabulary and only
+      // gains names as statements are read. Reuse the set while unchanged.
+      const vocabularies=new WeakMap();
       function uses(node,text,env,bindings=[]) {
         if (doc.declarationsOnly||!text||!env.size) return;
-        const names=new Set(env.keys());
+        let names=vocabularies.get(env);
+        if(!names||names.size!==env.size)vocabularies.set(env,names=new Set(env.keys()));
         const locals=bindings.concat(binders(p,text));
         for (const m of p.readFormulatorPatterns(text,names,names)) {
           if (locals.some(b=>b.token===m.token&&b.lead<=m.from&&m.from<b.limit)) continue;
@@ -343,7 +355,7 @@
         const caption=role==='introduce'&&!r.depth&&r.physical==null?'Definition':p.citationLabels[role]||r.cmd;
         const title=display||(caption+' '+(numbers.stamp(r)||r.stamp));
         const node=add(parent,kind,title+(r.name?' · '+r.name:''),r.raw||r.line.text,meta(r,line));
-        if (!r.depth&&r.physical==null&&p.citationLabels[r.cmd]&&r.cmd!=='proof'){
+        if (!visitEdge&&!r.depth&&r.physical==null&&p.citationLabels[r.cmd]&&r.cmd!=='proof'){
           node.declaration=true;
           if(root.depthLimits&&r.theory&&['theorem','lemma','proposition','corollary','conclusion'].includes(role))
             node.classifiable=true;
@@ -458,7 +470,7 @@
           for (const step of r.steps) {
             if (step.comment||step.cmd==='qed'||!step.cmd) continue;
             const k=step.index;
-            const display=p.stepDisplay(rows,step);
+            const display=visitEdge?'':p.stepDisplay(rows,step);
             const path=step.path;
             let frame=proof.scopes.get(path.at(step.open?-2:-1))||proof.base;
             // A proof part may start before a subargument or inside it.
@@ -491,9 +503,9 @@
           const claim=rows[i-1];
           const owner=claim&&['theorem','lemma','proposition','corollary','introduce'].includes(claim.cmd)&&
             /^\s*Proof\b/i.test(r.line.text)?local.get(claim.n):null;
-          node=add(owner||parent,'subargument',r.name||p.stepDisplay(rows,r)||'Argument '+r.stamp,r.line.text,meta(r,line));
+          node=add(owner||parent,'subargument',r.name||!visitEdge&&p.stepDisplay(rows,r)||'Argument '+r.stamp,r.line.text,meta(r,line));
           contexts.set(i,scope(node,context.env));
-        } else node=lineNode(r,rows,i,parent,context.env,line,p.stepDisplay(rows,r));
+        } else node=lineNode(r,rows,i,parent,context.env,line,visitEdge?'':p.stepDisplay(rows,r));
         local.set(r.n,node);
         if (!r.depth) {
           addresses.set(r.n,node);

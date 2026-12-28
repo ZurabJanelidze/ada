@@ -61,7 +61,7 @@ await open('Nested',nested);await notebook();await confirm(Array(5).fill('confir
 const ink=paper();
 for(const text of ['Preparation','Repetition','WeproveOuteridentity.','WeproveInneridentity.',
                    'Next,ConcludeasinInneridentity.','Next,ConcludeasinOuteridentity.',
-                   'ThiscompletestheproofofMainresult.','ThiscompletestheproofofArgument1.'])
+                   'ThiscompletestheproofofMainresult.','ThiscompletestheproofofConclusion1.'])
  check(ink.includes(text),'Missing '+text+' on the page: '+ink);
 check((ink.match(/Proof\./g)||[]).length===5,'Repeated Proof heading: '+ink);
 show('ada');await until(()=>q('.explicitRow .explicitExpression'),30000);
@@ -99,14 +99,14 @@ for(const nb of [false,true]){
  }
  type('We prove Identity.\n# Part: Repetition\nAssume P(a). Conclude P(a).\nNext, Conclusion.');
  const shown=nb?field().textContent:cm.innerText;
- const label=/Next,\s*\(Conclusion(?: 2)?\)\s*$/.exec(shown);
+ const label=/Next,\s*\(Conclusion(?: 3)?\)\s*$/.exec(shown);
  check(label,mode.value+' pending label was not in the parent: '+shown+'\n'+raw());
  type('Conclude as in Identity. ');
- check((nb?field().textContent:cm.innerText).includes('Next, (Conclusion 2) Conclude as in Identity.'),
+ check((nb?field().textContent:cm.innerText).includes('Next, (Conclusion 3) Conclude as in Identity.'),
        mode.value+' restarted the conclusion counter after Next: '+raw());
  const target=raw().match(/Next,\s*(\[\d+\.\d+\.\d+\])\s+Conclude as in Identity\.\s*$/)?.[1];
  check(target,mode.value+' lost the step after Next: '+raw());
- type('Conclude as in Conclusion 2. QED.');
+ type('Conclude as in Conclusion 3. QED.');
  const expected='Next, '+target+' Conclude as in Identity. Conclude as in '+target+'. QED.';
  check(raw().endsWith(expected),mode.value+' labelled the wrong sentence: '+raw());
  check(raw().includes('We prove Identity.\n# Part: Repetition\nAssume P(a). Conclude P(a).\n'),

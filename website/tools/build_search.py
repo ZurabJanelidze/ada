@@ -448,12 +448,16 @@ def _preserve_selections(html):
  // Keep the original selection for any other outputs, and give each
  // containing subargument its own Proof, so QED: closes just that one.
  const direct=new Set(),path=[];
+ // With no accompanying fact, the declaration itself is the selected
+ // output. A bare “Conclude w” would try to assert the witness as a fact.
+ const onlyWitnesses=/^w[₀-₉]+(?:\(,*\))?(?: and w[₀-₉]+(?:\(,*\))?)*$/;
  if(line.easy&&g?.automatic)for(const [k,s] of steps.entries()){
    if(opensArgument(s))path.push(k);
    else if(/^QED\b/i.test(s)){
      const selected=s.slice(3).trim().replace(/\.$/,'');
      const facts=selected.replace(/^(?:w[₀-₉]+(?:\(,*\))? and )+/,'');
-     if(facts!==selected){
+     if(onlyWitnesses.test(selected))path.forEach(i=>direct.add(i));
+     else if(facts!==selected){
        const used=new Set(facts.match(/w[₀-₉]+/g));
        if(selected.slice(0,selected.length-facts.length).match(/w[₀-₉]+/g).some(w=>!used.has(w)))
          path.forEach(i=>direct.add(i))
@@ -464,7 +468,13 @@ def _preserve_selections(html):
         ("     stack.push({k,opens});",r"""     const outer=opens&&direct.has(k)&&!parts.length;
      if(opens&&direct.has(k)&&!outer)add(k,'Proof.','proof');
      stack.push({k,opens,outer});"""),
-        ("       if(line.easy&&selected&&r.proofReadings?.[k]){",r"""       if(open.outer)break;
+        ("       if(line.easy&&selected&&r.proofReadings?.[k]){",r"""       if(open.outer){
+         if(onlyWitnesses.test(selected)){
+           add(k,'QED '+selected+'.','qed',numbers[open.k]);
+           parts.at(-1).reading=undefined
+         }
+         break
+       }
        if(direct.has(open.k)){
          depth--;
          const prior=parts.at(-1);

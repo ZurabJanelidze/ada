@@ -1118,6 +1118,55 @@ def _structured_methods(trial, request, shared, inferences, scoped_first):
     return methods, scoped_methods
 
 
+def _declaration_proof(trial, request, row, depth, attempts, deadline, record=None):
+    """Introduce unconstrained outputs by equality and export just their names.
+
+    A premise-free closure exports a bare statement. Add an unused parameter
+    when needed to obtain an inference, then let checked citation omit it.
+    The scoped syntax index and plan are both in the anonymous vocabulary.
+    """
+    if depth < 2 or not request or attempts < 1:
+        return None
+    plan = []
+    serial = 0
+    for i, goal in enumerate(components(request)):
+        if not isInf(goal) or monotonic() >= deadline:
+            return None
+        _, result = _inference_parts(goal)
+        if not all(map(_isDeclarationToken, components(result))):
+            return None
+        pins = frozenset(trial._fixed_tokens & set(reservedTokens(goal)))
+        _, inputs, conditions, outputs, facts = _net_read(goal, pins)
+        if not outputs or facts or len(outputs) > attempts:
+            return None
+        attempts -= len(outputs)
+        value = next((p for p in inputs if isVar(p)), None)
+        if value is None:
+            value = 'u' + str(i)
+            inputs += (value,)
+        body = [['assume', _net_seq(inputs + conditions)]]
+        selected = []
+        for output in outputs:
+            if monotonic() >= deadline:
+                return None
+            arity = output.count('[]')
+            name = 'w' + str(serial) + '[]' * arity
+            serial += 1
+            selected.append(name)
+            body.append(['introduce', name, ['t' + str(j) for j in range(arity)], value])
+        plan.append(['argument', body, _net_seq(selected)])
+    plan.append(['restate', str(request)])
+    try:
+        checked = _checked_plan(trial, request, plan)
+    except (ValueError, _SearchLimit, RecursionError):
+        return None
+    if not checked or monotonic() >= deadline:
+        return None
+    label, tree = _proposal_trace('Witness selection', checked, trial._fixed_tokens)
+    return _record(row, checked, None, direct_label=label, traces={id(checked): tree},
+                   record_alternate=record)
+
+
 def _search_anonymous(
     trial, request, hints, row, budget, *, similar, pattern, max_depth, max_attempts,
     record_alternate=None, advice=None, scoped_first=False
@@ -1131,6 +1180,10 @@ def _search_anonymous(
     _check_inferences(request, trial._fixed_tokens)
     start = monotonic()
     deadline = start + budget
+    declarations = _declaration_proof(trial, request, row, max_depth, max_attempts,
+                                      deadline, record_alternate)
+    if declarations:
+        return declarations
     private = trial._branch()
     private._context = _ProofContext(None)
     private._definitions = ()

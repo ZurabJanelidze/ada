@@ -68,11 +68,11 @@ for(const notebook of [false,true]){
  const chosen=notebook?'Conclusion 1':'[1.3.2]';
  assert(caret()===text().indexOf('by '+chosen)+3+chosen.length,mode.value+' citation moved the caret');
  select(text().lastIndexOf('. QED.'));
- type(' (Arg');
- await choose('(Argument)');
+ type(' (Con');
+ await choose('(Conclusion)');
  assert(raw()===finished,mode.value+' did not insert the end label. Got '+raw());
  const shown=notebook?text():cm.innerText;
- assert(shown.replace(/\s+/g,'').includes('thenQ(a)(Argument1).QED.'),'Incorrect argument label '+shown)
+ assert(shown.replace(/\s+/g,'').includes('thenQ(a)(Conclusion4).QED.'),'Incorrect closing conclusion '+shown)
 }
 q('#run').click();await until(idle,30000);
 await until(()=>q('.nbVerdict[data-state="confirmed"]'),10000);

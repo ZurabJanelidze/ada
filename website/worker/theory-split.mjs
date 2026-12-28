@@ -1,9 +1,9 @@
 // All manuscript changes are derived here from published snapshots. The
 // browser supplies a partition, cover fields and ordinary publication reports.
 // It cannot submit a new body, author, series, predecessor or version number.
-import {splitGraph,splitBodies,identityReferences,rewriteDependents} from './split-core.mjs';
-import {ancestry,asImport,partAliases,partition,revisionOrder,serializeBook} from './split-plan.mjs';
-import {encodeSource,readSource} from './workspace-source.mjs';
+import {splitGraph,prepareSplit,identityReferences,rewriteDependents} from './split-core.mjs';
+import {ancestry,asImport,importHeader,partAliases,partition,revisionOrder,serializeBook} from './split-plan.mjs';
+import {encodeSource,readSource,sourceInfo} from './workspace-source.mjs';
 import {splitStructure} from './structure.mjs';
 import {reportKernel} from './checker-versions.mjs';
 import {archiveFormat} from './python.mjs';
@@ -75,8 +75,19 @@ async function readOriginal(db,id,api){
   return row;
 }
 
+function sourceBlocks(db,id,{stored,parts}){
+  return parts.map((data,i)=>db.prepare(`INSERT INTO workspace_source_parts(source,part,data)
+    SELECT raw,?,? FROM split_editions WHERE id=? AND raw=?`).bind(i,data,id,stored));
+}
+
 async function stage(db,job,out,book,api){
-  const raw=await serializeBook(book).catch(e=>{throw new api.Problem(422,e.message)});
+  // Keep just the local manuscript until /next asks for this particular
+  // part. Otherwise the same external library can be compressed and bound
+  // dozens of times in a single D1 batch. A JSON null in parents identifies
+  // an unfinished row and cannot pass the check or the final transaction.
+  const deferred=out.partId&&book.imports.length>0;
+  api.requireValue(book.imports.length<=30,'After splitting, '+out.title+' would exceed the publication limit of 30 inherited editions.',422);
+  const raw=await serializeBook(deferred?{...book,imports:[]}:book).catch(e=>{throw new api.Problem(422,e.message)});
   const {ancestors,parents}=transform(api,()=>ancestry(book.imports));
   const {stored,parts}=await encodeSource(raw);
   const structure=api.draftStructure(raw,splitStructure(book.structure,book.lineMap));
@@ -85,23 +96,33 @@ async function stage(db,job,out,book,api){
     SELECT id,?,?,?,?,?,?,?,?,?,?,?,?,? FROM theory_splits WHERE id=? AND receipt IS NULL
     ON CONFLICT(job,position) DO NOTHING RETURNING id`)
     .bind(out.position,out.id,out.oldId,api.uid(),Number(out.version.slice(1)),+!!out.newSeries,
-      book.cover.title,book.cover.abstract,stored,JSON.stringify(ancestors),JSON.stringify(parents),await api.digest(book.body),structure,job);
-  const blocks=parts.map((data,i)=>db.prepare(`INSERT INTO workspace_source_parts(source,part,data)
-    SELECT raw,?,? FROM split_editions WHERE id=? AND raw=?`).bind(i,data,out.id,stored));
+      book.cover.title,book.cover.abstract,stored,JSON.stringify(ancestors),JSON.stringify(deferred?null:parents),await api.digest(book.body),structure,job);
+  const blocks=sourceBlocks(db,out.id,{stored,parts});
   return {statements:[insert,...blocks],raw,ancestors};
 }
 
-async function start(db,api,user,id,basis,source,dependents,book,graph,data,previous){
-  const {ordered,plan}=transform(api,()=>partition(graph,data.plan,c=>{
+// Only the server's independent reading of the publication can authorize
+// the tree and renumbering. Never accept nodes or edges from the preview.
+function compile(api,book,request){
+  const parsed=prepareSplit(book);
+  const graph=parsed.graph();
+  const {ordered,plan}=partition(graph,request,c=>{
     api.validateCover(c);api.safeMetadata(c);
-  }));
-  const key=await api.digest(JSON.stringify([plan,api.checkerVersions]));
-  if(previous?.basis===basis&&previous.expires>now()){
-    const recipe=JSON.parse(previous.recipe);
-    if(recipe.key===key)return review(previous.id,recipe);
-  }
+  });
   const aliases=partAliases(plan.parts,book.imports);
-  const {parts,references}=transform(api,()=>splitBodies(book,plan,aliases));
+  return {ordered,plan,aliases,...parsed.bodies(plan,aliases)};
+}
+
+async function start(db,api,user,id,basis,source,dependents,data,previous){
+  const planKey=plan=>api.digest(JSON.stringify([plan,api.checkerVersions]));
+  // Resume a checked prefix without rereading the original or rebuilding
+  // a graph. Both the snapshot and checker release must still match.
+  const saved=previous?.basis===basis&&previous.expires>now()?JSON.parse(previous.recipe):null;
+  if(saved&&saved.key===await planKey(data.plan))return review(previous.id,saved);
+  const book=(await readOriginal(db,id,api)).manuscript;
+  const {ordered,plan,aliases,parts,references}=transform(api,()=>compile(api,book,data.plan));
+  const key=await planKey(plan);
+  if(saved&&saved.key===key)return review(previous.id,saved);
   const outputs=ordered.map(({id:partId,title,count,parents})=>{
     const newSeries=partId!==plan.parts[0].id;
     return {partId,oldId:id,title,count,parents,newSeries,kernel:source.kernel,
@@ -131,10 +152,20 @@ async function start(db,api,user,id,basis,source,dependents,book,graph,data,prev
     const part={...parts[out.partId],cover,imports,structure:book.structure};
     const entry=await stage(db,job,out,part,api);
     statements.push(...entry.statements);
-    compiled.set(out.partId,{needs,item:asImport(out,part,aliases[out.partId],imports.map(p=>p.alias))});
+    // Only lineage is needed here. The local bodies are already staged.
+    compiled.set(out.partId,{needs,item:{publicationId:out.id,title:out.title,
+      alias:aliases[out.partId],parents:imports.map(p=>p.alias)}});
   }
   await db.batch(statements);
   return review(job,recipe);
+}
+
+// Detached bodies keep a downstream book from retaining a complete
+// compressed copy of the import header for each of its ancestors.
+async function localBook(db,api,stored){
+  const raw=await readSource(db,stored);
+  const {body,displays,cover,proofs}=api.splitFile(raw);
+  return {body:raw.length-body.length>32000?structuredClone(body):body,displays,cover,proofs};
 }
 
 // Replace each occurrence in the flattened plan. In particular, a grandchild
@@ -156,7 +187,7 @@ async function revise(db,api,job,recipe,out,rootId){
     const entry=await db.prepare('SELECT raw,ancestors FROM split_editions WHERE job=? AND id=? AND proof_stats IS NOT NULL')
       .bind(job,output.id).first();
     api.requireValue(entry,'An earlier edition still needs to pass its proof check.',409);
-    const next=api.splitFile(await readSource(db,entry.raw));
+    const next=await localBook(db,api,entry.raw);
     const ids=JSON.parse(entry.ancestors);
     // A compatible in-place update can have added an external prerequisite
     // after the downstream theory was published. Recover that precise copy.
@@ -166,8 +197,11 @@ async function revise(db,api,job,recipe,out,rootId){
       const dep=proposed.get(parentId);
       if(dep)await replace(dep,aliases[dep.partId]||oldById.get(dep.oldId)?.alias);
       else{
-        snapshots??=(await api.savedManuscript(await readSource(db,entry.raw))).imports;
-        const existing=oldById.get(parentId)||snapshots[ids.indexOf(parentId)];
+        let existing=oldById.get(parentId);
+        if(!existing){
+          snapshots??=(await api.savedManuscript(await readSource(db,entry.raw))).imports;
+          existing=snapshots[ids.indexOf(parentId)];
+        }
         api.requireValue(existing,'A prerequisite is missing. Refresh the original inheritance.',422);
         add({...existing,publicationId:parentId});
       }
@@ -204,16 +238,67 @@ async function revise(db,api,job,recipe,out,rootId){
   return prepared;
 }
 
+// Finish one part using the ordered parents from the server's plan.
+// Earlier parts have passed their checks. We need only their local bodies,
+// since every import in this list is already flattened.
+async function finishPart(db,api,job,recipe,out,entry){
+  const parts=new Map(recipe.outputs.filter(p=>p.partId).map(p=>[p.id,p]));
+  const ids=JSON.parse(entry.ancestors);
+  const imports=parts.has(ids[0])?[]:(await readOriginal(db,out.oldId,api)).manuscript.imports;
+  const aliases=new Map(imports.map(p=>[p.publicationId,p.alias]));
+  for(const id of ids.slice(imports.length)){
+    const prior=parts.get(id);
+    const parent=await db.prepare(`SELECT raw,ancestors FROM split_editions
+      WHERE job=? AND id=? AND position<? AND proof_stats IS NOT NULL`).bind(job,id,out.position).first();
+    api.requireValue(prior&&parent,'An earlier part still needs to pass its proof check.',409);
+    const source=await localBook(db,api,parent.raw);
+    const alias=recipe.aliases[prior.partId];
+    const parents=JSON.parse(parent.ancestors).map(pid=>aliases.get(pid));
+    imports.push(asImport(prior,source,alias,parents));
+    aliases.set(id,alias);
+  }
+  const {ancestors,parents}=transform(api,()=>ancestry(imports));
+  api.requireValue(JSON.stringify(ancestors)===entry.ancestors,stale,409);
+  const header=await importHeader(imports,out.title).catch(e=>{throw new api.Problem(422,e.message)});
+  const raw=header+await readSource(db,entry.raw);
+  const encoded=await encodeSource(raw);
+  const update=db.prepare(`UPDATE split_editions SET raw=?,parents=?
+    WHERE job=? AND id=? AND parents='null' AND proof_stats IS NULL RETURNING id`)
+    .bind(encoded.stored,JSON.stringify(parents),job,out.id);
+  const statements=[update,...sourceBlocks(db,out.id,encoded)];
+  // The local-only blocks have a private UUID. Retire them in the same
+  // transaction as their replacement.
+  if(sourceInfo(entry.raw))statements.push(db.prepare(`DELETE FROM workspace_source_parts
+    WHERE source=? AND EXISTS(SELECT 1 FROM split_editions WHERE id=? AND parents<>'null')`)
+    .bind(entry.raw,out.id));
+  const [saved]=await db.batch(statements);
+  api.requireValue(saved.results.length,'Another review changed this part. Resume the review to continue.',409);
+  return {raw,ancestors};
+}
+
 async function nextEdition(db,api,job,recipe,rootId){
   const done=await db.prepare('SELECT count(*) AS n FROM split_editions WHERE job=? AND proof_stats IS NOT NULL')
     .bind(job).first('n');
   const out=recipe.outputs[done];
   if(!out)return {ready:true};
-  let entry=await db.prepare('SELECT raw,ancestors FROM split_editions WHERE job=? AND position=?').bind(job,done).first();
-  if(entry)entry={raw:await readSource(db,entry.raw),ancestors:JSON.parse(entry.ancestors)};
+  let entry=await db.prepare('SELECT raw,ancestors,parents FROM split_editions WHERE job=? AND position=?').bind(job,done).first();
+  if(entry?.parents==='null')entry=await finishPart(db,api,job,recipe,out,entry);
+  else if(entry)entry={raw:await readSource(db,entry.raw),ancestors:JSON.parse(entry.ancestors)};
   else entry=await revise(db,api,job,recipe,out,rootId);
   const {id,kernel,title,version}=out;
   return {position:done,edition:{id,kernel,title,version,raw:entry.raw,ancestors:entry.ancestors}};
+}
+
+// Release the expanded import list before loading the old edition's
+// proof records and assembling the Python archive.
+async function checkManuscript(env,url,api,entry,staged,stats){
+  const raw=await readSource(env.DB,entry.raw);
+  const manuscript=await api.validatePublication(env,url,raw,undefined,staged);
+  const {ancestors,parents,body,imports,extensions}=manuscript;
+  api.requireValue(JSON.stringify(ancestors)===entry.ancestors&&JSON.stringify(parents)===entry.parents&&
+    entry.manuscript_hash===manuscript.hash,'The revised inheritance or its numbering could not be verified.',422);
+  const report=await api.publicationProofs(stats,raw,body,imports);
+  return {report,ancestors,extensions};
 }
 
 async function checkEdition(env,url,api,job,recipe,data,rootId,user){
@@ -221,25 +306,21 @@ async function checkEdition(env,url,api,job,recipe,data,rootId,user){
   const out=recipe.outputs.find(o=>o.id===data.id);
   api.requireValue(out,'Unknown split output.',404);
   const entry=await db.prepare('SELECT * FROM split_editions WHERE job=? AND id=?').bind(job,out.id).first();
-  api.requireValue(entry,'Prepare this edition before checking it.',409);
-  const raw=await readSource(db,entry.raw);
+  api.requireValue(entry&&entry.parents!=='null','Prepare this edition before checking it.',409);
   const staged=new Map();
   const {results}=await db.prepare(`SELECT id,edition,title,ancestors,manuscript_hash AS hash FROM split_editions
       WHERE job=? AND position<? AND proof_stats IS NOT NULL ORDER BY position`).bind(job,out.position).all();
   api.requireValue(results.length===out.position,'Check all earlier editions first.',409);
   for(const row of results)staged.set(row.id,{...row,ancestors:JSON.parse(row.ancestors),version:'v'+row.edition});
-  const manuscript=await api.validatePublication(env,url,raw,new Map(),staged);
-  const {ancestors,parents,body,imports,extensions}=manuscript;
-  api.requireValue(JSON.stringify(ancestors)===entry.ancestors&&JSON.stringify(parents)===entry.parents&&
-    entry.manuscript_hash===manuscript.hash,'The revised inheritance or its numbering could not be verified.',422);
-  const report=await api.publicationProofs(data.proofStats,raw,body,imports);
+  const {report,ancestors,extensions}=await checkManuscript(env,url,api,entry,staged,data.proofStats);
   api.requireValue(reportKernel(report)===out.kernel&&data.python&&reportKernel(data.python)===out.kernel,
     'Use the publication’s original kernel for its proof check and Python replay.',422);
   if(entry.proof_stats)return {checked:true};
   // Retain authorship only for the corresponding checked proof, independent
   // of the proof verdict. No badge or strategy submitted by a splitter counts.
-  const old=await readOriginal(db,out.oldId,api);
-  const prior=await api.proofDetails(db,old,true);
+  const prior=report.stamps.length
+    ?await api.proofDetails(db,await readOriginal(db,out.oldId,api),true)
+    :{adaProofs:[],adaStrategies:{}};
   const originalStamps=new Map();
   if(out.partId){
     for(const ref of Object.values(recipe.references)){
@@ -287,7 +368,7 @@ async function commit(db,api,user,id,job,recipe){
       WHERE p.id=? AND d.owner=? AND p.author=?)
     AND (SELECT count(*) FROM split_editions e WHERE e.job=theory_splits.id)=?
     AND NOT EXISTS(SELECT 1 FROM split_editions e WHERE e.job=theory_splits.id AND
-      (e.proof_stats IS NULL OR e.checker_version IS NOT json_extract(?, '$."'||coalesce(json_extract(e.proof_stats,'$.kernel'),'53')||'"')
+      (e.parents='null' OR e.proof_stats IS NULL OR e.checker_version IS NOT json_extract(?, '$."'||coalesce(json_extract(e.proof_stats,'$.kernel'),'53')||'"')
        OR e.parts IS NOT (SELECT count(*) FROM split_python_parts a WHERE a.edition_id=e.id)
        OR EXISTS(SELECT 1 FROM json_each(e.ancestors) p
          WHERE NOT EXISTS(SELECT 1 FROM publications WHERE id=p.value)
@@ -348,17 +429,23 @@ export async function theorySplit(request,env,url,user,[id,job,action],api){
   const rows=JSON.parse(basis),source=rows.find(row=>row.id===id);
   api.requireValue(source?.latest===id,'Open the latest edition of this theory to split it.',409);
   const dependents=transform(api,()=>revisionOrder(rows,id));
-  const book=(await readOriginal(db,id,api)).manuscript;
-  const graph=transform(api,()=>splitGraph(book));
-  const previous=await db.prepare('SELECT * FROM theory_splits WHERE source_id=? AND owner=? AND receipt IS NULL')
-    .bind(id,user.id).first();
   const fingerprint=await api.digest(basis);
   if(method==='GET'){
-    const savedPlan=previous?.basis===basis&&previous.expires>now()?JSON.parse(previous.recipe).plan:undefined;
-    return api.json({...graph,fingerprint,savedPlan,dependents:dependents.map(o=>({
-      id:o.oldId,title:o.title,author:o.author,version:o.previousVersion}))});
+    // A fresh opening needs neither a second copy of the published file
+    // nor the reference map and temporary editions of a previous review.
+    const saved=await db.prepare(`SELECT json_extract(recipe,'$.plan') AS plan FROM theory_splits
+      WHERE source_id=? AND owner=? AND receipt IS NULL AND expires>? AND basis=?`)
+      .bind(id,user.id,now(),basis).first('plan');
+    const info={fingerprint,savedPlan:saved?JSON.parse(saved):undefined,
+      dependents:dependents.map(o=>({id:o.oldId,title:o.title,author:o.author,version:o.previousVersion}))};
+    if(url.searchParams.get('graph')==='local')return api.json({...info,sourceHash:source.source,ancestors:source.ancestors});
+    // Compatibility with already open publication tabs.
+    const book=(await readOriginal(db,id,api)).manuscript;
+    return api.json({...transform(api,()=>splitGraph(book)),...info});
   }
   const data=await api.input(request);
   api.requireValue(fingerprint===data.fingerprint,stale,409);
-  return api.json(await start(db,api,user,id,basis,source,dependents,book,graph,data,previous));
+  const previous=await db.prepare('SELECT * FROM theory_splits WHERE source_id=? AND owner=? AND receipt IS NULL')
+    .bind(id,user.id).first();
+  return api.json(await start(db,api,user,id,basis,source,dependents,data,previous));
 }

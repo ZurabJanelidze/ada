@@ -324,7 +324,7 @@ function nbEntry(text,context={},original='',mode='auto'){
  // never convert the surrounding command to a comment or a new assertion.
  const preference=protectedLead||first?.labelled||context.opening||first?.cmd==='qed'?'auto':mode;
  const inside=!!(context.inside||opener);
- const stepLead=inside&&(/^\s*(?:Step(?:\.|\s*:|[ \t]+\d+(?:\.\d+)*\.)|(?:Assumption|Conclusion|Argument)\.)/i.test(plain)||
+ const stepLead=inside&&(/^\s*(?:Step(?:\.|\s*:|[ \t]+\d+(?:\.\d+)*\.)|(?:Assumption|Conclusion)\.)/i.test(plain)||
    plain.trimStart().startsWith('(')&&!!plain.match(nbStepPrefix)[0].trim());
  const bare=!first&&plain.trim()&&!isComment(plain);
  const raw=mode==='raw'&&bare;

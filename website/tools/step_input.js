@@ -220,7 +220,7 @@ function followParagraphNumbers(rows,tr,edits,stop=tr.startState.doc.lines){
      const next=end>start&&rows[tr.newDoc.lineAt(end).number-1].steps?.find(s=>s.from<end&&s.to>=end);
      const number=next&&!next.comment&&(margin?next.n:next.stamp);
      const insert=!number?'?'+raw:/^Step\s+\d/i.test(raw)?legacyStepDisplay(rows,next)||'?'+raw:
-       /^(?:Assumption|Conclusion|Argument)\s+\d+$/i.test(raw)?stepDisplay(rows,next)||'?'+raw:
+       /^(?:Assumption|Conclusion|Argument)\s+\d+$/i.test(raw)?stepSourceLabel(rows,next)||'?'+raw:
        raw.replace(/\d+(?:\.\d+)+$/,number);
      if(insert!==raw)edits.push({from,to,insert})
    }
@@ -320,17 +320,29 @@ function stepInputEdits(doc,first,last,transaction){
  // A copied label may land after another instance of the same label.
  // References inside the copy belong to its own preceding mark.
  const edits=[],copied=new Map();
+ // Temporary addresses hide the previous numbering convention. Resolve
+ // unmarked targets in an old paste against the original words first.
+ const oldRoles=candidates.some(c=>/^Argument /i.test(c.label));
  for(const {from,to,label,marker,legacy} of candidates){
    const site=sites.get(changes.mapPos(from,-1));
    if(!site||!legacy&&marker!==site.mark)continue;
    const {step,mark}=site,scope=stepGroup(rows,step)||stepProof(rows,step);
    if(!scope)continue;
    const key=label.toLowerCase();
+   // A private address loses the requested role. Wait until the command
+   // agrees with it, or let the completed sentence determine the role.
+   if(mark&&step.mark.from===(step.next||0)&&!(step.raw??step.line.text.trimEnd()).endsWith('.')&&
+      (key.startsWith('assumption')&&step.cmd!=='assume'||key.startsWith('conclusion')&&!step.cmd))continue;
    if(mark){
      if(!copied.has(scope))copied.set(scope,new Map());
      copied.get(scope).set(key,step)
    }
-   const target=copied.get(scope)?.get(key)||stepByLabel(rows,step,label);
+   let target=copied.get(scope)?.get(key);
+   if(!target&&oldRoles){
+     const original=previous.rows[doc.lineAt(from).number-1];
+     target=stepByLabel(previous.rows,original.steps?stepAt(original,from):original,label)
+   }
+   target??=stepByLabel(rows,step,label);
    if(target?.stamp)edits.push({from,to,insert:stepCitation(target,target.stamp)})
  }
  return edits
@@ -399,7 +411,7 @@ function nbStoredSteps(doc,edit,text){
  return {text:added.text,offset:p=>added.offset(kept.offset(p))}
 }
 function nbSyncSteps(doc,edit,entered){
- if(edit.composing||!edit.node.textContent.endsWith(entered)||!visibleStepSyntax.test(entered)&&!/(?:\b(?:Step|Assumption|Conclusion|Argument)\.|\[(?:[\d.]+)?\]|\[\?)/i.test(entered))return;
+ if(edit.composing||!edit.node.textContent.endsWith(entered)||!visibleStepSyntax.test(entered)&&!/(?:\b(?:Step|Assumption|Conclusion)\.|\[(?:[\d.]+)?\]|\[\?)/i.test(entered))return;
  const i=edit.key,line=doc.line(i+1),count=stepLineEdits(doc,i).length;
  // An incomplete sentence may temporarily mask a neighbouring marker.
  if(!line.text.includes('[?')&&(!count||count<(edit.savedSteps?.sites.length||0)))return;
@@ -423,15 +435,16 @@ function stepShortcut(tr){
  const doc=tr.newDoc,{head:pos,empty}=tr.newSelection.main;
  if(!empty||tr.newSelection.ranges.length!==1||pos<5||doc.sliceString(pos-1,pos)!=='.')return;
  const line=doc.lineAt(pos),i=line.number-1;
- const match=doc.sliceString(Math.max(line.from,pos-12),pos).match(/(?:^|\s)(Step|Assumption|Conclusion|Argument)\.$/i);
+ const match=doc.sliceString(Math.max(line.from,pos-12),pos).match(/(?:^|\s|\.)(Step|Assumption|Conclusion)\.$/i);
  if(!match)return;
  const from=pos-match[1].length-1,left=doc.sliceString(line.from,from),right=doc.sliceString(pos,line.to);
- const leading=/(?:^|\.\s+)\s*(?:Next\s*,\s*)?$/i.test(left);
+ const gap=left.endsWith('.')?' ':'';
+ const leading=!!gap||/(?:^|\.\s+)\s*(?:Next\s*,\s*)?$/i.test(left);
  if(leading?/^\s*\[(?:[\d.]+)?\]/.test(right):!/^\s*(?:\.|$)/.test(right)||beforeStepNumber.test(left))return;
  const pending=leading&&!right.trim()&&match[1].toLowerCase()!=='step';
  const label=pending?'('+match[1]+')':'[]';
  const space=leading&&!/^[ \t]/.test(right)?' ':'';
- const edits=[{from,to:pos,insert:label+space}];
+ const edits=[{from,to:pos,insert:gap+label+space}];
  const word=right.trimStart();
  if(leading&&/^[a-z]/.test(word)&&stepOpeningWord.test(word)){
    const at=pos+right.length-word.length;
@@ -439,10 +452,27 @@ function stepShortcut(tr){
  }
  const changes=tr.changes.constructor.of(edits,doc.length);
  const draft=changes.apply(doc),rows=structure(draft,false,structure(tr.startState.doc),changedFrom(tr)).rows;
- const row=rows[i],step=(row.steps||[row]).find(s=>s.mark&&(s.from??line.from)+s.mark.from===from);
+ const at=from+gap.length;
+ const row=rows[i],step=(row.steps||[row]).find(s=>s.mark&&(s.from??line.from)+s.mark.from===at);
  if(!step||!stepDisplay(rows,step))return;
- const anchor=from+label.length+(leading?1:0);
+ const anchor=at+label.length+(leading?1:0);
  return [tr,{changes,sequential:true,selection:{anchor}}]
+}
+// A shortcut after a full stop starts the next sentence. Enter before
+// its command breaks the paragraph before the label, keeping them together.
+const pendingRolePrefix=/(?:^|\.[ \t]+)(\((?:Assumption|Conclusion)(?: \d+)?\))[ \t]*$/i;
+function breakBeforeStep(tr){
+ const {doc,selection}=tr.startState,{head,empty}=selection.main;
+ if(!empty||selection.ranges.length!==1||tr.newDoc.lines!==doc.lines+1)return;
+ const line=doc.lineAt(head);
+ if(head!==line.to||tr.newDoc.sliceString(head,tr.newSelection.main.head)!=='\n')return;
+ const hit=line.text.match(pendingRolePrefix);
+ if(!hit)return;
+ const row=structure(doc).rows[line.number-1],step=row.steps?.at(-1)||row;
+ if(!step.mark?.role||step.mark.from!==0||(step.raw??line.text.trim())!==hit[1])return;
+ if(hit.index===0)return []; // The label already starts its own line.
+ const from=line.from+hit.index+1,insert='\n'+hit[1]+' ';
+ return [tr,{changes:{from,to:head+1,insert},selection:{anchor:from+insert.length},sequential:true}]
 }
 // Preserve the capitalization of mathematical variables. Capitalize a
 // recognized opening word after a leading label, including typed commands.
@@ -459,7 +489,7 @@ function capitalAfterStep(tr){
  return [tr,{changes:{from,to:from+1,insert:hit[1][0].toUpperCase()},sequential:true}]
 }
 function stepQuery(left){
- const role=left.match(/\b(?:by(?:\s+using)?|from|as in|using|of|and)\s+((?:Assumption|Conclusion|Argument)[ \t]+\d*)$/i);
+ const role=left.match(/\b(?:by(?:\s+using)?|from|as in|using|of|and)\s+((?:Assumption|Conclusion)[ \t]+\d*)$/i);
  if(role)return role[1];
  const custom=left.match(/\b(?:by|from|as in|using|of|and)\s+(Step[ \t]+(?:\(\d*|[\p{L}][^.,:()#\n]*))$/iu);
  if(custom)return custom[1];
@@ -470,6 +500,10 @@ function stepQuery(left){
 function typeStepReferences(tr){
  if(!tr.docChanged)return tr;
  const event=tr.annotation(Transaction.userEvent);
+ if(tr.isUserEvent('input')&&!tr.isUserEvent('input.paste')&&!nbInput(tr)){
+   const split=breakBeforeStep(tr);
+   if(split)return split
+ }
  if(event==='input.type'||event==='input'||event==='input.notebook'||nbContinuation(tr)){
    const label=stepShortcut(tr)||capitalAfterStep(tr);
    if(label)return label
@@ -494,7 +528,10 @@ function typeStepReferences(tr){
    if(end<=line.from||!/[\d\]]/.test(old.sliceString(end-1,end)))return;
    const rows=structure(old).rows,row=rows[i];
    for(const e of stepLineEdits(old,i)){
-     if(line.from+e.to!==end||!/^(?:Step|Assumption|Conclusion|Argument) \d/.test(e.value))continue;
+     if(line.from+e.to!==end||!/^(?:Step|Assumption|Conclusion) \d/.test(e.value))continue;
+     // “Step 1.1.” at a sentence boundary labels the command still to
+     // come. Its next digit must not extend a citation to an earlier step.
+     if(/(?:^|\.\s+)\s*(?:Next\s*,\s*)?Step[ \t]+\d+(?:\.\d+)*$/i.test(line.text.slice(0,e.to)))continue;
      const step=row.steps?stepAt(row,end):row;
      const oldTarget=dot&&stepByLabel(rows,step,e.value);
      const prefix=oldTarget?legacyStepDisplay(rows,oldTarget)+'.':e.value;

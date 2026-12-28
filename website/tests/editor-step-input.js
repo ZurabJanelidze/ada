@@ -17,11 +17,11 @@ assert(source()===initial,'Opening a proof changed the stored numbers');
 change('notebook');await hit(5);
 const text=type().textContent;
 assert(text.includes('(Conclusion 6) Conclude as in Assumption 1. Conclude as in Conclusion 6.')&&
- text.includes('(Conclusion 8) Conclude a.')&&!text.includes('['),'Nested step projection '+text);
+ text.includes('(Conclusion 9) Conclude a.')&&!text.includes('['),'Nested step projection '+text);
 const at=text.indexOf('(Conclusion 6)'),add='Conclude a. ';
 sel(at);
 for(const c of add)write(c);
-const moved=text.slice(0,at)+add+text.slice(at).replaceAll('Conclusion 6','Conclusion 7').replace('(Conclusion 8)','(Conclusion 9)');
+const moved=text.slice(0,at)+add+text.slice(at).replaceAll('Conclusion 6','Conclusion 7').replace('(Conclusion 9)','(Conclusion 10)');
 assert(type().textContent===moved,'Inserting before a nested step '+type().textContent);
 assert(getSelection().focusOffset===at+add.length,'The caret left the inserted text');
 assert(read(5).includes('[1.3.8] Conclude as in [1.3.3]. Conclude as in [1.3.8].')&&
@@ -43,7 +43,7 @@ assert(source()===initial,'Selected the wrong suggestion '+read(5));
 const opener=text.indexOf('(Assumption 1)');
 sel(opener);write(add);
 assert(type().textContent.includes('(Conclusion 7) Conclude as in Assumption 1. Conclude as in Conclusion 7.')&&
- type().textContent.includes('(Conclusion 9) Conclude a.'),'Insertion above opener '+type().textContent);
+ type().textContent.includes('(Conclusion 10) Conclude a.'),'Insertion above opener '+type().textContent);
 sel(opener,opener+add.length);document.execCommand('delete');
 assert(source()===initial,'Removing an outer step changed a nested reference '+read(5));
 const clipboardData=new DataTransfer();

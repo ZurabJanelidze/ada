@@ -46,7 +46,7 @@ checkVisible('2');
 removeInserted(3);
 write('Step 1.1. Assume a. Then a. We have shown that if a then a. ');
 check(head+first+'[1.1.2] Assume a. Then a. We have shown that if a then a. '+rest(5)+tail);
-checkVisible('2');
+checkVisible('3');
 removeInserted(5);
 const qed=source().indexOf('QED.');
 write('Conclude as in Conclusion 1. ',qed);

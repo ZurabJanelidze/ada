@@ -144,11 +144,17 @@ test('the graph resolves role citations across a named subargument without reset
     '(Argument 1) We prove Identity. (Assumption 1) Assume P(a). Conclude as in Assumption 1 (Conclusion 1).',
     'Next, Conclude as in Argument 1. Conclude as in Conclusion 2. QED.'
   ].join('\n');
-  const model=globalThis.ADAArgumentModel.build([{id:'main',title:'Logic',source}]);
-  assert.deepEqual(model.warnings,[]);
-  const g=new ArgumentGraph(model);
-  assert.deepEqual(g.edges.filter(e=>e.kind==='citation').map(e=>[g.nodes.get(e.from).label,g.nodes.get(e.to).label]),
-    [['Conclusion 1','Assumption 1'],['Conclusion 2','Identity'],['Conclusion 3','Conclusion 2']]);
+  // Both the old three-counter text and today's two-counter text must
+  // link to the same result, including the citation after the subproof.
+  const current=source.replace('Conclusion 2','Conclusion 3').replace('Conclusion 1','Conclusion 2')
+    .replaceAll('Argument 1','Conclusion 1');
+  for(const text of [source,current]){
+    const model=globalThis.ADAArgumentModel.build([{id:'main',title:'Logic',source:text}]);
+    assert.deepEqual(model.warnings,[]);
+    const g=new ArgumentGraph(model);
+    assert.deepEqual(g.edges.filter(e=>e.kind==='citation').map(e=>[g.nodes.get(e.from).label,g.nodes.get(e.to).label]),
+      [['Conclusion 2','Assumption 1'],['Conclusion 3','Identity'],['Conclusion 4','Conclusion 3']]);
+  }
 });
 
 const theoryArrows=g=>g.tree.flatMap(({from,to})=>{

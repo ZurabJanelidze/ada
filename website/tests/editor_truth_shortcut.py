@@ -95,6 +95,37 @@ class TruthShortcut(TestCase):
         self.assertEqual(self.statement('Truth or P(x)', fixed),
                          '[[R₂[]][u₂][[:[x₀]]:[R₂[u₂]]][[P[x]]:[R₂[u₂]]]:[R₂[u₂]]]')
 
+    def test_search_and_replay_standalone_truth(self):
+        for name in ('leo', 'anna', 'lisa', 'cole', 'jake', 'iris', 'tess'):
+            with self.subTest(engine=name):
+                self.editor.ada.notebook(printing=False, mode='console')
+                cache = self.editor.DocumentCache()
+                cache.search_engine = name
+                report = self.editor.run_document(['Theory R', 'Theorem Truth', 'Prove @2'],
+                                                  ['1', '2', '3'], seconds=2, cache=cache)
+                row = report['rows'][-1]
+                self.assertEqual(row['status'], 'ok', row.get('message'))
+                self.assertEqual(row['economy']['engine'], name)
+                self.assertTrue(self.editor.ada.semanticEquivalence(row['value'], '[:[x]]'))
+                exec(report['pythonTheory'], {'__name__': 'truth_replay'})
+
+    def test_call_witness_with_hidden_binder_but_not_a_fixed_name(self):
+        rows = run(self.editor, 'Theory R', 'Axiom [[a]:[y]]', 'Theorem Truth',
+                   'Proof !checking @3', 'Assume b', 'Conclude by @2 calling the witness x',
+                   'QED x', 'Proof of @3 by @4')
+        self.assertEqual([r['message'] for r in rows if r['status'] != 'ok'], [])
+        self.assertNotEqual(rows[5]['value'], '[x]')  # x was used privately by Truth.
+        row = run(self.editor, 'Theory R', 'Formulators x', 'Axiom [[a]:[y]]',
+                  'Proof', 'Conclude by @3 calling the witness x')[-1]
+        self.assertEqual(row['status'], 'error')
+        self.assertIn('fresh formulator', row['message'])
+
+    def test_a_witness_does_not_assert_its_defining_expression(self):
+        rows = run(self.editor, 'Theory R', 'Proof', 'Assume a',
+                   'Theorem-Definition x = false', 'Conclude false')
+        self.assertEqual(rows[-2]['status'], 'ok', rows[-2]['message'])
+        self.assertNotEqual(rows[-1]['status'], 'ok')
+
     def test_checked_proof_with_pinned_x_and_python_replay(self):
         with TemporaryDirectory() as folder:
             path = Path(folder) / 'truth.ada'

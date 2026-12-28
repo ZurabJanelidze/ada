@@ -63,7 +63,7 @@ function nbSearchHints(at){
  const from=at-(prefix.length-hints.from);
  return hints.options.filter(o=>o.citation||o.ruleHint||o.label==='by'||o.label==='and').map(o=>({
    item:{label:o.label,match:o.label,topic:'Proof search hints',description:o.detail,category:'deductions',continuation:o.continuation||!o.citation&&!o.ruleHint},
-   from,insert:/^(?:Step\s+|(?:Assumption|Conclusion|Argument)\s+\d+$)/i.test(o.label)?o.label:o.apply
+   from,insert:/^(?:Step\s+|(?:Assumption|Conclusion)\s+\d+$)/i.test(o.label)?o.label:o.apply
  }))
 }
 // The end of a subproof names an open argument. A later citation names

@@ -130,6 +130,12 @@ def apply(html, *, kernel='55'):
     runtime = RUNTIME
     if kernel in ('57', '58', '59', '60'):
         runtime = once(RUNTIME, "== '55'", kernel_guard('55', kernel))
+    if kernel == '60':
+        # A hidden binder (for example the one in Truth) may already use
+        # an unindexed name. Use the same internal alias as for w₁, keeping
+        # the kernel's freshness check and rejecting any in-scope name.
+        runtime = once(runtime, "not re.search('[₀-₉]', name)",
+                       "(getattr(ada, '__version__', None) != '60' and not re.search('[₀-₉]', name))")
     code = once(code, marker, runtime + marker)
     code = once(code, '    protected = None\n    hint_sources = None',
                 '    protected = None\n    template_slots = template_values = None\n    hint_sources = None')

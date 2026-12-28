@@ -5,7 +5,7 @@ import worker from '../worker/index.mjs';
 import {manuscriptDeclarations,structureShape} from '../worker/declarations.mjs';
 import {checkerVersion} from '../worker/checker-versions.mjs';
 import {fixtureImports,fixturePython,makeEnv} from './backend-env.mjs';
-import {partition,revisionOrder} from '../worker/split-plan.mjs';
+import {partition,revisionOrder,serializeBook} from '../worker/split-plan.mjs';
 
 const base=`Theory 1 (Order).
 # Section (Assumptions):
@@ -195,4 +195,118 @@ test('two independent parts may feed the continuation, and all retain the origin
   const published=db.prepare('SELECT raw,parents FROM publications WHERE id=?').bind(join.id).first();
   assert.deepEqual(JSON.parse(published.parents).sort(),[a.id,b.id].sort());
   assert.match(published.raw,/Then P\(a\) by Evidence\.given\. Conclude by Rule\.lift/);
+});
+
+test('finish one part at a time and resume after an interrupted inheritance write',async t=>{
+  const {db,author,start,call,next,path,a}=await fixture(t);
+  const {job}=await start();
+  const prefix=path+'/'+job;
+  const pending=()=>db.prepare('SELECT id,raw,parents FROM split_editions WHERE job=? AND position=1').bind(job).first();
+  const original=db.prepare('SELECT raw FROM publications WHERE id=?').bind(a.publicationId).first('raw');
+  const {edition}=await next(job);
+  await call(prefix+'/check',author,{id:edition.id,...check(edition.raw)});
+  const local=pending();
+  assert.equal(local.parents,'null');
+  assert.deepEqual(fixtureImports(local.raw),[]);
+  // A guessed output ID and a report about the local stub cannot approve it.
+  await call(prefix+'/check',author,{id:local.id,...check(local.raw)},409);
+  db.prepare("CREATE TRIGGER stop_part BEFORE UPDATE OF raw ON split_editions BEGIN SELECT RAISE(ABORT,'stop'); END").run();
+  await call(prefix+'/next',author,{},500);
+  assert.deepEqual(pending(),local);
+  assert.equal(db.prepare('SELECT raw FROM publications WHERE id=?').bind(a.publicationId).first('raw'),original);
+  await call(prefix+'/commit',author,{},409);
+  db.prepare('DROP TRIGGER stop_part').run();
+  const saved=await call(path,author);
+  const resumed=await start(saved.savedPlan);
+  assert.equal(resumed.job,job);
+  const {edition:part,position}=await next(job);
+  assert.equal(position,1);
+  assert.equal(part.id,local.id);
+  assert.deepEqual(fixtureImports(part.raw).map(item=>item.publicationId),[edition.id]);
+  assert.equal((await next(job)).edition.raw,part.raw);
+  assert.equal(pending().raw,part.raw);
+  await call(prefix+'/check',author,{id:part.id,...check(part.raw)});
+  assert.equal((await next(job)).position,2);
+});
+
+test('a large part exchanges its private blocks atomically and cleans up on a changed partition',async t=>{
+  const {db,publish,author,call}=await fixture(t);
+  db.prepare("INSERT INTO workspace_unlimited(owner) SELECT id FROM accounts WHERE username='author'").run();
+  const language=await publish(author,'Theory 4.\nFormulators 4.1. P, Q.\n# '+' vocabulary'.repeat(5000),'Language');
+  const source=await publish(author,[
+    'Theory 5.','Axiom 5.1 (given). P.','# '+' detail'.repeat(260000),
+    'Theorem 5.2. P.','Conclude by given: P. QED.'
+  ].join('\n'),'Large',[language]);
+  const path='publications/'+source.publicationId+'/split';
+  const {fingerprint}=await call(path,author);
+  const plan={parts:[part('p1','Premise'),part('p2','Result')],assignments:{'5.1':'p1','5.2':'p2'}};
+  const {job}=await call(path,author,{fingerprint,plan});
+  const rows=()=>db.prepare('SELECT raw,parents FROM split_editions WHERE job=? ORDER BY position').bind(job).all().results;
+  const blocks=key=>db.prepare('SELECT COUNT(*) n FROM workspace_source_parts WHERE source=?').bind(key).first('n');
+  const initial=rows();
+  assert(initial.every(r=>r.parents==='null'));
+  const {edition:first}=await call(path+'/'+job+'/next',author,{});
+  assert.deepEqual(fixtureImports(first.raw),[language]);
+  await call(path+'/'+job+'/check',author,{id:first.id,...check(first.raw)});
+  const stub=rows()[1].raw;
+  assert(blocks(stub)>0);
+  db.prepare("CREATE TRIGGER fail_block BEFORE INSERT ON workspace_source_parts BEGIN SELECT RAISE(ABORT,'stop'); END").run();
+  await call(path+'/'+job+'/next',author,{},500);
+  assert.equal(rows()[1].raw,stub);
+  assert(blocks(stub)>0);
+  db.prepare('DROP TRIGGER fail_block').run();
+  const {edition:second}=await call(path+'/'+job+'/next',author,{});
+  const replacement=rows()[1].raw;
+  assert.notEqual(stub,replacement);
+  assert.equal(blocks(stub),0);
+  assert(blocks(replacement)>0);
+  assert.deepEqual(fixtureImports(second.raw).map(p=>p.publicationId),[language.publicationId,first.id]);
+  assert.equal((await call(path+'/'+job+'/next',author,{})).edition.raw,second.raw);
+  plan.parts[1].title='Revised result';
+  await call(path,author,{fingerprint,plan});
+  assert.equal(blocks(replacement),0);
+  assert.equal(rows().length,0);
+});
+
+test('flattened imports retain order, escaping and the unpacked UTF-8 byte limit',async()=>{
+  const cover={title:'Part'},body='Theory 1.';
+  const build=imports=>serializeBook({cover,body,imports});
+  const small=[{source:'\u2028\u0085\u2029'}];
+  const raw=await build(small);
+  assert(!/[\u2028\u0085\u2029]/.test(raw));
+  assert.deepEqual(fixtureImports(raw),small);
+  const large=[...small,{source:'∃'.repeat(33000)},{source:'last'}];
+  const compressed=await build(large);
+  assert.match(compressed,/^\/\/ @imports \{"gzip"/);
+  assert.deepEqual(fixtureImports(compressed),large);
+  const item={source:'∃'.repeat(1024*1024)};
+  await assert.rejects(build([item,item,item,item]),/12 MB/);
+  await assert.rejects(build(Array(31).fill(item)),/30 inherited/);
+});
+
+test('refresh fetches only authorized split metadata and a saved plan without reading the manuscript',async t=>{
+  const {db,path,author,other,call,graph,start,a}=await fixture(t);
+  const local=path+'?graph=local';
+  await call(local,null,null,401);
+  await call(local,other,null,403);
+  const {publication}=await call('publications/'+a.publicationId,author);
+  const opened=await call(local,author);
+  assert.equal(opened.sourceHash,publication.proofStats.sourceHash);
+  assert.deepEqual(opened.ancestors,publication.ancestors);
+  assert.equal(opened.fingerprint,graph.fingerprint);
+  assert.deepEqual(opened.dependents,graph.dependents);
+  assert.equal(opened.savedPlan,undefined);
+  const {job}=await start();
+  const prepare=db.prepare;
+  const queries=[];
+  db.prepare=sql=>{queries.push(sql);return prepare(sql)};
+  const refreshed=await call(local,author);
+  assert.deepEqual(refreshed.savedPlan.assignments,plan.assignments);
+  for(const key of ['raw','nodes','edges','references','outputs','job'])assert(!Object.hasOwn(refreshed,key));
+  assert.equal((await start(refreshed.savedPlan)).job,job);
+  db.prepare=prepare;
+  assert(!queries.some(sql=>/\braw\b|workspace_source_parts|\bsplit_editions\b/i.test(sql)));
+  const forged={parts:plan.parts,assignments:{...plan.assignments,'1.3':'p2','1.4':'p1'}};
+  await call(path,author,{fingerprint:opened.fingerprint,plan:forged,edges:[]},422);
+  assert.equal((await start(refreshed.savedPlan)).job,job);
 });

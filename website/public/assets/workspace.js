@@ -470,6 +470,37 @@
     document.body.append(dialog);
     dialog.showModal();
   }
+  // The publication is already in this tab. Build the preview away from
+  // the UI thread, and release all its scopes when the dialog closes.
+  async function splitPreview(item,path,signal){
+    const info=await api(path+'?graph=local','GET',null,signal);
+    if(info.nodes)return info; // A server from before local previews.
+    if((info.sourceHash??null)!==(item.proofStats?.sourceHash??null)||
+       JSON.stringify(info.ancestors)!==JSON.stringify(item.ancestors))
+      throw Error('This publication changed. Reload the current edition to split it.');
+    signal.throwIfAborted();
+    let worker;
+    try{
+      worker=new Worker('assets/split-graph-worker.js?v=1');
+      const graph=await new Promise((resolve,reject)=>{
+        const abort=()=>reject(signal.reason);
+        signal.addEventListener('abort',abort,{once:true});
+        const finish=()=>signal.removeEventListener('abort',abort);
+        worker.onmessage=({data})=>{
+          finish();
+          if(data.error)reject(Error(data.error));
+          else resolve(data.graph);
+        };
+        worker.onerror=()=>{finish();resolve(null)};
+        worker.postMessage({raw:item.raw,ancestors:info.ancestors});
+      });
+      if(graph)return {...info,...graph};
+    }catch(error){
+      if(worker||signal.aborted)throw error;
+    }finally{worker?.terminate()}
+    // Older browsers and restricted file previews can lack Web Workers.
+    return api(path,'GET',null,signal);
+  }
   // Keep the graph local until review. The server supplies each exact
   // manuscript to check and stores the completed checks so they can resume.
   function splitTheory(item) {
@@ -478,7 +509,7 @@
     window.openTheorySplitter({
       item,
       async load(signal){
-        const graph=await api(path,'GET',null,signal);
+        const graph=await splitPreview(item,path,signal);
         fingerprint=graph.fingerprint;
         return graph;
       },

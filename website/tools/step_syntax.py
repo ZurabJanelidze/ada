@@ -45,7 +45,7 @@ function labelParts(text,prose=false){""")
         change(r'if(/\bStep\s+\d/i.test('+text+'))for',
                r'if(/\b(?:Step|Assumption|Conclusion|Argument)\s+\d/i.test('+text+'))for')
         change(f'if(!{entry}.prefix){entry}.localStep=stepDisplay(rows,rows[{entry}.index])',
-               f'if(!{entry}.prefix){{{entry}.localStep=stepDisplay(rows,rows[{entry}.index]);'
+               f'if(!{entry}.prefix){{{entry}.localStep=stepSourceLabel(rows,rows[{entry}.index]);'
                f'{entry}.legacyStep=legacyStepDisplay(rows,rows[{entry}.index])}}')
     change('     if(label)entries=options(\'stamp:\'+label[2]).filter',
            r"""     const local=(r.physical!=null||r.depth)&&!prefix&&!label&&

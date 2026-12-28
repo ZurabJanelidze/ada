@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {DatabaseSync} from 'node:sqlite';
-import worker from '../worker/index.mjs';
+import worker, {proofDetails} from '../worker/index.mjs';
+import {publicationProofKeys, proofFingerprint} from '../worker/declarations.mjs';
 import checker from '../worker/checker.json' with {type:'json'};
 import {fixturePython, makeEnv} from './backend-env.mjs';
 
@@ -16,6 +17,47 @@ function submission({id,revision,raw}) {
     proofStats:{version:checker.version,sourceHash:hash(raw),axioms:0,theorems:0,
       confirmed:0,stamps:[],complete:true}};
 }
+
+// Count accesses to the inherited library instead of relying on timings.
+// Each full origin plan reads manuscript.imports once.
+async function priorMethods(source,stamps,{proofs,editionState,adaGenerated=false}={}) {
+  let reads=0;
+  const manuscript={body:source,proofs,get imports(){reads++;return []}};
+  const raw=proofs?'// @proofs v1 '+JSON.stringify(proofs)+'\n'+source:source;
+  const proof_stats=JSON.stringify({provenance:'publisher',version:checker.version,sourceHash:hash(raw),
+    theorems:stamps.length,confirmed:stamps.length,stamps,editionState});
+  const details=await proofDetails(null,{edition:1,manuscript,raw,proof_stats,adaGenerated},true);
+  return {...details,reads};
+}
+
+const theorem='Theorem 1.3. P(a).\nConclude P(a). QED.';
+const named=body+'Theorem-Definition 1.2 (self equality). Same(x) = (x = x).\n'+
+  'Introduce Same(x) = (x = x). QED.\n'+theorem;
+
+test('indexed proof credit reads no inherited plans unless a source log or missing naming record requires it',async()=>{
+  const stamps=['1.2','1.3'], naming={automatic:'naming'};
+  assert.deepEqual(await priorMethods(body+'Axiom 1.2. P(a).\n'+theorem,['1.3'],{adaGenerated:true}),
+    {adaProofs:['1.3'],adaStrategies:{},reads:0});
+  const editionState={adaProofs:['1.2'],adaStrategies:{'1.2':naming}};
+  assert.deepEqual(await priorMethods(named,stamps,{editionState}),{...editionState,reads:0});
+  assert.deepEqual(await priorMethods(named,stamps,{editionState:{adaProofs:['1.2']}}),
+    {...editionState,reads:1});
+});
+
+test('legacy credit and methods share one plan and a validated source log wins over the index',async()=>{
+  const {context,keys}=publicationProofKeys(named);
+  const codes='--cc',generated='--11',edges=[],seal=proofFingerprint([context,keys,codes,edges]);
+  const item={version:'v13',strategy:'Direct proof',deductions:1,depthSum:1};
+  const strategies=[{unit:3,...item}];
+  const proofs={context,keys,codes,edges,seal,generated,originSeal:proofFingerprint([seal,generated]),
+    strategies,strategySeal:proofFingerprint([seal,strategies])};
+  const adaProofs=['1.2','1.3'],adaStrategies={'1.2':{automatic:'naming'},'1.3':item};
+  const editionState={adaProofs,adaStrategies:{...adaStrategies,'1.3':{...item,strategy:'Rule matching'}}};
+  for(const options of [{proofs},{proofs,editionState}])
+    assert.deepEqual(await priorMethods(named,adaProofs,options),{adaProofs,adaStrategies,reads:1});
+  assert.deepEqual(await priorMethods(named,adaProofs,{proofs:{...proofs,strategySeal:'stale'},editionState}),
+    {...editionState,reads:1});
+});
 
 function fixture(t) {
   const env=makeEnv();

@@ -411,6 +411,8 @@ assert A.end() == "[[F[]][x][F[x]]:[b][F[b]]]"</code></pre>
 </tbody>
 </table>
 <p><code>Truth</code> abbreviates <code>There exists x</code>. The output is local to the inference. If <i>x</i> is already pinned, the editor tries <code>x₀</code>, <code>x₁</code> and so on. For example, <code>For any x, we have Truth</code> expands to <code>[[x]:[:[x₀]]]</code> when <code>x₀</code> is free. The default equality expansion also chooses a fresh unary formulator <code>F₀[]</code>, and the default <code>or</code> expansion chooses a fresh pair <code>R₀[]</code> and <code>u₀</code>. The editor skips a subscript if either name in the pair is in use.</p>
+<p>To prove <code>Truth</code> in the Notebook, write <code>Proof. Suppose a. Introduce x = a. QED x.</code> The last command selects just the witness. Its defining equality stays inside the proof. In Source, omit <code>Proof.</code></p>
+<p>If Assumption 1 is <code>[[a]:[y]]</code>, write <code>Conclude by Assumption 1 calling the witness x.</code> This names the output <i>x</i> when that name is free. The input <i>a</i> does not occur in the output, so no specialisation is necessary.</p>
 <p>The disjunction accepts a common target and two ways to reach it. For instance, specialise <code>R[]</code> to a fixed <code>S[]</code> and <i>u</i> to <i>a</i>. Evidence that each alternative implies <code>S[a]</code> now gives <code>S[a]</code>. Contradiction offers the same arbitrary target without either case. Negation takes an assertion to contradiction.</p>
 <p>If <code>Assumption 1</code> states <code>P(a) or Q(a)</code> and you have shown that each alternative leads to contradiction, write</p>
 <pre><code>Conclude by Assumption 1 with contradiction: contradiction.</code></pre>

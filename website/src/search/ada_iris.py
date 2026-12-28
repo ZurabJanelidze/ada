@@ -499,6 +499,9 @@ class _Planner:
 
 def _compact(trial, request, report, end, depth, attempts, record):
     """Look for a local proof first, then use visible rules in compressed form."""
+    declarations = net._declaration_proof(trial, request, report, depth, attempts, end, record)
+    if declarations:
+        return declarations
     worker = _Planner(trial, request, end, attempts)
     for reuse in (False, True):
         if reuse:

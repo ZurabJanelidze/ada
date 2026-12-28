@@ -112,22 +112,38 @@ export function partAliases(parts,imports){
 }
 
 const header=value=>JSON.stringify(value).replace(/[\u0085\u2028\u2029]/g,c=>'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0'));
-export async function serializeBook({body,imports,cover,displays,proofs}){
-  let raw='';
-  if(imports.length){
-    if(imports.length>30)throw Error('After splitting, '+cover.title+' would exceed the publication limit of 30 inherited editions.');
-    const text=header(imports);
-    if(text.length<32000)raw='// @imports '+text+'\n';
-    else{
-      const bytes=new TextEncoder().encode(text);
-      if(bytes.length>12*1024*1024)throw Error('The revised inheritance of '+cover.title+' exceeds the 12 MB unpacked import limit.');
-      const stream=new Response(bytes).body.pipeThrough(new CompressionStream('gzip'));
-      const packed=new Uint8Array(await new Response(stream).arrayBuffer());
-      let binary='';
-      for(let i=0;i<packed.length;i+=12000)binary+=String.fromCharCode(...packed.subarray(i,i+12000));
-      raw='// @imports '+header({gzip:btoa(binary)})+'\n';
+// A flattened library may be much larger than the theory being split.
+// Preserve the inline header for small libraries, then feed gzip one
+// snapshot at a time without a second complete JSON string and byte array.
+export async function importHeader(imports,title){
+  if(!imports.length)return '';
+  if(imports.length>30)throw Error('After splitting, '+title+' would exceed the publication limit of 30 inherited editions.');
+  let i=0,prefix='[';
+  const next=()=>(i?',':'')+header(imports[i++]);
+  while(i<imports.length&&prefix.length<31999)prefix+=next();
+  if(prefix.length<31999)return '// @imports '+prefix+']\n';
+
+  const encoder=new TextEncoder();
+  let size=0;
+  const stream=new ReadableStream({
+    pull(controller){
+      const end=!prefix&&i===imports.length;
+      const bytes=encoder.encode(prefix||(end?']':next()));
+      prefix='';
+      size+=bytes.byteLength;
+      if(size>12*1024*1024)throw Error('The revised inheritance of '+title+' exceeds the 12 MB unpacked import limit.');
+      controller.enqueue(bytes);
+      if(end)controller.close();
     }
-  }
+  }).pipeThrough(new CompressionStream('gzip'));
+  const packed=new Uint8Array(await new Response(stream).arrayBuffer());
+  let binary='';
+  for(let i=0;i<packed.length;i+=12000)binary+=String.fromCharCode(...packed.subarray(i,i+12000));
+  return '// @imports '+header({gzip:btoa(binary)})+'\n';
+}
+
+export async function serializeBook({body,imports,cover,displays,proofs}){
+  let raw=await importHeader(imports,cover.title);
   if(displays)raw+='// @displays v1 '+header(displays)+'\n';
   raw+='// @cover v1 '+header(cover)+'\n';
   // A changed import plan invalidates old verdicts. Only portable candidate

@@ -195,15 +195,37 @@ function parseManuscript(body, imports, displays, withProofs, ancestors, scans, 
     }
     return statements;
   }
-  // Mirror refreshImports. Source snapshots and progress arrays are
-  // separate from the import data that the editor binds to proofContext.
-  const importPayload=importList().map(item=>{
+  // Once an import's canonical commands and citation records are complete,
+  // later scopes need only its public spellings, display numbering and the
+  // position of each physical row. Do not retain its private proof trees.
+  function importedRow(r){
+    const {cmd,n,stamp,name,depth,hidden,waiting,line,clean,reserved,paragraph,cluster,root,end}=r;
+    return {cmd,n,stamp,name,depth,hidden,waiting,line,clean,reserved,root,end,
+      paragraph:paragraph&&{start:paragraph.start,stamp:paragraph.stamp,attached:paragraph.attached},
+      cluster:cluster&&{kind:cluster.kind}};
+  }
+  function readImport(item){
     const info=importData(item), {rows,proofs,...data}=info;
-    importedSource.set(item.alias+'.',rows);
     addPublicCitations(item,info);
+    importedSource.set(item.alias+'.',rows.map(importedRow));
     return data;
-  });
-  if(localOnly)addParagraphRow=addProofRow;
+  }
+  // Send the exact JSON of [format,boolean,payload,ids] to the editor's
+  // fingerprint one member at a time. No second copy of the entire library
+  // is needed when computing the checking context.
+  function* contextJSON(format,boolean,items){
+    yield '['+JSON.stringify(format)+','+JSON.stringify(boolean)+',[';
+    for(const [i,item] of items.entries()){
+      if(i)yield ',';
+      yield JSON.stringify(readImport(item));
+    }
+    yield '],'+JSON.stringify(items.map(item=>item.publicationId||''))+']';
+  }
+  const context=localOnly?null:proofContext();
+  if(localOnly){
+    for(const item of importList())readImport(item);
+    addParagraphRow=addProofRow;
+  }
   const {rows}=structure(manuscript(sectionHeadings(body),displays));
   /* STRUCTURE_LAYOUT */
   if(withProofs==='structure')return structureLayout(rows,checkingPlan({meta:rows}));
@@ -217,7 +239,7 @@ function parseManuscript(body, imports, displays, withProofs, ancestors, scans, 
     const r=rows[unit.claim];
     if(proofClaim(r))claims.push({unit:unit.index,stamp:r.stamp,naming:r.cmd==='introduce'});
   }
-  const result={context:localOnly?null:proofContext(),keys:proofKeys(layout),claims};
+  const result={context,keys:proofKeys(layout),claims};
   if(withProofs==='origins'||localOnly){
     const targets=layout.units.map(()=>[]);
     result.identities=proofIdentities(layout,targets);
@@ -252,6 +274,14 @@ def build(editor_path=EDITOR, output_path=SITE / "worker" / "declarations.mjs"):
     plan = once(plan, "const {lines,numbers,proofs=[]}=item.python?",
                 "if(localOnly)return {rows,labels};\n const {lines,numbers,proofs=[]}=item.python?")
     seal = "export " + editor_ranges(html, "proofFingerprint proofContext").rstrip()
+    # Use the very same character loop for ordinary values and streamed
+    # imports. An editor change to the context format must update both.
+    seal = once(seal, " const text=JSON.stringify(value);", """ return fingerprintChunks([JSON.stringify(value)])
+}
+function fingerprintChunks(parts){""")
+    seal = once(seal, " for(let k=0;k<text.length;k++){", " for(const text of parts)for(let k=0;k<text.length;k++){")
+    plan = once(plan, "return proofFingerprint(['ADA53.1',!!active.boolean,importPayload,importList().map(x=>x.publicationId||'')])",
+                "return fingerprintChunks(contextJSON('ADA53.1',!!active.boolean,importList()))")
     output = once(WRAPPER, "/* FINGERPRINT */", seal)
     output = once(output, "/* PARSER */", parser + CLAIMS)
     erase = Path(__file__).with_name("editor_erase.js").read_text(encoding="utf-8")

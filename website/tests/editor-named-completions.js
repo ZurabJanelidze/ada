@@ -79,7 +79,7 @@ check(/Next, \[[\d.]+\] Conclude as in Trial\. QED\.$/.test(raw()),raw());
 await confirm();
 
 // Select both the unmarked header and unmarked lines within its subproof.
-for(const label of ['Argument 1','Assumption 1','Conclusion 1']){
+for(const label of ['Conclusion 1','Assumption 1','Conclusion 2']){
  await initialise('Target'+label.replace(/\s/g,''));
  type(intro+'This compl');
  (await choice('This completes the proof of …')).click();

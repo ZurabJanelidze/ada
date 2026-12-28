@@ -37,10 +37,10 @@ for(const notebook of [false,true]){
  sentence('Step.assume P(a). ','[1.2.1] Assume P(a). ','(Assumption 1) Assume P(a). ');
  sentence('Assume Q(a) Step.. ','Assume Q(a) [1.2.2]. ','Assume Q(a) (Assumption 2). ');
  sentence('Step.conclude as in Assumption 1. ','[1.2.3] Conclude as in [1.2.1]. ','(Conclusion 1) Conclude as in Assumption 1. ');
- sentence('We have shown that if Q(a) then P(a) Step.. ','We have shown that if Q(a) then P(a) [1.2.4]. ','We have shown that if Q(a) then P(a) (Argument 1). ');
- sentence('Step.conclude as in Argument 1. ','[1.2.5] Conclude as in [1.2.4]. ','(Conclusion 2) Conclude as in Argument 1. ');
- sentence('Conclude as in Assumption 1 Step.. ','Conclude as in [1.2.1] [1.2.6]. ','Conclude as in Assumption 1 (Conclusion 3). ');
- sentence('Step.we have shown that if P(a) then P(a). QED.','[1.2.7] We have shown that if P(a) then P(a). QED.','(Argument 2) We have shown that if P(a) then P(a). QED.');
+ sentence('We have shown that if Q(a) then P(a) Step.. ','We have shown that if Q(a) then P(a) [1.2.4]. ','We have shown that if Q(a) then P(a) (Conclusion 2). ');
+ sentence('Step.conclude as in Conclusion 2. ','[1.2.5] Conclude as in [1.2.4]. ','(Conclusion 3) Conclude as in Conclusion 2. ');
+ sentence('Conclude as in Assumption 1 Step.. ','Conclude as in [1.2.1] [1.2.6]. ','Conclude as in Assumption 1 (Conclusion 4). ');
+ sentence('Step.we have shown that if P(a) then P(a). QED.','[1.2.7] We have shown that if P(a) then P(a). QED.','(Conclusion 5) We have shown that if P(a) then P(a). QED.');
  q('#run').click();await until(idle,30000);
  await until(()=>q(notebook?'.nbVerdict[data-state="confirmed"]':'#editor .proofBadge[data-state="confirmed"]'),10000);
  assert(source()===raw,'Checking changed the proof')

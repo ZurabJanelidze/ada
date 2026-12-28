@@ -1355,6 +1355,14 @@ class Notebook{
      else this.nextField(edit,1);
      return
    }
+   if(edit.node.dataset.kind==='proof'&&!edit.context.explicitComment){
+     const text=edit.node.textContent,role=text.match(pendingRolePrefix);
+     if(role&&nbSelection(edit.node).every(at=>at===text.length)){
+       if(!role.index||/^Proof\.$/i.test(text.slice(0,role.index+1).trim()))return;
+       nbSelect(edit.node,role.index+1,text.length);
+       this.insertText(edit,'\n'+role[1]+' ');return
+     }
+   }
    if((nbTeXSource(edit.raw)!==null||this.nextVisibleLine(edit.key,1)!==edit.key+1)&&
        nbSelection(edit.node).every(at=>at===value.length)){
      this.insertAfter(edit.key);return
@@ -1376,7 +1384,7 @@ class Notebook{
        nbSelect(edit.node,start)
      }
    }
-   if(edit.node.dataset.kind==='proof'&&/(?:^|\.\s+)Next\s*,\s*(?:Step\.|\((?:Step|Assumption|Conclusion|Argument) \d+\))\s*$/i.test(value)&&
+   if(edit.node.dataset.kind==='proof'&&/(?:^|\.\s+)Next\s*,\s*(?:Step\.|\((?:Step|Assumption|Conclusion) \d+\))\s*$/i.test(value)&&
       nbSelection(edit.node).every(at=>at===value.length)){
      // Keep the new label with the command that is about to receive it.
      edit.node.textContent=value.trimEnd()+' ';nbSelect(edit.node,edit.node.textContent.length);this.input(edit);return

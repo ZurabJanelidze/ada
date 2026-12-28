@@ -831,30 +831,42 @@ async function savedManuscript(raw, snapshots) {
 
 // Proof ownership is local. Do not infer ownership from an ancestor's
 // badge, or use this data to approve the proof of a theorem.
-async function savedProofStamps(row, manuscript, report=JSON.parse(row.proof_stats), readOnly=false) {
+async function savedProofStamps(row, manuscript, report=JSON.parse(row.proof_stats), readOnly=false, methods) {
   if (!completeOriginReport(report) || (!readOnly && !currentChecker(report))) return [];
-  if (row.adaGenerated) return report.stamps;
+  function indexed(stamps) {
+    if (!methods || !stamps.length || !manuscript) return stamps;
+    // A sealed source strategy takes precedence over the index. Without
+    // one, the plan can only supply missing automatic naming records.
+    const entries=manuscript.proofs?.strategies;
+    const stored=report.editionState?.adaStrategies;
+    if ((Array.isArray(entries) && entries.length) ||
+        (stamps.some(stamp=>!stored?.[stamp]) && /introduce|definition/i.test(manuscript.body)))
+      Object.assign(methods,proofStrategies(manuscript,report,stamps));
+    return stamps;
+  }
+  if (row.adaGenerated) return indexed(report.stamps);
   if (report.sourceHash!==await digest(row.raw)) return [];
   const saved=report.editionState?.adaProofs;
   if (Array.isArray(saved)) {
     const credited=new Set(saved);
-    return report.stamps.filter(stamp=>credited.has(stamp));
+    return indexed(report.stamps.filter(stamp=>credited.has(stamp)));
   }
   // For a legacy read the reader can validate the record in its local plan.
   // Only writes may rebuild a missing index in this Worker.
   if (readOnly) return null;
-  try { return generatedProofStamps(manuscript || await savedManuscript(row.raw),report); }
+  // Recover both stamps and methods while the legacy proof plan is live.
+  try { return generatedProofStamps(manuscript || await savedManuscript(row.raw),report,undefined,undefined,methods); }
   catch { return []; }
 }
 
 // Reading a publication must be independent of the cost of checking or
 // parsing it. Use the saved proof index, even on a cold request for a very
 // large edition. Optional records absent from the index travel in the file.
-async function proofDetails(db,row,updating=false) {
+export async function proofDetails(db,row,updating=false) {
   const report=JSON.parse(row.proof_stats);
-  const adaProofs=await savedProofStamps(row,row.manuscript,report,!updating);
+  const adaStrategies={};
+  const adaProofs=await savedProofStamps(row,row.manuscript,report,!updating,updating?adaStrategies:undefined);
   if (adaProofs===null) return {adaProofs:[],adaStrategies:{},recoverProofOrigins:true};
-  const adaStrategies=updating && adaProofs.length ? proofStrategies(row.manuscript,report,adaProofs) : {};
   function addStored(records) {
     if (!records) return;
     for (const stamp of adaProofs) {

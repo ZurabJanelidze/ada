@@ -40,7 +40,23 @@ const ready=async selector=>{
   assert(q(selector),notice()||'Missing '+selector);
 };
 const click=s=>{assert(q(s)&&!q(s).disabled,'Unavailable '+s);q(s).click()};
+// On a refresh the publication URL no longer includes the split action.
+// Open it again with a saved review, and start a different plan from scratch.
+const requests=[];
+if(step===3){
+  const fetch=window.fetch;
+  window.fetch=(url,options)=>{
+    if(String(url).includes('/split')&&options?.method==='GET')requests.push(String(url));
+    return fetch(url,options);
+  };
+  await ready('#split-theory');
+  click('#split-theory');
+}
 await ready('.ts-node');
+if(step===3){
+  assert(requests.length===1&&requests[0].endsWith('/split?graph=local'),'Expected local preview, got '+requests);
+  assert(q('.ts-restore')&&q('#ts-review').disabled&&!q('.ts-filled'),'A previous review was applied on refresh');
+}
 await ready('#reading-tools .tools');
 assert(document.querySelectorAll('.ts-node').length===2,'Expected two sections');
 for(const [title,pid] of [['Assumptions','p1'],['Consequences','p2']]){
@@ -60,7 +76,7 @@ for(const [title,pid] of [['Assumptions','p1'],['Consequences','p2']]){
   click('[data-action=closeContents]');
   const sel=q('#ts-assign');sel.value=pid;sel.dispatchEvent(new Event('change',{bubbles:true}));
   click('[data-part="'+pid+'"] [data-action=edit]');
-  for(const [k,v] of Object.entries({title,abstract:'The '+title.toLowerCase()+'.',msc:'03C10'})){
+  for(const [k,v] of Object.entries({title:step===2?'Old '+title:title,abstract:'The '+title.toLowerCase()+'.',msc:'03C10'})){
     const input=q('#ts-cover [name='+k+']');
     input.value=v;input.dispatchEvent(new Event('input',{bubbles:true}));
   }
@@ -69,6 +85,7 @@ for(const [title,pid] of [['Assumptions','p1'],['Consequences','p2']]){
 click('#ts-review');
 await ready('[data-action=commit]');
 assert((await api('publications')).publications.length===3,'Review changed the catalogue');
+if(step===2)return {step:'review-before-refresh',next:location.href};
 click('[data-action=commit]');
 await ready('.ts-editions a');
 assert(document.querySelectorAll('.ts-editions a').length===4,'Missing new edition links');

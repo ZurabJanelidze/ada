@@ -2,15 +2,26 @@
 // has its own running count throughout the enclosing proof.
 const stepNumberCache=new WeakMap();
 function stepRole(step){
- if(!step.cmd&&step.mark)return step.mark.role||'Step';
- if(step.cmd==='assume')return 'Assumption';
- if(step.cmd==='proof'||step.close)return 'Argument';
- return 'Conclusion'
+ const prefix=step.mark?.role;
+ if(!step.cmd&&step.mark)return prefix==='Argument'?'Conclusion':prefix||'Step';
+ // A partial command such as “Ass” parses as a bare conclusion.
+ if(prefix==='Assumption'&&step.mark.from===(step.next||0)&&
+    step.raw&&!step.raw.endsWith('.'))return prefix;
+ // A subproof's result is a conclusion in its enclosing scope.
+ return step.cmd==='assume'?'Assumption':'Conclusion'
 }
+// An older plain-text proof may use separate Argument and Conclusion
+// counters. Read both in that system, but always show the merged sequence.
+// Dotted public references such as “by Argument 1.2” are unrelated.
+const oldArgumentLabel=/(?:\(|\b(?:in|by|from|using|of|and)\s+)Argument\s+[1-9]\d*(?![\p{L}\p{N}_]|\.\d)/iu;
 function stepNumbers(group){
  const previous=stepNumberCache.get(group);
  if(previous&&previous.size===group.steps.length)return previous;
  const byStamp=new Map(),byNumber=new Map(),counts=new Map();
+ const splitRoles=group.steps.some(s=>(!s.comment||s.announcement?.hint)&&
+   (s.mark?.role==='Argument'||oldArgumentLabel.test(s.raw??s.line?.text??'')));
+ const sourceLabels=splitRoles?new Map():byStamp;
+ let oldArguments=0;
  // Keep old "Step 1.2" imports addressable without displaying their paths.
  const legacy=new Map(),siblings=new Map(),paths=[];
  for(const [i,step] of group.steps.entries()){
@@ -26,11 +37,18 @@ function stepNumbers(group){
    const custom=step.mark?.custom?'('+step.mark.custom+')':step.mark?.title;
    const display=custom?'Step '+custom:role+' '+count;
    byStamp.set(step.stamp,display);
+   let source=display;
+   if(splitRoles&&role==='Conclusion'){
+     const argument=step.cmd==='proof'||step.close;
+     if(argument)oldArguments++;
+     if(!custom)source=argument?'Argument '+oldArguments:'Conclusion '+(count-oldArguments)
+   }
+   if(splitRoles)sourceLabels.set(step.stamp,source);
    legacy.set(step.stamp,'Step '+(custom||number));
    byNumber.set(custom||number,step);
-   byNumber.set(display,step)
+   byNumber.set(source,step)
  }
- const result={byStamp,byNumber,legacy,size:group.steps.length};
+ const result={byStamp,byNumber,sourceLabels,legacy,size:group.steps.length};
  stepNumberCache.set(group,result);
  return result
 }
@@ -48,7 +66,7 @@ function stepProof(rows,row){
  return proof?.cmd==='proof'?proof:null
 }
 // In an explicit Proof / QED block there is one command per physical
-// row. Include nested blocks in the outer proof's three counters.
+// row. Include nested blocks in the outer proof's two counters.
 const explicitStepCache=new WeakMap();
 function stepNumbering(rows,step){
  const group=stepGroup(rows,step);
@@ -67,6 +85,9 @@ function stepNumbering(rows,step){
 }
 function stepDisplay(rows,step,stamp=step?.stamp){
  return stamp&&stepNumbering(rows,step)?.byStamp.get(stamp)||''
+}
+function stepSourceLabel(rows,step){
+ return step?.stamp&&stepNumbering(rows,step)?.sourceLabels.get(step.stamp)||''
 }
 function legacyStepDisplay(rows,step){
  return step?.stamp&&stepNumbering(rows,step)?.legacy.get(step.stamp)||''

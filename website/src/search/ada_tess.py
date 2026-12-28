@@ -14,6 +14,7 @@ from ada import (
     _isDeclarationToken, _state, components, contextTokens, isInf,
 )
 from ada_search import (
+    _declaration_proof,
     _AnonymousScope, _branch_proposals, _checked_plan, _eligible_goal, _net_head, _net_names, _net_read,
     _net_rule, _net_seq, _net_sub, _net_terms, _net_text, _net_unify, _proposal_trace,
     _record, _root_key, _sample, _scope_tokens, _witness_route,
@@ -36,6 +37,14 @@ def propose(trial, request, hints, row, budget, *, similar, pattern, max_depth,
     scope = _AnonymousScope(trial, request)
     _check_inferences(scope.request, scope.trial._fixed_tokens)
     try:
+        declarations = _declaration_proof(scope.trial, scope.request, row, max_depth,
+                                          max_attempts, deadline)
+        if declarations:
+            result = scope.translate(declarations)
+            row['economy'].update(simultaneous=0, engineVersion=1)
+            if record_alternate:
+                record_alternate(result)
+            return result
         search = _Search(scope.trial, max_attempts, deadline, budget)
         proposal = search.plan(scope.request, max_depth, scope.preferred(nearby) if nearby else ())
         if monotonic() >= deadline:

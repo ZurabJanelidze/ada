@@ -39,7 +39,7 @@ function stepOptionMatches(label,typed){
 function stepMarkerChoice(left,after){
  const token=left.match(/(?:^|[ \t])(\([a-z]{2,})$/i)?.[1];
  if(!token)return;
- const role=['Assumption','Conclusion','Argument','Step'].find(name=>name.toLowerCase().startsWith(token.slice(1).toLowerCase()));
+ const role=['Assumption','Conclusion','Step'].find(name=>name.toLowerCase().startsWith(token.slice(1).toLowerCase()));
  if(!role)return;
  const head=left.slice(0,-token.length),lead=/(?:^|\.\s+)\s*(?:Next\s*,\s*)?$/i.test(head);
  if(!lead&&(beforeStepNumber.test(head)||!/^\)?\s*(?:\.(?:\s|$)|$)/.test(after)))return;
@@ -82,8 +82,12 @@ function stepMenuText(scope,row){
            r"first=raw.trim().replace(/^\[(?:[\d.]+)?\]\s*(?=\S)/,'');")
     # In explicit Proof / QED blocks there is one command per physical
     # row. Reserve the address while the command word is still incomplete.
+    change("const tagged=!exact&&!announcement&&!isComment(line.text)",
+           r"""const tagged=!exact&&stack.length>1&&/^\s*\((?:Assumption|Conclusion)\)(?=\s|$)/i.test(line.text)?
+     labelParts(line.text,true):!exact&&!announcement&&!isComment(line.text)""")
     anchor = "   const expected=(frame.stamp||section||1)+'.'+(frame.step+1);"
     change(anchor, anchor + """
+   if(tagged?.mark?.auto)tagged.mark.num=expected;
    if(!typed&&stack.length>1&&tagged&&line.text.trim()==='['+expected+']'){
      tagged.mark=tagged.tags.shift();
      tagged.masked=''

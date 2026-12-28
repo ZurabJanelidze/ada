@@ -138,6 +138,7 @@ function inspectSnapshot() {
       'migrations/0018_draft_confirmations.sql', 'tests/backend-confirmations.test.mjs',
       'tests/browser-confirmations.js', 'tests/editor-inheritance-removal.js',
       'worker/theory-split.mjs', 'worker/split-plan.mjs', 'worker/split-core.mjs', 'migrations/0019_theory_splits.sql',
+      'public/assets/split-graph.js', 'public/assets/split-graph-worker.js',
       'public/assets/theory-splitter.js', 'public/assets/theory-splitter.css', 'public/assets/split-check.js',
       'tests/backend-split.test.mjs', 'tests/split-core.test.mjs', 'tests/browser-split.js', 'tests/split-check.js', 'tests/splitter-ui.js',
       'public/milo.html', 'public/assets/milo.css', 'public/assets/milo-storage.js',

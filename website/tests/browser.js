@@ -536,7 +536,7 @@ if(step===6 || step===7) {
     const rule=getComputedStyle(premise.querySelector('summary'),'::after');
     assert(parseFloat(rule.borderBottomWidth)>0&&parseFloat(rule.width)>20,'visible Fitch premise rule');
   }
-  const numbers=['Assumption 1','Assumption 2','Conclusion 1','Argument 1','Argument 2',''];
+  const numbers=['Assumption 1','Assumption 2','Conclusion 1','Conclusion 2','Conclusion 3',''];
   assert(lines.every((line,i)=>line.querySelector('.fitchNumber')?.textContent.trim()===numbers[i]),
     'Fitch follows the numbering of '+current.version);
   const opening=lines[0];
