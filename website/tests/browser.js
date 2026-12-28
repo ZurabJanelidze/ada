@@ -188,10 +188,14 @@ function checkerLoaded() {
 async function failedChecker(expected,mismatchedReplay=false) {
   const kernel=select('#proofKernel').value;
   const entry='adaCheckPythonEdition'+(kernel==='53'?'':'V'+kernel);
-  const check=window[entry];
+  let check=window[entry];
   const message=mismatchedReplay?'must both use ada.py v'+kernel:'Simulated checker interruption';
   try {
-    window[entry]=mismatchedReplay?async()=>({kernel,python:{kernel:'55'}}):async()=>{throw Error(message)};
+    // Simulate a device with no usable local confirmation store.
+    window.testEditor.forceFresh=true;
+    const failure=mismatchedReplay?async()=>({kernel,python:{kernel:'55'}}):async()=>{throw Error(message)};
+    // A cache hit may have deferred loading the independent worker until now.
+    Object.defineProperty(window,entry,{configurable:true,get:()=>failure,set:value=>{check=value}});
     await reviewPublication(expected);
     select('.cloud-form .cloud-submit').click();
     await appear('.cloud-form > a');
@@ -199,7 +203,7 @@ async function failedChecker(expected,mismatchedReplay=false) {
       !select('.cloud-form a[href*="publication.html"]'),'a saved confirmation cannot replace a failed publication check');
     select('.cloud-form .cloud-submit').click();
     await appear('#workspacePublish:enabled');
-  } finally { window[entry]=check; }
+  } finally { delete window[entry];window[entry]=check;window.testEditor.forceFresh=false; }
 }
 async function checkedProof() {
   await until(()=>window.testEditor.result()?.rows.some(row=>row?.verdict?.state==='confirmed'),20000);
@@ -810,8 +814,8 @@ if(step===13) {
   testEditor.view.dispatch({changes:{from:at,to:at+14,insert:'Conclude F(y).'},userEvent:'input.type'});
   // Save in the same tick, before the typing debounce can update the badges.
   assert(await open(testEditor.saveSource())==='review,review,review,confirmed','only affected proofs need review');
-  // The inherited check runs in the background. A declarations-only
-  // child must reuse the prepared parent without counting its proofs.
+  // A declarations-only child must reuse the parent statements without
+  // counting the inherited proofs as part of the local check.
   const parent={title:second.title,filename:'Parent.ada',alias:'Parent',inherited:true,
     parents:[],source:legacy.slice(legacy.search(/^Theory 1/m))};
   await open('// @imports '+JSON.stringify([parent])+'\nTheory 2 ('+second.theorem+').\nFormulators 2.1. S().\n');
@@ -879,17 +883,18 @@ if(step===13) {
     testEditor.exportPython();
     await until(()=>!testEditor.checking);
     assert(downloads.length===1&&testEditor.result()?.response.reusedImports===2&&
-      testEditor.result()?.response.pythonTheory,'Python export omitted procedural proofs');
+      testEditor.result()?.response.pythonTheory,'Python export omitted procedural proofs '+JSON.stringify([downloads.length,testEditor.result()?.response.reusedImports,testEditor.result()?.response.pythonTheoryError,testEditor.preparedKernel]));
   }finally{anchor.click=click}
   select('#editCover').click();
   await applyCover(next);
   testEditor.view.dispatch({changes:{from:testEditor.view.state.doc.length,
     insert:'\nTheorem (unproved) 2.2. For any x, y we have x = y.\n'},userEvent:'input.type'});
-  // v54 can display a v53 verdict, but its publication must rebuild the
-  // inherited Python replay. v53 can use the existing v53 publication.
+  // The editor has already prepared this chain under v54. Publication
+  // must reuse that exact replay even though the parent was issued on v53.
   const independent=trackProofs('.cloud-dialog');
   await refusePublication(next,'1 confirmed proof');
-  assert(independent().some(text=>text.startsWith('1/1 Inherited')),'v54 reused a v53 publication replay');
+  assert(testEditor.preparedKernel==='54'&&!independent().some(text=>text.includes('Inherited')),
+    'v54 publication did not reuse the editor’s v54 import context');
   usePublicationKernel('53');
   const submitted=trackProofs('.cloud-dialog');
   await refusePublication(next,'1 confirmed proof');
@@ -1341,6 +1346,13 @@ if(step===27) {
   // An independent worker must verify the saved edition without the editor's
   // search engine. A forged assumption must never satisfy an abbreviation.
   const model=await window.adaReadingModel(published.raw,[]);
+  // The editor now loads the standalone exporter only on a fallback.
+  if(!window.adaCheckPythonEditionV57)await new Promise((resolve,reject)=>{
+    const script=document.createElement('script');
+    script.src='../assets/python-export-v57.js';
+    script.onload=resolve;script.onerror=()=>reject(Error('Unable to load independent v57 verifier'));
+    document.head.append(script)
+  });
   const proof=await window.adaCheckPythonEditionV57(model);
   assert(proof.complete&&proof.confirmed===2&&proof.python,'standalone verification of the saved proofs');
   const plan=model.verification;

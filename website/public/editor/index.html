@@ -4126,6 +4126,58 @@ got     : ${o2}
   py.runPython(`
 import json,gc
 import ada
+"""Separate a strict editor replay into module bodies at publication time."""
+import re
+
+
+def one_line(value):
+    return re.sub(r'[\\x00-\\x1f\\x7f-\\x9f\\u2028\\u2029\\ud800-\\udfff]', ' ', value).strip()
+
+
+def module_bodies(code, lines, numbers, *, count, boolean, headings):
+    """Return the checked bodies in order, including restored imports.
+
+    The serializer quotes manuscript literals using repr. Split only at its
+    fixed boundaries before adding display comments. The Lab provides the
+    imports, runtime and module names from the resolved edition chain.
+    """
+    prefix, *imports = code.split('\\n# Imported theory.\\n')
+    if len(imports) != count or '\\n# Imported public premises' in code:
+        raise ValueError('The Python replay does not match the inherited theories.')
+    last = imports[-1] if imports else prefix
+    start = re.search(r'^# @[0-9.]+$', last, re.M)
+    if not start or not re.search(r'^theories = \\(theory,', last, re.M):
+        raise ValueError('Missing main theory in Python replay.')
+    if imports:
+        imports[-1] = last[:start.start()]
+    else:
+        prefix = last[:start.start()]
+    if boolean or 'import ADA_Boolean\\n' in prefix:
+        raise ValueError('Unexpected Boolean runtime in Python replay.')
+    bodies = []
+    for index, block in enumerate(imports, 1):
+        if not block.startswith(f'imported_{index} = ada.argument('):
+            raise ValueError('Invalid import order in Python replay.')
+        bodies.append(block.strip())
+
+    labels = {str(n): one_line(line) for n, line in zip(numbers, lines)}
+    titles = {n: one_line(line) for n, line in headings}
+    labels.update(titles)
+
+    def comment(marker):
+        text = labels.get(marker[1]) or marker[0][2:]
+        proof = re.fullmatch(r'Proof !checking @([0-9.]+)', text)
+        if proof:
+            text = 'Proof of ' + titles.get(proof[1], proof[1])
+        return '# ' + text
+
+    main = re.sub(r'^# @([0-9.]+)$', comment, last[start.start():], flags=re.M)
+    bodies.append(main.strip())
+    for body in bodies:
+        compile(body, '<checked theory>', 'exec')
+    return bodies
+
+from ada_editor_engine import _resume_confirmations
 from ada_editor_engine import run_document, DocumentCache, _LineRefs, _result_words, _prepare_document, _dump_import_context
 _session = None
 def result_readings(data):
@@ -4237,11 +4289,13 @@ def check_document(raw):
         cache.strict_insertion=data.get('strictInsertion',False) or cache.conditional_line is not None
         cache.export_python=isinstance(data['id'], int) and not local and not cache.batch_partial
         cache.progress=_checking_line if isinstance(data['id'], int) else None
-        family=ada.__version__ if getattr(ada, '__version__', None) in ('55','57','58','59','60') else '53'
+        family=getattr(ada, '__version__', '53')
         snapshot=data.get('snapshot')
         cache.import_snapshot=(snapshot if isinstance(snapshot, dict)
                                and snapshot.get('kernel', '53')==family else None)
         cache.capture_imports=data.get('captureImports',False)
+        cache.no_import_replay = data['id']=='structure' and bool(data.get('noImportReplay'))
+        cache.catalogue = data['id']=='inherit-statements' and cache.capture_imports
         cache.prepare_replay=cache.capture_imports and data['id'] in ('inherit-prepare','inherit-check')
         cache.requested_replay=bool(data.get('pythonReplay'))
         cache.captured_imports=None
@@ -4251,10 +4305,24 @@ def check_document(raw):
         if data.get('deferProofLines'):
             deferred=set(data['deferProofLines'])
             lines=['' if str(n) in deferred else line for n,line in zip(_session['numbers'],lines)]
+        publishing = data['id'] == 'confirmed-publication'
+        cache.copies = None
+        cache.capture_groups = data.get('proofGroups') if isinstance(data['id'], int) or publishing else None
+        if publishing or data['id'] == 'publication-steps' and data.get('confirmations'):
+            cache.strict_insertion = True
+            cache.export_python = cache.requested_replay = publishing
+            lines, cache.restored, cache.copies = _resume_confirmations(
+                lines, _session['numbers'], data['confirmations'])
         output=run_document(lines,_session['numbers'],False,
                             imports=_session['imports'],seconds=data.get("seconds",60),
                             expand=data.get("expand",False),report=_search_event,cache=cache,
                             retry=data.get("retry",False))
+        if publishing:
+            output['reusedImports'] = getattr(cache, 'reused_imports', 0)
+            if 'pythonTheory' in output:
+                output['bodies'] = module_bodies(output.pop('pythonTheory'), _session['lines'],
+                    _session['numbers'], count=len(_session['imports']), boolean=False, headings=data['headings'])
+            return json.dumps(output, ensure_ascii=True)
         if local and 'rows' in output and any(not output['rows'][i].get('restored') for i in cache.restored):
             return json.dumps(dict(expired=True))
         if _look_ahead:
@@ -4341,6 +4409,8 @@ def check_document(raw):
             delta['pendingProof']={k:v for k,v in cache.pending_proof.items() if k!='recipe'}
         if cache.captured_imports:
             delta['verifiedPrefix']=cache.captured_imports
+            if cache.catalogue:
+                delta['verifiedPrefix']['publishedStatements']=True
             if family!='53':
                 delta['verifiedPrefix']['kernel']=family
             cache.captured_imports=None
@@ -4439,7 +4509,8 @@ def check_document(raw):
      if(result.verifiedPrefix){
        const snapshot=result.verifiedPrefix;
        delete result.verifiedPrefix;
-       try{result.importContext=await writeADAContext(m.imports,m.boolean,snapshot)}catch{}
+       if(m.id==='inherit-statements')result.checkedSnapshot=snapshot;
+       else try{result.importContext=await writeADAContext(m.imports,m.boolean,snapshot)}catch{}
        if(!result.importContext&&m.id==='inherit-prepare')result.checkedSnapshot=snapshot
      }
      emit({kind:'result',id:m.id,...result});
@@ -118820,29 +118891,25 @@ class _ReplayProjections(list):
 
 def _save_editor_replay(snapshot, imports, options, projections):
     """Save display data separately from the checked public scope."""
-    if len(projections) != len(imports) or not all(projections):
-        return
     replay = _python_theory([], [], [], [], options, imports, imports_only=True)
     if 'pythonImports' in replay:
+        snapshot['pythonImports'] = replay['pythonImports']
+        if len(projections) != len(imports) or not all(projections):
+            return
         # _prepare_import normalizes extension headings and closing QEDs.
         # Record the few changed lines instead of duplicating the source or
         # reparsing each inherited command when reopening a language view.
         edits = [[[i, line] for i, line in enumerate(view['lines']) if line != item['lines'][i]]
                  for item, view in zip(imports, projections)]
         snapshot.update(editorReplay=getattr(ada, '__version__', '53'),
-                        pythonImports=replay['pythonImports'],
                         languageEdits=edits,
                         languageImports=[item['rows'] for item in projections])
 
 
-def _restore_editor_replay(snapshot, imports, base):
-    """Use only editor snapshots of this kernel. Never evaluate Python text."""
-    if snapshot.get('editorReplay') != getattr(ada, '__version__', '53'):
-        raise ValueError('Missing editor replay.')
-    bodies, groups, edits = snapshot['pythonImports'], snapshot['languageImports'], snapshot['languageEdits']
-    if (not isinstance(bodies, list) or len(bodies) != len(snapshot['scopes'])
-            or not isinstance(edits, list) or len(edits) != len(imports)
-            or not isinstance(groups, list) or len(groups) != len(imports)):
+def _restore_editor_replay(snapshot, imports, base, *, modules_only=False):
+    """The caller has already matched kernel and source. Never evaluate Python text."""
+    bodies = snapshot['pythonImports']
+    if not isinstance(bodies, list) or len(bodies) != len(snapshot['scopes']):
         raise ValueError('Incomplete editor replay.')
     # A single branch can introduce several arguments. Each argument has
     # a Python body, whereas the language view groups rows by source file.
@@ -118852,6 +118919,28 @@ def _restore_editor_replay(snapshot, imports, base):
             raise ValueError('Missing Python replay.')
         base._python_import_steps = body.partition('\n')[2]
         base = base._parent
+    # A publication stores the checked modules without private display rows.
+    # Only opening the explicit language views needs those extra renderings.
+    if modules_only and not any(k in snapshot for k in ('editorReplay', 'languageImports', 'languageEdits')):
+        return [None] * len(imports)
+    if snapshot.get('publishedStatements'):
+        # Public declarations are enough for the imported part of the ADA
+        # view. Keep all line addresses, without inventing justifications.
+        views = {old: dict(title=item['title'], alias=item['alias'], lines=[], numbers=[], rows=[])
+                 for (old, _), item in zip(snapshot['bindings'], imports)}
+        for entry in snapshot['entries']:
+            alias, _, number = entry['key'].partition('.')
+            view = views[alias]
+            view['numbers'].append(number)
+            view['lines'].append(entry['text'])
+            view['rows'].append(dict(kind=entry['kind'], depth=0, status='ok', value=entry['value']))
+        return list(views.values())
+    if snapshot.get('editorReplay') != getattr(ada, '__version__', '53'):
+        raise ValueError('Missing editor replay.')
+    groups, edits = snapshot['languageImports'], snapshot['languageEdits']
+    if (not isinstance(edits, list) or len(edits) != len(imports)
+            or not isinstance(groups, list) or len(groups) != len(imports)):
+        raise ValueError('Incomplete editor replay.')
     result = []
     for item, rows, changes in zip(imports, groups, edits):
         if (not isinstance(rows, list) or len(rows) != len(item['lines'])
@@ -118865,7 +118954,116 @@ def _restore_editor_replay(snapshot, imports, base):
     return result
 
 
-def _python_theory(records, numbers, strict, visible, options, imports, *, preview=None, imports_only=False):
+"""Strict proof fragments shared between the hosted editor and its publication pass.
+
+This module is embedded in ada_editor_engine. A receipt is local to the editor.
+Neither the source parser nor the Python download reads receipts from a manuscript.
+"""
+
+
+def _confirmed_fragments(run, lines, numbers, audit, rows, options, groups, replay):
+    """Save only completed top-level proofs with matching strict and visible rows."""
+    def clean(r):
+        return (not any(r.get(name) for name in ('pending', 'provisional', 'dependencies',
+                    'borrowed', 'restored', 'staged', 'deferred', 'proofOpen', 'retryResult'))
+                and (r['status'] == 'ok' or r['status'] == 'note' and r['kind'] in ('goal', 'conjecture')))
+
+    selected = {}
+    for at, complete in groups or ():
+        if not complete or not at or max(at) >= len(rows):
+            continue
+        head = at[0]
+        row = audit[head]
+        if (row['kind'] not in ('theorem', 'introduce', 'conclude') or not row.get('value')
+                or row.get('value') != rows[head].get('value')
+                or not all(clean(audit[k]) and clean(rows[k]) for k in at)):
+            continue
+        event = getattr(run.log[head], 'event', None)
+        if not event or not event[3] or event[3].parent:
+            continue
+        # A detached proof can cross another declaration or change the time
+        # at which a fact becomes available. Leave these to the ordinary pass.
+        if sorted(at) != at or any(_parse(lines[k])[0] not in ('blank','comment')
+                                  for k in set(range(head, at[-1]+1)).difference(at)):
+            continue
+        if row.get('provedBy') and row['provedBy'][1:] not in {str(numbers[k]) for k in at[1:]}:
+            continue
+        # Discharge already checked the exact target, including alpha
+        # conversion and permutations. Its binder spellings need not match
+        # the private spellings of the closing argument.
+        if row.get('provedBy') and not row.get('namingClaim') and ada.contextTokens(row['value']):
+            continue
+        selected[head] = at
+    if not selected:
+        return
+    # Render through the ordinary Python serializer, omitting other proofs,
+    # gaps and inherited modules. Never execute a rendering in this worker.
+    fragments = {k: None for at in selected.values() for k in at}
+    events = (getattr(step, 'event', None) for step in run.log)
+    result = _python_theory(events, numbers, audit, rows, options, (), fragments=fragments)
+    if 'pythonTheoryError' in result:
+        return
+    keep = ('kind', 'value', 'status', 'provedBy', 'proofOrigin', 'uses', 'provedDefinition',
+            'namingClaim', 'targetValue', 'checkedSteps', 'publicationSteps', 'inheritedUses')
+    # The draft display can rename private binders or omit search steps.
+    # Use the strict branch for both the Python and the observed derivation.
+    # _public_support annotates the visible copy from the strict log.
+    def checked(k):
+        result = {key: audit[k][key] for key in keep if key in audit[k]}
+        for key in ('uses', 'inheritedUses'):
+            if key in rows[k]:
+                result[key] = rows[k][key]
+        if result['kind'] in ('prove', 'compute'):
+            steps = result.get('publicationSteps') or result.get('checkedSteps') or replay.get(str(numbers[k]))
+            if steps:
+                result['publicationSteps'] = rows[k]['publicationSteps'] = steps
+        return result
+
+    for head, at in selected.items():
+        if any(fragments[k] is None for k in at) or not any(fragments[k] for k in at):
+            continue
+        rows[head]['confirmedReplay'] = dict(
+            commands=[[str(numbers[k]), lines[k]] for k in at],
+            code=[fragments[k] for k in at],
+            rows=[checked(k) for k in at])
+
+
+def _resume_confirmations(lines, numbers, confirmations):
+    """Collapse each exact checked block to its public conclusion, in place."""
+    compact, restored, copies = lines[:], {}, {}
+    for positions, receipt in confirmations:
+        head = positions[0]
+        if (len(receipt['commands']) != len(positions) or positions != sorted(set(positions))
+                or any(lines[k] != command or str(numbers[k]) != n or k in copies
+                       for k, (n, command) in zip(positions, receipt['commands']))):
+            raise ValueError('The checked manuscript changed.')
+        claim = receipt['rows'][0]
+        if claim['kind'] == 'introduce':
+            # Reconstruct the public definition, including its learned rules
+            # and pinned name, using the kernel's direct introduction.
+            compact[head] = re.sub(r'^Introduce !claim ', 'Introduce ', lines[head])
+        else:
+            restored[head] = (claim['value'], claim.get('provedBy', '')[1:])
+        for k, row, code in zip(positions, receipt['rows'], receipt['code']):
+            if k != head:
+                compact[k] = ''
+            copies[k] = (head, row, code)
+    return compact, restored, copies
+
+
+def _resume_rows(rows, copies):
+    # A changed binding or new name must never turn a failed restore into
+    # a confirmation. Fall back to the independent checker in that case.
+    for k, (head, saved, _) in copies.items():
+        if k == head:
+            r = rows[k]
+            if (r.get('status') != 'ok' or r.get('value') != saved['value']
+                    or not (r.get('restored') or saved['kind'] == 'introduce')):
+                raise ValueError('The checked conclusion is no longer available.')
+        rows[k] = dict(saved, scope=rows[k]['scope'], resumed=True)
+
+
+def _python_theory(records, numbers, strict, visible, options, imports, *, preview=None, imports_only=False, fragments=None, copies=None):
     """Replay the strict argument records. Never turn a deferred claim, a
     provisional proof or a proof-search result string into an assumption.
     """
@@ -118873,7 +119071,7 @@ def _python_theory(records, numbers, strict, visible, options, imports, *, previ
         return dict(pythonTheoryError=reason)
 
     for n, checked, shown in zip(numbers, strict, visible):
-        if preview is not None:
+        if preview is not None or fragments is not None:
             break
         for r in (checked, shown):
             if (r['status'] not in ('ok', 'idle', 'note') or r.get('pending')
@@ -118914,7 +119112,7 @@ def _python_theory(records, numbers, strict, visible, options, imports, *, previ
 
         # Checked source imports are genuine replayable parent arguments.
         # Trusted Python imports already arrived as plain public premises.
-        base = options['base']
+        base = None if fragments is not None else options['base']
         chain = []
         while base is not None:
             chain.append(base)
@@ -118949,12 +119147,21 @@ def _python_theory(records, numbers, strict, visible, options, imports, *, previ
         if imports_only:
             return dict(pythonImports=bodies)
 
+        offsets = {}
         for index, (n, row, rec) in enumerate(zip(numbers, strict, records)):
+            if fragments is not None and index not in fragments and row['kind'] not in ('theory', 'argument'):
+                continue
             if row['status']=='idle':
                 continue
             n = str(n)
             kind = row['kind']
             code.extend(['', '# @'+n])
+            if fragments is not None:
+                offsets[index] = len(code)
+            if copies and index in copies:
+                if copies[index][2]:
+                    code.append(copies[index][2])
+                continue
             if preview is not None and preview[index].get('gap'):
                 item = preview[index]
                 detail = item['message'] + ' ' + item['value']
@@ -119021,6 +119228,13 @@ def _python_theory(records, numbers, strict, visible, options, imports, *, previ
                 code.extend(['if ada._missing_components(ada.components('+claim+'), (), '+block+'._fixed_tokens,',
                              '                           known='+block+'._evidence()):',
                              '    raise ValueError("The proof does not establish " + '+claim+')'])
+        if fragments is not None:
+            stop = len(code)
+            for k, offset in reversed(list(offsets.items())):
+                if k in fragments:
+                    fragments[k] = '\n'.join(code[offset:stop])
+                stop = offset - 2
+            return {}
         if targets and preview is None:
             return unavailable('A deferred claim does not have a completed proof in this document.')
         if roots:
@@ -122514,14 +122728,22 @@ def _proof_recipe(A, start, *, publication=False):
         for i in range(begin, len(steps)):
             kind, value = steps[i]
             call, child = notes.get(i, (None, None))
-            if kind == 'assumption':
-                op = ['assume', str(value)]
-            elif child:
-                nested, local = child
+            if child or (kind == 'conclusion' and not call):
                 if children is None:
                     blocks = ada._Exp.values() if A._pending is None else (item[2] for item in A._pending)
                     children = {id(a._steps): a for a in blocks
                                 if isinstance(a, ada.argument) and a._closed}
+                    for block in tuple(children.values()):
+                        if block._parent and not block._display_notes:
+                            children[id(block._context.steps), block._context.limit] = block
+                if not child:
+                    closed = children.get((id(steps), i))
+                    if closed is not None:
+                        child = (closed._display_notes, closed._steps)
+            if kind == 'assumption':
+                op = ['assume', str(value)]
+            elif child:
+                nested, local = child
                 block = children.get(id(local))
                 selected = block._closing_selection if block is not None else None
                 op = ['argument', record(local, nested), str(selected) if selected is not None else None]
@@ -123380,7 +123602,7 @@ def _restore_import_context(snapshot, B, imports):
 # END VERIFIED IMPORT CONTEXT
 
 
-def _prepare_document(boolean, imports, seconds, report, import_progress=None, snapshot=None, seed=None, language_imports=None):
+def _prepare_document(boolean, imports, seconds, report, import_progress=None, snapshot=None, seed=None, language_imports=None, catalogue=False):
     """Check each import as an outer scope, exporting only its public lines."""
     ada.notebook(printing=False, mode='console')
     B = None
@@ -123401,7 +123623,8 @@ def _prepare_document(boolean, imports, seconds, report, import_progress=None, s
                 raise ValueError('Invalid context length.')
             data = _restore_import_context(snapshot, B, imports[:start])
             if language_imports is not None:
-                language_imports.extend(_restore_editor_replay(snapshot, imports[:start], data['options']['base']))
+                language_imports.extend(_restore_editor_replay(snapshot, imports[:start], data['options']['base'],
+                                        modules_only=isinstance(language_imports, _ReplayProjections)))
             seed = (data['options'],data['entries'])
         except Exception:
             ada._Exp.clear()
@@ -123409,6 +123632,8 @@ def _prepare_document(boolean, imports, seconds, report, import_progress=None, s
             ada._notebook[:],ada._expNo = saved[1:]
             if outer is not None:
                 base._lineNo,base._lines = outer
+            if snapshot.get('publishedStatements') or getattr(report, 'no_import_replay', False):
+                return dict(importError='Could not restore the published statements. Reload the inherited edition.')
             return _prepare_document(boolean, imports, seconds, report, import_progress, language_imports=language_imports)
     elif seed:
         start = len(imports)-1
@@ -123432,8 +123657,17 @@ def _prepare_document(boolean, imports, seconds, report, import_progress=None, s
                 raise ValueError('Duplicate or invalid import name ' + alias + '.')
             aliases.add(alias)
             src = _prepare_import(item)
-            rows, frame = _verify_import(src, item, base, B, refs, named, origins, seconds, report, history,
-                                         progress, language_imports)
+            if catalogue:
+                if item.get('branch') or item.get('python') or any(
+                        _parse(s)[0] in ('proof','prooflink','prove','compute') for s in src):
+                    raise ValueError('A published declaration list cannot contain proof commands.')
+                budget = _DocumentBudget(None)
+                budget.catalogue = True
+                rows, _, frame = _run_lines(src, list(map(str, item['numbers'])), base, B,
+                    refs, named, origins, 0, budget, False, prefix=alias+'.', history=history)
+            else:
+                rows, frame = _verify_import(src, item, base, B, refs, named, origins, seconds, report, history,
+                                             progress, language_imports)
             error = next((i for i, r in enumerate(rows) if r['status'] in ('error', 'miss')), None)
             if error is not None:
                 raise ValueError(_import_failure(item, rows, error))
@@ -123789,10 +124023,13 @@ class DocumentCache:
                     if report:
                         report(number,limit)
                 import_search.check_sample=getattr(self,'check_sample',None)
+                import_search.no_import_replay = getattr(self, 'no_import_replay', False)
+                if import_search.no_import_replay and imports and not self.import_snapshot:
+                    return dict(importError='Inherited statements are not available.')
                 data=_prepare_document(boolean,imports,0 if getattr(self,'search_lines',None) is not None else seconds,
-                                       import_search if capture or import_search.check_sample is not None else report,
+                                       import_search if capture or import_search.check_sample is not None or import_search.no_import_replay else report,
                                        getattr(self,'import_progress',None),getattr(self,'import_snapshot',None),
-                                       language_imports=projections)
+                                       language_imports=projections, catalogue=getattr(self, 'catalogue', False))
                 self.import_snapshot=None
                 if 'importError' in data:
                     self.__init__()
@@ -123877,16 +124114,26 @@ class DocumentCache:
                 scopes=scopes[:]
                 self.draft=[]
             self.fork=fork
-            _public_support(run, numbers, rows)
+            _public_support(run, numbers, rows, options['imported'])
             if not expand:
                 for row in rows:
                     row.pop('insert',None)
             if getattr(self, 'language_imports', None) is not None:
                 return _language_view(run, numbers, audit, rows, options, imports, self.language_imports)
             result = dict(rows=rows,scopes=scopes,origins=options['origins'],entries=self.entries)
+            copies = getattr(self, 'copies', None)
+            if getattr(self, 'capture_groups', None):
+                try:
+                    _confirmed_fragments(run, lines, numbers, audit, rows, options, self.capture_groups,
+                                         getattr(self, 'structure_replay', {}))
+                except (TypeError, AttributeError, ValueError, IndexError, KeyError, RecursionError):
+                    pass  # A missing rendering never changes the result of a check.
+            if copies:
+                _resume_rows(rows, copies)
+                audit = rows
             if getattr(self, 'export_python', True) and (not self.reused_imports or getattr(self, 'requested_replay', False)):
                 events = (getattr(step, 'event', None) for step in run.log)
-                result.update(_python_theory(events,numbers,audit,rows,options,imports))
+                result.update(_python_theory(events,numbers,audit,rows,options,imports,copies=copies))
             return result
         except BaseException:
             self.__init__()
@@ -124065,13 +124312,52 @@ class _Dependencies:
 
 
 
-def _public_support(run, numbers, rows):
+
+class _PublicDependencies(_Dependencies):
+    class _Scope(_Dependencies._Scope):
+        def __init__(self, parent, fixed):
+            super().__init__(parent, fixed)
+            self.inherited = parent.inherited if parent else {}
+
+        def required(self, value):
+            used = super().required(value)
+            if self.inherited:
+                for component in ada.components(value):
+                    if component:
+                        key = self.inherited.get(ada._proof_signature(component, self.fixed))
+                        if key:
+                            used.add(key)
+            return used
+
+        def visible(self):
+            used = super().visible()
+            if self.inherited:
+                used.add('@?')
+            return used
+
+
+def _inherited_support(run, imported):
+    if not hasattr(run, '_support'):
+        sources = {}
+        if run.base is not None:
+            for key, value in imported.items():
+                if isinstance(value, _Note):
+                    continue
+                for part in ada.components(value):
+                    if part and not ada._isDeclarationToken(part):
+                        signature = ada._proof_signature(part, run.base._fixed_tokens)
+                        sources.setdefault(signature, '@' + key)
+        run._support = sources
+    return run._support
+
+
+def _public_support(run, numbers, rows, imported):
     """Record direct public inputs of verified deductions, for invalidation only.
 
     Read the restored strict branch. A claim becomes a source at its discharge,
     never when it is written. The argument and the draft ledger are read-only.
     """
-    trace = _Dependencies()
+    trace = _PublicDependencies()
     claims, children = {}, {}
     for index, row in enumerate(run.rows):
         if row.get('provedBy') and row['status'] == 'ok':
@@ -124120,6 +124406,8 @@ def _public_support(run, numbers, rows):
             while parent is not None and parent not in trace.blocks:
                 parent = parent._parent
             trace.blocks[arg] = trace._Scope(trace.blocks.get(parent), fixed)
+            if parent is None:
+                trace.blocks[arg].inherited = _inherited_support(run, imported)
         scope = trace.blocks[arg]
         # An undo discards the suffix of event boundaries. A surviving event
         # therefore has the very same inputs, including their source numbers.
@@ -124127,7 +124415,7 @@ def _public_support(run, numbers, rows):
         used = set()
         for i in range(start, stop):
             value = arg._steps[i][1]
-            if cached is None and (scope.facts or scope.names):
+            if cached is None and (scope.facts or scope.names or scope.inherited):
                 try:
                     used.update(inputs(scope, arg, i))
                 except (ValueError, TypeError, AttributeError, IndexError, KeyError, RecursionError):
@@ -124135,9 +124423,11 @@ def _public_support(run, numbers, rows):
             scope.fixed.update(ada.contextTokens(value))
             scope.publish(value, producers)
         if cached is None:
-            cached = step.public_inputs = trace._order(used - producers)
+            step.inherited_inputs = sorted(key[1:] for key in used if key.startswith('@'))
+            cached = step.public_inputs = trace._order(key for key in used - producers if not key.startswith('@'))
         for j in (source, index, *targets):
             rows[j]['uses'] = cached[:]
+            rows[j]['inheritedUses'] = step.inherited_inputs
 
 
 def _search_miss(report, number, seconds):
@@ -125088,22 +125378,27 @@ def _run_lines(lines, numbers, base, B, imported, named, origins, seconds, repor
                                 input_report.input_proposal=_propose_inputs(input_context, body, input_refs, B, named, annotation)
                     except _NeedsProof as missing:
                         target = missing.target
-                        if draft is not None and draft.get(number) == str(target):
-                            frame.last_gap = (number, len(A._steps), len(A._witness_tokens),
-                                              tuple(len(t.local) for t in _proof_indexes(A)))
-                            refs[number] = _draft_record(A, target, number)
-                            frame.borrowed[number] = target
-                            row.update(borrowed=True, staged=True)
+                        if prefix and frame.parent is None and getattr(report, 'catalogue', False):
+                            if ada.contextTokens(target):
+                                raise ValueError('An inherited theorem cannot declare new names.')
+                            value = A._record('conclusion', target)
                         else:
-                            refs[number] = _Note(target)
-                            frame.pending[number] = target, row
-                        if row.get('iff'):
-                            pairs[number] = body
-                        row.update(status='error', pending=True, provableTarget=True,
-                                   targetValue=str(target),
-                                   message='This '+row.get('resultKind', 'theorem' if kind=='theorem' else 'conclusion')+
-                                           ' needs a proof. Use Prove @'+number+' or give a proof in this block.')
-                        continue
+                            if draft is not None and draft.get(number) == str(target):
+                                frame.last_gap = (number, len(A._steps), len(A._witness_tokens),
+                                                  tuple(len(t.local) for t in _proof_indexes(A)))
+                                refs[number] = _draft_record(A, target, number)
+                                frame.borrowed[number] = target
+                                row.update(borrowed=True, staged=True)
+                            else:
+                                refs[number] = _Note(target)
+                                frame.pending[number] = target, row
+                            if row.get('iff'):
+                                pairs[number] = body
+                            row.update(status='error', pending=True, provableTarget=True,
+                                       targetValue=str(target),
+                                       message='This '+row.get('resultKind', 'theorem' if kind=='theorem' else 'conclusion')+
+                                               ' needs a proof. Use Prove @'+number+' or give a proof in this block.')
+                            continue
                 elif kind == 'compute':
                     message = ""
                     start = len(A._steps)
@@ -142093,6 +142388,154 @@ function proofKeys(layout){
    return proofFingerprint([u.kind,r.stamp,commands,g?.closed,!!g?.steps.some(s=>s.waiting&&!s.comment)])
  })
 }
+// Only the UI reads these fields. The kernel and the publication verifier
+// never accept an editor verdict as a proof or an assumption.
+const declarationProfiles=new WeakMap();
+function inheritedDeclarations(){
+ if(declarationProfiles.has(importPayload))return declarationProfiles.get(importPayload);
+ // Changes to pins or definitions can alter even a proof with no citations.
+ // Ordinary imported results and their proofs do not introduce vocabulary.
+ const declarations=importPayload.map(item=>{
+   if(item.python||item.branch)return item;
+   const rows=importedSource.get(item.alias+'.')||[];
+   return [item.alias,rows.flatMap(r=>r.hidden||r.depth||r.paragraph||!r.cmd||isComment(r.line.text)||
+     theoremWords.has(r.cmd)||isNote(r.cmd)?[]:[r.clean])]
+ });
+ const key=proofFingerprint([!!active.boolean,declarations]);
+ declarationProfiles.set(importPayload,key);
+ return key
+}
+// Formal offsets ignore blank lines, prose comments and the choice of
+// paragraph wrapping. The addressed command itself and its scope still
+// matter, including detached proofs and references to other statements.
+function displayKeys(layout){
+ const {meta,plan,owner}=layout,positions=new Map();
+ owner.forEach((_,k)=>positions.set(String(plan.numbers[k]),positions.size));
+ return layout.units.map(u=>{
+   const r=meta[u.claim],g=r.proofGroup;
+   return (localStatement(u)?'L':'D')+proofFingerprint([u.kind,r.stamp,g?.closed,!!g?.steps.some(s=>s.waiting&&!s.comment),
+     u.at.map(k=>[positions.get(String(plan.numbers[k])),k===u.head&&theoryHeading(r,plan.lines[k])?'Theory':
+       localReferences(plan.lines[k],n=>positions.has(n)?'@#'+positions.get(n):'@'+n)])])
+ })
+}
+function packDisplayStatus(view,record){
+ const keys=displayKeys(view.layout),declarations=view.declarations;
+ const local=view.states.map((s,i)=>s==='confirmed'&&view.independent?.has(i)?'1':'0').join('');
+ // Record the address of each shortened command in the old plan. Neither
+ // the editable proof body nor its operations are copied into this index.
+ const {plan,units}=view.layout,commands=[];
+ for(const u of units)for(const [j,k] of u.at.entries())
+   if(/^(?:Prove|Compute|Similarly)\b/i.test(plan.lines[k]))commands.push([u.index,j,String(plan.numbers[k])]);
+ const status={keys,declarations,local,commands,seal:proofFingerprint([record.seal,keys,declarations,local,commands])};
+ const updated={...record,status};
+ return headerJSON(updated).length<=2000000?updated:record
+}
+function reviewInheritedUses(view,prior){
+ const changed=new Set();
+ for(const [i,s] of view.states.entries())
+   if(s&&(prior!==view.declarations||!view.independent.has(i)))changed.add(i);
+ invalidateProofs(view,changed);
+ for(const i of view.independent)if(view.states[i]!=='confirmed')view.independent.delete(i);
+ if(view.replayLines)for(const u of view.layout.units)if(!view.independent.has(u.index))
+   for(const k of u.at)delete view.replayLines[view.layout.plan.numbers[k]]
+}
+function restoreDisplayStatus(view,record,fresh){
+ const {states,layout,children}=view,{keys,codes,edges,status}=record;
+ const sameContext=record.context===view.context;
+ const portable=Array.isArray(status?.keys)&&status.keys.length===keys.length&&
+   typeof status.local==='string'&&status.local.length===keys.length&&/^[01]*$/.test(status.local)&&
+   Array.isArray(status.commands)&&
+   status.seal===proofFingerprint([record.seal,status.keys,status.declarations,status.local,status.commands]);
+ const sameSize=states.length===keys.length;
+ if(!portable&&(!sameContext||!sameSize)){
+   view.states=states.map(s=>s?'review':'');
+   return
+ }
+ const normalized=portable?displayKeys(layout):null,changed=new Set();
+ // Only an unchanged prefix can be aligned after an insertion or deletion
+ // outside the editor. A detached later justification may point backwards.
+ const stale=new Set();
+ let aligned=true;
+ for(let i=0;i<Math.max(states.length,keys.length);i++){
+   if(i<states.length&&states[i])states[i]=proofStates[codes[i]]||states[i];
+   if(i>=states.length||i>=keys.length||!aligned||
+      fresh[i]!==keys[i]&&(!portable||normalized[i]!==status.keys[i])){
+     stale.add(i);
+     if(!sameSize||!localStatement(layout.units[i])||portable&&status.keys[i]?.[0]!=='L')aligned=false;
+   }else if(portable&&states[i]==='confirmed'&&status.local[i]==='1')view.independent.add(i)
+ }
+ const graph=keys.map(()=>new Set());
+ for(const [i,...destinations] of edges)for(const j of destinations){
+   graph[i].add(j);
+   if(i<states.length&&j<states.length)children[i].add(j)
+ }
+ for(const i of reach(graph,stale))if(i<states.length&&i<keys.length)changed.add(i);
+ invalidateProofs(view,changed);
+ if(!sameContext)reviewInheritedUses(view,status.declarations);
+ if(!portable||!record.replayLines||record.checkContext!==proofCheckContext(record.seal)||
+    sameContext&&sameSize&&fresh.every((key,i)=>key===keys[i]))return;
+ const steps={};
+ for(const item of status.commands){
+   if(!Array.isArray(item))continue;
+   const [i,j,n]=item;
+   if(!Number.isInteger(i)||!Number.isInteger(j)||view.states[i]!=='confirmed'||typeof n!=='string')continue;
+   const k=layout.units[i]?.at[j],recipe=record.replayLines[n];
+   if(k!=null&&Array.isArray(recipe)&&recipe.length&&/^(?:Prove|Compute|Similarly)\b/i.test(layout.plan.lines[k]))
+     steps[layout.plan.numbers[k]]=recipe
+ }
+ if(Object.keys(steps).length)view.replayLines=steps
+}
+function projectDisplayStatus(base,view,{matches}){
+ const steps={};
+ for(const [i,old] of matches){
+   if(view.states[i]!=='confirmed')continue;
+   if(base.independent?.has(old))view.independent.add(i);
+   if(!base.replayLines)continue;
+   const before=base.layout,now=view.layout;
+   for(const [j,k] of now.units[i].at.entries()){
+     const prior=before.units[old].at[j],saved=base.replayLines[before.plan.numbers[prior]];
+     if(saved?.length)steps[now.plan.numbers[k]]=saved
+   }
+ }
+ if(Object.keys(steps).length)view.replayLines=steps
+}
+function recordDisplayStatus(base,view){
+ const {layout,raw}=base,{plan}=layout,prior=currentProofView(),steps={};
+ for(const u of layout.units){
+   const i=u.index;
+   if(view.states[i]!=='confirmed')continue;
+   const rows=u.at.map(k=>raw.rows[k]),deferred=raw.rows[u.head].deferred;
+   if(deferred?prior?.independent?.has(i):
+      rows.some(r=>Array.isArray(r.inheritedUses))&&!rows.some(r=>r.inheritedUses?.length)&&
+      !u.at.some(k=>/\$|@[A-Za-z_]\w*\./.test(plan.lines[k])))view.independent.add(i);
+   if(!supportsStandard())continue;
+   for(const k of u.at){
+     if(!/^(?:Prove|Compute|Similarly)\b/i.test(plan.lines[k]))continue;
+     const n=plan.numbers[k],row=raw.rows[k];
+     const recipe=deferred?prior?.replayLines?.[n]:row.publicationSteps||row.checkedSteps;
+     if(recipe?.length)steps[n]=recipe;
+     else if(!deferred&&verifiedResult(row)&&/^Prove !choose /i.test(plan.lines[k]))steps[n]=[['choice']]
+   }
+ }
+ if(Object.keys(steps).length)view.replayLines=steps
+}
+
+// A publication report can supply local proof dependencies without stating
+// which proofs used imports. Keep the editor observation only for exactly
+// the same confirmed proof, including any abbreviated operations.
+function preservePublicationStatus(view,report){
+ const prior=currentProofView();
+ if(prior?.context!==view.context||!prior.independent?.size)return;
+ const before=proofKeys(prior.layout),after=proofKeys(view.layout),{plan,units}=view.layout;
+ for(const i of prior.independent){
+   if(view.states[i]!=='confirmed'||prior.states[i]!=='confirmed'||before[i]!==after[i])continue;
+   if(units[i].at.every(k=>{
+     const n=plan.numbers[k];
+     return JSON.stringify(prior.replayLines?.[n])===JSON.stringify(report.replayLines?.[n])
+   }))view.independent.add(i)
+ }
+}
+
 function packProofs(view,version=kernelVersion){
  const {layout,states,children,context}=view;
  if(!states.some(Boolean))return null;
@@ -142102,10 +142545,10 @@ function packProofs(view,version=kernelVersion){
  const seal=proofFingerprint([context,keys,codes,edges]);
  const record={context,keys,codes,edges,seal};
  if(replayKernel(version)!=='53')record.checkContext=proofCheckContext(seal,version);
- return packStrategies(view,packOrigins(view,record))
+ return packDisplayStatus(view,packStrategies(view,packOrigins(view,record)))
 }
 function newProofView(layout){
- return {layout,context:proofContext(),states:layout.units.map(u=>proofState(layout.meta[u.claim])),
+ return {layout,context:proofContext(),declarations:inheritedDeclarations(),independent:new Set(),states:layout.units.map(u=>proofState(layout.meta[u.claim])),
    children:layout.units.map(()=>new Set())}
 }
 function invalidateProofs(view,changed){
@@ -142122,24 +142565,12 @@ function readProofView(layout,record){
     !/^[-cimdru]*$/.test(codes)||!Array.isArray(edges)||
     !edges.every(e=>Array.isArray(e)&&e.every(i=>Number.isInteger(i)&&i>=0&&i<keys.length))||
     seal!==proofFingerprint([context,keys,codes,edges]))return view;
- if(context!==view.context||keys.length!==states.length){
-   view.states=states.map(s=>s?'review':'');
-   readOrigins(view,record,proofKeys(layout));
-   if(record.keys.length===view.states.length)readStrategies(view,record);
-   return view
- }
- const fresh=proofKeys(layout),changed=new Set();
- for(const [i,...destinations] of edges)for(const j of destinations)children[i].add(j);
- for(let i=0;i<states.length;i++){
-   if(states[i])states[i]=proofStates[codes[i]]||states[i];
-   if(fresh[i]===keys[i])continue;
-   changed.add(i);
-   if(!localStatement(layout.units[i]))for(let j=i+1;j<states.length;j++)changed.add(j)
- }
- invalidateProofs(view,changed);
+ const fresh=proofKeys(layout);
+ restoreDisplayStatus(view,record,fresh);
  readOrigins(view,record,fresh);readStrategies(view,record);
  if(record.checkContext!==proofCheckContext(seal)){
    view.states=states.map(s=>['confirmed','invalid','dependent'].includes(s)?'review':s);
+   view.independent.clear();
    for(const set of children)set.clear()
  }
  return view
@@ -142150,7 +142581,7 @@ function proofBoundaryChanged(a,b){
 function projectProofView(base,layout){
  const diff=compareLocal(base.layout,layout),{matches,statements,proofs,removed}=diff;
  const next=new Map(),changed=new Set([...statements,...proofs]);
- const view={layout,context:base.context,states:[],children:layout.units.map(()=>new Set())};
+ const view={layout,context:base.context,declarations:base.declarations,independent:new Set(),states:[],children:layout.units.map(()=>new Set())};
  for(const [i,old] of matches)next.set(old,i);
  for(const u of layout.units){
    const i=u.index,prior=matches.get(i),r=layout.meta[u.claim];
@@ -142168,14 +142599,8 @@ function projectProofView(base,layout){
     matches.has(i)&&!localStatement(base.layout.units[matches.get(i)]))first=Math.min(first,i);
  for(const i of removed)if(!localStatement(base.layout.units[i]))first=Math.min(first,layout.units.find(u=>matches.get(u.index)>i)?.index??Infinity);
  for(let i=first;i<view.states.length;i++)changed.add(i);
- // The seal includes physical command addresses. Re-key only when the
- // complete formal plan is unchanged. These remain untrusted candidates.
- if(base.replayLines&&!changed.size&&!removed.size){
-   const entries=Object.entries(base.replayLines).map(([n,steps])=>[diff.remap.get(n),steps]);
-   if(entries.every(([n])=>n!=null)&&new Set(entries.map(([n])=>n)).size===entries.length)
-     view.replayLines=Object.fromEntries(entries)
- }
  invalidateProofs(view,changed);
+ projectDisplayStatus(base,view,diff);
  projectOrigins(base,view,diff);projectStrategies(base,view,matches);
  return view
 }
@@ -147552,9 +147977,10 @@ function setProofView(view,baseline=true){
  const doc=editor.state.doc;
  proofRecord={owner:active,doc,importSet,base:baseline?view:proofRecord.base,view};
  const data=packProofs(view);
- if(data&&active.proofs?.replayLines&&data.seal===active.proofs.seal&&
+ if(data&&!view.replayLines&&active.proofs?.replayLines&&data.seal===active.proofs.seal&&
     data.checkContext===active.proofs.checkContext)view.replayLines=active.proofs.replayLines;
- if(data&&view.replayLines)data.replayLines=view.replayLines;
+ if(data&&view.replayLines&&headerJSON({...data,replayLines:view.replayLines}).length<=2000000)
+   data.replayLines=view.replayLines;
  if(data)active.proofs=data;else delete active.proofs
 }
 function currentProofView(){
@@ -147563,9 +147989,10 @@ function currentProofView(){
  if(proofRecord.doc!==doc||proofRecord.importSet!==importSet){
    const meta=structure(doc).rows,layout=localLayout(meta,checkingPlan({meta}));
    if(proofRecord.importSet!==importSet){
-     const view=newProofView(layout);
-     view.states=view.states.map(s=>s?'review':'');
-     if(proofRecord.doc===doc)inheritOrigins(proofRecord.view,view);
+     const prior=proofRecord.view,view=projectProofView(prior,layout);
+     view.context=proofContext();view.declarations=inheritedDeclarations();
+     if(prior.context!==view.context)reviewInheritedUses(view,prior.declarations);
+     if(proofRecord.doc===doc)inheritOrigins(prior,view);
      setProofView(view)
    }else setProofView(projectProofView(proofRecord.base,layout),false)
  }
@@ -147640,6 +148067,7 @@ function recordCheckedProofs(base,accepted){
  view.states=layout.units.map(u=>proofState(layout.meta[u.claim],base.display[u.claim]));
  view.children=localGraph(base).children;
  keepDeferredStatuses(base,view);
+ recordDisplayStatus(base,view);
  const generated=checkedStrategies(view,base.display,accepted);
  setProofView(view);
  save();
@@ -148035,6 +148463,19 @@ function keepAnalysis(job){
  verifiedPlans.set(job.key,{context:job.context,attachment:job.attachment});
  if(verifiedPlans.size>3)verifiedPlans.delete(verifiedPlans.keys().next().value)
 }
+// Adding a theory preserves the checked outer scopes at the start of the
+// list. Match each candidate against the same key used for a full restore.
+async function checkedImportPrefix(job){
+ if(!job.key)return;
+ const {items,imports}=job;
+ const lengths=new Set(Array.from(verifiedPlans.values(),entry=>entry.context.length));
+ for(const n of Array.from(lengths).sort((a,b)=>b-a)){
+   if(!(n>0&&n<imports.length)||job.signal.aborted)continue;
+   const key=await analysisKey({...job,items:items.slice(0,n),imports:imports.slice(0,n)});
+   const context=verifiedPlans.get(key)?.context;
+   if(context?.length===n)return context
+ }
+}
 async function saveAnalysis(job){
  if(!job.storage||!job.context?.gzip)return;
  const {key,storage,context:{planHash,gzip}}=job;
@@ -148052,16 +148493,125 @@ function fileWithAnalysis(d,text){
  return '// @imports '+headerJSON({...JSON.parse(header),analysis:job.attachment})+text.slice('// @imports '.length+header.length)
 }
 
+// Build the interface from the editor's own parsed proof boundaries.
+// Keep original addresses and the exact lexical order of public declarations.
+// Never send proof bodies, abbreviation operations or a file-supplied verdict.
+function publicDeclarations(job,identities){
+ if(!identities?.length||identities.length!==job.imports.length||identities.some(id=>!id))return;
+ const plan=[];
+ for(const [i,item] of job.imports.entries()){
+   const groups=job.importProofs[i],omit=new Set(),heads=new Set();
+   const report=identities[i].proofStats;
+   if(!Array.isArray(groups)||report&&groups.length!==report.theorems)return;
+   for(const [at,complete] of groups){
+     if(!complete||!at.length||heads.has(at[0])||!/^(?:Theorem|Conclude|Introduce)\b/i.test(item.lines[at[0]]))return;
+     heads.add(at[0]);
+     for(const k of at.slice(1))omit.add(k)
+   }
+   const lines=[],numbers=[];
+   for(const [k,line] of item.lines.entries()){
+     if(omit.has(k)){
+       if(heads.has(k))return;
+       continue
+     }
+     if(!line.trim()||isComment(line))continue;
+     if(/^(?:Proof|Prove|Compute|Similarly)\b/i.test(line))return;
+     lines.push(heads.has(k)?line.replace(/^Introduce !claim /i,'Introduce '):line);
+     numbers.push(item.numbers[k])
+   }
+   const {alias,title,labels,names}=item;
+   plan.push({alias,title,labels,names,lines,numbers})
+ }
+ return plan
+}
+// An editor scope is enough to check the child. Only a download or
+// publication needs the Python bodies. They never come from a draft.
+async function replayForPublication(job,signal){
+ if(!job?.snapshot?.publishedStatements||job.snapshot.pythonImports||job.context)return;
+ if(!job.modules){
+   job.modules=(async()=>{
+     const modules=await publishedPythonImports(job.items,job.version,job.signal,job.identities);
+     if(job.signal.aborted)return;
+     if(modules){
+       job.snapshot.pythonImports=modules;
+       return
+     }
+     // Historical ZIPs, different kernels and reordered chains cannot
+     // supply the requested executable. Prepare once on explicit export,
+     // keeping the statement scope available to ordinary editor tasks.
+     const replay={items:job.items,imports:job.imports,importProofs:job.importProofs,
+       boolean:job.boolean,version:job.version,selected:job.selected,signal:job.signal,explicitReplay:true};
+     await analyseImports(replay,false);
+     if(job.signal.aborted)return;
+     if(replay.context){
+       job.context=replay.context;
+       job.attachment=replay.attachment
+     }else if(replay.snapshot?.pythonImports){
+       job.snapshot=replay.snapshot;
+       job.declarations=null
+     }else throw Error(replay.failure?.importError||'Could not prepare the inherited Python modules.')
+   })().finally(()=>{job.modules=null})
+ }
+ let cancel;
+ const stopped=new Promise(resolve=>{cancel=resolve;signal.addEventListener('abort',cancel,{once:true})});
+ try{await Promise.race([job.modules,stopped])}
+ finally{signal.removeEventListener('abort',cancel)}
+ signal.throwIfAborted()
+}
+// A publication can reuse the editor's strictly checked imports. Compare the
+// saved edition against the active job, including the last alias (which a
+// general library context is allowed to rebind). The publication worker also
+// authenticates the expanded plan hash, kernel and ordered Python modules.
+async function checkedPublicationContexts(plan,signal,kernel){
+ const job=inheritanceJob;
+ const matches=()=>job&&job===inheritanceJob&&!job.signal.aborted&&job.selected===sources&&
+   job.version===kernel&&job.items===importList()&&job.imports===importPayload&&
+   !plan.boolean&&!job.boolean&&plan.imports.length&&plan.imports.length===job.items.length;
+ signal.throwIfAborted();
+ if(!matches())return [];
+ if(job.ready){
+   let cancel;
+   const stopped=new Promise(resolve=>{cancel=resolve;signal.addEventListener('abort',cancel,{once:true})});
+   try{await Promise.race([job.ready,stopped])}
+   finally{signal.removeEventListener('abort',cancel)}
+   signal.throwIfAborted()
+ }
+ if(!matches()||job.failure)return [];
+ const commands=i=>JSON.stringify([i.alias,i.title,i.lines,i.numbers,i.names,i.labels,i.replayLines]);
+ for(const [index,item] of plan.imports.entries()){
+   const original=job.items[index];
+   if(!item.inherited||!original.inherited||item.python||original.python||item.branch||original.branch||
+      item.useBoolean||original.useBoolean||item.source!==original.source||!item.publicationId||
+      original.publicationId&&item.publicationId!==original.publicationId||
+      commands(item)!==commands(job.imports[index]))return []
+ }
+ if(job.deferred){
+   await startInheritance(job,job.force,false);
+   signal.throwIfAborted();
+   if(!matches()||job.failure)return []
+ }
+ await replayForPublication(job,signal);
+ let context=job.context;
+ if(!context&&job.snapshot?.pythonImports){
+   // A full editor view can exceed the compressed context limit. Try the
+   // same checked public scope without the optional line-by-line displays.
+   const {languageImports,languageEdits,editorReplay,...snapshot}=job.snapshot;
+   try{context=await writeADAContext(job.imports,job.boolean,snapshot)}catch{}
+   signal.throwIfAborted()
+ }
+ return context&&matches()?[{...context,length:plan.imports.length,kernel}]:[]
+}
+
 // Preparing a new plan uses a dedicated worker, with search disabled.
 // It never changes the editor's main worker session or proof history.
 async function analyseImports(job,force,progress){
- const {items,selected,imports,importProofs,boolean,signal}=job;
+ const {items,selected,imports,importProofs,boolean,signal,version}=job;
  try{job.key=await analysisKey(job)}catch{} // no Web Crypto: reuse only this live job
  if(signal.aborted)return;
  const checked=proposedAnalyses.get(items);
  proposedAnalyses.delete(items);
  if(checked&&checked.selected===selected&&job.key&&checked.key===job.key){
-   job.context=checked.context;job.snapshot=checked.snapshot;job.attachment=checked.attachment;return
+   job.context=checked.context;job.snapshot=checked.snapshot;job.identities=checked.identities;job.declarations=checked.declarations;job.attachment=checked.attachment;return
  }
  if(!force&&verifiedPlans.has(job.key)){
    Object.assign(job,verifiedPlans.get(job.key));return
@@ -148081,6 +148631,26 @@ async function analyseImports(job,force,progress){
    }
  }
  if(signal.aborted)return;
+ // On opening, only restore authenticated material or read public
+ // declarations. Never start the legacy proof verifier in the background.
+ let catalogue;
+ if(typeof publishedImportIdentities==='function'&&!job.explicitReplay){
+   job.identities=await publishedImportIdentities(items,signal);
+   if(signal.aborted)return;
+   catalogue=publicDeclarations(job,job.identities)
+ }
+ if(job.opening&&!catalogue){job.deferred=true;return}
+ // On a new device the Lab may already have the entire checked chain or
+ // a verified prefix of it. Ask only about pinned public editions. The
+ // worker still matches the exact commands before restoring any scope.
+ let contexts=[],prefix;
+ if(!catalogue)try{prefix=await checkedImportPrefix(job)}catch{}
+ if(!catalogue&&items.every(i=>i.inherited&&i.publicationId&&!i.branch&&!i.python&&!i.boundAncestors)){
+   try{contexts=await window.adaContexts?.resolve(items,boolean,{signal,kernel:version,forPython:true})||[]}
+   catch{} // Offline and uncatalogued manuscripts use the local checker.
+ }
+ if(prefix)contexts=[...contexts.filter(c=>c.length>prefix.length),prefix];
+ if(signal.aborted)return;
  let instance,cancel,watchdog;
  const proofCount=importProofs.reduce((n,p)=>n+p.length,0);
  try{
@@ -148098,8 +148668,10 @@ async function analyseImports(job,force,progress){
      heartbeat();
      instance.onmessage=({data:m})=>{
        heartbeat();
-       if(m.kind==='ready')instance.postMessage({id:'inherit-prepare',captureImports:true,boolean,
-         seconds:0,searchLines:[],lines:[],numbers:[],imports,importProofs});
+       if(m.kind==='ready'&&catalogue)instance.postMessage({id:'inherit-statements',captureImports:true,boolean,
+         seconds:0,searchLines:[],lines:[],numbers:[],imports:catalogue});
+       else if(m.kind==='ready')instance.postMessage({id:'inherit-prepare',captureImports:true,boolean,
+         seconds:0,searchLines:[],lines:[],numbers:[],imports,importProofs,contexts});
        if(m.kind==='proof-progress'&&m.inherited)progress?.(m.checked,proofCount);
        if(m.kind==='failed')reject(Error(m.message));
        if(m.kind==='result')resolve(m)
@@ -148107,10 +148679,20 @@ async function analyseImports(job,force,progress){
      instance.postMessage({packed,sources:selected})
    });
    if(signal.aborted)return;
+   if(catalogue&&(result.importError||!result.checkedSnapshot?.publishedStatements)){
+     if(job.opening){job.deferred=true;return}
+     // Older source dialects can lack a separate public statement. Only
+     // an explicit request may then require the original evidence.
+     job.explicitReplay=true;return analyseImports(job,force,progress)
+   }
    if(result.importError){job.failure={importError:result.importError,alias:result.alias};return}
    if(!Array.isArray(result.rows))throw Error('The proof checker did not finish.');
    if(result.importContext)job.context={...result.importContext,length:imports.length};
-   else if(result.checkedSnapshot)job.snapshot=result.checkedSnapshot
+   else if(result.checkedSnapshot){
+     job.snapshot=result.checkedSnapshot;
+     if(catalogue)job.declarations=catalogue
+   }
+   else if(result.reusedImports===imports.length)job.context=contexts.find(c=>c.length===imports.length)
  }finally{
    clearTimeout(watchdog);
    if(cancel)signal.removeEventListener('abort',cancel);
@@ -148138,27 +148720,43 @@ function resetInheritance(force=false){
  const controller=new AbortController(),items=importList();
  const job=inheritanceJob={controller,signal:controller.signal,items,imports:importPayload,importProofs,
    selected:sources,version:kernelVersion,boolean:!!active.boolean};
- markInheritance(job,'Preparing inherited theories…');
- // Allow the editor to finish opening the manuscript before hashing it.
+ startInheritance(job,force,true)
+}
+function startInheritance(job,force,opening){
+ job.opening=opening;job.force=force;
+ job.deferred=false;
+ if(!opening)markInheritance(job,'Preparing local imports…');
  job.ready=Promise.resolve().then(()=>analyseImports(job,force,(n,total)=>
-   markInheritance(job,'Checking inherited proofs · '+n+' of '+total)))
-   .catch(()=>{}) // Worker/storage failure leaves ordinary verification available.
+   markInheritance(job,'Checking local imports · '+n+' of '+total)))
+   .catch(error=>{
+     if(opening)job.deferred=true;
+     else job.failure={importError:error?.message||'Could not prepare the inherited theories.'}
+   })
    .finally(()=>{
      job.ready=null;
-     markInheritance(job,job.failure?.importError||'')
-   })
+     if(!job.context&&!job.snapshot&&!job.failure&&!job.signal.aborted){
+       if(opening)job.deferred=true;
+       else job.failure={importError:'Could not prepare the imported declarations.'}
+     }
+     markInheritance(job,job.failure?.importError||'');
+     if(!job.deferred&&!job.failure&&job===inheritanceJob&&typeof scheduleStructure==='function')
+       scheduleStructure(350)
+   });
+ return job.ready
 }
 function prepareInheritance(){
  if(!importPayload.length)return null;
  if(inheritanceJob?.imports!==importPayload||inheritanceJob?.selected!==sources)resetInheritance();
- return inheritanceJob?.ready||null
+ const job=inheritanceJob;
+ if(job?.deferred&&!job.ready)return startInheritance(job,job.force,false);
+ return job?.ready||null
 }
 function withCheckedImports(instance){
  const send=instance.postMessage.bind(instance),stop=instance.terminate.bind(instance);
  let stopped=false,pending=Promise.resolve(),failure,sentModel;
  instance.terminate=()=>{stopped=true;stop()};
  instance.postMessage=message=>{
-   const job=message.id!=='inherit-prepare'&&message.imports?.length&&message.imports===importPayload&&
+   const job=message.id!=='inherit-prepare'&&message.id!=='inherit-statements'&&message.imports?.length&&message.imports===importPayload&&
      !!message.boolean===!!active.boolean?inheritanceJob:null;
    pending=pending.then(async()=>{
      if(stopped)return;
@@ -148166,9 +148764,24 @@ function withCheckedImports(instance){
      if(job){
        if(job.ready)await job.ready;
        if(stopped)return;
+       if(job.deferred&&message.id!=='structure')await startInheritance(job,job.force,false);
+       if(stopped)return;
        failure=job.failure;
+       if(message.id==='structure'){
+         message={...message,noImportReplay:true};
+         if(job.deferred)failure={importError:'Local imports are waiting for a check.'}
+       }
+       if(message.pythonReplay)await replayForPublication(job,job.signal);
        if(job.context)message={...message,contexts:[job.context]};
-       else if(job.snapshot)message={...message,snapshot:job.snapshot}
+       else if(job.snapshot&&(!message.pythonReplay||job.snapshot.pythonImports)){
+         // A public scope has already been bound to this exact import plan.
+         // The live worker needs no proof text or archived Python to use it.
+         const snapshot=job.snapshot;
+         if(job.declarations&&!message.pythonReplay){
+           const {pythonImports,...publicScope}=snapshot;
+           message={...message,imports:job.declarations,snapshot:publicScope}
+         }else message={...message,snapshot}
+       }
      }
      if(failure&&!message.packed){
        instance.onmessage?.({data:{kind:'result',id:message.id,...failure}});return
@@ -149566,7 +150179,7 @@ function proofGroupMark(code){
 function proofQuantity(n){
  return n+(n===1?' proof':' proofs')
 }
-function confirmProofDeletion(){
+async function confirmProofDeletion(){
  if(!batchAvailable())return;
  const doc=editor.state.doc,owner=active,imports=importSet;
  const {claims,skipped}=allProofDeletions(doc);
@@ -149588,8 +150201,10 @@ function confirmProofDeletion(){
      return
    }
    const reading=liveStructure(),view=currentProofView();
-   if(!reading||!view){panel.textContent='Proof readings are unavailable. Close the dialog and try Assign badges.';return}
-   const groups=proofBadgeGroups(view,reading.proofs,claims);
+   if(!view){panel.textContent='Proof readings are unavailable. Close the dialog and try Assign badges.';return}
+   // A local import can be deferred or invalid. Keep these proofs in the
+   // unassessed group by default, without starting a check from this dialog.
+   const groups=proofBadgeGroups(view,reading?.proofs??{codes:new Map()},claims);
    const controls=el('div','proofPresets'),list=el('div'),summary=el('p');
    list.id='proofKeepList';list.setAttribute('role','group');list.setAttribute('aria-label','Proofs to keep');
    summary.id='proofDeleteSummary';summary.setAttribute('aria-live','polite');
@@ -149669,7 +150284,13 @@ function confirmProofDeletion(){
      blink('Selection deleted. Undo restores it.')
    }
  }
- if(liveStructure())populate();
+ const job=typeof inheritanceJob==='undefined'?null:inheritanceJob;
+ if(!liveStructure()&&job?.ready){
+   panel.textContent='Reading proof badges…';
+   await job.ready;
+   if(!current())return
+ }
+ if(liveStructure()||job?.deferred||job?.failure)populate();
  else{
    panel.textContent='Reading proof badges…';
    const ready=()=>{cleanup();populate()};
@@ -150751,6 +151372,10 @@ function scheduleStructure(delay=650){
 function scanStructure(){
  if(!editor||liveStructure()||!editor.state.doc.length)return;
  if(running||queued||structureWorker?.busy){scheduleStructure();return}
+ // A background badge scan must not initiate proof verification of an
+ // uncertified local file. Preparation reschedules it when a scope is ready.
+ if(typeof inheritanceJob!=='undefined'&&inheritanceJob&&
+    (inheritanceJob.ready||inheritanceJob.deferred||inheritanceJob.failure))return;
  const doc=editor.state.doc,owner=active,imports=importSet;
  const meta=structure(doc).rows,plan=checkingPlan({meta}),shape=structureLayout(meta,plan);
  const layout=localLayout(meta,plan);
@@ -152679,7 +153304,7 @@ function scopeEdit(task,message,plan){
  if(last)setVerification(activity(last.source))
 }
 function checkPayload(task,expand=false,plan=checkingPlan(task),key=null){
- const same=sent&&sent.importSet===task.importSet&&sent.boolean===task.boolean;
+ const same=!task.pythonReplay&&sent&&sent.importSet===task.importSet&&sent.boolean===task.boolean;
  let cut=0;
  if(same)while(cut<plan.lines.length&&sent.plan.lines[cut]===plan.lines[cut]&&sent.plan.numbers[cut]===plan.numbers[cut])cut++;
  const message={id:task.id,cut,lines:plan.lines.slice(cut),numbers:plan.numbers.slice(cut),boolean:task.boolean,
@@ -152780,6 +153405,7 @@ function receiveTail(m){
  received={rows,scopes:m.scopes,entries:m.entries,origins:m.origins,
            pythonTheory:m.pythonTheory,pythonTheoryError:m.pythonTheoryError,reusedImports:m.reusedImports};
  const task=running?.id===m.id?running:null;
+ captureConfirmations(task,rows);
  teamEconomy(task,rows);
  if(!task?.local)rememberResponse(m,received);
  delete m.remembered;
@@ -163396,7 +164022,9 @@ async function refreshedInheritance(items,source,catalogue,signal){
  const timeout=setTimeout(abort,5000);
  try{
    const editions=catalogue||await publishedEditions(controller.signal,true);
-   return await currentInheritance(items,source,editions,controller.signal)
+   const result=await currentInheritance(items,source,editions,controller.signal);
+   if(typeof rememberPublishedImports==='function')rememberPublishedImports(result,editions);
+   return result
  }catch{
    // A saved theory stays usable offline and during an interrupted update.
    return items
@@ -164060,6 +164688,7 @@ async function pickParent(reload=''){
        const invalid=records.find(r=>r.problem);
        if(invalid)throw Error(invalid.item.title+' — '+invalid.problem);
        if(!present())return;
+       rememberPublishedImports(branch,fullCatalogue);
        const checked=await checkInheritance(branch,aborter.signal,(n,total)=>{
          state.textContent=message+' · '+n+' of '+total+' proofs checked'
        });
@@ -164139,6 +164768,7 @@ function libraryProofView(stats){
  // Old reports did not contain dependency information. Treat successive
  // results as potentially linked until a new check gives exact edges.
  if(!stats.prerequisites)for(let i=1;i<layout.units.length;i++)view.children[i-1].add(i);
+ preservePublicationStatus(view,stats);
  retainStrategies(view);retainOrigins(view);
  return view
 }
@@ -164216,17 +164846,28 @@ async function preparePublicationSteps(plan,signal,report){
  const positions=claims.flatMap(c=>c.paragraph?.checks||[])
    .filter(k=>/^(?:Prove|Compute|Similarly)\b/i.test(lines[k]));
  if(!positions.length)return;
- // Stored operations are sent only to the independent checker, which
- // validates their shape and derives the target again from scratch.
- if(plan.replayLines&&positions.every(k=>plan.replayLines[numbers[k]]?.length))
-   return Object.fromEntries(positions.map(k=>[numbers[k],plan.replayLines[numbers[k]]]));
+ // Submitted operations remain candidates until matched to an authenticated
+ // proof or checked with search disabled. Preserve partial abbreviations too.
  const candidates={},base=currentBase(),prior=base?.layout.plan;
  const matching=prior&&prior.lines.length===lines.length&&
    lines.every((line,k)=>line===prior.lines[k]&&numbers[k]===prior.numbers[k]);
  for(const k of positions){
    const n=numbers[k],row=matching&&base.raw.rows[k];
-   if(verifiedResult(row)&&row.checkedSteps?.length)
-     candidates[n]=row.publicationSteps||row.checkedSteps;
+   const steps=plan.replayLines?.[n]||(verifiedResult(row)&&(row.publicationSteps||row.checkedSteps));
+   if(steps?.length)candidates[n]=steps
+ }
+ if(positions.every(k=>candidates[numbers[k]]))return candidates;
+ // A missing recipe in one paragraph must not repeat every completed
+ // derivation in the search worker. Use the same matching rules as publication.
+ let matched;
+ try{matched=await publicationMatches({...plan,replayLines:candidates},kernelVersion,signal,true)}
+ catch{signal.throwIfAborted()}
+ const confirmations=matched?.confirmations||[];
+ for(const [,receipt] of confirmations)for(const [j,[n,line]] of receipt.commands.entries()){
+   if(!/^(?:Prove|Compute|Similarly)\b/i.test(line))continue;
+   const row=receipt.rows[j],steps=row.publicationSteps||row.checkedSteps;
+   if(steps?.length)candidates[n]=steps;
+   else if(/^Prove !choose /i.test(line))candidates[n]=[['choice']]
  }
  if(positions.every(k=>candidates[numbers[k]]))return candidates;
  const seconds=store.proofSeconds;
@@ -164234,8 +164875,9 @@ async function preparePublicationSteps(plan,signal,report){
  const searchLines=[...new Set(positions.map(k=>/^Compute !rest /i.test(lines[k])?
    String(numbers[k]).split('.0.')[0]:numbers[k]))];
  const groups=new Map(plan.units.map(g=>[g.stamp,g.at]));
- const proofGroups=claims.map(({stamp,at,paragraph:p})=>[groups.get(stamp)||[at],!p||p.closed&&!p.unfinished]);
+ const proofGroups=matched?.remaining||claims.map(({stamp,at,paragraph:p})=>[groups.get(stamp)||[at],!p||p.closed&&!p.unfinished]);
  report('Filling abbreviated proof steps before verification…');
+ const contexts=await checkedPublicationContexts(plan,signal,kernelVersion);
  signal.throwIfAborted();
  return new Promise((resolve,reject)=>{
    const task=workerEngine();
@@ -164250,14 +164892,14 @@ async function preparePublicationSteps(plan,signal,report){
    task.onmessage=({data:m})=>{
      if(signal.aborted)return;
      if(m.kind==='ready'){
-       task.postMessage({id:'publication-steps',strictInsertion:true,lines,numbers,boolean:false,seconds,
+       task.postMessage({id:'publication-steps',strictInsertion:true,lines,numbers,boolean:false,seconds,confirmations,
          searchEngine:selectedSearchEngine(),...searchFilters(),searchLines,proofGroups,
-         replayLines:candidates,imports:imports.map(({alias,title,lines,numbers,names,labels,branch,replayLines})=>
+         replayLines:candidates,contexts,imports:imports.map(({alias,title,lines,numbers,names,labels,branch,replayLines})=>
             ({alias,title,lines,numbers,names,labels,branch,replayLines}))});
        return
      }
      if(m.kind==='proof-progress'){
-       report('Filling abbreviated steps before verification · '+m.checked+' of '+claims.length+' proofs processed');
+       report('Filling abbreviated steps before verification · '+(m.checked+confirmations.length)+' of '+claims.length+' proofs processed');
        return
      }
      if(m.kind==='failed'||m.importError)return finish(Error(m.importError||m.message));
@@ -164266,7 +164908,7 @@ async function preparePublicationSteps(plan,signal,report){
      for(const k of positions){
        const row=m.rows?.[k];
        if(!verifiedResult(row))continue;
-       if(row.checkedSteps?.length)replayLines[numbers[k]]=row.publicationSteps||row.checkedSteps;
+       if(row.publicationSteps?.length||row.checkedSteps?.length)replayLines[numbers[k]]=row.publicationSteps||row.checkedSteps;
        else if(/^Prove !choose /i.test(lines[k]))replayLines[numbers[k]]=[['choice']]
      }
      finish(null,replayLines)
@@ -164277,6 +164919,385 @@ async function preparePublicationSteps(plan,signal,report){
 
 // Keep publication review tied to its original snapshot. A private save
 // reads the same document again after authentication and title selection.
+// A manuscript can request a check. It cannot supply a confirmation. Only
+// strict worker responses enter this cache, scoped to the selected kernel,
+// public declarations and actual premises, including implicit ones.
+const confirmationMemory=new Map(),confirmationWrites=new Set(),confirmationReleases=new WeakMap();
+let confirmationDatabase;
+function confirmationStorage(){
+ return confirmationDatabase??=new Promise((resolve,reject)=>{
+   const open=indexedDB.open('ada-confirmed-proofs',1);
+   open.onupgradeneeded=()=>open.result.createObjectStore('proofs',{keyPath:'key'}).createIndex('age','saved');
+   open.onblocked=open.onerror=()=>reject(Error('Confirmation storage unavailable.'));
+   open.onsuccess=()=>{open.result.onversionchange=()=>open.result.close();resolve(open.result)}
+ })
+}
+function keepConfirmation(key,value){
+ confirmationMemory.delete(key);
+ confirmationMemory.set(key,value);
+ if(confirmationMemory.size>4096)confirmationMemory.delete(confirmationMemory.keys().next().value)
+}
+async function saveConfirmations(entries){
+ if(!entries.length)return;
+ const {seal}=await (analysisStorage??=openAnalysisStorage()),db=await confirmationStorage();
+ const records=await Promise.all(entries.map(async ([key,value])=>{
+   const bytes=analysisBytes(JSON.stringify(['ADA/confirmation',key,value]));
+   const mac=await crypto.subtle.sign('HMAC',seal,bytes);
+   return {key,value,mac,saved:Date.now()}
+ }));
+ const store=db.transaction('proofs','readwrite').objectStore('proofs');
+ for(const record of records)store.put(record);
+ const total=store.count();
+ total.onsuccess=()=>{
+   if(total.result<=8192)return;
+   const oldest=store.index('age').getAllKeys(undefined,total.result-7680);
+   oldest.onsuccess=()=>oldest.result.forEach(k=>store.delete(k))
+ }
+}
+async function readConfirmations(keys){
+ const missing=keys.filter(k=>!confirmationMemory.has(k));
+ if(!missing.length)return;
+ const {seal}=await (analysisStorage??=openAnalysisStorage()),db=await confirmationStorage();
+ const store=db.transaction('proofs').objectStore('proofs');
+ await Promise.all(missing.map(async key=>{
+   const record=await new Promise(resolve=>{
+     const r=store.get(key);
+     r.onsuccess=()=>resolve(r.result);
+     r.onerror=()=>resolve()
+   });
+   if(!record||record.key!==key||confirmationMemory.has(key))return;
+   const bytes=analysisBytes(JSON.stringify(['ADA/confirmation',key,record.value]));
+   if(await crypto.subtle.verify('HMAC',seal,record.mac,bytes))keepConfirmation(key,record.value)
+ }))
+}
+function confirmationRelease(selected,version){
+ if(!confirmationReleases.has(selected)){
+   confirmationReleases.set(selected,analysisDigest(JSON.stringify([
+     'ADA/confirmed/2',version,window.adaCheckerVersions?.[version],selected['ada.py'],
+     selected['ada_editor_engine.py'],$('#worker').textContent
+   ])))
+ }
+ return confirmationReleases.get(selected)
+}
+const confirmationImports=new WeakMap();
+function importIdentity(items,groups){
+ if(!confirmationImports.has(items)){
+   const signatures=items.map(i=>[i.alias,i.title,i.lines,i.numbers,i.names,i.labels,i.branch,!!i.python,i.replayLines]);
+   const vocabulary=items.map((item,i)=>{
+     if(item.python||item.branch)return signatures[i];
+     const privateRows=new Set();
+     for(const [at,closed] of groups[i]||[]){
+       if(closed&&/^Theorem\b/i.test(item.lines[at[0]]))for(const k of at)privateRows.add(k)
+     }
+     // Keep all assumptions, definitions, names and lexical boundaries.
+     // Neither a changed rule nor its old proof can introduce a new name.
+     return [item.alias,item.title,item.lines.filter((line,k)=>!privateRows.has(k)&&line&&!isComment(line))]
+   });
+   confirmationImports.set(items,Promise.all([analysisDigest(JSON.stringify(signatures)),analysisDigest(JSON.stringify(vocabulary))]))
+ }
+ return confirmationImports.get(items)
+}
+// Bind positions to formal commands. A comment can shift every physical
+// address. Resolve a cited address first, preserving its component selector.
+async function confirmationIndex(plan,units,imports,selected,version,groups){
+ const {lines,numbers}=plan,byNumber=new Map(),byPosition=new Map();
+ const [release,[parents,vocabulary]]=await Promise.all([
+   confirmationRelease(selected,version),importIdentity(imports,groups||imports.map(i=>i.proofs))
+ ]);
+ const records=units.map(({at,claim},index)=>{
+   const record={at,claim,index};
+   at.forEach((k,j)=>{
+     const n=String(numbers[k]);
+     if(byNumber.has(n))throw Error('Ambiguous proof addresses.');
+     byNumber.set(n,[record,j]);byPosition.set(k,record)
+   });
+   return record
+ });
+ const normalized=k=>localReferences(lines[k],n=>{
+   const pos=byNumber.get(n);
+   // The final comparison rebinds the actual source of every reference.
+   // The lookup itself is insensitive to other proofs being inserted.
+   return pos?'@'+(pos[0]===byPosition.get(k)?'self':'other')+'.'+pos[1]:'@?'+n
+ });
+ const base=await analysisDigest(JSON.stringify([release,vocabulary])),statements=new Map();
+ let context=Promise.resolve(base);
+ for(const r of records){
+   r.statement=normalized(r.at[0]);
+   statements.set(r.statement,statements.has(r.statement)?null:r);
+   r.context=context;
+   if(!r.claim||/^Introduce\b/i.test(r.statement)){
+     // Keep references in declarations literal. Root titles are labels.
+     const declaration=r.claim?lines[r.at[0]]:r.at.map(k=>/^Theory(?:\s|:|$)/i.test(lines[k])?'Theory':lines[k]);
+     context=context.then(prev=>analysisDigest(JSON.stringify([prev,declaration])))
+   }
+ }
+ function binding(n){
+   const pair=byNumber.get(String(n));
+   if(!pair)return null;
+   const [r,j]=pair;
+   return [r.index,j,r.statement,j?normalized(r.at[j]):null]
+ }
+ async function key(r){
+   return analysisDigest(JSON.stringify([await r.context,r.at.map(normalized)]))
+ }
+ return {records,byPosition,binding,key,parents,statements,normalized}
+}
+function confirmationInputs(receipt,idx){
+ const own=new Set(receipt.commands.map(([n])=>n)),dependencies=new Set();
+ for(const [n,line] of receipt.commands){
+   localReferences(line,ref=>{if(!own.has(ref))dependencies.add(ref);return '@'+ref})
+ }
+ for(const row of receipt.rows){
+   for(const n of row.uses||[])if(!own.has(String(n)))dependencies.add(String(n));
+   for(const ref of [row.provedBy,row.proofOrigin])if(ref&&/^@\d/.test(ref)&&!own.has(ref.slice(1)))dependencies.add(ref.slice(1))
+ }
+ const uses=[];
+ for(const n of dependencies){
+   const ref=idx.binding(n);
+   if(!ref)return null;
+   uses.push([n,ref])
+ }
+ return uses
+}
+function rememberConfirmations(plan,units,items,selected,version,found){
+ if(!found.length)return;
+ const job=(async()=>{
+   const idx=await confirmationIndex(plan,units,items,selected,version,items===importPayload?importProofs:null);
+   const entries=[];
+   await Promise.all(found.map(async ([head,receipt])=>{
+     const r=idx.byPosition.get(head);
+     if(!r?.claim||r.at[0]!==head||r.at.length!==receipt.commands.length||
+        r.at.some((k,j)=>String(plan.numbers[k])!==receipt.commands[j][0]||plan.lines[k]!==receipt.commands[j][1]))return;
+     const uses=confirmationInputs(receipt,idx);
+     if(!uses)return;
+     const independent=receipt.rows.some(row=>Array.isArray(row.inheritedUses))&&
+       receipt.rows.every(row=>!row.inheritedUses?.length)&&
+       receipt.commands.every(([,line])=>!/[\$]|@[A-Za-z_]\w*\./.test(line));
+     const key=await idx.key(r),value={receipt,uses,parents:independent?null:idx.parents};
+     if(JSON.stringify(confirmationMemory.get(key))===JSON.stringify(value))return;
+     keepConfirmation(key,value);
+     entries.push([key,value])
+   }));
+   void optionalStorage(()=>saveConfirmations(entries))
+ })().catch(()=>{});
+ confirmationWrites.add(job);
+ job.finally(()=>confirmationWrites.delete(job))
+}
+function captureConfirmations(task,rows){
+ if(!task?.layout||typeof task.id!=='number'||task.importSet!==importSet||task.boolean)return;
+ const {layout}=task,found=[];
+ for(const [i,row] of rows.entries())if(row.confirmedReplay)
+   found.push([task.local?.indices[i]??i,row.confirmedReplay]);
+ if(!found.length)return;
+ const units=layout.units.map(u=>({at:u.at,claim:proofClaim(layout.meta[u.claim])}));
+ rememberConfirmations(layout.plan,units,importPayload,sources,kernelVersion,found)
+}
+// Renumber only generated Python identifiers, never literals inside them.
+function rebindConfirmation(value,record,idx,plan,fill){
+ const {receipt,uses}=value,remap=new Map(),positions=record.at;
+ if(value.parents!==null&&value.parents!==idx.parents||receipt.commands.length!==positions.length)return;
+ const span=new Set(positions);
+ for(let k=positions[0];k<=positions.at(-1);k++)
+   if(!span.has(k)&&plan.lines[k].trim()&&!isComment(plan.lines[k]))return;
+ for(const [n,[i,j,statement,part]] of uses){
+   const source=idx.records[i]?.statement===statement?idx.records[i]:idx.statements.get(statement);
+   const k=source?.at[j];
+   if(k==null||k>=positions[0]||j&&idx.normalized(k)!==part||statement.includes('@other.'))return;
+   remap.set(n,String(plan.numbers[k]))
+ }
+ positions.forEach((k,j)=>remap.set(receipt.commands[j][0],String(plan.numbers[k])));
+ const ref=n=>remap.get(String(n))??String(n);
+ const words=text=>localReferences(text,n=>'@'+ref(n));
+ const commands=positions.map(k=>[String(plan.numbers[k]),plan.lines[k]]);
+ if(commands.some(([n,line],j)=>words(receipt.commands[j][1])!==line))return;
+ const rows=receipt.rows.map(row=>{
+   const copy={...row};
+   if(row.uses)copy.uses=row.uses.map(ref);
+   for(const name of ['provedBy','proofOrigin'])if(row[name])copy[name]=words(row[name]);
+   if(row.provedDefinition)copy.provedDefinition=ref(row.provedDefinition);
+   return copy
+ });
+ for(const [j,[n,line]] of commands.entries())if(/^(Prove|Compute|Similarly)\b/i.test(line)){
+   const actual=plan.replayLines?.[n],expected=rows[j].publicationSteps||rows[j].checkedSteps||(/^Prove !choose /i.test(line)?[['choice']]:null);
+   if(!actual&&fill&&expected?.length)continue;
+   if(!actual||JSON.stringify(actual)!==JSON.stringify(expected))return
+ }
+ const code=receipt.code.map(text=>text.replace(/'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"|\b(proof|claim|result)_(\d+(?:_\d+)*)\b/g,
+   (s,p,n)=>p?p+'_'+ref(n.replaceAll('_','.')).replaceAll('.','_'):s));
+ return {rows,commands,code}
+}
+function confirmedPublicationReport(plan,response,kernel){
+ const {lines,numbers,units,claims,unfinished}=plan;
+     const owners=new Map(),groups=new Map();
+    for(const group of units)if(group.stamp){
+      groups.set(group.stamp,group);
+      for(const k of group.at)owners.set(String(numbers[k]),group.stamp);
+    }
+    const proofGroups=claims.map(({stamp,at,paragraph:p})=>
+      [groups.get(stamp)?.at||[at],!p||p.closed&&!p.unfinished]);
+    const raw=response?.rows;
+    if(response?.importError)throw Error('An inherited theory could not be verified.');
+    if(response?.kind!=='result'||!Array.isArray(raw)||raw.length!==lines.length)
+      throw Error('The publication could not be checked.');
+    // Match projectResult's proof boundaries, including generated subproofs
+    // and the final link between each paragraph and the theorem it proves.
+    const stamps=[],verdicts={},prerequisites={};
+    // Include direct citations and premises used by the strict checker,
+    // even when a proof did not explicitly cite those premises.
+    for(const [stamp,group] of groups){
+      const parents=new Set();
+      function add(n){
+        const input=owners.get(String(n));
+        if(input&&input!==stamp)parents.add(input);
+      }
+      group.refs.forEach(add);
+      for(const k of group.at){
+        const row=raw[k];
+        row.uses?.forEach(add);
+        row.dependencies?.forEach(add);
+        if(row.proofOrigin)add(row.proofOrigin.slice(1));
+        if(row.provedBy)add(row.provedBy.slice(1));
+      }
+      prerequisites[stamp]=[...parents];
+    }
+    function accepted(r){
+      if(verifiedResult(r))return true;
+      if(!r||r.pending||r.provisional||r.dependencies?.length)return false;
+      return r.status==='idle'&&(r.kind==='blank'||r.kind==='comment')||
+             r.status==='note'&&(r.kind==='conjecture'||r.kind==='goal');
+    }
+    for(const {stamp,at,paragraph:p} of claims){
+      const parts=(groups.get(stamp)?.at||[at]).map(k=>raw[k]);
+      const established=verifiedResult(raw[at])&&parts.every(accepted)&&(!p||
+        (p.closed&&!p.unfinished&&verifiedResult(raw[p.begin])&&verifiedResult(raw[p.link])&&
+         p.checks.every(i=>raw[i]?.status==='note'||verifiedResult(raw[i]))));
+      if(established){
+        stamps.push(stamp);
+        verdicts[stamp]='confirmed';
+      }else{
+        // An unproved step inside this very proof makes it invalid. Only a
+        // dependency on another claim warrants the editor's waiting badge.
+        const dependent=parts.some(r=>r.dependencies?.some(n=>
+          owners.has(String(n))&&owners.get(String(n))!==stamp));
+        const missing=p&&!p.closed||p?.unfinished||parts.some(r=>r.status==='open'||r.status==='miss')||
+          (!p&&raw[at]?.pending&&parts.length===1);
+        verdicts[stamp]=missing?'missing':dependent?'dependent':'invalid';
+      }
+    }
+    // A partial historical check still supplies individual results. For a
+    // new publication also require all other commands to have succeeded.
+    const complete=unfinished===false&&stamps.length===claims.length&&
+      raw.some(r=>r.kind==='theory')&&raw.every(accepted);
+    const reusedImports=response.reusedImports||0;
+    const report={confirmed:stamps.length,stamps,complete,verdicts,prerequisites,reusedImports};
+
+    // Before a complete replay is available, count the pins the checker
+    // actually added to the outer theory. A proof's private scope is discarded
+    // at QED. Only its exported names can increase the outer vocabulary.
+    let depth=0, size=response.scopes[0].length;
+    report.formulators=report.theoremFormulators=0;
+    for(const row of raw){
+      if(row.kind==='proof'){depth++;continue}
+      if(row.kind==='qed'&&depth)depth--;
+      if(depth)continue;
+      const current=response.scopes[row.scope]?.length;
+      if(current==null)continue;
+      if(current>size&&row.status==='ok'&&row.kind!=='theory'&&row.kind!=='argument'){
+        if(row.provedDefinition||row.kind==='introduce')report.theoremFormulators+=current-size;
+        else report.formulators+=current-size;
+      }
+      size=current;
+    }
+
+ report.kernel=kernel;
+ if(response.bodies)report.python={bodies:response.bodies,boolean:false,kernel};
+ if(response.pythonTheoryError)report.pythonError=response.pythonTheoryError;
+ return report
+}
+async function publicationMatches(plan,kernel,signal,fill=false){
+ const {imports,claims}=plan,selected=sources;
+ if(!claims.length||kernel!==kernelVersion||plan.boolean||imports.some(i=>i.python||i.branch))return;
+ const byHead=new Map(claims.map(c=>[c.at,c]));
+ const units=plan.units.map(({at})=>({at,claim:byHead.get(at[0])}));
+ const candidates=units.filter(u=>u.claim),confirmations=[],remaining=[];
+ if(candidates.length!==claims.length)return;
+ await Promise.all([...confirmationWrites]);
+ const idx=await confirmationIndex(plan,units,imports,selected,kernel);
+ const keys=await Promise.all(candidates.map(u=>idx.key(idx.byPosition.get(u.at[0]))));
+ await optionalStorage(()=>readConfirmations(keys));
+ signal.throwIfAborted();
+ for(const [i,{claim,at}] of candidates.entries()){
+   const p=claim.paragraph,closed=!p||p.closed&&!p.unfinished;
+   const saved=closed&&confirmationMemory.get(keys[i]);
+   const current=saved&&rebindConfirmation(saved,idx.byPosition.get(at[0]),idx,plan,fill);
+   if(current)confirmations.push([at,current]);
+   else remaining.push([at,closed])
+ }
+ return {confirmations,remaining,units,candidates,selected}
+}
+async function checkConfirmedPublication(model,{signal,contexts,kernel,onProgress,report}){
+ const plan=model.verification,{imports,lines,numbers,claims}=plan;
+ const matched=await publicationMatches(plan,kernel,signal);
+ if(!matched)return;
+ const {confirmations,remaining,units,candidates,selected}=matched;
+ // A cold document with written proofs also benefits from collecting
+ // individual confirmations, even if a later theorem blocks this release.
+ if(!confirmations.length&&!candidates.some(({claim})=>claim.paragraph?.closed))return;
+ const reused=confirmations.length;
+ if(!reused){
+   onProgress({checked:0,confirmed:0});
+ }else report('Reusing '+reused+' confirmed proof'+(reused===1?'':'s')+
+   (remaining.length?' and checking '+remaining.length+' remaining.':'. Preparing the Python download…'));
+ const response=await new Promise((resolve,reject)=>{
+   const instance=workerEngine();
+   const startup=setTimeout(()=>finish(Error('The publication checker could not start.')),180000);
+   function finish(error,result){
+     clearTimeout(startup);
+     signal.removeEventListener('abort',cancel);
+     instance.terminate();
+     if(error)reject(error);else resolve(result)
+   }
+   const cancel=()=>finish(signal.reason);
+   signal.addEventListener('abort',cancel,{once:true});
+   instance.onerror=instance.onmessageerror=()=>finish(Error('The publication checker stopped.'));
+   instance.onmessage=({data:m})=>{
+     if(m.kind==='ready'){
+       clearTimeout(startup);
+       instance.postMessage({id:'confirmed-publication',boolean:false,imports:imports.map(
+         ({title,alias,lines,numbers,names,labels,branch,replayLines})=>({title,alias,lines,numbers,names,labels,branch,replayLines})),
+         contexts,lines,numbers,proofGroups:remaining,seconds:0,searchLines:[],structureReplay:plan.replayLines,
+         confirmations,headings:claims.map(c=>[String(c.num),model.rows[c.index].line])});
+     }else if(m.kind==='proof-progress')onProgress({...m,checked:m.checked+reused,confirmed:m.confirmed+reused});
+     else if(m.kind==='result')finish(null,m);
+     else if(m.kind==='failed')finish(Error(m.message))
+   };
+   instance.postMessage({packed,sources:selected})
+ });
+ signal.throwIfAborted();
+ const result=confirmedPublicationReport(plan,response,kernel);
+ // A reused derivation remains on file when a prerequisite is missing,
+ // but it cannot be reported as confirmed until that prerequisite passes.
+ if(!result.complete){
+   const blocked=new Set(Object.keys(result.verdicts).filter(stamp=>result.verdicts[stamp]!=='confirmed'));
+   const children=new Map();
+   for(const [stamp,parents] of Object.entries(result.prerequisites))for(const parent of parents){
+     if(!children.has(parent))children.set(parent,[]);
+     children.get(parent).push(stamp)
+   }
+   for(const stamp of blocked)for(const child of children.get(stamp)||[]){
+     if(result.verdicts[child]==='confirmed')result.verdicts[child]='dependent';
+     blocked.add(child)
+   }
+   result.stamps=result.stamps.filter(stamp=>!blocked.has(stamp));
+   result.confirmed=result.stamps.length
+ }
+ if(result.complete&&!result.python)return;
+ rememberConfirmations(plan,units,imports,selected,kernel,response.rows.flatMap((r,k)=>
+   r.confirmedReplay?[[k,r.confirmedReplay]]:[]));
+ result.reusedProofs=reused;
+ return result
+}
+
 function workspaceAPI(resolvedParents){
  flushDraft();
  const owner=active,kernel=kernelVersion;
@@ -164298,6 +165319,14 @@ function workspaceAPI(resolvedParents){
  }
  return {
    createProofProgress,getPublicationKernel,preparePublicationSteps,
+   checkConfirmedPublication(model,options){
+     if(options.kernel!==getPublicationKernel())throw Error('The proof kernel changed during publication.');
+     return checkConfirmedPublication(model,options)
+   },
+   getPublicationContexts(plan,signal,version){
+     if(version!==getPublicationKernel())throw Error('The proof kernel changed during publication.');
+     return checkedPublicationContexts(plan,signal,version)
+   },
    getSource(name=title,live=false){
      const copy=live?liveCopy():snapshot;
      includedProof=live?uploads?.pending:initialProof;
@@ -164623,6 +165652,119 @@ startLibraryEditor().catch(error=>{
  throw error
 });
 
+// An edition id alone is a citation, not evidence for an embedded source.
+// Keep the catalogue read by the workspace loader for its next preparation.
+// No editable manuscript metadata enters this map.
+const openingCatalogues=new WeakMap();
+function rememberPublishedImports(items,editions){
+ if(items?.length&&Array.isArray(editions))openingCatalogues.set(items,editions)
+}
+function completePublishedImport(p){
+ // The history endpoint omits individual proof stamps and sourceHash.
+ // Publisher records predate the explicit completion flag. The independent
+ // checker always supplies it. A theory with zero obligations is legitimate.
+ const report=p.proofStats;
+ if(!report||!Number.isSafeInteger(report.theorems)||report.theorems<0||
+    report.confirmed!==report.theorems||typeof report.version!=='string'||
+    !/^[a-f0-9]{64}$/.test(report.version))return false;
+ const kernel=report.kernel??'53';
+ if(!['53','54','55','57','58','59','60'].includes(kernel)||
+    p.kernel!=null&&p.kernel!==kernel)return false;
+ return report.provenance==='publisher'?report.complete===undefined||report.complete===true:
+   report.provenance==='library'&&report.complete===true
+}
+async function publishedImportIdentities(items,signal){
+ const result=items.map(()=>null),known=openingCatalogues.get(items);
+ openingCatalogues.delete(items);
+ const eligible=item=>item?.inherited===true&&!item.python&&item.branch==null&&
+   !item.useBoolean&&item.boundAncestors===undefined&&!Object.keys(item.names||{}).length&&
+   typeof item.source==='string'&&item.source.length>0&&typeof item.alias==='string'&&
+   /^[A-Za-z_]\w*$/.test(item.alias)&&Array.isArray(item.parents??[])&&
+   (item.publicationId==null||validLibraryId(item.publicationId));
+ if(signal?.aborted||!globalThis.crypto?.subtle||!items.some(eligible))return result;
+ const lookup=new AbortController(),stop=()=>lookup.abort();
+ signal?.addEventListener('abort',stop,{once:true});
+ const timer=setTimeout(stop,5000);
+ try{
+   // Always request the same public list. Even legacy files with no pins
+   // are resolved locally, without transmitting a draft, id or digest.
+   const catalogue=known||await publishedEditions(lookup.signal,true);
+   if(lookup.signal.aborted)return result;
+   const byId=new Map(),byHash=new Map(),aliases=new Map(),lineages=new Map();
+   for(const p of catalogue){
+     byId.set(p.id,p);
+     for(const h of inheritedVersions(p)){
+       // Count even unavailable editions when checking for ambiguity.
+       if(!byHash.has(h))byHash.set(h,p);
+       else if(byHash.get(h)!==p)byHash.set(h,null)
+     }
+   }
+   // Match each body in its own namespace. An unrelated sibling need not
+   // share the parent's ancestry, but a missing parent blocks its children.
+   for(const [i,item] of items.entries()){
+     if(!eligible(item)||aliases.has(item.alias))continue;
+     const hash=await inheritedDigest(item.source);
+     if(lookup.signal.aborted)return items.map(()=>null);
+     const p=item.publicationId==null?byHash.get(hash):byId.get(item.publicationId);
+     if(!p||lineages.has(p.id)||!completePublishedImport(p))continue;
+     const ids=(item.parents||[]).map(alias=>aliases.get(alias));
+     if(ids.some(id=>!id)||new Set(ids).size!==ids.length||
+        !matchesInheritance(p,hash,ids,lineages,true))continue;
+     const current=hash===p.manuscriptHash&&sameLineage(p.ancestors||p.parents,ids);
+     aliases.set(item.alias,p.id);
+     lineages.set(p.id,expandedLineage(ids,id=>lineages.get(id)));
+     // An in-place update can have added theorems. Its new proof counts
+     // and kernel cannot describe the previously published source.
+     result[i]={id:p.id,manuscriptHash:hash,ancestors:ids,current,
+       kernel:current?(p.proofStats.kernel??'53'):null,
+       proofStats:current?p.proofStats:null}
+   }
+   return result
+ }catch{
+   // Connectivity or an unusable catalogue cannot certify a source.
+   return items.map(()=>null)
+ }finally{
+   clearTimeout(timer);signal?.removeEventListener('abort',stop)
+ }
+}
+
+// Fetch only the already published replay for this exact ordered chain.
+// No manuscript, spelling, private title or digest is sent to the server.
+// Call only when a Python export is actually requested.
+async function publishedPythonImports(items,kernel,signal,identities){
+ if(!items?.length||signal?.aborted||!globalThis.crypto?.subtle)return null;
+ const ids=items.map((item,i)=>item?.publicationId??identities?.[i]?.id);
+ if(new Set(ids).size!==ids.length||items.some((item,i)=>
+    !item?.inherited||item.python||item.branch!=null||item.useBoolean||item.boundAncestors!==undefined||
+    typeof item.source!=='string'||!item.source||typeof ids[i]!=='string'||!/^[a-z0-9_-]{1,64}$/.test(ids[i])||
+    identities&&(!identities[i]?.current||identities[i].id!==ids[i])))return null;
+ const last=identities?.[ids.length-1];
+ if(last&&(last.kernel!==kernel||last.ancestors?.length!==ids.length-1||
+    last.ancestors.some((id,i)=>id!==ids[i])))return null;
+ const controller=new AbortController(),cancel=()=>controller.abort();
+ signal?.addEventListener('abort',cancel,{once:true});
+ const timer=setTimeout(cancel,30000);
+ try{
+   const response=await fetch('/api/publications/'+ids.at(-1)+'/python-imports',{
+     signal:controller.signal,mode:'same-origin',credentials:'omit',redirect:'error',cache:'no-store',
+     referrerPolicy:'no-referrer'
+   });
+   if(!response.ok)return null;
+   const data=await response.json();
+   if(data?.kernel!==kernel||data.version!==window.adaCheckerVersions?.[kernel]||
+      !Array.isArray(data.chain)||!Array.isArray(data.pythonImports)||
+      data.chain.length!==ids.length||data.pythonImports.length!==ids.length)return null;
+   for(const [i,id] of ids.entries()){
+     if(controller.signal.aborted||data.chain[i]?.id!==id||
+        data.chain[i].manuscriptHash!==await inheritedDigest(items[i].source)||
+        typeof data.pythonImports[i]!=='string'||
+        !data.pythonImports[i].startsWith('imported_'+(i+1)+' = ada.argument('))return null
+   }
+   return controller.signal.aborted?null:data.pythonImports
+ }catch{return null}
+ finally{clearTimeout(timer);signal?.removeEventListener('abort',cancel)}
+}
+
 }</script>
 <!-- Compiled editor dependencies and offline Python runtime -->
 <script>var ADAEditorModules=(()=>{var nd=Object.create;var fn=Object.defineProperty;var sd=Object.getOwnPropertyDescriptor;var rd=Object.getOwnPropertyNames;var od=Object.getPrototypeOf,ld=Object.prototype.hasOwnProperty;var Ba=(n,e)=>()=>(e||n((e={exports:{}}).exports,e),e.exports),ad=(n,e)=>{for(var t in e)fn(n,t,{get:e[t],enumerable:!0})},Na=(n,e,t,i)=>{if(e&&typeof e=="object"||typeof e=="function")for(let s of rd(e))!ld.call(n,s)&&s!==t&&fn(n,s,{get:()=>e[s],enumerable:!(i=sd(e,s))||i.enumerable});return n};var Fs=(n,e,t)=>(t=n!=null?nd(od(n)):{},Na(e||!n||!n.__esModule?fn(t,"default",{value:n,enumerable:!0}):t,n)),hd=n=>Na(fn({},"__esModule",{value:!0}),n);var Xu=Ba(R=>{"use strict";var kl=Symbol.for("react.transitional.element"),e1=Symbol.for("react.portal"),t1=Symbol.for("react.fragment"),i1=Symbol.for("react.strict_mode"),n1=Symbol.for("react.profiler"),s1=Symbol.for("react.consumer"),r1=Symbol.for("react.context"),o1=Symbol.for("react.forward_ref"),l1=Symbol.for("react.suspense"),a1=Symbol.for("react.memo"),ju=Symbol.for("react.lazy"),h1=Symbol.for("react.activity"),Fu=Symbol.iterator;function c1(n){return n===null||typeof n!="object"?null:(n=Fu&&n[Fu]||n["@@iterator"],typeof n=="function"?n:null)}var Ku={isMounted:function(){return!1},enqueueForceUpdate:function(){},enqueueReplaceState:function(){},enqueueSetState:function(){}},$u=Object.assign,Uu={};function yi(n,e,t){this.props=n,this.context=e,this.refs=Uu,this.updater=t||Ku}yi.prototype.isReactComponent={};yi.prototype.setState=function(n,e){if(typeof n!="object"&&typeof n!="function"&&n!=null)throw Error("takes an object of state variables to update or a function which returns an object of state variables.");this.updater.enqueueSetState(this,n,e,"setState")};yi.prototype.forceUpdate=function(n){this.updater.enqueueForceUpdate(this,n,"forceUpdate")};function Gu(){}Gu.prototype=yi.prototype;function vl(n,e,t){this.props=n,this.context=e,this.refs=Uu,this.updater=t||Ku}var Sl=vl.prototype=new Gu;Sl.constructor=vl;$u(Sl,yi.prototype);Sl.isPureReactComponent=!0;var Vu=Array.isArray;function wl(){}var J={H:null,A:null,T:null,S:null},Yu=Object.prototype.hasOwnProperty;function Cl(n,e,t){var i=t.ref;return{$$typeof:kl,type:n,key:e,ref:i!==void 0?i:null,props:t}}function f1(n,e){return Cl(n.type,e,n.props)}function Al(n){return typeof n=="object"&&n!==null&&n.$$typeof===kl}function u1(n){var e={"=":"=0",":":"=2"};return"$"+n.replace(/[=:]/g,function(t){return e[t]})}var zu=/\/+/g;function xl(n,e){return typeof n=="object"&&n!==null&&n.key!=null?u1(""+n.key):e.toString(36)}function d1(n){switch(n.status){case"fulfilled":return n.value;case"rejected":throw n.reason;default:switch(typeof n.status=="string"?n.then(wl,wl):(n.status="pending",n.then(function(e){n.status==="pending"&&(n.status="fulfilled",n.value=e)},function(e){n.status==="pending"&&(n.status="rejected",n.reason=e)})),n.status){case"fulfilled":return n.value;case"rejected":throw n.reason}}throw n}function gi(n,e,t,i,s){var r=typeof n;(r==="undefined"||r==="boolean")&&(n=null);var o=!1;if(n===null)o=!0;else switch(r){case"bigint":case"string":case"number":o=!0;break;case"object":switch(n.$$typeof){case kl:case e1:o=!0;break;case ju:return o=n._init,gi(o(n._payload),e,t,i,s)}}if(o)return s=s(n),o=i===""?"."+xl(n,0):i,Vu(s)?(t="",o!=null&&(t=o.replace(zu,"$&/")+"/"),gi(s,e,t,"",function(h){return h})):s!=null&&(Al(s)&&(s=f1(s,t+(s.key==null||n&&n.key===s.key?"":(""+s.key).replace(zu,"$&/")+"/")+o)),e.push(s)),1;o=0;var l=i===""?".":i+":";if(Vu(n))for(var a=0;a<n.length;a++)i=n[a],r=l+xl(i,a),o+=gi(i,e,t,r,s);else if(a=c1(n),typeof a=="function")for(n=a.call(n),a=0;!(i=n.next()).done;)i=i.value,r=l+xl(i,a++),o+=gi(i,e,t,r,s);else if(r==="object"){if(typeof n.then=="function")return gi(d1(n),e,t,i,s);throw e=String(n),Error("Objects are not valid as a React child (found: "+(e==="[object Object]"?"object with keys {"+Object.keys(n).join(", ")+"}":e)+"). If you meant to render a collection of children, use an array instead.")}return o}function Is(n,e,t){if(n==null)return n;var i=[],s=0;return gi(n,i,"","",function(r){return e.call(t,r,s++)}),i}function p1(n){if(n._status===-1){var e=n._result;e=e(),e.then(function(t){(n._status===0||n._status===-1)&&(n._status=1,n._result=t)},function(t){(n._status===0||n._status===-1)&&(n._status=2,n._result=t)}),n._status===-1&&(n._status=0,n._result=e)}if(n._status===1)return n._result.default;throw n._result}var qu=typeof reportError=="function"?reportError:function(n){if(typeof window=="object"&&typeof window.ErrorEvent=="function"){var e=new window.ErrorEvent("error",{bubbles:!0,cancelable:!0,message:typeof n=="object"&&n!==null&&typeof n.message=="string"?String(n.message):String(n),error:n});if(!window.dispatchEvent(e))return}else if(typeof process=="object"&&typeof process.emit=="function"){process.emit("uncaughtException",n);return}console.error(n)},m1={map:Is,forEach:function(n,e,t){Is(n,function(){e.apply(this,arguments)},t)},count:function(n){var e=0;return Is(n,function(){e++}),e},toArray:function(n){return Is(n,function(e){return e})||[]},only:function(n){if(!Al(n))throw Error("React.Children.only expected to receive a single React element child.");return n}};R.Activity=h1;R.Children=m1;R.Component=yi;R.Fragment=t1;R.Profiler=n1;R.PureComponent=vl;R.StrictMode=i1;R.Suspense=l1;R.__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE=J;R.__COMPILER_RUNTIME={__proto__:null,c:function(n){return J.H.useMemoCache(n)}};R.cache=function(n){return function(){return n.apply(null,arguments)}};R.cacheSignal=function(){return null};R.cloneElement=function(n,e,t){if(n==null)throw Error("The argument must be a React element, but you passed "+n+".");var i=$u({},n.props),s=n.key;if(e!=null)for(r in e.key!==void 0&&(s=""+e.key),e)!Yu.call(e,r)||r==="key"||r==="__self"||r==="__source"||r==="ref"&&e.ref===void 0||(i[r]=e[r]);var r=arguments.length-2;if(r===1)i.children=t;else if(1<r){for(var o=Array(r),l=0;l<r;l++)o[l]=arguments[l+2];i.children=o}return Cl(n.type,s,i)};R.createContext=function(n){return n={$$typeof:r1,_currentValue:n,_currentValue2:n,_threadCount:0,Provider:null,Consumer:null},n.Provider=n,n.Consumer={$$typeof:s1,_context:n},n};R.createElement=function(n,e,t){var i,s={},r=null;if(e!=null)for(i in e.key!==void 0&&(r=""+e.key),e)Yu.call(e,i)&&i!=="key"&&i!=="__self"&&i!=="__source"&&(s[i]=e[i]);var o=arguments.length-2;if(o===1)s.children=t;else if(1<o){for(var l=Array(o),a=0;a<o;a++)l[a]=arguments[a+2];s.children=l}if(n&&n.defaultProps)for(i in o=n.defaultProps,o)s[i]===void 0&&(s[i]=o[i]);return Cl(n,r,s)};R.createRef=function(){return{current:null}};R.forwardRef=function(n){return{$$typeof:o1,render:n}};R.isValidElement=Al;R.lazy=function(n){return{$$typeof:ju,_payload:{_status:-1,_result:n},_init:p1}};R.memo=function(n,e){return{$$typeof:a1,type:n,compare:e===void 0?null:e}};R.startTransition=function(n){var e=J.T,t={};J.T=t;try{var i=n(),s=J.S;s!==null&&s(t,i),typeof i=="object"&&i!==null&&typeof i.then=="function"&&i.then(wl,qu)}catch(r){qu(r)}finally{e!==null&&t.types!==null&&(e.types=t.types),J.T=e}};R.unstable_useCacheRefresh=function(){return J.H.useCacheRefresh()};R.use=function(n){return J.H.use(n)};R.useActionState=function(n,e,t){return J.H.useActionState(n,e,t)};R.useCallback=function(n,e){return J.H.useCallback(n,e)};R.useContext=function(n){return J.H.useContext(n)};R.useDebugValue=function(){};R.useDeferredValue=function(n,e){return J.H.useDeferredValue(n,e)};R.useEffect=function(n,e){return J.H.useEffect(n,e)};R.useEffectEvent=function(n){return J.H.useEffectEvent(n)};R.useId=function(){return J.H.useId()};R.useImperativeHandle=function(n,e,t){return J.H.useImperativeHandle(n,e,t)};R.useInsertionEffect=function(n,e){return J.H.useInsertionEffect(n,e)};R.useLayoutEffect=function(n,e){return J.H.useLayoutEffect(n,e)};R.useMemo=function(n,e){return J.H.useMemo(n,e)};R.useOptimistic=function(n,e){return J.H.useOptimistic(n,e)};R.useReducer=function(n,e,t){return J.H.useReducer(n,e,t)};R.useRef=function(n){return J.H.useRef(n)};R.useState=function(n){return J.H.useState(n)};R.useSyncExternalStore=function(n,e,t){return J.H.useSyncExternalStore(n,e,t)};R.useTransition=function(){return J.H.useTransition()};R.version="19.2.6"});var Ps=Ba((Cy,Ju)=>{"use strict";Ju.exports=Xu()});var y1={};ad(y1,{invertedEffects:()=>og,isolateHistory:()=>rg,WidgetType:()=>qe,Decoration:()=>B,EditorState:()=>G,EditorView:()=>O,GutterMarker:()=>Ie,Prec:()=>Oe,StateEffect:()=>P,StateField:()=>se,Transaction:()=>ee,acceptCompletion:()=>gl,autocompletion:()=>Hu,bracketMatching:()=>Df,closeCompletion:()=>yl,codeFolding:()=>zo,completionKeymap:()=>bl,completionStatus:()=>Wu,defaultKeymap:()=>bu,drawSelection:()=>Fc,foldEffect:()=>Zi,foldKeymap:()=>Sf,foldService:()=>Wo,foldedRanges:()=>xf,gutter:()=>yo,highlightActiveLine:()=>zc,highlightActiveLineGutter:()=>Xc,highlightSelectionMatches:()=>Cu,history:()=>Wf,historyKeymap:()=>Kf,icons:()=>L,insertNewline:()=>gu,keymap:()=>Vi,pickedCompletion:()=>Rs,placeholder:()=>qc,redo:()=>tn,redoDepth:()=>zf,searchKeymap:()=>Ou,startCompletion:()=>ln,undo:()=>ds,undoDepth:()=>Vf,unfoldAll:()=>Fo,unfoldEffect:()=>ci});var zs=[],_a=[];(()=>{let n="lc,34,7n,7,7b,19,,,,2,,2,,,20,b,1c,l,g,,2t,7,2,6,2,2,,4,z,,u,r,2j,b,1m,9,9,,o,4,,9,,3,,5,17,3,1n,9,16,o,,x,1i,3,,i,,7,a,2,t,3,1k,,,7,2,2,2,3,9,,a,2,q,,2,3,1k,,,5,4,2,2,3,3,,u,2,3,,b,3,1k,,,8,,3,,3,k,2,m,6,,3,1k,,,7,2,2,2,3,7,3,a,2,u,,1n,5,3,3,,4,9,,14,5,1j,,,7,,3,,4,7,2,b,2,t,3,1k,,,7,,3,,4,7,2,b,2,f,,c,4,1j,2,,7,,3,,4,9,,a,2,t,3,1y,,4,6,,,,8,i,2,1p,,,8,c,8,2q,,,a,b,7,21,2,r,,,,,,4,2,1d,k,,2,5,b,,10,9,,2u,b,,6,n,4,4,3,g,4,d,,,3,6,,f,,jj,3,qa,4,s,3,t,2,u,2,1s,w,9,,19,3,,,39,2,y,,3a,c,4,c,63,5,1l,a,,,,,2,o,2,,1c,1a,2,c,k,5,1b,h,12,9,c,3,u,d,1k,e,1c,k,48,3,,l,4,,6,,2,3,5i,1s,ek,,5f,x,2da,3,3x,,2o,w,fe,6,2x,2,n9w,4,,a,w,2,28,2,7k,,3,,4,,n,5,4,,2b,2,1e,i,q,i,d,,12,8,p,d,18,4,1b,e,10,,1v,e,c,,8,2,1a,,1f,,,3,2,2,5,2,,,15,5,5,2,6k,8,,2,fn4,,kh,g,g,g,a6,2,gt,,6a,,45,5,1ae,3,,2,5,4,14,3,4,,4l,2,fx,4,1t,5,8t,2,25,6,1y,b,1d,4,3e,3,1h,f,15,,2,2,a,4,19,b,7,,1p,3,10,e,g,2,18,,c,3,1c,e,8,4,,2,2k,c,6,,2,,4d,c,l,4,1j,2,,7,2,2,2,3,9,,a,2,2,7,3,5,1v,9,,,2,,,4,,5,,,e,2,2a,i,n,,29,k,6j,7,2,9,r,2,2a,h,2y,d,2t,3,2,a,74,f,6t,6,,2,2,4,,,,2,3x,7,2,7,3,,s,a,14,7,,4,8,,9,b,1a,g,5i,8,5j,8,,8,2a,m,,e,3e,6,3,,,2,,7,,,1u,5,,2,,5,9n,4,9,2,,,1c,7,3,5,n,,44l,,6,f,8ug,i,1xc,5,1n,7,t4,,,1j,7,4,29,,b,2,f57,2,3mp,1a,2,n,f2,5,3,6,8,8,2,7,u,4,44,3,1iz,1j,4,1e,8,,e,,m,5,,f,11s,7,,h,2,7,,2,,5,2s,,4g,7,af,,1p,4,e4,4,72,2,6r,,2,,7,2,5,,d6,7,31,7,240,5".split(",").map(e=>e?parseInt(e,36):1);for(let e=0,t=0;e<n.length;e++)(e%2?_a:zs).push(t=t+n[e])})();function cd(n){if(n<768)return!1;for(let e=0,t=zs.length;;){let i=e+t>>1;if(n<zs[i])t=i;else if(n>=_a[i])e=i+1;else return!0;if(e==t)return!1}}function Ra(n){return n>=127462&&n<=127487}var Ia=8205;function Ha(n,e,t=!0,i=!0){return(t?Wa:fd)(n,e,i)}function Wa(n,e,t){if(e==n.length)return e;e&&Fa(n.charCodeAt(e))&&Va(n.charCodeAt(e-1))&&e--;let i=Vs(n,e);for(e+=Pa(i);e<n.length;){let s=Vs(n,e);if(i==Ia||s==Ia||t&&cd(s))e+=Pa(s),i=s;else if(Ra(s)){let r=0,o=e-2;for(;o>=0&&Ra(Vs(n,o));)r++,o-=2;if(r%2==0)break;e+=2}else break}return e}function fd(n,e,t){for(;e>1;){let i=Wa(n,e-2,t);if(i<e)return i;e--}return 0}function Vs(n,e){let t=n.charCodeAt(e);if(!Va(t)||e+1==n.length)return t;let i=n.charCodeAt(e+1);return Fa(i)?(t-55296<<10)+(i-56320)+65536:t}function Fa(n){return n>=56320&&n<57344}function Va(n){return n>=55296&&n<56320}function Pa(n){return n<65536?1:2}var W=class n{lineAt(e){if(e<0||e>this.length)throw new RangeError(`Invalid position ${e} in document of length ${this.length}`);return this.lineInner(e,!1,1,0)}line(e){if(e<1||e>this.lines)throw new RangeError(`Invalid line number ${e} in ${this.lines}-line document`);return this.lineInner(e,!0,1,0)}replace(e,t,i){[e,t]=Gt(this,e,t);let s=[];return this.decompose(0,e,s,2),i.length&&i.decompose(0,i.length,s,3),this.decompose(t,this.length,s,1),Kt.from(s,this.length-(t-e)+i.length)}append(e){return this.replace(this.length,this.length,e)}slice(e,t=this.length){[e,t]=Gt(this,e,t);let i=[];return this.decompose(e,t,i,0),Kt.from(i,t-e)}eq(e){if(e==this)return!0;if(e.length!=this.length||e.lines!=this.lines)return!1;let t=this.scanIdentical(e,1),i=this.length-this.scanIdentical(e,-1),s=new Dt(this),r=new Dt(e);for(let o=t,l=t;;){if(s.next(o),r.next(o),o=0,s.lineBreak!=r.lineBreak||s.done!=r.done||s.value!=r.value)return!1;if(l+=s.value.length,s.done||l>=i)return!0}}iter(e=1){return new Dt(this,e)}iterRange(e,t=this.length){return new gn(this,e,t)}iterLines(e,t){let i;if(e==null)i=this.iter();else{t==null&&(t=this.lines+1);let s=this.line(e).from;i=this.iterRange(s,Math.max(s,t==this.lines+1?this.length:t<=1?0:this.line(t-1).to))}return new yn(i)}toString(){return this.sliceString(0)}toJSON(){let e=[];return this.flatten(e),e}constructor(){}static of(e){if(e.length==0)throw new RangeError("A document must have at least one line");return e.length==1&&!e[0]?n.empty:e.length<=32?new ve(e):Kt.from(ve.split(e,[]))}},ve=class n extends W{constructor(e,t=ud(e)){super(),this.text=e,this.length=t}get lines(){return this.text.length}get children(){return null}lineInner(e,t,i,s){for(let r=0;;r++){let o=this.text[r],l=s+o.length;if((t?i:l)>=e)return new js(s,l,i,o);s=l+1,i++}}decompose(e,t,i,s){let r=e<=0&&t>=this.length?this:new n(za(this.text,e,t),Math.min(t,this.length)-Math.max(0,e));if(s&1){let o=i.pop(),l=mn(r.text,o.text.slice(),0,r.length);if(l.length<=32)i.push(new n(l,o.length+r.length));else{let a=l.length>>1;i.push(new n(l.slice(0,a)),new n(l.slice(a)))}}else i.push(r)}replace(e,t,i){if(!(i instanceof n))return super.replace(e,t,i);[e,t]=Gt(this,e,t);let s=mn(this.text,mn(i.text,za(this.text,0,e)),t),r=this.length+i.length-(t-e);return s.length<=32?new n(s,r):Kt.from(n.split(s,[]),r)}sliceString(e,t=this.length,i=`
@@ -164645,7 +165787,7 @@ startLibraryEditor().catch(error=>{
 window.adaCheckerVersions={"53": "4b556629251aaf767c715c2488cf4f847201bafde22e6f4d58939fe97135db5e", "54": "6b9d177413273f011c7e9313234fd8edb1661d4fdfcff63e944a1a1bdc36c02e", "55": "d3b9d8fbfa89f10272a7b4aa25e6994f6d6cdc23ed88da90864188b752e37d36", "57": "1b596440a0ab0b941eac3acbf2fb4194b606537a5abd9ee24c784b712c0d7b50", "58": "7b800291688e750e65daea822a17df131e53655352455e9eed52351682478eed", "59": "3416d82e9b3a5ee3fbc3d02b48d8902010288171385e19474dd2a917e925f7d2", "60": "29970125212aed828d9720b30f28abb4f2f6e9fbc6258489874cb293584afe30"};window.adaCheckerIntegrity={"reader-model": "sha256-RUqqcyuRm0yjbJMUERoe5AIGFZptA2ozJwdl5RJJrgg=", "publication-checker": "sha256-QCWG3DqCykUpjgOeshPx/oAEv1amS2yMUxpxMxuplus=", "python-export": "sha256-0xJNFC03aHEkOWcqy3eAOG+w0VSZb2Gcy/BXCDVCqkw=", "python-export-v54": "sha256-t8GtfcScNZGlTNw09FUnMwkdFirMVQ44htD4OcpbmpY=", "python-export-v55": "sha256-Q5oxT9mPOm7ZYm9AyglirEUopYSgVJw6GPjLhHlU5IQ=", "python-export-v57": "sha256-QW2hXce8FsNrmFKP0SGw6j561rAXjRzhBBRYvHz9Jbs=", "python-export-v58": "sha256-PhuxafT/Y02IPd9S5TyRlu39Gz1pBZyVvcWxJiGklNw=", "python-export-v59": "sha256-EbIhThUdGaSCCB9beYVPHivPf+qI9uIaSaIGUSn7HQQ=", "python-export-v60": "sha256-XWt6PCWO6+qeh3SnPpkcG6KlCTrEFa0lkRzgQP0I4n0="};</script>
 <script src="../assets/contexts.js?v=30"></script>
 <script src="../assets/edition-stats.js?v=23"></script>
-<script src="../assets/cloud-editor.js?v=54"></script>
+<script src="../assets/cloud-editor.js?v=55"></script>
 <script>try{startADAEditor(ADAEditorModules)}catch(error){
  document.getElementById('editorSplash')?.reveal();
  throw error

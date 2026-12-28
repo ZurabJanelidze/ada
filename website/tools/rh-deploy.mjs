@@ -19,54 +19,20 @@ import {generatedProofStamps} from '../worker/proof-origins.mjs';
 import {encodeSource} from '../worker/workspace-source.mjs';
 import {readWorkspaceSource} from './workspace-source.mjs';
 import {insertion} from './rh-insert.mjs';
+import {author,primeId,programme,reviewedRH} from './rh-editions.mjs';
+import {savePreparedRH} from './rh-package.mjs';
+export {reviewedRH};
 
 const origin='https://ada-library.pages.dev';
-const author='zurabjanelidze';
-const primeId='de85c644-000a-48a6-9ae8-fd5355c46b85';
 const version=checkerVersion('60');
 // Each independent v60 pass includes every nested predecessor.
-const checkTimeout=30*60*1000;
+const checkTimeout=45*60*1000;
 const python=process.env.ADA_PYTHON || (existsSync('/opt/anaconda3/bin/python')?'/opt/anaconda3/bin/python':'python3');
 const hash=s=>createHash('sha256').update(s).digest('hex');
 const body=s=>s.slice(s.search(/^Theory /m)).replace(/\r\n?/g,'\n');
 const key=s=>s.normalize('NFKC').trim().toLowerCase().replace(/\s+/g,' ');
 const url=id=>origin+'/publication.html?id='+encodeURIComponent(id);
-const pathOf=file=>new URL('../../RH_Programme/'+file,import.meta.url);
-
-export function reviewedRH(){
-  const editions=[
-    {file:'RH_Star_Extension.ada',id:'55c41133-fbb3-41bc-b4a4-1116386b42c2',n:59,
-      digest:'dc2692a176f00bfd2291c0c28f14417e69c62aa8bd2498cdab26e2a8786a6621',
-      target:'1.26',name:'From prime sums to the critical line with arbitrary formulators'},
-    {file:'RH_Theorem_A.ada',id:'c5436844-a329-4571-b053-1c14b5ea1de6',n:55,
-      digest:'9cd8858258212de7109a3001d42f65db581982ba6871b502224c994614a4213d',
-      target:'1.65',name:'The star reduction with arbitrary formulators'}
-  ];
-  // A folder prepared for the first batch can still be checked on its own.
-  if(existsSync(pathOf('RH_Theorem_B.ada')))editions.push({
-    file:'RH_Theorem_B.ada',id:'05c37d4f-e2b1-4a9a-a4fe-bf1f513e8910',n:75,
-    digest:'78b4571c7c6594466e817829b21cc880ca6caf34e70828248dddd187d021cfd9',
-    linkedDigest:'61b79651dfd3abf07c2d544dbcb0e547c8e54797ebd4d6b7073a1e76c22108f3',
-    target:'1.66',name:'The reduction through Theorem A with arbitrary formulators'
-  });
-  if(existsSync(pathOf('RH_Theorem_C.ada'))){
-    assert(editions.length===3,'Theorem C needs its reviewed predecessor RH_Theorem_B.ada.');
-    editions.push({
-      file:'RH_Theorem_C.ada',id:'9413fd1d-3485-4683-9aaa-49184a313f14',n:84,
-      digest:'c6f254c72b94637fc0d5b0ce8cb0880ebfefd00266790b5f5d6222709ab49a5d',
-      target:'1.88',name:'The reduction through Theorem B with arbitrary formulators'
-    });
-  }
-  if(existsSync(pathOf('RH_Good_Twists.ada'))){
-    assert(editions.length===4,'RH_Good_Twists.ada needs its reviewed predecessor RH_Theorem_C.ada.');
-    editions.push({
-      file:'RH_Good_Twists.ada',id:'5a62d870-6cd6-4342-addf-191dddff3aea',n:101,
-      digest:'e7665696bd9f8e370204d86a61581dd7bb09cf0cb21d3ef4d3ee6625510d3b1c',
-      target:'1.105',name:'The reduction through Theorem C with arbitrary formulators'
-    });
-  }
-  return editions;
-}
+const pathOf=file=>new URL(file,programme);
 
 function manuscript({file,digest,linkedDigest,n}) {
   const raw=readFileSync(pathOf(file),'utf8');
@@ -253,4 +219,14 @@ export async function installRH({tmp,select,apply,verify=checkManuscript,log=con
     await stored(select,item.id,item);
     log('Verified · '+item.title+' · '+url(item.id));
   }
+  return items;
+}
+
+// The explicit local command checks every manuscript and the complete
+// rollback/retry scenario before publishing any prepared data to disk.
+export async function prepareRH(tmp){
+  const {checkRH}=await import('../tests/rh-rehearsal.mjs');
+  const items=await checkRH(tmp);
+  savePreparedRH(items,archiveFormat);
+  console.log('Prepared '+items.length+' RH editions in RH_Programme/prepared.');
 }

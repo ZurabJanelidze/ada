@@ -1,4 +1,4 @@
-// One explicit first edition, outside the website upload. Never infer the
+// Explicit first editions, outside the website upload. Never infer the
 // manuscript from a title, the newest Downloads file, or an old draft.
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
@@ -32,7 +32,7 @@ export async function categorySource(tmp){
   assert(sha(raw)===digest,'Invalid UTF-8 manuscript.');
   const m=await worker.savedManuscript(raw);
   assert(m.cover.title===title&&m.imports.length===7,'Unexpected title or imports.');
-  return {worker,m,raw,hash:sha(m.body),sourceHash:digest,title,summary:m.cover.abstract.trim()};
+  return {worker,m,raw,hash:sha(m.body),sourceHash:digest,title,n:694,summary:m.cover.abstract.trim()};
 }
 
 // The local rehearsal can be reused only with its exact reviewed bytes.
@@ -60,11 +60,20 @@ async function certification(raw,m,tmp,log){
   return {stats,python:checked.python,scan:await inspect(tmp,model)};
 }
 
+// The follow-up publications must reuse the same seven checked inputs as
+// the released edition, including the identical Sets v10 proof revision.
+export async function categoryInputs(tmp,log){
+  const {m,raw}=await categorySource(tmp);
+  const {python}=await certification(raw,m,tmp,log);
+  assert.equal(python.bodies.length,m.imports.length+1);
+  return {imports:m.imports,bodies:python.bodies.slice(0,-1)};
+}
+
 // Run the identical Worker validation against a snapshot of the pinned
 // public editions. The write guards recheck this snapshot at commit time.
 async function prepare(source,dependencies,tmp,log){
-  const {worker,raw,sourceHash}=source;
-  const id=randomUUID();
+  const {worker,raw,sourceHash,title}=source;
+  const id=source.id??randomUUID();
   const index=new DatabaseSync(':memory:');
   try{
     index.exec('CREATE TABLE publications(id TEXT PRIMARY KEY,title TEXT,edition INTEGER,ancestors TEXT,'+
@@ -75,10 +84,18 @@ async function prepare(source,dependencies,tmp,log){
       put.run(d.id,d.title,d.edition,d.ancestors,d.manuscript_hash,stats,d.series_id,d.draft_id);
     }
     const db={prepare:sql=>({bind:(...args)=>({all:()=>({results:index.prepare(sql).all(...args)})})})};
+    // Name a stale input before the Worker's generic inheritance error.
+    // The Worker still checks the entire selected lineage below.
+    for(const parent of source.m.imports){
+      const row=dependencies.find(d=>d.id===parent.publicationId),digest=sha(parent.source);
+      const histories=row?.previous?JSON.parse(row.previous):[];
+      assert(row&&(row.manuscript_hash===digest||histories.some(s=>s.hashes.includes(digest))),
+        'The embedded '+parent.title+' text in '+title+' does not match its published edition.');
+    }
     const m=await worker.validatePublication({DB:db},null,raw);
     assert.deepEqual(m.ancestors,source.m.imports.map(i=>i.publicationId));
     assert.equal(m.extensions.length,0);
-    const {stats,python,scan}=await certification(raw,m,tmp,log);
+    const {stats,python,scan,archiveDigest}=source.certified??await certification(raw,m,tmp,log);
     const report=await worker.publicationProofs(stats,raw,m.body,m.imports,new Map());
     const portable=portableOrigins(m,report,worker.fileHeaders(raw).imports);
     const methods=portable||{};
@@ -89,72 +106,161 @@ async function prepare(source,dependencies,tmp,log){
     assert(structureLines,'Incomplete structure report.');
     const {proofStats,archive}=await worker.editionFiles(db,m.ancestors,{id,title,version:'v1'},
       python,report,{adaProofs,extensions:m.extensions},methods);
-    log('Replaying the checked Python archive for all eight theories…');
-    writeFileSync(join(tmp,'checked.zip'),Buffer.from(archive.parts.join(''),'base64'),{mode:0o600});
-    await runPython(tmp,'certify.py',['replay',archive.digest,String(m.ancestors.length+1)]);
+    if(!archiveDigest||archive.digest!==archiveDigest){
+      log('Replaying the checked Python archive for '+title+'…');
+      writeFileSync(join(tmp,'checked.zip'),Buffer.from(archive.parts.join(''),'base64'),{mode:0o600});
+      await runPython(tmp,'certify.py',['replay',archive.digest,String(m.ancestors.length+1)]);
+    }
     log('Verified '+archive.deductions+' local deductions. Structure grade '+scan.saturationBadge+'.');
     return {id,title,raw,sourceHash,summary:source.summary,hash:m.hash,proofStats,structureLines,
       archive,origin,parents:m.parents,ancestors:m.ancestors,dependencies};
   }finally{index.close()}
 }
 
-async function verified(select,source,id,expected){
-  const ref=key(id);
-  const [[p],[zip],parts]=select(
-    "SELECT p.* FROM publications p JOIN drafts d ON d.id=p.draft_id JOIN accounts a ON d.owner=a.id "+
-    "WHERE p.id="+ref+" AND a.username='"+author+"';"+
-    "SELECT * FROM publication_python WHERE publication_id="+ref+";"+
-    "SELECT part,data FROM publication_python_parts WHERE publication_id="+ref+" ORDER BY part");
-  assert(p&&p.author===author&&p.title===title&&p.manuscript_hash===source.hash&&p.structure_lines&&
-    readWorkspaceSource(sql=>select(sql)[0],p.raw)===source.raw,'Stored source differs from the selected file.');
+// Keep each remote call to one read statement. A failed read can be
+// repeated, whereas a lost import receipt must be reconciled by ID.
+function categoryReader(select,log){
+  return (sql,stage)=>{
+    let result;
+    try{result=select(sql,stage)}
+    catch(error){
+      if(!error.retryable)throw error;
+      log('Retrying a read after a temporary error while '+stage+'…');
+      result=select(sql,stage);
+    }
+    assert(result.length===1&&Array.isArray(result[0]),'Unexpected D1 result while '+stage+'.');
+    return result[0];
+  };
+}
+
+function storedSource(query,ref,label){
+  return readWorkspaceSource((sql,i,n)=>query(sql,'reading '+label+' block '+i+' of '+n),ref);
+}
+
+async function verified(query,source,id,expected){
+  const ref=key(id),{title,n}=source;
+  const [p]=query(
+    "SELECT p.author,p.title,p.edition,p.manuscript_hash,substr(p.raw,1,160) AS prefix,"+
+    "length(CAST(p.raw AS BLOB)) AS bytes,p.proof_stats,p.structure_lines,p.ancestors,p.parents "+
+    "FROM publications p JOIN drafts d ON d.id=p.draft_id JOIN accounts a ON d.owner=a.id "+
+    "WHERE p.id="+ref+" AND a.username='"+author+"'","reading the saved edition");
+  assert(p&&p.author===author&&p.title===title&&p.manuscript_hash===source.hash&&p.structure_lines&&p.edition===1,
+    'The stored edition differs from the selected manuscript. No replacement was attempted.');
+  if(p.prefix.startsWith('@ada-source:')){
+    assert(storedSource(query,p.prefix,'published manuscript')===source.raw,'Stored source differs from the selected file.');
+  }else{
+    // Read a bounded number of bytes. Hex preserves UTF-8 even when
+    // a mathematical symbol straddles two consecutive result pages.
+    const bytes=Buffer.from(source.raw);
+    assert.equal(p.bytes,bytes.length,'Incorrect manuscript length.');
+    for(let offset=0;offset<p.bytes;offset+=300000){
+      const [row]=query("SELECT hex(substr(CAST(raw AS BLOB),"+(offset+1)+",300000)) AS chunk "+
+        "FROM publications WHERE id="+ref,'checking '+title+' at byte '+(offset+1));
+      assert(row&&row.chunk===bytes.subarray(offset,offset+300000).toString('hex').toUpperCase(),
+        'Stored source differs from the selected file.');
+    }
+  }
   const report=JSON.parse(p.proof_stats);
-  assert(report.sourceHash===source.sourceHash&&report.kernel==='60'&&report.theorems===694&&
-    report.axioms===0&&report.confirmed===694&&report.stamps?.length===694&&report.complete!==false,
+  assert(report.sourceHash===source.sourceHash&&report.kernel==='60'&&report.theorems===n&&
+    report.axioms===0&&report.confirmed===n&&report.stamps?.length===n&&report.complete!==false,
     'Incomplete stored proof inventory.');
   assert.deepEqual(JSON.parse(p.ancestors),source.m.imports.map(i=>i.publicationId));
+  const [zip]=query("SELECT a.*,(SELECT count(*) FROM publication_python_parts WHERE publication_id=a.publication_id) AS total "+
+    "FROM publication_python a WHERE a.publication_id="+ref,"reading the Python archive manifest");
   assert(zip?.edition===p.edition&&zip.ancestors===p.ancestors&&zip.checker_version===report.version&&
-    zip.source_hash===report.sourceHash&&zip.format===archiveFormat&&await archiveBytes(parts.map(part=>({...zip,...part}))),
-    'The stored Python archive could not be verified.');
+    zip.source_hash===report.sourceHash&&zip.format===archiveFormat&&Number.isSafeInteger(zip.parts)&&
+    zip.parts>0&&zip.parts<=128&&zip.total===zip.parts,'Invalid Python archive manifest.');
+  const parts=[];
+  for(let start=0;start<zip.parts;start+=6){
+    const rows=query("SELECT part,data FROM publication_python_parts WHERE publication_id="+ref+
+      " AND part>="+start+" ORDER BY part LIMIT 6","reading the Python archive from part "+(start+1));
+    assert(rows.length===Math.min(6,zip.parts-start),'Incomplete Python archive.');
+    parts.push(...rows);
+  }
+  assert(await archiveBytes(parts.map(part=>({...zip,...part}))), 'The stored Python archive could not be verified.');
   if(expected)assert(p.edition===1&&p.proof_stats===expected.proofStats&&p.structure_lines===expected.structureLines&&
     p.parents===JSON.stringify(expected.parents)&&zip.payload_hash===expected.archive.digest&&
     zip.deductions===expected.archive.deductions,'The stored edition differs from its verified publication package.');
 }
 
-export async function installCategory({source,tmp,select,apply,log=console.log}){
+async function planEdition(source,owner,query,pending,tmp,log){
+  const {title}=source;
+  assert(['General Category Theory','Universal Algebra','Abelian Categories'].includes(title));
   const ids=source.m.imports.map(i=>key(i.publicationId)).join(',');
-  const [[owner],existing,dependencies]=select(
-    "SELECT a.id FROM accounts a JOIN workspace_unlimited w ON w.owner=a.id WHERE a.username='"+author+"';"+
+  log('Looking for an existing edition of '+title+'…');
+  const existing=query(
     "SELECT p.id FROM publications p JOIN drafts d ON d.id=p.draft_id JOIN accounts a ON d.owner=a.id "+
     "LEFT JOIN publication_covers c ON c.publication_id=p.id WHERE a.username='"+author+"' AND ("+
     "lower(trim(p.title))=lower('"+title+"') OR lower(trim(json_extract(c.cover,'$.title')))=lower('"+title+"') "+
-    "OR p.manuscript_hash='"+source.hash+"');"+
-    "SELECT id,title,edition,ancestors,manuscript_hash,series_id,draft_id,"+
-    "json_extract(proof_stats,'$.editionState.previousSources') AS previous FROM publications "+
-    "WHERE use_boolean=0 AND id IN ("+ids+")");
-  assert(owner,'The original workspace account is missing or the workspace migration is pending.');
+    "OR p.manuscript_hash='"+source.hash+"')",'looking for an existing edition');
   if(existing.length){
     assert.equal(existing.length,1,'Several editions already exist. No edition was changed.');
-    await verified(select,source,existing[0].id);
+    if(source.id)assert.equal(existing[0].id,source.id,'A different edition already exists for '+title+'. No changes.');
+    await verified(query,source,existing[0].id);
     log('Already published and verified. No changes. '+address(existing[0].id));
     return;
   }
+  log('Checking '+source.m.imports.length+' inherited editions for '+title+'…');
+  const dependencies=query(
+    "SELECT id,title,edition,ancestors,manuscript_hash,series_id,draft_id,"+
+    "json_extract(proof_stats,'$.editionState.previousSources') AS previous FROM publications "+
+    "WHERE use_boolean=0 AND id IN ("+ids+")",'reading inherited editions for '+title);
+  // The immediately preceding edition may be created in this same
+  // transaction. Its ID and its draft ID are fixed before encoding the SQL.
+  for(const {item:a} of pending){
+    if(source.m.imports.some(i=>i.publicationId===a.id)){
+      assert(a.newDraftId&&!dependencies.some(d=>d.id===a.id),'Conflicting prerequisite edition.');
+      dependencies.push({id:a.id,title:a.title,edition:1,ancestors:JSON.stringify(a.ancestors),manuscript_hash:a.hash,
+        series_id:a.newDraftId,draft_id:a.newDraftId,previous:null});
+    }
+  }
   assert.equal(dependencies.length,source.m.imports.length,'One or more pinned prerequisite editions are missing.');
-  // The editor saves before checking. A matching immutable block reference
-  // lets this publication use the exact saved revision without editing it.
-  const [drafts]=select("SELECT d.id,d.revision,d.raw AS stored FROM drafts d WHERE d.owner="+key(owner.id)+
-    " AND d.source_publication_id IS NULL AND d.raw GLOB '@ada-source:*:"+source.sourceHash+"*' "+
+  // Read only small block references, never inline drafts. The worker
+  // key contains a fresh save ID and the exact original file digest.
+  const [draft=null]=source.certified?[]:query("SELECT d.id,d.revision,substr(d.raw,1,160) AS stored FROM drafts d WHERE d.owner="+key(owner.id)+
+    " AND d.source_publication_id IS NULL AND substr(d.raw,1,12)='@ada-source:' "+
+    "AND instr(substr(d.raw,49,90),':"+source.sourceHash+"')>0 "+
     "AND NOT EXISTS(SELECT 1 FROM publications p WHERE p.draft_id=d.id OR p.series_id=d.id) "+
-    "ORDER BY d.updated_at DESC LIMIT 1");
-  const draft=drafts[0]||null;
-  if(draft)assert(readWorkspaceSource(sql=>select(sql)[0],draft.stored)===source.raw,'Saved revision mismatch.');
+    "ORDER BY d.updated_at DESC LIMIT 1",'locating the saved draft');
+  if(draft)assert(storedSource(query,draft.stored,'saved draft')===source.raw,'Saved revision mismatch.');
   const started=Date.now();
   const progress=setInterval(()=>log('Local checks still running · '+Math.floor((Date.now()-started)/60000)+' min'),60000);
   let item;
   try{item=await prepare(source,dependencies,tmp,log)}
   finally{clearInterval(progress)}
-  const sql=await categoryInsert({...item,ownerId:owner.id,draft});
-  log('Saving the checked first edition and Python archive…');
-  apply(sql);
-  await verified(select,source,item.id,item);
-  log('Verified '+title+' v1 · '+address(item.id));
+  item.ownerId=owner.id;
+  item.draft=draft;
+  if(!draft)item.newDraftId=randomUUID();
+  pending.push({source,item,sql:await categoryInsert(item)});
+}
+
+export async function installCategory({source,sources=[source],tmp,select,apply,log=console.log}){
+  const query=categoryReader(select,log);
+  const [owner]=query(
+    "SELECT a.id FROM accounts a JOIN workspace_unlimited w ON w.owner=a.id WHERE a.username='"+author+"'",
+    'checking workspace access');
+  assert(owner,'Missing large-manuscript access for '+author+'. Check migration 0017_workspace_sources.sql.');
+  const pending=[];
+  for(const book of sources)await planEdition(book,owner,query,pending,tmp,log);
+  if(!pending.length)return;
+  const titles=pending.map(({item})=>item.title).join(' and ');
+  log('Saving '+titles+' with the checked Python downloads…');
+  try{apply(pending.map(entry=>entry.sql).join(''),'saving '+titles)}
+  catch(error){
+    log('Checking whether D1 saved the editions before the response was lost…');
+    let saved;
+    try{
+      const ids=pending.map(({item})=>key(item.id)).join(',');
+      saved=query("SELECT id FROM publications WHERE id IN ("+ids+")",'checking the upload receipt');
+    }catch(lookup){
+      const mode=sources.length===1?'--publish-category':'--publish-algebra';
+      throw Error(error.message+' '+lookup.message+' Rerun '+mode+' to check the existing editions.');
+    }
+    if(saved.length!==pending.length)throw error;
+  }
+  for(const {source:book,item} of pending){
+    log('Reading back '+item.title+' and its Python archive…');
+    await verified(query,book,item.id,item);
+    log('Verified '+item.title+' v1 · '+address(item.id));
+  }
 }

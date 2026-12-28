@@ -203,7 +203,9 @@ async function refreshedInheritance(items,source,catalogue,signal){
  const timeout=setTimeout(abort,5000);
  try{
    const editions=catalogue||await publishedEditions(controller.signal,true);
-   return await currentInheritance(items,source,editions,controller.signal)
+   const result=await currentInheritance(items,source,editions,controller.signal);
+   if(typeof rememberPublishedImports==='function')rememberPublishedImports(result,editions);
+   return result
  }catch{
    // A saved theory stays usable offline and during an interrupted update.
    return items

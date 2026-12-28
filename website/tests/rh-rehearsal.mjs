@@ -59,7 +59,7 @@ export async function checkRH(tmp,verify){
         /Missing large-manuscript exemption/);
       db.exec("INSERT INTO workspace_unlimited(owner) VALUES('a')");
     }
-    await run({apply});
+    const installed=await run({apply});
     await run({apply:()=>assert.fail('Unexpected repeat upload')});
     assert.equal(count('publications'),editions.length+1);
     assert.equal(count('drafts'),editions.length+1);
@@ -81,7 +81,7 @@ export async function checkRH(tmp,verify){
       const {publication:p}=await read('/'+entry.id);
       assert.deepEqual(p.extends,[parent]);assert.deepEqual(p.parents,[]);
       assert(p.raw.includes('# Extends ['+parent+'] '+target+' · '));
-      if(file==='RH_Theorem_C.ada'||file==='RH_Good_Twists.ada'){
+      if(['RH_Theorem_C.ada','RH_Good_Twists.ada','RH_Few_Congruences.ada'].includes(file)){
         assert.equal(hash(p.raw),hash(readFileSync(new URL('../../RH_Programme/'+file,import.meta.url))));
         assert.equal(p.proofStats.axioms,0);
         assert.match(p.saturationBadge,/^S\d+I0$/);
@@ -95,5 +95,6 @@ export async function checkRH(tmp,verify){
       parent=p.id;
     }
     console.log('Local RH checks passed for '+editions.length+' extension arrows, Python downloads, rollback and repeat runs.');
+    return installed;
   }finally{db.close()}
 }

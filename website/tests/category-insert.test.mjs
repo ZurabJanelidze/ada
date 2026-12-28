@@ -108,3 +108,27 @@ test('category import rejects changes of ownership, edition data, previous sourc
   await assert.rejects(categoryInsert({...item,raw:'changed'}),/manuscript/);
   await assert.rejects(categoryInsert({...item,archive:{...archive,digest:hash('bad')}}),/archive/);
 });
+
+test('a large private source is read in bounded pages and requires an exact inventory',async t=>{
+  const {randomBytes}=await import('node:crypto');
+  const {encodeSource}=await import('../worker/workspace-source.mjs');
+  const {db,select}=fixture(t);
+  const raw=randomBytes(1_400_000).toString('base64');
+  const {stored,parts}=await encodeSource(raw);
+  assert(parts.some(p=>p.length>950000));
+  const put=db.prepare('INSERT INTO workspace_source_parts(source,part,data) VALUES(?,?,?)');
+  parts.forEach((p,i)=>put.run(stored,i,p));
+  let calls=0;
+  const loaded=readWorkspaceSource(sql=>{
+    calls++;
+    const rows=select(sql);
+    assert(Buffer.byteLength(JSON.stringify(rows))<700000);
+    return rows;
+  },stored);
+  assert(calls>parts.length);
+  assert.equal(hash(loaded),hash(raw));
+  assert.throws(()=>readWorkspaceSource(sql=>select(sql).map(r=>({...r,data:r.data.slice(0,-1)})),stored),
+    /Incomplete workspace source part/);
+  put.run(stored,parts.length,'extra');
+  assert.throws(()=>readWorkspaceSource(select,stored),/unexpected workspace source parts/);
+});

@@ -219,6 +219,10 @@ function scheduleStructure(delay=650){
 function scanStructure(){
  if(!editor||liveStructure()||!editor.state.doc.length)return;
  if(running||queued||structureWorker?.busy){scheduleStructure();return}
+ // A background badge scan must not initiate proof verification of an
+ // uncertified local file. Preparation reschedules it when a scope is ready.
+ if(typeof inheritanceJob!=='undefined'&&inheritanceJob&&
+    (inheritanceJob.ready||inheritanceJob.deferred||inheritanceJob.failure))return;
  const doc=editor.state.doc,owner=active,imports=importSet;
  const meta=structure(doc).rows,plan=checkingPlan({meta}),shape=structureLayout(meta,plan);
  const layout=localLayout(meta,plan);

@@ -1,6 +1,7 @@
 import {encodeSource, readSource, writeSource} from './workspace-source.mjs';
 import {ADAExtend} from './extend.mjs';
 import {pythonArchive, archiveStatements, matchingArchive, storedPython} from './python.mjs';
+import {importedPython} from './python-imports.mjs';
 import {packStructure, readStructure, specialisationFlags} from './structure.mjs';
 import standardEditions from './standard-editions.json' with {type:'json'};
 import {messages} from './messages.mjs';
@@ -1210,6 +1211,41 @@ async function pythonDownload(db,id) {
   }});
 }
 
+// A read-only rendition of the same public ZIP. Unlike publicationContext,
+// this endpoint never supplies logical evidence. It only carries Python text
+// for export, attached to the exact bodies in the publisher's ordered chain.
+async function pythonImports(db,id) {
+  const missing='No compatible public Python modules are available.';
+  const row=await db.prepare(`SELECT p.raw,p.proof_stats,p.ancestors,p.manuscript_hash,
+      a.payload_hash,a.checker_version FROM publications p
+      JOIN publication_python a ON a.publication_id=p.id
+      WHERE p.id=? AND p.use_boolean=0 AND ${matchingArchive}`).bind(id).first();
+  requireValue(row,missing,404);
+  const raw=await readSource(db,row.raw);
+  const report=JSON.parse(row.proof_stats);
+  requireValue(currentChecker(report)&&report.version===row.checker_version&&
+    report.confirmed===report.theorems&&Number.isSafeInteger(report.theorems)&&
+    report.sourceHash===await digest(raw),missing,404);
+  const manuscript=splitFile(raw), ancestors=JSON.parse(row.ancestors);
+  const items=await unpack(manuscript.imports);
+  requireValue(!manuscript.boolean&&items.length===ancestors.length&&
+    await digest(manuscript.body)===row.manuscript_hash,missing,404);
+  const chain=[];
+  for (const [i,item] of items.entries()) {
+    requireValue(item?.inherited===true&&!item.python&&!item.useBoolean&&item.branch==null&&
+      item.boundAncestors===undefined&&typeof item.source==='string'&&
+      (item.publicationId==null||item.publicationId===ancestors[i]),missing,404);
+    chain.push({id:ancestors[i],manuscriptHash:await digest(item.source)});
+  }
+  chain.push({id,manuscriptHash:row.manuscript_hash});
+  const bytes=await storedPython(db,id,row.payload_hash), kernel=reportKernel(report);
+  requireValue(bytes,missing,404);
+  let bodies;
+  try { bodies=await importedPython(bytes,chain.length,kernel); }
+  catch { throw new Problem(404,missing); }
+  return json({chain,kernel,version:report.version,pythonImports:bodies});
+}
+
 async function publish(request, url, env, user, updateId=null) {
   // This request contains the checked replay, not the manuscript itself.
   const data = await input(request, workspaceBody(user,16*1024*1024));
@@ -1505,6 +1541,11 @@ async function route(request, env) {
   if (python) {
     requireValue(method==='GET','Method not allowed.',405);
     return pythonDownload(db,python[1]);
+  }
+  const modules = path.match(/^\/api\/publications\/([a-z0-9_-]{1,64})\/python-imports$/);
+  if (modules) {
+    requireValue(method==='GET','Method not allowed.',405);
+    return pythonImports(db,modules[1]);
   }
   const context = path.match(/^\/api\/contexts(?:\/([a-z0-9_-]{1,64}))?$/);
   if (context) {

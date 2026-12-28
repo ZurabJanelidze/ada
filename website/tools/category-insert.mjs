@@ -13,7 +13,7 @@ const positive=n=>Number.isSafeInteger(n)&&n>0;
 
 export async function categoryInsert(item){
   const {raw,sourceHash,hash,proofStats,archive,origin,structureLines,draft,dependencies,parents,ancestors}=item;
-  assert(item.title==='General Category Theory'&&identifier(item.id)&&identifier(item.ownerId)&&
+  assert(['General Category Theory','Universal Algebra','Abelian Categories'].includes(item.title)&&identifier(item.id)&&identifier(item.ownerId)&&
     typeof raw==='string'&&raw.trim()&&!raw.includes('\0')&&sha(raw)===sourceHash&&digest(hash),
     'Unexpected category theory manuscript.');
   const stats=JSON.parse(proofStats);
@@ -68,7 +68,8 @@ export async function categoryInsert(item){
   }
 
   const owner=hex(item.ownerId),author=hex('zurabjanelidze'),title=hex(item.title),id=hex(item.id);
-  const draftId=hex(draft?.id??randomUUID()),stamp=hex(new Date().toISOString());
+  if(item.newDraftId)assert(!draft&&identifier(item.newDraftId),'Invalid new draft ID.');
+  const draftId=hex(draft?.id??item.newDraftId??randomUUID()),stamp=hex(new Date().toISOString());
   requireRow('EXISTS(SELECT 1 FROM accounts a JOIN workspace_unlimited w ON w.owner=a.id WHERE a.id='+
     owner+' AND a.username='+author+')');
   requireRow('NOT EXISTS(SELECT 1 FROM publications p JOIN drafts d ON d.id=p.draft_id '+

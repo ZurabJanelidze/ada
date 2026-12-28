@@ -77,6 +77,19 @@ function keepAnalysis(job){
  verifiedPlans.set(job.key,{context:job.context,attachment:job.attachment});
  if(verifiedPlans.size>3)verifiedPlans.delete(verifiedPlans.keys().next().value)
 }
+// Adding a theory preserves the checked outer scopes at the start of the
+// list. Match each candidate against the same key used for a full restore.
+async function checkedImportPrefix(job){
+ if(!job.key)return;
+ const {items,imports}=job;
+ const lengths=new Set(Array.from(verifiedPlans.values(),entry=>entry.context.length));
+ for(const n of Array.from(lengths).sort((a,b)=>b-a)){
+   if(!(n>0&&n<imports.length)||job.signal.aborted)continue;
+   const key=await analysisKey({...job,items:items.slice(0,n),imports:imports.slice(0,n)});
+   const context=verifiedPlans.get(key)?.context;
+   if(context?.length===n)return context
+ }
+}
 async function saveAnalysis(job){
  if(!job.storage||!job.context?.gzip)return;
  const {key,storage,context:{planHash,gzip}}=job;
@@ -94,16 +107,125 @@ function fileWithAnalysis(d,text){
  return '// @imports '+headerJSON({...JSON.parse(header),analysis:job.attachment})+text.slice('// @imports '.length+header.length)
 }
 
+// Build the interface from the editor's own parsed proof boundaries.
+// Keep original addresses and the exact lexical order of public declarations.
+// Never send proof bodies, abbreviation operations or a file-supplied verdict.
+function publicDeclarations(job,identities){
+ if(!identities?.length||identities.length!==job.imports.length||identities.some(id=>!id))return;
+ const plan=[];
+ for(const [i,item] of job.imports.entries()){
+   const groups=job.importProofs[i],omit=new Set(),heads=new Set();
+   const report=identities[i].proofStats;
+   if(!Array.isArray(groups)||report&&groups.length!==report.theorems)return;
+   for(const [at,complete] of groups){
+     if(!complete||!at.length||heads.has(at[0])||!/^(?:Theorem|Conclude|Introduce)\b/i.test(item.lines[at[0]]))return;
+     heads.add(at[0]);
+     for(const k of at.slice(1))omit.add(k)
+   }
+   const lines=[],numbers=[];
+   for(const [k,line] of item.lines.entries()){
+     if(omit.has(k)){
+       if(heads.has(k))return;
+       continue
+     }
+     if(!line.trim()||isComment(line))continue;
+     if(/^(?:Proof|Prove|Compute|Similarly)\b/i.test(line))return;
+     lines.push(heads.has(k)?line.replace(/^Introduce !claim /i,'Introduce '):line);
+     numbers.push(item.numbers[k])
+   }
+   const {alias,title,labels,names}=item;
+   plan.push({alias,title,labels,names,lines,numbers})
+ }
+ return plan
+}
+// An editor scope is enough to check the child. Only a download or
+// publication needs the Python bodies. They never come from a draft.
+async function replayForPublication(job,signal){
+ if(!job?.snapshot?.publishedStatements||job.snapshot.pythonImports||job.context)return;
+ if(!job.modules){
+   job.modules=(async()=>{
+     const modules=await publishedPythonImports(job.items,job.version,job.signal,job.identities);
+     if(job.signal.aborted)return;
+     if(modules){
+       job.snapshot.pythonImports=modules;
+       return
+     }
+     // Historical ZIPs, different kernels and reordered chains cannot
+     // supply the requested executable. Prepare once on explicit export,
+     // keeping the statement scope available to ordinary editor tasks.
+     const replay={items:job.items,imports:job.imports,importProofs:job.importProofs,
+       boolean:job.boolean,version:job.version,selected:job.selected,signal:job.signal,explicitReplay:true};
+     await analyseImports(replay,false);
+     if(job.signal.aborted)return;
+     if(replay.context){
+       job.context=replay.context;
+       job.attachment=replay.attachment
+     }else if(replay.snapshot?.pythonImports){
+       job.snapshot=replay.snapshot;
+       job.declarations=null
+     }else throw Error(replay.failure?.importError||'Could not prepare the inherited Python modules.')
+   })().finally(()=>{job.modules=null})
+ }
+ let cancel;
+ const stopped=new Promise(resolve=>{cancel=resolve;signal.addEventListener('abort',cancel,{once:true})});
+ try{await Promise.race([job.modules,stopped])}
+ finally{signal.removeEventListener('abort',cancel)}
+ signal.throwIfAborted()
+}
+// A publication can reuse the editor's strictly checked imports. Compare the
+// saved edition against the active job, including the last alias (which a
+// general library context is allowed to rebind). The publication worker also
+// authenticates the expanded plan hash, kernel and ordered Python modules.
+async function checkedPublicationContexts(plan,signal,kernel){
+ const job=inheritanceJob;
+ const matches=()=>job&&job===inheritanceJob&&!job.signal.aborted&&job.selected===sources&&
+   job.version===kernel&&job.items===importList()&&job.imports===importPayload&&
+   !plan.boolean&&!job.boolean&&plan.imports.length&&plan.imports.length===job.items.length;
+ signal.throwIfAborted();
+ if(!matches())return [];
+ if(job.ready){
+   let cancel;
+   const stopped=new Promise(resolve=>{cancel=resolve;signal.addEventListener('abort',cancel,{once:true})});
+   try{await Promise.race([job.ready,stopped])}
+   finally{signal.removeEventListener('abort',cancel)}
+   signal.throwIfAborted()
+ }
+ if(!matches()||job.failure)return [];
+ const commands=i=>JSON.stringify([i.alias,i.title,i.lines,i.numbers,i.names,i.labels,i.replayLines]);
+ for(const [index,item] of plan.imports.entries()){
+   const original=job.items[index];
+   if(!item.inherited||!original.inherited||item.python||original.python||item.branch||original.branch||
+      item.useBoolean||original.useBoolean||item.source!==original.source||!item.publicationId||
+      original.publicationId&&item.publicationId!==original.publicationId||
+      commands(item)!==commands(job.imports[index]))return []
+ }
+ if(job.deferred){
+   await startInheritance(job,job.force,false);
+   signal.throwIfAborted();
+   if(!matches()||job.failure)return []
+ }
+ await replayForPublication(job,signal);
+ let context=job.context;
+ if(!context&&job.snapshot?.pythonImports){
+   // A full editor view can exceed the compressed context limit. Try the
+   // same checked public scope without the optional line-by-line displays.
+   const {languageImports,languageEdits,editorReplay,...snapshot}=job.snapshot;
+   try{context=await writeADAContext(job.imports,job.boolean,snapshot)}catch{}
+   signal.throwIfAborted()
+ }
+ return context&&matches()?[{...context,length:plan.imports.length,kernel}]:[]
+}
+
 // Preparing a new plan uses a dedicated worker, with search disabled.
 // It never changes the editor's main worker session or proof history.
 async function analyseImports(job,force,progress){
- const {items,selected,imports,importProofs,boolean,signal}=job;
+ const {items,selected,imports,importProofs,boolean,signal,version}=job;
  try{job.key=await analysisKey(job)}catch{} // no Web Crypto: reuse only this live job
  if(signal.aborted)return;
  const checked=proposedAnalyses.get(items);
  proposedAnalyses.delete(items);
  if(checked&&checked.selected===selected&&job.key&&checked.key===job.key){
-   job.context=checked.context;job.snapshot=checked.snapshot;job.attachment=checked.attachment;return
+   job.context=checked.context;job.snapshot=checked.snapshot;job.identities=checked.identities;job.declarations=checked.declarations;job.attachment=checked.attachment;return
  }
  if(!force&&verifiedPlans.has(job.key)){
    Object.assign(job,verifiedPlans.get(job.key));return
@@ -123,6 +245,26 @@ async function analyseImports(job,force,progress){
    }
  }
  if(signal.aborted)return;
+ // On opening, only restore authenticated material or read public
+ // declarations. Never start the legacy proof verifier in the background.
+ let catalogue;
+ if(typeof publishedImportIdentities==='function'&&!job.explicitReplay){
+   job.identities=await publishedImportIdentities(items,signal);
+   if(signal.aborted)return;
+   catalogue=publicDeclarations(job,job.identities)
+ }
+ if(job.opening&&!catalogue){job.deferred=true;return}
+ // On a new device the Lab may already have the entire checked chain or
+ // a verified prefix of it. Ask only about pinned public editions. The
+ // worker still matches the exact commands before restoring any scope.
+ let contexts=[],prefix;
+ if(!catalogue)try{prefix=await checkedImportPrefix(job)}catch{}
+ if(!catalogue&&items.every(i=>i.inherited&&i.publicationId&&!i.branch&&!i.python&&!i.boundAncestors)){
+   try{contexts=await window.adaContexts?.resolve(items,boolean,{signal,kernel:version,forPython:true})||[]}
+   catch{} // Offline and uncatalogued manuscripts use the local checker.
+ }
+ if(prefix)contexts=[...contexts.filter(c=>c.length>prefix.length),prefix];
+ if(signal.aborted)return;
  let instance,cancel,watchdog;
  const proofCount=importProofs.reduce((n,p)=>n+p.length,0);
  try{
@@ -140,8 +282,10 @@ async function analyseImports(job,force,progress){
      heartbeat();
      instance.onmessage=({data:m})=>{
        heartbeat();
-       if(m.kind==='ready')instance.postMessage({id:'inherit-prepare',captureImports:true,boolean,
-         seconds:0,searchLines:[],lines:[],numbers:[],imports,importProofs});
+       if(m.kind==='ready'&&catalogue)instance.postMessage({id:'inherit-statements',captureImports:true,boolean,
+         seconds:0,searchLines:[],lines:[],numbers:[],imports:catalogue});
+       else if(m.kind==='ready')instance.postMessage({id:'inherit-prepare',captureImports:true,boolean,
+         seconds:0,searchLines:[],lines:[],numbers:[],imports,importProofs,contexts});
        if(m.kind==='proof-progress'&&m.inherited)progress?.(m.checked,proofCount);
        if(m.kind==='failed')reject(Error(m.message));
        if(m.kind==='result')resolve(m)
@@ -149,10 +293,20 @@ async function analyseImports(job,force,progress){
      instance.postMessage({packed,sources:selected})
    });
    if(signal.aborted)return;
+   if(catalogue&&(result.importError||!result.checkedSnapshot?.publishedStatements)){
+     if(job.opening){job.deferred=true;return}
+     // Older source dialects can lack a separate public statement. Only
+     // an explicit request may then require the original evidence.
+     job.explicitReplay=true;return analyseImports(job,force,progress)
+   }
    if(result.importError){job.failure={importError:result.importError,alias:result.alias};return}
    if(!Array.isArray(result.rows))throw Error('The proof checker did not finish.');
    if(result.importContext)job.context={...result.importContext,length:imports.length};
-   else if(result.checkedSnapshot)job.snapshot=result.checkedSnapshot
+   else if(result.checkedSnapshot){
+     job.snapshot=result.checkedSnapshot;
+     if(catalogue)job.declarations=catalogue
+   }
+   else if(result.reusedImports===imports.length)job.context=contexts.find(c=>c.length===imports.length)
  }finally{
    clearTimeout(watchdog);
    if(cancel)signal.removeEventListener('abort',cancel);
@@ -180,27 +334,43 @@ function resetInheritance(force=false){
  const controller=new AbortController(),items=importList();
  const job=inheritanceJob={controller,signal:controller.signal,items,imports:importPayload,importProofs,
    selected:sources,version:kernelVersion,boolean:!!active.boolean};
- markInheritance(job,'Preparing inherited theories…');
- // Allow the editor to finish opening the manuscript before hashing it.
+ startInheritance(job,force,true)
+}
+function startInheritance(job,force,opening){
+ job.opening=opening;job.force=force;
+ job.deferred=false;
+ if(!opening)markInheritance(job,'Preparing local imports…');
  job.ready=Promise.resolve().then(()=>analyseImports(job,force,(n,total)=>
-   markInheritance(job,'Checking inherited proofs · '+n+' of '+total)))
-   .catch(()=>{}) // Worker/storage failure leaves ordinary verification available.
+   markInheritance(job,'Checking local imports · '+n+' of '+total)))
+   .catch(error=>{
+     if(opening)job.deferred=true;
+     else job.failure={importError:error?.message||'Could not prepare the inherited theories.'}
+   })
    .finally(()=>{
      job.ready=null;
-     markInheritance(job,job.failure?.importError||'')
-   })
+     if(!job.context&&!job.snapshot&&!job.failure&&!job.signal.aborted){
+       if(opening)job.deferred=true;
+       else job.failure={importError:'Could not prepare the imported declarations.'}
+     }
+     markInheritance(job,job.failure?.importError||'');
+     if(!job.deferred&&!job.failure&&job===inheritanceJob&&typeof scheduleStructure==='function')
+       scheduleStructure(350)
+   });
+ return job.ready
 }
 function prepareInheritance(){
  if(!importPayload.length)return null;
  if(inheritanceJob?.imports!==importPayload||inheritanceJob?.selected!==sources)resetInheritance();
- return inheritanceJob?.ready||null
+ const job=inheritanceJob;
+ if(job?.deferred&&!job.ready)return startInheritance(job,job.force,false);
+ return job?.ready||null
 }
 function withCheckedImports(instance){
  const send=instance.postMessage.bind(instance),stop=instance.terminate.bind(instance);
  let stopped=false,pending=Promise.resolve(),failure,sentModel;
  instance.terminate=()=>{stopped=true;stop()};
  instance.postMessage=message=>{
-   const job=message.id!=='inherit-prepare'&&message.imports?.length&&message.imports===importPayload&&
+   const job=message.id!=='inherit-prepare'&&message.id!=='inherit-statements'&&message.imports?.length&&message.imports===importPayload&&
      !!message.boolean===!!active.boolean?inheritanceJob:null;
    pending=pending.then(async()=>{
      if(stopped)return;
@@ -208,9 +378,24 @@ function withCheckedImports(instance){
      if(job){
        if(job.ready)await job.ready;
        if(stopped)return;
+       if(job.deferred&&message.id!=='structure')await startInheritance(job,job.force,false);
+       if(stopped)return;
        failure=job.failure;
+       if(message.id==='structure'){
+         message={...message,noImportReplay:true};
+         if(job.deferred)failure={importError:'Local imports are waiting for a check.'}
+       }
+       if(message.pythonReplay)await replayForPublication(job,job.signal);
        if(job.context)message={...message,contexts:[job.context]};
-       else if(job.snapshot)message={...message,snapshot:job.snapshot}
+       else if(job.snapshot&&(!message.pythonReplay||job.snapshot.pythonImports)){
+         // A public scope has already been bound to this exact import plan.
+         // The live worker needs no proof text or archived Python to use it.
+         const snapshot=job.snapshot;
+         if(job.declarations&&!message.pythonReplay){
+           const {pythonImports,...publicScope}=snapshot;
+           message={...message,imports:job.declarations,snapshot:publicScope}
+         }else message={...message,snapshot}
+       }
      }
      if(failure&&!message.packed){
        instance.onmessage?.({data:{kind:'result',id:message.id,...failure}});return

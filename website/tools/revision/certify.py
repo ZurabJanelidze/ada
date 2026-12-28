@@ -80,7 +80,7 @@ def publish():
                                                separators=(',', ':')), encoding='utf-8')
 
 
-def replay():
+def replay(grades=False):
     path = Path('checked.zip').resolve()
     if hashlib.sha256(path.read_bytes()).hexdigest() != sys.argv[2]:
         raise ValueError('Archive fingerprint mismatch.')
@@ -94,9 +94,16 @@ def replay():
         module = importlib.import_module(name)
         if Path(module.__file__) != path / (name + '.py'):
             raise ValueError('Unexpected module used for replay.')
+    if grades:
+        # These two exports use one physical line for each complete proof.
+        # A top-level proof's grade includes all nested arguments.
+        import re
+        proofs = {name[6:]: proof.replacementBadge()
+                  for name, proof in vars(module).items() if re.fullmatch(r'proof_[0-9]+', name)}
+        print(json.dumps(dict(grade=module.theory.replacementBadge(), proofs=proofs)))
 
 
 if __name__ == '__main__':
     if not __debug__:
         sys.exit('The replay requires Python without optimisation.')
-    {'publish': publish, 'replay': replay, 'rewrite': rewrite}[sys.argv[1]]()
+    {'publish': publish, 'replay': replay, 'grades': lambda: replay(True), 'rewrite': rewrite}[sys.argv[1]]()

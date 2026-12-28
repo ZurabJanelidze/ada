@@ -82,7 +82,7 @@ function proofGroupMark(code){
 function proofQuantity(n){
  return n+(n===1?' proof':' proofs')
 }
-function confirmProofDeletion(){
+async function confirmProofDeletion(){
  if(!batchAvailable())return;
  const doc=editor.state.doc,owner=active,imports=importSet;
  const {claims,skipped}=allProofDeletions(doc);
@@ -104,8 +104,10 @@ function confirmProofDeletion(){
      return
    }
    const reading=liveStructure(),view=currentProofView();
-   if(!reading||!view){panel.textContent='Proof readings are unavailable. Close the dialog and try Assign badges.';return}
-   const groups=proofBadgeGroups(view,reading.proofs,claims);
+   if(!view){panel.textContent='Proof readings are unavailable. Close the dialog and try Assign badges.';return}
+   // A local import can be deferred or invalid. Keep these proofs in the
+   // unassessed group by default, without starting a check from this dialog.
+   const groups=proofBadgeGroups(view,reading?.proofs??{codes:new Map()},claims);
    const controls=el('div','proofPresets'),list=el('div'),summary=el('p');
    list.id='proofKeepList';list.setAttribute('role','group');list.setAttribute('aria-label','Proofs to keep');
    summary.id='proofDeleteSummary';summary.setAttribute('aria-live','polite');
@@ -184,7 +186,13 @@ function confirmProofDeletion(){
      blink('Selection deleted. Undo restores it.')
    }
  }
- if(liveStructure())populate();
+ const job=typeof inheritanceJob==='undefined'?null:inheritanceJob;
+ if(!liveStructure()&&job?.ready){
+   panel.textContent='Reading proof badges…';
+   await job.ready;
+   if(!current())return
+ }
+ if(liveStructure()||job?.deferred||job?.failure)populate();
  else{
    panel.textContent='Reading proof badges…';
    const ready=()=>{cleanup();populate()};

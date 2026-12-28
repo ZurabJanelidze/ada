@@ -1,7 +1,6 @@
-"""Retain the editor's ADA and Python views of strictly checked imports.
+"""Share checked imports and Python modules with the publication worker.
 
-Only the interactive editor needs these renderings. Publication contexts
-and the verification worker are built separately from the original source.
+Only the interactive editor needs the per-line display projections.
 """
 from build_reader import once
 
@@ -13,29 +12,25 @@ class _ReplayProjections(list):
 
 def _save_editor_replay(snapshot, imports, options, projections):
     """Save display data separately from the checked public scope."""
-    if len(projections) != len(imports) or not all(projections):
-        return
     replay = _python_theory([], [], [], [], options, imports, imports_only=True)
     if 'pythonImports' in replay:
+        snapshot['pythonImports'] = replay['pythonImports']
+        if len(projections) != len(imports) or not all(projections):
+            return
         # _prepare_import normalizes extension headings and closing QEDs.
         # Record the few changed lines instead of duplicating the source or
         # reparsing each inherited command when reopening a language view.
         edits = [[[i, line] for i, line in enumerate(view['lines']) if line != item['lines'][i]]
                  for item, view in zip(imports, projections)]
         snapshot.update(editorReplay=getattr(ada, '__version__', '53'),
-                        pythonImports=replay['pythonImports'],
                         languageEdits=edits,
                         languageImports=[item['rows'] for item in projections])
 
 
-def _restore_editor_replay(snapshot, imports, base):
-    """Use only editor snapshots of this kernel. Never evaluate Python text."""
-    if snapshot.get('editorReplay') != getattr(ada, '__version__', '53'):
-        raise ValueError('Missing editor replay.')
-    bodies, groups, edits = snapshot['pythonImports'], snapshot['languageImports'], snapshot['languageEdits']
-    if (not isinstance(bodies, list) or len(bodies) != len(snapshot['scopes'])
-            or not isinstance(edits, list) or len(edits) != len(imports)
-            or not isinstance(groups, list) or len(groups) != len(imports)):
+def _restore_editor_replay(snapshot, imports, base, *, modules_only=False):
+    """The caller has already matched kernel and source. Never evaluate Python text."""
+    bodies = snapshot['pythonImports']
+    if not isinstance(bodies, list) or len(bodies) != len(snapshot['scopes']):
         raise ValueError('Incomplete editor replay.')
     # A single branch can introduce several arguments. Each argument has
     # a Python body, whereas the language view groups rows by source file.
@@ -45,6 +40,28 @@ def _restore_editor_replay(snapshot, imports, base):
             raise ValueError('Missing Python replay.')
         base._python_import_steps = body.partition('\n')[2]
         base = base._parent
+    # A publication stores the checked modules without private display rows.
+    # Only opening the explicit language views needs those extra renderings.
+    if modules_only and not any(k in snapshot for k in ('editorReplay', 'languageImports', 'languageEdits')):
+        return [None] * len(imports)
+    if snapshot.get('publishedStatements'):
+        # Public declarations are enough for the imported part of the ADA
+        # view. Keep all line addresses, without inventing justifications.
+        views = {old: dict(title=item['title'], alias=item['alias'], lines=[], numbers=[], rows=[])
+                 for (old, _), item in zip(snapshot['bindings'], imports)}
+        for entry in snapshot['entries']:
+            alias, _, number = entry['key'].partition('.')
+            view = views[alias]
+            view['numbers'].append(number)
+            view['lines'].append(entry['text'])
+            view['rows'].append(dict(kind=entry['kind'], depth=0, status='ok', value=entry['value']))
+        return list(views.values())
+    if snapshot.get('editorReplay') != getattr(ada, '__version__', '53'):
+        raise ValueError('Missing editor replay.')
+    groups, edits = snapshot['languageImports'], snapshot['languageEdits']
+    if (not isinstance(edits, list) or len(edits) != len(imports)
+            or not isinstance(groups, list) or len(groups) != len(imports)):
+        raise ValueError('Incomplete editor replay.')
     result = []
     for item, rows, changes in zip(imports, groups, edits):
         if (not isinstance(rows, list) or len(rows) != len(item['lines'])
@@ -111,7 +128,8 @@ def install(html):
     marker = "            data = _restore_import_context(snapshot, B, imports[:start])"
     code = once(code, marker, marker + """
             if language_imports is not None:
-                language_imports.extend(_restore_editor_replay(snapshot, imports[:start], data['options']['base']))""")
+                language_imports.extend(_restore_editor_replay(snapshot, imports[:start], data['options']['base'],
+                                        modules_only=isinstance(language_imports, _ReplayProjections)))""")
     code = once(code, 'return _prepare_document(boolean, imports, seconds, report, import_progress)',
                 'return _prepare_document(boolean, imports, seconds, report, import_progress, language_imports=language_imports)')
     marker = "                capture=getattr(self,'capture_imports',False)"

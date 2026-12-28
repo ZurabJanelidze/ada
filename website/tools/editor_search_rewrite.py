@@ -196,9 +196,4 @@ def install(html):
  }''')
     html = once(html, '   let text=readableProofStep(rows,p.at);',
                 '   let text=writtenRewrite(rows,p.at,labels,used)||readableProofStep(rows,p.at);')
-    # The offline search editor omits the publication UI.
-    if 'async function preparePublicationSteps(' in html:
-        html = once(html, 'candidates[n]=row.checkedSteps;', 'candidates[n]=row.publicationSteps||row.checkedSteps;')
-        html = once(html, 'replayLines[numbers[k]]=row.checkedSteps;',
-                    'replayLines[numbers[k]]=row.publicationSteps||row.checkedSteps;')
     return html

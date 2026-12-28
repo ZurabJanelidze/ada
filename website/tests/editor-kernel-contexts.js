@@ -51,7 +51,8 @@ async function replay(version,forced){
 }
 try{
   await open(sample);
-  await until(()=>preparations.length>0);
+  await wait(700);
+  assert(preparations.length===0,'Opening a local file verified its imports');
   const current=await replay('60');
   assert(preparations.length===1&&current?.gzip,'No shared background result');
   const language=get('languageMode');
@@ -88,8 +89,8 @@ try{
   await replay('60');
   assert(preparations.length===9,'Changing edition with the same text must invalidate the cache');
   await open(sample.replace('Q(a). QED.', 'P(a). QED.'));
+  get('run').click();await until(idle,30000);
   await until(()=>get('inheritanceStatus')?.textContent.includes('Earlier'));
-  get('run').click();await until(idle);
   assert(!document.querySelector('#editor .proofBadge[data-state="confirmed"]'),'Invalid inheritance borrowed a verified plan');
   assert(preparations.length===10,'Changed premises need a new check');
   assert(aux.every(record=>record.candidates===1),'Auxiliary worker missed the shared analysis');

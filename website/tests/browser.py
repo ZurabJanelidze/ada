@@ -153,6 +153,7 @@ window.testEditor = {
   },
   get view(){return editor},
   get checking(){return !!(running||queued)},
+  get preparedKernel(){return inheritanceJob?.context&&inheritanceJob.version},
   get verdicts(){return editor.state.field(theoremBadges).verdicts.filter(Boolean).map(v=>v.state)},
   saveSource:()=>theoryFile(fileCopy(active)),
   exportPython,
@@ -169,7 +170,8 @@ const onReveal=new MutationObserver(()=>{
 });
 onReveal.observe(document.documentElement,{attributes:true,attributeFilter:['data-editor-loading']});
 """
-        editor.write_text(editor.read_text().replace("\nstartLibraryEditor()",hook+"\nstartLibraryEditor()")
+        editor.write_text(editor.read_text().replace("return checkConfirmedPublication(model,options)",
+                          "return window.testEditor?.forceFresh?undefined:checkConfirmedPublication(model,options)").replace("\nstartLibraryEditor()",hook+"\nstartLibraryEditor()")
                           .replace(' worker=instance;',""" worker=instance;
  const post=instance.postMessage.bind(instance);
  instance.postMessage=(msg,...rest)=>{

@@ -5,6 +5,7 @@ import {readdirSync,readFileSync} from 'node:fs';
 import {DatabaseSync} from 'node:sqlite';
 import {installCategory} from '../tools/category-deploy.mjs';
 import {sha} from '../tools/revision/certify-runtime.mjs';
+import {encodeSource} from '../worker/workspace-source.mjs';
 import worker from '../worker/index.mjs';
 
 export async function checkCategory(source,tmp){
@@ -31,15 +32,33 @@ export async function checkCategory(source,tmp){
         "VALUES(?,?,1,?,'zurabjanelidze',?,?,?,0,'[]',?,'','now','{}')")
         .run(id,id,edition,item.title,item.source,sha(item.source),JSON.stringify(ancestors));
     }
-    const select=sql=>sql.split(';').map(s=>db.prepare(s).all());
+    // Reproduce a private save preceding a timed-out browser check.
+    const {stored,parts}=await encodeSource(source.raw);
+    db.prepare("INSERT INTO drafts(id,owner,title,raw,revision,updated_at) VALUES('saved','owner',?,?,3,'now')")
+      .run(source.title,stored);
+    const put=db.prepare('INSERT INTO workspace_source_parts(source,part,data) VALUES(?,?,?)');
+    parts.forEach((part,i)=>put.run(stored,i,part));
+    let tries=0,imports=0;
+    const select=(sql,stage)=>{
+      assert(stage&&!sql.includes(';'));
+      if(!tries++)throw Object.assign(Error('Simulated connection loss'),{retryable:true});
+      const result=[db.prepare(sql).all()];
+      assert(Buffer.byteLength(JSON.stringify(result))<700000,'Oversized Wrangler response');
+      return result;
+    };
     const apply=sql=>{
+      assert.equal(++imports,1);
       db.exec('BEGIN');
       try{db.exec(sql);db.exec('COMMIT')}catch(e){db.exec('ROLLBACK');throw e}
+      throw Error('Simulated loss of the successful import receipt.');
     };
     const log=text=>console.log(text.replace(/https:\/\/ada-library\.pages\.dev\/\S+/,'(local only)'));
     await installCategory({source,tmp,select,apply,log});
     await installCategory({source,tmp,select,log,apply:()=>assert.fail('Duplicate publication')});
-    const {id}=db.prepare('SELECT id FROM publications WHERE manuscript_hash=?').get(source.hash);
+    assert.equal(imports,1);
+    const {id,draft_id,revision}=db.prepare('SELECT id,draft_id,revision FROM publications WHERE manuscript_hash=?').get(source.hash);
+    assert.equal(draft_id,'saved');
+    assert.equal(revision,3);
     const env={DB:{prepare:sql=>({bind:(...args)=>({
       all:()=>({results:db.prepare(sql).all(...args)}),
       first:field=>{const row=db.prepare(sql).get(...args);return field?row?.[field]:row}
@@ -48,6 +67,6 @@ export async function checkCategory(source,tmp){
     assert.equal(response.status,200);
     const {publication:p}=await response.json();
     assert(p.raw===source.raw&&p.proofStats.confirmed===694&&p.proofStats.axioms===0&&p.ancestors.length===7);
-    console.log('Local reader and duplicate checks passed. No remote changes.');
+    console.log('Local reader, interrupted upload and duplicate checks passed. No remote changes.');
   }finally{db.close()}
 }

@@ -155,7 +155,7 @@ In a private workspace draft, each new proof triggers a save of the whole curren
 
 The editor groups document commands under **File**, **Theory**, **View** and **Help**. Choose **Theory** to edit the cover, inherit a theory or open the dependence graph. **Proof** holds the search settings, badge controls, proof strategies and bulk proof deletion. **Symbols** shows or hides the math palette. Use **Export** for PDF and LaTeX.
 
-Opening a saved .ada file or private draft restores the last recorded proof statuses and prepares its inherited theories in the background. Older files can have unchecked proofs. Edits flag the affected proofs and their dependents for review. **Recheck all** runs the checker on demand. Save the file or workspace draft to keep these results. A proof search can find new steps. Insert those steps into the manuscript so the publication checker can verify them.
+Opening a saved .ada file or private draft restores the last recorded proof statuses and looks up the inherited editions without running their proofs. Older files can have unchecked proofs. Edits flag the affected proofs and their dependents for review. **Recheck all** runs the checker on demand. Save the file or workspace draft to keep these results. A proof search can find new steps. Insert those steps into the manuscript so the publication checker can verify them.
 
 A progress bar tracks completed proof checks. The counter shows how many proofs have passed. If any proof is still unconfirmed, a separate count shows how many have been checked. **Recheck all**, **Update** and **Publish** count only proofs that need verification. If ADA must check any inherited proofs, it shows their progress separately before starting this manuscript. An incremental check counts only the proofs being rechecked. On smaller screens the editor shows progress in the status bar. Open **Proof output** to see progress alongside the steps.
 
@@ -800,7 +800,7 @@ When extending search, keep mathematical constructions and theorem-specific exam
 
 **Update**, **Publish** and the public reader run with a zero search budget. They can match an explicit rule application to its premises. They cannot look for a chain of intermediate results to fill a gap. The publisher also produces Python replay files from the checked steps.
 
-The common search agenda is in `src/search/ada_search.py`. The local and structured planners are in `src/search/ada_anna.py`. The seven policies enter through `ada_search.py`, `ada_anna.py`, `ada_cole.py`, `ada_lisa.py`, `ada_jake.py`, `ada_iris.py` and `ada_tess.py`. Jake and Iris share the saturation checks in `ada_saturation.py`. For changes to the Python search modules, run `python3 -B tools/build_search.py`. This refreshes only the interactive editor. The Terminal release check validates the embedded search modules and their worker bindings. If an intact module is older than its source, the script runs the search builder in the temporary release copy and checks the result again. Missing or damaged modules still require a full editor rebuild. The reader, publication checker, inheritance contexts and Python archive keys do not depend on this digest.
+The common search agenda is in `src/search/ada_search.py`. The local and structured planners are in `src/search/ada_anna.py`. The seven policies enter through `ada_search.py`, `ada_anna.py`, `ada_cole.py`, `ada_lisa.py`, `ada_jake.py`, `ada_iris.py` and `ada_tess.py`. Jake and Iris share the saturation checks in `ada_saturation.py`. For changes to the Python search modules, run `python3 -B tools/build_search.py`. This refreshes only the interactive editor. The optional `bash deploy.sh --check` command validates the embedded search modules and their worker bindings. If an intact module is older than its source, the script runs the search builder in the temporary release copy and checks the result again. Missing or damaged modules still require a full editor rebuild. The reader, publication checker, inheritance contexts and Python archive keys do not depend on this digest.
 
 The interactive adapter in `tools/result_context.py` chooses which checked results to try first. The standalone v133 source supplies the common verification runtime. Keep it stable for search-only work. The hosted editor loads the separate solver inside a positive search deadline. The publication workers never import the solver. The publication build produces separate workers for v53, v54, v55, v57, v58, v59 and v60. The browser loads only the one selected for the check. The v53 checker retains its historical identifier. Each newer identifier covers the manuscript reader and its full publication worker, including the kernel and Python exporter. ADA then verifies inherited proofs on demand when it needs a matching context.
 
@@ -872,7 +872,13 @@ Run `python3 -B tools/build_editor.py` to regenerate the hosted editor, reader, 
 
 **Update** and **Publish** verify the manuscript and generate the Python download. Once the checker starts, a long proof, inherited argument or Python export can finish even if it sends no progress messages for several minutes. You can still cancel a check. The Lab saves the report, attribution, counts and Python archive with the edition. Readers can download an existing compatible archive even when the proof checker version changes. A website upload leaves published editions, historical proof reports and ZIPs untouched.
 
-The browser can prepare a local inheritance context after publication. Without a matching trusted context, a reader may need to verify the inherited source on first use. The editor keeps its ordinary checks on inherited evidence.
+Opening a manuscript reuses an authenticated snapshot or matches the inherited sources and their ordered ancestry against the Lab catalogue. On a match the editor reads public declarations only. Proof paragraphs stay out of the statement worker. Background saturation scans wait for a usable scope. Unrecognised or locally edited imports stay untrusted until an operation needs them. The editor then checks those sources before admitting any results.
+
+Publication and Python export can retrieve the archived modules from the last matching public edition. The read-only Python import endpoint checks the complete chain, archive digest and replay syntax. The editor also compares the source of each item and the selected kernel. A missing or incompatible archive can require the full export path. The Python bodies are data for the download and are never executed to establish evidence in the browser.
+
+The hosted editor records completed strict derivations with their Python steps. The browser authenticates these records in IndexedDB with its local non-exportable key. The source file contains display status and optional abbreviated operations only. During publication the editor compares the reader's formal commands, vocabulary and explicit and implicit premises with the saved records. Reused conclusions enter the strict argument in manuscript order. Missing, changed and unsupported groups are checked with search off. Detached arguments crossing declarations use the full check. A failed prerequisite suspends its dependents and prevents publication. The original independent workers remain available when the local cache is unavailable and for historical replays.
+
+Run `python3 -B tests/publication_confirmations.py` with PySide6 to exercise the incremental path and execute its generated Python modules. Run `python3 -B tests/publication_import_replay.py` for the seven kernel versions.
 
 ## Google sign-in
 
@@ -902,12 +908,16 @@ For the 11 editions checked on 27 December 2026, `worker/standard-editions.json`
 bash deploy.sh
 ```
 
-The script packages the website, uploads it to Cloudflare Pages and prints the production URL from Cloudflare’s receipt. It then syncs the same release to the managed `website/` directory of [ZurabJanelidze/ada](https://github.com/ZurabJanelidze/ada) on main. This is the end of the deployment. It leaves the published catalogue and database contents alone. It runs no proof checks, Python ZIP generation or background maintenance.
+The script uploads the current website to Cloudflare Pages. Wrangler bundles the Worker during the upload. The script prints the production URL from the receipt, then syncs the same release to the managed `website/` directory of [ZurabJanelidze/ada](https://github.com/ZurabJanelidze/ada) on main. The catalogue and database contents stay unchanged.
 
-The script uses Node.js, npm, Wrangler and Git. Sign in to the Cloudflare account hosting the Lab if prompted. GitHub sync uses existing Git credentials and a temporary checkout. It refuses independent changes to the managed directory and never force-pushes.
+Use `bash deploy.sh --check` separately for local release checks. Ordinary uploads skip the release audit, search rebuild, proof replay and archive generation. They send the editor and assets already on disk.
+
+The script uses Node.js, npm, Wrangler and Git. It uses the existing Cloudflare account to resolve the database binding. GitHub sync uses existing Git credentials and a temporary checkout. It refuses independent changes to the managed directory and never force-pushes.
 
 | Command | Purpose |
 | --- | --- |
+| `bash deploy.sh --publish-rh` | Upload outstanding prepared RH editions to the Lab. |
+| `bash deploy.sh --check-rh` | Check and prepare the RH editions locally. |
 | `bash deploy.sh --check-revision` | Check the local website snapshot, the 11 revised editions, their inheritance and their Python archives offline. |
 | `bash deploy.sh --revise-theories` | Deploy the website and install the reviewed editions, then sync the website to GitHub. |
 | `bash deploy.sh --structure-badges` | Install the badge columns, upload to Cloudflare and populate missing or incomplete readings. |
@@ -931,11 +941,11 @@ Run `bash deploy.sh --check-category` for a local rehearsal. It uses the embedde
 
 ### Publishing the RH extensions
 
-Run `bash deploy.sh --publish-rh` in the website folder. This uses the existing Cloudflare account and the reviewed manuscripts in the adjacent `RH_Programme` folder. The batch includes the star inequality, Theorem A and, when `RH_Theorem_B.ada` is present, Theorem B. Each new theory receives its own workspace draft and v1 publication. The website, GitHub, existing editions and earlier private drafts stay unchanged.
+Run `bash deploy.sh --publish-rh` on its own to publish prepared editions. The current series extends Prime Sums through the star inequality, Theorems A, B and C, Single Lifts at Good Twists, and Twists with Few Congruences. Each new edition receives its own workspace draft and v1 publication. The website, GitHub, earlier editions and private drafts stay unchanged.
 
-The command checks Prime Sums v1 against the published source. Each new theory extends the preceding edition by citing its public result and reproducing its proof. The command checks that adding the citation leaves the mathematical argument unchanged. It verifies each outstanding edition with kernel v60, then submits the manuscripts, saturation reports, extension links and Python archives in one D1 import. It reads the resulting publications and verifies the archives. A repeat run skips matching editions. A conflicting edition stops the batch.
+The uploader reads the IDs and manuscript hashes for this series in one D1 query. It sends only missing editions from the adjacent `RH_Programme/prepared/` folder in one transaction. The upload uses the prepared proof records, saturation reports, extension links and Python archives directly. It skips proof and ZIP replay, catalogue scans and download verification. Another run skips matching editions. A conflict or a missing or changed package stops the upload.
 
-To rehearse locally, run `bash deploy.sh --check-rh`. This uses the copy of Prime Sums v1 in `RH_Programme` and a temporary SQLite database. It checks the map links and tests rollback and repeat runs.
+Use `bash deploy.sh --check-rh` separately to prepare the reviewed manuscripts. It checks the proofs locally, rehearses the publication in a temporary SQLite database and tests the map links, rollback and repeat runs. It makes no remote changes. Keep the prepared data alongside the manuscripts and outside the public website.
 
 ### Publishing the revised catalogue
 

@@ -134,9 +134,11 @@ export const archiveQuery = `SELECT a.payload_hash,a.parts,c.part,c.data
   FROM publications p JOIN publication_python a ON a.publication_id=p.id
   JOIN publication_python_parts c ON c.publication_id=a.publication_id`;
 
-export async function storedPython(db,id) {
+export async function storedPython(db,id,expectedDigest) {
   const {results}=await db.prepare(archiveQuery+' WHERE p.id=? AND '+matchingArchive+' ORDER BY c.part')
     .bind(id).all();
+  // A new archive can replace an earlier edition between two public reads.
+  if (expectedDigest!==undefined && expectedDigest!==results[0]?.payload_hash) return null;
   return archiveBytes(results);
 }
 

@@ -365,6 +365,7 @@ async function pickParent(reload=''){
        const invalid=records.find(r=>r.problem);
        if(invalid)throw Error(invalid.item.title+' — '+invalid.problem);
        if(!present())return;
+       rememberPublishedImports(branch,fullCatalogue);
        const checked=await checkInheritance(branch,aborter.signal,(n,total)=>{
          state.textContent=message+' · '+n+' of '+total+' proofs checked'
        });
@@ -520,17 +521,28 @@ async function preparePublicationSteps(plan,signal,report){
  const positions=claims.flatMap(c=>c.paragraph?.checks||[])
    .filter(k=>/^(?:Prove|Compute|Similarly)\b/i.test(lines[k]));
  if(!positions.length)return;
- // Stored operations are sent only to the independent checker, which
- // validates their shape and derives the target again from scratch.
- if(plan.replayLines&&positions.every(k=>plan.replayLines[numbers[k]]?.length))
-   return Object.fromEntries(positions.map(k=>[numbers[k],plan.replayLines[numbers[k]]]));
+ // Submitted operations remain candidates until matched to an authenticated
+ // proof or checked with search disabled. Preserve partial abbreviations too.
  const candidates={},base=currentBase(),prior=base?.layout.plan;
  const matching=prior&&prior.lines.length===lines.length&&
    lines.every((line,k)=>line===prior.lines[k]&&numbers[k]===prior.numbers[k]);
  for(const k of positions){
    const n=numbers[k],row=matching&&base.raw.rows[k];
-   if(verifiedResult(row)&&row.checkedSteps?.length)
-     candidates[n]=row.checkedSteps;
+   const steps=plan.replayLines?.[n]||(verifiedResult(row)&&(row.publicationSteps||row.checkedSteps));
+   if(steps?.length)candidates[n]=steps
+ }
+ if(positions.every(k=>candidates[numbers[k]]))return candidates;
+ // A missing recipe in one paragraph must not repeat every completed
+ // derivation in the search worker. Use the same matching rules as publication.
+ let matched;
+ try{matched=await publicationMatches({...plan,replayLines:candidates},kernelVersion,signal,true)}
+ catch{signal.throwIfAborted()}
+ const confirmations=matched?.confirmations||[];
+ for(const [,receipt] of confirmations)for(const [j,[n,line]] of receipt.commands.entries()){
+   if(!/^(?:Prove|Compute|Similarly)\b/i.test(line))continue;
+   const row=receipt.rows[j],steps=row.publicationSteps||row.checkedSteps;
+   if(steps?.length)candidates[n]=steps;
+   else if(/^Prove !choose /i.test(line))candidates[n]=[['choice']]
  }
  if(positions.every(k=>candidates[numbers[k]]))return candidates;
  const seconds=store.proofSeconds;
@@ -538,8 +550,9 @@ async function preparePublicationSteps(plan,signal,report){
  const searchLines=[...new Set(positions.map(k=>/^Compute !rest /i.test(lines[k])?
    String(numbers[k]).split('.0.')[0]:numbers[k]))];
  const groups=new Map(plan.units.map(g=>[g.stamp,g.at]));
- const proofGroups=claims.map(({stamp,at,paragraph:p})=>[groups.get(stamp)||[at],!p||p.closed&&!p.unfinished]);
+ const proofGroups=matched?.remaining||claims.map(({stamp,at,paragraph:p})=>[groups.get(stamp)||[at],!p||p.closed&&!p.unfinished]);
  report('Filling abbreviated proof steps before verification…');
+ const contexts=await checkedPublicationContexts(plan,signal,kernelVersion);
  signal.throwIfAborted();
  return new Promise((resolve,reject)=>{
    const task=workerEngine();
@@ -554,14 +567,14 @@ async function preparePublicationSteps(plan,signal,report){
    task.onmessage=({data:m})=>{
      if(signal.aborted)return;
      if(m.kind==='ready'){
-       task.postMessage({id:'publication-steps',strictInsertion:true,lines,numbers,boolean:false,seconds,
+       task.postMessage({id:'publication-steps',strictInsertion:true,lines,numbers,boolean:false,seconds,confirmations,
          searchEngine:selectedSearchEngine(),...searchFilters(),searchLines,proofGroups,
-         replayLines:candidates,imports:imports.map(({alias,title,lines,numbers,names,labels,branch,replayLines})=>
+         replayLines:candidates,contexts,imports:imports.map(({alias,title,lines,numbers,names,labels,branch,replayLines})=>
             ({alias,title,lines,numbers,names,labels,branch,replayLines}))});
        return
      }
      if(m.kind==='proof-progress'){
-       report('Filling abbreviated steps before verification · '+m.checked+' of '+claims.length+' proofs processed');
+       report('Filling abbreviated steps before verification · '+(m.checked+confirmations.length)+' of '+claims.length+' proofs processed');
        return
      }
      if(m.kind==='failed'||m.importError)return finish(Error(m.importError||m.message));
@@ -570,7 +583,7 @@ async function preparePublicationSteps(plan,signal,report){
      for(const k of positions){
        const row=m.rows?.[k];
        if(!verifiedResult(row))continue;
-       if(row.checkedSteps?.length)replayLines[numbers[k]]=row.checkedSteps;
+       if(row.publicationSteps?.length||row.checkedSteps?.length)replayLines[numbers[k]]=row.publicationSteps||row.checkedSteps;
        else if(/^Prove !choose /i.test(lines[k]))replayLines[numbers[k]]=[['choice']]
      }
      finish(null,replayLines)
@@ -602,6 +615,14 @@ function workspaceAPI(resolvedParents){
  }
  return {
    createProofProgress,getPublicationKernel,preparePublicationSteps,
+   checkConfirmedPublication(model,options){
+     if(options.kernel!==getPublicationKernel())throw Error('The proof kernel changed during publication.');
+     return checkConfirmedPublication(model,options)
+   },
+   getPublicationContexts(plan,signal,version){
+     if(version!==getPublicationKernel())throw Error('The proof kernel changed during publication.');
+     return checkedPublicationContexts(plan,signal,version)
+   },
    getSource(name=title,live=false){
      const copy=live?liveCopy():snapshot;
      includedProof=live?uploads?.pending:initialProof;

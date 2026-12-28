@@ -30,8 +30,9 @@ try{
   const input=get('upload'),files=new DataTransfer();
   files.items.add(new File([sample],'Child.ada',{type:'text/plain'}));
   input.files=files.files;await input.onchange({target:input});
-  await until(()=>idle()&&resume&&badge(),30000);
-  badge().click();await wait(200);
+  await until(()=>idle()&&badge(),30000);
+  assert(imports===0,'Opening a local file ran its inherited proofs');
+  badge().click();await until(()=>resume,30000);await wait(200);
   assert(!idle()&&!get('timeLeft').textContent,'The single request started before its imports');
   get('stopCompute').click();await until(idle);
   get('computeAllProofs').click();

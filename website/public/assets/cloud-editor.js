@@ -271,7 +271,7 @@
         '<p>Published under <b>@'+escape(user.username)+'</b>. '+
         'Anyone can read, download and inherit the complete file, including comments and cover details.</p>'+
         '<p class="cloud-help">Your browser will save this draft and use <strong class="cloud-kernel">ada.py v'+kernel+
-        '</strong> to check every proof and prepare the Python download. Every proof must pass.</p>'+
+        '</strong> to reuse matching confirmations, check any remaining proofs and prepare the Python download.</p>'+
         '<button class="cloud-submit" type="button"></button>'+
         '<button class="cloud-text cloud-new-edition" type="button" hidden></button>'+
         '<button class="cloud-text cloud-cancel" type="button">Cancel</button>';
@@ -509,14 +509,14 @@
     count(stats.axioms,'axiom'),count(stats.theorems,'theorem'),
     count(stats.confirmed,'confirmed proof')].join(' · ');
 
-  // Check every submission from its saved manuscript, including editions
-  // with no theorems. Neither the editor's cache nor an earlier check counts.
-  async function verifyEdition(raw, parents, checker, signal, report, progress, prepareSteps) {
+  // Always read the saved revision. Only the editor can match its formal
+  // plan to locally authenticated, strict proof results.
+  async function verifyEdition(raw, parents, checker, signal, report, progress, editor) {
+    const prepareSteps=editor.preparePublicationSteps;
     const {kernel,version,asset,entry}=checker;
-    await Promise.all(['reader-model',asset].map(name=>loadCheckerScript(name,checker,signal,report)));
+    await loadCheckerScript('reader-model',checker,signal,report);
     signal.throwIfAborted();
-    const check=window[entry];
-    if (typeof window.adaReadingModel !== 'function'||typeof check !== 'function')
+    if (typeof window.adaReadingModel !== 'function')
       throw new CheckerLoadError('The publication checker for ada.py v'+kernel+' could not start. Open the saved draft in a new tab and try publishing again.');
     report('Reading the saved manuscript and its inherited theories…');
     const [model,hash] = await Promise.all([window.adaReadingModel(raw,parents,{signal}), sourceHash(raw)]);
@@ -536,8 +536,7 @@
         throw Error('The checker could not identify every theorem in this edition.');
       claims.add(c.stamp);
     }
-    // Request the exact imported argument records from a publication.
-    // A transient editor check has only statements, without the Python replay.
+    // Resolve abbreviated steps before comparing their recorded operations.
     let replayLines;
     if (['57','58','59','60'].includes(kernel) && prepareSteps) {
       replayLines=await prepareSteps(plan,signal,report);
@@ -549,19 +548,36 @@
         progress.update(counts.theorems,0,0);
       }
     }
-    const contexts=await window.adaContexts?.resolve(plan.imports,plan.boolean,{signal,forPython:true,kernel})||[];
+    const local=await editor.getPublicationContexts?.(plan,signal,kernel);
+    const contexts=local?.length?local:await window.adaContexts?.resolve(plan.imports,plan.boolean,{signal,forPython:true,kernel})||[];
     signal.throwIfAborted();
     const inheritedTotal=skip=>plan.imports.slice(skip).reduce((n,item)=>n+(item.proofs?.length||0),0);
     const onProgress=({checked,confirmed,inherited,reusedImports=0})=>{
       const total=inherited?inheritedTotal(reusedImports):counts.theorems;
       progress.update(total,checked,confirmed,inherited);
       if(!checked)report(inherited?'Checking inherited theories first…':total?
-        'Checking all deductions independently.':'Checking the declarations in this theory…');
+        'Checking proofs without a matching confirmation…':'Checking the declarations in this theory…');
       else if(checked===total)report(inherited?'Finishing inherited checks…':'Finalizing proof results…');
     };
-    if(!contexts.length||!inheritedTotal(0))
-      onProgress({checked:0,confirmed:0,inherited:!!inheritedTotal(0)});
-    const result=await check(model,{signal,onProgress,produceContext:true,deferContext:true,contexts});
+    let result;
+    report('Matching saved confirmations to this manuscript…');
+    try {
+      result=await editor.checkConfirmedPublication?.(model,{signal,contexts,kernel,onProgress,report});
+    } catch(error) {
+      signal.throwIfAborted();
+      // Cache/storage or binding failure must not grant a verdict.
+      console.warn('ADA could not reuse this confirmation set.',error);
+    }
+    if(!result){
+      await loadCheckerScript(asset,checker,signal,report);
+      signal.throwIfAborted();
+      const check=window[entry];
+      if(typeof check!=='function')throw new CheckerLoadError('The publication checker could not start.');
+      onProgress({checked:0,confirmed:0,inherited:!!inheritedTotal(contexts[0]?.length||0),reusedImports:contexts[0]?.length||0});
+      // Generating a new import context here would run the entire local
+      // manuscript again after returning its verdict.
+      result=await check(model,{signal,onProgress,contexts});
+    }
     signal.throwIfAborted();
     // The original v53 checker predates kernel fields on both records.
     if ((result?.kernel??'53')!==kernel||result?.python&&(result.python.kernel??'53')!==kernel)
@@ -597,11 +613,11 @@
     const control=new AbortController();
     const {signal}=control;
     try {
-      const result=await promptPanel('Checking proofs',(host,done)=>{
+      const result=await promptPanel('Preparing publication',(host,done)=>{
         const dialog=host.closest('dialog');
         const cancel=()=>{control.abort();done()};
         host.className='cloud-form';
-        host.innerHTML=markupTitle('Checking proofs')+
+        host.innerHTML=markupTitle('Preparing publication')+
           '<p role="status">Loading the publication checker…</p>'+
           '<p class="cloud-help">Checking with <strong class="cloud-kernel">ada.py v'+checker.kernel+
           '</strong>. Cancel to keep this revision private.</p>'+
@@ -614,7 +630,7 @@
         window.addEventListener('pagehide',cancel,{once:true,signal});
         const status=host.querySelector('p[role=status]');
         const report=message=>{status.textContent=message};
-        verifyEdition(raw,editor.getParents(),checker,signal,report,progress,editor.preparePublicationSteps).then(async result=>{
+        verifyEdition(raw,editor.getParents(),checker,signal,report,progress,editor).then(async result=>{
           if (signal.aborted||!dialog.open) return;
           report('Saving proof results to your private draft…');
           const {prepared,python,...results}=result;

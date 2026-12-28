@@ -8,18 +8,24 @@ import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { dirname, join, extname } from 'node:path';
 import { homedir, tmpdir } from 'node:os';
-import {checkAccess, staleSearchModules} from './release-checks.mjs';
+import {d1Failure,parseD1Receipt} from './d1-receipt.mjs';
 
 const mode = process.argv[2] || '';
 if (mode === '--pages-zip' && (process.argv.length !== 4 || !/\.zip$/i.test(process.argv[3])))
   throw Error('Usage: bash deploy.sh --pages-zip FILE.zip');
-if (mode !== '--pages-zip' && (process.argv.length > 3 || !['', '--check', '--github-only', '--cloudflare-only', '--migrate', '--structure-badges', '--standard-specialisations', '--check-revision', '--revise-theories', '--check-cardinals-s2', '--cardinals-s2','--check-rh','--publish-rh','--check-category','--publish-category'].includes(mode)))
+if (mode !== '--pages-zip' && (process.argv.length > 3 || !['', '--check', '--github-only', '--cloudflare-only', '--migrate', '--structure-badges', '--standard-specialisations', '--check-revision', '--revise-theories', '--check-cardinals-s2', '--cardinals-s2','--check-rh','--publish-rh','--check-category','--publish-category','--check-algebra','--publish-algebra'].includes(mode)))
   throw Error('Unexpected deploy option');
+// Ordinary uploads use the files already built in this workspace. Only the
+// explicit check/maintenance paths load the release inspection tools.
+const websiteUpload = ['', '--cloudflare-only', '--github-only'].includes(mode);
+const pagesBundlesWorker = websiteUpload || mode === '--check';
+const uploadOnly = websiteUpload || mode === '--publish-rh';
+const checks = uploadOnly || mode === '--check-rh' ? null : await import('./release-checks.mjs');
 const github = 'https://github.com/ZurabJanelidze/ada.git';
 const tmp = mkdtempSync(join(tmpdir(), 'ada-release-'));
 const release = join(tmp, 'release');
 const repo = join(tmp, 'repo');
-const target = join(tmp, 'cloudflare');
+const target = mode === '--cloudflare-only' ? release : join(tmp, 'cloudflare');
 const pages = join(target, 'public');
 const output = join(tmp, 'wrangler.jsonl');
 const python = process.env.ADA_PYTHON ||
@@ -52,7 +58,6 @@ const hash = s => createHash('sha256').update(s).digest('hex').slice(0, 12);
 const read = file => readFileSync(file, 'utf8').trim();
 const config = JSON.parse(read('wrangler.jsonc'));
 const [db] = config.d1_databases;
-const published = JSON.parse(read('src/editions.json')).map(entry => entry.id);
 
 function run(argv, cwd, { capture = false, env = {} } = {}) {
   const [exe, ...args] = argv;
@@ -98,13 +103,29 @@ function snapshot() {
         !['public/_headers', 'public/_redirects','tools/revision/vocabulary.json','tools/revision/templates.json'].includes(path) &&
         !(path === 'tests/benchmark_iris_report.html' && read(path).includes('id="data">/*DATA*/</script>')))
       throw Error('Unexpected release file. Review it before deploying: ' + path);
-    if (tree === 'public' && file.size > 25 * 1024 * 1024)
+    if (!websiteUpload && tree === 'public' && file.size > 25 * 1024 * 1024)
       throw Error('Oversized static file: ' + path);
     mkdirSync(join(release, dirname(path)), { recursive: true });
     copyFileSync(path, join(release, path));
   }
+  if (mode === '--cloudflare-only') {
+    // No source tree, tests, migrations or GitHub snapshot are needed here.
+    for (const tree of ['public', 'worker']) include(tree, tree);
+    return;
+  }
   for (const tree of Object.keys(allowed)) include(tree, tree);
   for (const file of ['README.md', 'deploy.sh', 'preview.sh', 'wrangler.jsonc', '.gitignore']) include(file);
+  if (!websiteUpload) inspectSnapshot();
+  if (mode === '--github-only') return;
+  mkdirSync(target);
+  const files = websiteUpload ? ['public', 'worker'] : ['public', 'worker', 'migrations', 'wrangler.jsonc'];
+  for (const path of files)
+    cpSync(join(release, path), join(target, path), { recursive: true });
+}
+
+function inspectSnapshot() {
+  const {staleSearchModules} = checks;
+  const published = JSON.parse(read(join(release,'src/editions.json'))).map(entry => entry.id);
   for (const file of ['public/index.html', 'public/editor/index.html', 'public/workspace.html',
       'public/libraries.html', 'public/assets/libraries.js', 'public/assets/libraries.css',
       'worker/libraries.mjs', 'migrations/0016_libraries.sql', 'tests/backend-libraries.test.mjs',
@@ -181,6 +202,8 @@ function snapshot() {
       'migrations/0006_publication_acknowledgements.sql', 'migrations/0007_publication_series.sql', 'public/assets/cover.css',
       'public/assets/checker-version.js','worker/checker.json','tools/deploy.mjs',
       'tools/release-checks.mjs','tools/import_context.py','tools/revision-deploy.mjs','tools/standard-deploy.mjs',
+      'tools/d1-receipt.mjs','tools/rh-upload.mjs','tools/rh-editions.mjs','tools/rh-sql.mjs',
+      'tools/rh-deploy.mjs','tools/rh-package.mjs','tools/rh-insert.mjs','tools/rh-plan.mjs','tools/rh-verify.py','tests/rh-rehearsal.mjs',
       ...['automatic.py','certify.mjs','certify-runtime.mjs','certify-strategy.mjs','certify.py','revise.py','notation.py',
         'shorten.py','shorten-plan.mjs','shorten-write.py','shorten-dependency.py','vocabulary.json','templates.json']
         .map(file=>'tools/revision/'+file)]) {
@@ -279,9 +302,6 @@ function snapshot() {
   const embedded = read(join(release,'public/editor/index.html')).match(/id="library-editions">([^<]+)<\/script>/);
   if (!embedded || JSON.stringify(Object.keys(JSON.parse(embedded[1]))) !== JSON.stringify(published))
     throw Error('Rebuild the editor to match the current Lab.');
-  mkdirSync(target);
-  for (const path of ['public', 'worker', 'migrations', 'wrangler.jsonc'])
-    cpSync(join(release, path), join(target, path), { recursive: true });
 }
 
 function pushGitHub() {
@@ -326,11 +346,17 @@ function writePagesConfig() {
 // Use the same module for Wrangler preview and Cloudflare Pages advanced mode.
 // The Worker routes non-API requests to env.ASSETS. Pages can serve these directly.
 function buildPages() {
-  wr(['deploy', '--dry-run', '--outdir', join(tmp, 'bundle')]);
-  const bundle = read(join(tmp, 'bundle/index.js')).replace(/^\/\/# sourceMappingURL=.*$/gm, '');
-  if (!bundle.includes('env.ASSETS.fetch(request)') || !bundle.includes('builtins'))
-    throw Error('The Worker needs the catalogue and a static asset fallback.');
-  writeFileSync(join(pages, '_worker.js'), bundle);
+  if (pagesBundlesWorker) {
+    // Wrangler bundles this entry in the Pages upload itself. The Worker
+    // source stays outside the static asset directory.
+    writeFileSync(join(pages, '_worker.js'), "export { default } from '../worker/index.mjs';\n");
+  } else {
+    // A standalone ZIP or maintenance release needs the self-contained script.
+    wr(['deploy', '--dry-run', '--outdir', join(tmp, 'bundle')]);
+    const bundle = read(join(tmp, 'bundle/index.js')).replace(/^\/\/# sourceMappingURL=.*$/gm, '');
+    inspectBundle(bundle);
+    writeFileSync(join(pages, '_worker.js'), bundle);
+  }
   writeFileSync(join(pages, '_routes.json'), JSON.stringify({
     version: 1, include: ['/api/*'], exclude: []
   }) + '\n');
@@ -347,7 +373,13 @@ function buildPages() {
   if (mode === '--check' || mode === '--pages-zip') {
     wr(['pages', 'functions', 'build', '--project-directory', target,
       '--build-output-directory', pages, '--outdir', join(tmp, 'pages-validation')]);
+    if (mode === '--check') inspectBundle(read(join(tmp, 'pages-validation/_worker.js')));
   }
+}
+
+function inspectBundle(bundle) {
+  if (!bundle.includes('env.ASSETS.fetch(request)') || !bundle.includes('builtins'))
+    throw Error('The Worker needs the catalogue and a static asset fallback.');
 }
 
 function pagesZip(file) {
@@ -359,8 +391,8 @@ function pagesZip(file) {
 
 // Pages needs the database UUID for the runtime binding. An upload never
 // reads publication rows, applies migrations or rewrites saved editions.
-function configureCloudflare() {
-  checkAccess({
+function inspectAccount() {
+  checks.checkAccess({
     whoami: () => query(['whoami']),
     login: args => wr(args),
     interactive: process.stdin.isTTY && !process.env.CI &&
@@ -369,6 +401,12 @@ function configureCloudflare() {
   const project = query(['pages', 'project', 'list']).find(p => p['Project Name'] === config.name);
   if (!project || project['Git Provider'] !== 'No')
     throw Error('Expected the existing Direct Upload project ' + config.name + ' in this Cloudflare account.');
+}
+
+function configureCloudflare() {
+  if (!uploadOnly) inspectAccount();
+  // The committed configuration intentionally uses a dummy DB UUID.
+  // Resolve the binding for this account without a login or Pages audit.
   let id;
   try { id = query(['d1', 'list']).find(x => x.name === db.database_name)?.uuid; }
   catch (error) {
@@ -394,7 +432,7 @@ function deployCloudflare(configured=false) {
   if(!configured)configureCloudflare();
   console.log('Uploading the website to Cloudflare Pages…');
   // Run outside any Git checkout. Omitting --branch targets the configured production branch.
-  wr(['pages', 'deploy', 'public', '--project-name', config.name, '--no-bundle']);
+  wr(['pages', 'deploy', 'public', '--project-name', config.name, pagesBundlesWorker ? '--bundle' : '--no-bundle']);
   const entries = read(output).split('\n').map(line => JSON.parse(line));
   const deployment = entries.findLast(x => x.type === 'pages-deploy-detailed');
   if (!deployment || deployment.environment !== 'production' || deployment.pages_project !== config.name)
@@ -435,20 +473,17 @@ async function deployStructureBadges(){
 // Explicit maintenance command. Neither the checked files nor the backups
 // belong in a website snapshot. Ordinary uploads never enter this path.
 function maintenanceDB(name){
-  const call=args=>{
+  const call=(args,stage)=>{
     try {
-      const data=JSON.parse(wr(['d1','execute','DB','--remote',...args,'--json'],true,
+      return parseD1Receipt(wr(['d1','execute','DB','--remote',...args,'--json'],true,
         {CI:'true',WRANGLER_LOG:'log',WRANGLER_WRITE_LOGS:'false',WRANGLER_LOG_PATH:join(tmp,'d1-logs')}));
-      if(data.length && data.every(row=>row.success===true && Array.isArray(row.results)))
-        return data.map(row=>row.results);
-    } catch { /* Do not echo SQL, paths containing credentials, or proof data. */ }
-    throw Error('D1 did not confirm the operation. Check connectivity and conflicting editions. Rerun '+mode+' with the same files to verify the stored editions.');
+    } catch(error) { throw d1Failure(error,stage); }
   };
-  const select=sql=>call(['--command',sql]);
-  const apply=sql=>{
+  const select=(sql,stage='reading '+name+' records')=>call(['--command',sql],stage);
+  const apply=(sql,stage='importing the '+name+' SQL file')=>{
     const file=join(tmp,name+'.sql');
     writeFileSync(file,sql,{mode:0o600});
-    call(['--file',file,'--yes']);
+    call(['--file',file,'--yes'],stage);
   };
   return {select,apply};
 }
@@ -499,15 +534,16 @@ async function reviseTheories(){
 }
 
 async function rhProgramme(){
-  const {installRH}=await import('./rh-deploy.mjs');
   if(mode==='--check-rh'){
-    const {checkRH}=await import('../tests/rh-rehearsal.mjs');
-    return checkRH(tmp);
+    const {prepareRH}=await import('./rh-deploy.mjs');
+    return prepareRH(tmp);
   }
+  // Never fall back to verification during publication. The upload module
+  // reads prepared editions and has no dependency on the proof checker.
+  const {uploadRH}=await import('./rh-upload.mjs');
   mkdirSync(pages,{recursive:true});
-  writePagesConfig();
   configureCloudflare();
-  await installRH({tmp,...maintenanceDB('rh')});
+  await uploadRH(maintenanceDB('rh'));
 }
 
 async function categoryTheory(){
@@ -523,7 +559,22 @@ async function categoryTheory(){
   await installCategory({source,tmp,...maintenanceDB('category')});
 }
 
+async function algebra(){
+  const {algebraSources}=await import('./algebra-source.mjs');
+  const {installCategory}=await import('./category-deploy.mjs');
+  const sources=await algebraSources(tmp);
+  if(mode==='--check-algebra'){
+    const {checkAlgebra}=await import('../tests/algebra-rehearsal.mjs');
+    return checkAlgebra(sources,tmp);
+  }
+  mkdirSync(pages,{recursive:true});
+  writePagesConfig();
+  configureCloudflare();
+  await installCategory({sources,tmp,...maintenanceDB('algebra')});
+}
+
 async function main() {
+  if(mode==='--check-algebra'||mode==='--publish-algebra')return algebra();
   if(mode==='--check-category'||mode==='--publish-category')return categoryTheory();
   if(mode==='--publish-rh'||mode==='--check-rh')return rhProgramme();
   if(['--check-cardinals-s2','--cardinals-s2'].includes(mode))return cardinalsS2();

@@ -34,8 +34,10 @@ Worker.prototype.postMessage=function(packet,...args){
 };
 try{
   await input.onchange({target:input});
-  await until(()=>idle()&&release,30000);
+  await until(idle,30000);
+  assert(!analyses,'Opening a manuscript started proof verification');
   limit(2);get('computeAllProofs').click();
+  await until(()=>release,30000);
   await wait(2200);
   assert(!idle()&&!grants.length&&!get('timeLeft').textContent,
     'Inherited preparation consumed the search budget '+get('checkStatus').textContent);

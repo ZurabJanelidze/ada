@@ -7,6 +7,10 @@ from editor_inherited_replay import install as install_replay
 
 def install(html):
     html = install_replay(html)
+    # An editor snapshot can now also supply a publication's Python modules.
+    # The publisher binds v54 separately, even though v53 uses the same names.
+    html = once(html, "family=ada.__version__ if getattr(ada, '__version__', None) in ('55','57','58','59','60') else '53'",
+                "family=getattr(ada, '__version__', '53')")
     # A clash is a source warning. Derive it from the same public names as
     # the editor's vocabulary, without changing the publication checker.
     # A name inside a public law can be bound locally, e.g. x in {x∈A|F(x)}.

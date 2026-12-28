@@ -573,7 +573,8 @@ def build(editor, theories, output):
     compiler = replace_once(compiler, "export const ADAExtend", "const ADAExtend")
     launch = "\n".join([compiler] + [(TOOLS / name).read_text(encoding="utf-8")
                        for name in ("editor_import_updates.js", "editor_autosave.js",
-                                    "editor_extend_ui.js", "editor_library.js")])
+                                    "editor_extend_ui.js", "editor_library.js",
+                                    "editor_published_imports.js", "editor_inherited_modules.js")])
     source = editor.read_text(encoding="utf-8")
     if "# BEGIN VERIFIED IMPORT CONTEXT" in source:
         implementation = (TOOLS / "import_context.py").read_text(encoding="utf-8").rstrip()
@@ -593,7 +594,7 @@ def build(editor, theories, output):
                         f'<script src="../assets/checker-version.js?v=20"></script>\n'
                         f'<script src="../assets/contexts.js?v=30"></script>\n'
                         f'<script src="../assets/edition-stats.js?v=23"></script>\n'
-                        f'<script src="../assets/cloud-editor.js?v=54"></script>\n{boot}')
+                        f'<script src="../assets/cloud-editor.js?v=55"></script>\n{boot}')
     html = style_pdf(style_latex(html, replace_once), replace_once)
     output.parent.mkdir(parents=True, exist_ok=True)
     if output.resolve() in {p.resolve() for p in [editor, *theories]}:
@@ -648,6 +649,11 @@ def build(editor, theories, output):
     html = install_inheritance_cache(html)
     from editor_shorter import install as shorter_proofs
     html = shorter_proofs(html)
+    from editor_status import install as install_editor_status
+    from editor_confirmations import install as install_confirmations
+    html = install_confirmations(install_editor_status(html))
+    from editor_statement_imports import install as install_statement_imports
+    html = install_statement_imports(html)
     output.write_text(opening_screen(html), encoding="utf-8")
     if output.resolve() == (SITE / "public/editor/index.html").resolve():
         from build_publication_export import build as build_export

@@ -86,7 +86,7 @@ test('the explicit Terminal command accepts the Wrangler import receipt and cann
   const site=join(dir,'site');
   for(const folder of ['src','tools','worker'])mkdirSync(join(site,folder),{recursive:true});
   for(const file of ['deploy.sh','wrangler.jsonc','tools/deploy.mjs','tools/release-checks.mjs',
-    'tools/workspace-source.mjs','worker/workspace-source.mjs'])
+    'tools/d1-receipt.mjs','tools/workspace-source.mjs','worker/workspace-source.mjs'])
     copyFileSync(new URL('../'+file,import.meta.url),join(site,file));
   writeFileSync(join(site,'src/editions.json'),'[]');
   // Exercise the Terminal adapter independently of the database fixtures.
@@ -113,6 +113,8 @@ case "$*" in
     echo '[{"success":true,"results":[{"value":1}]},{"success":true,"results":[{"value":2}]}]' ;;
   "d1 execute DB --remote --file "*/standard.sql" --yes --json")
     [[ "$(<"$6")" == "SELECT 3;" ]] || exit 91
+    echo '├ Checking if file needs uploading'
+    echo '│ 🌀 Uploading complete.'
     echo '[{"success":true,"results":[{"Total queries executed":1}],"meta":{},"finalBookmark":"mock"}]'
     echo "done" > "$HOME/receipt" ;;
   *) exit 92 ;;
