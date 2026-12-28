@@ -150,7 +150,14 @@ if __name__ == "__main__":
     view.show()
     view.loadFinished.connect(page.loaded)
     view.load(url)
-    QTimer.singleShot(int(os.getenv("TIMEOUT", "60000")), lambda: page.finish(3))
+    # Offline publication uses its own long-running, cancellable checker.
+    # Other preview tests retain their ordinary wall-clock guard.
+    startup_ms = os.getenv("ADA_PREVIEW_STARTUP_MS")
+    if startup_ms:
+        page.renderProcessTerminated.connect(lambda *_: page.finish(1))
+        QTimer.singleShot(int(startup_ms), lambda: None if page.started else page.finish(3))
+    else:
+        QTimer.singleShot(int(os.getenv("TIMEOUT", "60000")), lambda: page.finish(3))
     status = app.exec()
     view.close()
     view.deleteLater()

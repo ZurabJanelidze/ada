@@ -603,8 +603,7 @@
       for(const event of ['resize','scroll','hashchange'])window.addEventListener(event,()=>close(),{signal});
       return true
     }
-    function showFitch(panel,e){
-      const lines=fitchLines(e,proofCommands());
+    function showFitch(panel,e,lines=fitchLines(e,proofCommands()),first=0,end=lines.length){
       const depth=lines.reduce((d,l)=>Math.max(d,l.depth),1);
       panel.innerHTML='<div class="fitchHead"><strong>Fitch proof</strong>'+
         (results.confirmed.has(e.stamp)?'<span title="'+esc(results.source)+'">'+icon('check',15)+' Confirmed</span>':'')+
@@ -613,8 +612,8 @@
       const tree=panel.querySelector('.fitchProof'),toggle=panel.querySelector('.fitchHead button');
       tree.style.setProperty('--inset','min(24px,'+(26/depth).toFixed(3)+'cqi)');
       const stack=[tree],boxes=[];
-      for(const [i,line] of lines.entries()){
-        const {depth,runs,number,source}=line;
+      for(let i=first;i<end;i++){
+        const line=lines[i],{depth,runs,number,source}=line;
         stack.length=Math.min(stack.length,line.sibling&&depth?depth:depth+1);
         while(stack.length<=depth){
           const scope=document.createElement('div');
@@ -671,13 +670,93 @@
         for(const box of boxes)box.open=expand
       }
     }
-    function openDrawer(node,kind,force=false){
+    // An extension can contain an entire earlier proof in a single paragraph.
+    // Render a bounded group of sentences at a time, with both views cut
+    // at the same step addresses. Keep the full model for references.
+    function longProof(panel,e,kind,address){
+      // Short proofs keep the original single-page view. For the rest,
+      // count the formulas that expand into large KaTeX element trees.
+      const minimumRuns=12000,targetFormulas=1350,minimumFormulas=120;
+      if(e.proof.reduce((n,b)=>n+b.runs.length,0)<minimumRuns)return false;
+      const fitch=kind==='fitch';
+      const lines=fitch?fitchLines(e,proofCommands()):e.proof.flatMap(block=>{
+        const runs=block.runs.filter(r=>!r.italic||r.text!=='Proof.');
+        const parts=block.kind==='proofHeading'?[{runs}]:proofParts(block.row,runs,proofCommands());
+        return parts.map(p=>({...p,block}))
+      });
+      const starts=[0];
+      let size=0,current=address?0:Number(panel.dataset.part||0);
+      for(const [i,line] of lines.entries()){
+        const weight=line.runs.reduce((n,r)=>n+(r.tex&&!r.stepMark?1:0),0);
+        if(weight&&size>minimumFormulas&&size+weight>targetFormulas){starts.push(i);size=0}
+        if(address&&line.runs.some(r=>r.dest===address))current=starts.length-1;
+        size+=weight
+      }
+      if(starts.length<2)return false;
+      const pane=document.createElement('div');
+      function controls(page){
+        const bar=document.createElement('div');
+        bar.className='fitchHead';
+        bar.setAttribute('role','group');
+        bar.setAttribute('aria-label','Proof navigation');
+        const chooser=document.createElement('select');
+        chooser.setAttribute('aria-label','Part of the proof');
+        for(const i of starts.keys()){
+          const option=document.createElement('option');
+          option.textContent='Part '+(i+1)+' of '+starts.length;
+          option.selected=i===page;
+          chooser.append(option)
+        }
+        chooser.onchange=()=>paint(chooser.selectedIndex,true);
+        function button(text,move){
+          const b=document.createElement('button');
+          b.type='button';b.textContent=text;
+          b.disabled=page+move<0||page+move>=starts.length;
+          if(b.disabled)b.style.opacity='.45';
+          b.onclick=()=>paint(page+move,true);
+          return b
+        }
+        bar.append(button('Previous',-1),chooser,button('Next',1));
+        return bar
+      }
+      function paint(page,scroll){
+        const start=starts[page],end=starts[page+1]??lines.length;
+        panel.dataset.part=page;
+        pane.replaceChildren();
+        const top=controls(page);
+        panel.replaceChildren(top,pane,controls(page));
+        if(fitch)showFitch(pane,e,lines,start,end);
+        else{
+          let last,previous,html='';
+          for(let i=start;i<end;i++){
+            const {block,runs,value}=lines[i];
+            if(block!==previous){
+              previous=block;
+              if(last)html+='</'+last+'>';
+              last=block.kind==='proofHeading'?'h5':'p';
+              html+='<'+last+'>'
+            }
+            html+=structureBadge(value,'Step')+proofProse(e,runs,i===lines.length-1)
+          }
+          pane.innerHTML='<div class="math">'+html+'</'+last+'></div>';
+        }
+        attachProofBadge(panel,e);
+        if(scroll){
+          top.querySelector('select').focus({preventScroll:true});
+          top.scrollIntoView({block:'center'})
+        }
+      }
+      paint(Math.min(current,starts.length-1),false);
+      return true
+    }
+    function openDrawer(node,kind,force=false,address){
       const e=lookup.get(node.id),panel=node.querySelector('.drawer');
       const open=force||panel.hidden||panel.dataset.kind!==kind;
       panel.hidden=!open;panel.dataset.kind=kind;
       node.querySelectorAll('button[data-tool][aria-expanded]').forEach(b=>b.setAttribute('aria-expanded',String(open&&b.dataset.tool===kind)));
       panel.replaceChildren();
       if(!open)return;
+      if((kind==='proof'||kind==='fitch')&&longProof(panel,e,kind,address))return;
       if(kind==='code'){
         const pre=document.createElement('pre');pre.textContent=e.source;markSource(pre,e.sourceLines);panel.append(pre)
       }else if(kind==='fitch'){
@@ -692,6 +771,9 @@
         }).join('')+'</div>';
       }else if(kind==='cites')panel.innerHTML=Array.from(e.cited,citation).join('');
       else panel.innerHTML='<dl>'+e.notes.map(n=>'<dt>'+esc(n.token)+'</dt><dd>'+esc(n.text||n.explanation||'')+'</dd>').join('')+'</dl>';
+      attachProofBadge(panel,e)
+    }
+    function attachProofBadge(panel,e){
       const badge=panel.querySelector('.adaQedBadge');
       if(badge)window.ADAProofBadge.attach(badge,()=>item.adaStrategies?.[e.stamp]??recovered?.records[e.stamp],()=>({
         label:label(e)+(results.kernel?' · ada.py v'+results.kernel:'')+(e.title?' · '+e.title:''),
@@ -872,8 +954,11 @@
       input.value=kind.value='';clear.hidden=true;$('.tools kbd').hidden=false;
       render(s);
       $('.entry.selected')?.classList.remove('selected');
-      if(steps.has(hash)&&!document.getElementById(hash))
-        openDrawer(document.getElementById(steps.get(hash).id),'proof',true);
+      if(steps.has(hash)&&!document.getElementById(hash)){
+        const node=document.getElementById(steps.get(hash).id);
+        const view=node.querySelector('.drawer[data-kind="fitch"]:not([hidden])')?'fitch':'proof';
+        openDrawer(node,view,true,hash.slice(5))
+      }
       const goal=document.getElementById(hash);
       goal?.closest('.entry')?.classList.add('selected');
       if(scroll||goal)requestAnimationFrame(()=>goal&&hash!=='overview'?goal.scrollIntoView({block:'start'}):window.scrollTo(0,0));

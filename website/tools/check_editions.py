@@ -135,21 +135,17 @@ def check(raw, ancestors=None, *, produce_context=False, contexts=(), produce_py
         # preview_test.py blocks external requests. Give its interpreter only
         # local runtime paths, never deployment tokens or account settings.
         env = {key: os.environ[key] for key in ('PATH', 'LANG', 'SYSTEMROOT') if key in os.environ}
-        # A fresh deployment may have to check the entire lineage and
-        # construct the first context before any prefix can be reused.
-        limit = 900 if produce_context or produce_python else 250
-        env.update(HOME=folder, TMPDIR=folder, TIMEOUT=str(limit * 1000))
-        try:
-            proc = subprocess.run([sys.executable, '-B', str(HERE / 'preview_test.py'),
-                                   str(page), str(page.with_suffix('.png')), '410', '250', str(js)],
-                                  capture_output=True, env=env, timeout=limit + 20)
-        except subprocess.TimeoutExpired as exc:
-            raise RuntimeError('The offline publication check timed out.') from exc
+        # Guard page startup only. The sandbox and worker guard their
+        # own startup, and a strict replay may need the entire lineage.
+        env.update(HOME=folder, TMPDIR=folder, ADA_PREVIEW_STARTUP_MS='180000')
+        proc = subprocess.run([sys.executable, '-B', str(HERE / 'preview_test.py'),
+                               str(page), str(page.with_suffix('.png')), '410', '250', str(js)],
+                              capture_output=True, env=env)
         if proc.returncode:
             if b"No module named 'PySide6" in proc.stderr:
                 raise RuntimeError('This Python interpreter needs PySide6 for offline checks.')
             if proc.returncode == 3:
-                raise RuntimeError('The offline publication check timed out.')
+                raise RuntimeError('The offline publication page could not start.')
             # Forward only known checker messages. Browser errors can contain
             # manuscript text and must not be copied into deployment logs.
             try:
@@ -157,9 +153,8 @@ def check(raw, ancestors=None, *, produce_context=False, contexts=(), produce_py
             except (ValueError, UnicodeError):
                 failure = None
             if isinstance(failure, dict):
-                for reason in ('The proof check timed out.',
-                               'An inherited theory could not be verified.',
-                               'The publication took too long to prepare.',
+                for reason in ('An inherited theory could not be verified.',
+                               'The publication reader could not start.',
                                'The ADA proof checker could not start.',
                                'Unsupported publication plan.'):
                     if failure.get('message') == 'Error: ' + reason:

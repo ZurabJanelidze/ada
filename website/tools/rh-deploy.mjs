@@ -45,6 +45,14 @@ export function reviewedRH(){
     linkedDigest:'61b79651dfd3abf07c2d544dbcb0e547c8e54797ebd4d6b7073a1e76c22108f3',
     target:'1.66',name:'The reduction through Theorem A with arbitrary formulators'
   });
+  if(existsSync(pathOf('RH_Theorem_C.ada'))){
+    assert(editions.length===3,'Theorem C needs its reviewed predecessor RH_Theorem_B.ada.');
+    editions.push({
+      file:'RH_Theorem_C.ada',id:'9413fd1d-3485-4683-9aaa-49184a313f14',n:84,
+      digest:'c6f254c72b94637fc0d5b0ce8cb0880ebfefd00266790b5f5d6222709ab49a5d',
+      target:'1.88',name:'The reduction through Theorem B with arbitrary formulators'
+    });
+  }
   return editions;
 }
 

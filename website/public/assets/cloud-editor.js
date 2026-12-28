@@ -519,7 +519,7 @@
     if (typeof window.adaReadingModel !== 'function'||typeof check !== 'function')
       throw new CheckerLoadError('The publication checker for ada.py v'+kernel+' could not start. Open the saved draft in a new tab and try publishing again.');
     report('Reading the saved manuscript and its inherited theories…');
-    const [model,hash] = await Promise.all([window.adaReadingModel(raw,parents), sourceHash(raw)]);
+    const [model,hash] = await Promise.all([window.adaReadingModel(raw,parents,{signal}), sourceHash(raw)]);
     signal.throwIfAborted();
     const {verification:plan,rows,counts} = model;
     const integer = n => Number.isSafeInteger(n)&&n>=0;
