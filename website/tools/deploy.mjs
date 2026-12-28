@@ -191,6 +191,8 @@ function inspectSnapshot() {
       'tools/editor_observations.js','tools/depth_references.js',
       'tests/editor-depth-classification.js','tests/publication-depth.js',
       'tests/editor-observation-export.js','tests/publication-observation-export.js',
+      'tests/editor-observation-confirmations.js','tests/editor-observation-editing.js',
+      'tests/editor-selective-confirmations.js',
       'tests/editor-chart-labels.js','tests/editor-observation-views.js','tests/inherited-ranks.js',
       'tools/editor_revision.js','tools/editor_shorter.js','tools/editor_shorter.py',
       'tests/editor-revise-all.js','tests/editor-revise-inherited.js','tests/revision_trace.py',

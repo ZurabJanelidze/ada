@@ -641,7 +641,12 @@ class Notebook{
    })
  }
  margins(all=false){
-   const state=editor.state,rows=structure(state.doc).rows;
+   const state=editor.state;
+   // A frame can arrive before the new pages after Enter or Backspace.
+   // Keep the old pages and their own margins together until mount()
+   // replaces both. The new line numbers address different regions.
+   if(this.mapped?.lines!==state.doc.lines)return;
+   const rows=structure(state.doc).rows;
    const view=proofRecord?.doc===state.doc?proofRecord.view:null;
    if(this.marginLayout!==view?.layout||!this.marginUnits){
      this.marginLayout=view?.layout;

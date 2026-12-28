@@ -312,3 +312,90 @@ async function checkConfirmedPublication(model,{signal,contexts,kernel,onProgres
  result.reusedProofs=reused;
  return result
 }
+
+// After reopening, the worker has no handles. Recover strict receipts from
+// this browser or the matching workspace revision, never from the .ada file.
+// Every local prerequisite must itself have matching evidence in this pass.
+async function sendOpeningEdit(task,prefix){
+ const owner=active,selected=sources,kernel=kernelVersion,{layout,prefixEdits}=task;
+ const units=layout.units.map(u=>({at:u.at,claim:proofClaim(layout.meta[u.claim])}));
+ const snapshot={plan:layout.plan,units,imports:importPayload,groups:importProofs,selected,kernel};
+ const confirmations=[],valid=new Set();
+ try{
+   const [remote]=await Promise.all([workspaceRecordsFor(owner,kernel),...confirmationWrites]);
+   const matches=await workspaceMatches(snapshot,remote);
+   for(const {index,value} of matches){
+     const {at}=units[index];
+     if(prefixEdits.has(index)||at.some(k=>k>=prefix.lines.length)||
+        value.uses.some(([,ref])=>units[ref[0]].claim&&!valid.has(ref[0])))continue;
+     valid.add(index);
+     confirmations.push([at,value.receipt])
+   }
+ }catch{
+   // Missing or incompatible records leave the original proof in the
+   // verification context. A saved badge is never evidence.
+   confirmations.length=0;valid.clear()
+ }
+ if(running!==task)return;
+ if(active!==owner||kernel!==kernelVersion||sources!==selected||
+    task.importSet!==importSet||task.revision!==revision){
+   running=null;busy(false);
+   if(queued&&ready&&!tokenQuery)performCheck();
+   return
+ }
+ // A file can travel to a computer with no receipts. Leave independent
+ // paragraphs out of the check and retain their statements as ordinary
+ // unproved claims. Only the worker can discharge a required premise.
+ const view=currentProofView(),parents=units.map(()=>new Set());
+ const byNumber=new Map(),candidates=new Map(),needed=new Set(prefixEdits);
+ view.children.forEach((children,i)=>{
+   for(const j of children)parents[j].add(i)
+ });
+ for(const u of layout.units){
+   if(u.head>=prefix.lines.length)continue;
+   const row=layout.meta[u.claim];
+   for(const k of u.at)byNumber.set(String(prefix.numbers[k]),u.index);
+   if(valid.has(u.index))continue;
+   if(view.states[u.index]==='confirmed'&&theoremWords.has(row.cmd)&&row.proofGroup?.attached&&row.proofGroup.closed)
+     candidates.set(u.index,u.body.map(k=>String(prefix.numbers[k])));
+   else needed.add(u.index)
+ }
+ // An edit can introduce a citation that was absent from the old graph.
+ for(const u of layout.units)if(u.head<prefix.lines.length&&!valid.has(u.index)){
+   for(const k of u.at)localReferences(prefix.lines[k],n=>{
+     if(byNumber.has(n))parents[u.index].add(byNumber.get(n));
+     return '@'+n
+   })
+ }
+ task.opening={prefix,confirmations,parents,candidates,byNumber,needed};
+ postOpeningEdit(task)
+}
+function postOpeningEdit(task){
+ const {prefix,confirmations,parents,candidates,needed}=task.opening;
+ const required=reach(parents,needed),message=checkPayload(task,false,prefix);
+ const deferred=new Set(message.deferProofLines);
+ for(const [i,body] of candidates)if(!required.has(i))
+   for(const n of body)deferred.add(n);
+ if(deferred.size)message.deferProofLines=[...deferred];
+ if(confirmations.length)message.confirmations=confirmations;
+ task.opening.required=required;
+ worker.postMessage(message)
+}
+// A new implicit premise may only become apparent in the worker's
+// provisional derivation. Add that proof and its ancestors, then retry.
+// Each retry strictly reduces the number of deferred paragraphs.
+function retryOpeningEdit(task,rows){
+ const {byNumber,required,candidates,needed}=task.opening;
+ let retry=false;
+ for(const i of required)for(const k of task.layout.units[i].at)
+   for(const n of rows[k]?.dependencies||[]){
+     const parent=byNumber.get(String(n));
+     if(!required.has(parent)&&candidates.has(parent)){
+       needed.add(parent);retry=true
+     }
+   }
+ if(!retry)return false;
+ task.id=++seq;
+ clearClock();postOpeningEdit(task);
+ return true
+}

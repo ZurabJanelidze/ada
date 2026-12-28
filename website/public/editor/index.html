@@ -5927,9 +5927,11 @@ def check_document(raw):
         publishing = data['id'] == 'confirmed-publication'
         cache.copies = None
         cache.capture_groups = data.get('proofGroups') if isinstance(data['id'], int) or publishing else None
-        if publishing or data['id'] == 'publication-steps' and data.get('confirmations'):
-            cache.strict_insertion = True
-            cache.export_python = cache.requested_replay = publishing
+        editing = isinstance(data['id'], int) and data.get('confirmations')
+        if publishing or data['id'] == 'publication-steps' and data.get('confirmations') or editing:
+            if not editing:
+                cache.strict_insertion = True
+                cache.export_python = cache.requested_replay = publishing
             lines, cache.restored, cache.copies = _resume_confirmations(
                 lines, _session['numbers'], data['confirmations'])
         output=run_document(lines,_session['numbers'],False,
@@ -129311,7 +129313,7 @@ function displayData(data){
  if(Object.keys(styles).length)result.textStyles=styles;
  if(data.renderAll!==undefined&&typeof data.renderAll!=='boolean')return null;
  if(data.renderAll)result.renderAll=true;
- if(data.logicConvention===1)result.logicConvention=1;
+ if([1,2].includes(data.logicConvention))result.logicConvention=data.logicConvention;
  // Older manuscripts show the full citation. Only overrides need saving.
  for(const key of ['showSpecialisations','showPartNumbers','showTheoryNumbers']){
    if(data[key]!==undefined&&typeof data[key]!=='boolean')return null;
@@ -129396,7 +129398,7 @@ function copyDisplays(data){
  }
  return copy
 }
-function hasDisplays(data){return data&&(!!data.depthClasses||!!data.observationUses||data.logicConvention===1||data.definitionParagraphs||!!data.localGraphs||!!data.dependence||!!data.clusterDependence||!!data.subclusterDependence||!data.enabled||data.showSpecialisations===false||data.showPartNumbers===false||data.showTheoryNumbers===false||!!data.numberSections||!!data.numberSubsections||!!data.nestItemNumbers||!!data.headingLevels||!!data.textSize||!!data.renderAll||!!data.textStyles||!!data.latexUnpinned?.length||!!data.implicitPremises?.length||data.entries.length>0||!!data.explanations?.length)}
+function hasDisplays(data){return data&&(!!data.depthClasses||!!data.observationUses||[1,2].includes(data.logicConvention)||data.definitionParagraphs||!!data.localGraphs||!!data.dependence||!!data.clusterDependence||!!data.subclusterDependence||!data.enabled||data.showSpecialisations===false||data.showPartNumbers===false||data.showTheoryNumbers===false||!!data.numberSections||!!data.numberSubsections||!!data.nestItemNumbers||!!data.headingLevels||!!data.textSize||!!data.renderAll||!!data.textStyles||!!data.latexUnpinned?.length||!!data.implicitPremises?.length||data.entries.length>0||!!data.explanations?.length)}
 function saveDisplays(data=active.displays){
  const next=displayData(data);
  if(!next){
@@ -134789,6 +134791,9 @@ const theoremBadges=StateField.define({
        const saved=verdicts;
        verdicts=[];
        for(const [from,to] of moves)if(saved[from])verdicts[to]=saved[from]
+     }else if(proofRecord?.owner===active&&proofRecord.importSet===importSet&&
+              verdicts.some(v=>v?.state==='confirmed')){
+       verdicts=savedVerdicts(editProofView(tr.newDoc,rows))
      }else{
        const old=structure(tr.startState.doc).rows;
        let first=changedFrom(tr);
@@ -139483,7 +139488,7 @@ function hasFirstOrderNotation(doc){
  return firstOrderDocuments.get(doc)
 }
 function hasVisuals(doc=editor?.state.doc){
- return active.displays?.logicConvention===1||active.displays?.implicitPremises?.length||active.displays?.renderAll||active.displays?.latexUnpinned?.length||active.displays?.enabled&&(
+ return [1,2].includes(active.displays?.logicConvention)||active.displays?.implicitPremises?.length||active.displays?.renderAll||active.displays?.latexUnpinned?.length||active.displays?.enabled&&(
    vocabulary?.logical||hasFirstOrderNotation(doc)||active.displays.entries.some(e=>e.tex)||importList().some(item=>item.displays?.enabled&&item.displays.entries.some(e=>e.tex)))
 }
 function visualCatalogue(doc=editor.state.doc){
@@ -140231,7 +140236,7 @@ function givenInputCount(index,target,i,prefix,explicit,facts){
 function premiseLabel(words,length){
  const node=el('span','givenWords');
  node.dataset.sourceLength=String(length);
- if(/^(?:for any|there is some|such that|if|then|and|or|iff|is false|it is false that|true|false)$/i.test(words.trim())){
+ if(/^(?:for any|for all|for some|there is some|there exists|there does not exist|such that|if|then|and|or|iff|is false|it is false that|true|false)$/i.test(words.trim())){
    node.append(el('span',proseClass('inferenceWord',words.trim()),words));
    return node
  }
@@ -140363,9 +140368,9 @@ function proofDetailText(text,marks=[]){
  for(const {from,to} of proofDetailEdits(text,marks).reverse())text=text.slice(0,from)+text.slice(to);
  return text
 }
-// Convention 1 is a reading of one user-language sentence. Every span
+// Both conventions work on one user-language sentence. Every span
 // addresses the original text. Never change a proof step, citation or token.
-function conventionOne(text,masked,marks,env){
+function logicalNotation(text,masked,marks,env){
  if(!/[∀∃¬∧∨⇒⇔⊤⊥]|\b(?:for|if|iff|implies|and|or|there|false|true|contradiction|we)\b/i.test(masked))return [];
  const edits=[],groups=[],clauses=[];
  const spelling={forall:'For any',exists:'There is some',not:'It is false that'};
@@ -140440,6 +140445,26 @@ function conventionOne(text,masked,marks,env){
  const isBinder=k=>k==='forall'||k==='exists'||k==='nexists';
  const hasLogic=a=>a.some(t=>t.kind==='group'?hasLogic(t.children):t.kind!==','&&t.kind!=='atom');
  const group=t=>t?.kind==='group'&&t.bracket==='(';
+ // Check just the declared names, never the applications in the assertion.
+ // The editor recognises P(), R(,), [] and underscore slots, including
+ // slots in infix patterns, and skips commas inside them.
+ function bindsSlots(b){
+   if(env.convention!==2||!b)return false;
+   let found=false;
+   renameList(text,first(b.names),end(b.names),({token})=>{
+     if(displayArgs(token))found=true
+   },true);
+   return found
+ }
+ function namesOnly(a){
+   if(env.convention!==2)return !!a.length&&!!renameToken(take(a));
+   let from=0;
+   for(let i=0;i<=a.length;i++)if(i===a.length||a[i].kind==='and'){
+     if(i===from||!renameToken(take(a.slice(from,i))))return false;
+     from=i+1
+   }
+   return true
+ }
  // A comma in a function application, a list of bound names or a raw
  // argument is never the conjunction of two assertions.
  function binder(a){
@@ -140452,12 +140477,12 @@ function conventionOne(text,masked,marks,env){
    for(let i=1;i<a.length;i++){
      const k=a[i].kind;
      if(k==='if'||k==='have'||k==='such'||k==='then'){
-       if(cut&&i>cut&&!renameToken(take(a.slice(cut,i))))break;
+       if(cut&&i>cut&&!namesOnly(a.slice(cut,i)))break;
        cut=i;skip=k==='if'||k==='have'&&head.kind==='forall'?0:1;break
      }
      if(k===','){
        // Past the first declaration, a filled application begins the matrix.
-       if(cut&&(cut===i||!renameToken(take(a.slice(cut,i)))))break;
+       if(cut&&!namesOnly(a.slice(cut,i)))break;
        cut=i+1;continue
      }
      if(k==='atom'||k==='group'||k==='and')continue;
@@ -140513,9 +140538,32 @@ function conventionOne(text,masked,marks,env){
    return out+readerTex(raw.slice(at))
  }
  function parens(value){return '('+value+')'}
- function formula(a,depth=0){
+ function spoken(a){
+   // Keep the introductory words separate even with "LaTeX for
+   // expressions" on. The print model may otherwise join them back
+   // into a single unbreakable formula with their symbolic parent.
+   const start=edits.length,head=a[0];
+   if(!head.symbol)edits.push({from:head.from,to:head.to,words:text.slice(head.from,head.to)});
+   outer(a,false);
+   edits[start].logicProseEnd=end(a)
+ }
+ // Inside a formulator template the argument may be moved, repeated or
+ // hidden. Keep it self-contained, including the prose of any local binder.
+ function embeddedProse(a){
+   const start=edits.length;
+   outer(a,false);
+   const changes=edits.splice(start).sort((x,y)=>x.from-y.from||x.to-y.to);
+   let from=first(a),tex='';
+   for(const change of changes){
+     if(change.from>from)tex+=atom([{from,to:change.from}]);
+     tex+=change.tex||readerTex(change.words);
+     from=change.to
+   }
+   return tex+(from<end(a)?atom([{from,to:end(a)}]):'')
+ }
+ function formula(a,depth=0,prose=null){
    if(!a.length||depth>64)throw Error('Unfinished logical expression');
-   const sub=b=>formula(b,depth+1),head=a[0],k=head.kind;
+   const sub=b=>formula(b,depth+1,prose),head=a[0],k=head.kind;
    if(!hasLogic(a)&&!a.some(t=>t.kind===','))return atom(a);
    if(k==='have')return sub(a.slice(1));
    // English prefix negation extends to the end of the assertion.
@@ -140537,6 +140585,11 @@ function conventionOne(text,masked,marks,env){
    if(isBinder(k)&&(!head.symbol||a.length===3)){
      const b=binder(a);
      if(!b)throw Error('Missing quantifier body');
+     if(bindsSlots(b)){
+       if(!prose)return embeddedProse(a);
+       prose.push(a);
+       return '\0'
+     }
      const op=k==='forall'?'\\forall ':k==='exists'?'\\exists ':'\\neg\\exists ';
      const matrix=sub(b.body);
      return op+atom(b.names)+'\\,'+(b.body.some(t=>binary[t.kind]||t.kind==='if'||t.kind===',')?parens(matrix):matrix)
@@ -140568,7 +140621,7 @@ function conventionOne(text,masked,marks,env){
      }
      put(args.slice(at));
      function put(arg){
-       if(hasLogic(arg))slots.push({token:'',args:[],from:first(arg)-first(a),to:end(arg)-first(a),logicTex:sub(arg)})
+       if(hasLogic(arg))slots.push({token:'',args:[],from:first(arg)-first(a),to:end(arg)-first(a),logicTex:formula(arg,depth+1)})
      }
    }
    return atom(a,slots)
@@ -140582,8 +140635,27 @@ function conventionOne(text,masked,marks,env){
      else if(body[0].kind==='have')body=body.slice(1);
      else break
    }
-   const tex=formula(body);
+   // Give each non-nullary inference its own text span. The enclosing
+   // formula stays symbolic on both sides and child inferences start fresh.
+   const prose=[];
+   let tex=formula(body,0,prose);
    if(!tex||tex.length>16384)throw Error('Unsupported display');
+   if(prose.length){
+     if(tex==='\0')return spoken(prose[0]);
+     const pieces=tex.split('\0');
+     if(pieces.length!==prose.length+1)throw Error('Unsupported display');
+     const spans=pieces.map((part,i)=>({
+       from:i?end(prose[i-1]):first(a),to:i<prose.length?first(prose[i]):end(a),tex:part
+     }));
+     // A generated delimiter might have no corresponding source character.
+     // In that case keep the whole formula in one typeset span.
+     if(spans.every(s=>s.from<s.to&&s.tex)){
+       edits.push(...spans);
+       for(const phrase of prose)spoken(phrase);
+       return
+     }
+     tex=formula(body)
+   }
    edits.push({from:first(a),to:end(a),tex})
  }
  function words(from,to,value){
@@ -140626,7 +140698,22 @@ function conventionOne(text,masked,marks,env){
        words(end(b.names),first(b.body),k==='forall'?', ':' such that ');
        words(end(b.body),end(a),'')
      }
-     next(b.body,k==='forall'?'matrix':'witness');return
+     let matrix=b.body;
+     const verbal=bindsSlots(b);
+     if(verbal){
+       // Grouping around the whole matrix does not introduce another
+       // binder. "For any P(), we have (P(x) ⇔ P(y))" uses a verbal iff.
+       const content=matrix[0].kind==='have'?matrix.slice(1):matrix;
+       let inner=content;
+       while(inner.length===1&&group(inner[0]))inner=inner[0].children;
+       const split=connective(inner),conditional=inner[0]?.kind==='if'||inner[split]?.kind==='implies';
+       if(inner!==content&&!isBinder(inner[0]?.kind)&&(conditional||binary[inner[split]?.kind])){
+         // The opening parenthesis belongs to the matrix, not "we have".
+         if(matrix!==content&&conditional)words(first(matrix),first(content),'');
+         matrix=inner
+       }
+     }
+     next(matrix,k==='forall'||verbal?'matrix':'witness');return
    }
    if(k==='if')return nested(a);
    // A long list of hypotheses is one clause, regardless of its length.
@@ -140686,12 +140773,13 @@ function readerSpans(text,marks,env,declaration=false){
  if(!env)return details;
  let edits=declaration?[]:premiseEdits(text,marks,env).filter(e=>!details.some(d=>d.from<e.to&&e.from<d.to)).concat(details);
  let masked=expressionMask(text,marks);
- if(!declaration&&env.convention===1){
-   const logic=conventionOne(text,masked,marks,env);
+ if(!declaration&&[1,2].includes(env.convention)){
+   const logic=logicalNotation(text,masked,marks,env);
    if(logic.length){
      // In a symbolic subformula retain its binders. Elsewhere the existing
      // proof abbreviations and their source positions still take priority.
-     edits=edits.filter(e=>!logic.some(p=>p.tex&&p.from<=e.from&&e.to<=p.to));
+     edits=edits.filter(e=>!logic.some(p=>p.tex&&p.from<=e.from&&e.to<=p.to||
+       p.logicProseEnd&&p.from<=e.from&&e.to<=p.logicProseEnd));
      edits=edits.concat(logic.filter(p=>!edits.some(e=>e.from<p.to&&p.from<e.to)))
    }
  }
@@ -143639,7 +143727,8 @@ function localGraph(base){
  // Include actual premise use, even when the author omitted a citation.
  for(const u of units)for(const k of u.at){
    const r=raw.rows[k];
-   for(const n of [...(r.uses||[]),...(r.dependencies||[])])edge(byNumber.get(String(n)),u.index);
+   const uses=k===u.head?display[u.claim]?.uses??r.uses:r.uses;
+   for(const n of [...(uses||[]),...(r.dependencies||[])])edge(byNumber.get(String(n)),u.index);
    if(r.proofOrigin)edge(byNumber.get(r.proofOrigin.slice(1)),u.index);
    localReferences(plan.lines[k],n=>{edge(byNumber.get(n),u.index);return '@'+n});
    const via=byNumber.get(r.provedBy?.slice(1));
@@ -147392,7 +147481,12 @@ class Notebook{
    })
  }
  margins(all=false){
-   const state=editor.state,rows=structure(state.doc).rows;
+   const state=editor.state;
+   // A frame can arrive before the new pages after Enter or Backspace.
+   // Keep the old pages and their own margins together until mount()
+   // replaces both. The new line numbers address different regions.
+   if(this.mapped?.lines!==state.doc.lines)return;
+   const rows=structure(state.doc).rows;
    const view=proofRecord?.doc===state.doc?proofRecord.view:null;
    if(this.marginLayout!==view?.layout||!this.marginUnits){
      this.marginLayout=view?.layout;
@@ -150534,7 +150628,7 @@ function currentProofView(){
      if(prior.context!==view.context)reviewInheritedUses(view,prior.declarations);
      if(proofRecord.doc===doc)inheritOrigins(prior,view);
      setProofView(view)
-   }else setProofView(projectProofView(proofRecord.base,layout),false)
+   }else setProofView(editProofView(doc,meta,layout),false)
  }
  return proofRecord.view
 }
@@ -151459,6 +151553,8 @@ function boot(){
      return
    }
    if(m.kind==='result')receiveTail(m);
+   if(m.kind==='result'&&m.rows&&running?.id===m.id&&running.opening&&running.revision===revision&&
+      running.importSet===importSet&&retryOpeningEdit(running,received.rows))return;
    if(typeof m.id==='string'&&m.id.startsWith('tokens-')){
      if(m.id===tokenQuery?.id){
        const q=tokenQuery;tokenQuery=null;
@@ -152537,7 +152633,7 @@ function retainRanks(tr){
    if(label&&depthClassifiable(row)&&depthClassifiable(old)&&
       (same||row.stamp!==old.stamp&&row.name===old.name&&citationBody(row).s===citationBody(old).s)){
      labels.set(row.stamp,label);
-     if(label==='Observation')moved.set(String(old.n),String(row.n))
+     if(uses||recorded)moved.set(String(old.n),String(row.n))
    }
    if(!same||!old.depth||!uses&&!recorded)continue;
    const before=old.steps||[old],after=row.steps||[row];
@@ -152550,7 +152646,7 @@ function retainRanks(tr){
  const measured=Object.create(null);
  const addresses=recorded&&new Map([...observedAddresses(prior,oldLabels)].map(([n,stamp])=>[stamp,n]));
  for(const [n,next] of steps){
-   const refs=uses?.[n]||[addresses.get(recorded.get(n))];
+   const refs=uses?.[n]||[addresses?.get(recorded?.get(n))];
    const shifted=refs.map(id=>moved.get(id)||(/^[A-Za-z_]/.test(id)?id:null)).filter(Boolean);
    if(shifted.length)measured[next]=shifted
  }
@@ -152732,11 +152828,17 @@ function repaintTheoryScores(labels=false){
 function showMeasuredScores(reading,choice=active.displays.depthClasses){
  if(!currentReading(reading))return;
  const assigned=choice&&assignedDepthClasses(reading,choice.limits.map(BigInt),choice.metric);
- viewScores={...reading,labels:assigned?.labels??null};
+ // A half-written sentence can make later scores temporarily unavailable.
+ // Keep the last label on surviving claims until their scores are readable.
+ // Only measured classifications are eligible for persistence.
+ const pending=pendingRankData(reading.rows);
+ const labels=assigned&&pending?new Map([...pending.labels,...assigned.labels]):assigned?.labels;
+ viewScores={...reading,labels:labels??null};
  // Refresh only the saved presentation for an edited manuscript. Loading
  // a file or showing its scores must never affect its proof certificates.
  const observationUses=measuredObservations(reading,assigned);
  const changed=assigned&&(choice.source!==assigned.settings.source||choice.classes!==assigned.settings.classes||!choice.stamps);
+ if(labels?.size!==assigned?.labels.size){repaintTheoryScores(true);return}
  if((changed||JSON.stringify(observationUses)!==JSON.stringify(active.displays.observationUses))&&
     active.source===reading.doc.toString())
    saveDisplays({...active.displays,depthClasses:assigned?.settings,observationUses});
@@ -156510,6 +156612,9 @@ function projectResult(m,plan){
        // declaration too, just like the result of any other proof.
        target.scope=projected[g.end].scope
      }
+     if(valid&&target.kind==='theorem'&&!target.provedBy&&!target.directCitation&&
+        !target.proofOrigin&&/\bCitation\.$/.test(target.trace||'')&&Array.isArray(header.uses))
+       target.uses=header.uses;
      if(valid&&header.polished)target.polished=header.polished;
      if(valid&&header.proofCost)target.proofCost=header.proofCost;
      else delete target.proofCost;
@@ -156630,35 +156735,49 @@ function trackRequests(update,meta){
    }
  })
 }
+// Cache just the presentation for this edit. The verifier still works
+// from the last checked snapshot and its own dependency graph.
+const editViews=new WeakMap();
+function editProofView(doc,meta,layout){
+ const base=proofRecord.base,cached=editViews.get(doc);
+ if(cached?.base===base&&cached.view.layout.meta===meta)return cached.view;
+ const view=projectProofView(base,layout||localLayout(meta,checkingPlan({meta})));
+ editViews.set(doc,{base,view});
+ return view
+}
 // Re-read pending generated paragraphs after an earlier gap is filled.
 // Their premises can be implicit. Only the checker can release each one.
 function selectPendingProofs(layout,selected){
  const saved=proofRecord?.base;
  if(!selected.size||!saved?.states.includes('dependent'))return;
  const {matches,statements,proofs}=compareLocal(saved.layout,layout);
- const first=Math.min(...selected);
+ const affected=reach(saved.children,Array.from(selected,i=>matches.get(i)));
  for(const u of layout.units){
    const i=u.index,old=matches.get(i);
-   if(i<=first||saved.states[old]!=='dependent'||!saved.generated?.has(old)||
+   if(!affected.has(old)||saved.states[old]!=='dependent'||!saved.generated?.has(old)||
       statements.has(i)||proofs.has(i)||!layout.meta[u.claim].proofGroup?.closed)continue;
    selected.add(i)
  }
 }
-// No proof handles exist immediately after opening a document or for
-// deferred rows beyond the last edit. When reading that context, stop at
-// the last edited proof. The remaining declarations and badges can wait.
+// Opening a saved file restores the dependency graph, but no worker handles.
+// Use that graph to schedule checks, never to supply accepted facts. Include
+// indirect uses, including those of a deleted result at its old position.
 function openingPrefix(task,plan){
- const base=currentBase(),saved=base||proofRecord?.base;
- if(!saved||task.fullCheck||task.pythonReplay||typedTheorem)return plan;
- if(base&&!base.raw.rows.some(r=>r.deferred))return plan;
- const diff=compareLocal(saved.layout,task.layout);
- if(diff.removed.size||diff.statements.size||!diff.proofs.size)return plan;
- for(const i of diff.proofs){
-   const u=task.layout.units[i];
-   if(!task.meta[u.claim].proofGroup&&!wholeRequest(task.layout,u))return plan;
+ const saved=proofRecord?.base;
+ if(!saved||task.fullCheck||task.pythonReplay||typedTheorem||
+    proofRecord.owner!==active||proofRecord.importSet!==importSet)return plan;
+ const {layout}=task,{matches,statements,proofs,removed}=compareLocal(saved.layout,layout);
+ const selected=new Set([...statements,...proofs]),roots=new Set(removed);
+ for(const i of selected){
+   if(!localStatement(layout.units[i]))return plan;
+   if(matches.has(i))roots.add(matches.get(i))
  }
- selectPendingProofs(task.layout,diff.proofs);
- return proofPrefix(task,plan,diff.proofs)
+ if(!selected.size&&!roots.size)return plan;
+ for(const i of roots)if(!localStatement(saved.layout.units[i]))return plan;
+ const affected=reach(saved.children,roots);
+ for(const [i,old] of matches)if(affected.has(old))selected.add(i);
+ if(!selected.size)return plan;
+ return proofPrefix(task,plan,selected)
 }
 // Check the editable transcription against exactly the same claims as its
 // original command. Use the remapped positions after the command is replaced.
@@ -156953,7 +157072,9 @@ function dispatchCheck(){
    return
  }
  const prefix=openingPrefix(running,plan);
- busy(true);worker.postMessage(checkPayload(running,false,prefix,prefix===plan?key:null))
+ busy(true);
+ if(running.prefixEdits&&!running.boolean)sendOpeningEdit(running,prefix);
+ else worker.postMessage(checkPayload(running,false,prefix,prefix===plan?key:null))
 }
 $('#run').onclick=()=>{
  if(running||queued){stopCheck();return}
@@ -158254,11 +158375,11 @@ function openDisplaySettings(){
  }
  const switches=el('div','dsSwitches');
  const logic=el('div','dsLogic'),convention=el('select'),logicLabel=el('label','','Logical notation');
- const logicHelp=el('span','','Convention 1 uses words at the outer level and symbols in nested inferences.');
+ const logicHelp=el('span');
  logicLabel.htmlFor=convention.id='dsLogicConvention';
  logicHelp.id='dsLogicHelp';convention.setAttribute('aria-describedby',logicHelp.id);
- convention.append(new Option('As written',''),new Option('Convention 1','1'));
- convention.value=active.displays.logicConvention===1?'1':'';
+ convention.append(new Option('As written',''),new Option('Convention 1','1'),new Option('Convention 2','2'));
+ convention.value=String(active.displays.logicConvention||'');
  convention.onchange=()=>{
    drawPreview();notice('The wiki and PDF use the setting saved at publication.')
  };
@@ -158399,7 +158520,11 @@ function openDisplaySettings(){
    const samples={number:number+'.',stepNumber:step,theoremRef:'Theorem '+number,citation:'Axiom-Definition '+number};
    sample.replaceChildren(key==='expression'?mathSample(textKinds.get(key).sample):styledWord(key,samples[key]));
    const heading=el('div'),proof=el('div');
-   const premise=()=>convention.value==='1'?[mathSample('∀y X(y)',true)]:
+   logicHelp.textContent=convention.value==='2'?
+     'Nested inferences use symbols unless they bind a formulator with argument slots, such as P().':
+     convention.value==='1'?'Use words at the outer level and symbols in nested inferences.':
+     'Keep the notation in the manuscript.';
+   const premise=()=>convention.value?[mathSample('∀y X(y)',true)]:
      ['(',styledWord('forAny','for any'),' ',mathSample('y'),', ',mathSample('X(y)'),')'];
    heading.append(styledWord('theorem'),' ',styledWord('number',number+'.'),' ',styledWord('forAny'),' ',
      mathSample('x'),', ',mathSample('X()'),', ',styledWord('if','if'),' ',...premise(),' ',
@@ -158409,7 +158534,13 @@ function openDisplaySettings(){
      styledWord('conclude'),' ',styledWord('by','by'),' ',styledWord('citation',step+(showPartNumbers?'#3':'')));
    if(showSpecialisations)proof.append(' ',styledWord('with','with'),' ',mathSample('x'));
    proof.append(': ',mathSample('X(x)'),styledWord('stop'),' ',styledWord('qed'),'.');
-   example.replaceChildren(heading,proof)
+   const equality=el('div');
+   equality.append(mathSample('a = b'),' ',styledWord('iff','iff'),' ');
+   if(convention.value==='1')equality.append(mathSample('∀P() (P(a) ⇒ P(b))',true));
+   else equality.append('(',styledWord('forAny','for any'),' ',mathSample('P()'),', ',
+     styledWord('if','if'),' ',mathSample('P(a)'),' ',styledWord('then','then'),' ',mathSample('P(b)'),')');
+   equality.append(styledWord('stop'));
+   example.replaceChildren(heading,proof,equality)
  }
  const rows=new Map();
  function choose(k){
@@ -158488,7 +158619,7 @@ function openDisplaySettings(){
  function saveChanges(){
    if(!validColour()||apply.disabled)return;
    const ok=saveDisplays({...active.displays,renderAll:formulas,textStyles:styles,showSpecialisations,showPartNumbers,
-     logicConvention:convention.value==='1'?1:undefined,
+     logicConvention:Number(convention.value)||undefined,
      showTheoryNumbers,numberSections,numberSubsections,nestItemNumbers:!nest.disabled&&nestItemNumbers});
    syncTextStyles();syncMathMode();refreshVisuals();refreshNumbering();closeDialog();
    if(!ok)blink('Use Save to keep these display settings in the .ada file.')
@@ -161063,7 +161194,8 @@ Theorem P({(a)(b)(c)}).</pre>
  <p>Open the proof dropdown beside <b>Proof output</b>. Choose <b>No A</b> for handwritten proofs or other proofs without Ada generation credit, or <b>No S</b> for non-saturated proofs. Click the count to go to the next match. Each proof counts once per category. Gaps and inherited proofs are skipped. Unassessed proofs are excluded from the saturation count.</p>
  <p>Choose <b>Theory → Complexity</b> to see this draft’s own complexity and rank its declarations. <b>Depth</b> starts with the proof’s own complexity and adds each local theorem’s full depth once per use. An inherited theorem can justify a step, but its proof adds no depth. <b>Substantiality</b> multiplies depth by proof complexity. Select a bar or row and choose <b>Improve proof</b>. You can also put the cursor in a proof and choose <b>Proof → Improve proof</b>. Each available engine tries the goal under your current time and badge settings. Review the old and new complexities before deciding whether to replace the proof.</p>
  <p>Choose <b>View → Complexity and depth</b> to show complexity (C) and local proof depth (D) in the margin. In <b>Theory → Complexity</b>, classify results by proof complexity, depth or substantiality. Adjust the four sliders or enter the minimum scores for Lemma, Proposition and Theorem. Equal scores stay together. <b>Confirm labels</b> saves the criterion, cutoffs and labels in the .ada file for use by inheriting theories. <b>Original labels</b> restores the original wording.</p>
- <p>Notebook, Source, the wiki, PDF and LaTeX show observation statements and omit their proofs and steps using observations. [ADA] shows every proof and step. Choose <b>View → Show omitted proof steps</b> to inspect or edit them in Notebook or Source. This switch leaves PDF and LaTeX unchanged. The saved manuscript and checker retain the full proof. Theorem-definitions appear as Definition and retain their proofs.</p>
+ <p>Notebook, Source, the wiki, PDF and LaTeX show observation statements and omit their proofs and deductions that use observations. If every deduction in a completed proof uses an observation, only the statement remains. The <b>Proof</b> heading and <b>QED</b> disappear too.</p>
+ <p>Choose <b>View → Show omitted proof steps</b> to inspect or edit the full proof in Notebook or Source. This switch leaves PDF and LaTeX unchanged. [ADA], the saved manuscript and the checker retain every step. Theorem-definitions appear as Definition and retain their proofs.</p>
  <p>Choose <b>Proof → Revise all proofs…</b> or <b>Revise all proofs…</b> in the complexity chart. Select <b>Substantiality</b> (the default) or <b>Proof complexity</b>, then <b>Start revision</b>. Ada works in manuscript order, skipping shared or detached proofs, naming introductions and proofs she cannot verify or measure. Each available engine gets the current search time per local proof and follows your badge settings. In Substantiality mode, earlier improvements update the depths used for later comparisons. Review the verified improvements. Choose <b>Apply revisions</b> to check and apply them together or <b>Cancel</b> to keep the draft unchanged. One <b>Undo</b> restores all originals.</p>
  <p>Open <b>Proof</b> for automatic checking, inserting steps, proof strategies and deleting proofs. <b>Check after search</b> is on initially. Turn it off to insert generated steps as unchecked text. Choose <b>Confirm</b> beside a theorem or <b>Recheck all</b> when ready. Publication still requires verification. <b>Find</b> and <b>Check</b> show the time spent searching and checking generated text. For one theorem, Find shows elapsed search time. For parallel searches on different theorems, it adds the time spent by each worker.</p>
  <p><b>Compute all proofs</b> looks for missing proofs in manuscript order and keeps written proofs and conjectures. <b>Proof search time</b> sets a shared limit of up to 10 hours, including local checking. The slider moves in seconds up to one minute, then in progressively larger steps. <b>Find proof</b> gives one theorem the full selected time, up to 10 hours. Changing the time during an individual search restarts that search. Moving the slider during a batch changes its total allowance and keeps the time already spent. The countdown starts after inherited theories are ready. The main search works in order with no individual timeout. It moves on when the engine finds a proof or exhausts its methods.</p>
@@ -164681,7 +164813,7 @@ function latexDocument(notify=()=>{},forPDF=false,notebook=false,nativeRow=null)
      let depth=0,at=first.from,tex='',matched=false,words='';
      for(let j=i;j<ordered.length;j++){
        const p=ordered[j];
-       if(p.ref||p.from<at||p.stop||p.tex&&hasLayout(p.tex))break;
+       if(p.logicProseEnd||p.ref||p.from<at||p.stop||p.tex&&hasLayout(p.tex))break;
        words+=raw.slice(at,p.from);
        if(p.words!==undefined)words+=p.words;
        else if(p.tex){
@@ -168881,6 +169013,93 @@ async function checkConfirmedPublication(model,{signal,contexts,kernel,onProgres
    r.confirmedReplay?[[k,r.confirmedReplay]]:[]));
  result.reusedProofs=reused;
  return result
+}
+
+// After reopening, the worker has no handles. Recover strict receipts from
+// this browser or the matching workspace revision, never from the .ada file.
+// Every local prerequisite must itself have matching evidence in this pass.
+async function sendOpeningEdit(task,prefix){
+ const owner=active,selected=sources,kernel=kernelVersion,{layout,prefixEdits}=task;
+ const units=layout.units.map(u=>({at:u.at,claim:proofClaim(layout.meta[u.claim])}));
+ const snapshot={plan:layout.plan,units,imports:importPayload,groups:importProofs,selected,kernel};
+ const confirmations=[],valid=new Set();
+ try{
+   const [remote]=await Promise.all([workspaceRecordsFor(owner,kernel),...confirmationWrites]);
+   const matches=await workspaceMatches(snapshot,remote);
+   for(const {index,value} of matches){
+     const {at}=units[index];
+     if(prefixEdits.has(index)||at.some(k=>k>=prefix.lines.length)||
+        value.uses.some(([,ref])=>units[ref[0]].claim&&!valid.has(ref[0])))continue;
+     valid.add(index);
+     confirmations.push([at,value.receipt])
+   }
+ }catch{
+   // Missing or incompatible records leave the original proof in the
+   // verification context. A saved badge is never evidence.
+   confirmations.length=0;valid.clear()
+ }
+ if(running!==task)return;
+ if(active!==owner||kernel!==kernelVersion||sources!==selected||
+    task.importSet!==importSet||task.revision!==revision){
+   running=null;busy(false);
+   if(queued&&ready&&!tokenQuery)performCheck();
+   return
+ }
+ // A file can travel to a computer with no receipts. Leave independent
+ // paragraphs out of the check and retain their statements as ordinary
+ // unproved claims. Only the worker can discharge a required premise.
+ const view=currentProofView(),parents=units.map(()=>new Set());
+ const byNumber=new Map(),candidates=new Map(),needed=new Set(prefixEdits);
+ view.children.forEach((children,i)=>{
+   for(const j of children)parents[j].add(i)
+ });
+ for(const u of layout.units){
+   if(u.head>=prefix.lines.length)continue;
+   const row=layout.meta[u.claim];
+   for(const k of u.at)byNumber.set(String(prefix.numbers[k]),u.index);
+   if(valid.has(u.index))continue;
+   if(view.states[u.index]==='confirmed'&&theoremWords.has(row.cmd)&&row.proofGroup?.attached&&row.proofGroup.closed)
+     candidates.set(u.index,u.body.map(k=>String(prefix.numbers[k])));
+   else needed.add(u.index)
+ }
+ // An edit can introduce a citation that was absent from the old graph.
+ for(const u of layout.units)if(u.head<prefix.lines.length&&!valid.has(u.index)){
+   for(const k of u.at)localReferences(prefix.lines[k],n=>{
+     if(byNumber.has(n))parents[u.index].add(byNumber.get(n));
+     return '@'+n
+   })
+ }
+ task.opening={prefix,confirmations,parents,candidates,byNumber,needed};
+ postOpeningEdit(task)
+}
+function postOpeningEdit(task){
+ const {prefix,confirmations,parents,candidates,needed}=task.opening;
+ const required=reach(parents,needed),message=checkPayload(task,false,prefix);
+ const deferred=new Set(message.deferProofLines);
+ for(const [i,body] of candidates)if(!required.has(i))
+   for(const n of body)deferred.add(n);
+ if(deferred.size)message.deferProofLines=[...deferred];
+ if(confirmations.length)message.confirmations=confirmations;
+ task.opening.required=required;
+ worker.postMessage(message)
+}
+// A new implicit premise may only become apparent in the worker's
+// provisional derivation. Add that proof and its ancestors, then retry.
+// Each retry strictly reduces the number of deferred paragraphs.
+function retryOpeningEdit(task,rows){
+ const {byNumber,required,candidates,needed}=task.opening;
+ let retry=false;
+ for(const i of required)for(const k of task.layout.units[i].at)
+   for(const n of rows[k]?.dependencies||[]){
+     const parent=byNumber.get(String(n));
+     if(!required.has(parent)&&candidates.has(parent)){
+       needed.add(parent);retry=true
+     }
+   }
+ if(!retry)return false;
+ task.id=++seq;
+ clearClock();postOpeningEdit(task);
+ return true
 }
 
 // Private workspace confirmations belong to one open document. Never copy

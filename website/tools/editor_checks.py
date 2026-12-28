@@ -254,6 +254,15 @@ def live_checks(html):
     code = Path(__file__).with_suffix('.js').read_text(encoding='utf-8')
     marker = 'function checkPayload(task,expand=false,plan=checkingPlan(task),key=null){'
     html = once(html, marker, code + marker)
+    # Project the last checked graph before CodeMirror draws the edit. Losing
+    # the suffix here briefly offers Confirm on every later theorem.
+    marker = '     }else{\n       const old=structure(tr.startState.doc).rows;\n       let first=changedFrom(tr);'
+    html = once(html, marker, '''     }else if(proofRecord?.owner===active&&proofRecord.importSet===importSet&&
+              verdicts.some(v=>v?.state==='confirmed')){
+       verdicts=savedVerdicts(editProofView(tr.newDoc,rows))
+''' + marker)
+    html = once(html, '   }else setProofView(projectProofView(proofRecord.base,layout),false)',
+                '   }else setProofView(editProofView(doc,meta,layout),false)')
     html = once(html, ' trackProofEdits(update,after,cut);', ' trackRequests(update,after);\n trackProofEdits(update,after,cut);')
     html = once(html, 'function restoreProofs(){', 'function restoreProofs(){\n editedRequests.clear();')
     html = once(html, 'function recordCheckedProofs(base){', 'function recordCheckedProofs(base){\n editedRequests.clear();')
@@ -266,6 +275,18 @@ def live_checks(html):
     html = once(html, '   m.rows=rows.slice();projectResult(m,sent?.plan)',
                 '''   if(task?.prefixEdits)extendPrefix(task,m,received);
    else{m.rows=rows.slice();projectResult(m,sent?.plan)}''')
+    # A theorem that repeats a fact may have been accepted by implicit
+    # citation before the checker also verified its own independent proof.
+    # Use the latter's actual inputs for the editing graph. The original
+    # strict rows and confirmation receipts remain unchanged.
+    marker = '     if(valid&&header.polished)target.polished=header.polished;'
+    html = once(html, marker, r'''     if(valid&&target.kind==='theorem'&&!target.provedBy&&!target.directCitation&&
+        !target.proofOrigin&&/\bCitation\.$/.test(target.trace||'')&&Array.isArray(header.uses))
+       target.uses=header.uses;
+''' + marker)
+    html = once(html, '   for(const n of [...(r.uses||[]),...(r.dependencies||[])])edge(',
+                '''   const uses=k===u.head?display[u.claim]?.uses??r.uses:r.uses;
+   for(const n of [...(uses||[]),...(r.dependencies||[])])edge(''')
     html = once(html, '   const target=g.attached?projected[g.claim]:null;',
                 '''   if(header.deferred)continue;
    const target=g.attached?projected[g.claim]:null;''')

@@ -18,35 +18,49 @@ function trackRequests(update,meta){
    }
  })
 }
+// Cache just the presentation for this edit. The verifier still works
+// from the last checked snapshot and its own dependency graph.
+const editViews=new WeakMap();
+function editProofView(doc,meta,layout){
+ const base=proofRecord.base,cached=editViews.get(doc);
+ if(cached?.base===base&&cached.view.layout.meta===meta)return cached.view;
+ const view=projectProofView(base,layout||localLayout(meta,checkingPlan({meta})));
+ editViews.set(doc,{base,view});
+ return view
+}
 // Re-read pending generated paragraphs after an earlier gap is filled.
 // Their premises can be implicit. Only the checker can release each one.
 function selectPendingProofs(layout,selected){
  const saved=proofRecord?.base;
  if(!selected.size||!saved?.states.includes('dependent'))return;
  const {matches,statements,proofs}=compareLocal(saved.layout,layout);
- const first=Math.min(...selected);
+ const affected=reach(saved.children,Array.from(selected,i=>matches.get(i)));
  for(const u of layout.units){
    const i=u.index,old=matches.get(i);
-   if(i<=first||saved.states[old]!=='dependent'||!saved.generated?.has(old)||
+   if(!affected.has(old)||saved.states[old]!=='dependent'||!saved.generated?.has(old)||
       statements.has(i)||proofs.has(i)||!layout.meta[u.claim].proofGroup?.closed)continue;
    selected.add(i)
  }
 }
-// No proof handles exist immediately after opening a document or for
-// deferred rows beyond the last edit. When reading that context, stop at
-// the last edited proof. The remaining declarations and badges can wait.
+// Opening a saved file restores the dependency graph, but no worker handles.
+// Use that graph to schedule checks, never to supply accepted facts. Include
+// indirect uses, including those of a deleted result at its old position.
 function openingPrefix(task,plan){
- const base=currentBase(),saved=base||proofRecord?.base;
- if(!saved||task.fullCheck||task.pythonReplay||typedTheorem)return plan;
- if(base&&!base.raw.rows.some(r=>r.deferred))return plan;
- const diff=compareLocal(saved.layout,task.layout);
- if(diff.removed.size||diff.statements.size||!diff.proofs.size)return plan;
- for(const i of diff.proofs){
-   const u=task.layout.units[i];
-   if(!task.meta[u.claim].proofGroup&&!wholeRequest(task.layout,u))return plan;
+ const saved=proofRecord?.base;
+ if(!saved||task.fullCheck||task.pythonReplay||typedTheorem||
+    proofRecord.owner!==active||proofRecord.importSet!==importSet)return plan;
+ const {layout}=task,{matches,statements,proofs,removed}=compareLocal(saved.layout,layout);
+ const selected=new Set([...statements,...proofs]),roots=new Set(removed);
+ for(const i of selected){
+   if(!localStatement(layout.units[i]))return plan;
+   if(matches.has(i))roots.add(matches.get(i))
  }
- selectPendingProofs(task.layout,diff.proofs);
- return proofPrefix(task,plan,diff.proofs)
+ if(!selected.size&&!roots.size)return plan;
+ for(const i of roots)if(!localStatement(saved.layout.units[i]))return plan;
+ const affected=reach(saved.children,roots);
+ for(const [i,old] of matches)if(affected.has(old))selected.add(i);
+ if(!selected.size)return plan;
+ return proofPrefix(task,plan,selected)
 }
 // Check the editable transcription against exactly the same claims as its
 // original command. Use the remapped positions after the command is replaced.

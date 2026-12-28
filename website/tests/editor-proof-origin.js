@@ -243,13 +243,19 @@ const recovered=record(await download());
 assert(!recovered.generated?.slice(-2).includes('1')&&recovered.codes==='------ccccc'&&
   JSON.stringify(recovered.strategies)===JSON.stringify(strategies),'Corrupt origin handling');
 
-// Adding headings outside ADA leaves the original header intact. Later line
-// addresses change, so their verdicts require review but their origins survive.
+// Legacy records used physical addresses and cannot authenticate moved
+// commands. Current records match the same formal commands across headings.
+const legacyHeadings=first.replace(/^\/\/ @proofs v1 (.*)$/m,(_,json)=>{
+  const record=JSON.parse(json);delete record.status;
+  return '// @proofs v1 '+JSON.stringify(record)
+});
+await open(legacyHeadings.replace(plain,section),'Legacy headings');
+checkOrigins(await download(),'Legacy headings',generated,'------ccrrr');
 await open(first.replace(plain,section),'External');
 const external=await download();
-checkOrigins(external,'External headings',generated,'------ccrrr');
+checkOrigins(external,'External headings',generated,'------ccccc');
 await open(external,'External copy');
-checkOrigins(await download(),'Reopen external headings',generated,'------ccrrr');
+checkOrigins(await download(),'Reopen external headings',generated,'------ccccc');
 click('run');await until(idle,30000);
 checkOrigins(await download(),'Recheck external headings',generated,'------ccccc');
 

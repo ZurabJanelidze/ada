@@ -9,6 +9,7 @@ import gc
 import re
 from collections import ChainMap
 from contextlib import redirect_stdout
+from copy import deepcopy
 from io import StringIO
 from time import monotonic
 from types import SimpleNamespace
@@ -32,7 +33,7 @@ _strict_replay = engine._saved_derivation
 _fresh_outputs = engine._fresh_outputs
 
 
-def _protect_introductions(lines):
+def _reserved_outputs(lines):
     # With the imports' private spellings absent, a generated witness name
     # can otherwise consume a later explicit name or witness. Add only the
     # upcoming spellings to the allocator's private exclusion set. The
@@ -41,6 +42,10 @@ def _protect_introductions(lines):
                 (m := re.match(r'\s*Introduce\s+(\w+[₀-₉]+)\s*=', line, re.I))}
     reserved.update(m[1] for line in lines if
                     (m := re.search(r'\bcalling the witness (\w+[₀-₉]+)', line, re.I)))
+    return reserved
+
+
+def _protect_introductions(reserved):
     if not reserved:
         return _fresh_outputs
 
@@ -131,14 +136,47 @@ def _align_inputs(argument, goal, recipe, refs):
 engine._saved_derivation = _align_inputs
 
 
-# Only an explicit revision request retains a draft. The editor terminates
-# this private reader at the end of comparison or when the manuscript changes.
+# A revision trial always refers to its own frozen reference manuscript.
+# Live measurements have a separate, single undo cursor in the editor worker.
 _revision = None
+_live = None
+
+
+def _catalogue(imports):
+    context = engine._prepare_document(False, imports, 0, None, catalogue=True)
+    if 'importError' in context:
+        raise ValueError(context['importError'])
+    return context
+
+
+def _resume_scores(saved, imports, reserved, lines, numbers, replay):
+    # A new witness spelling near the end can affect allocations even in
+    # otherwise identical earlier steps. Rewind all local commands then.
+    if saved is None or saved.imports != imports:
+        context = _catalogue(imports)
+        saved = SimpleNamespace(context=context, run=engine._Run(context['options']),
+                                imports=deepcopy(imports), registry=ada._Exp,
+                                notebook=ada._notebook, reserved=reserved, keys=[])
+    ada._Exp, ada._notebook, ada._expNo = saved.registry, saved.notebook, saved.run.expno
+    recipes = deepcopy(replay)
+    keys = [(n, line, recipes.get(n)) for n, line in zip(numbers, lines)]
+    start = 0
+    if reserved == saved.reserved:
+        for old, new in zip(saved.keys, keys):
+            if old != new:
+                break
+            start += 1
+    saved.run.undo(start)
+    saved.keys, saved.reserved = keys, reserved
+    return saved
 
 
 def measure(plan, progress=lambda done: None, units=ada.complexityUnits):
     """Return integer hundredths, completion flags and theorem uses by address."""
-    global _revision
+    global _revision, _live
+    # Only a successful, explicitly incremental request can be resumed.
+    saved, _live = _live, None
+    incremental = plan.get('incremental') and not (plan.get('revision') or plan.get('endRevision'))
     if _revision is not None and (plan.get('revision') or plan.get('endRevision')):
         # Let the combined manuscript reuse the memory of the reference
         # run, including cycles held by the context and undo log.
@@ -161,13 +199,16 @@ def measure(plan, progress=lambda done: None, units=ada.complexityUnits):
                 if _revision is None:
                     raise ValueError('No reference manuscript for this proof.')
                 return _revision.trial(str(plan['trial']), lines, numbers, units)
-            context = engine._prepare_document(False, imports, 0, None, catalogue=True)
-            if 'importError' in context:
-                raise ValueError(context['importError'])
+            reserved = _reserved_outputs(lines)
+            replay = plan.get('replayLines') or {}
+            if incremental:
+                saved = _resume_scores(saved, imports, reserved, lines, numbers, replay)
+                context = saved.context
+            else:
+                context = _catalogue(imports)
             budget = engine._DocumentBudget(None)
-            budget.memory = SimpleNamespace(structure_replay=plan.get('replayLines') or {},
-                                            search_lines=set())
-            records = [None] * len(lines)
+            budget.memory = SimpleNamespace(structure_replay=replay, search_lines=set())
+            records = None if incremental else [None] * len(lines)
             last = monotonic()
 
             def notify(index):
@@ -177,11 +218,16 @@ def measure(plan, progress=lambda done: None, units=ada.complexityUnits):
                     progress(index)
                     last = now
 
-            engine._fresh_outputs = _protect_introductions(lines)
+            engine._fresh_outputs = _protect_introductions(reserved)
             draft = _Revision(lines, numbers, context, imports) if plan.get('revision') else None
+            resume = saved.run if incremental else draft.run if draft else None
             rows, _, frame = engine._run_lines(
                 lines, numbers, **context['options'], seconds=0, report=budget,
-                expand=False, records=records, progress=notify, resume=draft.run if draft else None)
+                expand=False, records=records, progress=notify, resume=resume)
+            if incremental:
+                # A later QED can change an earlier claim. Read all current
+                # events, including the prefix, to refresh depth and omissions.
+                records = [getattr(step, 'event', None) for step in resume.log]
             step_uses = {} if plan.get('stepUses') else None
             result = _values(lines, rows, records, numbers, frame, units, context, imports,
                              draft=draft, step_uses=step_uses)
@@ -190,6 +236,8 @@ def measure(plan, progress=lambda done: None, units=ada.complexityUnits):
             if draft:
                 _revision = draft
         progress(len(lines))
+        if incremental:
+            _live = saved
         return result
     finally:
         engine._fresh_outputs = _fresh_outputs
@@ -561,7 +609,7 @@ class _Revision:
         trial = self._seek(start)
         budget = engine._DocumentBudget(None)
         budget.memory = SimpleNamespace(structure_replay={}, search_lines=set())
-        engine._fresh_outputs = _protect_introductions(lines)
+        engine._fresh_outputs = _protect_introductions(_reserved_outputs(lines))
         lines, numbers = self.lines[:start] + lines, self.numbers[:start] + numbers
         records = [None] * len(lines)
         try:

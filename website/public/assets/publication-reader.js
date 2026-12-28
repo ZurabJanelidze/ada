@@ -7,16 +7,17 @@
   const authorLink = (id,stamp='') => 'publication.html?id='+encodeURIComponent(id)+(stamp?'#item-'+encodeURIComponent(stamp):'');
   const label = r => r.kind+(r.visible?' '+r.visible:'');
   const originsURL=new URL('reader-origins.js?v=9',document.currentScript.src);
-  const displayURL=new URL('reader-display.js?v=2',document.currentScript.src);
+  const displayURL=new URL('reader-display.js?v=3',document.currentScript.src);
   // The proof checker pins the original reader. Load the additional
   // typesetter once, and select a reader afresh for each saved edition.
+  const usesLogicalNotation=displays=>[1,2].includes(displays?.logicConvention);
   let displayReader;
   async function editionReader(displays){
-    if(displays?.logicConvention!==1)return window.adaReadingModel;
+    if(!usesLogicalNotation(displays))return window.adaReadingModel;
     if(typeof window.adaDisplayModel==='function')return window.adaDisplayModel;
     return displayReader??=new Promise((resolve,reject)=>{
       const script=document.createElement('script');
-      const fail=()=>reject(Error('Could not load Convention 1. Reload this publication to try again.'));
+      const fail=()=>reject(Error('Could not load the published logical notation. Reload this publication to try again.'));
       script.src=displayURL.href;
       script.onload=()=>typeof window.adaDisplayModel==='function'?resolve(window.adaDisplayModel):fail();
       script.onerror=fail;
@@ -197,7 +198,7 @@
     for(const [i,item] of snapshots.entries()){
       const verified=model.verification.imports[i],id=verified?.publicationId;
       if(!item||!verified||(!cited.has(id)&&!premises.size)||item.alias!==verified.alias||item.source!==verified.source)continue;
-      if(cited.has(id)&&item.displays?.logicConvention===1)importDisplays.set(id,item.displays);
+      if(cited.has(id)&&usesLogicalNotation(item.displays))importDisplays.set(id,item.displays);
       const data=item.displays?.depthClasses;
       if(!data)continue;
       const lines=item.source.split(/\r?\n/),classes=checkedClasses(data,lines);

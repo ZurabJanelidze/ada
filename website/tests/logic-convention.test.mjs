@@ -50,17 +50,58 @@ const examples=[
   ['If (there does not exist y such that P(y)) then Q(x)','If ¬∃y P(y) then Q(x)'],
   ['∀(x)(∃(z)(R(x,z) ∧ Q(x)))','For any x, ∃z(R(x,z) ∧ Q(x))']
 ];
+const higher=[
+  ['If (for any P(), if P(a) then P(b)) then (for any y, if A(y) then B(y))',
+   'If (for any P(), if P(a) then P(b)) then ∀y(A(y) ⇒ B(y))'],
+  ['A(a) iff (for any x, X(), we have X(x) is false or X(x))',
+   'A(a) iff (for any x, X(), we have X(x) is false or X(x))'],
+  ['A(a) iff (for any x, y and P(), if P(x) then P(y))',
+   'A(a) iff (for any x, y and P(), if P(x) then P(y))'],
+  ['A(a) iff (there exists R(,) such that R(a,b) and R(b,a))',
+   'A(a) iff (there exists R(,) such that R(a,b) and R(b,a))'],
+  ['A(a) iff (there does not exist F() such that F(a) or F(b))',
+   'A(a) iff (there does not exist F() such that F(a) or F(b))'],
+  ['If (for any x, if (for any P(), if P(x) then (for any y, if P(y) then P(x))) then A(x)) then B(a)',
+   'If ∀x((for any P(), if P(x) then ∀y(P(y) ⇒ P(x))) ⇒ A(x)) then B(a)'],
+  ['For any p, q, we have ((p = q) iff (for any P(), we have (P(p) ⇔ P(q))))',
+   'For any p, q, we have (p = q) ⇔ (for any P(), we have (P(p) iff P(q)))'],
+  ['If (for any P(), P(a) ⇒ P(b)) then A(b)','If (for any P(), if P(a) then P(b)) then A(b)'],
+  ['If (for any P(), we have (P(a) implies P(b))) then A(a)',
+   'If (for any P(), (if P(a) then P(b))) then A(a)'],
+  ['If (for any P(), we have (for any x, if P(x) then P(a))) then A(a)',
+   'If (for any P(), we have ∀x(P(x) ⇒ P(a))) then A(a)'],
+  ['If (there is some P() such that P(a) implies P(b)) then A(a)',
+   'If (there is some P() such that if P(a) then P(b)) then A(a)'],
+  ['If (for any x, if A(x) then (there is some P() such that P(x) and P(a))) then B(a)',
+   'If ∀x(A(x) ⇒ (there is some P() such that P(x) and P(a))) then B(a)'],
+  ['If (for any () ⋅ (), if a ⋅ b then b ⋅ a) then A(a)','If (for any () ⋅ (), if a ⋅ b then b ⋅ a) then A(a)'],
+  ['If (for any P[], if P(a) then P(b)) then A(a)','If (for any P[], if P(a) then P(b)) then A(a)'],
+];
+const firstOnly=[
+  ['If (for any P(), if P(a) then P(b)) then (for any y, if A(y) then B(y))',
+   'If ∀P()(P(a) ⇒ P(b)) then ∀y(A(y) ⇒ B(y))'],
+  ['A(a) iff (there exists R(,) such that R(a,b) and R(b,a))',
+   'A(a) iff ∃R(,)(R(a,b) ∧ R(b,a))']
+];
 
-for(const renderAll of [false,true])test('outer wording and scoped operands, LaTeX for expressions '+renderAll,async()=>{
-  const raw=file(examples.map(([body],i)=>'Theorem 1.'+(i+1)+'. '+body+'.').join('\n'),{renderAll});
+for(const logicConvention of [1,2])
+for(const renderAll of [false,true])test('Convention '+logicConvention+' with LaTeX for expressions '+renderAll,async()=>{
+  const cases=examples.concat(logicConvention===2?higher:firstOnly);
+  const raw=file(cases.map(([body],i)=>'Theorem 1.'+(i+1)+'. '+body+'.').join('\n'),{renderAll,logicConvention});
   const book=await display(raw);
   const statements=content(book);
-  assert.equal(statements.length,examples.length);
-  for(const [i,[input,expected]] of examples.entries())
+  assert.equal(statements.length,cases.length);
+  for(const [i,[input,expected]] of cases.entries())
     assert.equal(statements[i],strip('Theorem 1.'+(i+1)+'. '+expected+'.'),input);
   const original=await verify(raw);
   assert.equal(JSON.stringify(book.verification),JSON.stringify(original.verification));
   assert.equal(JSON.stringify(book.rows),JSON.stringify(original.rows))
+});
+
+test('the local list of declarations survives implicit premise display',async()=>{
+  const source='Theorem 1.1. If (for any P(), x, if P(a) and P(b) then P(x)) then A(a).';
+  const options={logicConvention:2,implicitPremises:[{theory:'1',enabled:true,exceptTokens:[]}]};
+  assert.equal(content(await display(file(source,options)))[0],strip(source))
 });
 
 test('proof commands and local references keep their source addresses',async()=>{

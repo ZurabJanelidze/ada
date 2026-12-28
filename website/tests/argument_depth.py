@@ -32,6 +32,80 @@ class ProofDepth(TestCase):
         self.assertIsNotNone(result['theoryUnits'])
         return result['citations']
 
+    def check_edits(self, plans, starts):
+        """Compare all outputs with cold reads and record the actual replay boundary."""
+        read = self.worker.measure
+        plans = [dict(plan, stepUses=True) for plan in plans]
+        expected = [read(plan) for plan in plans]
+        run = self.worker.engine._run_lines
+        visited = []
+
+        def inspect(lines, numbers, *args, **kwargs):
+            if not kwargs.get('prefix'):
+                visited.append(len(kwargs['resume'].rows))
+            return run(lines, numbers, *args, **kwargs)
+
+        with patch.object(self.worker.engine, '_run_lines', inspect):
+            for i, plan in enumerate(plans):
+                with self.subTest(edit=i):
+                    self.assertEqual(read(dict(plan, incremental=True)), expected[i])
+        self.assertEqual(visited, starts)
+        return expected
+
+    def test_live_edits_rewind_proof_closure_and_implicit_premises(self):
+        lines = self.chain + ['Theorem R(a)', 'Proof !checking @7', 'Conclude by @4 with a',
+                              'QED', 'Proof of @7 by @8', 'Theorem @7']
+        broken = lines[:8] + ['Conclude by @4 with b'] + lines[9:]
+        earlier = lines[:4] + ['Axiom P(b)'] + lines[5:]
+        edits = [lines, lines[:9], lines, broken, lines, earlier, lines, lines]
+        results = self.check_edits([self.plan(edit) for edit in edits], [0, 9, 9, 8, 8, 4, 4, 12])
+        self.assertEqual(results[0]['stepUses'], {'9': ['6']})
+        self.assertIsNone(results[1]['values']['7'][1])
+        self.assertEqual(results[3]['stepUses'], {})
+
+    def test_live_scores_follow_replay_and_address_changes(self):
+        lines = self.chain + ['Theorem R(a)', 'Proof !checking @7', 'Prove @7',
+                              'QED', 'Proof of @7 by @8']
+        replay = [['apply', '[c][Q[c]]:[R[c]]', ['a'], []], ['restate', '[R[a]]']]
+        plain = self.plan(lines)
+        checked = self.plan(lines, replayLines={'9': replay})
+        renamed = self.plan(lines, replayLines={'9.1': replay})
+        renamed['numbers'][8] = '9.1'
+        results = self.check_edits([plain, checked, plain, checked, renamed], [0, 8, 8, 8, 8])
+        self.assertIsNone(results[0]['theoryUnits'])
+        self.assertIsNotNone(results[1]['theoryUnits'])
+        self.assertEqual(results[-1]['stepUses'], {'9.1': ['6']})
+
+    def test_live_scores_reuse_only_identical_imports_and_protected_names(self):
+        base = self.plan(self.chain, alias='Base', title='Earlier', theorems=['6'])
+        lines = ['Theory Child', 'Theorem R(a) by @Base.4 with a']
+        first = self.plan(lines, imports=[base])
+        more = self.plan(lines + ['Theorem @2'], imports=[base])
+        renamed = self.plan(lines + ['Introduce U₁ = a'], imports=[base])
+        other = self.plan(lines, imports=[dict(base, theorems=[])])
+        prepare = self.worker.engine._prepare_document
+        with patch.object(self.worker.engine, '_prepare_document', wraps=prepare) as catalogue:
+            plans = [first, more, renamed, more, other]
+            results = self.check_edits(plans, [0, 2, 0, 0, 0])
+            self.assertEqual(catalogue.call_count, len(plans) + 2)
+        self.assertEqual(results[0]['citations']['2'], ['Base.6'])
+        self.assertEqual(results[-1]['citations']['2'], [])
+
+    def test_live_scores_do_not_replace_revision_or_retain_a_failed_cursor(self):
+        read = self.worker.measure
+        lines = self.chain + ['Theorem R(a) by @4 with a']
+        frozen = read(self.plan(lines, revision=True))
+        live = self.plan(self.chain, incremental=True)
+        read(live)
+        with self.assertRaises(ValueError):
+            read(dict(live, lines=[]))
+        self.assertIsNone(self.worker._live)
+        read(live)
+        trial = dict(trial='7', lines=lines[-1:], numbers=['7'])
+        self.assertEqual(read(trial)['citations']['7'], frozen['citations']['7'])
+        self.assertIsNone(self.worker._live)
+        self.assertEqual(read(self.plan(lines, endRevision=True)), frozen)
+
     def test_repeated_references_inline_and_across_subproofs(self):
         lines = self.chain + [
             'Theorem R(a)', 'Proof !checking @7', 'Proof',

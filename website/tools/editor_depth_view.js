@@ -41,7 +41,7 @@ function retainRanks(tr){
    if(label&&depthClassifiable(row)&&depthClassifiable(old)&&
       (same||row.stamp!==old.stamp&&row.name===old.name&&citationBody(row).s===citationBody(old).s)){
      labels.set(row.stamp,label);
-     if(label==='Observation')moved.set(String(old.n),String(row.n))
+     if(uses||recorded)moved.set(String(old.n),String(row.n))
    }
    if(!same||!old.depth||!uses&&!recorded)continue;
    const before=old.steps||[old],after=row.steps||[row];
@@ -54,7 +54,7 @@ function retainRanks(tr){
  const measured=Object.create(null);
  const addresses=recorded&&new Map([...observedAddresses(prior,oldLabels)].map(([n,stamp])=>[stamp,n]));
  for(const [n,next] of steps){
-   const refs=uses?.[n]||[addresses.get(recorded.get(n))];
+   const refs=uses?.[n]||[addresses?.get(recorded?.get(n))];
    const shifted=refs.map(id=>moved.get(id)||(/^[A-Za-z_]/.test(id)?id:null)).filter(Boolean);
    if(shifted.length)measured[next]=shifted
  }
@@ -236,11 +236,17 @@ function repaintTheoryScores(labels=false){
 function showMeasuredScores(reading,choice=active.displays.depthClasses){
  if(!currentReading(reading))return;
  const assigned=choice&&assignedDepthClasses(reading,choice.limits.map(BigInt),choice.metric);
- viewScores={...reading,labels:assigned?.labels??null};
+ // A half-written sentence can make later scores temporarily unavailable.
+ // Keep the last label on surviving claims until their scores are readable.
+ // Only measured classifications are eligible for persistence.
+ const pending=pendingRankData(reading.rows);
+ const labels=assigned&&pending?new Map([...pending.labels,...assigned.labels]):assigned?.labels;
+ viewScores={...reading,labels:labels??null};
  // Refresh only the saved presentation for an edited manuscript. Loading
  // a file or showing its scores must never affect its proof certificates.
  const observationUses=measuredObservations(reading,assigned);
  const changed=assigned&&(choice.source!==assigned.settings.source||choice.classes!==assigned.settings.classes||!choice.stamps);
+ if(labels?.size!==assigned?.labels.size){repaintTheoryScores(true);return}
  if((changed||JSON.stringify(observationUses)!==JSON.stringify(active.displays.observationUses))&&
     active.source===reading.doc.toString())
    saveDisplays({...active.displays,depthClasses:assigned?.settings,observationUses});

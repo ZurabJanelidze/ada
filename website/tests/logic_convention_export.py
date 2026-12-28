@@ -1,4 +1,4 @@
-"""Offline regression for the published LaTeX and PDF display convention.
+"""Offline regression for the published LaTeX and PDF display conventions.
 
 From ADA_Website run /opt/anaconda3/bin/python -B tests/logic_convention_export.py
 after building the publication export asset.
@@ -23,12 +23,13 @@ const source=[
   'Formulators 1.1. P(), Q().',
   'Theorem 1.2. For any x, if P(x) then (for any y, if Q(y) then P(y)).',
   'Theorem 1.3. ∀(x)(P(x) ⇒ P(x)).',
-  '[1.3.1] Let x be such that P(x). Conclude as in [1.3.1]#2. We have shown that for any x, if P(x) then P(x). QED.'
+  '[1.3.1] Let x be such that P(x). Conclude as in [1.3.1]#2. We have shown that for any x, if P(x) then P(x). QED.',
+  'Theorem 1.4. For any x, if (for any h, b, P(h) iff (for any R(,), if (for any i, j, R(i,j)) then R(h,b))) then P(x).'
 ].join('\n');
 const results=[];
-for(const convention of [false,true,false]){
+for(const convention of [0,1,2,0]){
   const settings={enabled:true,entries:[]};
-  if(convention)settings.logicConvention=1;
+  if(convention)settings.logicConvention=convention;
   const raw='// @displays v1 '+JSON.stringify(settings)+'\n'+source;
   const item={title:'Logic',version:1,publishedAt:'2026-01-10T00:00:00Z'};
   const tex=await (await window.adaExportEdition(raw,'tex',item)).text();
@@ -62,14 +63,15 @@ def exports(tmp):
 
 def check(tmp, results):
     app = QGuiApplication([])
-    assert [item['convention'] for item in results] == [False, True, False]
+    assert [item['convention'] for item in results] == [0, 1, 2, 0]
+    assert results[1]['tex'][:3] == results[2]['tex'][:3], 'The two conventions differ outside the mixed example'
     original = None
     for index, item in enumerate(results):
         path = tmp / f'edition-{index}.pdf'
         path.write_bytes(base64.b64decode(item['pdf']))
         pdf = QPdfDocument(app)
         assert pdf.load(str(path)) == QPdfDocument.Error.None_
-        statement, symbolic, proof = item['tex']
+        statement, symbolic, proof, mixed = item['tex']
         assert 'Theorem 1.2.' in statement and 'Theorem 1.3.' in symbolic, item['tex']
         assert 'For any ' in statement and ' if ' in statement and ' then ' in statement, statement
         assert r'\adadest{5.1}' in proof and r'\adaref{5.1}{Step 1\#2}' in proof, proof
@@ -82,7 +84,7 @@ def check(tmp, results):
         elif item['convention']:
             assert rendered != original, 'The printed page kept its previous display'
         else:
-            assert item['tex'] == results[0]['tex'], 'The original edition picked up Convention 1'
+            assert item['tex'] == results[0]['tex'], 'The original edition picked up a display convention'
         links = QPdfLinkModel()
         links.setDocument(pdf)
         links.setPage(page)
@@ -99,13 +101,22 @@ def check(tmp, results):
             assert r'\forall' not in symbolic and r'\Rightarrow' not in symbolic, symbolic
             assert 'Theorem1.2.Foranyx,ifP(x)then∀y(Q(y)⇒P(y)).' in text, text
             assert 'Theorem1.3.Foranyx,ifP(x)thenP(x).' in text, text
+            if item['convention'] == 1:
+                assert mixed.count(r'\forall') == 3 and 'for any ' not in mixed, mixed
+                assert re.search(r'\\forall\s*R\(,\)', mixed), mixed
+                assert '∀h,b(P(h)⇔(∀R(,)((∀i,jR(i,j))⇒R(h,b))))thenP(x).' in text, text
+            else:
+                assert mixed.count(r'\forall') == 2 and 'for any ' in mixed, mixed
+                assert '∀h,b(P(h)⇔(foranyR(,),if∀i,jR(i,j)thenR(h,b)))thenP(x).' in text, text
         else:
             assert 'for any ' in statement and r'\forall' not in statement and r'\Rightarrow' not in statement, statement
             assert r'\forall' in symbolic and r'\Rightarrow' in symbolic, symbolic
             assert 'Theorem1.2.Foranyx,ifP(x)then(foranyy,ifQ(y)thenP(y)).' in text, text
             assert 'Theorem1.3.∀x(P(x)⇒P(x)).' in text, text
+            assert r'\forall' not in mixed and mixed.count('for any ') == 3, mixed
+            assert 'foranyR(,),if(foranyi,j,R(i,j))thenR(h,b)' in text, text
         pdf.close()
-        print(('Convention 1' if item['convention'] else 'Original'), 'LaTeX and PDF OK')
+        print((f"Convention {item['convention']}" if item['convention'] else 'Original'), 'LaTeX and PDF OK')
 
 
 if __name__ == '__main__':

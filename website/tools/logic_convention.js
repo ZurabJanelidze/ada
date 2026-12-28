@@ -1,6 +1,6 @@
-// Convention 1 is a reading of one user-language sentence. Every span
+// Both conventions work on one user-language sentence. Every span
 // addresses the original text. Never change a proof step, citation or token.
-function conventionOne(text,masked,marks,env){
+function logicalNotation(text,masked,marks,env){
  if(!/[∀∃¬∧∨⇒⇔⊤⊥]|\b(?:for|if|iff|implies|and|or|there|false|true|contradiction|we)\b/i.test(masked))return [];
  const edits=[],groups=[],clauses=[];
  const spelling={forall:'For any',exists:'There is some',not:'It is false that'};
@@ -75,6 +75,26 @@ function conventionOne(text,masked,marks,env){
  const isBinder=k=>k==='forall'||k==='exists'||k==='nexists';
  const hasLogic=a=>a.some(t=>t.kind==='group'?hasLogic(t.children):t.kind!==','&&t.kind!=='atom');
  const group=t=>t?.kind==='group'&&t.bracket==='(';
+ // Check just the declared names, never the applications in the assertion.
+ // The editor recognises P(), R(,), [] and underscore slots, including
+ // slots in infix patterns, and skips commas inside them.
+ function bindsSlots(b){
+   if(env.convention!==2||!b)return false;
+   let found=false;
+   renameList(text,first(b.names),end(b.names),({token})=>{
+     if(displayArgs(token))found=true
+   },true);
+   return found
+ }
+ function namesOnly(a){
+   if(env.convention!==2)return !!a.length&&!!renameToken(take(a));
+   let from=0;
+   for(let i=0;i<=a.length;i++)if(i===a.length||a[i].kind==='and'){
+     if(i===from||!renameToken(take(a.slice(from,i))))return false;
+     from=i+1
+   }
+   return true
+ }
  // A comma in a function application, a list of bound names or a raw
  // argument is never the conjunction of two assertions.
  function binder(a){
@@ -87,12 +107,12 @@ function conventionOne(text,masked,marks,env){
    for(let i=1;i<a.length;i++){
      const k=a[i].kind;
      if(k==='if'||k==='have'||k==='such'||k==='then'){
-       if(cut&&i>cut&&!renameToken(take(a.slice(cut,i))))break;
+       if(cut&&i>cut&&!namesOnly(a.slice(cut,i)))break;
        cut=i;skip=k==='if'||k==='have'&&head.kind==='forall'?0:1;break
      }
      if(k===','){
        // Past the first declaration, a filled application begins the matrix.
-       if(cut&&(cut===i||!renameToken(take(a.slice(cut,i)))))break;
+       if(cut&&!namesOnly(a.slice(cut,i)))break;
        cut=i+1;continue
      }
      if(k==='atom'||k==='group'||k==='and')continue;
@@ -148,9 +168,32 @@ function conventionOne(text,masked,marks,env){
    return out+readerTex(raw.slice(at))
  }
  function parens(value){return '('+value+')'}
- function formula(a,depth=0){
+ function spoken(a){
+   // Keep the introductory words separate even with "LaTeX for
+   // expressions" on. The print model may otherwise join them back
+   // into a single unbreakable formula with their symbolic parent.
+   const start=edits.length,head=a[0];
+   if(!head.symbol)edits.push({from:head.from,to:head.to,words:text.slice(head.from,head.to)});
+   outer(a,false);
+   edits[start].logicProseEnd=end(a)
+ }
+ // Inside a formulator template the argument may be moved, repeated or
+ // hidden. Keep it self-contained, including the prose of any local binder.
+ function embeddedProse(a){
+   const start=edits.length;
+   outer(a,false);
+   const changes=edits.splice(start).sort((x,y)=>x.from-y.from||x.to-y.to);
+   let from=first(a),tex='';
+   for(const change of changes){
+     if(change.from>from)tex+=atom([{from,to:change.from}]);
+     tex+=change.tex||readerTex(change.words);
+     from=change.to
+   }
+   return tex+(from<end(a)?atom([{from,to:end(a)}]):'')
+ }
+ function formula(a,depth=0,prose=null){
    if(!a.length||depth>64)throw Error('Unfinished logical expression');
-   const sub=b=>formula(b,depth+1),head=a[0],k=head.kind;
+   const sub=b=>formula(b,depth+1,prose),head=a[0],k=head.kind;
    if(!hasLogic(a)&&!a.some(t=>t.kind===','))return atom(a);
    if(k==='have')return sub(a.slice(1));
    // English prefix negation extends to the end of the assertion.
@@ -172,6 +215,11 @@ function conventionOne(text,masked,marks,env){
    if(isBinder(k)&&(!head.symbol||a.length===3)){
      const b=binder(a);
      if(!b)throw Error('Missing quantifier body');
+     if(bindsSlots(b)){
+       if(!prose)return embeddedProse(a);
+       prose.push(a);
+       return '\0'
+     }
      const op=k==='forall'?'\\forall ':k==='exists'?'\\exists ':'\\neg\\exists ';
      const matrix=sub(b.body);
      return op+atom(b.names)+'\\,'+(b.body.some(t=>binary[t.kind]||t.kind==='if'||t.kind===',')?parens(matrix):matrix)
@@ -203,7 +251,7 @@ function conventionOne(text,masked,marks,env){
      }
      put(args.slice(at));
      function put(arg){
-       if(hasLogic(arg))slots.push({token:'',args:[],from:first(arg)-first(a),to:end(arg)-first(a),logicTex:sub(arg)})
+       if(hasLogic(arg))slots.push({token:'',args:[],from:first(arg)-first(a),to:end(arg)-first(a),logicTex:formula(arg,depth+1)})
      }
    }
    return atom(a,slots)
@@ -217,8 +265,27 @@ function conventionOne(text,masked,marks,env){
      else if(body[0].kind==='have')body=body.slice(1);
      else break
    }
-   const tex=formula(body);
+   // Give each non-nullary inference its own text span. The enclosing
+   // formula stays symbolic on both sides and child inferences start fresh.
+   const prose=[];
+   let tex=formula(body,0,prose);
    if(!tex||tex.length>16384)throw Error('Unsupported display');
+   if(prose.length){
+     if(tex==='\0')return spoken(prose[0]);
+     const pieces=tex.split('\0');
+     if(pieces.length!==prose.length+1)throw Error('Unsupported display');
+     const spans=pieces.map((part,i)=>({
+       from:i?end(prose[i-1]):first(a),to:i<prose.length?first(prose[i]):end(a),tex:part
+     }));
+     // A generated delimiter might have no corresponding source character.
+     // In that case keep the whole formula in one typeset span.
+     if(spans.every(s=>s.from<s.to&&s.tex)){
+       edits.push(...spans);
+       for(const phrase of prose)spoken(phrase);
+       return
+     }
+     tex=formula(body)
+   }
    edits.push({from:first(a),to:end(a),tex})
  }
  function words(from,to,value){
@@ -261,7 +328,22 @@ function conventionOne(text,masked,marks,env){
        words(end(b.names),first(b.body),k==='forall'?', ':' such that ');
        words(end(b.body),end(a),'')
      }
-     next(b.body,k==='forall'?'matrix':'witness');return
+     let matrix=b.body;
+     const verbal=bindsSlots(b);
+     if(verbal){
+       // Grouping around the whole matrix does not introduce another
+       // binder. "For any P(), we have (P(x) ⇔ P(y))" uses a verbal iff.
+       const content=matrix[0].kind==='have'?matrix.slice(1):matrix;
+       let inner=content;
+       while(inner.length===1&&group(inner[0]))inner=inner[0].children;
+       const split=connective(inner),conditional=inner[0]?.kind==='if'||inner[split]?.kind==='implies';
+       if(inner!==content&&!isBinder(inner[0]?.kind)&&(conditional||binary[inner[split]?.kind])){
+         // The opening parenthesis belongs to the matrix, not "we have".
+         if(matrix!==content&&conditional)words(first(matrix),first(content),'');
+         matrix=inner
+       }
+     }
+     next(matrix,k==='forall'||verbal?'matrix':'witness');return
    }
    if(k==='if')return nested(a);
    // A long list of hypotheses is one clause, regardless of its length.

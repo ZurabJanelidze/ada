@@ -70,9 +70,11 @@ def install(html):
     html = once(html, marker, """        publishing = data['id'] == 'confirmed-publication'
         cache.copies = None
         cache.capture_groups = data.get('proofGroups') if isinstance(data['id'], int) or publishing else None
-        if publishing or data['id'] == 'publication-steps' and data.get('confirmations'):
-            cache.strict_insertion = True
-            cache.export_python = cache.requested_replay = publishing
+        editing = isinstance(data['id'], int) and data.get('confirmations')
+        if publishing or data['id'] == 'publication-steps' and data.get('confirmations') or editing:
+            if not editing:
+                cache.strict_insertion = True
+                cache.export_python = cache.requested_replay = publishing
             lines, cache.restored, cache.copies = _resume_confirmations(
                 lines, _session['numbers'], data['confirmations'])
 """ + marker)
@@ -109,6 +111,14 @@ def install(html):
     js = (HERE/'editor_confirmations.js').read_text().replace('/* PUBLICATION_VERDICTS */', verdict)
     js += '\n' + (HERE/'editor_workspace_confirmations.js').read_text()
     html = once(html, 'function workspaceAPI(resolvedParents){', js + '\nfunction workspaceAPI(resolvedParents){')
+    html = once(html, ' busy(true);worker.postMessage(checkPayload(running,false,prefix,prefix===plan?key:null))',
+                ''' busy(true);
+ if(running.prefixEdits&&!running.boolean)sendOpeningEdit(running,prefix);
+ else worker.postMessage(checkPayload(running,false,prefix,prefix===plan?key:null))''')
+    marker = "   if(m.kind==='result')receiveTail(m);"
+    html = once(html, marker, marker + '''
+   if(m.kind==='result'&&m.rows&&running?.id===m.id&&running.opening&&running.revision===revision&&
+      running.importSet===importSet&&retryOpeningEdit(running,received.rows))return;''')
     html = once(html, ' teamEconomy(task,rows);', ''' captureConfirmations(task,rows);
  teamEconomy(task,rows);''')
     return html
