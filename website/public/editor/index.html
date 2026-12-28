@@ -1264,9 +1264,9 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
  .dsNumberBar output{font-size:11.5px;column-gap:5px}
  .dsNumberBar output span+span::before{margin-right:5px}
 }
-@media(max-height:540px){
+@media(max-height:620px){
  .dsDialog #body{overflow-y:auto}
- .dsForm{min-height:535px}
+ .dsForm{min-height:615px}
  .dsForm .dsFoot{position:sticky;bottom:0;background:white;z-index:2}
 }
 .dsToggle{padding:0 3px;height:30px;gap:10px;font-size:13px}
@@ -3345,6 +3345,13 @@ body:has(#source[data-language=notebook])>#toast{position:fixed;bottom:0;max-wid
  #nbWebPreview .nbPdfBar :is(button,a){min-width:21px;padding:0 3px}
  #source #nbTools:has(#nbLivePdf) #nbMode{max-width:clamp(54px,calc(100cqi - 266px),153px)}
 }
+</style>
+<style data-editor-only>
+.dsLogic{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;padding:0 3px 4px}
+.dsLogic label{font-size:13px;font-weight:650}
+.dsLogic select{font:inherit;font-size:13px;color:var(--ink);background:white;border:1px solid #cdd9df;border-radius:7px;padding:4px 8px;cursor:pointer}
+.dsLogic select:focus-visible{outline:2px solid var(--teal);outline-offset:1px}
+.dsLogic span{flex:1 1 250px;font-size:12.5px;color:var(--sub)}
 </style>
 <style data-editor-only>
 body:has(#am-chart[open]){overflow:hidden}
@@ -129304,6 +129311,7 @@ function displayData(data){
  if(Object.keys(styles).length)result.textStyles=styles;
  if(data.renderAll!==undefined&&typeof data.renderAll!=='boolean')return null;
  if(data.renderAll)result.renderAll=true;
+ if(data.logicConvention===1)result.logicConvention=1;
  // Older manuscripts show the full citation. Only overrides need saving.
  for(const key of ['showSpecialisations','showPartNumbers','showTheoryNumbers']){
    if(data[key]!==undefined&&typeof data[key]!=='boolean')return null;
@@ -129388,7 +129396,7 @@ function copyDisplays(data){
  }
  return copy
 }
-function hasDisplays(data){return data&&(!!data.depthClasses||!!data.observationUses||data.definitionParagraphs||!!data.localGraphs||!!data.dependence||!!data.clusterDependence||!!data.subclusterDependence||!data.enabled||data.showSpecialisations===false||data.showPartNumbers===false||data.showTheoryNumbers===false||!!data.numberSections||!!data.numberSubsections||!!data.nestItemNumbers||!!data.headingLevels||!!data.textSize||!!data.renderAll||!!data.textStyles||!!data.latexUnpinned?.length||!!data.implicitPremises?.length||data.entries.length>0||!!data.explanations?.length)}
+function hasDisplays(data){return data&&(!!data.depthClasses||!!data.observationUses||data.logicConvention===1||data.definitionParagraphs||!!data.localGraphs||!!data.dependence||!!data.clusterDependence||!!data.subclusterDependence||!data.enabled||data.showSpecialisations===false||data.showPartNumbers===false||data.showTheoryNumbers===false||!!data.numberSections||!!data.numberSubsections||!!data.nestItemNumbers||!!data.headingLevels||!!data.textSize||!!data.renderAll||!!data.textStyles||!!data.latexUnpinned?.length||!!data.implicitPremises?.length||data.entries.length>0||!!data.explanations?.length)}
 function saveDisplays(data=active.displays){
  const next=displayData(data);
  if(!next){
@@ -139475,7 +139483,7 @@ function hasFirstOrderNotation(doc){
  return firstOrderDocuments.get(doc)
 }
 function hasVisuals(doc=editor?.state.doc){
- return active.displays?.implicitPremises?.length||active.displays?.renderAll||active.displays?.latexUnpinned?.length||active.displays?.enabled&&(
+ return active.displays?.logicConvention===1||active.displays?.implicitPremises?.length||active.displays?.renderAll||active.displays?.latexUnpinned?.length||active.displays?.enabled&&(
    vocabulary?.logical||hasFirstOrderNotation(doc)||active.displays.entries.some(e=>e.tex)||importList().some(item=>item.displays?.enabled&&item.displays.entries.some(e=>e.tex)))
 }
 function visualCatalogue(doc=editor.state.doc){
@@ -139648,8 +139656,8 @@ function visualCatalogue(doc=editor.state.doc){
 function visualEnv(i,prefix='',doc=editor?.state.doc){
  if(!doc||!hasVisuals(doc))return null;
  const index=visualCatalogue(doc),g=index.at(i,prefix);
- const all=!!active.displays.renderAll;
- if(!g)return all?{tokens:[],chosen:new Set(),templates:new Map(),all}:null;
+ const all=!!active.displays.renderAll,convention=active.displays.logicConvention;
+ if(!g)return all||convention?{convention,tokens:[],chosen:new Set(),templates:new Map(),all}:null;
  if(!g.env){
    g.env=new Map();
    // Render a local name only in its own theory. The inherited set used
@@ -139691,11 +139699,11 @@ function visualEnv(i,prefix='',doc=editor?.state.doc){
    // Only the editor's own shortcuts use logical precedence. An explicit
    // operator with the same spelling owns its complete display template.
    const firstOrder=new Set();
-   if((active.displays.enabled||all)&&hasFirstOrderNotation(doc))
+   if((active.displays.enabled||all||convention)&&hasFirstOrderNotation(doc))
      firstOrderDefaults(tokens,(token,tex)=>{
        firstOrder.add(token);tokens.push(token);chosen.add(token);templates.set(token,tex)
      });
-   g.env.set(key,all||chosen.size||g.implicit?{tokens,chosen,templates,logical,firstOrder,all,pins,implicit:g.implicit}:null)
+   g.env.set(key,all||chosen.size||g.implicit||convention?{convention,tokens,chosen,templates,logical,firstOrder,all,pins,implicit:g.implicit}:null)
  }
  return g.env.get(key)
 }
@@ -140223,6 +140231,10 @@ function givenInputCount(index,target,i,prefix,explicit,facts){
 function premiseLabel(words,length){
  const node=el('span','givenWords');
  node.dataset.sourceLength=String(length);
+ if(/^(?:for any|there is some|such that|if|then|and|or|iff|is false|it is false that|true|false)$/i.test(words.trim())){
+   node.append(el('span',proseClass('inferenceWord',words.trim()),words));
+   return node
+ }
  if(words==='. '){
    node.append(el('span',proseClass('proofWord','.'),'.'),' ');
    return node
@@ -140351,16 +140363,333 @@ function proofDetailText(text,marks=[]){
  for(const {from,to} of proofDetailEdits(text,marks).reverse())text=text.slice(0,from)+text.slice(to);
  return text
 }
+// Convention 1 is a reading of one user-language sentence. Every span
+// addresses the original text. Never change a proof step, citation or token.
+function conventionOne(text,masked,marks,env){
+ if(!/[∀∃¬∧∨⇒⇔⊤⊥]|\b(?:for|if|iff|implies|and|or|there|false|true|contradiction|we)\b/i.test(masked))return [];
+ const edits=[],groups=[],clauses=[];
+ const spelling={forall:'For any',exists:'There is some',not:'It is false that'};
+ const symbolic={'∧':'and','∨':'or','⇒':'implies','⇔':'iff','¬':'not','∀':'forall','∃':'exists','⊤':'true','⊥':'false'};
+ const named={'for any':'forall','for all':'forall','for some':'exists','there exists':'exists',
+   'there is some':'exists','there does not exist':'nexists','it is false that':'not',
+   'it is not true that':'not','is false':'negative','we have':'have','such that':'such'};
+ const binary={and:'\\land ',or:'\\lor ',implies:'\\Rightarrow ',iff:'\\Leftrightarrow '};
+ const chars=masked.split('');
+ // A name like “and” in a title, a proof command and a cited rule's
+ // printed label are not part of the assertion.
+ const keywords=new Set();
+ for(const m of marks){
+   if(/^inferenceWord\b/.test(m.cls))keywords.add(m.from);
+   else if(/^(?:proofWord|citation|ref|stepNumber|lineName|label|headingText|kw)\b/.test(m.cls)){
+     chars.fill(' ',Math.max(0,m.from),m.to);
+     if(m.from>=0&&m.from<chars.length)chars[m.from]='\x01'
+   }
+ }
+ const clean=chars.join('');
+ // Explicitly declared operators, such as a lattice meet, keep their
+ // meaning. Only native logical symbols may be exchanged for words.
+ const native=new Set();
+ for(const token of env.firstOrder||[])native.add(displayName(token));
+ for(const token of ['⊤','⊥'])if(!env.tokens.includes(token))native.add(token);
+ const lex=/[\x01()[\]{}⟨⟩:;,.∀∃¬∧∨⇒⇔⊤⊥]|(?<![\p{L}\p{M}\p{N}_])(?:it\s+is\s+(?:false|not\s+true)\s+that|for\s+(?:any|all|some)|there\s+(?:is\s+some|exists|does\s+not\s+exist)|we\s+have|such\s+that|is\s+false|if|then|iff|implies|and|or|true|false|contradiction)(?![\p{L}\p{M}\p{N}_])/giu;
+ const close={'(':')','[':']','{':'}','⟨':'⟩'};
+ let list=[],start=0,opaque=0;
+ function literal(stop){
+   let from=start,to=stop;
+   while(from<to&&/\s/.test(clean[from]))from++;
+   while(from<to&&/\s/.test(clean[to-1]))to--;
+   if(from<to)list.push({kind:'atom',from,to})
+ }
+ function finish(at){
+   literal(at);
+   if(list.length)clauses.push(list);
+   list=[]
+ }
+ for(const m of clean.matchAll(lex)){
+   const raw=m[0],from=m.index,to=from+raw.length;
+   if(raw==='['){opaque++;continue}
+   if(opaque){if(raw===']')opaque--;continue}
+   if(close[raw]){
+     if(groups.length>=64)return [];
+     literal(from);groups.push({raw,from,list});list=[]
+   }else if(')}⟩'.includes(raw)){
+     const g=groups.pop();
+     if(!g||close[g.raw]!==raw)return [];
+     literal(from);
+     const children=list;
+     list=g.list;
+     list.push({kind:'group',from:g.from,to,children,bracket:g.raw})
+   }else if(raw===','||raw===';'||raw===':'||raw==='.'||raw==='\x01'){
+     if(!groups.length&&raw!==',')finish(from);
+     else if(raw===','){literal(from);list.push({kind:',',from,to})}
+     else if(raw==='\x01')return [];
+     else continue
+   }else{
+     const symbol=symbolic[raw];
+     if(symbol?!native.has(raw):!keywords.has(from))continue;
+     const key=raw.toLowerCase().replace(/\s+/g,' ');
+     literal(from);list.push({kind:symbol||named[key]||key,from,to,symbol:!!symbol})
+   }
+   start=to
+ }
+ if(groups.length||opaque)return [];
+ finish(text.length);
+
+ const first=a=>a[0].from,end=a=>a.at(-1).to;
+ const take=a=>text.slice(first(a),end(a));
+ const isBinder=k=>k==='forall'||k==='exists'||k==='nexists';
+ const hasLogic=a=>a.some(t=>t.kind==='group'?hasLogic(t.children):t.kind!==','&&t.kind!=='atom');
+ const group=t=>t?.kind==='group'&&t.bracket==='(';
+ // A comma in a function application, a list of bound names or a raw
+ // argument is never the conjunction of two assertions.
+ function binder(a){
+   const head=a[0];
+   if(head.symbol){
+     if(!group(a[1])||!group(a[2])||!a[1].children.length||!a[2].children.length)return;
+     return {names:a[1].children,body:a[2].children}
+   }
+   let cut=0,skip=0;
+   for(let i=1;i<a.length;i++){
+     const k=a[i].kind;
+     if(k==='if'||k==='have'||k==='such'||k==='then'){
+       if(cut&&i>cut&&!renameToken(take(a.slice(cut,i))))break;
+       cut=i;skip=k==='if'||k==='have'&&head.kind==='forall'?0:1;break
+     }
+     if(k===','){
+       // Past the first declaration, a filled application begins the matrix.
+       if(cut&&(cut===i||!renameToken(take(a.slice(cut,i)))))break;
+       cut=i+1;continue
+     }
+     if(k==='atom'||k==='group'||k==='and')continue;
+     break
+   }
+   let stop=cut;
+   if(a[stop-1]?.kind===',')stop--;
+   if(stop<=1||cut+skip>=a.length)return;
+   return {names:a.slice(1,stop),body:a.slice(cut+skip)}
+ }
+ function consequent(a){
+   let depth=0;
+   for(let i=0;i<a.length;i++){
+     if(a[i].kind==='if')depth++;
+     if(a[i].kind==='then'&&!--depth)return i
+   }
+   return -1
+ }
+ function connective(a){
+   // The weakest operator separates the two sides. A leading English
+   // quantifier to the right of a connective owns the remaining clause.
+   let index=-1,best=Infinity;
+   for(let i=1;i<a.length-1;i++){
+     const k=a[i].kind;
+     if(!a[i].symbol&&(isBinder(k)||k==='if'||k==='not'))break;
+     const rank=['iff','implies',',','or','and'].indexOf(k);
+     if(rank>=0&&rank<best){best=rank;index=i}
+   }
+   return index
+ }
+ // Compose untouched operands through the normal template engine. No
+ // authored TeX, user prose or quoted formula is interpreted as logic.
+ function atom(a,slots=[]){
+   if(!a.length)return '';
+   const raw=take(a);
+   let spans;
+   if(!slots.length)spans=chosenSpans(raw,raw,env);
+   else{
+     // Let the existing formulator tree consume complete logical arguments.
+     // This preserves hidden, repeated and reordered template parameters.
+     // A quantifier's comma belongs to the argument. Hide its contents
+     // while matching the surrounding call, preserving all offsets.
+     const surface=raw.split('');
+     for(const s of slots)surface.fill('x',s.from,s.to);
+     const matches=displayApplications(surface.join(''),env.tokens,env.chosen)
+       .filter(m=>!slots.some(s=>s.from<=m.from&&m.to<=s.to));
+     spans=templateSpans(raw,env,matches.concat(slots).sort((a,b)=>a.from-b.from||b.to-a.to))
+   }
+   let out='',at=0;
+   for(const p of spans){
+     out+=readerTex(raw.slice(at,p.from))+groupedDisplay(p.tex);at=p.to
+   }
+   return out+readerTex(raw.slice(at))
+ }
+ function parens(value){return '('+value+')'}
+ function formula(a,depth=0){
+   if(!a.length||depth>64)throw Error('Unfinished logical expression');
+   const sub=b=>formula(b,depth+1),head=a[0],k=head.kind;
+   if(!hasLogic(a)&&!a.some(t=>t.kind===','))return atom(a);
+   if(k==='have')return sub(a.slice(1));
+   // English prefix negation extends to the end of the assertion.
+   // The symbol ¬ takes only its argument, before a following binary sign.
+   if(k==='not'&&!head.symbol)return '\\neg '+parens(sub(a.slice(1)));
+   function side(b,op){
+     const value=sub(b),split=connective(b);
+     if(isBinder(b[0].kind)&&!b[0].symbol)return parens(value);
+     const child=b[0].kind==='if'?'implies':b[split]?.kind;
+     if(child==='iff'||child==='implies'||op===','&&child==='or')return parens(value);
+     return value
+   }
+   if(k==='if'){
+     const then=consequent(a);
+     if(then<2)throw Error('Missing consequent');
+     const stop=then-(a[then-1].kind===','?1:0);
+     return side(a.slice(1,stop),'implies')+binary.implies+side(a.slice(then+1),'implies')
+   }
+   if(isBinder(k)&&(!head.symbol||a.length===3)){
+     const b=binder(a);
+     if(!b)throw Error('Missing quantifier body');
+     const op=k==='forall'?'\\forall ':k==='exists'?'\\exists ':'\\neg\\exists ';
+     const matrix=sub(b.body);
+     return op+atom(b.names)+'\\,'+(b.body.some(t=>binary[t.kind]||t.kind==='if'||t.kind===',')?parens(matrix):matrix)
+   }
+   const i=connective(a);
+   if(i>0){
+     const op=a[i].kind;
+     return side(a.slice(0,i),op)+(binary[op]||binary.and)+side(a.slice(i+1),op)
+   }
+   if(k==='not')return '\\neg '+(a.length===2&&group(a[1])?sub(a.slice(1)):parens(sub(a.slice(1))));
+   if(a.at(-1).kind==='negative'){
+     const arg=a.slice(0,-1);
+     return '\\neg '+(arg.length===1&&group(head)?sub(arg):parens(sub(arg)))
+   }
+   if(a.length===1&&['true','false','contradiction'].includes(k))return k==='true'?'\\top ':'\\bot ';
+   // Parenthesized operands keep their exact scopes. A nested application
+   // can itself have a parameter that is an inference.
+   if(a.length===1&&group(head))return parens(sub(head.children));
+   const slots=[];
+   for(const [j,t] of a.entries())if(group(t)&&hasLogic(t.children)){
+     const args=t.children;
+     let at=0;
+     // Commas separating actual arguments of F(x, (if ... then ...))
+     // are part of the call, unlike the condition list in an inference.
+     if(j&&a[j-1].to===t.from&&!isBinder(args[0]?.kind)&&args[0]?.kind!=='if'){
+       for(const [i,v] of args.entries())if(v.kind===','){
+         put(args.slice(at,i));at=i+1
+       }
+     }
+     put(args.slice(at));
+     function put(arg){
+       if(hasLogic(arg))slots.push({token:'',args:[],from:first(arg)-first(a),to:end(arg)-first(a),logicTex:sub(arg)})
+     }
+   }
+   return atom(a,slots)
+ }
+ function nested(a,wrap=false){
+   const tex=formula(a);
+   if(!tex||tex.length>16384)throw Error('Unsupported display');
+   edits.push({from:first(a),to:end(a),tex:wrap?parens(tex):tex})
+ }
+ function words(from,to,value){
+   if(text.slice(from,to)!==value)edits.push({from,to,words:value})
+ }
+ function between(t,value){
+   words(t.from,t.to,(/\s/.test(text[t.from-1])?'':' ')+value+(/\s/.test(text[t.to])?'':' '))
+ }
+ // One outer ADA inference can have inputs, conditions, witnesses and
+ // multiple outputs. Its logical operands can in turn be whole inferences.
+ function outer(a,capital,role='root',depth=0){
+   if(!a.length||depth>64||!hasLogic(a))return;
+   const next=(b,r,cap=false)=>outer(b,cap,r,depth+1);
+   const head=a[0],k=head.kind,lead=word=>capital?word:word.toLowerCase();
+   if(a.length===1&&group(head)&&role==='root')return next(head.children,'root',capital);
+   if(k==='have'){
+     const body=a.slice(1),split=connective(body);
+     if((role==='matrix'||role==='root')&&(body[split]?.kind==='implies'||body[0]?.kind==='if')){
+       words(head.from,first(body),'');next(body,role,capital)
+     }else next(body,role);
+     return
+   }
+   if(k==='not'&&!head.symbol){
+     const body=a.slice(1);
+     if(hasLogic(body))nested(body,!(body.length===1&&group(body[0])));
+     return
+   }
+   if(k==='if'&&['root','matrix'].includes(role)){
+     const then=consequent(a);
+     if(then<2)return;
+     next(a.slice(1,then),'premise');next(a.slice(then+1),'conclusion');return
+   }
+   if(isBinder(k)&&(!head.symbol||a.length===3)){
+     const eligible=role==='root'||k==='exists'&&!head.symbol&&['matrix','conclusion'].includes(role);
+     if(!eligible)return nested(a,!head.symbol);
+     const b=binder(a);
+     if(!b)return;
+     if(head.symbol){
+       words(head.from,first(b.names),lead(spelling[k])+' ');
+       words(end(b.names),first(b.body),k==='forall'?', ':' such that ');
+       words(end(b.body),end(a),'')
+     }
+     next(b.body,k==='forall'?'matrix':'witness');return
+   }
+   if(k==='if')return nested(a,true);
+   // A long list of hypotheses is one clause, regardless of its length.
+   // Keep commas in the outer list and visit each assertion independently.
+   if(role==='premise'||role==='conclusion'){
+     let at=0;
+     for(const [j,t] of a.entries()){
+       if(!t.symbol&&(isBinder(t.kind)||t.kind==='if'||t.kind==='not'))break;
+       if(t.kind===','){next(a.slice(at,j),role);at=j+1}
+     }
+     if(at)return next(a.slice(at),role)
+   }
+   const i=connective(a);
+   if(i>0){
+     const t=a[i],op=t.kind,left=a.slice(0,i),right=a.slice(i+1);
+     if((op==='implies'||op==='iff')&&!['root','matrix'].includes(role)){
+       return nested(a,true)
+     }
+     if(op==='implies'){
+       words(first(a),first(a),lead('If')+' ');between(t,'then');
+       next(left,'premise');next(right,'conclusion');return
+     }
+     if(t.symbol)between(t,op);
+     next(left,'operand');next(right,'operand');return
+   }
+   if(k==='not'&&head.symbol){
+     if(role==='operand')return nested(a);
+     words(head.from,head.to,lead(spelling.not)+' ');
+     next(a.slice(1),'operand');return
+   }
+   if(head.symbol&&(k==='true'||k==='false'))words(head.from,head.to,lead(k==='true'?'True':'False'));
+   const groups=a.filter(t=>group(t)&&hasLogic(t.children));
+   // Retain the call around its arguments so formula() can distinguish
+   // an argument separator from a comma between hypotheses.
+   if(groups.some(t=>t.from>first(a)&&/[\p{L}\p{N}_′')]/u.test(text[t.from-1])))return nested(a);
+   if(groups.length&&a.length>1&&env.chosen.size){
+     const matches=displayApplications(take(a),env.tokens,env.chosen);
+     if(matches.some(m=>groups.some(t=>m.from+first(a)<t.from&&m.to+first(a)>=t.to)))
+       return nested(a)
+   }
+   for(const t of groups)nested([t])
+ }
+ for(const a of clauses){
+   const before=text.slice(0,first(a)).trimEnd();
+   const capital=!before||before.endsWith('.')||marks.some(m=>m.cls==='headingText'&&m.to>=before.length);
+   const saved=edits.length;
+   const premise=/\b(?:be\s+such\s+that|we\s+are\s+given)\s*$/i.test(before);
+   try{outer(a,capital,premise?'premise':'root')}catch{edits.length=saved}
+ }
+ return edits
+}
+
 function readerSpans(text,marks,env,declaration=false){
  const details=declaration?[]:proofDetailEdits(text,marks);
  if(!env)return details;
- const edits=declaration?[]:premiseEdits(text,marks,env).filter(e=>!details.some(d=>d.from<e.to&&e.from<d.to)).concat(details);
+ let edits=declaration?[]:premiseEdits(text,marks,env).filter(e=>!details.some(d=>d.from<e.to&&e.from<d.to)).concat(details);
  let masked=expressionMask(text,marks);
+ if(!declaration&&env.convention===1){
+   const logic=conventionOne(text,masked,marks,env);
+   if(logic.length){
+     // In a symbolic subformula retain its binders. Elsewhere the existing
+     // proof abbreviations and their source positions still take priority.
+     edits=edits.filter(e=>!logic.some(p=>p.tex&&p.from<=e.from&&e.to<=p.to));
+     edits=edits.concat(logic.filter(p=>!edits.some(e=>e.from<p.to&&p.from<e.to)))
+   }
+ }
  if(edits.length){
    // Keep an operand boundary between a surviving input and the first
    // assertion. Otherwise a template could absorb the two into one slot.
    const chars=masked.split('');
-   for(const e of edits){chars.fill(' ',e.from,e.to);if(e.words)chars[e.from]=','}
+   for(const e of edits){chars.fill(' ',e.from,e.to);if(e.words&&e.from<e.to)chars[e.from]=','}
    masked=chars.join('')
  }
  // A declaration shows its argument slots as written.
@@ -140372,7 +140701,7 @@ function readerSpans(text,marks,env,declaration=false){
    span.stop=text[span.to++]
  }
  if(!edits.length)return spans;
- return spans.filter(s=>!edits.some(e=>e.from<s.to&&e.to>s.from)).concat(edits).sort((a,b)=>a.from-b.from)
+ return spans.filter(s=>!edits.some(e=>e.from<s.to&&e.to>s.from)).concat(edits).sort((a,b)=>a.from-b.from||a.to-b.to)
 }
 function displayStop(node,stop){
  if(!stop)return;
@@ -140555,6 +140884,7 @@ function templateSpans(text,env,matches,paint,surface=text){
    return paint?mapDisplay(tex,s=>paint(m,s)):tex
  }
  function content(m,depth,runs,binding){
+   if(m.logicTex)return m.logicTex;
    function spelling(start,end,fill){
      if(fill?.hole==null||fill.hole<start||fill.hole>end)return text.slice(start,end);
      return text.slice(start,fill.hole)+fill.variable+text.slice(fill.hole,end)
@@ -140983,7 +141313,11 @@ function visualDecorations(view){
      }
      for(const m of index.spans.get(i)){
        if(m.from>=visible.from&&m.to<=visible.to)
-         ranges.push(Decoration.replace({widget:new FormulatorDisplay(m.raw,m.tex,m.stop,m.words)}).range(m.from,m.to))
+         {
+           const widget=new FormulatorDisplay(m.raw,m.tex,m.stop,m.words);
+           ranges.push(m.from===m.to?Decoration.widget({widget,side:-1}).range(m.from):
+             Decoration.replace({widget}).range(m.from,m.to))
+         }
      }
    }
  }
@@ -142484,12 +142818,12 @@ function typeStepReferences(tr){
 }
 // The single widget represents the entire stored label. Arrow keys and
 // Backspace must not enter or delete individual hidden address digits.
-// Only Notebook and Source use these ranges. [ADA], the checker, replay,
-// exports and the saved manuscript retain every original deduction.
+// Shared by Source, Notebook and the print renderers. The reveal switch
+// only affects the two editable views. [ADA] and replay use the full source.
 let showObservationSteps=false;
 const omissionCache=new WeakMap();
-// Retain the measured uses of observations for the wiki, which has no
-// checker. Addresses identify individual steps, even within one paragraph.
+// Retain the measured uses of observations for published editions.
+// Addresses identify individual steps, even within one paragraph.
 function observedAddresses(rows,labels){
  const addresses=new Map();
  function collect(source,ranks,prefix){
@@ -142502,24 +142836,25 @@ function observedAddresses(rows,labels){
    collect(source,inheritedDepthLabels.get(source),prefix);
  return addresses
 }
-function measuredObservations(reading,assigned){
- if(!reading.result.stepUses)return;
- const addresses=observedAddresses(reading.rows,assigned?.labels);
- if(!addresses.size)return;
- const steps=[];
- for(const [step,uses] of Object.entries(reading.result.stepUses)){
-   const address=uses.find(n=>addresses.has(n));
-   if(address)steps.push([step,addresses.get(address)])
- }
- if(steps.length)return {source:assigned?.settings.source||depthDisplaySource(reading.rows),steps}
+function observationStatementText(text,spans){
+ for(const {from,to} of spans.slice().reverse())text=text.slice(0,from)+text.slice(to);
+ return text
 }
-function observationOmissions(rows){
+function importedStatement(rows,i){
+ const row=rows?.[i];
+ if(!row)return '';
+ if(inheritedDepthLabels.get(rows)?.get(row.stamp)!=='Observation')return citationBody(row).s;
+ const text=observationStatementText(row.line.text,inlineProofSpans(rows,i)||[]);
+ return citationBody({...row,line:{text}}).s
+}
+function observationOmissions(rows,show=showObservationSteps){
  const nums=displayNumbering(rows),prior=omissionCache.get(rows);
- const measured=rows===viewScores?.rows&&currentReading(viewScores)?viewScores.result?.stepUses:rankPrefix(rows)?.measured;
- if(prior?.nums===nums&&prior.measured===measured&&prior.show===showObservationSteps)return prior.ranges;
+ // Publication downloads have only the recorded uses in the .ada file.
+ const measured=typeof measuredStepUses==='function'?measuredStepUses(rows):undefined;
+ if(prior?.nums===nums&&prior.measured===measured&&prior.show===show)return prior.ranges;
  const ranges=new Map(),hidden=ranges.hidden=new Set(),proofs=ranges.proofs=new Set();
- omissionCache.set(rows,{nums,measured,show:showObservationSteps,ranges});
- if(showObservationSteps||!nums.hasObservations)return ranges;
+ omissionCache.set(rows,{nums,measured,show,ranges});
+ if(show||!nums.hasObservations)return ranges;
  // The measuring reader tracks uses even when the author did not
  // name the premise. Keep qualified addresses distinct from local ones.
  const observations=observedAddresses(rows,nums.depthLabels);
@@ -151126,6 +151461,24 @@ function inlineProofStart(rows,i,body=citationBody(rows[i])){
 
 // Both presentation and proof removal need the same ownership rules.
 // Return physical rows and inline spans without modifying the manuscript.
+function inlineProofSpans(rows,i){
+ const body=citationBody(rows[i]),{s,start}=body;
+ const suffix=inlineProofStart(rows,i,body);
+ if(suffix>=0){
+   const that=s.match(/^that\s+/i),spans=[];
+   if(that)spans.push({from:start,to:start+that[0].length});
+   spans.push({from:start+suffix,to:start+s.length});
+   return spans
+ }
+ if(/\.\s+The\s+proof\s+is\s+easy\b/i.test(s)){
+   const parts=proofSentences(s,true);
+   if(parts.length===2&&easyLead.test(parts[1].text))
+     return [{from:start+parts[0].to,to:rows[i].line.to-rows[i].line.from}]
+ }
+ // A citation alone cannot be omitted without losing the assertion.
+ const prefix=proofPrefixLength(s);
+ return prefix<0?null:prefix?[{from:start,to:start+prefix}]:[]
+}
 function proofExtents(rows,onlyClaims){
  const removed=new Set(),claims=new Set(),skipped=new Set(),changes=[];
  let explicit=false;
@@ -151143,29 +151496,11 @@ function proofExtents(rows,onlyClaims){
      }
      claims.add(i);
    }
-   // A one-line derivation may spell out its result after a colon. If
-   // only the citation is present, erasing it would lose the statement.
-   const body=citationBody(r),{s,start}=body;
-   const suffix=inlineProofStart(rows,i,body);
-   if(suffix>=0){
-     const from=r.line.from+start,that=s.match(/^that\s+/i);
-     if(that)changes.push({from,to:from+that[0].length,insert:''});
-     changes.push({from:from+suffix,to:from+s.length,insert:''});
-     claims.add(i);continue
-   }
-   if(/\.\s+The\s+proof\s+is\s+easy\b/i.test(s)){
-     const parts=proofSentences(s,true);
-     if(parts.length===2&&easyLead.test(parts[1].text)){
-       changes.push({from:r.line.from+start+parts[0].to,to:r.line.to,insert:''});
-       claims.add(i);
-     }
-   }
-   const prefix=proofPrefixLength(s);
-   if(prefix<0)skipped.add(i);
-   if(prefix>0){
-     const from=r.line.from+start;
-     changes.push({from,to:from+prefix,insert:''});
-     claims.add(i);
+   const spans=inlineProofSpans(rows,i);
+   if(!spans){skipped.add(i);continue}
+   for(const span of spans){
+     changes.push({from:r.line.from+span.from,to:r.line.from+span.to,insert:''});
+     claims.add(i)
    }
  }
  if(explicit){
@@ -152216,6 +152551,20 @@ function requestCurrentScores(){
  return scoreRequestFor(doc,rows,checkingPlan({meta:rows}),theoryItems(rows))
 }
 const {depthBand}=ADAArgumentComplexity;
+function measuredStepUses(rows){
+ return rows===viewScores?.rows&&currentReading(viewScores)?viewScores.result?.stepUses:rankPrefix(rows)?.measured
+}
+function measuredObservations(reading,assigned){
+ if(!reading.result.stepUses)return;
+ const addresses=observedAddresses(reading.rows,assigned?.labels);
+ if(!addresses.size)return;
+ const steps=[];
+ for(const [step,uses] of Object.entries(reading.result.stepUses)){
+   const address=uses.find(n=>addresses.has(n));
+   if(address)steps.push([step,addresses.get(address)])
+ }
+ if(steps.length)return {source:assigned?.settings.source||depthDisplaySource(reading.rows),steps}
+}
 function assignedDepthClasses(reading,cuts,metric='depthUnits'){
  const labels=new Map();
  let classes='';
@@ -152455,7 +152804,7 @@ function depthClassControls(panel,reading,chart){
    }
    const missing=reading.claims.length-known.length;
    note.textContent=(chart?'Equal scores stay together. ':'Definitions keep their labels. ')+
-     'Notebook, Source and the wiki hide observation proofs and steps that use observations. [ADA] shows the complete proofs.'+
+     'Notebook, Source, the wiki, PDF and LaTeX omit observation proofs and steps using observations. [ADA] shows every step.'+
      (missing?' '+missing+' unmeasured '+(missing===1?'result keeps its label.':'results keep their labels.'):'');
    head.textContent=known.length+' measured '+(known.length===1?'result':'results');
    update()
@@ -157766,6 +158115,17 @@ function openDisplaySettings(){
    return b
  }
  const switches=el('div','dsSwitches');
+ const logic=el('div','dsLogic'),convention=el('select'),logicLabel=el('label','','Logical notation');
+ const logicHelp=el('span','','Convention 1 uses words at the outer level and symbols in nested inferences.');
+ logicLabel.htmlFor=convention.id='dsLogicConvention';
+ logicHelp.id='dsLogicHelp';convention.setAttribute('aria-describedby',logicHelp.id);
+ convention.append(new Option('As written',''),new Option('Convention 1','1'));
+ convention.value=active.displays.logicConvention===1?'1':'';
+ convention.onchange=()=>{
+   drawPreview();notice('The wiki and PDF use the setting saved at publication.')
+ };
+ logic.append(logicLabel,convention,logicHelp);
+ switches.append(logic);
  const allText=switcher('dsAllLatex','LaTeX for all text',()=>{
    const on=!proseKeys.every(k=>styles[k]?.latex);
    for(const k of proseKeys)update(k,{latex:on});
@@ -157863,11 +158223,12 @@ function openDisplaySettings(){
  copy.prepend(icon('copy'));group.append(copy);
  const cancel=action('dsCancel','Cancel',closeDialog,'dsSecondary');
  const resetAll=action('dsResetAll','Reset all',()=>{
+   convention.value='';
    styles={};formulas=false;showSpecialisations=showPartNumbers=showTheoryNumbers=true;
    numberSections=numberSubsections=nestItemNumbers=false;refresh();notice('Defaults previewed. Cancel to keep the previous settings.')
  },'dsLink');
  resetAll.prepend(icon('rotate-ccw'));
- resetAll.title='Reset text styles, expression colour and display switches. Formulator templates are kept.';
+ resetAll.title='Reset logical notation, text styles, expression colour and display switches. Formulator templates are kept.';
  footer.append(resetAll,status,cancel,apply);
  main.append(top,intro,preview,modeSection,fontSection,colourSection,group);
  layout.append(side,main);form.append(switches,numbers,layout,footer);
@@ -157890,8 +158251,8 @@ function openDisplaySettings(){
    n.style.cssText=proseCSS(effective(k)).join(';');
    return n
  }
- function mathSample(value){
-   const n=formulas?displayMath(readerTex(value)):el('span','',value);
+ function mathSample(value,logical=false){
+   const n=formulas||logical?displayMath(readerTex(value)):el('span','',value);
    n.style.color=effective('expression').colour;
    return n
  }
@@ -157900,7 +158261,8 @@ function openDisplaySettings(){
    const samples={number:number+'.',stepNumber:step,theoremRef:'Theorem '+number,citation:'Axiom-Definition '+number};
    sample.replaceChildren(key==='expression'?mathSample(textKinds.get(key).sample):styledWord(key,samples[key]));
    const heading=el('div'),proof=el('div');
-   const premise=()=>['(',styledWord('forAny','for any'),' ',mathSample('y'),', ',mathSample('X(y)'),')'];
+   const premise=()=>convention.value==='1'?[mathSample('(∀y X(y))',true)]:
+     ['(',styledWord('forAny','for any'),' ',mathSample('y'),', ',mathSample('X(y)'),')'];
    heading.append(styledWord('theorem'),' ',styledWord('number',number+'.'),' ',styledWord('forAny'),' ',
      mathSample('x'),', ',mathSample('X()'),', ',styledWord('if','if'),' ',...premise(),' ',
      styledWord('then','then'),' ',mathSample('X(x)'),styledWord('stop'));
@@ -157988,6 +158350,7 @@ function openDisplaySettings(){
  function saveChanges(){
    if(!validColour()||apply.disabled)return;
    const ok=saveDisplays({...active.displays,renderAll:formulas,textStyles:styles,showSpecialisations,showPartNumbers,
+     logicConvention:convention.value==='1'?1:undefined,
      showTheoryNumbers,numberSections,numberSubsections,nestItemNumbers:!nest.disabled&&nestItemNumbers});
    syncTextStyles();syncMathMode();refreshVisuals();refreshNumbering();closeDialog();
    if(!ok)blink('Use Save to keep these display settings in the .ada file.')
@@ -160562,7 +160925,7 @@ Theorem P({(a)(b)(c)}).</pre>
  <p>Open the proof dropdown beside <b>Proof output</b>. Choose <b>No A</b> for handwritten proofs or other proofs without Ada generation credit, or <b>No S</b> for non-saturated proofs. Click the count to go to the next match. Each proof counts once per category. Gaps and inherited proofs are skipped. Unassessed proofs are excluded from the saturation count.</p>
  <p>Choose <b>Theory → Complexity</b> to see this draft’s own complexity and rank its declarations. <b>Depth</b> starts with the proof’s own complexity and adds each local theorem’s full depth once per use. An inherited theorem can justify a step, but its proof adds no depth. <b>Substantiality</b> multiplies depth by proof complexity. Select a bar or row and choose <b>Improve proof</b>. You can also put the cursor in a proof and choose <b>Proof → Improve proof</b>. Each available engine tries the goal under your current time and badge settings. Review the old and new complexities before deciding whether to replace the proof.</p>
  <p>Choose <b>View → Complexity and depth</b> to show complexity (C) and local proof depth (D) in the margin. In <b>Theory → Complexity</b>, classify results by proof complexity, depth or substantiality. Adjust the four sliders or enter the minimum scores for Lemma, Proposition and Theorem. Equal scores stay together. <b>Confirm labels</b> saves the criterion, cutoffs and labels in the .ada file for use by inheriting theories. <b>Original labels</b> restores the original wording.</p>
- <p>Notebook, Source and the wiki show observation statements but omit their proofs and steps using observations. [ADA] shows every proof and step. In the editor, choose <b>View → Show omitted proof steps</b> to inspect or edit them. The saved manuscript and checker retain the full proof. Theorem-definitions appear as Definition and retain their proofs.</p>
+ <p>Notebook, Source, the wiki, PDF and LaTeX show observation statements and omit their proofs and steps using observations. [ADA] shows every proof and step. Choose <b>View → Show omitted proof steps</b> to inspect or edit them in Notebook or Source. This switch leaves PDF and LaTeX unchanged. The saved manuscript and checker retain the full proof. Theorem-definitions appear as Definition and retain their proofs.</p>
  <p>Choose <b>Proof → Revise all proofs…</b> or <b>Revise all proofs…</b> in the complexity chart. Select <b>Substantiality</b> (the default) or <b>Proof complexity</b>, then <b>Start revision</b>. Ada works in manuscript order, skipping shared or detached proofs, naming introductions and proofs she cannot verify or measure. Each available engine gets the current search time per local proof and follows your badge settings. In Substantiality mode, earlier improvements update the depths used for later comparisons. Review the verified improvements. Choose <b>Apply revisions</b> to check and apply them together or <b>Cancel</b> to keep the draft unchanged. One <b>Undo</b> restores all originals.</p>
  <p>Open <b>Proof</b> for automatic checking, inserting steps, proof strategies and deleting proofs. <b>Check after search</b> is on initially. Turn it off to insert generated steps as unchecked text. Choose <b>Confirm</b> beside a theorem or <b>Recheck all</b> when ready. Publication still requires verification. <b>Find</b> and <b>Check</b> show the time spent searching and checking generated text. For one theorem, Find shows elapsed search time. For parallel searches on different theorems, it adds the time spent by each worker.</p>
  <p><b>Compute all proofs</b> looks for missing proofs in manuscript order and keeps written proofs and conjectures. <b>Proof search time</b> sets a shared limit of up to 10 hours, including local checking. The slider moves in seconds up to one minute, then in progressively larger steps. <b>Find proof</b> gives one theorem the full selected time, up to 10 hours. Changing the time during an individual search restarts that search. Moving the slider during a batch changes its total allowance and keeps the time already spent. The countdown starts after inherited theories are ready. The main search works in order with no individual timeout. It moves on when the engine finds a proof or exhausts its methods.</p>
@@ -163485,7 +163848,7 @@ function latexDisplays(pdfEquations=null){
 
 // Index only pins, including those supplied by another theory when used.
 // Proof-local names still participate in expression rendering.
-function latexFormulators(rows,displays){
+function latexFormulators(rows,displays,hidden){
  const catalogue=displays.index||visualCatalogue(),items=[],external=new Map();
  function add(g,d,index,stamp){
    const {token}=d,name=spelling(token);
@@ -163503,7 +163866,7 @@ function latexFormulators(rows,displays){
    if(g.prefix)continue;
    const imported=new Set();
    for(const d of g.all.values()){
-     if(d.group===g)add(g,d,d.i,rows[d.i].stamp);
+     if(d.group===g&&!hidden?.has(rows[d.i]))add(g,d,d.i,rows[d.i].stamp);
      else if(d.group.prefix)imported.add(d.token)
    }
    if(imported.size)external.set(g,{tokens:[...g.all.keys()],chosen:imported});
@@ -163511,10 +163874,12 @@ function latexFormulators(rows,displays){
  // A pin from a separate document is linked to its first local use.
  for(const [i,row] of rows.entries()){
    if(!external.size)break;
+   if(hidden?.has(row))continue;
    const g=catalogue.at(i),scope=external.get(g);
    if(!scope||row.waiting||row.cmd==='notation'||isComment(row.line.text))continue;
    const ctx=row.paragraph&&stepContext(rows,row.paragraph);
    for(const step of row.steps||[null]){
+     if(hidden?.has(step))continue;
      const text=renameUnit(rows,i,step,ctx)?.text;
      if(!text)continue;
      const stamp=step?.stamp||row.stamp;
@@ -163957,6 +164322,7 @@ function latexDocument(notify=()=>{},forPDF=false,notebook=false,nativeRow=null)
    return '\\adaexpr{'+body+'}\\adaTail{}'
  }
  const displays=latexDisplays(pdfEquations),rows=notebook?.previewRows??displays.index?.rows??structure(editor.state.doc).rows;
+ const omissions=notebook?notebook.omissions:observationOmissions(rows,false);
  const nums=displayNumbering(rows);
  const escapes={'\\':'\\textbackslash{}','^':'\\textasciicircum{}','~':'\\textasciitilde{}'};
  function escape(s,inMath=false){
@@ -164038,6 +164404,7 @@ function latexDocument(notify=()=>{},forPDF=false,notebook=false,nativeRow=null)
 
  const dest=r=>'\\adadest{'+r.n+'}';
  function link(r,text,part=''){
+   if(!notebook&&omissions.hidden.has(r))return text;
    let id=r.n;
    if(notebook?.references){
      id='nbref'+notebook.references.size;
@@ -164241,7 +164608,7 @@ function latexDocument(notify=()=>{},forPDF=false,notebook=false,nativeRow=null)
    return value+gap(raw.slice(at))
  }
  function omitted(row,i){
-   return notebook?.omissions?.hidden.has(row)&&notebook.editing!==i
+   return omissions?.hidden.has(row)&&notebook?.editing!==i
  }
  function paragraph(row,i){
    const env=visualEnv(i),raw=row.line.text;
@@ -164649,7 +165016,6 @@ function latexDocument(notify=()=>{},forPDF=false,notebook=false,nativeRow=null)
  const nbRows=notebook?new Map():null;
  let nbMacros;
  function writeManuscriptRow(row,i){
-   if(omitted(row,i))return;
    if(notebook?.previewRows){
      const step=notebook.previewStep;
      let text;
@@ -164711,11 +165077,9 @@ function latexDocument(notify=()=>{},forPDF=false,notebook=false,nativeRow=null)
      return
    }
 
-   const hideProof=notebook?.omissions?.proofs.has(i)&&notebook.editing!==i;
-   const spans=hideProof&&notebook.omissions.get(i);
-   let source=spans?row.line.text:readableProofStep(rows,i);
-   if(spans)for(const {from,to} of spans.slice().reverse())
-     source=source.slice(0,from)+source.slice(to);
+   const hideProof=omissions?.proofs.has(i)&&notebook?.editing!==i;
+   const spans=hideProof&&omissions.get(i);
+   const source=spans?observationStatementText(row.line.text,spans):readableProofStep(rows,i);
    if(/^\s*#/.test(source)){
      commentLine(notebook?nbCommentBody(source):source.replace(/^\s*#+\s*/,''),i);
      return
@@ -164777,6 +165141,7 @@ function latexDocument(notify=()=>{},forPDF=false,notebook=false,nativeRow=null)
    else if(notebook&&waiting)commentLine(source,i)
  }
  function emitRow(row,i){
+   if(omitted(row,i))return;
    if(!nbRows){
      if(!forPDF&&nativeRow&&nativeRow(i,lines))return;
      return writeManuscriptRow(row,i)
@@ -164800,7 +165165,7 @@ function latexDocument(notify=()=>{},forPDF=false,notebook=false,nativeRow=null)
  // Write the combined index directly. Page numbers come from LaTeX,
  // so changing the paper size or editing the text never freezes pagination.
  function indexes(){
-   const forms=latexFormulators(rows,displays);
+   const forms=latexFormulators(rows,displays,omissions?.hidden);
    const sort=new Intl.Collator('en',{numeric:true,sensitivity:'base'});
    function entry(target,text,number){
      needed.add(target.n);
@@ -164860,8 +165225,7 @@ function latexDocument(notify=()=>{},forPDF=false,notebook=false,nativeRow=null)
    if(other.length){
      lines.push('\\chapter{Imported references}');
      for(const e of other){
-       const source=importedSource.get(e.prefix)?.[e.index];
-       const description=source?citationBody(source).s:'';
+       const description=importedStatement(importedSource.get(e.prefix),e.index);
        lines.push('\\adastep{0}{'+dest(e)+'\\textbf{'+plain(nums.citation(e,e.qualified)+(e.name?' ('+e.name+')':'')+'.')+'} '+
          plain(description)+(description?'. ':'')+'\\textit{'+plain(e.origin||e.prefix)+'}}')
      }
@@ -164886,7 +165250,7 @@ function latexDocument(notify=()=>{},forPDF=false,notebook=false,nativeRow=null)
      const ref=vertex.ref||'@'+vertex.prefix+vertex.n;
      target=external.get(ref)||targetOf(rows,publicCitations.find(e=>e.ref===ref))||bibliography.get(vertex.prefix)
    }
-   if(!target||target.n==null)return null;
+   if(!target||target.n==null||omissions?.hidden.has(target))return null;
    needed.add(String(target.n));
    return String(target.n)
  }

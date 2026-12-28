@@ -165,6 +165,20 @@ function requestCurrentScores(){
  return scoreRequestFor(doc,rows,checkingPlan({meta:rows}),theoryItems(rows))
 }
 const {depthBand}=ADAArgumentComplexity;
+function measuredStepUses(rows){
+ return rows===viewScores?.rows&&currentReading(viewScores)?viewScores.result?.stepUses:rankPrefix(rows)?.measured
+}
+function measuredObservations(reading,assigned){
+ if(!reading.result.stepUses)return;
+ const addresses=observedAddresses(reading.rows,assigned?.labels);
+ if(!addresses.size)return;
+ const steps=[];
+ for(const [step,uses] of Object.entries(reading.result.stepUses)){
+   const address=uses.find(n=>addresses.has(n));
+   if(address)steps.push([step,addresses.get(address)])
+ }
+ if(steps.length)return {source:assigned?.settings.source||depthDisplaySource(reading.rows),steps}
+}
 function assignedDepthClasses(reading,cuts,metric='depthUnits'){
  const labels=new Map();
  let classes='';

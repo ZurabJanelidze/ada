@@ -1,0 +1,5 @@
+.dsLogic{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;padding:0 3px 4px}
+.dsLogic label{font-size:13px;font-weight:650}
+.dsLogic select{font:inherit;font-size:13px;color:var(--ink);background:white;border:1px solid #cdd9df;border-radius:7px;padding:4px 8px;cursor:pointer}
+.dsLogic select:focus-visible{outline:2px solid var(--teal);outline-offset:1px}
+.dsLogic span{flex:1 1 250px;font-size:12.5px;color:var(--sub)}

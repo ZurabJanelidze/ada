@@ -1,9 +1,9 @@
-// Only Notebook and Source use these ranges. [ADA], the checker, replay,
-// exports and the saved manuscript retain every original deduction.
+// Shared by Source, Notebook and the print renderers. The reveal switch
+// only affects the two editable views. [ADA] and replay use the full source.
 let showObservationSteps=false;
 const omissionCache=new WeakMap();
-// Retain the measured uses of observations for the wiki, which has no
-// checker. Addresses identify individual steps, even within one paragraph.
+// Retain the measured uses of observations for published editions.
+// Addresses identify individual steps, even within one paragraph.
 function observedAddresses(rows,labels){
  const addresses=new Map();
  function collect(source,ranks,prefix){
@@ -16,24 +16,25 @@ function observedAddresses(rows,labels){
    collect(source,inheritedDepthLabels.get(source),prefix);
  return addresses
 }
-function measuredObservations(reading,assigned){
- if(!reading.result.stepUses)return;
- const addresses=observedAddresses(reading.rows,assigned?.labels);
- if(!addresses.size)return;
- const steps=[];
- for(const [step,uses] of Object.entries(reading.result.stepUses)){
-   const address=uses.find(n=>addresses.has(n));
-   if(address)steps.push([step,addresses.get(address)])
- }
- if(steps.length)return {source:assigned?.settings.source||depthDisplaySource(reading.rows),steps}
+function observationStatementText(text,spans){
+ for(const {from,to} of spans.slice().reverse())text=text.slice(0,from)+text.slice(to);
+ return text
 }
-function observationOmissions(rows){
+function importedStatement(rows,i){
+ const row=rows?.[i];
+ if(!row)return '';
+ if(inheritedDepthLabels.get(rows)?.get(row.stamp)!=='Observation')return citationBody(row).s;
+ const text=observationStatementText(row.line.text,inlineProofSpans(rows,i)||[]);
+ return citationBody({...row,line:{text}}).s
+}
+function observationOmissions(rows,show=showObservationSteps){
  const nums=displayNumbering(rows),prior=omissionCache.get(rows);
- const measured=rows===viewScores?.rows&&currentReading(viewScores)?viewScores.result?.stepUses:rankPrefix(rows)?.measured;
- if(prior?.nums===nums&&prior.measured===measured&&prior.show===showObservationSteps)return prior.ranges;
+ // Publication downloads have only the recorded uses in the .ada file.
+ const measured=typeof measuredStepUses==='function'?measuredStepUses(rows):undefined;
+ if(prior?.nums===nums&&prior.measured===measured&&prior.show===show)return prior.ranges;
  const ranges=new Map(),hidden=ranges.hidden=new Set(),proofs=ranges.proofs=new Set();
- omissionCache.set(rows,{nums,measured,show:showObservationSteps,ranges});
- if(showObservationSteps||!nums.hasObservations)return ranges;
+ omissionCache.set(rows,{nums,measured,show,ranges});
+ if(show||!nums.hasObservations)return ranges;
  // The measuring reader tracks uses even when the author did not
  // name the premise. Keep qualified addresses distinct from local ones.
  const observations=observedAddresses(rows,nums.depthLabels);

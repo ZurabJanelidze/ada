@@ -26,6 +26,24 @@ function inlineProofStart(rows,i,body=citationBody(rows[i])){
 
 // Both presentation and proof removal need the same ownership rules.
 // Return physical rows and inline spans without modifying the manuscript.
+function inlineProofSpans(rows,i){
+ const body=citationBody(rows[i]),{s,start}=body;
+ const suffix=inlineProofStart(rows,i,body);
+ if(suffix>=0){
+   const that=s.match(/^that\s+/i),spans=[];
+   if(that)spans.push({from:start,to:start+that[0].length});
+   spans.push({from:start+suffix,to:start+s.length});
+   return spans
+ }
+ if(/\.\s+The\s+proof\s+is\s+easy\b/i.test(s)){
+   const parts=proofSentences(s,true);
+   if(parts.length===2&&easyLead.test(parts[1].text))
+     return [{from:start+parts[0].to,to:rows[i].line.to-rows[i].line.from}]
+ }
+ // A citation alone cannot be omitted without losing the assertion.
+ const prefix=proofPrefixLength(s);
+ return prefix<0?null:prefix?[{from:start,to:start+prefix}]:[]
+}
 function proofExtents(rows,onlyClaims){
  const removed=new Set(),claims=new Set(),skipped=new Set(),changes=[];
  let explicit=false;
@@ -43,29 +61,11 @@ function proofExtents(rows,onlyClaims){
      }
      claims.add(i);
    }
-   // A one-line derivation may spell out its result after a colon. If
-   // only the citation is present, erasing it would lose the statement.
-   const body=citationBody(r),{s,start}=body;
-   const suffix=inlineProofStart(rows,i,body);
-   if(suffix>=0){
-     const from=r.line.from+start,that=s.match(/^that\s+/i);
-     if(that)changes.push({from,to:from+that[0].length,insert:''});
-     changes.push({from:from+suffix,to:from+s.length,insert:''});
-     claims.add(i);continue
-   }
-   if(/\.\s+The\s+proof\s+is\s+easy\b/i.test(s)){
-     const parts=proofSentences(s,true);
-     if(parts.length===2&&easyLead.test(parts[1].text)){
-       changes.push({from:r.line.from+start+parts[0].to,to:r.line.to,insert:''});
-       claims.add(i);
-     }
-   }
-   const prefix=proofPrefixLength(s);
-   if(prefix<0)skipped.add(i);
-   if(prefix>0){
-     const from=r.line.from+start;
-     changes.push({from,to:from+prefix,insert:''});
-     claims.add(i);
+   const spans=inlineProofSpans(rows,i);
+   if(!spans){skipped.add(i);continue}
+   for(const span of spans){
+     changes.push({from:r.line.from+span.from,to:r.line.from+span.to,insert:''});
+     claims.add(i)
    }
  }
  if(explicit){

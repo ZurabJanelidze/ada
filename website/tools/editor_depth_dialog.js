@@ -152,7 +152,7 @@ function depthClassControls(panel,reading,chart){
    }
    const missing=reading.claims.length-known.length;
    note.textContent=(chart?'Equal scores stay together. ':'Definitions keep their labels. ')+
-     'Notebook, Source and the wiki hide observation proofs and steps that use observations. [ADA] shows the complete proofs.'+
+     'Notebook, Source, the wiki, PDF and LaTeX omit observation proofs and steps using observations. [ADA] shows every step.'+
      (missing?' '+missing+' unmeasured '+(missing===1?'result keeps its label.':'results keep their labels.'):'');
    head.textContent=known.length+' measured '+(known.length===1?'result':'results');
    update()

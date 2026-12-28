@@ -46,20 +46,45 @@ def notebook_editor(html, once, online=False):
     anchor = "function statement(row,i,text,stop='.'){\n   const env=visualEnv(i);"
     html = once(html, anchor, anchor.replace('visualEnv(i)', "visualEnv(i,notebook?.prefix||'')"))
     # Compose only the visible sentences. Keep the original rows intact for
-    # resolving references, scope, numbering, exports and the proof checker.
+    # resolving references, scope, numbering and the proof checker.
+    # Print always uses the abridged view, even during a temporary reveal
+    # or an active edit in Notebook. A reference preview supplies its own rows.
+    anchor = 'const displays=latexDisplays(pdfEquations),rows=notebook?.previewRows??displays.index?.rows??structure(editor.state.doc).rows;'
+    html = once(html, anchor, anchor + """
+ const omissions=notebook?notebook.omissions:observationOmissions(rows,false);""")
+    # Native Full LaTeX and Live PDF substitute TeX in emitRow before
+    # writeManuscriptRow runs. Skip a hidden proof before either renderer.
+    anchor = ' function emitRow(row,i){'
+    html = once(html, anchor, anchor + '\n   if(omitted(row,i))return;')
+    # Keep citations legible without making links to missing destinations.
+    anchor = " function link(r,text,part=''){"
+    html = once(html, anchor, anchor + '\n   if(!notebook&&omissions.hidden.has(r))return text;')
+    html = once(html, 'const forms=latexFormulators(rows,displays);',
+                'const forms=latexFormulators(rows,displays,omissions?.hidden);')
+    html = once(html, 'function latexFormulators(rows,displays){',
+                'function latexFormulators(rows,displays,hidden){')
+    html = once(html, 'if(d.group===g)add(g,d,d.i,rows[d.i].stamp);',
+                'if(d.group===g&&!hidden?.has(rows[d.i]))add(g,d,d.i,rows[d.i].stamp);')
+    html = once(html, '   if(!external.size)break;\n   const g=catalogue.at(i),scope=external.get(g);',
+                '   if(!external.size)break;\n   if(hidden?.has(row))continue;\n   const g=catalogue.at(i),scope=external.get(g);')
+    html = once(html, '     const text=renameUnit(rows,i,step,ctx)?.text;',
+                '     if(hidden?.has(step))continue;\n     const text=renameUnit(rows,i,step,ctx)?.text;')
+    html = once(html, '   if(!target||target.n==null)return null;',
+                '   if(!target||target.n==null||omissions?.hidden.has(target))return null;')
     anchor = ' function paragraph(row,i){'
     html = once(html, anchor, ''' function omitted(row,i){
-   return notebook?.omissions?.hidden.has(row)&&notebook.editing!==i
+   return omissions?.hidden.has(row)&&notebook?.editing!==i
  }
 ''' + anchor)
+    html = once(html, """       const source=importedSource.get(e.prefix)?.[e.index];
+       const description=source?citationBody(source).s:'';""",
+                "       const description=importedStatement(importedSource.get(e.prefix),e.index);")
     # Inline proofs share a physical line with their statement. The ranges
     # refer to saved text, before expanding names and margin addresses.
     html = once(html, '   const source=readableProofStep(rows,i);', '''
-   const hideProof=notebook?.omissions?.proofs.has(i)&&notebook.editing!==i;
-   const spans=hideProof&&notebook.omissions.get(i);
-   let source=spans?row.line.text:readableProofStep(rows,i);
-   if(spans)for(const {from,to} of spans.slice().reverse())
-     source=source.slice(0,from)+source.slice(to);''')
+   const hideProof=omissions?.proofs.has(i)&&notebook?.editing!==i;
+   const spans=hideProof&&omissions.get(i);
+   const source=spans?observationStatementText(row.line.text,spans):readableProofStep(rows,i);''')
     # Keep an inferred statement while suppressing its generated reason.
     html = once(html, "if(body&&!body.includes('[')){", "if(!hideProof&&body&&!body.includes('[')){")
     anchor = '     const offset=step.from-row.line.from;'
@@ -72,7 +97,6 @@ def notebook_editor(html, once, online=False):
        (s.announcement||!s.comment||rows[s.physical].cluster));''')
     anchor = 'function writeManuscriptRow(row,i){'
     html = once(html, anchor, anchor + r"""
-   if(omitted(row,i))return;
    if(notebook?.previewRows){
      const step=notebook.previewStep;
      let text;

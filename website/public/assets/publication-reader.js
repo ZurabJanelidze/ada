@@ -7,6 +7,22 @@
   const authorLink = (id,stamp='') => 'publication.html?id='+encodeURIComponent(id)+(stamp?'#item-'+encodeURIComponent(stamp):'');
   const label = r => r.kind+(r.visible?' '+r.visible:'');
   const originsURL=new URL('reader-origins.js?v=9',document.currentScript.src);
+  const displayURL=new URL('reader-display.js?v=1',document.currentScript.src);
+  // The proof checker pins the original reader. Load the additional
+  // typesetter once, and select a reader afresh for each saved edition.
+  let displayReader;
+  async function editionReader(displays){
+    if(displays?.logicConvention!==1)return window.adaReadingModel;
+    if(typeof window.adaDisplayModel==='function')return window.adaDisplayModel;
+    return displayReader??=new Promise((resolve,reject)=>{
+      const script=document.createElement('script');
+      const fail=()=>reject(Error('Could not load Convention 1. Reload this publication to try again.'));
+      script.src=displayURL.href;
+      script.onload=()=>typeof window.adaDisplayModel==='function'?resolve(window.adaDisplayModel):fail();
+      script.onerror=fail;
+      document.head.append(script)
+    }).catch(error=>{displayReader=null;throw error})
+  }
   // Render first. A legacy log can require rebuilding the entire inherited
   // proof plan. Keep that off the UI thread and outside the public API.
   function recoverOrigins(item,confirmed,article,update){
@@ -167,9 +183,9 @@
   }
   // Resolve by publication id and canonical stamp. The same number may
   // occur locally and in several imports, each with different cutoffs.
-  async function inheritedCaptions(raw,model){
+  async function inheritedPresentation(raw,model,displays){
     const refs=Object.entries(model.external||{}).filter(([,ref])=>ref.stamp);
-    const recorded=publicationDisplays(raw)?.observationUses?.steps;
+    const recorded=displays?.observationUses?.steps;
     const premises=new Set();
     if(Array.isArray(recorded))for(const pair of recorded)if(Array.isArray(pair))premises.add(pair[1]);
     if(!refs.length&&!premises.size)return;
@@ -177,10 +193,13 @@
     if(!header)return;
     const snapshots=await window.ADAArgumentLoader.unpack(JSON.parse(header[1]));
     const ranks=new Map(),inherited=new Map(),cited=new Set(refs.map(([,ref])=>ref.id));
+    const importDisplays=new Map();
     for(const [i,item] of snapshots.entries()){
       const verified=model.verification.imports[i],id=verified?.publicationId;
-      const data=item?.displays?.depthClasses;
-      if(!data||!verified||!cited.has(id)&&!premises.size||item.alias!==verified.alias||item.source!==verified.source)continue;
+      if(!item||!verified||(!cited.has(id)&&!premises.size)||item.alias!==verified.alias||item.source!==verified.source)continue;
+      if(cited.has(id)&&item.displays?.logicConvention===1)importDisplays.set(id,item.displays);
+      const data=item.displays?.depthClasses;
+      if(!data)continue;
       const lines=item.source.split(/\r?\n/),classes=checkedClasses(data,lines);
       if(!classes)continue;
       // Older files carried just the bands. Recover their addresses only
@@ -202,7 +221,7 @@
       const label=ranks.get(id)?.get(stamp);
       if(label)inherited.set(key,label)
     }
-    return inherited
+    return {importLabels:inherited,importDisplays}
   }
   // Only relabel numbered headings and resolved links, leaving named
   // references, mathematical expressions and the original runs untouched.
@@ -560,12 +579,14 @@
   // Keep the original verification plan, addresses, source and import data.
   // Only comment layout needs a second pass for notebook TeX paragraphs.
   window.adaPublicationView = async (raw,ancestors)=>{
-    const model=await window.adaReadingModel(raw,ancestors);
+    const displays=publicationDisplays(raw);
+    const read=await editionReader(displays);
+    const model=await read(raw,ancestors);
     let blocks=model.blocks;
     if(raw.includes('// @latex ')&&window.adaPreviewManuscript)try{
       const preview=window.adaPreviewManuscript(raw);
       if(preview!==raw){
-        const display=await window.adaReadingModel(preview,ancestors);
+        const display=await read(preview,ancestors);
         if(display.rows.length===model.rows.length&&display.rows.every((r,i)=>{
           const original=model.rows[i];
           return r.num===original.num&&r.cmd===original.cmd&&r.stamp===original.stamp&&
@@ -573,9 +594,9 @@
         }))blocks=display.blocks
       }
     }catch{/* Keep the verified edition readable even with malformed TeX. */}
-    let importLabels;
-    try{importLabels=await inheritedCaptions(raw,model)}catch{/* Unavailable labels leave the original citations intact. */}
-    return {...model,importLabels,blocks:blocks.map(previewBlock)}
+    let inherited;
+    try{inherited=await inheritedPresentation(raw,model,displays)}catch{/* Keep original citations if metadata is unavailable. */}
+    return {...model,...inherited,blocks:blocks.map(previewBlock)}
   };
 
   // Other views of this same publication can reuse the formatted runs
@@ -754,7 +775,9 @@
       if(!id||!parent?.source||parent.python||!key.startsWith('item-'))return;
       // Typeset the embedded edition on first use. Never fetch a newer one.
       if(!inheritedPreviews.has(id)){
-        const pending=window.adaReadingModel(parent.source,[]).then(book=>{
+        const displays=model.importDisplays?.get(id);
+        const raw=displays?'// @displays v1 '+JSON.stringify(displays)+'\n'+parent.source:parent.source;
+        const pending=editionReader(displays).then(read=>read(raw,[])).then(book=>{
           const indexed=indexManuscript(book,new Set(),structureIndex(book));
           return new Map(indexed.entries.map(e=>[e.id,{...entry(e),origin:parent.title}]))
         }).catch(()=>null);

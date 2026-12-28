@@ -338,6 +338,15 @@ def build(editor_path=EDITOR, output_path=ASSET):
     html = Path(editor_path).read_text(encoding="utf-8")
     if Path(output_path).resolve() == ASSET.resolve():
         build_formulas(html, ASSET.with_name("formulas.js"))
+        # The verification reader is part of every published kernel's
+        # fingerprint. Build the wiki display from the same code separately.
+        from logic_convention import install
+        write_reader(install(html, once), ASSET.with_name('reader-display.js'),
+                     once(WRAPPER, 'window.adaReadingModel=', 'window.adaDisplayModel='))
+    write_reader(html, output_path, WRAPPER)
+
+
+def write_reader(html, output_path, wrapper):
     body = once(MODEL, "/* ADA_DECLARATIONS */", declarations(html))
     sandbox = "\n".join([
         '<!doctype html><meta charset="utf-8">',
@@ -350,7 +359,7 @@ def build(editor_path=EDITOR, output_path=ASSET):
         "<script>" + body + "</script>",
     ])
     data = json.dumps(sandbox, ensure_ascii=False).replace("<", r"\u003c")
-    Path(output_path).write_text(once(WRAPPER, "/* ADA_SANDBOX */", data), encoding="utf-8")
+    Path(output_path).write_text(once(wrapper, "/* ADA_SANDBOX */", data), encoding="utf-8")
 
 
 if __name__ == "__main__":

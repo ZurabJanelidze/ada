@@ -1,0 +1,307 @@
+// Convention 1 is a reading of one user-language sentence. Every span
+// addresses the original text. Never change a proof step, citation or token.
+function conventionOne(text,masked,marks,env){
+ if(!/[∀∃¬∧∨⇒⇔⊤⊥]|\b(?:for|if|iff|implies|and|or|there|false|true|contradiction|we)\b/i.test(masked))return [];
+ const edits=[],groups=[],clauses=[];
+ const spelling={forall:'For any',exists:'There is some',not:'It is false that'};
+ const symbolic={'∧':'and','∨':'or','⇒':'implies','⇔':'iff','¬':'not','∀':'forall','∃':'exists','⊤':'true','⊥':'false'};
+ const named={'for any':'forall','for all':'forall','for some':'exists','there exists':'exists',
+   'there is some':'exists','there does not exist':'nexists','it is false that':'not',
+   'it is not true that':'not','is false':'negative','we have':'have','such that':'such'};
+ const binary={and:'\\land ',or:'\\lor ',implies:'\\Rightarrow ',iff:'\\Leftrightarrow '};
+ const chars=masked.split('');
+ // A name like “and” in a title, a proof command and a cited rule's
+ // printed label are not part of the assertion.
+ const keywords=new Set();
+ for(const m of marks){
+   if(/^inferenceWord\b/.test(m.cls))keywords.add(m.from);
+   else if(/^(?:proofWord|citation|ref|stepNumber|lineName|label|headingText|kw)\b/.test(m.cls)){
+     chars.fill(' ',Math.max(0,m.from),m.to);
+     if(m.from>=0&&m.from<chars.length)chars[m.from]='\x01'
+   }
+ }
+ const clean=chars.join('');
+ // Explicitly declared operators, such as a lattice meet, keep their
+ // meaning. Only native logical symbols may be exchanged for words.
+ const native=new Set();
+ for(const token of env.firstOrder||[])native.add(displayName(token));
+ for(const token of ['⊤','⊥'])if(!env.tokens.includes(token))native.add(token);
+ const lex=/[\x01()[\]{}⟨⟩:;,.∀∃¬∧∨⇒⇔⊤⊥]|(?<![\p{L}\p{M}\p{N}_])(?:it\s+is\s+(?:false|not\s+true)\s+that|for\s+(?:any|all|some)|there\s+(?:is\s+some|exists|does\s+not\s+exist)|we\s+have|such\s+that|is\s+false|if|then|iff|implies|and|or|true|false|contradiction)(?![\p{L}\p{M}\p{N}_])/giu;
+ const close={'(':')','[':']','{':'}','⟨':'⟩'};
+ let list=[],start=0,opaque=0;
+ function literal(stop){
+   let from=start,to=stop;
+   while(from<to&&/\s/.test(clean[from]))from++;
+   while(from<to&&/\s/.test(clean[to-1]))to--;
+   if(from<to)list.push({kind:'atom',from,to})
+ }
+ function finish(at){
+   literal(at);
+   if(list.length)clauses.push(list);
+   list=[]
+ }
+ for(const m of clean.matchAll(lex)){
+   const raw=m[0],from=m.index,to=from+raw.length;
+   if(raw==='['){opaque++;continue}
+   if(opaque){if(raw===']')opaque--;continue}
+   if(close[raw]){
+     if(groups.length>=64)return [];
+     literal(from);groups.push({raw,from,list});list=[]
+   }else if(')}⟩'.includes(raw)){
+     const g=groups.pop();
+     if(!g||close[g.raw]!==raw)return [];
+     literal(from);
+     const children=list;
+     list=g.list;
+     list.push({kind:'group',from:g.from,to,children,bracket:g.raw})
+   }else if(raw===','||raw===';'||raw===':'||raw==='.'||raw==='\x01'){
+     if(!groups.length&&raw!==',')finish(from);
+     else if(raw===','){literal(from);list.push({kind:',',from,to})}
+     else if(raw==='\x01')return [];
+     else continue
+   }else{
+     const symbol=symbolic[raw];
+     if(symbol?!native.has(raw):!keywords.has(from))continue;
+     const key=raw.toLowerCase().replace(/\s+/g,' ');
+     literal(from);list.push({kind:symbol||named[key]||key,from,to,symbol:!!symbol})
+   }
+   start=to
+ }
+ if(groups.length||opaque)return [];
+ finish(text.length);
+
+ const first=a=>a[0].from,end=a=>a.at(-1).to;
+ const take=a=>text.slice(first(a),end(a));
+ const isBinder=k=>k==='forall'||k==='exists'||k==='nexists';
+ const hasLogic=a=>a.some(t=>t.kind==='group'?hasLogic(t.children):t.kind!==','&&t.kind!=='atom');
+ const group=t=>t?.kind==='group'&&t.bracket==='(';
+ // A comma in a function application, a list of bound names or a raw
+ // argument is never the conjunction of two assertions.
+ function binder(a){
+   const head=a[0];
+   if(head.symbol){
+     if(!group(a[1])||!group(a[2])||!a[1].children.length||!a[2].children.length)return;
+     return {names:a[1].children,body:a[2].children}
+   }
+   let cut=0,skip=0;
+   for(let i=1;i<a.length;i++){
+     const k=a[i].kind;
+     if(k==='if'||k==='have'||k==='such'||k==='then'){
+       if(cut&&i>cut&&!renameToken(take(a.slice(cut,i))))break;
+       cut=i;skip=k==='if'||k==='have'&&head.kind==='forall'?0:1;break
+     }
+     if(k===','){
+       // Past the first declaration, a filled application begins the matrix.
+       if(cut&&(cut===i||!renameToken(take(a.slice(cut,i)))))break;
+       cut=i+1;continue
+     }
+     if(k==='atom'||k==='group'||k==='and')continue;
+     break
+   }
+   let stop=cut;
+   if(a[stop-1]?.kind===',')stop--;
+   if(stop<=1||cut+skip>=a.length)return;
+   return {names:a.slice(1,stop),body:a.slice(cut+skip)}
+ }
+ function consequent(a){
+   let depth=0;
+   for(let i=0;i<a.length;i++){
+     if(a[i].kind==='if')depth++;
+     if(a[i].kind==='then'&&!--depth)return i
+   }
+   return -1
+ }
+ function connective(a){
+   // The weakest operator separates the two sides. A leading English
+   // quantifier to the right of a connective owns the remaining clause.
+   let index=-1,best=Infinity;
+   for(let i=1;i<a.length-1;i++){
+     const k=a[i].kind;
+     if(!a[i].symbol&&(isBinder(k)||k==='if'||k==='not'))break;
+     const rank=['iff','implies',',','or','and'].indexOf(k);
+     if(rank>=0&&rank<best){best=rank;index=i}
+   }
+   return index
+ }
+ // Compose untouched operands through the normal template engine. No
+ // authored TeX, user prose or quoted formula is interpreted as logic.
+ function atom(a,slots=[]){
+   if(!a.length)return '';
+   const raw=take(a);
+   let spans;
+   if(!slots.length)spans=chosenSpans(raw,raw,env);
+   else{
+     // Let the existing formulator tree consume complete logical arguments.
+     // This preserves hidden, repeated and reordered template parameters.
+     // A quantifier's comma belongs to the argument. Hide its contents
+     // while matching the surrounding call, preserving all offsets.
+     const surface=raw.split('');
+     for(const s of slots)surface.fill('x',s.from,s.to);
+     const matches=displayApplications(surface.join(''),env.tokens,env.chosen)
+       .filter(m=>!slots.some(s=>s.from<=m.from&&m.to<=s.to));
+     spans=templateSpans(raw,env,matches.concat(slots).sort((a,b)=>a.from-b.from||b.to-a.to))
+   }
+   let out='',at=0;
+   for(const p of spans){
+     out+=readerTex(raw.slice(at,p.from))+groupedDisplay(p.tex);at=p.to
+   }
+   return out+readerTex(raw.slice(at))
+ }
+ function parens(value){return '('+value+')'}
+ function formula(a,depth=0){
+   if(!a.length||depth>64)throw Error('Unfinished logical expression');
+   const sub=b=>formula(b,depth+1),head=a[0],k=head.kind;
+   if(!hasLogic(a)&&!a.some(t=>t.kind===','))return atom(a);
+   if(k==='have')return sub(a.slice(1));
+   // English prefix negation extends to the end of the assertion.
+   // The symbol ¬ takes only its argument, before a following binary sign.
+   if(k==='not'&&!head.symbol)return '\\neg '+parens(sub(a.slice(1)));
+   function side(b,op){
+     const value=sub(b),split=connective(b);
+     if(isBinder(b[0].kind)&&!b[0].symbol)return parens(value);
+     const child=b[0].kind==='if'?'implies':b[split]?.kind;
+     if(child==='iff'||child==='implies'||op===','&&child==='or')return parens(value);
+     return value
+   }
+   if(k==='if'){
+     const then=consequent(a);
+     if(then<2)throw Error('Missing consequent');
+     const stop=then-(a[then-1].kind===','?1:0);
+     return side(a.slice(1,stop),'implies')+binary.implies+side(a.slice(then+1),'implies')
+   }
+   if(isBinder(k)&&(!head.symbol||a.length===3)){
+     const b=binder(a);
+     if(!b)throw Error('Missing quantifier body');
+     const op=k==='forall'?'\\forall ':k==='exists'?'\\exists ':'\\neg\\exists ';
+     const matrix=sub(b.body);
+     return op+atom(b.names)+'\\,'+(b.body.some(t=>binary[t.kind]||t.kind==='if'||t.kind===',')?parens(matrix):matrix)
+   }
+   const i=connective(a);
+   if(i>0){
+     const op=a[i].kind;
+     return side(a.slice(0,i),op)+(binary[op]||binary.and)+side(a.slice(i+1),op)
+   }
+   if(k==='not')return '\\neg '+(a.length===2&&group(a[1])?sub(a.slice(1)):parens(sub(a.slice(1))));
+   if(a.at(-1).kind==='negative'){
+     const arg=a.slice(0,-1);
+     return '\\neg '+(arg.length===1&&group(head)?sub(arg):parens(sub(arg)))
+   }
+   if(a.length===1&&['true','false','contradiction'].includes(k))return k==='true'?'\\top ':'\\bot ';
+   // Parenthesized operands keep their exact scopes. A nested application
+   // can itself have a parameter that is an inference.
+   if(a.length===1&&group(head))return parens(sub(head.children));
+   const slots=[];
+   for(const [j,t] of a.entries())if(group(t)&&hasLogic(t.children)){
+     const args=t.children;
+     let at=0;
+     // Commas separating actual arguments of F(x, (if ... then ...))
+     // are part of the call, unlike the condition list in an inference.
+     if(j&&a[j-1].to===t.from&&!isBinder(args[0]?.kind)&&args[0]?.kind!=='if'){
+       for(const [i,v] of args.entries())if(v.kind===','){
+         put(args.slice(at,i));at=i+1
+       }
+     }
+     put(args.slice(at));
+     function put(arg){
+       if(hasLogic(arg))slots.push({token:'',args:[],from:first(arg)-first(a),to:end(arg)-first(a),logicTex:sub(arg)})
+     }
+   }
+   return atom(a,slots)
+ }
+ function nested(a,wrap=false){
+   const tex=formula(a);
+   if(!tex||tex.length>16384)throw Error('Unsupported display');
+   edits.push({from:first(a),to:end(a),tex:wrap?parens(tex):tex})
+ }
+ function words(from,to,value){
+   if(text.slice(from,to)!==value)edits.push({from,to,words:value})
+ }
+ function between(t,value){
+   words(t.from,t.to,(/\s/.test(text[t.from-1])?'':' ')+value+(/\s/.test(text[t.to])?'':' '))
+ }
+ // One outer ADA inference can have inputs, conditions, witnesses and
+ // multiple outputs. Its logical operands can in turn be whole inferences.
+ function outer(a,capital,role='root',depth=0){
+   if(!a.length||depth>64||!hasLogic(a))return;
+   const next=(b,r,cap=false)=>outer(b,cap,r,depth+1);
+   const head=a[0],k=head.kind,lead=word=>capital?word:word.toLowerCase();
+   if(a.length===1&&group(head)&&role==='root')return next(head.children,'root',capital);
+   if(k==='have'){
+     const body=a.slice(1),split=connective(body);
+     if((role==='matrix'||role==='root')&&(body[split]?.kind==='implies'||body[0]?.kind==='if')){
+       words(head.from,first(body),'');next(body,role,capital)
+     }else next(body,role);
+     return
+   }
+   if(k==='not'&&!head.symbol){
+     const body=a.slice(1);
+     if(hasLogic(body))nested(body,!(body.length===1&&group(body[0])));
+     return
+   }
+   if(k==='if'&&['root','matrix'].includes(role)){
+     const then=consequent(a);
+     if(then<2)return;
+     next(a.slice(1,then),'premise');next(a.slice(then+1),'conclusion');return
+   }
+   if(isBinder(k)&&(!head.symbol||a.length===3)){
+     const eligible=role==='root'||k==='exists'&&!head.symbol&&['matrix','conclusion'].includes(role);
+     if(!eligible)return nested(a,!head.symbol);
+     const b=binder(a);
+     if(!b)return;
+     if(head.symbol){
+       words(head.from,first(b.names),lead(spelling[k])+' ');
+       words(end(b.names),first(b.body),k==='forall'?', ':' such that ');
+       words(end(b.body),end(a),'')
+     }
+     next(b.body,k==='forall'?'matrix':'witness');return
+   }
+   if(k==='if')return nested(a,true);
+   // A long list of hypotheses is one clause, regardless of its length.
+   // Keep commas in the outer list and visit each assertion independently.
+   if(role==='premise'||role==='conclusion'){
+     let at=0;
+     for(const [j,t] of a.entries()){
+       if(!t.symbol&&(isBinder(t.kind)||t.kind==='if'||t.kind==='not'))break;
+       if(t.kind===','){next(a.slice(at,j),role);at=j+1}
+     }
+     if(at)return next(a.slice(at),role)
+   }
+   const i=connective(a);
+   if(i>0){
+     const t=a[i],op=t.kind,left=a.slice(0,i),right=a.slice(i+1);
+     if((op==='implies'||op==='iff')&&!['root','matrix'].includes(role)){
+       return nested(a,true)
+     }
+     if(op==='implies'){
+       words(first(a),first(a),lead('If')+' ');between(t,'then');
+       next(left,'premise');next(right,'conclusion');return
+     }
+     if(t.symbol)between(t,op);
+     next(left,'operand');next(right,'operand');return
+   }
+   if(k==='not'&&head.symbol){
+     if(role==='operand')return nested(a);
+     words(head.from,head.to,lead(spelling.not)+' ');
+     next(a.slice(1),'operand');return
+   }
+   if(head.symbol&&(k==='true'||k==='false'))words(head.from,head.to,lead(k==='true'?'True':'False'));
+   const groups=a.filter(t=>group(t)&&hasLogic(t.children));
+   // Retain the call around its arguments so formula() can distinguish
+   // an argument separator from a comma between hypotheses.
+   if(groups.some(t=>t.from>first(a)&&/[\p{L}\p{N}_′')]/u.test(text[t.from-1])))return nested(a);
+   if(groups.length&&a.length>1&&env.chosen.size){
+     const matches=displayApplications(take(a),env.tokens,env.chosen);
+     if(matches.some(m=>groups.some(t=>m.from+first(a)<t.from&&m.to+first(a)>=t.to)))
+       return nested(a)
+   }
+   for(const t of groups)nested([t])
+ }
+ for(const a of clauses){
+   const before=text.slice(0,first(a)).trimEnd();
+   const capital=!before||before.endsWith('.')||marks.some(m=>m.cls==='headingText'&&m.to>=before.length);
+   const saved=edits.length;
+   const premise=/\b(?:be\s+such\s+that|we\s+are\s+given)\s*$/i.test(before);
+   try{outer(a,capital,premise?'premise':'root')}catch{edits.length=saved}
+ }
+ return edits
+}

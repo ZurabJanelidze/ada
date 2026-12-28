@@ -1,0 +1,115 @@
+"""Offline regression for the published LaTeX and PDF display convention.
+
+From ADA_Website run /opt/anaconda3/bin/python -B tests/logic_convention_export.py
+after building the publication export asset.
+"""
+import base64
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+
+from PySide6.QtCore import QModelIndex
+from PySide6.QtGui import QGuiApplication
+from PySide6.QtPdf import QPdfDocument, QPdfLinkModel
+
+SITE = Path(__file__).resolve().parents[1]
+TEST = r"""
+const source=[
+  'Theory 1 (Logic).',
+  'Formulators 1.1. P(), Q().',
+  'Theorem 1.2. For any x, if P(x) then (for any y, if Q(y) then P(y)).',
+  'Theorem 1.3. ∀(x)(P(x) ⇒ P(x)).',
+  '[1.3.1] Let x be such that P(x). Conclude as in [1.3.1]#2. We have shown that for any x, if P(x) then P(x). QED.'
+].join('\n');
+const results=[];
+for(const convention of [false,true,false]){
+  const settings={enabled:true,entries:[]};
+  if(convention)settings.logicConvention=1;
+  const raw='// @displays v1 '+JSON.stringify(settings)+'\n'+source;
+  const item={title:'Logic',version:1,publishedAt:'2026-01-10T00:00:00Z'};
+  const tex=await (await window.adaExportEdition(raw,'tex',item)).text();
+  const blob=await window.adaExportEdition(raw,'pdf',item);
+  const pdf=await new Promise((resolve,reject)=>{
+    const reader=new FileReader();
+    reader.onload=()=>resolve(reader.result.split(',')[1]);
+    reader.onerror=reject;
+    reader.readAsDataURL(blob);
+  });
+  results.push({convention,tex:tex.split('\n').filter(s=>s.includes('Theorem')||s.startsWith('\\adaproofstep')),pdf});
+}
+return results;
+"""
+
+
+def exports(tmp):
+    asset = (SITE / 'public/assets/publication-export.js').as_uri()
+    page = tmp / 'test.html'
+    page.write_text(f'<!DOCTYPE html><meta charset="utf-8"><body><script src="{asset}"></script>')
+    script = tmp / 'test.js'
+    script.write_text(TEST)
+    result = subprocess.run(
+        [sys.executable, '-B', str(SITE / 'tools/preview_test.py'), str(page),
+         str(tmp / 'preview.png'), '410', '250', str(script)],
+        env=dict(os.environ, HOME=str(tmp), TMPDIR=str(tmp)), stdout=subprocess.PIPE,
+        text=True, timeout=120)
+    assert result.returncode == 0, result.stdout[:1000]
+    return json.loads(result.stdout)
+
+
+def check(tmp, results):
+    app = QGuiApplication([])
+    assert [item['convention'] for item in results] == [False, True, False]
+    original = None
+    for index, item in enumerate(results):
+        path = tmp / f'edition-{index}.pdf'
+        path.write_bytes(base64.b64decode(item['pdf']))
+        pdf = QPdfDocument(app)
+        assert pdf.load(str(path)) == QPdfDocument.Error.None_
+        statement, symbolic, proof = item['tex']
+        assert 'Theorem 1.2.' in statement and 'Theorem 1.3.' in symbolic, item['tex']
+        assert 'For any ' in statement and ' if ' in statement and ' then ' in statement, statement
+        assert r'\adadest{5.1}' in proof and r'\adaref{5.1}{Step 1\#2}' in proof, proof
+        texts = [re.sub(r'\s+', '', pdf.getAllText(i).text()) for i in range(pdf.pageCount())]
+        page = next(i for i, text in enumerate(texts) if 'Theorem1.2.' in text)
+        rendered = pdf.render(page, pdf.pagePointSize(page).toSize() * 2)
+        assert not rendered.isNull()
+        if index == 0:
+            original = rendered
+        elif item['convention']:
+            assert rendered != original, 'The printed page kept its previous display'
+        else:
+            assert item['tex'] == results[0]['tex'], 'The original edition picked up Convention 1'
+        links = QPdfLinkModel()
+        links.setDocument(pdf)
+        links.setPage(page)
+        # The book header links to the cover. The proof's only link on
+        # this page should instead point back to Step 1 on the same page.
+        targets = [links.data(links.index(i, 0), QPdfLinkModel.Role.Page.value)
+                   for i in range(links.rowCount(QModelIndex()))]
+        assert targets.count(page) == 1, targets
+        text = ''.join(texts)
+        assert 'ConcludeasinStep1#2.' in text, text
+        if item['convention']:
+            assert r'\forall' in statement and r'\Rightarrow' in statement and 'for any' not in statement, statement
+            assert 'For any ' in symbolic and ' if ' in symbolic and ' then ' in symbolic, symbolic
+            assert r'\forall' not in symbolic and r'\Rightarrow' not in symbolic, symbolic
+            assert 'Theorem1.2.Foranyx,ifP(x)then(∀y(Q(y)⇒P(y))).' in text, text
+            assert 'Theorem1.3.Foranyx,ifP(x)thenP(x).' in text, text
+        else:
+            assert 'for any ' in statement and r'\forall' not in statement and r'\Rightarrow' not in statement, statement
+            assert r'\forall' in symbolic and r'\Rightarrow' in symbolic, symbolic
+            assert 'Theorem1.2.Foranyx,ifP(x)then(foranyy,ifQ(y)thenP(y)).' in text, text
+            assert 'Theorem1.3.∀x(P(x)⇒P(x)).' in text, text
+        pdf.close()
+        print(('Convention 1' if item['convention'] else 'Original'), 'LaTeX and PDF OK')
+
+
+if __name__ == '__main__':
+    os.environ['QT_QPA_PLATFORM'] = 'offscreen'
+    with tempfile.TemporaryDirectory() as directory:
+        folder = Path(directory)
+        check(folder, exports(folder))

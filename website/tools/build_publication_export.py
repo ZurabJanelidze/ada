@@ -15,7 +15,10 @@ ASSET = SITE / "public" / "assets" / "publication-export.js"
 EXPORT_RANGES = (RANGES.replace("defaultLevels storeKey", "defaultLevels libraryRoute")
                  .replace("compactHeaders pickParent", "compactHeaders checkLineage")
                  .replace("loadSnapshot extensionWorker", "loadSnapshot extensionWorker\nvalidLibraryId validPublication")
-                 .replace("pdfModel pdfFormulaImages", "pdfModel pdfActive"))
+                 .replace("pdfModel pdfFormulaImages", "pdfModel pdfActive").rstrip()
+                 # Use the same paragraph ownership and saved premises as the editor.
+                 + "\ninlineProofStart allProofDeletions\nproofPrefixLength releaseTeam"
+                 + "\nshowObservationSteps observationDecorations")
 
 RENDER = r"""
   if(format==='tex')return new Blob([latexDocument()],{type:'application/x-tex;charset=utf-8'});
