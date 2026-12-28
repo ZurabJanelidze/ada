@@ -1,7 +1,80 @@
 // All conventions work on one user-language sentence. Every span
 // addresses the original text. Never change a proof step, citation or token.
+
+// Comparison for a single, non-shadowed variable. Preserve identifier
+// boundaries (x, x₁ and xy are distinct). Do not infer binding inside
+// substitutions, other binders, quoted text or raw ADA.
+function writerScopeKey(body,name,slots=false){
+ if(!body||/[\0∀∃↦\[\]{}$\\]|["'\x60]|\b(?:for|there|let|calling|given)\s/iu.test(body))return;
+ let seen=false,unsafe=false;
+ const key=body.replace(/[\p{L}\p{M}\p{N}_′]+/gu,(word,i)=>{
+   if(word!==name)return word;
+   if((body[i+word.length]==='(')!==slots)unsafe=true;
+   seen=true;return '\0'
+ });
+ if(seen&&!unsafe)return key.trim().replace(/\s+/g,' ')
+}
+
+// Use an earlier spelling only for an isolated binder with exactly the
+// same body. A name in the proof context, a second candidate or any risk
+// of capture leaves the author's closing formula intact.
+function writerBoundSpelling(earlier,closing,protectedNames=new Set()){
+ if(!earlier||!closing||earlier===closing)return closing;
+ function scopes(source){
+   const stack=[],end=new Map(),out=[];
+   for(let i=0;i<source.length;i++){
+     if(source[i]==='(')stack.push(i);
+     if(source[i]===')'){
+       if(!stack.length)return [];
+       end.set(stack.pop(),i)
+     }
+   }
+   if(stack.length)return [];
+   const bind=/([∀∃])\s*\(\s*(\p{L}[₀-₉′]*)\s*\)\s*\(|\b(for any|for all|there exists|there is some)\s+(\p{L}[₀-₉′]*)(\([, ]*\))?(?:,\s*|\s+such that\s+)/giu;
+   for(const m of source.matchAll(bind)){
+     const from=m.index+m[0].length;
+     let to=end.get(from-1);
+     if(!m[1]){
+       if(!/(?:^|\()\s*$/u.test(source.slice(0,m.index)))continue;
+       to=source.length;
+       for(let i=from;i<to;i++){
+         if(source[i]==='(')i=end.get(i);
+         else if(source[i]===')'){to=i;break}
+         else if(source[i]===','){to=from;break}
+       }
+     }
+     const name=m[2]||m[4],slots=m[5]?.replace(/ /g,'')||'';
+     // "if A then B" and "A implies B" are equivalent for a single
+     // conditional. Never move an inner condition across a connective.
+     const body=source.slice(from,to).replace(/^we have\s+/i,'');
+     const simple=!/\b(?:iff|implies|and|or)\b|[⇔⇒∨∧]|\bif\b.*\bif\b/i.test(body);
+     const key=writerScopeKey(simple?body.replace(/^if (.+) then (.+)$/i,'$1 implies $2'):body,name,!!slots);
+     if(!key)continue;
+     const kind=m[1]||(/^for/i.test(m[3])?'∀':'∃');
+     out.push({name,kind,slots,key,from:m.index,to})
+   }
+   return out
+ }
+ const originals=scopes(earlier);
+ if(!originals.length)return closing;
+ let result=closing;
+ for(const s of scopes(closing).reverse()){
+   const matches=originals.filter(p=>p.kind===s.kind&&p.slots===s.slots&&p.key===s.key);
+   const name=matches[0]?.name;
+   if(!name||name===s.name||matches.some(p=>p.name!==name))continue;
+   if([name,s.name].some(n=>protectedNames.has(n)||protectedNames.has(n+s.slots)||
+     s.slots&&protectedNames.has(n+'[]'.repeat(s.slots.length-1))))continue;
+   const words=/[\p{L}\p{M}\p{N}_′]+/gu;
+   if(result.match(words)?.includes(name))continue;
+   const span=result.slice(s.from,s.to).replace(words,w=>w===s.name?name:w);
+   result=result.slice(0,s.from)+span+result.slice(s.to)
+ }
+ return result
+}
+
 function logicalNotation(text,masked,marks,env){
- if(!/[∀∃¬∧∨⇒⇔⊤⊥]|\b(?:for|if|iff|implies|and|or|there|false|truth|true|contradiction|we)\b/i.test(masked))return [];
+ const leo=env.writer==='leo',iris=env.writer==='iris';
+ if(!(leo&&masked.includes(','))&&!/[∀∃¬∧∨⇒⇔⊤⊥]|\b(?:for|if|iff|implies|and|or|there|false|truth|true|contradiction|we)\b/i.test(masked))return [];
  const edits=[],groups=[],clauses=[];
  const spelling={forall:'For any',exists:'There is some',not:'It is false that'};
  const symbolic={'∧':'and','∨':'or','⇒':'implies','⇔':'iff','¬':'not','∀':'forall','∃':'exists','⊤':'true','⊥':'false'};
@@ -14,7 +87,10 @@ function logicalNotation(text,masked,marks,env){
  // printed label are not part of the assertion.
  const keywords=new Set();
  for(const m of marks){
-   if(/^inferenceWord\b/.test(m.cls))keywords.add(m.from);
+   if(/^inferenceWord\b/.test(m.cls)){
+     keywords.add(m.from);
+     if((leo||iris)&&/^we\s+are\s+given$/i.test(text.slice(m.from,m.to)))chars.fill(' ',m.from,m.to)
+   }
    else if(/^(?:proofWord|citation|ref|stepNumber|lineName|label|headingText|kw)\b/.test(m.cls)){
      chars.fill(' ',Math.max(0,m.from),m.to);
      if(m.from>=0&&m.from<chars.length)chars[m.from]='\x01'
@@ -81,7 +157,7 @@ function logicalNotation(text,masked,marks,env){
  // The editor recognises P(), R(,), [] and underscore slots, including
  // slots in infix patterns, and skips commas inside them.
  function bindsSlots(b){
-   if(!b||env.convention===1)return false;
+   if(!b||env.convention===1&&!iris)return false;
    let found=false;
    renameList(text,first(b.names),end(b.names),({token})=>{
      if(displayArgs(token))found=true
@@ -89,7 +165,7 @@ function logicalNotation(text,masked,marks,env){
    return found
  }
  function namesOnly(a){
-   if(env.convention===1)return !!a.length&&!!renameToken(take(a));
+   if(env.convention===1&&!iris)return !!a.length&&!!renameToken(take(a));
    let from=0;
    for(let i=0;i<=a.length;i++)if(i===a.length||a[i].kind==='and'){
      if(i===from||!renameToken(take(a.slice(from,i))))return false;
@@ -144,6 +220,35 @@ function logicalNotation(text,masked,marks,env){
      if(rank>=0&&rank<best){best=rank;index=i}
    }
    return index
+ }
+ function unwrap(a){
+   while(a.length===1&&group(a[0]))a=a[0].children;
+   return a
+ }
+ function directlyNegated(a){
+   const head=a[0];
+   return head?.kind==='not'&&!head.symbol||
+     (head?.kind==='not'||a.at(-1)?.kind==='negative')&&head.kind!=='if'&&!isBinder(head.kind)&&connective(a)<0
+ }
+ // Only abbreviate ∃x(P(x) ∧ ∀y(P(y) ⇒ y=x)). In particular a second
+ // hypothesis about pairwise equality is never part of this pattern.
+ function uniquePredicate(b){
+   if(!leo||env.uniqueExistence!==true||env.tokens.some(t=>t.includes('=')||t.includes('∃!')))return;
+   const matrix=unwrap(b.body),and=connective(matrix);
+   if(matrix[and]?.kind!=='and')return;
+   const predicate=matrix.slice(0,and),all=unwrap(matrix.slice(and+1));
+   if(all[0]?.kind!=='forall'||all[0].symbol&&all.length!==3)return;
+   const u=binder(all);
+   if(!u)return;
+   const x=take(b.names),y=take(u.names),simple=/^\p{L}[₀-₉′]*$/u;
+   if(!simple.test(x)||!simple.test(y)||x===y)return;
+   const body=unwrap(u.body[0]?.kind==='have'?u.body.slice(1):u.body);
+   const conditional=body[0]?.kind==='if',split=conditional?consequent(body):connective(body);
+   if(split<1||!conditional&&body[split].kind!=='implies')return;
+   const lhs=unwrap(body.slice(conditional?1:0,split)),rhs=unwrap(body.slice(split+1));
+   if(!lhs.length||!rhs.length||take(rhs).replace(/\s/g,'')!==y+'='+x)return;
+   const key=writerScopeKey(take(unwrap(predicate)),x);
+   if(key&&writerScopeKey(take(lhs),y)===key)return predicate
  }
  // Compose untouched operands through the normal template engine. No
  // authored TeX, user prose or quoted formula is interpreted as logic.
@@ -201,8 +306,9 @@ function logicalNotation(text,masked,marks,env){
    function negate(arg){
      // Consume only groups around the whole operand. Keep delimiters in
      // calls such as R(f(x),y), where the comma separates arguments.
-     while(arg.length===1&&group(arg[0]))arg=arg[0].children;
+     arg=unwrap(arg);
      const value=sub(arg);
+     if(leo&&directlyNegated(arg))return '\\neg '+value;
      const compound=hasBinary(arg)||!isBinder(arg[0].kind)&&arg.some(t=>t.kind===',');
      return '\\neg '+(compound?parens(value):value)
    }
@@ -210,6 +316,7 @@ function logicalNotation(text,masked,marks,env){
    // The symbol ¬ takes only its argument, before a following binary sign.
    if(k==='not'&&!head.symbol)return negate(a.slice(1));
    function side(b,op){
+     if(leo&&directlyNegated(unwrap(b)))return sub(unwrap(b));
      const value=sub(b),split=connective(b);
      if(isBinder(b[0].kind)&&!b[0].symbol)return parens(value);
      const child=b[0].kind==='if'?'implies':b[split]?.kind;
@@ -225,6 +332,8 @@ function logicalNotation(text,masked,marks,env){
    if(isBinder(k)&&(!head.symbol||a.length===3)){
      const b=binder(a);
      if(!b)throw Error('Missing quantifier body');
+     const predicate=k==='exists'&&uniquePredicate(b);
+     if(predicate)return '\\exists! '+atom(b.names)+'\\,'+sub(predicate);
      if(bindsSlots(b)){
        if(!prose)return embeddedProse(a);
        prose.push(a);
@@ -302,10 +411,22 @@ function logicalNotation(text,masked,marks,env){
  function between(t,value){
    words(t.from,t.to,(/\s/.test(text[t.from-1])?'':' ')+value+(/\s/.test(text[t.to])?'':' '))
  }
+ // Join a flat list of premises, leaving declarations, argument lists,
+ // mixed connectives and witness/output lists alone.
+ function joinPremises(a){
+   if(!a.length||a.some(t=>binary[t.kind]||!t.symbol&&(isBinder(t.kind)||t.kind==='if'||t.kind==='not')))return;
+   const commas=a.filter(t=>t.kind===',');
+   if(!commas.length)return;
+   const i=a.indexOf(commas.at(-1));
+   if(!i||!a[i+1]||a[i-1].kind===',')return;
+   if(/^\s*,\s*$/.test(text.slice(a[i-1].to,a[i+1].from)))
+     words(a[i-1].to,a[i+1].from,commas.length===1?' and ':', and ')
+ }
  // One outer ADA inference can have inputs, conditions, witnesses and
  // multiple outputs. Its logical operands can in turn be whole inferences.
  function outer(a,capital,role='root',depth=0){
-   if(!a.length||depth>64||!hasLogic(a))return;
+   const premiseList=leo&&role==='premise'&&a.some(t=>t.kind===',');
+   if(!a.length||depth>64||!premiseList&&!hasLogic(a))return;
    const next=(b,r,cap=false)=>outer(b,cap,r,depth+1);
    const head=a[0],k=head.kind,lead=word=>capital?word:word.toLowerCase();
    if(a.length===1&&group(head)&&role==='root')return next(head.children,'root',capital);
@@ -317,6 +438,7 @@ function logicalNotation(text,masked,marks,env){
      return
    }
    if(k==='not'&&!head.symbol){
+     if(leo)return nested(a);
      const body=a.slice(1);
      if(hasLogic(body))nested(body);
      return
@@ -324,13 +446,17 @@ function logicalNotation(text,masked,marks,env){
    if(k==='if'&&['root','matrix'].includes(role)){
      const then=consequent(a);
      if(then<2)return;
-     next(a.slice(1,then),'premise');next(a.slice(then+1),'conclusion');return
+     const prev=a[then-1];
+     if(leo&&prev.kind!==','&&/^\s+$/.test(text.slice(prev.to,a[then].from)))
+       words(prev.to,a[then].from,', ');
+     next(a.slice(1,leo&&prev.kind===','?then-1:then),'premise');next(a.slice(then+1),'conclusion');return
    }
    if(isBinder(k)&&(!head.symbol||a.length===3)){
      const eligible=role==='root'||k==='exists'&&!head.symbol&&['matrix','conclusion'].includes(role);
      if(!eligible)return nested(a);
      const b=binder(a);
      if(!b)return;
+     if(k==='exists'&&uniquePredicate(b))return nested(a);
      if(head.symbol){
        words(head.from,first(b.names),lead(spelling[k])+' ');
        words(end(b.names),first(b.body),k==='forall'?', ':' such that ');
@@ -357,6 +483,7 @@ function logicalNotation(text,masked,marks,env){
    // A long list of hypotheses is one clause, regardless of its length.
    // Keep commas in the outer list and visit each assertion independently.
    if(role==='premise'||role==='conclusion'){
+     if(premiseList)joinPremises(a);
      let at=0;
      for(const [j,t] of a.entries()){
        if(!t.symbol&&(isBinder(t.kind)||t.kind==='if'||t.kind==='not'))break;
@@ -371,12 +498,16 @@ function logicalNotation(text,masked,marks,env){
        return nested(a)
      }
      if(op==='implies'){
-       words(first(a),first(a),lead('If')+' ');between(t,'then');
+       words(first(a),first(a),lead('If')+' ');
+       if(leo&&/^\s*$/.test(text.slice(end(left),t.from)))
+         words(end(left),t.to,', then'+(/\s/.test(text[t.to])?'':' '));
+       else between(t,'then');
        next(left,'premise');next(right,'conclusion');return
      }
      if(t.symbol)between(t,op);
      next(left,'operand');next(right,'operand');return
    }
+   if(leo&&directlyNegated(a))return nested(a);
    if(k==='not'&&head.symbol){
      if(role==='operand')return nested(a);
      words(head.from,head.to,lead(spelling.not)+' ');
@@ -405,7 +536,12 @@ function logicalNotation(text,masked,marks,env){
    const capital=!before||before.endsWith('.')||marks.some(m=>m.cls==='headingText'&&m.to>=before.length);
    const saved=edits.length;
    const premise=/\b(?:be\s+such\s+that|we\s+are\s+given)\s*$/i.test(before);
-   try{outer(a,capital,premise?'premise':'root')}catch{edits.length=saved}
+   try{
+     // Iris starts with the whole formula. The same symbolic renderer
+     // delegates any higher-order binder back to its own prose span.
+     if(iris&&!premise&&hasLogic(a))nested(a);
+     else outer(a,capital,premise?'premise':'root')
+   }catch{edits.length=saved}
  }
  return edits
 }

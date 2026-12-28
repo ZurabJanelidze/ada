@@ -376,7 +376,14 @@ function arrangeEditorTools(){
  const transcript=button('Show [ADA] transcript','braces',()=>notebook?.showSentence());
  transcript.id='nbSentenceAda';transcript.type='button';transcript.hidden=true;
  transcript.title='Show the [ADA] expression for the sentence at the Notebook cursor';
- const viewMenu=group(menus,'viewMenu','View',[...language,transcript,reference.view,'displaySettings','headings',...theoryDepthControls(),axiomControl(),...badgeControls()],'settings-2');
+ const writer=button('Writer…','square-pen',()=>{
+   openDisplaySettings();
+   const picker=$('#dsLogicConvention');
+   picker.focus({preventScroll:true});
+   picker.scrollIntoView({block:'nearest'})
+ });
+ writer.id='chooseWriter';writer.type='button';writer.setAttribute('aria-haspopup','dialog');
+ const viewMenu=group(menus,'viewMenu','View',[...language,transcript,reference.view,writer,'displaySettings','headings',...theoryDepthControls(),axiomControl(),...badgeControls()],'settings-2');
  // A mouse press normally ends the paragraph before the click is delivered.
  viewMenu.onmousedown=transcript.onmousedown=e=>{if(notebook?.edit)e.preventDefault()};
  const manual=button('Documentation ↗','book-open',()=>window.open(document.getElementById('library-editions')?'../manual.html':'https://ada-library.pages.dev/manual','_blank','noopener'));

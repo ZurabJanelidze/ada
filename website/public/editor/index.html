@@ -3354,6 +3354,11 @@ body:has(#source[data-language=notebook])>#toast{position:fixed;bottom:0;max-wid
 .dsLogic select{font:inherit;font-size:13px;color:var(--ink);background:white;border:1px solid #cdd9df;border-radius:7px;padding:4px 8px;cursor:pointer}
 .dsLogic select:focus-visible{outline:2px solid var(--teal);outline-offset:1px}
 .dsLogic span{flex:1 1 250px;font-size:12.5px;color:var(--sub)}
+.dsLogic select{min-width:8.5em}
+.dsLogic .dsUnique:not([hidden]){display:flex;align-items:center;gap:6px;font-weight:500;cursor:pointer}
+.dsLogic .dsUnique input{width:15px;height:15px;margin:0;accent-color:var(--teal)}
+.dsWriterSample{overflow-wrap:anywhere;white-space:pre-wrap}
+.dsWriterSample:not(:first-child){margin-top:6px}
 
 /* Convention 3 measures an unbroken sentence ending in its own column.
    A wider ending keeps the ordinary line breaks of the manuscript. */
@@ -6046,6 +6051,8 @@ def check_document(raw):
             fields=('kind','status','expressionStructure','uniformity','saturation',
                     'structureIncomplete','deferred','restored','searchDeferred','standard','freeSlots',
                     'pending','provisional','dependencies','proofOpen','replacementGrade')
+            if data.get('nativeWriter'):
+                fields += ('value','targetValue','preview','requestedExpression')
             return json.dumps(dict(rows=[{k:r[k] for k in fields if k in r}
                                          for r in output['rows']]), ensure_ascii=True)
         if data['id']=='languages':
@@ -129393,6 +129400,132 @@ function upgradeDisplayImports(list){
    return displays?{...item,displays}:item
  })
 }
+// Writer IDs are portable. Phrase keys identify grammatical situations,
+// independently of the source spelling and the selected proof engine.
+// Each phrase replaces only the indicated grammatical slot, including
+// adjacent whitespace. In a citation the order is citation, linked source,
+// consequence, mathematical assertion. Supposition, deduction and recap
+// take one assertion. An absent phrase keeps the original spelling.
+// Formula notation is inherited by profile. The numeric field survives
+// only as a compatibility hint for older editions of the Lab.
+const manuscriptWriters=Object.freeze({
+ leo:{name:'Leo',lang:'en',notation:3,help:'English mathematical prose, explicit witnesses and symbolic subformulas.',sample:'Suppose that P. By Lemma 2, we obtain Q.',
+   phrases:{
+     lawStatement:vars=>'Assuming the Law of Excluded Middle, for any '+vars+', we have ',
+     lawAssumption:vars=>'Assume the Law of Excluded Middle and let '+vars+' be arbitrary.',
+     equivalence:'Applying the two equivalences in ',respectively:', respectively, we obtain ',
+     supposition:'Suppose that ',deduction:'Thus ',citation:'By ',consequence:', we obtain ',
+     contradiction:'This gives a contradiction',reverse:'Conversely, ',choice:', we may choose ',
+     condition:' such that ',
+     forward:'The forward implication follows from ',
+     backward:' and the reverse implication from ',both:'Both directions follow from ',
+     twice:'Applying ',double:' twice, we obtain ',
+     either:'Separating the two conclusions of ',
+     first:'the first implication in ',second:'the second implication in ',chain:', and hence by ',
+     recap:'This shows that ',case:'For the next case, ',
+     consequenceClause:', it follows that ',consequenceAbsurd:', we obtain a contradiction.',
+     usingParts:'Using the two parts of '}},
+ ada:{name:'[ADA]',lang:'ada',notation:3,help:'Native expressions from the [ADA] transcript with every proof step. Commentary stays as written.',sample:'[[P]:[Q]]'},
+ anna:{name:'Anna',lang:'en',notation:1,help:'Words at the outer level and symbols in nested inferences.'},
+ cole:{name:'Cole',lang:'en',notation:2,help:'Nested inferences use symbols except when they bind a formulator with slots, such as P().'},
+ lisa:{name:'Lisa',lang:'en',notation:3,help:'Like Cole, with the formula after an outer colon kept together, including in comments.'},
+ jake:{name:'Jake',lang:'en',notation:2,help:'Brief English directions and compact deductions.',sample:'Suppose P. Using Lemma 2, deduce Q.',
+   phrases:{supposition:'Suppose ',deduction:'Deduce ',citation:'Using ',consequence:', deduce ',contradiction:'Contradiction'}},
+ iris:{name:'Iris',lang:'en',notation:3,help:'Symbolic inferences even at the outer level. Formulators with slots retain explicit binding words.',sample:'P ⇒ Q'},
+ tess:{name:'Tess',lang:'fr',notation:3,help:'French proof phrases. Titles, citations and author commentary retain their wording.',sample:'Supposons que P. D’après Lemma 2, on obtient Q.',
+   phrases:{supposition:'Supposons que ',deduction:'Donc ',citation:'D’après ',consequence:', on obtient ',contradiction:'On obtient une contradiction',recap:'On a montré que '}}
+});
+function manuscriptWriter(data){
+ if(typeof data?.writer==='string'&&Object.hasOwn(manuscriptWriters,data.writer))return data.writer;
+ return [1,2,3].includes(data?.logicConvention)?['','anna','cole','lisa'][data.logicConvention]:''
+}
+function readWriterSettings(result,data){
+ const id=manuscriptWriter(data);
+ if(!id)return;
+ result.writer=id;
+ result.logicConvention=manuscriptWriters[id].notation;
+ if(data.uniqueExistence===true)result.uniqueExistence=true;
+ const snapshot=data.writerProofs;
+ if(snapshot&&typeof snapshot.source==='string'&&snapshot.source.length<64&&Array.isArray(snapshot.confirmed)&&
+    snapshot.confirmed.every(s=>typeof s==='string'&&/^\d+(?:\.\d+)*$/.test(s))){
+   result.writerProofs={source:snapshot.source,confirmed:snapshot.confirmed.slice()}
+ }
+}
+// Display hint for read-only exports. Never used as a proof certificate.
+const writerProofCache=new WeakMap();
+function writerConfirmations(rows){
+ const snapshot=active.displays?.writerProofs;
+ const live=typeof writerLiveVerdicts==='function'?writerLiveVerdicts(rows):null;
+ const prior=writerProofCache.get(rows);
+ if(prior&&prior.live===live&&prior.snapshot===snapshot)return prior.values;
+ const values=new Set();
+ if(snapshot&&snapshot.source===depthDisplaySource(rows))for(const stamp of snapshot.confirmed)values.add(stamp);
+ if(live)for(const [i,v] of live.entries()){
+   if(!v||!rows[i]?.stamp)continue;
+   if(v.state==='confirmed')values.add(rows[i].stamp);
+   else values.delete(rows[i].stamp)
+ }
+ writerProofCache.set(rows,{live,snapshot,values});
+ return values
+}
+function writerConfirmed(rows,claim){
+ return !!claim?.stamp&&writerConfirmations(rows).has(claim.stamp)
+}
+
+// The transcript is display data only. Its keys are the checker's dotted
+// addresses, independent of printed numbering, headings and result labels.
+function nativeTranscriptData(data){
+ if(!data||typeof data.source!=='string'||!/^1\.[a-z0-9]+\.[a-z0-9]+$/.test(data.source)||
+    typeof data.kernel!=='string'||!/^\d{1,6}$/.test(data.kernel)||
+    !data.values||typeof data.values!=='object'||Array.isArray(data.values))return null;
+ const values=Object.create(null);
+ let length=0;
+ for(const [number,text] of Object.entries(data.values)){
+   if(!/^\d+(?:\.\d+)*$/.test(number)||typeof text!=='string'||/[\r\n\0]/.test(text))return null;
+   length+=number.length+text.length+6;
+   if(length>4000000)return null;
+   values[number]=text
+ }
+ return {source:data.source,kernel:data.kernel,values}
+}
+
+// Invalidate even an unchanged sentence when an earlier binder, alias or
+// inherited declaration changes. The print reader uses the same source as
+// the editor after expanding naming proofs and normalising headings.
+function nativeWriterSource(rows,owner=active){
+ const cache=nativeWriterSource.cache??=new WeakMap();
+ const prior=cache.get(rows),imports=owner.imports;
+ if(prior&&prior.imports===imports&&prior.boolean===owner.boolean)return prior.source;
+ let a=5381,b=2166136261;
+ function add(s){
+   for(let i=0;i<=s.length;i++){
+     const c=i===s.length?65536:s.charCodeAt(i);
+     a=Math.imul(a,33)^c;
+     b=Math.imul(b^c,16777619)
+   }
+ }
+ add(String(!!owner.boolean));
+ for(const item of imports||[]){
+   add(JSON.stringify([item.alias,item.branch,item.names||{},!!item.python,!!item.useBoolean,item.inherited]));
+   add(item.source)
+ }
+ if(typeof rows==='string')for(const line of rows.split('\n'))add(line);
+ else for(const r of rows)add(r.line.text);
+ const source='1.'+(a>>>0).toString(36)+'.'+(b>>>0).toString(36);
+ if(typeof rows!=='string')cache.set(rows,{imports,boolean:owner.boolean,source});
+ return source
+}
+function nativeWriterTranscript(rows){
+ const data=active.displays?.nativeTranscript;
+ if(active.displays?.writer!=='ada'||!data||!rows||
+    typeof kernelVersion!=='undefined'&&data.kernel!==String(kernelVersion))return null;
+ return nativeWriterSource(rows)===data.source?data:null
+}
+function nativeWriterValue(rows,unit){
+ if(!unit||unit.comment||unit.hidden)return '';
+ return nativeWriterTranscript(rows)?.values[unit.n]||''
+}
+
 // These are presentation choices. No assigned name, display threshold or
 // saved class ever enters a command, proof certificate or checking plan.
 const depthNames=['Observation','Lemma','Proposition','Theorem'];
@@ -129497,7 +129630,7 @@ function displayData(data){
  if(Object.keys(styles).length)result.textStyles=styles;
  if(data.renderAll!==undefined&&typeof data.renderAll!=='boolean')return null;
  if(data.renderAll)result.renderAll=true;
- if([1,2,3].includes(data.logicConvention))result.logicConvention=data.logicConvention;
+ readWriterSettings(result,data);
  // Older manuscripts show the full citation. Only overrides need saving.
  for(const key of ['showSpecialisations','showPartNumbers','showTheoryNumbers']){
    if(data[key]!==undefined&&typeof data[key]!=='boolean')return null;
@@ -129506,6 +129639,10 @@ function displayData(data){
  for(const key of ['numberSections','numberSubsections','nestItemNumbers']){
    if(data[key]!==undefined&&typeof data[key]!=='boolean')return null;
    if(data[key])result[key]=true
+ }
+ if(data.writer==='ada'&&data.nativeTranscript){
+   const transcript=nativeTranscriptData(data.nativeTranscript);
+   if(transcript)result.nativeTranscript=transcript
  }
  if(data.depthClasses){
    const choice=depthDisplayData(data.depthClasses);
@@ -129590,7 +129727,10 @@ function saveDisplays(data=active.displays){
    blink('Check your formulator templates or reduce the size of this catalogue.');
    return false
  }
+ if(next.writer==='ada'&&!next.nativeTranscript&&active.displays?.writer==='ada')
+   next.nativeTranscript=active.displays.nativeTranscript;
  active.displays=next;
+ if(next.writer==='ada')queueMicrotask(nativeWriterStart);
  checkpoint(editor.state.doc);
  return save()
 }
@@ -129620,6 +129760,12 @@ function headerJSON(data){
 }
 function theoryFile(d){
  const displays=copyDisplays(d.displays),cover=copyCover(d.cover);
+ if(displays.nativeTranscript&&displays.nativeTranscript.source!==nativeWriterSource(d.source,d))
+   delete displays.nativeTranscript;
+ if(displays.writer==='leo'&&editor?.state&&editor.state.doc.toString()===d.source&&d.id===active.id&&active.displays.writer==='leo'){
+   const rows=structure(editor.state.doc).rows;
+   displays.writerProofs={source:depthDisplaySource(rows),confirmed:[...writerConfirmations(rows)]}
+ }
  if(hasNamingHeaders(d.source))displays.definitionParagraphs=true;
  return (d.boolean?'// @use ADA_Boolean\n':'')+
   (d.imports?.length?'// @imports '+(compactHeaders.get(d.imports)||headerJSON(d.imports))+'\n':'')+
@@ -129796,6 +129942,7 @@ function fileCopy(d){
  return copy
 }
 async function downloadDraft(d){
+ if(d.displays?.writer==='ada')await prepareNativeWriter(d);
  if(d.imports===inheritanceJob?.items&&inheritanceJob?.ready)await inheritanceJob.ready;
  const name=sourceName(d);
  download(name,fileWithAnalysis(d,theoryFile(d)));blink('Download requested · '+name+' · '+sourceDetails(d.source))
@@ -129905,6 +130052,7 @@ async function saveTheory(asNew=false,skipReview=false,approved=null){
    }
    if(job.next){copy=job.next;job.next=null}
    if(copy.imports===inheritanceJob?.items&&inheritanceJob?.ready)await inheritanceJob.ready;
+   if(copy.displays?.writer==='ada')await prepareNativeWriter(copy);
    const text=theoryFile(copy),written=fileWithAnalysis(copy,text);
    await out.write(written);await out.close();out=null;
    if(await (await handle.getFile()).text()!==written)throw Error('The written file did not match.');
@@ -139968,8 +140116,8 @@ function visualCatalogue(doc=editor.state.doc){
 function visualEnv(i,prefix='',doc=editor?.state.doc){
  if(!doc||!hasVisuals(doc))return null;
  const index=visualCatalogue(doc),g=index.at(i,prefix);
- const all=!!active.displays.renderAll,convention=active.displays.logicConvention;
- if(!g)return all||convention?{convention,tokens:[],chosen:new Set(),templates:new Map(),all}:null;
+ const all=!!active.displays.renderAll,{logicConvention:convention,writer,uniqueExistence}=active.displays;
+ if(!g)return all||convention?{convention,writer,uniqueExistence,tokens:[],chosen:new Set(),templates:new Map(),all}:null;
  if(!g.env){
    g.env=new Map();
    // Render a local name only in its own theory. The inherited set used
@@ -140015,7 +140163,7 @@ function visualEnv(i,prefix='',doc=editor?.state.doc){
      firstOrderDefaults(tokens,(token,tex)=>{
        firstOrder.add(token);tokens.push(token);chosen.add(token);templates.set(token,tex)
      });
-   g.env.set(key,all||chosen.size||g.implicit||convention?{convention,tokens,chosen,templates,logical,firstOrder,all,pins,implicit:g.implicit}:null)
+   g.env.set(key,all||chosen.size||g.implicit||convention?{convention,writer,uniqueExistence,tokens,chosen,templates,logical,firstOrder,all,pins,implicit:g.implicit}:null)
  }
  return g.env.get(key)
 }
@@ -140032,7 +140180,7 @@ function readerUnit(rows,i,step,ctx,raw=step?.raw??rows[i].line.text){
  sourceMarks(step?ctx:rows,step?step.index:i,(from,len,cls)=>marks.push({from,to:from+len,cls}),raw);
  if(!step&&r.heading)marks.push({from:0,to:r.heading.end,cls:'headingText'});
  for(const tag of [r.mark,...r.tags||[]])if(tag)marks.push({...tag,cls:'label'});
- return {raw,marks,base:step?.from??row.line.from}
+ return {raw,marks,base:step?.from??row.line.from,rows,i,step,ctx}
 }
 function expressionMask(text,marks){
  const chars=text.split('');
@@ -140395,14 +140543,16 @@ function premiseEdits(text,marks,env,onAssumption){
        const before=text.slice(0,lead).trimEnd();
        const command=marks.findLast(m=>m.to<=lead&&m.cls.startsWith('kw '));
        const role=command?.cls.split(' ')[1]||env.readingRole||commandKey(before.match(stepHead)?.[2]||'');
-       const defining=/^(?:definition|axiom|assume|assumption|suppose)$/.test(role);
+       if(/^(?:assume|assumption|suppose)$/.test(role))return;
+       const defining=/^(?:definition|introduce)$/.test(role);
        const intro=defining?'We define: ':'We always have: ';
        // Keep a numbered heading. For a plain proof step the introduction
        // replaces the verb, with its original margin number still visible.
        const bare=stepPattern(/^(\s*(?:\[\d+(?:\.\d+)*\]\s*)?)(Assume(?:\s+(?:further|furthermore|moreover))?|Suppose(?:\s+that)?|Conclude|STEP)(?:\s+(\[\d+(?:\.\d+)*\]))?$/i).exec(before);
        if(bare){
+         if(/^(?:Assume|Suppose)/i.test(bare[2]))return;
          if(bare[3])add(bare[1].length,before.length-bare[3].length);
-         add(bare[3]?lead:bare[1].length,body,/^(?:Assume|Suppose)/i.test(bare[2])?'We define: ':'We always have: ')
+         add(bare[3]?lead:bare[1].length,body,'We always have: ')
        }else{
          const standalone=!before||before.endsWith('.')||!clean.slice(0,lead).trim()&&!/\b(?:we have shown|conclude|assume|suppose|then|let)\b/i.test(before);
          // An unnumbered heading may have no final stop in the source.
@@ -140462,7 +140612,7 @@ function premiseEdits(text,marks,env,onAssumption){
      const intro=arbitrary?'be arbitrary and assume':proof?'be such that':'if';
      add(marker,after,(bare?' ':'')+intro+' we are given'+(!/\s/.test(text[after])?' ':''))
    }
-   for(const [at,to] of separators){
+   if(env.writer!=='leo')for(const [at,to] of separators){
      let from=at;
      while(from>after&&/\s/.test(text[from-1]))from--;
      add(from,to,',')
@@ -140688,8 +140838,81 @@ function proofDetailText(text,marks=[]){
 }
 // All conventions work on one user-language sentence. Every span
 // addresses the original text. Never change a proof step, citation or token.
+
+// Comparison for a single, non-shadowed variable. Preserve identifier
+// boundaries (x, x₁ and xy are distinct). Do not infer binding inside
+// substitutions, other binders, quoted text or raw ADA.
+function writerScopeKey(body,name,slots=false){
+ if(!body||/[\0∀∃↦\[\]{}$\\]|["'\x60]|\b(?:for|there|let|calling|given)\s/iu.test(body))return;
+ let seen=false,unsafe=false;
+ const key=body.replace(/[\p{L}\p{M}\p{N}_′]+/gu,(word,i)=>{
+   if(word!==name)return word;
+   if((body[i+word.length]==='(')!==slots)unsafe=true;
+   seen=true;return '\0'
+ });
+ if(seen&&!unsafe)return key.trim().replace(/\s+/g,' ')
+}
+
+// Use an earlier spelling only for an isolated binder with exactly the
+// same body. A name in the proof context, a second candidate or any risk
+// of capture leaves the author's closing formula intact.
+function writerBoundSpelling(earlier,closing,protectedNames=new Set()){
+ if(!earlier||!closing||earlier===closing)return closing;
+ function scopes(source){
+   const stack=[],end=new Map(),out=[];
+   for(let i=0;i<source.length;i++){
+     if(source[i]==='(')stack.push(i);
+     if(source[i]===')'){
+       if(!stack.length)return [];
+       end.set(stack.pop(),i)
+     }
+   }
+   if(stack.length)return [];
+   const bind=/([∀∃])\s*\(\s*(\p{L}[₀-₉′]*)\s*\)\s*\(|\b(for any|for all|there exists|there is some)\s+(\p{L}[₀-₉′]*)(\([, ]*\))?(?:,\s*|\s+such that\s+)/giu;
+   for(const m of source.matchAll(bind)){
+     const from=m.index+m[0].length;
+     let to=end.get(from-1);
+     if(!m[1]){
+       if(!/(?:^|\()\s*$/u.test(source.slice(0,m.index)))continue;
+       to=source.length;
+       for(let i=from;i<to;i++){
+         if(source[i]==='(')i=end.get(i);
+         else if(source[i]===')'){to=i;break}
+         else if(source[i]===','){to=from;break}
+       }
+     }
+     const name=m[2]||m[4],slots=m[5]?.replace(/ /g,'')||'';
+     // "if A then B" and "A implies B" are equivalent for a single
+     // conditional. Never move an inner condition across a connective.
+     const body=source.slice(from,to).replace(/^we have\s+/i,'');
+     const simple=!/\b(?:iff|implies|and|or)\b|[⇔⇒∨∧]|\bif\b.*\bif\b/i.test(body);
+     const key=writerScopeKey(simple?body.replace(/^if (.+) then (.+)$/i,'$1 implies $2'):body,name,!!slots);
+     if(!key)continue;
+     const kind=m[1]||(/^for/i.test(m[3])?'∀':'∃');
+     out.push({name,kind,slots,key,from:m.index,to})
+   }
+   return out
+ }
+ const originals=scopes(earlier);
+ if(!originals.length)return closing;
+ let result=closing;
+ for(const s of scopes(closing).reverse()){
+   const matches=originals.filter(p=>p.kind===s.kind&&p.slots===s.slots&&p.key===s.key);
+   const name=matches[0]?.name;
+   if(!name||name===s.name||matches.some(p=>p.name!==name))continue;
+   if([name,s.name].some(n=>protectedNames.has(n)||protectedNames.has(n+s.slots)||
+     s.slots&&protectedNames.has(n+'[]'.repeat(s.slots.length-1))))continue;
+   const words=/[\p{L}\p{M}\p{N}_′]+/gu;
+   if(result.match(words)?.includes(name))continue;
+   const span=result.slice(s.from,s.to).replace(words,w=>w===s.name?name:w);
+   result=result.slice(0,s.from)+span+result.slice(s.to)
+ }
+ return result
+}
+
 function logicalNotation(text,masked,marks,env){
- if(!/[∀∃¬∧∨⇒⇔⊤⊥]|\b(?:for|if|iff|implies|and|or|there|false|truth|true|contradiction|we)\b/i.test(masked))return [];
+ const leo=env.writer==='leo',iris=env.writer==='iris';
+ if(!(leo&&masked.includes(','))&&!/[∀∃¬∧∨⇒⇔⊤⊥]|\b(?:for|if|iff|implies|and|or|there|false|truth|true|contradiction|we)\b/i.test(masked))return [];
  const edits=[],groups=[],clauses=[];
  const spelling={forall:'For any',exists:'There is some',not:'It is false that'};
  const symbolic={'∧':'and','∨':'or','⇒':'implies','⇔':'iff','¬':'not','∀':'forall','∃':'exists','⊤':'true','⊥':'false'};
@@ -140702,7 +140925,10 @@ function logicalNotation(text,masked,marks,env){
  // printed label are not part of the assertion.
  const keywords=new Set();
  for(const m of marks){
-   if(/^inferenceWord\b/.test(m.cls))keywords.add(m.from);
+   if(/^inferenceWord\b/.test(m.cls)){
+     keywords.add(m.from);
+     if((leo||iris)&&/^we\s+are\s+given$/i.test(text.slice(m.from,m.to)))chars.fill(' ',m.from,m.to)
+   }
    else if(/^(?:proofWord|citation|ref|stepNumber|lineName|label|headingText|kw)\b/.test(m.cls)){
      chars.fill(' ',Math.max(0,m.from),m.to);
      if(m.from>=0&&m.from<chars.length)chars[m.from]='\x01'
@@ -140769,7 +140995,7 @@ function logicalNotation(text,masked,marks,env){
  // The editor recognises P(), R(,), [] and underscore slots, including
  // slots in infix patterns, and skips commas inside them.
  function bindsSlots(b){
-   if(!b||env.convention===1)return false;
+   if(!b||env.convention===1&&!iris)return false;
    let found=false;
    renameList(text,first(b.names),end(b.names),({token})=>{
      if(displayArgs(token))found=true
@@ -140777,7 +141003,7 @@ function logicalNotation(text,masked,marks,env){
    return found
  }
  function namesOnly(a){
-   if(env.convention===1)return !!a.length&&!!renameToken(take(a));
+   if(env.convention===1&&!iris)return !!a.length&&!!renameToken(take(a));
    let from=0;
    for(let i=0;i<=a.length;i++)if(i===a.length||a[i].kind==='and'){
      if(i===from||!renameToken(take(a.slice(from,i))))return false;
@@ -140832,6 +141058,35 @@ function logicalNotation(text,masked,marks,env){
      if(rank>=0&&rank<best){best=rank;index=i}
    }
    return index
+ }
+ function unwrap(a){
+   while(a.length===1&&group(a[0]))a=a[0].children;
+   return a
+ }
+ function directlyNegated(a){
+   const head=a[0];
+   return head?.kind==='not'&&!head.symbol||
+     (head?.kind==='not'||a.at(-1)?.kind==='negative')&&head.kind!=='if'&&!isBinder(head.kind)&&connective(a)<0
+ }
+ // Only abbreviate ∃x(P(x) ∧ ∀y(P(y) ⇒ y=x)). In particular a second
+ // hypothesis about pairwise equality is never part of this pattern.
+ function uniquePredicate(b){
+   if(!leo||env.uniqueExistence!==true||env.tokens.some(t=>t.includes('=')||t.includes('∃!')))return;
+   const matrix=unwrap(b.body),and=connective(matrix);
+   if(matrix[and]?.kind!=='and')return;
+   const predicate=matrix.slice(0,and),all=unwrap(matrix.slice(and+1));
+   if(all[0]?.kind!=='forall'||all[0].symbol&&all.length!==3)return;
+   const u=binder(all);
+   if(!u)return;
+   const x=take(b.names),y=take(u.names),simple=/^\p{L}[₀-₉′]*$/u;
+   if(!simple.test(x)||!simple.test(y)||x===y)return;
+   const body=unwrap(u.body[0]?.kind==='have'?u.body.slice(1):u.body);
+   const conditional=body[0]?.kind==='if',split=conditional?consequent(body):connective(body);
+   if(split<1||!conditional&&body[split].kind!=='implies')return;
+   const lhs=unwrap(body.slice(conditional?1:0,split)),rhs=unwrap(body.slice(split+1));
+   if(!lhs.length||!rhs.length||take(rhs).replace(/\s/g,'')!==y+'='+x)return;
+   const key=writerScopeKey(take(unwrap(predicate)),x);
+   if(key&&writerScopeKey(take(lhs),y)===key)return predicate
  }
  // Compose untouched operands through the normal template engine. No
  // authored TeX, user prose or quoted formula is interpreted as logic.
@@ -140889,8 +141144,9 @@ function logicalNotation(text,masked,marks,env){
    function negate(arg){
      // Consume only groups around the whole operand. Keep delimiters in
      // calls such as R(f(x),y), where the comma separates arguments.
-     while(arg.length===1&&group(arg[0]))arg=arg[0].children;
+     arg=unwrap(arg);
      const value=sub(arg);
+     if(leo&&directlyNegated(arg))return '\\neg '+value;
      const compound=hasBinary(arg)||!isBinder(arg[0].kind)&&arg.some(t=>t.kind===',');
      return '\\neg '+(compound?parens(value):value)
    }
@@ -140898,6 +141154,7 @@ function logicalNotation(text,masked,marks,env){
    // The symbol ¬ takes only its argument, before a following binary sign.
    if(k==='not'&&!head.symbol)return negate(a.slice(1));
    function side(b,op){
+     if(leo&&directlyNegated(unwrap(b)))return sub(unwrap(b));
      const value=sub(b),split=connective(b);
      if(isBinder(b[0].kind)&&!b[0].symbol)return parens(value);
      const child=b[0].kind==='if'?'implies':b[split]?.kind;
@@ -140913,6 +141170,8 @@ function logicalNotation(text,masked,marks,env){
    if(isBinder(k)&&(!head.symbol||a.length===3)){
      const b=binder(a);
      if(!b)throw Error('Missing quantifier body');
+     const predicate=k==='exists'&&uniquePredicate(b);
+     if(predicate)return '\\exists! '+atom(b.names)+'\\,'+sub(predicate);
      if(bindsSlots(b)){
        if(!prose)return embeddedProse(a);
        prose.push(a);
@@ -140990,10 +141249,22 @@ function logicalNotation(text,masked,marks,env){
  function between(t,value){
    words(t.from,t.to,(/\s/.test(text[t.from-1])?'':' ')+value+(/\s/.test(text[t.to])?'':' '))
  }
+ // Join a flat list of premises, leaving declarations, argument lists,
+ // mixed connectives and witness/output lists alone.
+ function joinPremises(a){
+   if(!a.length||a.some(t=>binary[t.kind]||!t.symbol&&(isBinder(t.kind)||t.kind==='if'||t.kind==='not')))return;
+   const commas=a.filter(t=>t.kind===',');
+   if(!commas.length)return;
+   const i=a.indexOf(commas.at(-1));
+   if(!i||!a[i+1]||a[i-1].kind===',')return;
+   if(/^\s*,\s*$/.test(text.slice(a[i-1].to,a[i+1].from)))
+     words(a[i-1].to,a[i+1].from,commas.length===1?' and ':', and ')
+ }
  // One outer ADA inference can have inputs, conditions, witnesses and
  // multiple outputs. Its logical operands can in turn be whole inferences.
  function outer(a,capital,role='root',depth=0){
-   if(!a.length||depth>64||!hasLogic(a))return;
+   const premiseList=leo&&role==='premise'&&a.some(t=>t.kind===',');
+   if(!a.length||depth>64||!premiseList&&!hasLogic(a))return;
    const next=(b,r,cap=false)=>outer(b,cap,r,depth+1);
    const head=a[0],k=head.kind,lead=word=>capital?word:word.toLowerCase();
    if(a.length===1&&group(head)&&role==='root')return next(head.children,'root',capital);
@@ -141005,6 +141276,7 @@ function logicalNotation(text,masked,marks,env){
      return
    }
    if(k==='not'&&!head.symbol){
+     if(leo)return nested(a);
      const body=a.slice(1);
      if(hasLogic(body))nested(body);
      return
@@ -141012,13 +141284,17 @@ function logicalNotation(text,masked,marks,env){
    if(k==='if'&&['root','matrix'].includes(role)){
      const then=consequent(a);
      if(then<2)return;
-     next(a.slice(1,then),'premise');next(a.slice(then+1),'conclusion');return
+     const prev=a[then-1];
+     if(leo&&prev.kind!==','&&/^\s+$/.test(text.slice(prev.to,a[then].from)))
+       words(prev.to,a[then].from,', ');
+     next(a.slice(1,leo&&prev.kind===','?then-1:then),'premise');next(a.slice(then+1),'conclusion');return
    }
    if(isBinder(k)&&(!head.symbol||a.length===3)){
      const eligible=role==='root'||k==='exists'&&!head.symbol&&['matrix','conclusion'].includes(role);
      if(!eligible)return nested(a);
      const b=binder(a);
      if(!b)return;
+     if(k==='exists'&&uniquePredicate(b))return nested(a);
      if(head.symbol){
        words(head.from,first(b.names),lead(spelling[k])+' ');
        words(end(b.names),first(b.body),k==='forall'?', ':' such that ');
@@ -141045,6 +141321,7 @@ function logicalNotation(text,masked,marks,env){
    // A long list of hypotheses is one clause, regardless of its length.
    // Keep commas in the outer list and visit each assertion independently.
    if(role==='premise'||role==='conclusion'){
+     if(premiseList)joinPremises(a);
      let at=0;
      for(const [j,t] of a.entries()){
        if(!t.symbol&&(isBinder(t.kind)||t.kind==='if'||t.kind==='not'))break;
@@ -141059,12 +141336,16 @@ function logicalNotation(text,masked,marks,env){
        return nested(a)
      }
      if(op==='implies'){
-       words(first(a),first(a),lead('If')+' ');between(t,'then');
+       words(first(a),first(a),lead('If')+' ');
+       if(leo&&/^\s*$/.test(text.slice(end(left),t.from)))
+         words(end(left),t.to,', then'+(/\s/.test(text[t.to])?'':' '));
+       else between(t,'then');
        next(left,'premise');next(right,'conclusion');return
      }
      if(t.symbol)between(t,op);
      next(left,'operand');next(right,'operand');return
    }
+   if(leo&&directlyNegated(a))return nested(a);
    if(k==='not'&&head.symbol){
      if(role==='operand')return nested(a);
      words(head.from,head.to,lead(spelling.not)+' ');
@@ -141093,7 +141374,12 @@ function logicalNotation(text,masked,marks,env){
    const capital=!before||before.endsWith('.')||marks.some(m=>m.cls==='headingText'&&m.to>=before.length);
    const saved=edits.length;
    const premise=/\b(?:be\s+such\s+that|we\s+are\s+given)\s*$/i.test(before);
-   try{outer(a,capital,premise?'premise':'root')}catch{edits.length=saved}
+   try{
+     // Iris starts with the whole formula. The same symbolic renderer
+     // delegates any higher-order binder back to its own prose span.
+     if(iris&&!premise&&hasLogic(a))nested(a);
+     else outer(a,capital,premise?'premise':'root')
+   }catch{edits.length=saved}
  }
  return edits
 }
@@ -141152,7 +141438,496 @@ function outerColonTails(raw,from,spans,marks,env){
    }
    return colon<0||depth?ranges:finish(raw.length)
 }
-function readerSpans(text,marks,env,declaration=false){
+// The occurrence of a converse elsewhere in the proof is insufficient.
+// Match the entire first assumption against the theorem's antecedent,
+// including declarations, quantifiers, argument order and multiplicity.
+function writerImplications(s,env,edits){
+ const {steps,step,claim,raw,from,body}=s;
+ if(!steps?.length||!claim?.clean||!['assume','conclude'].includes(step.cmd))return;
+ const arbitrary=steps[0].arbitrary,opening=steps[arbitrary?1:0];
+ if(opening?.cmd!=='assume'||opening!==step&&(!s.confirmed||step.cmd!=='conclude'||!body.startsWith('Conclude by [')))return;
+ const source=opening.raw;
+ if(!source.includes('implies')&&!source.includes('⇒'))return;
+ const phrases=manuscriptWriters[env.writer].phrases;
+ const start=source.match(/^(?:\[[\d.]+\]\s*)?(?:Assume |Let (.+?) be such that )/u);
+ if(!start)return;
+ const decl=arbitrary?steps[0].raw.match(/^Let (.+?) be arbitrary\.$/)?.[1]:start[1];
+ if(arbitrary&&(!decl||start[1]))return;
+ const native=new Set(Array.from(env.firstOrder||[],displayName));
+ const safe=text=>!/[⇔⇒∧]/u.test(text)||Array.from(text).every(c=>!'⇔⇒∧'.includes(c)||native.has(c));
+ if(!safe(source)||!safe(claim.clean))return;
+ const atom=/\p{L}[₀-₉′]*\(\p{L}[₀-₉′]*\)/u.source;
+ const implication=new RegExp('\\((for any (\\p{L}[₀-₉′]*), )?('+atom+') (?:implies|⇒) ('+atom+')\\)','uy');
+ const directions=[];
+ let at=start[0].length;
+ while(at<source.length){
+   implication.lastIndex=at;
+   const m=implication.exec(source);
+   if(!m)return;
+   directions.push({from:at,to:implication.lastIndex,binder:m[1]||'',name:m[2],left:m[3],right:m[4]});
+   at=implication.lastIndex;
+   if(source.slice(at)==='.')break;
+   const separator=source.slice(at).match(/^(?:, | and | ∧ )/);
+   if(!separator)return;
+   at+=separator[0].length
+ }
+ if(!directions.length||source.slice(at)!=='.')return;
+ const statement=claim.clean.replace(/^(?:Theorem|Lemma|Proposition|Observation)\s+/i,'');
+ const prefix=decl?'For any '+decl+', ':'';
+ if(!statement.startsWith(prefix))return;
+ const assertion=statement.slice(prefix.length);
+ const shape=(d,op)=>'('+d.binder+d.left+' '+op+' '+d.right+')';
+ const matches=(list,op)=>{
+   const values=list.map(d=>shape(d,op));
+   const joint=values.length>1?'('+values.join(' ∧ ')+')':values[0];
+   return assertion.startsWith('if '+values.join(', ')+' then ')||
+     assertion.startsWith('we have '+joint+' ⇒ ')||assertion.startsWith(joint+' ⇒ ')
+ };
+ const [a,b,c,d]=directions;
+ const properPair=(x,y)=>x.binder===y.binder&&x.left===y.right&&x.right===y.left&&x.left!==x.right;
+ const paired=(directions.length===2||directions.length===4)&&properPair(a,b)&&(!c||properPair(c,d));
+ const equivalents=c?[a,c]:[a];
+ if(paired&&(matches(equivalents,'⇔')||matches(equivalents,'iff'))){
+   if(opening.mark&&active.displays?.showPartNumbers!==false&&
+      steps.some(t=>t.raw.includes('['+opening.mark.num+']#')))return;
+   if(step===opening){
+     // Keep the first formula's templates, including higher-order names.
+     // Replace only the unique connective produced by logicalNotation.
+     const formulas=equivalents.map(p=>edits.find(e=>e.from===p.from&&e.to===p.to&&e.tex));
+     if(formulas.some(e=>!e||e.tex.split('\\Rightarrow ').length!==2))return;
+     for(const [i,e] of formulas.entries()){
+       e.tex=e.tex.replace('\\Rightarrow ','\\Leftrightarrow ');
+       writerReplace(edits,e.to,directions[2*i+1].to,'')
+     }
+     if(c)writerReplace(edits,b.to,c.from,' and ');
+     return
+   }
+   // Parallel applications must cite the same two equivalences in the
+   // correct directions, on exactly the two inputs just assumed.
+   if(!c||a.binder||c.binder||!opening.mark||active.displays?.showPartNumbers!==false||
+      new Set([a.left,a.right,c.left,c.right]).size!==4||!safe(body))return;
+   const ref='['+opening.mark.num+']#';
+   const previous=s.prev;
+   if(previous?.cmd!=='assume'||previous.physical!==step.physical)return;
+   for(const [i,j] of [[1,3],[2,4]]){
+     const x=directions[i-1],y=directions[j-1];
+     const first=ref+i,second=ref+j;
+     const lead='Conclude by '+first+' and by '+second+': ';
+     if(previous.raw!=='Assume '+x.left+' and '+y.left+'.'||!body.startsWith(lead))continue;
+     const goal=body.slice(lead.length);
+     if(![' ∧ ',' and '].some(and=>goal===x.right+and+y.right+'.'))continue;
+     // The two links have the same destination. Keep the first intact.
+     // A template with its own layout is safer in the original wording.
+     if([x.left,y.left].some(t=>chosenSpans(t,t,env).length))return;
+     const refFrom=from+body.indexOf(first),refTo=refFrom+first.length;
+     const secondEnd=from+body.indexOf(second)+second.length;
+     writerReplace(edits,from,refFrom,phrases.equivalence);
+     writerReplace(edits,refTo,refTo+1,' to ');
+     writerReplace(edits,refTo+1,secondEnd,'');
+     const insert=edits.at(-1);
+     delete insert.words;
+     insert.tex=readerTex(x.left)+'\\textrm{ and }'+readerTex(y.left);
+     writerReplace(edits,secondEnd,from+lead.length,phrases.respectively);
+     return
+   }
+   return
+ }
+ // Direct two-step chain. Check both steps on both visits so a label,
+ // separate scope, hidden premise or intervening line cancels the join.
+ if(!s.confirmed||step.cmd!=='conclude'||directions.length!==2||a.right!==b.left||
+    a.left===b.right||a.binder!==b.binder||!opening.mark||active.displays?.showPartNumbers!==false||
+    !matches(directions,'implies')&&!matches(directions,'⇒'))return;
+ const [input,one,two]=steps.slice(arbitrary?2:1);
+ if(!two||step!==one&&step!==two||input.cmd!=='assume'||input.raw!==(a.name?'Let '+a.name+' be such that ':'Assume ')+a.left+'.')return;
+ if([one,two].some(t=>t.cmd!=='conclude'||t.mark||t.hidden||t.close||t.physical!==input.physical||
+    t.depth!==input.depth||t.tags?.length!==1||t.tags[0].num!==opening.mark.num))return;
+ if(a.name&&active.displays?.showSpecialisations!==false)return;
+ const offset=start[1]?start[1].split(', ').length:0;
+ const ref='['+opening.mark.num+']#',special=a.name?' with '+a.name:'';
+ const sentence=(index,value)=>'Conclude by '+ref+(offset+index)+special+': '+value+'.';
+ if(one.raw!==sentence(1,a.right)||two.raw!==sentence(2,b.right))return;
+ const initial=step===one;
+ const refFrom=raw.indexOf(ref),refTo=refFrom+ref.length+String(offset+(initial?1:2)).length;
+ writerReplace(edits,from,refFrom,initial?phrases.citation+phrases.first:phrases.chain.replace(/^,\s*/,'')+phrases.second);
+ writerReplace(edits,refTo,raw.indexOf(':')+2,initial?phrases.consequence:', ');
+ if(initial)writerReplace(edits,raw.length-1,raw.length,',')
+}
+
+// Name the grammatical role before choosing its wording. All coordinates
+// refer to the original sentence, including its local reference anchors.
+function writerSituation(unit,marks,env){
+ const {rows,i,step,raw}=unit;
+ if(!rows||!rows[i]||!raw)return;
+ const row=rows[i],r=step||row;
+ if(r.comment||r.hidden||r.waiting)return;
+ const group=step&&row.paragraph,claim=group?.attached?rows[group.claim]:null;
+ const from=step?raw.match(/^\s*(?:\[\d+(?:\.\d+)*\]\s*)?/)[0].length:
+   r.cmd?citationBody(r).start:0;
+ const body=raw.slice(from);
+ if(env.writer==='ada'){
+   const words=nativeWriterValue(rows,r);
+   if(!words)return;
+   const to=raw.replace(/\s*(?:\[\d+(?:\.\d+)*\])?\s*\.?\s*$/,'').length;
+   return to>from?{native:{from,to,words,writer:true}}:null
+ }
+ if(!manuscriptWriters[env.writer]?.phrases)return;
+ const confirmed=!!group?.closed&&writerConfirmed(rows,claim);
+ const steps=group?.steps||[],index=steps.indexOf(step),prev=steps[index-1],next=steps[index+1];
+ const kind=!step?'statement':step.cmd==='assume'?'supposition':
+   /^We have shown\b/i.test(body)?'recap':step.cmd==='conclude'?
+   /^Conclude (?:by|as in) /i.test(body)?'citation':'deduction':'literal';
+ return {raw,rows,i,step,claim,steps,index,prev,next,confirmed,marks,from,body,kind}
+}
+function writerReplace(edits,from,to,words){
+ if(from>to)return;
+ for(let k=edits.length-1;k>=0;k--){
+   const e=edits[k];
+   if((e.from<to&&e.to>from)||(from<=e.from&&e.from<to&&e.from===e.to))edits.splice(k,1)
+ }
+ edits.push({from,to,words,writer:true})
+}
+// Split only at the current expression level. Unbalanced groups, raw
+// expressions and TeX fragments defeat the more specific phrasing.
+function writerSplit(text,pattern){
+ if(/[$\\{}\x60"]/.test(text))return [];
+ const out=[],stack=[];
+ let start=0;
+ for(const m of text.matchAll(pattern)){
+   const c=m[0];
+   if('(['.includes(c))stack.push(c);
+   else if(')]'.includes(c)){if(stack.pop()!==(c===')'?'(': '['))return []}
+   else if(!stack.length){out.push(text.slice(start,m.index).trim());start=m.index+c.length}
+ }
+ if(stack.length)return [];
+ out.push(text.slice(start).trim());
+ return out
+}
+function writerUnwrap(text){
+ text=text.trim();
+ while(text[0]==='('&&text.endsWith(')')){
+   if(!writerSplit(text.slice(1,-1),/[()[\]]/g).length)break;
+   text=text.slice(1,-1).trim()
+ }
+ return text
+}
+function writerProposition(text){
+ return writerUnwrap(text.replace(/\.\s*$/,'')).replace(/\s+/g,' ')
+   .replace(/^(for any \p{L}[₀-₉′]*, )if ([^,]+) then ([^,]+)$/iu,
+     (whole,prefix,a,b)=>/\b(?:if|then|iff|and|or|implies)\b/i.test(a+' '+b)?whole:prefix+a+' implies '+b)
+}
+function writerMatrix(text){
+ return text.replace(/^for (?:any|all) (?:[\p{L}\p{N}′_]+(?:\([, ]*\))?\s*,\s*)+(?=\S)/iu,'')
+   .replace(/^we have\s+/i,'')
+}
+function writerEquivalence(text){
+ return writerSplit(writerUnwrap(writerMatrix(text)),/[()[\]]|\biff\b|⇔/gi)
+}
+function writerGiven(step){
+ const value=step?.raw?.match(/^(?:\[[\d.]+\]\s*)?(?:Now )?(?:Let .+? be such that |(?:Assume|Suppose) (?:that )?(?:we are given )?)(.+)\.$/i);
+ return value?writerProposition(value[1]):''
+}
+function writerBranch(steps,index,claim){
+ const current=steps[index],previous=steps[index-1];
+ if(current?.cmd!=='assume'||!previous?.close||!claim)return '';
+ const given=writerGiven(current);
+ if(!given)return '';
+ const prior=steps.slice(0,index).findLast(s=>s.cmd==='assume'&&s.path?.length===current.path?.length&&
+   String(s.path.slice(0,-1))===String(current.path.slice(0,-1)));
+ const first=writerGiven(prior);
+ if(!first)return '';
+ const pair=writerEquivalence(citationBody(claim).s);
+ if(pair.length===2&&first===writerProposition(pair[0])&&given===writerProposition(pair[1]))return 'reverse';
+ function consequence(step){
+   const at=steps.indexOf(step);
+   const end=steps.slice(at+1).find(t=>t.close&&String(t.path)===String(step.path));
+   const closed=end?.raw.match(/^We have shown (?:that )?if (.+?) then (.+)\.$/i);
+   return closed&&writerProposition(closed[1])===writerGiven(step)?writerProposition(closed[2]):''
+ }
+ const goal=consequence(prior);
+ return goal&&first!==given&&goal===consequence(current)?'case':''
+}
+function writerParagraphBreak(rows,i,step){
+ const g=rows[i].paragraph;
+ return step.cmd==='assume'&&g.closed&&g.attached&&writerConfirmed(rows,rows[g.claim])&&
+   !!writerBranch(g.steps,g.steps.indexOf(step),rows[g.claim])
+}
+function writerSameClaim(a,b){
+ function key(text){
+   const clean=text.trim().replace(/\.$/,'').replace(/,\s*(?=if |we have )/i,' ');
+   const match=clean.match(/^(.*?\bif )(.+?)(?:,?\s+then )(.+)$/i);
+   if(!match)return clean.replace(/^For /,'for ');
+   const conditions=writerSplit(match[2],/[()[\]]|,|\band\b/gi);
+   return conditions.length?JSON.stringify([match[1].replace(/^For /,'for ').replace(/^If /,'if '),conditions,match[3]]):text
+ }
+ return key(a)===key(b)
+}
+// Implicit declarations are already resolved by premiseEdits. Retain its
+// choice of visible binders and its component numbering.
+function writerPrefix(s,env,edits,phrase){
+ const {raw,body,from,step,claim,confirmed,steps,index}=s;
+ const leo=env.writer==='leo',branch=leo&&confirmed&&writerBranch(steps,index,claim);
+ for(const edit of edits){
+   if(!edit.words||!edit.words.includes('we are given'))continue;
+   edit.words=edit.words.replace(/ we are given/,'');
+   if(s.kind==='supposition')edit.words=edit.words.replace(/^Assume$/i,phrase.supposition.trim()).replace(/and assume$/,'and suppose that')
+ }
+ if(step&&s.kind!=='supposition')return;
+ if(!step){
+   if(!leo||!['theorem','lemma','proposition','corollary'].includes(s.rows[s.i].cmd))return;
+   const law=/^For any (.+?),? if Law of Excluded Middle then\s+/u.exec(body);
+   if(law&&/^[\p{L}\p{N}_′]+(?:\([, ]*\))?(?:,\s*[\p{L}\p{N}_′]+(?:\([, ]*\))?)*$/u.test(law[1])&&body.slice(law[0].length).trim()){
+     writerReplace(edits,from,from+law[0].length,phrase.lawStatement(law[1]))
+   }
+   const given=/^If we are given\s+/i.exec(body);
+   if(given)writerReplace(edits,from,from+given[0].length,'If ');
+   return
+ }
+ const now=body.match(/^Now\s+/i)?.[0].length||0,lead=from+now;
+ const opening=edits.find(e=>e.from===lead&&e.to>lead&&e.words);
+ const word=raw.slice(lead).match(/^(?:Assume|Suppose) (?:that |we are given )?/i);
+ const law=leo&&body.match(/^Let ([\p{L}\p{N}_′]+(?:\([, ]*\))?(?:,\s*[\p{L}\p{N}_′]+(?:\([, ]*\))?)*) be such that Law of Excluded Middle\.$/u);
+ if(law&&confirmed&&claim&&citationBody(claim).s.includes('if Law of Excluded Middle then ')){
+   writerReplace(edits,from,raw.length,phrase.lawAssumption(law[1]));return
+ }
+ const lower=w=>w[0].toLowerCase()+w.slice(1);
+ if(opening||word){
+   let words=opening?.words||phrase.supposition;
+   if(leo&&/^Suppose that$/i.test(words.trim())&&/^Law of Excluded Middle\.$/.test(raw.slice(opening?.to??lead+word[0].length).trim())){
+     words=words.replace(/that/,'the')
+   }
+   if(branch||now)words=lower(words);
+   if(branch)words=phrase[branch]+words;
+   writerReplace(edits,branch?from:lead,opening?.to??lead+word[0].length,words)
+ }else if(branch&&/^let /i.test(raw.slice(lead)))writerReplace(edits,from,lead+4,phrase[branch]+'let ')
+}
+function writerArbitrary(s,edits){
+ const {raw,confirmed,claim,step,prev,next}=s;
+ if(!confirmed||step.mark||step.name)return;
+ const match=t=>!t?.mark&&!t?.name&&t?.cmd==='assume'&&t.raw.match(/^Let (\p{L}[₀-₉′]*) be arbitrary\.$/u)?.[1];
+ const variable=match(step);
+ if(!variable)return;
+ const statement=citationBody(claim).s;
+ function pair(a,b){
+   const x=match(a),y=match(b);
+   if(!x||!y||x===y||a.physical!==b.physical||String(b.path.slice(0,-1))!==String(a.path))return false;
+   return statement.includes('∀('+x+')(∀('+y+')(')||statement.includes('for any '+x+', '+y+',')||statement.startsWith('For any '+x+', '+y+',')
+ }
+ if(pair(prev,step))writerReplace(edits,0,4,'');
+ if(pair(step,next))writerReplace(edits,raw.length-' be arbitrary.'.length,raw.length,',')
+}
+// Separate the citation header from the result. Neither the colon in an
+// ADA substitution nor a word in the matched title is a delimiter.
+function writerHeader(s){
+ const {raw,from,marks}=s;
+ const start=from+s.body.match(/^Conclude (?:by|as in) /i)[0].length,refs=[];
+ for(const m of [...marks,...(s.step.tags||[])].sort((a,b)=>a.from-b.from||b.to-a.to)){
+   if(m.from<start||m.from<refs.at(-1)?.to||(!m.num&&!/^(citation|ref|label)\b/.test(m.cls||'')))continue;
+   const suffix=raw.slice(m.to).match(/^#\d+/)?.[0]||'';
+   refs.push({from:m.from,to:m.to+suffix.length})
+ }
+ const items=[];
+ let depth=0,delimiter=-1;
+ for(let i=start;i<raw.length;i++){
+   const ref=refs[items.length];
+   if(ref&&i===ref.from){items.push(ref);i=ref.to-1;continue}
+   if('([{'.includes(raw[i]))depth++;
+   else if(')]}'.includes(raw[i]))depth--;
+   if(depth<0)return;
+   if(!depth&&raw[i]===':'&&/\s/.test(raw[i+1])){delimiter=i;break}
+ }
+ if(delimiter===-1||!raw.slice(delimiter+1).trim())return;
+ const result=delimiter+1+raw.slice(delimiter+1).match(/^\s*/)[0].length;
+ return {start,items,delimiter,result}
+}
+function writerImplicationName(s,ref,phrase){
+ const tag=s.step.tags?.find(t=>t.from===ref.from);
+ if(!tag)return '';
+ const target=s.steps.find(t=>t.stamp===tag.num&&t.cmd==='assume');
+ const part=s.raw.slice(tag.to,ref.to);
+ if(!target||!/^#\d+$/.test(part))return '';
+ const number=displayedPart(target,part);
+ const given=writerGiven(target);
+ const clauses=writerSplit(given,/[()[\]]|,|\band\b|∧/gi);
+ if(clauses.length!==2||!clauses.every(c=>{
+   const text=writerMatrix(writerUnwrap(c));
+   return writerSplit(text,/[()[\]]|\bimplies\b|⇒/gi).length===2||/^if .+ then .+$/i.test(text)
+ }))return '';
+ if(/^Let /i.test(target.raw.replace(/^\[[\d.]+\]\s*/,''))&&number===part&&!/we are given/i.test(target.raw))return '';
+ return number==='#1'?phrase.first:number==='#2'?phrase.second:''
+}
+// A checked equivalence alone does not tell us which reference proves
+// which direction. Require simple, simultaneous parameter substitutions
+// and match both sides of each cited implication, in order.
+function writerDirection(s,ref,detail,input,output,env){
+ const id=s.raw.slice(ref.from,ref.to).match(/^Theorem (\d+(?:\.\d+)*)$/i)?.[1];
+ const spec=detail.match(/^ with (.+) keeping (\d+(?:, *\d+)*)$/);
+ if(!id||!spec)return false;
+ const row=s.rows.find(r=>!r.depth&&r.stamp===id&&r.cmd==='theorem');
+ const parts=row&&citationBody(row).s.match(/^For any (.+?),? if (.+) then (.+)$/i);
+ if(!parts)return false;
+ const names=parts[1].split(/,\s*/),args=spec[1].split(/,\s*/);
+ const simple=/^\p{L}[₀-₉′]*(?:\(\))?$/u;
+ if(names.length!==args.length||names.some((n,i)=>!simple.test(n)||!simple.test(args[i])||
+   n.endsWith('()')!==args[i].endsWith('()')))return false;
+ const map=new Map(names.map((n,i)=>[n.replace('()',''),args[i].replace('()','')]));
+ if(map.size!==names.length||new Set(map.values()).size!==map.size)return false;
+ const instantiate=a=>a.replace(/[\p{L}\p{N}_′]+/gu,x=>map.get(x)??x);
+ const native=new Set(Array.from(env.firstOrder||[],displayName));
+ const texts=[parts[2],parts[3],input,output];
+ if(texts.some(a=>Array.from(a).some(c=>'∧∨⇒⇔¬'.includes(c)&&!native.has(c))))return false;
+ if(texts.some(a=>/[∀∃]|\b(?:for|there)\b/.test(a))&&names.some((n,i)=>n!==args[i]))return false;
+ const held=spec[2].split(/,\s*/).map(Number);
+ const inputs=writerSplit(parts[2],/[()[\]]|,/g);
+ if(!inputs.length||inputs.length!==held.length||held.some((n,i)=>n!==names.length+1+i))return false;
+ function tree(raw,d=0){
+   if(d>25)return;
+   const value=writerUnwrap(raw);
+   if(!value)return;
+   for(const [op,pattern] of [['⇒',/[()[\]]|\bimplies\b|⇒/gi],['∨',/[()[\]]|\bor\b|∨/gi],['∧',/[()[\]]|,|\band\b|∧/gi]]){
+     const list=writerSplit(value,pattern);
+     if(!list.length)return;
+     if(list.length>1){
+       const children=list.map(x=>tree(x,d+1));
+       if(children.every(Boolean))return [op,...children];
+       return
+     }
+   }
+   const negative=value.match(/^¬\((.*)\)$/)||value.match(/^(.+) is false$/i);
+   if(negative){
+     const sub=tree(negative[1],d+1);
+     if(sub)return ['¬',sub];
+     return
+   }
+   return value
+ }
+ const same=(a,b)=>{const x=tree(instantiate(a)),y=tree(b);return x&&y&&JSON.stringify(x)===JSON.stringify(y)};
+ return same(parts[2],input)&&same(parts[3],output)
+}
+function writerCitations(s,env,edits,phrase){
+ const {raw,from,confirmed,claim,step}=s,header=writerHeader(s);
+ if(!header)return;
+ const {start,items,delimiter,result}=header;
+ const leo=env.writer==='leo',hide=active.displays.showSpecialisations===false;
+ const withoutParts=active.displays.showPartNumbers===false;
+ const replace=(a,b,value)=>writerReplace(edits,a,b,value);
+ const [first,last]=items;
+ let lead=phrase.citation;
+ if(leo&&items.length===1&&first.from===start&&withoutParts)lead+=writerImplicationName(s,first,phrase);
+ replace(from,start,lead);
+ const name=raw.slice(start,delimiter).match(/, calling the witness ([\p{L}\p{N}_′]+)((?: (?:keeping|taking) \d+(?:, *\d+)*)*)$/u);
+ if(leo&&name&&(!name[2]||hide)&&raw.startsWith(name[1]+' and ',result)&&raw.slice(result+name[1].length+5).match(/[\p{L}\p{N}_′]+/gu)?.includes(name[1])){
+   replace(start+name.index,result,phrase.choice);
+   replace(result+name[1].length,result+name[1].length+5,phrase.condition);
+   return
+ }
+ const conditional=leo&&(/^(?:if |for (?:any|all) |there |\bwe have )/i.test(raw.slice(result))||
+   edits.some(e=>e.from===result&&/^(?:if |for any |there )/i.test(e.words||'')));
+ const consequence=conditional?phrase.consequenceClause:phrase.consequence;
+ const contradiction=leo&&raw.slice(result)==='contradiction.';
+ if(contradiction)replace(delimiter,raw.length,phrase.consequenceAbsurd);
+ else replace(delimiter,result,consequence);
+ if(!leo||!first)return;
+ const conclusion=raw.slice(result).replace(/\.$/,'');
+ const key=t=>raw.slice(t.from,t.to).replace(/#\d+$/,'');
+ const pos=t=>raw.slice(t.from,t.to).match(/#(\d+)$/)?.[1];
+ let join;
+ if(items.length===2&&first.from===start){
+   const connector=raw.slice(first.to,last.from).match(/\s+and by\s+$/i);
+   if(!connector)return;
+   join=first.to+connector.index;
+   const a=raw.slice(first.to,join),b=raw.slice(last.to,delimiter);
+   const same=key(first)===key(last)&&/^(?:\[[\d.]+\]|(?:Theorem|Proposition|Lemma|Observation|Corollary|Axiom) (?:\w+\.)?\d+(?:\.\d+)*)$/.test(key(first));
+   const remove=hide&&withoutParts&&confirmed&&!contradiction;
+   const pair=writerEquivalence(conclusion);
+   const final=pair.length===2&&!step.mark&&s.next?.cmd==='qed'&&claim&&
+     writerMatrix(citationBody(claim).s)===conclusion;
+   const application=x=>!x||/^ (?:with |keeping |taking )/.test(x);
+   if(remove&&application(a)&&application(b)){
+     if(same&&a===' keeping 1 taking 1'&&b===' keeping 1 taking 2'&&
+        /^\[[\d.]+\]$/.test(key(first))&&s.steps.some(t=>t.cmd==='assume'&&'['+t.stamp+']'===key(first))){
+       replace(from,start,phrase.either);replace(first.to,result,phrase.consequence);return
+     }
+     if(same&&final&&pos(first)==='1'&&pos(last)==='2'&&a===b){
+       replace(from,start,phrase.both);replace(first.to,raw.length,'.');return
+     }
+     if(same&&a===b&&pos(first)&&pos(last)&&pos(first)!==pos(last)){
+       replace(from,start,phrase.usingParts);replace(first.to,result,consequence);return
+     }
+     if(same&&a!==b&&/^ with /.test(a)&&/^ with /.test(b)&&pos(first)===pos(last)){
+       replace(from,start,phrase.twice);replace(first.to,result,phrase.double);return
+     }
+     if(!same&&final&&writerDirection(s,first,a,pair[0],pair[1],env)&&writerDirection(s,last,b,pair[1],pair[0],env)){
+       replace(from,start,phrase.forward);replace(first.to,last.from,phrase.backward);replace(last.to,raw.length,'.');return
+     }
+   }
+   // Replace the first application's hidden detail and its separator
+   // together, even when the original edit spans their shared whitespace.
+   if(hide&&application(a)&&!/\bcalling\b/.test(a))replace(first.to,last.from,' and ');
+   else replace(join,last.from,' and ')
+ }
+ if(hide)for(const [k,t] of items.entries()){
+   const end=k===0&&join?join:delimiter;
+   if(end<=t.to||join&&k===0||items[k+1]&&items[k+1].from<end)continue;
+   if(/^(?: (?:keeping|taking) \d+(?:, *\d+)*)+$/.test(raw.slice(t.to,end)))replace(t.to,end,'')
+ }
+}
+function writerRecap(s,env,edits,phrase){
+ const {raw,from,body,step,next,prev,claim,confirmed,marks}=s;
+ const prefix=body.match(/^We have shown (?:that )?/i)?.[0];
+ if(!prefix)return;
+ if(env.writer==='leo'&&confirmed&&next?.cmd==='qed'&&step.close&&!step.mark&&!step.name&&!step.tags?.length&&
+    !step.hidden&&prev?.cmd==='conclude'&&!prev.hidden&&!prev.comment&&
+    !marks.some(m=>/^citation|^ref/.test(m.cls))&&writerSameClaim(body.slice(prefix.length),citationBody(claim).s)){
+   const uses=active.displays.observationUses?.steps;
+   if(!uses?.some(([address])=>address===prev.n)&&
+     (typeof observationOmissions!=='function'||!observationOmissions(s.rows).hidden.has(prev))){
+     writerReplace(edits,0,raw.length,'');return
+   }
+ }
+ if(env.writer==='leo'&&body.slice(prefix.length)==='contradiction.'){
+   writerReplace(edits,from,raw.length,phrase.contradiction+'.');return
+ }
+ if(phrase.recap)writerReplace(edits,from,from+prefix.length,phrase.recap)
+}
+function writerClosing(s,env){
+ if(env?.writer!=='leo'||!s?.confirmed||s.kind!=='recap'||!s.claim||!s.step.close||s.step.tags?.length)return;
+ const earlier=citationBody(s.claim).s;
+ const protect=new Set(env.pins||[]);
+ for(const t of s.steps.slice(0,s.index)){
+   if(t.path?.some((id,j)=>id!==s.step.path?.[j]))continue;
+   const names=t.raw.match(/(?:\bLet (.+?) be (?:arbitrary|such that)|calling the witness ([\p{L}\p{N}_′]+))/iu);
+   if(names)for(const name of (names[1]||names[2]).split(/,\s*/))protect.add(name)
+ }
+ const opening=s.raw.match(/^(?:\[[\d.]+\]\s*)?We have shown (?:that )?/i)?.[0];
+ if(!opening||!s.raw.endsWith('.'))return;
+ const aligned=opening+writerBoundSpelling(earlier,s.raw.slice(opening.length,-1),protect)+'.';
+ // Preserve every source position, including labels and hidden details.
+ if(aligned!==s.raw&&aligned.length===s.raw.length)return aligned
+}
+function writeSituation(s,env,edits){
+ const {from,body,raw,kind,step}=s,phrase=manuscriptWriters[env.writer]?.phrases;
+ if(!phrase||!kind)return;
+ writerPrefix(s,env,edits,phrase);
+ if(!step)return;
+ if(kind==='recap')writerRecap(s,env,edits,phrase);
+ if(kind==='citation')writerCitations(s,env,edits,phrase);
+ if(kind==='deduction'){
+   if(/^Conclude contradiction\.$/i.test(body))writerReplace(edits,from,raw.length,phrase.contradiction+'.');
+   else if(/^Conclude (?!as in |from |by )/i.test(body)){
+     writerReplace(edits,from,from+9,phrase.deduction);
+     if(env.writer==='leo'&&body.endsWith(' by citation.'))writerReplace(edits,raw.length-13,raw.length-1,'')
+   }
+ }
+ if(env.writer==='leo'){
+   if(kind==='supposition')writerArbitrary(s,edits);
+   writerImplications(s,env,edits)
+ }
+}
+
+function readerSpans(text,marks,env,declaration=false,unit){
+ const situation=unit&&env?.writer?writerSituation(unit,marks,env):null;
+ if(env?.writer==='ada'&&unit)return situation?.native?[situation.native]:[];
+ text=writerClosing(situation,env)||text;
  const details=declaration?[]:proofDetailEdits(text,marks);
  if(!env)return details;
  let edits=declaration?[]:premiseEdits(text,marks,env).filter(e=>!details.some(d=>d.from<e.to&&e.from<d.to)).concat(details);
@@ -141167,6 +141942,7 @@ function readerSpans(text,marks,env,declaration=false){
      edits=edits.concat(logic.filter(p=>!edits.some(e=>e.from<p.to&&p.from<e.to)))
    }
  }
+ if(situation&&!declaration)writeSituation(situation,env,edits);
  if(edits.length){
    // Keep an operand boundary between a surviving input and the first
    // assertion. Otherwise a template could absorb the two into one slot.
@@ -141827,7 +142603,7 @@ function visualDecorations(view){
      }
      if(row.cluster?.kind==='Subsection')subsectionDecorations(view.state,displayNumbering(rows),i,visible,ranges);
      manuscriptStructureMarks(view.state,row,i,visible,ranges);
-     if(busy.has(n)||(!active.displays.renderAll&&row.cmd==='notation')||row.waiting&&!row.cluster)continue;
+     if(busy.has(n)||(!active.displays.renderAll&&active.displays.writer!=='ada'&&row.cmd==='notation')||row.waiting&&!row.cluster)continue;
      const end=qeds&&qeds.get(i);
      if(end&&visibleProofMark(view.state,visible,end.to))
        ranges.push(Decoration.widget({widget:new GeneratedProofMark(end.index,view.state),side:1}).range(end.to));
@@ -141842,7 +142618,7 @@ function visualDecorations(view){
          const u=row.cluster?{raw:row.cluster.title,base:row.line.from+row.cluster.titleFrom}:
            note?{raw:step?.raw??row.line.text,base:step?.from??row.line.from}:readerUnit(rows,i,step,ctx);
          if(!u)continue;
-         const parts=row.cluster?headingSpans(u.raw,env):note?commentSpans(u.raw,env):readerSpans(u.raw,u.marks,env,row.cmd==='notation');
+         const parts=row.cluster?headingSpans(u.raw,env):note?commentSpans(u.raw,env):readerSpans(u.raw,u.marks,env,row.cmd==='notation',u);
          if(env?.convention===3&&!row.cluster&&row.cmd!=='notation'){
            const start=!note&&row.heading&&!step?row.heading.end:0;
            for(const [mark,end] of outerColonTails(u.raw,start,parts,u.marks,env)){
@@ -143478,17 +144254,20 @@ function observationStatementText(text,spans){
 function importedStatement(rows,i){
  const row=rows?.[i];
  if(!row)return '';
- if(inheritedDepthLabels.get(rows)?.get(row.stamp)!=='Observation')return citationBody(row).s;
+ if(active.displays.writer==='ada'||inheritedDepthLabels.get(rows)?.get(row.stamp)!=='Observation')return citationBody(row).s;
  const text=observationStatementText(row.line.text,inlineProofSpans(rows,i)||[]);
  return citationBody({...row,line:{text}}).s
 }
 function observationOmissions(rows,show=showObservationSteps){
  const nums=displayNumbering(rows),prior=omissionCache.get(rows);
+ const writer=active.displays.writer;
+ if(writer==='ada')show=true;
+ const confirmations=!show&&nums.hasObservations&&writer==='leo'?writerConfirmations(rows):null;
  // Publication downloads have only the recorded uses in the .ada file.
  const measured=typeof measuredStepUses==='function'?measuredStepUses(rows):undefined;
- if(prior?.nums===nums&&prior.measured===measured&&prior.show===show)return prior.ranges;
+ if(prior?.nums===nums&&prior.measured===measured&&prior.show===show&&prior.confirmations===confirmations)return prior.ranges;
  const ranges=new Map(),hidden=ranges.hidden=new Set(),proofs=ranges.proofs=new Set();
- omissionCache.set(rows,{nums,measured,show,ranges});
+ omissionCache.set(rows,{nums,measured,show,confirmations,ranges});
  if(show||!nums.hasObservations)return ranges;
  // The measuring reader tracks uses even when the author did not
  // name the premise. Keep qualified addresses distinct from local ones.
@@ -143573,24 +144352,34 @@ function observationOmissions(rows,show=showObservationSteps){
  }
  // Suppress the proof frame only when a completed proof actually lost
  // every deduction. An empty draft or an unfinished step must stay editable.
- function entirelyOmitted(steps){
-   let omitted=false;
+ // Leo may also drop the introductory assumptions of a confirmed proof
+ // whose deductions all disappeared. Resolve detached numbered arguments
+ // through the same proof-of links used for checking, never by proximity.
+ let layout;
+ function entirelyOmitted(steps,claim,argument){
+   let omitted=false,setup=false;
    for(const s of steps){
      if(s.comment||s.cmd==='qed'||s.cmd==='proof'||!s.line.text.trim()||isComment(s.line.text))continue;
-     if(!hidden.has(s))return false;
-     omitted=true
+     if(hidden.has(s))omitted=true;
+     else if(confirmations?.size&&s.cmd==='assume'&&!s.waiting&&!s.malformed)setup=true;
+     else return false
    }
-   return omitted
+   if(!omitted||!setup)return omitted;
+   if(argument!=null){
+     layout??=localLayout(rows,proofPlan(rows));
+     claim=layout.units[layout.owner[layout.plan.map[argument].at]]?.claim
+   }
+   return claim!=null&&proofClaim(rows[claim])&&writerConfirmed(rows,rows[claim])
  }
  const emptyArguments=new Set();
  for(const [i,row] of rows.entries()){
    const g=row.paragraph;
-   if(g?.attached&&i===g.start&&g.closed&&!proofs.has(g.claim)&&entirelyOmitted(g.steps)){
+   if(g?.attached&&i===g.start&&g.closed&&!proofs.has(g.claim)&&entirelyOmitted(g.steps,g.claim)){
      proofs.add(g.claim);
      for(let j=g.start;j<=g.end;j++)hideRow(j)
    }
    if(!row.depth&&row.cmd==='proof'&&!hidden.has(row)&&rows[row.end]?.cmd==='qed'&&
-      entirelyOmitted(rows.slice(i+1,row.end))){
+      entirelyOmitted(rows.slice(i+1,row.end),null,i)){
      emptyArguments.add(i);
      for(let j=i;j<=row.end;j++)hideRow(j)
    }
@@ -143619,7 +144408,8 @@ function observationDecorations(state){
 const observationSteps=StateField.define({
  create:observationDecorations,
  update(previous,tr){
-   if(!tr.docChanged&&!tr.effects.some(e=>e.is(visualRefresh)||e.is(scoreRedraw)))return previous;
+   if(!tr.docChanged&&!tr.effects.some(e=>e.is(visualRefresh)||e.is(scoreRedraw)||
+      active.displays.writer==='leo'&&e.is(proofVerdicts)))return previous;
    retainRanks(tr);
    return observationDecorations(tr.state)
  },
@@ -149737,6 +150527,87 @@ function badgeControls(){
  });
  return [structure]
 }
+function writerLiveVerdicts(rows){
+ if(!editor?.state||structure(editor.state.doc).rows!==rows)return null;
+ return editor.state.field(theoremBadges,false)?.verdicts||null
+}
+// Reuse an ordinary reading or the editor's isolated, search-free structure
+// scan. No transcript is ever fed back as source, a proof or a verdict.
+function nativeWriterDue(){
+ return active.displays?.writer==='ada'&&editor.state.doc.length>0&&
+   !nativeWriterTranscript(structure(editor.state.doc).rows)
+}
+function nativeWriterReady(){
+ window.dispatchEvent(new Event('ada-native-reading'))
+}
+function nativeWriterRecord(layout,raw){
+ if(active.displays?.writer!=='ada'||!layout||raw?.length!==layout.plan.lines.length)return;
+ const doc=editor.state.doc,meta=structure(doc).rows;
+ if(layout.meta!==meta&&(layout.meta.length!==meta.length||
+    layout.meta.some((r,i)=>r.line.text!==meta[i].line.text)))return;
+ const values=Object.create(null);
+ function record(unit,index){
+   if(unit.comment||unit.hidden)return;
+   const r=raw[index],text=r?.value||r?.targetValue||r?.preview||r?.requestedExpression;
+   if(typeof text==='string'&&text)values[unit.n]=text
+ }
+ for(const [i,cell] of layout.plan.map.entries()){
+   if(!cell.steps)record(meta[i],cell.at);
+   else for(const {step,at,finish} of cell.steps)record(step,finish?.at(-1)??at)
+ }
+ const source=nativeWriterSource(meta),kernel=String(kernelVersion);
+ const nativeTranscript=nativeTranscriptData({source,kernel,values});
+ if(!nativeTranscript){
+   nativeWriterReady();
+   blink('[ADA] could not save this transcript. Untranslated sentences keep their source spelling.');
+   return
+ }
+ const prior=nativeWriterTranscript(meta);
+ if(prior&&JSON.stringify(prior.values)===JSON.stringify(values))return;
+ const owner=active;
+ active.displays={...active.displays,nativeTranscript};
+ // A check may finish within a transaction. Repaint only after its commit.
+ queueMicrotask(()=>{
+   if(active!==owner||doc!==editor.state.doc||!nativeWriterTranscript(meta))return;
+   refreshVisuals();notebook?.refresh();checkpoint(doc);later();
+   nativeWriterReady()
+ })
+}
+function nativeWriterStart(){
+ if(!nativeWriterDue())return;
+ const base=currentBase();
+ if(base&&!base.raw.rows.some(r=>!r||r.deferred||r.searchDeferred))
+   nativeWriterRecord(base.layout,base.raw.rows);
+ if(nativeWriterDue())scheduleStructure(0)
+}
+
+// A download requested immediately after choosing [ADA] should include
+// the same reading as the page. Never hold a draft hostage to a failed
+// inspection, or attach a newer reading to an older file snapshot.
+async function prepareNativeWriter(copy){
+ if(active.displays?.writer!=='ada')return;
+ const doc=editor.state.doc,owner=active,imports=importSet;
+ if(copy&&(copy.id!==owner.id||copy.displays?.writer!=='ada'||copy.source!==doc.toString()))return;
+ nativeWriterStart();
+ if(nativeWriterDue()&&!inheritanceJob?.failure&&!inheritanceJob?.deferred){
+   await new Promise(resolve=>{
+     function done(){
+       clearTimeout(timer);
+       window.removeEventListener('ada-native-reading',done);
+       resolve()
+     }
+     const timer=setTimeout(done,15000);
+     window.addEventListener('ada-native-reading',done)
+   })
+ }
+ if(owner!==active||doc!==editor.state.doc||imports!==importSet){
+   if(copy)return;
+   throw Error('The manuscript changed while preparing the [ADA] reading. Try again.')
+ }
+ const data=nativeWriterTranscript(structure(doc).rows);
+ if(data&&copy)copy.displays.nativeTranscript=data
+}
+
 function languageControls(toolbar){
  const title=toolbar.querySelector('h1'),select=el('select');
  select.id='languageMode';select.setAttribute('aria-label','Manuscript language');
@@ -151437,7 +152308,14 @@ function arrangeEditorTools(){
  const transcript=button('Show [ADA] transcript','braces',()=>notebook?.showSentence());
  transcript.id='nbSentenceAda';transcript.type='button';transcript.hidden=true;
  transcript.title='Show the [ADA] expression for the sentence at the Notebook cursor';
- const viewMenu=group(menus,'viewMenu','View',[...language,transcript,reference.view,'displaySettings','headings',...theoryDepthControls(),axiomControl(),...badgeControls()],'settings-2');
+ const writer=button('Writer…','square-pen',()=>{
+   openDisplaySettings();
+   const picker=$('#dsLogicConvention');
+   picker.focus({preventScroll:true});
+   picker.scrollIntoView({block:'nearest'})
+ });
+ writer.id='chooseWriter';writer.type='button';writer.setAttribute('aria-haspopup','dialog');
+ const viewMenu=group(menus,'viewMenu','View',[...language,transcript,reference.view,writer,'displaySettings','headings',...theoryDepthControls(),axiomControl(),...badgeControls()],'settings-2');
  // A mouse press normally ends the paragraph before the click is delivered.
  viewMenu.onmousedown=transcript.onmousedown=e=>{if(notebook?.edit)e.preventDefault()};
  const manual=button('Documentation ↗','book-open',()=>window.open(document.getElementById('library-editions')?'../manual.html':'https://ada-library.pages.dev/manual','_blank','noopener'));
@@ -155888,6 +156766,7 @@ function captureStructure(m){
  const doc=editor.state.doc,owner=active,imports=importSet,kernel=kernelVersion;
  const meta=structure(doc).rows;
  if(layout.meta.length!==meta.length||layout.meta.some((r,i)=>r.line.text!==meta[i].line.text))return;
+ nativeWriterRecord(layout,raw.rows);
  const report=structureReport(structureLayout(layout.meta,layout.plan),raw.rows,kernel,true);
  // localSave can run during a transaction. Dispatch after its commit.
  queueMicrotask(()=>{
@@ -155955,7 +156834,9 @@ function scheduleStructure(delay=650){
  structureTimer=setTimeout(scanStructure,delay)
 }
 function scanStructure(){
- if(!editor||liveStructure()||!editor.state.doc.length)return;
+ if(!editor||!editor.state.doc.length)return;
+ const nativeWriter=nativeWriterDue();
+ if(!nativeWriter&&liveStructure())return;
  if(running||queued||structureWorker?.busy){scheduleStructure();return}
  // A background badge scan must not initiate proof verification of an
  // uncertified local file. Preparation reschedules it when a scope is ready.
@@ -155964,12 +156845,12 @@ function scanStructure(){
  const doc=editor.state.doc,owner=active,imports=importSet;
  const meta=structure(doc).rows,plan=checkingPlan({meta}),shape=structureLayout(meta,plan);
  const layout=localLayout(meta,plan);
- if(!shape.lines.some(Boolean)){
+ if(!shape.lines.some(Boolean)&&!nativeWriter){
    showStructureReport(structureReport(shape,[],kernelVersion,true),layout);return
  }
  const options=structureScanOptions(plan),input=inspectionInput(plan,shape,options);
  const moved=movedInspection(input,shape);
- if(moved){showStructureReport(moved,layout,true,input);return}
+ if(moved&&!nativeWriter){showStructureReport(moved,layout,true,input);return}
  const current=()=>owner===active&&doc===editor.state.doc&&imports===importSet&&!liveStructure();
  if(structureWorker?.imports!==imports)stopStructureWorker();
  const reuse=!!structureWorker;
@@ -155983,10 +156864,11 @@ function scanStructure(){
  function fail(){
    if(session!==structureWorker)return;
    stopStructureWorker();
+   if(nativeWriter)nativeWriterReady();
    if(current())showStructureReport(structureReport(shape,[],kernelVersion,true),layout)
  }
  function send(){
-   engine.postMessage({id:'structure',boolean:active.boolean,seconds:0,searchLines:[],...options,
+   engine.postMessage({id:'structure',boolean:active.boolean,seconds:0,searchLines:[],...options,nativeWriter,
      lines:plan.lines,numbers:plan.numbers,...(reuse?{previous:'structure'}:{imports:importPayload})})
  }
  engine.onerror=engine.onmessageerror=fail;
@@ -155996,6 +156878,8 @@ function scanStructure(){
    if(m.kind==='failed'||m.importError){fail();return}
    if(m.kind!=='result')return;
    session.busy=false;
+   if(nativeWriter&&owner===active&&doc===editor.state.doc&&imports===importSet&&nativeWriterDue())
+     nativeWriterRecord(layout,m.rows);
    if(current())showStructureReport(structureReport(shape,m.rows||[],kernelVersion,true),layout,true,input);
    session.timer=setTimeout(()=>{if(session===structureWorker)stopStructureWorker()},30000)
  };
@@ -159423,16 +160307,27 @@ function openDisplaySettings(){
    return b
  }
  const switches=el('div','dsSwitches');
- const logic=el('div','dsLogic'),convention=el('select'),logicLabel=el('label','','Logical notation');
- const logicHelp=el('span');
+ const logic=el('div','dsLogic'),convention=el('select'),logicLabel=el('label','','Writer');
+ const logicHelp=el('span'),uniqueLabel=el('label','dsUnique'),unique=el('input');
  logicLabel.htmlFor=convention.id='dsLogicConvention';
- logicHelp.id='dsLogicHelp';convention.setAttribute('aria-describedby',logicHelp.id);
- convention.append(new Option('As written',''),new Option('Convention 1','1'),new Option('Convention 2','2'),new Option('Convention 3','3'));
- convention.value=String(active.displays.logicConvention||'');
- convention.onchange=()=>{
-   drawPreview();notice('The wiki and PDF use the setting saved at publication.')
+ logicHelp.id='dsLogicHelp';logicHelp.setAttribute('aria-live','polite');
+ convention.setAttribute('aria-describedby',logicHelp.id);
+ unique.id='dsUniqueExistence';unique.type='checkbox';unique.checked=!!active.displays.uniqueExistence;
+ uniqueLabel.append(unique,'Use ∃! for unique existence');
+ convention.append(new Option('As written',''));
+ const currentWriter=manuscriptWriter(active.displays);
+ for(const [id,{name}] of Object.entries(manuscriptWriters)){
+   const value=({anna:'1',cole:'2',lisa:'3'})[id]||id;
+   const option=new Option(name,value);
+   option.dataset.writer=id;
+   convention.append(option);
+   if(id===currentWriter)option.selected=true
+ }
+ const selectedWriter=()=>convention.selectedOptions[0]?.dataset.writer||'';
+ unique.onchange=convention.onchange=()=>{
+   drawPreview();notice('Apply to this manuscript. Save the .ada file to keep the writer.')
  };
- logic.append(logicLabel,convention,logicHelp);
+ logic.append(logicLabel,convention,logicHelp,uniqueLabel);
  switches.append(logic);
  const allText=switcher('dsAllLatex','LaTeX for all text',()=>{
    const on=!proseKeys.every(k=>styles[k]?.latex);
@@ -159531,12 +160426,12 @@ function openDisplaySettings(){
  copy.prepend(icon('copy'));group.append(copy);
  const cancel=action('dsCancel','Cancel',closeDialog,'dsSecondary');
  const resetAll=action('dsResetAll','Reset all',()=>{
-   convention.value='';
+   convention.value='';unique.checked=false;
    styles={};formulas=false;showSpecialisations=showPartNumbers=showTheoryNumbers=true;
    numberSections=numberSubsections=nestItemNumbers=false;refresh();notice('Defaults previewed. Cancel to keep the previous settings.')
  },'dsLink');
  resetAll.prepend(icon('rotate-ccw'));
- resetAll.title='Reset logical notation, text styles, expression colour and display switches. Formulator templates are kept.';
+ resetAll.title='Reset the writer, text styles, expression colour and display switches. Formulator templates are kept.';
  footer.append(resetAll,status,cancel,apply);
  main.append(top,intro,preview,modeSection,fontSection,colourSection,group);
  layout.append(side,main);form.append(switches,numbers,layout,footer);
@@ -159569,12 +160464,18 @@ function openDisplaySettings(){
    const samples={number:number+'.',stepNumber:step,theoremRef:'Theorem '+number,citation:'Axiom-Definition '+number};
    sample.replaceChildren(key==='expression'?mathSample(textKinds.get(key).sample):styledWord(key,samples[key]));
    const heading=el('div'),proof=el('div');
-   logicHelp.textContent=convention.value==='3'?
-     'Use Convention 2. Keep the expression immediately after an outer colon together, including in comments. Center it if it needs its own line. Longer expressions and surrounding prose wrap normally.':
-     convention.value==='2'?
-     'Nested inferences use symbols unless they bind a formulator with argument slots, such as P().':
-     convention.value==='1'?'Use words at the outer level and symbols in nested inferences.':
-     'Keep the notation in the manuscript.';
+   const id=selectedWriter(),writer=manuscriptWriters[id];
+   logicHelp.textContent=writer?.help||'Keep the wording and notation in the manuscript.';
+   uniqueLabel.hidden=id!=='leo';
+   const reading=writer?.sample&&el('div','dsWriterSample',writer.sample);
+   if(reading){
+     if(id==='leo'&&unique.checked)reading.append('  ∃! x R(x).');
+     if(writer.lang)reading.lang=writer.lang;
+     if(!['anna','cole','lisa'].includes(id)){
+       example.replaceChildren(reading);
+       return
+     }
+   }
    const premise=()=>convention.value?[mathSample('∀y X(y)',true)]:
      ['(',styledWord('forAny','for any'),' ',mathSample('y'),', ',mathSample('X(y)'),')'];
    heading.append(styledWord('theorem'),' ',styledWord('number',number+'.'),' ',styledWord('forAny'),' ',
@@ -159591,7 +160492,8 @@ function openDisplaySettings(){
    else equality.append('(',styledWord('forAny','for any'),' ',mathSample('P()'),', ',
      styledWord('if','if'),' ',mathSample('P(a)'),' ',styledWord('then','then'),' ',mathSample('P(b)'),')');
    equality.append(styledWord('stop'));
-   example.replaceChildren(heading,proof,equality)
+   example.replaceChildren(heading,proof,equality);
+   if(reading)example.append(reading)
  }
  const rows=new Map();
  function choose(k){
@@ -159670,7 +160572,8 @@ function openDisplaySettings(){
  function saveChanges(){
    if(!validColour()||apply.disabled)return;
    const ok=saveDisplays({...active.displays,renderAll:formulas,textStyles:styles,showSpecialisations,showPartNumbers,
-     logicConvention:Number(convention.value)||undefined,
+     writer:selectedWriter()||undefined,logicConvention:manuscriptWriters[selectedWriter()]?.notation,
+     uniqueExistence:selectedWriter()==='leo'&&unique.checked||undefined,
      showTheoryNumbers,numberSections,numberSubsections,nestItemNumbers:!nest.disabled&&nestItemNumbers});
    syncTextStyles();syncMathMode();refreshVisuals();refreshNumbering();closeDialog();
    if(!ok)blink('Use Save to keep these display settings in the .ada file.')
@@ -165944,7 +166847,7 @@ function latexDocument(notify=()=>{},forPDF=false,notebook=false,nativeRow=null)
    // The editing surface retains literal slots for renaming. For publication,
    // apply the selected template to each declaration as a separate expression.
    let spans;
-   if(declaration&&env?.templates?.size){
+   if(declaration&&env?.templates?.size&&env.writer!=='ada'){
      const g=displays.index.at(declaration.line.number-1);
      const selected=[];
      for(const d of renameNotation(raw.slice(from).replace(/\.\s*$/,''))){
@@ -165960,7 +166863,8 @@ function latexDocument(notify=()=>{},forPDF=false,notebook=false,nativeRow=null)
      spans=env.all?typesetVisible(raw,expressionMask(raw,marks),selected,marks):selected;
      for(const s of spans)if(displayBlock(s.tex,true)&&/[.,;:]/.test(raw[s.to]||''))s.stop=raw[s.to++]
    }else{
-     spans=readerSpans(raw,marks,env,!!declaration);
+     spans=readerSpans(raw,marks,env,!!declaration,unit);
+     if(parts.length)parts=parts.filter(p=>!spans.some(s=>s.writer&&s.from<=p.from&&s.to>=p.to));
      // An unnumbered command can be part of an edit, while its heading
      // has already been typeset separately by the block exporter.
      for(const part of spans)if(part.words!==undefined&&part.from<from&&from<part.to)part.from=from
@@ -165993,6 +166897,7 @@ function latexDocument(notify=()=>{},forPDF=false,notebook=false,nativeRow=null)
      // A bare QED is an end marker. Keep source offsets and the preceding sentence intact.
      const text=step.cmd==='qed'?step.raw.replace(/\b(QED)\s*\.$/i,'$1'):step.raw;
      const unit=readerUnit(rows,i,step,ctx,text);
+     if(env?.writer==='leo'&&unit&&writerParagraphBreak(rows,i,step))value+='\\par ';
      value+=notebook&&step.cmd==='qed'&&at&&raw[at-1]==='.'?' ':plain(manuscript(raw.slice(at,offset)));
      if(step.stamp){
        value+=dest(step);
@@ -168260,6 +169165,7 @@ async function exportPDF(){
  }
  try{
    await tick(.01,'Preparing the manuscript',true);
+   if(active.displays?.writer==='ada')await prepareNativeWriter();
    const model=pdfModel(n=>skipped=n);
    const {bytes,pages}=await pdfBook(model,tick);
    download(name,bytes,'application/pdf');
@@ -168346,9 +169252,12 @@ function nbNativeDocument(){
  return out.replace('\\begin{document}',m=>[...extras,...preamble,m].join('\n'))
 }
 function nbNativeExportButton(){
- const open=button('Full LaTeX','file-text',()=>{
+ const open=button('Full LaTeX','file-text',async()=>{
    let tex;
-   try{tex=nbNativeDocument()}
+   try{
+     if(active.displays?.writer==='ada')await prepareNativeWriter();
+     tex=nbNativeDocument()
+   }
    catch(error){blink('Could not prepare LaTeX. '+error.message);return}
    showDialog('Full LaTeX',true);
    const note=el('p','','Review the source before saving. Compile only material you trust. This export includes native LaTeX commands and packages that the browser cannot run.');
@@ -168440,8 +169349,9 @@ function nbEditTeXBlock(book,i){
  body.append(field,buttons);field.focus()
 }
 
-function exportLatex(){
+async function exportLatex(){
  try{
+   if(active.displays?.writer==='ada')await prepareNativeWriter();
    const tex=latexDocument(n=>blink('LaTeX export used source spelling for '+n+' unsupported display'+(n===1?'':'s')+'.'));
    download(filename()+'.tex',tex,'application/x-tex;charset=utf-8')
  }catch(err){blink('LaTeX export failed. '+err.message)}
@@ -170592,6 +171502,7 @@ async function workspaceAction(action){
      rememberPublishedImports(items,catalogue);
      parents=records.map(r=>r.p.id)
    }
+   if(owner===active&&owner.displays?.writer==='ada')await prepareNativeWriter();
    if(owner===active)await service[action](workspaceAPI(parents))
  }
  catch(error){

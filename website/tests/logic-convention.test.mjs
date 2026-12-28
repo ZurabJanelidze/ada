@@ -200,3 +200,130 @@ test('an explicitly declared lattice operator and formulator templates stay inta
   assert.equal(applied,'Theorem1.3.\\Phi((\\rho(A)⇒S(B)))iff∀y(\\rho(y)⇒S(y)).');
   assert.equal(quantified,'Theorem1.4.\\Phi(∀y(\\rho(y)⇒S(y))).')
 });
+
+for(const renderAll of [false,true])test('Leo preserves scopes and joins outer premises, renderAll='+renderAll,async()=>{
+  const cases=[
+    ['If (X(x) is false or Y(y) is false) then (X(x) and Y(y)) is false',
+      'If ¬X(x) ∨ ¬Y(y), then ¬(X(x) ∧ Y(y))'],
+    ['If (P(a) is false) is false then ((X(x) iff Y(y)) is false) is false',
+      'If ¬¬P(a), then ¬¬(X(x) ⇔ Y(y))'],
+    ['P(x) iff Q(x) is false','P(x) iff ¬Q(x)'],
+    ['(P(x) iff Q(x)) is false','¬(P(x) ⇔ Q(x))'],
+    ['¬(¬(P(x) ∨ Q(x))) ⇒ ¬(R(x))','If ¬¬(P(x) ∨ Q(x)), then ¬R(x)'],
+    ['If ¬(∀(x)(P(x) ⇒ Q(x))) then Q(a)','If ¬(∀x(P(x) ⇒ Q(x))), then Q(a)'],
+    ['For any x, y, if F(x,y), R(x), S(y) then T(x,y)',
+      'For any x, y, if F(x,y), R(x), and S(y), then T(x,y)'],
+    ['If P(x), then Q(x)','If P(x), then Q(x)'],
+    ['If P(x) is false, Q(x) then R(x)','If ¬P(x) and Q(x), then R(x)']
+  ];
+  const raw=file(cases.map(([body],i)=>'Theorem 1.'+(i+1)+'. '+body+'.').join('\n'),{writer:'leo',renderAll});
+  const book=await display(raw),statements=content(book),original=await verify(raw);
+  for(const [i,[input,expected]] of cases.entries())
+    assert.equal(statements[i],strip('Theorem 1.'+(i+1)+'. '+expected+'.'),input);
+  assert.equal(JSON.stringify(book.verification),JSON.stringify(original.verification));
+  assert.equal(JSON.stringify(book.rows),JSON.stringify(original.rows))
+});
+
+test('Leo abbreviates only the exact optional unique witness pattern',async()=>{
+  const source=[
+    'If ∃(x)(R(x)), ∀(x)(∀(y)((R(x) ∧ R(y)) ⇒ (x = y))) then ∃(x)(R(x) ∧ ∀(y)(R(y) ⇒ (y = x)))',
+    'If (there is some x such that R(x) and (for any y, we have (R(y) implies y = x))) then A(a)',
+    'If ∃(x)(R(x) ∧ ∀(y)(Q(y) ⇒ (y = x))) then A(a)',
+    'If ∃(x)(R(x) ∧ ∀(y)(R(y) ⇒ (x = y))) then A(a)',
+    'If ∃(x)(R(x,y) ∧ ∀(y)(R(y,y) ⇒ (y = x))) then A(a)',
+    'If ∃(x)(R(x) ∧ ∀(y)(R(y) ⇒ (y = x)) ∧ S(x)) then A(a)'
+  ].map((body,i)=>'Theorem 1.'+(i+1)+'. '+body+'.').join('\n');
+  const written=async options=>content(await display(file(source,{writer:'leo',...options})));
+  const [pair,english,...others]=await written({uniqueExistence:true});
+  assert.equal(pair,strip('Theorem 1.1. If ∃x R(x) and ∀x∀y((R(x)∧R(y))⇒(x=y)), then ∃!x R(x).'));
+  assert.equal(english,strip('Theorem 1.2. If ∃!x R(x), then A(a).'));
+  assert.ok(others.every(s=>!s.includes('∃!')));
+  assert.ok((await written({uniqueExistence:false})).every(s=>!s.includes('∃!')))
+});
+
+test('Iris writes a symbolic outer formula and keeps non-nullary declarations verbal',async()=>{
+  const book=await display(file([
+    'Theorem 1.1. For any x, if P(x) then Q(x).',
+    'Theorem 1.2. For any P(), if P(x) then Q(x).'
+  ].join('\n'),{writer:'iris'}));
+  assert.deepEqual(content(book),[
+    strip('Theorem 1.1. ∀x(P(x) ⇒ Q(x)).'),
+    strip('Theorem 1.2. For any P(), if P(x) then Q(x).')
+  ])
+});
+
+test('matching bound names cannot capture free, protected, shadowed or ambiguous names',()=>{
+  const js=readFileSync(new URL('../tools/logic_convention.js',import.meta.url),'utf8');
+  const align=runInNewContext(js+'\nwriterBoundSpelling');
+  const shown='for any t, if t = a then X(t)',closing='if X(a) then (for any z, z = a implies X(z))';
+  assert.equal(align(shown,closing),'if X(a) then (for any t, t = a implies X(t))');
+  assert.equal(align(shown,closing,new Set(['t'])),closing);
+  assert.equal(align('∀(q)(P(q))','Q(z) iff ∀(z)(P(z))'),'Q(z) iff ∀(q)(P(q))');
+  assert.equal(align('∀(q)(P(q))','Q(q) iff ∀(z)(P(z))'),'Q(q) iff ∀(z)(P(z))');
+  assert.equal(align('∀(q)(P(q)) and ∀(t)(P(t))','∀(z)(P(z))'),'∀(z)(P(z))');
+  assert.equal(align('∀(q)(R(q,q₁))','∀(z)(R(z,z₁))'),'∀(z)(R(z,z₁))');
+  assert.equal(align('∀(q)(∃(z)(R(q,z)))','∀(x)(∃(z)(R(x,z)))'),'∀(x)(∃(z)(R(x,z)))')
+});
+
+const writerText=model=>model.blocks.flatMap(b=>Array.from(b.runs||[],r=>r.text??r.tex??(r.break?'\n':''))).join('');
+function proofHint(source,confirmed){
+  let sum=5381;
+  const lines=('Theory 1 (Logic).\n'+source).split('\n');
+  for(const line of lines)for(const c of (line+'\n').split(''))sum=Math.imul(sum,33)^c.charCodeAt(0);
+  return {source:lines.length.toString(36)+'.'+(sum>>>0).toString(36),confirmed}
+}
+test('character choice changes proof phrases independently of manuscript and checker',async()=>{
+  const source=['# Assume the theorem. Conclude by citation.',
+    'Theorem 1.1. For any x, if P(x) then P(x).','Assume P(x). Conclude P(x). QED.'].join('\n');
+  const original=await verify(file(source));
+  for(const [writer,phrase] of [['leo','Suppose that '],['jake','Suppose '],['tess','Supposons que ']]){
+    const saved=file(source,{writer});
+    const prose=writerText(await display(saved));
+    assert.ok(prose.includes(phrase),prose);
+    assert.match(prose,/Assume the theorem\. Conclude by citation\./);
+    assert.equal(JSON.stringify((await display(saved)).verification),JSON.stringify(original.verification));
+  }
+});
+test('Leo removes only a confirmed, unmarked, exact closing recap',async()=>{
+  const source=['Theorem 1.1. For any x, if P(x) then P(x).',
+    'Let x be such that P(x). Conclude P(x). We have shown that for any x, if P(x) then P(x). QED.'].join('\n');
+  const options={writer:'leo',writerProofs:proofHint(source,['1.1'])};
+  const prose=writerText(await display(file(source,options)));
+  assert.doesNotMatch(prose,/This shows that/);
+  assert.match(prose,/Thus .*QED/);
+  for(const altered of [source.replace('Conclude P','Conclude  P'),source.replace('We have','[1.1.3] We have')])
+    assert.match(writerText(await display(file(altered,options))),/This shows that/);
+  const different=source.replace('then P(x). QED','then Q(x). QED');
+  assert.match(writerText(await display(file(different,{...options,writerProofs:proofHint(different,['1.1'])}))),/This shows that/)
+});
+test('Leo preserves citation identity and only abbreviates a matching witness',async()=>{
+  const source=['Theorem 1.1. For any X(), if (there exists x such that X(x)) then (there exists x such that X(x)).',
+    '[1.1.1] Assume there exists x such that X(x). Conclude by [1.1.1], calling the witness w: w and X(w). QED.'].join('\n');
+  const prose=writerText(await display(file(source,{writer:'leo'})));
+  assert.match(prose,/By Assumption 1, we may choose w such that/);
+  const other=source.replace('w and X(w)','u and X(u)');
+  assert.doesNotMatch(writerText(await display(file(other,{writer:'leo'}))),/we may choose/);
+});
+test('Leo keeps a quantified equivalence in an assumption distinct from a definition',async()=>{
+  const source='Theorem 1.1. Truth.\nAssume for any x, P(x) iff Q(x). Conclude Truth. QED.';
+  const prose=writerText(await display(file(source,{writer:'leo',implicitPremises:[{theory:'1',enabled:true,exceptTokens:[]}]})));
+  assert.doesNotMatch(prose,/We define/);
+  assert.match(prose,/Suppose that for any/);
+});
+
+test('Leo names directions only when each cited implication can be matched in order',async()=>{
+  const ab='Theorem 1.1 with p, q, P(), Q() keeping 5',ba='Theorem 1.2 with p, q, P(), Q() keeping 5';
+  async function read(a,b){
+    const source=['Theorem 1.1. For any x, y, X(), Y(), if X(x) then Y(y).',
+      'Theorem 1.2. For any x, y, X(), Y(), if Y(y) then X(x).',
+      'Theorem 1.3. For any p, q, P(), Q(), we have P(p) iff Q(q).',
+      'Let p, q, P(), Q() be arbitrary. Conclude by '+a+' and by '+b+': P(p) iff Q(q). QED.'].join('\n');
+    return writerText(await display(file(source,{writer:'leo',showSpecialisations:false,showPartNumbers:false,
+      writerProofs:proofHint(source,['1.3'])})))
+  }
+  assert.match(await read(ab,ba),/forward implication follows from Theorem 1.1 and the reverse implication from Theorem 1.2/);
+  const reverse=await read(ba,ab);
+  assert.doesNotMatch(reverse,/forward implication follows/);
+  assert.match(reverse,/Theorem 1.2 and Theorem 1.1/);
+  assert.doesNotMatch(reverse,/keeping 5/);
+});

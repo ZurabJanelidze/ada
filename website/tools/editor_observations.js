@@ -23,17 +23,20 @@ function observationStatementText(text,spans){
 function importedStatement(rows,i){
  const row=rows?.[i];
  if(!row)return '';
- if(inheritedDepthLabels.get(rows)?.get(row.stamp)!=='Observation')return citationBody(row).s;
+ if(active.displays.writer==='ada'||inheritedDepthLabels.get(rows)?.get(row.stamp)!=='Observation')return citationBody(row).s;
  const text=observationStatementText(row.line.text,inlineProofSpans(rows,i)||[]);
  return citationBody({...row,line:{text}}).s
 }
 function observationOmissions(rows,show=showObservationSteps){
  const nums=displayNumbering(rows),prior=omissionCache.get(rows);
+ const writer=active.displays.writer;
+ if(writer==='ada')show=true;
+ const confirmations=!show&&nums.hasObservations&&writer==='leo'?writerConfirmations(rows):null;
  // Publication downloads have only the recorded uses in the .ada file.
  const measured=typeof measuredStepUses==='function'?measuredStepUses(rows):undefined;
- if(prior?.nums===nums&&prior.measured===measured&&prior.show===show)return prior.ranges;
+ if(prior?.nums===nums&&prior.measured===measured&&prior.show===show&&prior.confirmations===confirmations)return prior.ranges;
  const ranges=new Map(),hidden=ranges.hidden=new Set(),proofs=ranges.proofs=new Set();
- omissionCache.set(rows,{nums,measured,show,ranges});
+ omissionCache.set(rows,{nums,measured,show,confirmations,ranges});
  if(show||!nums.hasObservations)return ranges;
  // The measuring reader tracks uses even when the author did not
  // name the premise. Keep qualified addresses distinct from local ones.
@@ -118,24 +121,34 @@ function observationOmissions(rows,show=showObservationSteps){
  }
  // Suppress the proof frame only when a completed proof actually lost
  // every deduction. An empty draft or an unfinished step must stay editable.
- function entirelyOmitted(steps){
-   let omitted=false;
+ // Leo may also drop the introductory assumptions of a confirmed proof
+ // whose deductions all disappeared. Resolve detached numbered arguments
+ // through the same proof-of links used for checking, never by proximity.
+ let layout;
+ function entirelyOmitted(steps,claim,argument){
+   let omitted=false,setup=false;
    for(const s of steps){
      if(s.comment||s.cmd==='qed'||s.cmd==='proof'||!s.line.text.trim()||isComment(s.line.text))continue;
-     if(!hidden.has(s))return false;
-     omitted=true
+     if(hidden.has(s))omitted=true;
+     else if(confirmations?.size&&s.cmd==='assume'&&!s.waiting&&!s.malformed)setup=true;
+     else return false
    }
-   return omitted
+   if(!omitted||!setup)return omitted;
+   if(argument!=null){
+     layout??=localLayout(rows,proofPlan(rows));
+     claim=layout.units[layout.owner[layout.plan.map[argument].at]]?.claim
+   }
+   return claim!=null&&proofClaim(rows[claim])&&writerConfirmed(rows,rows[claim])
  }
  const emptyArguments=new Set();
  for(const [i,row] of rows.entries()){
    const g=row.paragraph;
-   if(g?.attached&&i===g.start&&g.closed&&!proofs.has(g.claim)&&entirelyOmitted(g.steps)){
+   if(g?.attached&&i===g.start&&g.closed&&!proofs.has(g.claim)&&entirelyOmitted(g.steps,g.claim)){
      proofs.add(g.claim);
      for(let j=g.start;j<=g.end;j++)hideRow(j)
    }
    if(!row.depth&&row.cmd==='proof'&&!hidden.has(row)&&rows[row.end]?.cmd==='qed'&&
-      entirelyOmitted(rows.slice(i+1,row.end))){
+      entirelyOmitted(rows.slice(i+1,row.end),null,i)){
      emptyArguments.add(i);
      for(let j=i;j<=row.end;j++)hideRow(j)
    }
@@ -164,7 +177,8 @@ function observationDecorations(state){
 const observationSteps=StateField.define({
  create:observationDecorations,
  update(previous,tr){
-   if(!tr.docChanged&&!tr.effects.some(e=>e.is(visualRefresh)||e.is(scoreRedraw)))return previous;
+   if(!tr.docChanged&&!tr.effects.some(e=>e.is(visualRefresh)||e.is(scoreRedraw)||
+      active.displays.writer==='leo'&&e.is(proofVerdicts)))return previous;
    retainRanks(tr);
    return observationDecorations(tr.state)
  },

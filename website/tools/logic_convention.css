@@ -3,3 +3,8 @@
 .dsLogic select{font:inherit;font-size:13px;color:var(--ink);background:white;border:1px solid #cdd9df;border-radius:7px;padding:4px 8px;cursor:pointer}
 .dsLogic select:focus-visible{outline:2px solid var(--teal);outline-offset:1px}
 .dsLogic span{flex:1 1 250px;font-size:12.5px;color:var(--sub)}
+.dsLogic select{min-width:8.5em}
+.dsLogic .dsUnique:not([hidden]){display:flex;align-items:center;gap:6px;font-weight:500;cursor:pointer}
+.dsLogic .dsUnique input{width:15px;height:15px;margin:0;accent-color:var(--teal)}
+.dsWriterSample{overflow-wrap:anywhere;white-space:pre-wrap}
+.dsWriterSample:not(:first-child){margin-top:6px}

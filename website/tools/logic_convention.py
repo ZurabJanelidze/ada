@@ -82,8 +82,9 @@ def install(html, once, *, editor=False):
            'if(p.logicProseEnd||p.ref||p.from<at||p.stop||p.tex&&hasLayout(p.tex))break;')
     from colon_layout import install as colon_layout
     html = colon_layout(html, once)
+    from manuscript_writer import install as writers
     if not editor:
-        return html
+        return writers(html, once)
 
     # Mark the outside of the existing spans, so the source can keep its
     # normal widgets, reference targets, and verbatim line while editing.
@@ -136,27 +137,44 @@ function sourceColonDecorations(view){
     # interactive editor builds need the control and its live example.
     anchor = " const switches=el('div','dsSwitches');"
     change(anchor, anchor + """
- const logic=el('div','dsLogic'),convention=el('select'),logicLabel=el('label','','Logical notation');
- const logicHelp=el('span');
+ const logic=el('div','dsLogic'),convention=el('select'),logicLabel=el('label','','Writer');
+ const logicHelp=el('span'),uniqueLabel=el('label','dsUnique'),unique=el('input');
  logicLabel.htmlFor=convention.id='dsLogicConvention';
- logicHelp.id='dsLogicHelp';convention.setAttribute('aria-describedby',logicHelp.id);
- convention.append(new Option('As written',''),new Option('Convention 1','1'),new Option('Convention 2','2'),new Option('Convention 3','3'));
- convention.value=String(active.displays.logicConvention||'');
- convention.onchange=()=>{
-   drawPreview();notice('The wiki and PDF use the setting saved at publication.')
+ logicHelp.id='dsLogicHelp';logicHelp.setAttribute('aria-live','polite');
+ convention.setAttribute('aria-describedby',logicHelp.id);
+ unique.id='dsUniqueExistence';unique.type='checkbox';unique.checked=!!active.displays.uniqueExistence;
+ uniqueLabel.append(unique,'Use ∃! for unique existence');
+ convention.append(new Option('As written',''));
+ const currentWriter=manuscriptWriter(active.displays);
+ for(const [id,{name}] of Object.entries(manuscriptWriters)){
+   const value=({anna:'1',cole:'2',lisa:'3'})[id]||id;
+   const option=new Option(name,value);
+   option.dataset.writer=id;
+   convention.append(option);
+   if(id===currentWriter)option.selected=true
+ }
+ const selectedWriter=()=>convention.selectedOptions[0]?.dataset.writer||'';
+ unique.onchange=convention.onchange=()=>{
+   drawPreview();notice('Apply to this manuscript. Save the .ada file to keep the writer.')
  };
- logic.append(logicLabel,convention,logicHelp);
+ logic.append(logicLabel,convention,logicHelp,uniqueLabel);
  switches.append(logic);""")
     anchor = "   styles={};formulas=false;showSpecialisations="
-    change(anchor, "   convention.value='';\n" + anchor)
-    change('Reset text styles, expression colour', 'Reset logical notation, text styles, expression colour')
+    change(anchor, "   convention.value='';unique.checked=false;\n" + anchor)
+    change('Reset text styles, expression colour', 'Reset the writer, text styles, expression colour')
     anchor = "   const premise=()=>['(',styledWord('forAny','for any')"
-    change(anchor, """   logicHelp.textContent=convention.value==='3'?
-     'Use Convention 2. Keep the expression immediately after an outer colon together, including in comments. Center it if it needs its own line. Longer expressions and surrounding prose wrap normally.':
-     convention.value==='2'?
-     'Nested inferences use symbols unless they bind a formulator with argument slots, such as P().':
-     convention.value==='1'?'Use words at the outer level and symbols in nested inferences.':
-     'Keep the notation in the manuscript.';
+    change(anchor, """   const id=selectedWriter(),writer=manuscriptWriters[id];
+   logicHelp.textContent=writer?.help||'Keep the wording and notation in the manuscript.';
+   uniqueLabel.hidden=id!=='leo';
+   const reading=writer?.sample&&el('div','dsWriterSample',writer.sample);
+   if(reading){
+     if(id==='leo'&&unique.checked)reading.append('  ∃! x R(x).');
+     if(writer.lang)reading.lang=writer.lang;
+     if(!['anna','cole','lisa'].includes(id)){
+       example.replaceChildren(reading);
+       return
+     }
+   }
    const premise=()=>convention.value?[mathSample('∀y X(y)',true)]:
      ['(',styledWord('forAny','for any')""")
     change(" function mathSample(value){\n   const n=formulas?",
@@ -167,10 +185,12 @@ function sourceColonDecorations(view){
    else equality.append('(',styledWord('forAny','for any'),' ',mathSample('P()'),', ',
      styledWord('if','if'),' ',mathSample('P(a)'),' ',styledWord('then','then'),' ',mathSample('P(b)'),')');
    equality.append(styledWord('stop'));
-   example.replaceChildren(heading,proof,equality)""")
+   example.replaceChildren(heading,proof,equality);\n   if(reading)example.append(reading)""")
     anchor = "     showTheoryNumbers,numberSections,numberSubsections,nestItemNumbers:!nest.disabled"
-    change(anchor,"     logicConvention:Number(convention.value)||undefined,\n" + anchor)
+    change(anchor,"""     writer:selectedWriter()||undefined,logicConvention:manuscriptWriters[selectedWriter()]?.notation,
+     uniqueExistence:selectedWriter()==='leo'&&unique.checked||undefined,
+""" + anchor)
     css = Path(__file__).with_suffix('.css').read_text(encoding='utf-8')
     css += '\n' + (assets / 'colon-fit.css').read_text(encoding='utf-8')
     change('</head>', '<style data-editor-only>\n' + css + '</style>\n</head>')
-    return html
+    return writers(html, once, editor=True)

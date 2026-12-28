@@ -7,10 +7,10 @@
   const authorLink = (id,stamp='') => 'publication.html?id='+encodeURIComponent(id)+(stamp?'#item-'+encodeURIComponent(stamp):'');
   const label = r => r.kind+(r.visible?' '+r.visible:'');
   const originsURL=new URL('reader-origins.js?v=10',document.currentScript.src);
-  const displayURL=new URL('reader-display.js?v=5',document.currentScript.src);
+  const displayURL=new URL('reader-display.js?v=6',document.currentScript.src);
   // The checker pins the original reader. All wiki editions share one
   // display reader for proof labels, with notation chosen per edition.
-  const usesLogicalNotation=displays=>[1,2,3].includes(displays?.logicConvention);
+  const hasWriterSettings=displays=>!!displays?.writer||[1,2,3].includes(displays?.logicConvention);
   let displayReader;
   async function editionReader(){
     if(typeof window.adaDisplayModel==='function')return window.adaDisplayModel;
@@ -197,7 +197,7 @@
     for(const [i,item] of snapshots.entries()){
       const verified=model.verification.imports[i],id=verified?.publicationId;
       if(!item||!verified||(!cited.has(id)&&!premises.size)||item.alias!==verified.alias||item.source!==verified.source)continue;
-      if(cited.has(id)&&usesLogicalNotation(item.displays))importDisplays.set(id,item.displays);
+      if(cited.has(id)&&hasWriterSettings(item.displays))importDisplays.set(id,item.displays);
       const data=item.displays?.depthClasses;
       if(!data)continue;
       const lines=item.source.split(/\r?\n/),classes=checkedClasses(data,lines);
@@ -378,9 +378,14 @@
     // Only the reader and its excerpts use the shortened paragraphs.
     for(const e of entries)e.completeProof=e.proof;
     const excerpts=new Map(),redirects=new Map();
-    if([...captions.values()].includes('Observation')){
+    if(displays?.writer!=='ada'&&[...captions.values()].includes('Observation')){
       const commands=new Map(verification.numbers.map((n,i)=>[n,verification.lines[i]]));
       const implicit=observationUses(displays?.observationUses,rows,captions);
+      // A saved display choice can shorten only a matching edition. Proof
+      // badges and the splitter always take their data from the full text.
+      const saved=displays?.writer==='leo'&&displays.writerProofs;
+      const confirmed=Array.isArray(saved?.confirmed)&&saved.source===sourceSignature(rows.map(r=>r.line))?
+        new Set(saved.confirmed):null;
       const omittedProofs=new Set();
       for(const e of entries){
         const observation=captions.get(rows[e.firstRow].num)==='Observation';
@@ -396,7 +401,7 @@
         }
         // Only shorten changed proofs. A remaining heading, argument opener
         // or closing QED alone does not warrant a Proof or Fitch drawer.
-        if(observation||!e.proof.some(block=>hasProofStep(block,commands))){
+        if(observation||!e.proof.some(block=>hasProofStep(block,commands,confirmed?.has(e.stamp)))){
           omittedProofs.add(rows[e.firstRow].num);
           e.proof=[];
           for(let i=e.firstRow+1;i<=e.lastRow;i++)excerpts.set(i,null)
@@ -499,12 +504,16 @@
         (stamps.has(pair[1])||captions.get(pair[1])==='Observation'))result.add(pair[0]);
     return result
   }
-  function hasProofStep({kind,row,runs},commands){
+  function hasProofStep({kind,row,runs},commands,omitSetup){
     if(!row||kind==='proofHeading')return false;
-    if(!row.steps)return row.cmd&&row.cmd!=='proof'&&row.cmd!=='qed';
+    if(!row.steps)return row.cmd&&row.cmd!=='proof'&&row.cmd!=='qed'&&!(omitSetup&&row.cmd==='assume');
     // Sentence destinations survive filtering. The original row.steps also
     // contains omitted sentences, and the physical row anchor is not a step.
-    return runs.some(({dest})=>dest&&dest!==row.num&&!/^(Proof|QED)$/.test(commands.get(dest)?.trim()))
+    return runs.some(({dest})=>{
+      if(!dest||dest===row.num)return false;
+      const command=commands.get(dest)?.trim();
+      return !/^(Proof|QED)$/.test(command)&&!(omitSetup&&/^(Assume|Let)\b/i.test(command))
+    })
   }
   function visibleBlock(block,captions,commands,implicit,excerpts){
     const {row,runs}=block;
