@@ -1,31 +1,7 @@
 import {createHash} from 'node:crypto';
 import {readWorkspaceSource} from './workspace-source.mjs';
 
-// The Pages project can be visible even when the same Wrangler login cannot
-// read D1. Check before preparing SQL or uploading a deployment.
-const scopes = ['account:read', 'user:read', 'pages:write', 'd1:write'];
-
-export function checkAccess({whoami, login, interactive}) {
-  let user;
-  try {
-    user = whoami();
-  } catch (error) {
-    if (!/loggedIn"\s*:\s*false|not authenticated|not logged in/i.test(error.message)) throw error;
-  }
-  // Wrangler only reports OAuth scopes for its own browser session. API
-  // tokens and CI credentials are checked by Cloudflare's resource lookups.
-  if (user?.loggedIn && user.authType !== 'OAuth Token') return;
-  const missing = scopes.filter(scope => !user?.tokenPermissions?.includes(scope));
-  if (user?.loggedIn && !missing.length) return;
-  const reason = user?.loggedIn ? 'Wrangler is missing ' + missing.join(', ') + '.' : 'Wrangler needs a Cloudflare login.';
-  if (!interactive) throw Error(reason + ' Run the deploy command in Terminal or provide a token with Pages and D1 edit access.');
-  console.log(reason + ' Approve Pages and D1 access in the Cloudflare window to continue.');
-  login(['login', '--scopes', ...scopes]);
-  const renewed = whoami();
-  if (!renewed?.loggedIn || renewed.authType !== 'OAuth Token' ||
-      !scopes.every(scope => renewed.tokenPermissions?.includes(scope)))
-    throw Error('Cloudflare did not confirm the requested Pages and D1 access. Deployment stopped before any remote changes.');
-}
+export {checkAccess} from './cloudflare-access.mjs';
 
 // Read immutable public records via the authenticated DB binding. The query
 // computes edition families without returning a private draft identifier.

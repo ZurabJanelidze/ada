@@ -5,20 +5,9 @@ from pathlib import Path
 from build_checker import EDITOR, SITE, engine_parts, write_asset
 
 
-def build():
-    assets = SITE / 'public/assets'
-    html = (SITE / 'public/editor/index.html').read_text(encoding='utf-8')
-    engine, runtime, licenses = engine_parts(EDITOR, '60')
-    # Reuse only the offline WASM loader. This worker has no checker,
-    # publishing, extension, editor session or proof search message API.
-    language = html.split('<script id="language-source"', 1)[1].split('>', 1)[1].split('</script>', 1)[0]
-    if 'catalogue=False' not in language:
-        raise ValueError('The statement-only import path is missing.')
-    runtime['sources']['ada_editor_engine.py'] = language
-    runtime['sources']['argument_measure.py'] = Path(__file__).with_name('argument_measure.py').read_text()
-    engine = engine[engine.index('function createADAEngine(emit)'):engine.index('  py.runPython(`')]
-    score = (assets / 'argument-complexity.js').read_text()
-    worker = score + '\n' + engine + r"""
+def reader_tail():
+    """Shared read-only worker for the editor and the argument mapper."""
+    return r"""
    py.globals.set('_score', self.ADAArgumentComplexity.units);
    py.globals.set('_progress', done => emit({done}));
    py.runPython(`
@@ -41,7 +30,23 @@ def _read_plan(source):
    };
  };
 }
-const start=createADAEngine(message=>self.postMessage(message));
+"""
+
+
+def build():
+    assets = SITE / 'public/assets'
+    html = (SITE / 'public/editor/index.html').read_text(encoding='utf-8')
+    engine, runtime, licenses = engine_parts(EDITOR, '60')
+    # Reuse only the offline WASM loader. This worker has no checker,
+    # publishing, extension, editor session or proof search message API.
+    language = html.split('<script id="language-source"', 1)[1].split('>', 1)[1].split('</script>', 1)[0]
+    if 'catalogue=False' not in language:
+        raise ValueError('The statement-only import path is missing.')
+    runtime['sources']['ada_editor_engine.py'] = language
+    runtime['sources']['argument_measure.py'] = Path(__file__).with_name('argument_measure.py').read_text()
+    engine = engine[engine.index('function createADAEngine(emit)'):engine.index('  py.runPython(`')]
+    score = (assets / 'argument-complexity.js').read_text()
+    worker = score + '\n' + engine + reader_tail() + r"""const start=createADAEngine(message=>self.postMessage(message));
 const ready=start(/*PACK*/);
 self.onmessage=async ({data})=>{
  try{

@@ -7,6 +7,15 @@ const hex=s=>"CAST(X'"+Buffer.from(s,'utf8').toString('hex')+"' AS TEXT)";
 function check(ok,message){if(!ok)throw Error(message)}
 
 export function rhSQL({prime,existing,items},archiveFormat){
+  return insertRH([prime,...existing],items,archiveFormat);
+}
+
+// The consolidated volume belongs to the same author but has no predecessors.
+export function standaloneRHSQL(item){
+  return insertRH([], [item]);
+}
+
+function insertRH(predecessors,items,archiveFormat){
   // The first write precedes the guards. D1 serialises file imports and
   // rolls the file back if a guard fails, including a concurrent publication.
   const token=randomUUID().replaceAll('-','');
@@ -36,7 +45,7 @@ export function rhSQL({prime,existing,items},archiveFormat){
   const catalog='publications p JOIN drafts d ON d.id=p.draft_id JOIN accounts u ON u.id=d.owner '+
     'LEFT JOIN publication_covers c ON c.publication_id=p.id';
   const owner=hex(author);
-  for(const b of [prime,...existing]){
+  for(const b of predecessors){
     insist('EXISTS(SELECT 1 FROM '+catalog+' WHERE p.id='+hex(b.id)+' AND p.edition=1 AND p.use_boolean=0'+
       ' AND u.username='+owner+' AND p.author='+owner+' AND p.manuscript_hash='+hex(b.hash)+
       (b.storedRaw===undefined?'':' AND '+effective+'='+hex(b.title)+' AND p.raw='+value(b.storedRaw)+
@@ -57,11 +66,14 @@ export function rhSQL({prime,existing,items},archiveFormat){
     if(parts.length){
       insist('EXISTS(SELECT 1 FROM workspace_unlimited w JOIN accounts u ON u.id=w.owner WHERE u.username='+owner+')');
     }
-    // Each theory has its own draft and publication history. Its only
-    // outgoing link is recorded in proof_stats.editionState.extensions.
+    // Standalone volumes can be published without the Prime Sums draft.
+    const from=predecessors.length
+      ? ' FROM publications p JOIN drafts d ON d.id=p.draft_id WHERE p.id='+hex(primeId)
+      : ' FROM accounts d WHERE d.username='+owner;
     add('INSERT INTO drafts(id,owner,title,raw,revision,updated_at,source_publication_id,structure_lines) '+
-      'SELECT '+draft+',d.owner,'+title+','+value(stored)+',1,'+stamp+',NULL,'+value(b.structureLines)+
-      ' FROM publications p JOIN drafts d ON d.id=p.draft_id WHERE p.id='+hex(primeId));
+      'SELECT '+draft+','+(predecessors.length?'d.owner':'d.id')+','+title+','+value(stored)+
+      ',1,'+stamp+',NULL,'+value(b.structureLines)+from);
+    if(!predecessors.length)insist('changes()=1');
     parts.forEach((part,i)=>add('INSERT INTO workspace_source_parts(source,part,data) VALUES('+
       hex(stored)+','+i+','+value(part)+')'));
     if(parts.length)insist('(SELECT count(*) FROM workspace_source_parts WHERE source='+hex(stored)+')='+parts.length);

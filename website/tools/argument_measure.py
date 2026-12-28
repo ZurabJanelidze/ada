@@ -6,6 +6,7 @@ public statements of imports provide context without entering the local cost.
 """
 
 import re
+from collections import ChainMap
 from contextlib import redirect_stdout
 from io import StringIO
 from time import monotonic
@@ -130,7 +131,7 @@ engine._saved_derivation = _align_inputs
 
 
 def measure(plan, progress=lambda done: None, units=ada.complexityUnits):
-    """Return exact integer hundredths and a completion flag per ADA address."""
+    """Return integer hundredths, completion flags and theorem uses by address."""
     lines = plan['lines']
     numbers = list(map(str, plan['numbers']))
     imports = plan.get('imports', [])
@@ -164,7 +165,7 @@ def measure(plan, progress=lambda done: None, units=ada.complexityUnits):
             rows, _, frame = engine._run_lines(
                 lines, numbers, **context['options'], seconds=0, report=budget,
                 expand=False, records=records, progress=notify)
-            result = _values(lines, rows, records, numbers, frame, units)
+            result = _values(lines, rows, records, numbers, frame, units, context, imports)
         progress(len(lines))
         return result
     finally:
@@ -172,7 +173,7 @@ def measure(plan, progress=lambda done: None, units=ada.complexityUnits):
         ada._Exp, ada._notebook, ada._expNo = previous
 
 
-def _values(lines, rows, records, numbers, frame, units):
+def _values(lines, rows, records, numbers, frame, units, context, imports):
     values, roots, proofs, attached = {}, {}, {}, {}
     complete = True
 
@@ -251,4 +252,190 @@ def _values(lines, rows, records, numbers, frame, units):
         # Never present that partial transcript as the finished theory.
         values[next(iter(roots))] = [0, None, [], True]
     total = sum(roots.values()) if roots and complete else None
-    return {'theoryUnits': total, 'values': values}
+    citations = _citations(lines, rows, records, numbers, attached, context, imports)
+    return {'theoryUnits': total, 'values': values, 'citations': citations}
+
+
+_THEOREMS = ('theorem', 'conclude', 'introduce')
+_INSPECTION_ERRORS = (ValueError, TypeError, AttributeError, KeyError, IndexError,
+                      RecursionError, NotImplementedError)
+
+
+class _TheoremTrace(engine._Dependencies):
+    """Replay only the dependencies of accepted steps, never proof search.
+
+    Reuse the editor's inspection of rule applications, their actual premises,
+    rewrites and embedded proofs. Unlike provisional dependency sets, keep an
+    occurrence list. A local hypothesis or intermediate result shadows an
+    outer fact. Merely using a name is not an application of its definition.
+    """
+    class _Scope:
+        def __init__(self, parent, fixed):
+            self.fixed = fixed
+            # The scan runs in command order. An enclosing scope cannot gain
+            # new facts until its open child has finished.
+            self.index = ada._CitationIndex(parent.index if parent else None, None)
+            self.owners = parent.owners.new_child() if parent else ChainMap()
+            self.signatures = parent.signatures if parent else {}
+            self.calls = parent.calls if parent else []
+            # The editor also tracks provisional names and gaps. There are
+            # none here, but its embedded-proof traversal expects these fields.
+            self.names = {}
+            self.used = set()
+
+        def signature(self, part):
+            if part and not ada._isDeclarationToken(part):
+                return ada._proof_signature(part, self.fixed)
+
+        def required(self, value):
+            # Let the kernel choose the spelling, including when two public
+            # rules differ only in bound names. Keep each application separate.
+            matched = {}
+            for part in ada.components(value):
+                key = self.signature(part)
+                if key is not None and key in self.index:
+                    spelling = self.index.source(key, part)
+                    address = self.owners[key, spelling]
+                    if address:
+                        matched[key] = address
+            if matched:
+                self.calls.append(matched)
+            return set()
+
+        def publish(self, value, address, reference=None):
+            # _step passes its (empty) set of gaps for embedded local steps.
+            keys = []
+            for part in ada.components(value):
+                key = self.signature(part)
+                keys.append(key)
+                if key is not None:
+                    self.index.add(key, part, 0)
+                    self.owners.maps[0].setdefault((key, part), address or None)
+            if address or reference:
+                # Keep the signature in its original scope. A later proof may
+                # pin a name which was bound locally in this rule.
+                self.signatures[address or reference] = keys
+
+        def references(self, body, owners):
+            # An explicit choice overrides the expression-based match, even
+            # when it selects an equivalent axiom, local step or second proof.
+            for match in re.finditer(engine._REF, body):
+                address = owners.get(match[1])
+                keys = self.signatures.get(address or match[1], ())
+                if match[2]:
+                    pos = int(match[2])
+                    keys = keys[pos - 1:pos]
+                if address and (not keys or any(key is not None for key in keys)):
+                    yield address
+                for call in self.calls:
+                    covered = call.keys() & keys
+                    if covered:
+                        for key in covered:
+                            del call[key]
+                        break
+            # Selecting a whole multi-part statement is a single reference.
+            for call in self.calls:
+                yield from dict.fromkeys(call.values())
+
+    def scope(self, arg):
+        if arg not in self.blocks:
+            parent = self.scope(arg._parent) if arg._parent is not None else None
+            fixed = ada._ScopedNames(arg._fixed_tokens.parent)
+            fixed.limit = arg._fixed_tokens.limit
+            self.blocks[arg] = self._Scope(parent, fixed)
+        return self.blocks[arg]
+
+
+def _citations(lines, rows, records, numbers, attached, context, imports):
+    # Index a proved declaration and its proof address as the same result.
+    # In particular an open declaration must not accidentally become evidence.
+    sources = {n: attached.get(n, n) for n, row, record in zip(numbers, rows, records)
+               if row['kind'] in _THEOREMS and record and record[3] and not record[3].parent}
+    uses = {source: [] for source in sources.values()}
+    owners = {n: n for n in sources}
+    for n, source in sources.items():
+        owners.setdefault(source, n)
+
+    options = context['options']
+    trace = _TheoremTrace()
+    if options['base'] is not None:
+        base, scopes = None, {}
+        for item in imports:
+            base = scopes[item['alias']] = trace._Scope(base, options['base']._fixed_tokens)
+        trace.blocks[options['base']] = base
+        # The catalogue may represent a proved theorem by a plain assertion.
+        # Prefer the original declaration kinds when the caller supplies them.
+        declared = {item['alias']: set(map(str, item['theorems']))
+                    for item in imports if 'theorems' in item}
+        for entry in context['entries']:
+            key = entry['key']
+            alias, _, number = key.partition('.')
+            theorem = number in declared[alias] if alias in declared else entry['kind'] in _THEOREMS
+            if theorem:
+                owners[key] = key
+            value = options['imported'].get(key)
+            if value and not isinstance(value, engine._Note):
+                scopes[alias].publish(value, owners.get(key), key)
+
+    for n, line, row, record in zip(numbers, lines, rows, records):
+        if not record or row['status'] != 'ok':
+            continue
+        arg, start, stop, frame, ending = record
+        if arg is None or (stop <= start and not ending):
+            continue
+        # The outer proof heading owns all events in its nested arguments.
+        block = ending or frame
+        while block.parent and block.parent.parent:
+            block = block.parent
+        source = numbers[block.header] if block.parent else n
+        scope = trace.scope(arg)
+        scope.calls.clear()
+        for i in range(start, stop):
+            kind, value = arg._steps[i]
+            if source in uses:
+                try:
+                    trace._step(scope, kind, value, arg._display_notes.get(i, (None, None)))
+                except _INSPECTION_ERRORS:
+                    # A new or unsupported proof note makes this depth unknown.
+                    # Keep the checked expression costs and all unrelated proofs.
+                    del uses[source]
+            scope.fixed.update(ada.contextTokens(value))
+            # A detached proof can be attached even to a claim which the
+            # editor could immediately restate. Keep its earlier support
+            # visible to the proof and publish this claim at discharge.
+            if n not in attached:
+                ref = n if i == stop - 1 else None
+                scope.publish(value, owners.get(ref), ref)
+
+        if ending and frame:
+            # The child was already visited one command at a time. Publish
+            # its result in the parent without counting its body a second time.
+            parent = trace.scope(frame.arg)
+            result = frame.arg._steps[arg._context.limit][1]
+            parent.fixed.update(ada.contextTokens(result))
+            ref = numbers[ending.header]
+            parent.publish(result, owners.get(ref), ref)
+
+        if source not in uses:
+            continue
+        try:
+            # Written references distinguish equivalent results and repeated
+            # selections on a single line. Ignore result annotations, proof
+            # headings, links, search hints and the target of Prove/Compute.
+            body = ''
+            if ending and arg._closing_selection:
+                scope.required(arg._closing_selection)
+                _, body = engine._parse(line)
+                if body.startswith(('!shown ', '!directions ')):
+                    body = ''
+            elif row['kind'] in ('conclude', 'theorem'):
+                command, body = engine._parse(line)
+                body, _ = engine._conclusion_annotation(body, deduce=command == 'deduce')
+                body = engine._WORD_IMPORT.sub(
+                    lambda m: engine._named_call(m[0], options['named']), body)
+            uses[source].extend(scope.references(body, owners))
+        except _INSPECTION_ERRORS:
+            del uses[source]
+
+    return {n: [key for key in uses[source] if key != n]
+            for n, source in sources.items() if source in uses}

@@ -1,0 +1,32 @@
+
+/* Keep the ranking independent of the editor's header and CodeMirror buttons. */
+#am-chart.ac-editor{
+ --ui:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;--serif:Georgia,"Times New Roman",serif;
+ --muted:var(--sub);--berry:var(--green);--blush:var(--bg);font-family:var(--ui)
+}
+#am-chart.ac-editor .ac-header h2{font:400 30px/1.2 var(--serif);letter-spacing:-.03em}
+#am-chart .ac-title{margin-left:auto;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:var(--sub)}
+#am-chart-total{white-space:nowrap;background:var(--mint);color:var(--green);padding:7px 12px;border-radius:8px;font-size:14px}
+#am-chart.ac-editor .ac-bar,#am-chart.ac-editor .ac-tools button:not(#am-chart-fit){padding:0}
+#am-chart.ac-editor .ac-tools button{color:#fff}
+#am-chart.ac-editor #am-chart-fit[aria-pressed=true]{color:#121a34}
+#am-chart.ac-editor .ac-bar:hover{background:none;color:white}
+#am-chart.ac-editor .ac-list button{height:auto;padding:0;font-weight:inherit}
+#am-chart.ac-editor .ac-list button:hover{background:none;color:var(--green)}
+#am-chart.ac-editor .ac-actions{display:flex;gap:8px;flex:none}
+#am-chart.ac-editor #am-chart-show,#am-chart-improve{height:36px;font-weight:600;font-size:13px}
+#am-chart.ac-editor #am-chart-show{border:1px solid var(--line)}
+#am-chart-improve{background:var(--ink);color:white;padding:0 14px}
+#am-chart-improve:enabled:hover{background:var(--green);color:white}
+#am-chart.ac-editor #am-chart-close{padding:0;width:34px;border:1px solid var(--line)}
+#am-chart.ac-editor .ac-metrics button{height:auto}
+@media(max-width:730px){
+ #am-chart.ac-editor .ac-title{margin:0;font-size:12px}
+ #am-chart-total{justify-self:end;grid-row:2;grid-column:2;font-size:12px;padding:5px 8px}
+ #am-chart.ac-editor #am-chart-close{justify-self:end}
+ #am-chart.ac-editor .ac-header{grid-template-columns:minmax(0,1fr) auto}
+ #am-chart.ac-editor .ac-header h2{font-size:25px}
+ #am-chart.ac-editor .ac-detail{align-items:stretch;flex-direction:column;gap:6px}
+ #am-chart.ac-editor .ac-actions{justify-content:flex-end}
+ #am-chart.ac-editor .ac-actions button{flex:1}
+}

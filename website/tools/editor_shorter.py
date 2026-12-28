@@ -18,7 +18,8 @@ def install(html):
     html = once(html, notes, ' retainProofNotes(parts,meta,g);\n')
     marker = 'function polishedParagraph(doc,meta,g){'
     html = once(html, marker, 'function retainProofNotes(parts,meta,g){\n' + notes + '}\n' + marker)
-    after('function busy(flag){', "if($('#shorterProof'))$('#shorterProof').disabled=$('#shorterAll').disabled=flag;")
+    after('function busy(flag){', """if($('#shorterProof'))$('#shorterProof').disabled=$('#shorterAll').disabled=flag;
+ if($('#improveProof'))$('#improveProof').disabled=flag;""")
     after('function dispatchCheck(){', '''if(forceRequest?.shorter){
    const {shorter}=forceRequest;forceRequest=false;queued=false;
    applyShorter(shorter);return

@@ -86,7 +86,7 @@ test('the explicit Terminal command accepts the Wrangler import receipt and cann
   const site=join(dir,'site');
   for(const folder of ['src','tools','worker'])mkdirSync(join(site,folder),{recursive:true});
   for(const file of ['deploy.sh','wrangler.jsonc','tools/deploy.mjs','tools/release-checks.mjs',
-    'tools/d1-receipt.mjs','tools/workspace-source.mjs','worker/workspace-source.mjs'])
+    'tools/cloudflare-access.mjs','tools/d1-receipt.mjs','tools/workspace-source.mjs','worker/workspace-source.mjs'])
     copyFileSync(new URL('../'+file,import.meta.url),join(site,file));
   writeFileSync(join(site,'src/editions.json'),'[]');
   // Exercise the Terminal adapter independently of the database fixtures.

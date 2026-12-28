@@ -1,0 +1,126 @@
+"""Checked theorem occurrences for the mapper and editor complexity workers."""
+
+from unittest import TestCase, main
+from unittest.mock import patch
+
+from search_separation import ROOT, runtime
+
+
+class ProofDepth(TestCase):
+    chain = [
+        'Theory Links', 'Formulators P(), Q(), R(), a, b',
+        'Axiom For any x, if P(x) then Q(x)', 'Axiom For any x, if Q(x) then R(x)',
+        'Axiom P(a)', 'Theorem Q(a) by @3 with a',
+    ]
+
+    @classmethod
+    def setUpClass(cls):
+        html = (ROOT / 'public/editor/index.html').read_text(encoding='utf-8')
+        bundled = runtime(html, kernel='60')
+        engine = bundled.__enter__()
+        cls.addClassCleanup(bundled.__exit__, None, None, None)
+        engine.ada.complexityUnits = engine._proof_units
+        import argument_measure
+        cls.worker = argument_measure
+
+    @staticmethod
+    def plan(lines, **options):
+        return dict(lines=lines, numbers=[str(i+1) for i in range(len(lines))], **options)
+
+    def read(self, lines, **options):
+        result = self.worker.measure(self.plan(lines, **options))
+        self.assertIsNotNone(result['theoryUnits'])
+        return result['citations']
+
+    def test_repeated_references_inline_and_across_subproofs(self):
+        lines = self.chain + [
+            'Theorem R(a)', 'Proof !checking @7', 'Proof',
+            'Conclude as in @6', 'Conclude as in @6', 'Conclude by @4 with a',
+            'QED', 'QED', 'Proof of @7 by @8',
+            'Theorem @8 and @7', 'Theorem @6, @6',
+        ]
+        self.assertEqual(self.read(lines),
+                         {'6': [], '7': ['6', '6'], '16': ['7', '7'], '17': ['6', '6']})
+
+    def test_implicit_premise_and_local_shadow(self):
+        self.assertEqual(self.read(self.chain + ['Theorem R(a) by @4 with a']),
+                         {'6': [], '7': ['6']})
+        lines = self.chain + [
+            'Theorem if Q(a) then R(a)', 'Proof !checking @7',
+            'Assume Q(a)', 'Conclude by @4 with a', 'QED', 'Proof of @7 by @8',
+        ]
+        self.assertEqual(self.read(lines), {'6': [], '7': []})
+
+    def test_equivalent_public_sources_and_explicit_choices(self):
+        lines = self.chain + [
+            'Theorem Q(a)', 'Theorem R(a) by @4 with a',
+            'Theorem @7', 'Theorem @7 and @7', 'Axiom Q(a)', 'Theorem @11',
+        ]
+        self.assertEqual(self.read(lines), {
+            '6': [], '7': ['6'], '8': ['6'], '9': ['7'], '10': ['7', '7'], '12': [],
+        })
+
+    def test_exact_spelling_precedes_earliest_equivalent_rule(self):
+        lines = self.chain + [
+            'Theorem For any x, if P(x) then R(x)', 'Proof !checking @7',
+            'Assume x, P(x)', 'Conclude by @3 with x', 'Conclude by @4 with x',
+            'QED', 'Proof of @7 by @8',
+            'Theorem For any y, if P(y) then R(y)',
+            'Theorem For any y, if P(y) then R(y)',
+            'Theorem For any z, if P(z) then R(z)',
+        ]
+        self.assertEqual(self.read(lines),
+                         {'6': [], '7': [], '14': ['7'], '15': ['14'], '16': ['7']})
+
+    def test_unknown_step_leaves_other_depths_and_complexities_available(self):
+        lines = self.chain + ['Theorem R(a) by @4 with a', 'Theorem @6']
+        normal = self.worker.measure(self.plan(lines))
+        trace = self.worker._TheoremTrace
+        inspect = trace._step
+
+        def unsupported(self, scope, kind, value, note):
+            if str(value) == '[R[a]]':
+                raise NotImplementedError
+            return inspect(self, scope, kind, value, note)
+
+        with patch.object(trace, '_step', unsupported):
+            partial = self.worker.measure(self.plan(lines))
+        self.assertEqual(partial['values'], normal['values'])
+        self.assertEqual(partial['theoryUnits'], normal['theoryUnits'])
+        self.assertEqual(partial['citations'], {'6': [], '8': ['6']})
+
+    def test_detached_proof_selection_and_missing_proof(self):
+        lines = self.chain + ['Theorem Q(a)', 'Proof', 'QED @6', 'Proof of @7 by @8']
+        self.assertEqual(self.read(lines), {'6': [], '7': ['6']})
+        result = self.worker.measure(self.plan(self.chain + ['Theorem R(b)']))
+        self.assertEqual(result['citations'], {'6': [], '7': []})
+        self.assertTrue(result['values']['7'][3])
+
+    def test_compact_proof_reads_checked_operations_and_ignores_prove_target(self):
+        replay = [['apply', '[c][Q[c]]:[R[c]]', ['a'], []], ['restate', '[R[a]]']]
+        lines = self.chain + ['Theorem R(a)', 'Proof !checking @7', 'Prove @7',
+                              'QED', 'Proof of @7 by @8']
+        self.assertEqual(self.read(lines, replayLines={'9': replay}), {'6': [], '7': ['6']})
+        lines = self.chain + ['Theorem R(a)', 'Prove @7', 'Theorem @8']
+        self.assertEqual(self.read(lines, replayLines={'8': replay}),
+                         {'6': [], '7': ['6'], '9': ['7']})
+
+    def test_theorem_definition_requires_a_rule_use(self):
+        lines = self.chain[:-1] + [
+            'Introduce !claim U(x) = P(x)', 'Proof !checking @6',
+            'Introduce U(x) = P(x)', 'QED', 'Proof of @6 by @7',
+            'Axiom U(a)', 'Theorem U(a)', 'Theorem by @6 with a',
+        ]
+        self.assertEqual(self.read(lines), {'6': [], '12': [], '13': ['6']})
+
+    def test_imported_premise_and_named_reference(self):
+        base = self.plan(self.chain, alias='Base', title='Base', names={'lemma': '6'},
+                         theorems=['6'])
+        lines = ['Theory Child', 'Theorem R(a) by @Base.4 with a',
+                 'Theorem $Base.lemma', 'Theorem @Base.6 and @Base.6']
+        self.assertEqual(self.read(lines, imports=[base]),
+                         {'2': ['Base.6'], '3': ['Base.6'], '4': ['Base.6', 'Base.6']})
+
+
+if __name__ == '__main__':
+    main()

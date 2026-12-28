@@ -2,57 +2,72 @@
 // integer hundredths, including for ordering ties and computing tick marks.
 (() => {
   'use strict';
-  const numbers=new Intl.NumberFormat('en',{minimumFractionDigits:2,maximumFractionDigits:2});
-  const format=n=>numbers.format(n/100);
-  const metrics={proofUnits:'Proof',statementUnits:'Statement',complexityUnits:'Total'};
+  const numbers=new Intl.NumberFormat('en');
+  const format=n=>numbers.format(BigInt(n)/100n)+'.'+String(BigInt(n)%100n).padStart(2,'0');
+  const metrics={proofUnits:'Proof',depthUnits:'Depth',statementUnits:'Statement',complexityUnits:'Total'};
+  const depthHelp='Depth adds the proof’s complexity and each cited theorem’s depth, once per use.';
   const columnWidth=58;
-  const measured=n=>Number.isSafeInteger(n)&&n>=0;
+  const measured=n=>(typeof n==='bigint'||Number.isSafeInteger(n))&&n>=0;
   const element=(tag,text='',css='')=>{
     const el=document.createElement(tag);
     if(css)el.className=css;
     el.textContent=text;
     return el;
   };
-  // Keep evenly spaced ticks on exact hundredths, even for very small proofs.
-  function scale(max){
-    const span=Math.max(1,max/4),base=10**Math.floor(Math.log10(span));
-    const step=[1,2,2.5,5,10].map(n=>n*base).find(n=>n>=span&&Number.isInteger(n));
-    return {step,count:Math.max(2,Math.ceil(max/step))};
+  // A chain of repeated citations can outgrow even the floating-point
+  // exponent range. Keep the scale and ordering in integer hundredths.
+  function scale(value){
+    const max=value>0?BigInt(value):0n,span=(max+3n)/4n;
+    const base=10n**BigInt(String(span).length-1);
+    const step=[base,2n*base,5n*base/2n,5n*base,10n*base].find(n=>n>=span);
+    return {step,count:Math.max(2,Number((max+step-1n)/step))};
+  }
+  // Only shorten display labels. Titles and the selected declaration
+  // retain every digit, including both decimals.
+  function compact(value,text,limit=7){
+    if(text.length<=limit)return text;
+    const plain=text.replaceAll(',','');
+    if(plain.length<=limit)return plain;
+    const digits=String(value);
+    let exponent=digits.length-3,leading=Math.round(Number(digits.slice(0,4))/10);
+    if(leading===1000){leading=100;exponent++}
+    return leading/100+'e'+exponent;
   }
   let active;
-  function open({graph,docId,jump,pending=false}){
+  function open({graph,docId,jump,pending=false,editorActions,glyph=icon}){
     if(active)active.close();
     const dialog=element('dialog');
     dialog.id='am-chart';
     dialog.setAttribute('aria-labelledby','am-chart-title');
     // Only fixed markup goes here. Manuscript text and labels use textContent.
     dialog.innerHTML=`
-      <header class="ac-header">
+      <div class="ac-header">
         <h2 id="am-chart-title">Complexity</h2>
         <label>Theory <select id="am-chart-book"></select></label>
-        <button id="am-chart-close" class="square" aria-label="Close complexity chart" autofocus>${icon('x',20)}</button>
-      </header>
+        <button id="am-chart-close" class="square" aria-label="Close complexity chart" autofocus>${glyph('x',20)}</button>
+      </div>
       <div class="ac-controls">
         <div class="ac-metrics" role="group" aria-label="Rank declarations by complexity">
           <span>Rank by</span>
           <div>${Object.entries(metrics).map(([key,name])=>`<button data-metric="${key}">${name}</button>`).join('')}</div>
         </div>
-        <label class="ac-search">${icon('search',16)}<input type="search" id="am-chart-find" placeholder="Find a declaration…" aria-label="Find a declaration"></label>
+        <label class="ac-search">${glyph('search',16)}<input type="search" id="am-chart-find" placeholder="Find a declaration…" aria-label="Find a declaration"></label>
       </div>
+      <p id="am-chart-depth-help" hidden>${depthHelp}</p>
       <section class="ac-plot" aria-labelledby="am-chart-axis">
         <div class="ac-legend">
           <h3 id="am-chart-axis"></h3>
           <span><i></i>Theorems</span><span><i class="ac-axiom"></i>Axioms</span>
           <div class="ac-tools">
             <div class="ac-zoom" role="group" aria-label="Horizontal zoom">
-              <button id="am-chart-zoom-out" title="Zoom out horizontally" aria-label="Zoom out horizontally">${icon('minus',17)}</button>
+              <button id="am-chart-zoom-out" title="Zoom out horizontally" aria-label="Zoom out horizontally">${glyph('minus',17)}</button>
               <button id="am-chart-reset" title="Reset horizontal zoom" aria-label="Reset horizontal zoom">100%</button>
-              <button id="am-chart-zoom-in" title="Zoom in horizontally" aria-label="Zoom in horizontally">${icon('plus',17)}</button>
+              <button id="am-chart-zoom-in" title="Zoom in horizontally" aria-label="Zoom in horizontally">${glyph('plus',17)}</button>
               <button id="am-chart-fit" title="Fit all bars to the chart" aria-pressed="false">Fit all</button>
             </div>
             <div id="am-chart-nav">
-              <button aria-label="Previous bars">${icon('back',16)}</button>
-              <button aria-label="Next bars">${icon('arrow',16)}</button>
+              <button aria-label="Previous bars">${glyph('back',16)}</button>
+              <button aria-label="Next bars">${glyph('arrow',16)}</button>
             </div>
           </div>
         </div>
@@ -64,7 +79,7 @@
       </section>
       <section class="ac-detail">
         <div class="ac-source" aria-live="polite"><strong></strong><p></p></div>
-        <button id="am-chart-show" class="btn dark">Show on map ${icon('arrow',16)}</button>
+        <button id="am-chart-show" class="btn dark">Show on map ${glyph('arrow',16)}</button>
       </section>
       <p class="ac-count" role="status"></p>
       <div class="ac-list">
@@ -76,6 +91,7 @@
         </table>
       </div>`;
     const get=s=>dialog.querySelector(s);
+    get('[data-metric="depthUnits"]').title=get('[data-column="depthUnits"]').title=depthHelp;
     const book=get('#am-chart-book'),search=get('#am-chart-find'),plot=get('.ac-plot'),
       grid=get('.ac-grid'),bars=get('.ac-bars'),scroller=get('.ac-scroll'),
       list=get('.ac-list'),rows=get('tbody'),nav=get('#am-chart-nav'),
@@ -84,6 +100,23 @@
       reset=get('#am-chart-reset'),fit=get('#am-chart-fit');
     let metric='proofUnits',items=[],index=-1,waiting=false,manual=false;
     let zoom=1; // null keeps the entire ranking fitted as the viewport or data changes.
+    let improve,total;
+    if(editorActions){
+      dialog.classList.add('ac-editor');
+      book.parentElement.hidden=true;
+      const name=element('span',graph.nodes.get(graph.root).label,'ac-title');
+      total=element('strong');
+      total.id='am-chart-total';
+      total.setAttribute('role','status');
+      get('#am-chart-close').before(name,total);
+      const go=get('#am-chart-show');
+      go.textContent='Go to source';
+      improve=element('button','Improve proof');
+      improve.id='am-chart-improve';
+      const actions=element('div','','ac-actions');
+      go.before(actions);
+      actions.append(go,improve);
+    }
     const books=new Map();
     function collect(preferred){
       const groups=new Map();
@@ -105,11 +138,27 @@
     function score(n,key){
       if(measured(n[key]))return format(n[key]);
       if(waiting)return '…';
-      if(key==='proofUnits'){
+      if(key==='proofUnits'||key==='depthUnits'){
         if(n.proofPending)return 'Pending';
+        if(key==='depthUnits'&&measured(n.proofUnits))
+          return n.depthPending?'Measuring…':'Missing dependency';
         if(measured(n.complexityUnits))return 'No proof';
       }
       return 'Unavailable';
+    }
+    function scoreCell(n,key){
+      const exact=score(n,key),cell=element('td',exact);
+      if(measured(n[key])){
+        cell.textContent=compact(n[key],exact,14);
+        const narrow=compact(n[key],exact);
+        if(narrow!==cell.textContent){
+          cell.replaceChildren(element('span',cell.textContent,'ac-full'),element('span',narrow,'ac-short'));
+        }
+        cell.title=exact;
+        cell.setAttribute('aria-label',exact);
+      }
+      if(key==='depthUnits')cell.className='ac-depth';
+      return cell;
     }
     function navigation(){
       const end=scroller.scrollWidth-scroller.clientWidth;
@@ -189,11 +238,18 @@
       }
       const n=items[i],bar=bars.children[i],row=rows.children[i];
       index=i;
+      if(improve){
+        improve.disabled=!n.improvable||!measured(n.proofUnits);
+        improve.title=!measured(n.proofUnits)?'Select a completed theorem proof.':
+          !n.improvable?'This proof cannot be replaced independently.':'Search for a proof with lower complexity';
+      }
       if(origin!=='initial')manual=true;
       bar.tabIndex=0;
       bar.setAttribute('aria-pressed','true');
       row.setAttribute('aria-selected','true');
-      get('.ac-source strong').textContent=caption(n);
+      const heading=get('.ac-source strong');
+      heading.textContent=heading.title=caption(n);
+      heading.scrollTop=0;
       get('.ac-source p').textContent=n.statementText||n.text||'';
       get('.ac-source p').scrollTop=0;
       // Move only the internal scroll panes, leaving the document and map still.
@@ -217,9 +273,15 @@
       const selected=manual&&items[index]?.id;
       const term=search.value.trim().toLowerCase(),all=books.get(book.value)?.entries||[];
       waiting=graph.measuring?.has(book.value)??pending;
+      if(total){
+        const amount=graph.nodes.get(graph.root).complexityUnits;
+        total.textContent=waiting?'Measuring…':measured(amount)?'Theory · '+format(amount):
+          graph.error||'Theory incomplete';
+        total.title='The local argument excludes inherited theories. Unfinished proofs leave the theory total open.';
+      }
       items=all.filter(n=>!term||[n.label,n.text,n.stamp].some(text=>String(text||'').toLowerCase().includes(term)));
       const value=n=>measured(n[metric])?n[metric]:-1;
-      items.sort((a,b)=>value(b)-value(a));
+      items.sort((a,b)=>value(a)>value(b)?-1:value(a)<value(b)?1:0);
       index=-1;
       for(const btn of dialog.querySelectorAll('[data-metric]'))
         btn.setAttribute('aria-pressed',String(btn.dataset.metric===metric));
@@ -227,20 +289,26 @@
         if(th.dataset.column===metric)th.setAttribute('aria-sort','descending');
         else th.removeAttribute('aria-sort');
       }
-      get('#am-chart-axis').textContent=metrics[metric]+' complexity';
+      const depth=metric==='depthUnits';
+      get('#am-chart-depth-help').hidden=!depth;
+      get('#am-chart-axis').textContent=depth?'Proof depth':metrics[metric]+' complexity';
+      dialog.classList.toggle('ac-depth-view',depth);
       get('.ac-area').hidden=get('.ac-list').hidden=get('.ac-detail').hidden=!items.length;
       get('.ac-empty').hidden=!!items.length;
       get('.ac-empty').textContent=all.length?'No matching declarations.':'This theory has no declarations.';
       const {count,step}=scale(items.length?value(items[0]):0);
       grid.replaceChildren();
-      const max=count*step;
+      const max=BigInt(count)*step;
+      let gutter=5;
       for(let j=count;j>=0;j--){
-        const label=format(j*step);
-        grid.append(element('span',step%100===0?label.slice(0,-3):label));
+        const tick=BigInt(j)*step,exact=format(tick);
+        const label=compact(tick,step%100n===0n?exact.slice(0,-3):exact);
+        grid.append(element('span',label));
+        gutter=Math.max(gutter,label.length+1);
       }
-      plot.style.setProperty('--ac-gutter',Math.max(5,grid.firstElementChild.textContent.length+1)+'ch');
+      plot.style.setProperty('--ac-gutter',gutter+'ch');
       const columns=document.createDocumentFragment(),lines=document.createDocumentFragment();
-      let absent=0,unknown=0;
+      let absent=0,unknown=0,measuring=0,unresolved=0;
       for(const [j,n] of items.entries()){
         const bar=element('button','','ac-bar'),v=value(n);
         const name=score(n,metric),title=caption(n);
@@ -255,11 +323,16 @@
         if(v<0){
           fill.classList.add('ac-missing');
           const missing=name==='No proof';
-          if(missing)absent++;else unknown++;
-          fill.append(element('span',missing?'—':waiting?'…':'?'));
+          const underway=waiting||name==='Measuring…';
+          if(missing)absent++;
+          else if(underway)measuring++;
+          else if(name==='Missing dependency')unresolved++;
+          else unknown++;
+          fill.append(element('span',missing?'—':underway?'…':'?'));
         }else{
-          fill.style.height=(v*100/max)+'%';
-          fill.append(element('span',name));
+          fill.style.height=(Number(BigInt(v)*100000000n/max)/1000000)+'%';
+          if(v>0)fill.style.minHeight='1px';
+          fill.append(element('span',compact(v,name)));
         }
         bar.append(fill,element('span',stamp,'ac-label'));
         columns.append(bar);
@@ -268,7 +341,7 @@
         button.title=n.label;
         label.append(button);
         tr.append(element('td',v<0?'—':String(j+1)),label);
-        for(const key in metrics)tr.append(element('td',score(n,key)));
+        for(const key in metrics)tr.append(scoreCell(n,key));
         lines.append(tr);
       }
       bars.replaceChildren(columns);
@@ -276,6 +349,8 @@
       const summary=[(term?items.length+' of ': '')+all.length+(all.length===1?' declaration':' declarations'),'Highest first'];
       if(waiting)summary.push('Calculating…');
       else{
+        if(measuring)summary.push('Measuring depth ('+measuring+')');
+        if(unresolved)summary.push('? Missing dependency ('+unresolved+')');
         if(absent)summary.push('— No proof ('+absent+')');
         if(unknown)summary.push('? Unmeasured ('+unknown+')');
       }
@@ -312,7 +387,9 @@
     // The mapper has its own Escape shortcut for leaving full screen.
     dialog.onkeydown=e=>{if(e.key==='Escape')e.stopPropagation()};
     const close=()=>{
-      if(active?.close===close)active=null;
+      if(active?.close!==close)return;
+      active=null;
+      editorActions?.dispose();
       observer.disconnect();
       if(dialog.open)dialog.close();
       dialog.remove();
@@ -322,11 +399,23 @@
       const n=items[index];
       if(n){close();jump(n.id)}
     };
+    if(improve)improve.onclick=()=>{
+      const n=items[index];
+      if(n?.improvable&&measured(n.proofUnits)){close();editorActions.improve(n.id)}
+    };
     active={close,refresh(update){
       const changed=graph!==update.graph;
       graph=update.graph;
       pending=!!update.pending;
-      if(!changed&&waiting===(graph.measuring?.has(book.value)??pending))return;
+      if(!changed&&waiting===(graph.measuring?.has(book.value)??pending)){
+        if(!update.depthChanged)return;
+        // Another edition has supplied dependency depths. Avoid shifting
+        // the proof chart or losing a user's place in the list.
+        if(metric!=='depthUnits'){
+          items.forEach((n,i)=>rows.children[i].querySelector('.ac-depth').replaceWith(scoreCell(n,'depthUnits')));
+          return;
+        }
+      }
       const chosen=book.value;
       if(changed)collect(chosen);
       const focused=bars.contains(document.activeElement);

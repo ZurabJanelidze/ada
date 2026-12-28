@@ -8,18 +8,20 @@ import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { dirname, join, extname } from 'node:path';
 import { homedir, tmpdir } from 'node:os';
+import {needsLogin, signIn} from './cloudflare-access.mjs';
 import {d1Failure,parseD1Receipt} from './d1-receipt.mjs';
 
 const mode = process.argv[2] || '';
 if (mode === '--pages-zip' && (process.argv.length !== 4 || !/\.zip$/i.test(process.argv[3])))
   throw Error('Usage: bash deploy.sh --pages-zip FILE.zip');
-if (mode !== '--pages-zip' && (process.argv.length > 3 || !['', '--check', '--github-only', '--cloudflare-only', '--migrate', '--structure-badges', '--standard-specialisations', '--check-revision', '--revise-theories', '--check-cardinals-s2', '--cardinals-s2','--check-rh','--publish-rh','--check-category','--publish-category','--check-algebra','--publish-algebra','--check-pointed','--publish-pointed'].includes(mode)))
+if (mode !== '--pages-zip' && (process.argv.length > 3 || !['', '--check', '--github-only', '--cloudflare-only', '--migrate', '--structure-badges', '--standard-specialisations', '--check-revision', '--revise-theories', '--check-cardinals-s2', '--cardinals-s2','--check-rh','--publish-rh','--publish-rh-i','--check-category','--publish-category','--check-algebra','--publish-algebra','--check-pointed','--publish-pointed'].includes(mode)))
   throw Error('Unexpected deploy option');
 // Ordinary uploads use the files already built in this workspace. Only the
 // explicit check/maintenance paths load the release inspection tools.
 const websiteUpload = ['', '--cloudflare-only', '--github-only'].includes(mode);
 const pagesBundlesWorker = websiteUpload || mode === '--check';
-const uploadOnly = websiteUpload || mode === '--publish-rh';
+const rhUpload = mode === '--publish-rh' || mode === '--publish-rh-i';
+const uploadOnly = websiteUpload || rhUpload;
 const checks = uploadOnly || mode === '--check-rh' ? null : await import('./release-checks.mjs');
 const github = 'https://github.com/ZurabJanelidze/ada.git';
 const tmp = mkdtempSync(join(tmpdir(), 'ada-release-'));
@@ -179,7 +181,8 @@ function inspectSnapshot() {
       'public/assets/argument-worker.js','public/assets/argument-parser.js','public/assets/argument-model.js',
       'public/assets/argument-chart.js','public/assets/argument-chart.css','public/assets/argument-runtime.js',
       'public/assets/argument-complexity.js','public/assets/argument-measure.js','tools/build_argument_runtime.py',
-      'tools/argument_measure.py','tests/argument-complexity.test.mjs','tests/argument-complexity.js',
+      'tools/editor_complexity.py','tools/editor_complexity.js','tools/editor_complexity.css','tools/editor_depth.js',
+      'tests/editor-complexity.js','tests/editor-depth.js','tests/argument_depth.py','tools/argument_measure.py','tests/argument-complexity.test.mjs','tests/argument-complexity.js',
       'tools/build_argument_parser.py','tests/argument-map.js','tests/argument-model.test.mjs',
       'tests/argument-graph.test.mjs','tests/argument-loader.test.mjs','tests/editor-argument-mapper.test.mjs',
       'public/assets/map-sections.js','public/assets/map-routes.js',
@@ -212,7 +215,7 @@ function inspectSnapshot() {
       'migrations/0004_publication_contexts.sql', 'migrations/0005_publication_covers.sql',
       'migrations/0006_publication_acknowledgements.sql', 'migrations/0007_publication_series.sql', 'public/assets/cover.css',
       'public/assets/checker-version.js','worker/checker.json','tools/deploy.mjs',
-      'tools/release-checks.mjs','tools/import_context.py','tools/revision-deploy.mjs','tools/standard-deploy.mjs',
+      'tools/release-checks.mjs','tools/cloudflare-access.mjs','tools/import_context.py','tools/revision-deploy.mjs','tools/standard-deploy.mjs',
       'tools/d1-receipt.mjs','tools/rh-upload.mjs','tools/rh-editions.mjs','tools/rh-sql.mjs',
       'tools/rh-deploy.mjs','tools/rh-package.mjs','tools/rh-insert.mjs','tools/rh-plan.mjs','tools/rh-verify.py','tests/rh-rehearsal.mjs',
       ...['automatic.py','certify.mjs','certify-runtime.mjs','certify-strategy.mjs','certify.py','revise.py','notation.py',
@@ -402,13 +405,13 @@ function pagesZip(file) {
 
 // Pages needs the database UUID for the runtime binding. An upload never
 // reads publication rows, applies migrations or rewrites saved editions.
+const auth = {
+  login: args => wr(args),
+  interactive: process.stdin.isTTY && !process.env.CI &&
+    !['CLOUDFLARE_API_TOKEN','CLOUDFLARE_API_KEY','CF_API_TOKEN','CF_API_KEY'].some(key => process.env[key])
+};
 function inspectAccount() {
-  checks.checkAccess({
-    whoami: () => query(['whoami']),
-    login: args => wr(args),
-    interactive: process.stdin.isTTY && !process.env.CI &&
-      !['CLOUDFLARE_API_TOKEN','CLOUDFLARE_API_KEY','CF_API_TOKEN','CF_API_KEY'].some(key => process.env[key])
-  });
+  checks.checkAccess({...auth, whoami: () => query(['whoami'])});
   const project = query(['pages', 'project', 'list']).find(p => p['Project Name'] === config.name);
   if (!project || project['Git Provider'] !== 'No')
     throw Error('Expected the existing Direct Upload project ' + config.name + ' in this Cloudflare account.');
@@ -417,9 +420,18 @@ function inspectAccount() {
 function configureCloudflare() {
   if (!uploadOnly) inspectAccount();
   // The committed configuration intentionally uses a dummy DB UUID.
-  // Resolve the binding for this account without a login or Pages audit.
+  // A captured JSON command cannot start Wrangler's browser login. If
+  // the cached session expires, retry only this read, never a remote write.
+  function databases() {
+    try { return query(['d1', 'list']); }
+    catch (error) {
+      if (!uploadOnly || !needsLogin(error)) throw error;
+      signIn(auth);
+      return query(['d1', 'list']);
+    }
+  }
   let id;
-  try { id = query(['d1', 'list']).find(x => x.name === db.database_name)?.uuid; }
+  try { id = databases().find(x => x.name === db.database_name)?.uuid; }
   catch (error) {
     if (!/authentication error|code:\s*10000|permission denied/i.test(error.message)) throw error;
     throw Error('Cloudflare refused D1 access. Check that the Cloudflare account or API token has D1 edit access for ADA. No deployment was uploaded.');
@@ -551,7 +563,8 @@ async function rhProgramme(){
   }
   // Never fall back to verification during publication. The upload module
   // reads prepared editions and has no dependency on the proof checker.
-  const {uploadRH}=await import('./rh-upload.mjs');
+  const publisher=await import('./rh-upload.mjs');
+  const uploadRH=mode==='--publish-rh-i'?publisher.uploadRHBackwards:publisher.uploadRH;
   mkdirSync(pages,{recursive:true});
   configureCloudflare();
   await uploadRH(maintenanceDB('rh'));
@@ -613,7 +626,7 @@ async function main() {
   if(mode==='--check-pointed'||mode==='--publish-pointed')return pointedVarieties();
   if(mode==='--check-algebra'||mode==='--publish-algebra')return algebra();
   if(mode==='--check-category'||mode==='--publish-category')return categoryTheory();
-  if(mode==='--publish-rh'||mode==='--check-rh')return rhProgramme();
+  if(rhUpload||mode==='--check-rh')return rhProgramme();
   if(['--check-cardinals-s2','--cardinals-s2'].includes(mode))return cardinalsS2();
   if(['--check-revision','--revise-theories'].includes(mode))return reviseTheories();
   if (mode === '--standard-specialisations') return standardSpecialisations();

@@ -248,17 +248,19 @@
         const {lines,numbers:addresses,map,blocks}=p.proofPlan(rows);
         for(const {g,begin} of blocks)if(g.attached&&lines[begin]==='Proof')
           lines[begin]='Proof !checking @'+rows[g.claim].n;
-        const declarations={lines:[],numbers:[]};
+        const declarations={lines:[],numbers:[],theorems:[]};
         for(const [i,r] of rows.entries()){
           if(r.paragraph||r.depth||['proof','prooflink'].includes(r.cmd))continue;
           declarations.lines.push(lines[map[i].at].replace(/^Introduce !claim /,'Introduce '));
           declarations.numbers.push(r.n);
+          if(['theorem','lemma','corollary','proposition','conclusion','conclude','introduce'].includes(r.cmd))
+            declarations.theorems.push(String(r.n));
         }
         book.declarations=declarations;
         const context=(doc.imports||[]).map((id,i)=>{
           const origin=books.get(id);
           if(!origin?.declarations)throw Error('Missing source');
-          return {...origin.declarations,alias:doc.aliases?.[i]||namedKey(origin.doc.title),
+          return {...origin.declarations,id,alias:doc.aliases?.[i]||namedKey(origin.doc.title),
             title:origin.doc.title,names:doc.importNames?.[i]||{},branch:origin.doc.branch};
         });
         plans.push({id:doc.id,lines,numbers:addresses,imports:context,replayLines:doc.replayLines,

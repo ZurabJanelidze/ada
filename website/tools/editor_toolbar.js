@@ -361,12 +361,12 @@ function arrangeEditorTools(){
  picker.append(filterMenu,...filters.map(([,filter])=>filter.button));
  selectProofFilter('unbadged');
  const mapper=typeof argumentMapperButton==='function'?argumentMapperButton():null;
- group(menus,'theoryMenu','Theory',['editCover','importFolder',mapper,'depGraph'],'layers');
+ group(menus,'theoryMenu','Theory',['editCover',theoryComplexityControl(),'importFolder',mapper,'depGraph'],'layers');
  const strategies=button('Proof strategies…','history',openProofStrategies);
  let selectedInputs;
  const inspect=button('Show inferred inputs…','braces',()=>showInferredInputs(selectedInputs?.doc===editor.state.doc?selectedInputs.request:selectedInputRequest()));
  inspect.id='showInferredInputs';
- const proofOptions=group(menus,'proofOptions','Proof',[shorterControl(false),shorterControl(true),'deleteProofs','checkAfterSearch','autoRecheck','insertSteps',inspect,parallelSearchControl(),...miloControls(),strategies],'list-checks');
+ const proofOptions=group(menus,'proofOptions','Proof',[improveProofControl(),shorterControl(false),shorterControl(true),'deleteProofs','checkAfterSearch','autoRecheck','insertSteps',inspect,parallelSearchControl(),...miloControls(),strategies],'list-checks');
  proofOptions.addEventListener('pointerdown',()=>{
    selectedInputs={doc:editor.state.doc,request:selectedInputRequest()}
  });

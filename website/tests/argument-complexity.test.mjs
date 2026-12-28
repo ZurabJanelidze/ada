@@ -102,3 +102,51 @@ Assume P(replacement in (j) of (u) into (v) satisfying (Q(u,v))). Conclude P(j) 
   assert.equal(parts('4.2').length,2);
   assert.ok(parts('4.2').every(n=>n.text.includes('some a, b')));
 });
+
+const {proofDepths,scores}=globalThis.ADAArgumentComplexity;
+const claim=(docId,address)=>({declaration:true,docId,address});
+const proof=units=>[2,units,[],units===null];
+
+test('depth follows repeated uses and shared premises across alias namespaces as books arrive',()=>{
+  const main={id:'m',imports:[{alias:'P',id:'base'},{alias:'Unused',id:'u'}]};
+  const base={id:'base',imports:[{alias:'P',id:'older'}]};
+  const [a,b,c,d]=['2','3','4','5'].map(n=>claim('m',n));
+  const depths=proofDepths({order:[a,b,c,d]},['m','base','older','u']);
+  const local=scores(main,{values:{2:proof(3),3:proof(4),4:proof(5),5:proof(6)},
+    citations:{2:[],3:['P.2','P.2'],4:['2','P.2'],5:['3','4','4']}});
+  assert.deepEqual(local.uses[3],[[1,'2'],[1,'2']]);
+  depths.receive(main,local);
+  assert.deepEqual([...depths.needed],['base']);
+  assert.equal(a.depthUnits,3n);
+  assert.equal(d.depthUnits,null);
+  assert.equal(d.depthPending,true);
+  depths.receive(base,scores(base,{values:{2:proof(6),3:proof(10)},citations:{2:['P.2'],3:['P.3']}}));
+  assert.deepEqual([...depths.needed],['older']);
+  const old={id:'older'};
+  const changed=depths.receive(old,scores(old,{values:{2:proof(4)},citations:{2:[]}}));
+  assert.deepEqual([...changed],['m']);
+  assert.deepEqual([a,b,c,d].map(n=>n.depthUnits),[3n,24n,18n,66n]);
+  assert.equal(d.depthPending,false);
+  assert.equal(depths.needed.size,0);
+});
+
+test('missing and cyclic dependencies prevent partial scores without affecting independent proofs',()=>{
+  const order=['1','2','3','4','5','6','7','8','9'].map(n=>claim('x',n));
+  const plan={id:'x',imports:[{id:'z',alias:'Missing'}]},depths=proofDepths({order},['x','z']);
+  depths.receive({id:'z'},null);
+  depths.receive(plan,scores(plan,{values:Object.fromEntries(order.map(n=>[n.address,proof(n.address==='4'?null:7)])),
+    citations:{1:['2'],2:['1'],3:['1','5'],4:[],5:[],6:['4'],7:['Typo.5'],8:['Missing.5'],9:['91']}}));
+  assert.deepEqual(order.map(n=>n.depthUnits),[null,null,null,null,7n,null,null,null,null]);
+  assert.ok(!order.some(n=>n.depthPending));
+});
+
+test('deep chains use exact hundredths without recursion or expanding the citation tree',()=>{
+  const values={},citations={},plan={id:'x'};
+  for(let i=1;i<=12000;i++){
+    values[i]=proof(1);
+    citations[i]=i===1?[]:[String(i-1),String(i-1)];
+  }
+  const last=claim('x','12000');
+  proofDepths({order:[last]},['x']).receive(plan,scores(plan,{values,citations}));
+  assert.equal(last.depthUnits,2n**12000n-1n);
+});

@@ -3342,6 +3342,1286 @@ body:has(#source[data-language=notebook])>#toast{position:fixed;bottom:0;max-wid
  #source #nbTools:has(#nbLivePdf) #nbMode{max-width:clamp(54px,calc(100cqi - 266px),153px)}
 }
 </style>
+<style data-editor-only>
+body:has(#am-chart[open]){overflow:hidden}
+#am-chart{
+  --ac-pad:24px;--ac-gold:#ffdb56;--ac-red:#ff747a;--ac-height:clamp(120px,22dvh,295px);
+  width:min(1160px,95vw);height:min(960px,92dvh);max-width:none;max-height:none;
+  padding:0;border:none;border-radius:16px;box-shadow:0 20px 90px #06082061;
+  color:var(--ink);background:white;font:14px/1.45 var(--ui);font-variant-numeric:tabular-nums;
+  overscroll-behavior:contain;overflow:auto;
+}
+#am-chart[open]{display:flex;flex-direction:column}
+#am-chart::backdrop{background:#090c29a8}
+#am-chart>*{flex:none}
+#am-chart :focus-visible{outline-offset:1px;outline-width:2px}
+.ac-header,.ac-controls,.ac-detail,.ac-legend,.ac-header label,.ac-metrics,.ac-metrics div,.ac-search,.ac-legend span,#am-chart-nav{
+  display:flex;align-items:center;gap:12px;min-width:0
+}
+.ac-header{padding:16px var(--ac-pad);border-bottom:1px solid var(--line)}
+.ac-header h2{font-size:32px}
+.ac-header label{margin-left:auto;font-size:13px;font-weight:550;color:var(--muted)}
+#am-chart-book{width:clamp(210px,32vw,420px);min-width:0;color:var(--ink);text-overflow:ellipsis}
+#am-chart-close{flex:none}
+.ac-controls{justify-content:space-between;padding:12px var(--ac-pad);font-size:13px;color:var(--muted)}
+.ac-metrics{font-weight:550;white-space:nowrap}
+.ac-metrics div{gap:2px;background:#eeebf3;border-radius:8px;padding:3px}
+.ac-metrics button{padding:6px 16px;border-radius:6px}
+.ac-metrics button:hover{color:var(--berry)}
+.ac-metrics [aria-pressed=true]{background:white;color:var(--berry);box-shadow:0 1px 4px #130a3626}
+.ac-search{width:min(33%,310px);height:37px;gap:8px;padding:0 12px;border-radius:7px;border:1px solid #dcd6e1}
+#am-chart-find{width:100%;min-width:0;border:none;outline:none;padding:0;background:none;color:var(--ink)}
+#am-chart-find::-webkit-search-cancel-button{display:block}
+.ac-search:focus-within{border-color:var(--berry);box-shadow:0 0 0 2px #bb104f17}
+#am-chart-depth-help{margin:0 var(--ac-pad) 10px;color:var(--muted);font-size:13px}
+.ac-plot{
+  margin:0 var(--ac-pad);padding:12px 18px 0;background:linear-gradient(145deg,#131b35,#0e1227);
+  color:#fff;border-radius:12px;font-size:12px;--ac-color:var(--ac-gold)
+}
+.ac-legend{height:30px;color:#d4daef;gap:18px}
+.ac-legend h3{margin-right:auto;font:600 14px/1.25 var(--ui);letter-spacing:0;color:#fff}
+.ac-legend span{gap:6px}
+.ac-legend i{width:9px;height:9px;background:var(--ac-color);border-radius:2px}
+.ac-axiom{--ac-color:var(--ac-red)}
+.ac-tools,.ac-zoom,#am-chart-nav{display:flex;align-items:center;gap:2px}
+.ac-tools{gap:12px;color:#f2f4ff}
+.ac-tools button{display:grid;place-items:center;width:30px;height:28px;border-radius:6px;background:#2b3451;font-size:12px}
+.ac-tools button:disabled{opacity:.36;cursor:default}
+.ac-tools button:enabled:hover{background:#434d6a}
+#am-chart-reset{width:48px;font-variant-numeric:tabular-nums}
+#am-chart-fit{width:auto;padding:0 11px;margin-left:6px;font-weight:600;white-space:nowrap}
+#am-chart-fit[aria-pressed=true]{background:#e3eaff;color:#121a34}
+.ac-area{position:relative;min-width:0}
+.ac-grid{
+  position:absolute;inset:24px 0 auto 0;height:var(--ac-height);pointer-events:none;
+  display:flex;flex-direction:column;justify-content:space-between;color:#c5cee7
+}
+.ac-grid span{width:100%;display:flex;line-height:0;justify-content:end}
+.ac-grid span:after{content:"";width:calc(100% - var(--ac-gutter));margin-left:9px;border-top:1px solid #c0c9eb26}
+.ac-grid span:last-child:after{border-color:#ccd4eb85}
+.ac-scroll{
+  margin-left:var(--ac-gutter);overflow:auto hidden;scrollbar-width:thin;scrollbar-color:#6e7795 #1f2844;
+  padding-bottom:4px;overscroll-behavior-x:contain
+}
+.ac-bars{
+  display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);
+  position:relative;width:100%;height:calc(var(--ac-height) + 60px);
+  align-items:start;padding-top:24px;overflow:clip
+}
+.ac-bar{
+  position:relative;display:flex;min-width:0;justify-content:center;align-items:flex-end;
+  height:var(--ac-height);color:#d8deef;isolation:isolate
+}
+.ac-bar:before{content:"";position:absolute;inset:-20px 2px -29px;z-index:-1;border-radius:6px}
+.ac-bar:hover:before,.ac-bar[aria-pressed=true]:before{background:#cdd8ff15}
+#am-chart .ac-bar:focus-visible{outline:none}
+.ac-bar:focus-visible:before{outline:2px solid #fff;outline-offset:-2px}
+.ac-fill{
+  position:relative;display:flex;justify-content:center;align-items:flex-start;width:62%;max-width:76px;
+  height:0;background:var(--ac-color);border-radius:4px 4px 0 0
+}
+.ac-fill span{position:absolute;bottom:calc(100% + 3px);white-space:nowrap;font-size:11px;text-shadow:0 0 4px #10152b}
+.ac-missing span{color:var(--ac-color);font-size:14px;font-weight:650}
+.ac-label{position:absolute;top:calc(100% + 7px);font-size:12px;line-height:1.35;white-space:nowrap}
+.ac-bar[aria-pressed=true]{color:white;font-weight:650}
+.ac-bar[aria-pressed=true] .ac-label{color:var(--ac-color)}
+.ac-bar[aria-pressed=true] .ac-fill:not(.ac-missing){box-shadow:0 0 0 2px #fff}
+.ac-compact .ac-fill span,.ac-compact .ac-bar:not(.ac-tick) .ac-label{display:none}
+.ac-compact .ac-bar[aria-pressed=true]{z-index:2}
+.ac-compact .ac-bar[aria-pressed=true] .ac-fill span{
+  display:block;transform:translateX(var(--ac-offset,0));background:#252f4c;color:white;
+  padding:1px 5px;border-radius:4px;font-size:11px;pointer-events:none
+}
+.ac-compact .ac-label{max-width:54px;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
+.ac-compact .ac-fill{width:76%;border-radius:2px 2px 0 0}
+.ac-compact .ac-missing{height:0;border-bottom:2px dotted var(--ac-color)}
+.ac-dense .ac-fill{width:86%;border-radius:0}
+.ac-continuous .ac-fill{width:100%}
+.ac-dense .ac-bar:before{inset:-15px 0 0;border-radius:0}
+.ac-dense .ac-bar[aria-pressed=true] .ac-fill:not(.ac-missing){box-shadow:none}
+.ac-dense .ac-bar:is(:hover,[aria-pressed=true]) .ac-fill{background:white}
+.ac-dense .ac-bar:is(:hover,[aria-pressed=true]):after{
+  content:"";position:absolute;top:calc(100% + 2px);border:4px solid transparent;
+  border-top:0;border-bottom:5px solid white;pointer-events:none
+}
+.ac-empty{display:grid;place-items:center;height:calc(var(--ac-height) + 60px);font-size:14px}
+.ac-detail{padding:14px var(--ac-pad);justify-content:space-between;gap:16px}
+.ac-source{min-width:0;overflow-wrap:anywhere}
+.ac-source strong{display:block;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;font-weight:600}
+.ac-depth-view .ac-source strong{white-space:normal;overflow:auto;max-height:3em;user-select:text}
+.ac-source p{font:17px/1.4 var(--serif);max-height:2.8em;overflow:auto;color:var(--muted);margin-top:4px}
+#am-chart-show{flex:none;font-size:13px;padding:8px 13px}
+.ac-count{color:var(--muted);font-size:12px;padding:8px var(--ac-pad);background:var(--blush);border-block:1px solid var(--line)}
+#am-chart .ac-list{position:relative;flex:1 0 145px;min-height:0;overflow:auto;scrollbar-width:thin;overscroll-behavior:contain}
+.ac-list table{border-collapse:separate;border-spacing:0;width:100%;table-layout:fixed;text-align:right;font-size:13px}
+.ac-list th,.ac-list td{padding:10px 12px;border-bottom:1px solid #ece8ef}
+.ac-list th{position:sticky;top:0;z-index:1;background:white;font-weight:600;color:var(--muted);font-size:12px}
+.ac-list th:first-child{width:68px}
+.ac-list th:nth-child(n+3){width:13%}
+.ac-list th:nth-child(4){width:17%}
+.ac-list td:nth-child(n+3){overflow-wrap:anywhere}
+.ac-list .ac-short{display:none}
+.ac-list :is(th,td):first-child{text-align:left;padding-left:var(--ac-pad);color:var(--muted)}
+.ac-list :is(th,td):nth-child(2){text-align:left}
+.ac-list :is(th,td):last-child{padding-right:var(--ac-pad)}
+.ac-list th[aria-sort]{color:var(--berry)}
+.ac-list th[aria-sort]:after{content:" ↓"}
+.ac-list tr[aria-selected=true]{background:#fff0f6}
+.ac-list tr[aria-selected=true] button{font-weight:600;color:var(--berry)}
+.ac-list tbody tr{cursor:pointer}
+.ac-list tbody tr:hover{background:var(--blush)}
+.ac-list button{display:block;text-align:left;width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media(max-width:950px){
+  .ac-list .ac-short{display:inline}
+  .ac-list .ac-full{display:none}
+}
+@media(max-width:730px){
+  #am-chart{--ac-pad:14px;width:100vw;height:100dvh;border-radius:0}
+  .ac-header{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;padding-block:10px}
+  .ac-header h2{font-size:27px}
+  #am-chart-close{grid-row:1;grid-column:2}
+  .ac-header label{grid-column:1/-1;width:100%}
+  #am-chart-book{flex:1}
+  .ac-controls{flex-direction:column;gap:8px;align-items:stretch;padding-block:10px}
+  .ac-metrics div{flex:1}
+  .ac-metrics button{flex:1;padding:5px 7px}
+  .ac-search{width:100%;height:34px}
+  .ac-plot{padding:10px 10px 0;border-radius:9px}
+  .ac-legend{gap:10px;font-size:11px}
+  .ac-legend h3{font-size:12px}
+  .ac-legend span{gap:4px}
+  .ac-detail{gap:10px;font-size:13px;padding-block:11px}
+  .ac-source p{font-size:15px}
+  #am-chart-show{font-size:12px;padding:7px 9px;gap:6px}
+  .ac-list table{font-size:12px}
+  .ac-list th,.ac-list td{padding:9px 6px}
+  .ac-list th:first-child{width:42px}
+  .ac-list th:nth-child(n+3){width:15%}
+  .ac-list th:nth-child(5){width:17%}
+  .ac-list th{font-size:11px}
+}
+@media(max-width:590px){
+  .ac-legend{height:auto;display:flex;flex-wrap:wrap;gap:8px 10px}
+  .ac-legend h3{font-size:13px}
+  .ac-tools{width:100%;justify-content:space-between;gap:4px}
+  .ac-tools button{height:32px}
+}
+@media(max-width:520px){
+  .ac-metrics{gap:6px}
+  .ac-metrics button{padding:5px 4px}
+  #am-chart-depth-help{font-size:12px}
+  .ac-list table{min-width:0}
+  .ac-list th,.ac-list td{padding-inline:3px}
+  .ac-list th:first-child{width:38px}
+  .ac-list :is(th,td):first-child{padding-left:8px}
+  .ac-list :is(th,td):last-child{padding-right:8px}
+  .ac-list button{white-space:normal;overflow-wrap:anywhere}
+  .ac-list th:nth-child(5){width:19%}
+  .ac-list th:nth-child(4){width:16%}
+}
+@media(max-width:370px){
+  .ac-metrics>span{display:none}
+  .ac-list th:first-child{width:33px}
+  .ac-list th,.ac-list td{font-size:10px;padding-inline:2px}
+  .ac-list :is(th,td):first-child{padding-left:5px}
+  .ac-list :is(th,td):last-child{padding-right:5px}
+  .ac-list th:nth-child(5){width:20%}
+}
+
+/* Keep the ranking independent of the editor's header and CodeMirror buttons. */
+#am-chart.ac-editor{
+ --ui:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;--serif:Georgia,"Times New Roman",serif;
+ --muted:var(--sub);--berry:var(--green);--blush:var(--bg);font-family:var(--ui)
+}
+#am-chart.ac-editor .ac-header h2{font:400 30px/1.2 var(--serif);letter-spacing:-.03em}
+#am-chart .ac-title{margin-left:auto;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:var(--sub)}
+#am-chart-total{white-space:nowrap;background:var(--mint);color:var(--green);padding:7px 12px;border-radius:8px;font-size:14px}
+#am-chart.ac-editor .ac-bar,#am-chart.ac-editor .ac-tools button:not(#am-chart-fit){padding:0}
+#am-chart.ac-editor .ac-tools button{color:#fff}
+#am-chart.ac-editor #am-chart-fit[aria-pressed=true]{color:#121a34}
+#am-chart.ac-editor .ac-bar:hover{background:none;color:white}
+#am-chart.ac-editor .ac-list button{height:auto;padding:0;font-weight:inherit}
+#am-chart.ac-editor .ac-list button:hover{background:none;color:var(--green)}
+#am-chart.ac-editor .ac-actions{display:flex;gap:8px;flex:none}
+#am-chart.ac-editor #am-chart-show,#am-chart-improve{height:36px;font-weight:600;font-size:13px}
+#am-chart.ac-editor #am-chart-show{border:1px solid var(--line)}
+#am-chart-improve{background:var(--ink);color:white;padding:0 14px}
+#am-chart-improve:enabled:hover{background:var(--green);color:white}
+#am-chart.ac-editor #am-chart-close{padding:0;width:34px;border:1px solid var(--line)}
+#am-chart.ac-editor .ac-metrics button{height:auto}
+@media(max-width:730px){
+ #am-chart.ac-editor .ac-title{margin:0;font-size:12px}
+ #am-chart-total{justify-self:end;grid-row:2;grid-column:2;font-size:12px;padding:5px 8px}
+ #am-chart.ac-editor #am-chart-close{justify-self:end}
+ #am-chart.ac-editor .ac-header{grid-template-columns:minmax(0,1fr) auto}
+ #am-chart.ac-editor .ac-header h2{font-size:25px}
+ #am-chart.ac-editor .ac-detail{align-items:stretch;flex-direction:column;gap:6px}
+ #am-chart.ac-editor .ac-actions{justify-content:flex-end}
+ #am-chart.ac-editor .ac-actions button{flex:1}
+}
+</style>
+<script type="text/plain" id="complexity-source">"""Measure the v60 kernel's recorded expressions in the mapper's private worker.
+
+Only the bundled editor and kernel run here. Manuscripts supply ordinary ADA
+commands and, for abbreviated steps, replay data checked by the editor. The
+public statements of imports provide context without entering the local cost.
+"""
+
+import re
+from collections import ChainMap
+from contextlib import redirect_stdout
+from io import StringIO
+from time import monotonic
+from types import SimpleNamespace
+
+import ada
+import ada_editor_engine as engine
+
+
+# No editor UI is present in this worker. Skip the otherwise expensive
+# re-rendering of every line into alternative proof readings and diagnostics.
+def _unused(*args, **kwargs):
+    return ''
+
+
+for _name in ('_result_words', '_present_step', '_editor_proof_cost', '_formulator_history',
+              '_uniform_diagnostics', '_source_steps', '_written_inputs', '_python_steps'):
+    setattr(engine, _name, _unused)
+
+
+_strict_replay = engine._saved_derivation
+_fresh_outputs = engine._fresh_outputs
+
+
+def _protect_introductions(lines):
+    # With the imports' private spellings absent, a generated witness name
+    # can otherwise consume a later explicit name or witness. Add only the
+    # upcoming spellings to the allocator's private exclusion set. The
+    # actual vocabulary, public bindings and manuscript remain untouched.
+    reserved = {m[1] for line in lines if
+                (m := re.match(r'\s*Introduce\s+(\w+[₀-₉]+)\s*=', line, re.I))}
+    reserved.update(m[1] for line in lines if
+                    (m := re.search(r'\bcalling the witness (\w+[₀-₉]+)', line, re.I)))
+    if not reserved:
+        return _fresh_outputs
+
+    def allocate(arg, requested, refs):
+        if not requested:
+            return _fresh_outputs(arg, requested, refs)
+        names = SimpleNamespace(_fixed_tokens=arg._fixed_tokens,
+                                _reserved_tokens=arg._reserved_tokens,
+                                _name_history=arg._name_history,
+                                _private_tokens=arg._private_tokens | reserved.difference(requested))
+        return _fresh_outputs(names, requested, refs)
+    return allocate
+
+
+def _align_inputs(argument, goal, recipe, refs):
+    """Account for local fresh spellings when imports omit private proofs.
+
+    Only retry a saved derivation with a final explicit restatement. Match its
+    tree to the requested goal, changing only fresh numeric suffixes of local
+    parameters. Preserve every step and selection. A name already used in
+    the recipe cannot be captured. The editor must still check every operation
+    and obtain the exact requested result before the argument can change.
+    """
+    try:
+        return _strict_replay(argument, goal, recipe, refs)
+    except ValueError:
+        if not engine._valid_saved_operations(recipe) or recipe[-1][0] != 'restate':
+            raise
+        source = ada._expressionStructure(recipe[-1][1])
+        target = ada._expressionStructure(goal)
+        if len(source) != len(target):
+            raise
+        changes = {}
+        suffix = '₀₁₂₃₄₅₆₇₈₉'
+        for old, new in zip(source, target):
+            if len(old.children) != len(new.children):
+                raise
+            if old.token == new.token:
+                continue
+            if (old.token.rstrip(suffix) != new.token.rstrip(suffix)
+                    or new.token not in argument._fixed_tokens
+                    or old.token in argument._fixed_tokens
+                    or changes.setdefault(old.token, new.token) != new.token):
+                raise
+        # A numbered witness may be used only inside the recipe. Match a
+        # missing indexed spelling only if precisely one unmentioned local
+        # witness of the same stem exists. Never choose between candidates.
+        def strings(item):
+            if isinstance(item, str):
+                yield item
+            elif isinstance(item, (list, dict)):
+                for value in item.values() if isinstance(item, dict) else item:
+                    yield from strings(value)
+
+        names = {node.token for part in strings(recipe)
+                 for node in ada._expressionStructure(part)}
+        local = set(argument._fixed_tokens.local).difference(names)
+        for old in names:
+            stem = old.rstrip(suffix)
+            if stem and old != stem and old not in argument._fixed_tokens and old not in changes:
+                matches = [t for t in local if t.rstrip(suffix) == stem]
+                if len(matches) == 1:
+                    changes[old] = matches[0]
+        outputs = set(changes.values())
+        if not changes or len(outputs) != len(changes):
+            raise
+
+        def rename(item):
+            if isinstance(item, list):
+                return [rename(v) for v in item]
+            if isinstance(item, dict):
+                return {k: rename(v) for k, v in item.items()}
+            if not isinstance(item, str):
+                return item
+            tree = ada._expressionStructure(item)
+            if any(node.token in outputs for node in tree):
+                raise ValueError('A saved parameter would capture an active name.')
+            replace = {i: changes[node.token] for i, node in enumerate(tree)
+                       if node.token in changes}
+            return str(ada._renderExpressionTokens(tree, replace)) if replace else item
+
+        adjusted = rename(recipe)
+        if adjusted[-1][1] != goal:
+            raise
+        return _strict_replay(argument, goal, adjusted, refs)
+
+
+engine._saved_derivation = _align_inputs
+
+
+def measure(plan, progress=lambda done: None, units=ada.complexityUnits):
+    """Return integer hundredths, completion flags and theorem uses by address."""
+    lines = plan['lines']
+    numbers = list(map(str, plan['numbers']))
+    imports = plan.get('imports', [])
+    if len(lines) != len(numbers):
+        raise ValueError('Invalid ADA command addresses.')
+    if plan.get('boolean') or any(i.get('python') or i.get('useBoolean') for i in imports):
+        raise ValueError('Only ADA source can be measured.')
+    # Each manuscript has its own registry and naming history. Reuse the
+    # Python runtime without retaining arguments from a previous manuscript.
+    previous = ada._Exp, ada._notebook, ada._expNo
+    ada._Exp, ada._notebook, ada._expNo = {}, [], 0
+    try:
+        with redirect_stdout(StringIO()):
+            context = engine._prepare_document(False, imports, 0, None, catalogue=True)
+            if 'importError' in context:
+                raise ValueError(context['importError'])
+            budget = engine._DocumentBudget(None)
+            budget.memory = SimpleNamespace(structure_replay=plan.get('replayLines') or {},
+                                            search_lines=set())
+            records = [None] * len(lines)
+            last = monotonic()
+
+            def notify(index):
+                nonlocal last
+                now = monotonic()
+                if now - last >= 1:
+                    progress(index)
+                    last = now
+
+            engine._fresh_outputs = _protect_introductions(lines)
+            rows, _, frame = engine._run_lines(
+                lines, numbers, **context['options'], seconds=0, report=budget,
+                expand=False, records=records, progress=notify)
+            result = _values(lines, rows, records, numbers, frame, units, context, imports)
+        progress(len(lines))
+        return result
+    finally:
+        engine._fresh_outputs = _fresh_outputs
+        ada._Exp, ada._notebook, ada._expNo = previous
+
+
+def _values(lines, rows, records, numbers, frame, units, context, imports):
+    values, roots, proofs, attached = {}, {}, {}, {}
+    complete = True
+
+    def pending(row):
+        return bool(row.get('pending') or row.get('provisional') or
+                    row['status'] not in ('idle', 'ok', 'note'))
+
+    # The opening row's frame still owns the entire argument at the end of
+    # the pass. Its _stat already embeds each closed subproof exactly once.
+    for n, line, row, record in zip(numbers, lines, rows, records):
+        kind = row['kind']
+        if pending(row):
+            complete = False
+        elif kind == 'prooflink':
+            # A detached explicit proof may point to a declaration which
+            # already followed at the point where it was stated.
+            link = re.fullmatch(r'Proof\s+of\s+@([\d.]+)\s+by\s+@([\d.]+)', line.strip(), re.I)
+            if link:
+                attached[link[1]] = link[2]
+        if not record:
+            continue
+        block = record[3]
+        if kind in ('theory', 'argument', 'proof'):
+            valid = block and block.header is not None and numbers[block.header] == n
+            missing = (pending(row) or not valid or block.bad or bool(block.pending)
+                       or kind == 'proof' and not block.arg._closed)
+            amount = None if missing else units(str(block.arg._stat))
+            values[n] = [0, amount, [], missing]
+            if kind == 'proof':
+                proofs[n] = amount
+                if valid and block.proving:
+                    attached.setdefault(block.proving, n)
+            else:
+                roots[n] = amount
+            if missing:
+                complete = False
+
+    for n, row, record in zip(numbers, rows, records):
+        kind = row['kind']
+        if not record or kind in ('theory', 'argument', 'proof', 'inherit', 'prooflink'):
+            continue
+        arg, start, stop, _, _ = record
+        missing = pending(row)
+        statement = row.get('value') or row.get('targetValue') or row.get('requestedExpression')
+        if kind in ('axiom', 'definition', 'assume', 'notation') and stop > start:
+            # A displayed equality can omit pinned names added by the kernel.
+            statement = arg._steps[stop - 1][1]
+        amount = units(str(statement)) if statement else None
+        parts = [units(str(part)) for part in ada.components(statement)] if statement else []
+        proof = None
+        if row.get('provedBy'):
+            attached.setdefault(n, row['provedBy'].lstrip('@'))
+        source = attached.get(n)
+        if source in proofs:
+            proof = proofs[source]
+            missing = missing or proof is None
+        elif (not missing and stop > start and
+              kind in ('theorem', 'conclude', 'introduce', 'compute', 'prove')):
+            # Each recorded step contributes its embedded proof (if any),
+            # the action marker and the actual statement to the transcript.
+            fragment = ''.join(arg._transcript_parts[3 * start:3 * stop])
+            proof = units('@[' + fragment + ']')
+        values[n] = [amount, None if missing else proof, parts, missing]
+
+    # A later Prove or Compute command can also discharge a declaration.
+    for n, source in attached.items():
+        if n in values and source in values and source not in proofs:
+            values[n][1] = values[source][1]
+            values[n][3] = values[n][3] or values[source][3]
+
+    if not roots and frame is not None and not frame.parent and complete:
+        # The editor also accepts a bare sequence of argument commands.
+        roots[''] = units(str(frame.arg._stat))
+    if len(roots) == 1 and not complete:
+        # An unfinished child is absent from its parent's transcript.
+        # Never present that partial transcript as the finished theory.
+        values[next(iter(roots))] = [0, None, [], True]
+    total = sum(roots.values()) if roots and complete else None
+    citations = _citations(lines, rows, records, numbers, attached, context, imports)
+    return {'theoryUnits': total, 'values': values, 'citations': citations}
+
+
+_THEOREMS = ('theorem', 'conclude', 'introduce')
+_INSPECTION_ERRORS = (ValueError, TypeError, AttributeError, KeyError, IndexError,
+                      RecursionError, NotImplementedError)
+
+
+class _TheoremTrace(engine._Dependencies):
+    """Replay only the dependencies of accepted steps, never proof search.
+
+    Reuse the editor's inspection of rule applications, their actual premises,
+    rewrites and embedded proofs. Unlike provisional dependency sets, keep an
+    occurrence list. A local hypothesis or intermediate result shadows an
+    outer fact. Merely using a name is not an application of its definition.
+    """
+    class _Scope:
+        def __init__(self, parent, fixed):
+            self.fixed = fixed
+            # The scan runs in command order. An enclosing scope cannot gain
+            # new facts until its open child has finished.
+            self.index = ada._CitationIndex(parent.index if parent else None, None)
+            self.owners = parent.owners.new_child() if parent else ChainMap()
+            self.signatures = parent.signatures if parent else {}
+            self.calls = parent.calls if parent else []
+            # The editor also tracks provisional names and gaps. There are
+            # none here, but its embedded-proof traversal expects these fields.
+            self.names = {}
+            self.used = set()
+
+        def signature(self, part):
+            if part and not ada._isDeclarationToken(part):
+                return ada._proof_signature(part, self.fixed)
+
+        def required(self, value):
+            # Let the kernel choose the spelling, including when two public
+            # rules differ only in bound names. Keep each application separate.
+            matched = {}
+            for part in ada.components(value):
+                key = self.signature(part)
+                if key is not None and key in self.index:
+                    spelling = self.index.source(key, part)
+                    address = self.owners[key, spelling]
+                    if address:
+                        matched[key] = address
+            if matched:
+                self.calls.append(matched)
+            return set()
+
+        def publish(self, value, address, reference=None):
+            # _step passes its (empty) set of gaps for embedded local steps.
+            keys = []
+            for part in ada.components(value):
+                key = self.signature(part)
+                keys.append(key)
+                if key is not None:
+                    self.index.add(key, part, 0)
+                    self.owners.maps[0].setdefault((key, part), address or None)
+            if address or reference:
+                # Keep the signature in its original scope. A later proof may
+                # pin a name which was bound locally in this rule.
+                self.signatures[address or reference] = keys
+
+        def references(self, body, owners):
+            # An explicit choice overrides the expression-based match, even
+            # when it selects an equivalent axiom, local step or second proof.
+            for match in re.finditer(engine._REF, body):
+                address = owners.get(match[1])
+                keys = self.signatures.get(address or match[1], ())
+                if match[2]:
+                    pos = int(match[2])
+                    keys = keys[pos - 1:pos]
+                if address and (not keys or any(key is not None for key in keys)):
+                    yield address
+                for call in self.calls:
+                    covered = call.keys() & keys
+                    if covered:
+                        for key in covered:
+                            del call[key]
+                        break
+            # Selecting a whole multi-part statement is a single reference.
+            for call in self.calls:
+                yield from dict.fromkeys(call.values())
+
+    def scope(self, arg):
+        if arg not in self.blocks:
+            parent = self.scope(arg._parent) if arg._parent is not None else None
+            fixed = ada._ScopedNames(arg._fixed_tokens.parent)
+            fixed.limit = arg._fixed_tokens.limit
+            self.blocks[arg] = self._Scope(parent, fixed)
+        return self.blocks[arg]
+
+
+def _citations(lines, rows, records, numbers, attached, context, imports):
+    # Index a proved declaration and its proof address as the same result.
+    # In particular an open declaration must not accidentally become evidence.
+    sources = {n: attached.get(n, n) for n, row, record in zip(numbers, rows, records)
+               if row['kind'] in _THEOREMS and record and record[3] and not record[3].parent}
+    uses = {source: [] for source in sources.values()}
+    owners = {n: n for n in sources}
+    for n, source in sources.items():
+        owners.setdefault(source, n)
+
+    options = context['options']
+    trace = _TheoremTrace()
+    if options['base'] is not None:
+        base, scopes = None, {}
+        for item in imports:
+            base = scopes[item['alias']] = trace._Scope(base, options['base']._fixed_tokens)
+        trace.blocks[options['base']] = base
+        # The catalogue may represent a proved theorem by a plain assertion.
+        # Prefer the original declaration kinds when the caller supplies them.
+        declared = {item['alias']: set(map(str, item['theorems']))
+                    for item in imports if 'theorems' in item}
+        for entry in context['entries']:
+            key = entry['key']
+            alias, _, number = key.partition('.')
+            theorem = number in declared[alias] if alias in declared else entry['kind'] in _THEOREMS
+            if theorem:
+                owners[key] = key
+            value = options['imported'].get(key)
+            if value and not isinstance(value, engine._Note):
+                scopes[alias].publish(value, owners.get(key), key)
+
+    for n, line, row, record in zip(numbers, lines, rows, records):
+        if not record or row['status'] != 'ok':
+            continue
+        arg, start, stop, frame, ending = record
+        if arg is None or (stop <= start and not ending):
+            continue
+        # The outer proof heading owns all events in its nested arguments.
+        block = ending or frame
+        while block.parent and block.parent.parent:
+            block = block.parent
+        source = numbers[block.header] if block.parent else n
+        scope = trace.scope(arg)
+        scope.calls.clear()
+        for i in range(start, stop):
+            kind, value = arg._steps[i]
+            if source in uses:
+                try:
+                    trace._step(scope, kind, value, arg._display_notes.get(i, (None, None)))
+                except _INSPECTION_ERRORS:
+                    # A new or unsupported proof note makes this depth unknown.
+                    # Keep the checked expression costs and all unrelated proofs.
+                    del uses[source]
+            scope.fixed.update(ada.contextTokens(value))
+            # A detached proof can be attached even to a claim which the
+            # editor could immediately restate. Keep its earlier support
+            # visible to the proof and publish this claim at discharge.
+            if n not in attached:
+                ref = n if i == stop - 1 else None
+                scope.publish(value, owners.get(ref), ref)
+
+        if ending and frame:
+            # The child was already visited one command at a time. Publish
+            # its result in the parent without counting its body a second time.
+            parent = trace.scope(frame.arg)
+            result = frame.arg._steps[arg._context.limit][1]
+            parent.fixed.update(ada.contextTokens(result))
+            ref = numbers[ending.header]
+            parent.publish(result, owners.get(ref), ref)
+
+        if source not in uses:
+            continue
+        try:
+            # Written references distinguish equivalent results and repeated
+            # selections on a single line. Ignore result annotations, proof
+            # headings, links, search hints and the target of Prove/Compute.
+            body = ''
+            if ending and arg._closing_selection:
+                scope.required(arg._closing_selection)
+                _, body = engine._parse(line)
+                if body.startswith(('!shown ', '!directions ')):
+                    body = ''
+            elif row['kind'] in ('conclude', 'theorem'):
+                command, body = engine._parse(line)
+                body, _ = engine._conclusion_annotation(body, deduce=command == 'deduce')
+                body = engine._WORD_IMPORT.sub(
+                    lambda m: engine._named_call(m[0], options['named']), body)
+            uses[source].extend(scope.references(body, owners))
+        except _INSPECTION_ERRORS:
+            del uses[source]
+
+    return {n: [key for key in uses[source] if key != n]
+            for n, source in sources.items() if source in uses}
+</script>
+<script type="text/plain" id="complexity-runtime">
+   py.globals.set('_score', self.ADAArgumentComplexity.units);
+   py.globals.set('_progress', done => emit({done}));
+   py.runPython(`
+import json, gc, ada
+ada.complexityUnits = _score
+from argument_measure import measure
+def _read_plan(source):
+    try:
+        return json.dumps(measure(json.loads(source), _progress, _score), separators=(',',':'))
+    finally:
+        gc.collect()
+`);
+ }
+ return async runtime=>{
+   await initialise(runtime.packed,runtime.sources);
+   return plan=>{
+     py.globals.set('_plan',JSON.stringify(plan));
+     try{return JSON.parse(py.runPython('_read_plan(_plan)'))}
+     finally{py.globals.delete('_plan')}
+   };
+ };
+}
+
+const start=createADAEngine(message=>self.postMessage(message));
+let ready;
+self.onmessage=async ({data})=>{
+  try{
+    const run=await (ready??=start(data));
+    self.postMessage({result:run(data.plan)});
+  }catch(error){
+    self.postMessage({error:String(error).slice(-500)});
+  }
+};
+</script>
+<script id="complexity-score">
+// Complexity uses integer hundredths throughout. A bracket opens exactly
+// one child, including an empty argument slot. The initial frame is the root.
+(() => {
+  'use strict';
+  // Mirrors ada._fixedSemanticToken. Only a *bare* child can contribute a
+  // pin. Such a child's text is its token, so no tree of strings is needed.
+  const reserved=/^(?:(?:\[\])*|(?:[!:@](?:\[\])+)+|(?:\[\])+:(?:\[\])+|(?:\[\])+%\[\])$/u;
+  function units(text){
+    if(typeof text!=='string')throw TypeError('Expected an ADA expression.');
+    const stack=[{start:0,bare:true}];
+    let count=1;
+    for(let i=0;i<text.length;i++){
+      if(text[i]==='['){
+        stack.push({start:i+1,bare:true});
+        count++;
+      }else if(text[i]===']'){
+        if(stack.length===1)throw Error('Unbalanced ADA brackets.');
+        const child=stack.pop(),parent=stack[stack.length-1];
+        if(i===child.start)continue;
+        parent.bare=false;
+        if(!child.bare)continue;
+        const token=text.slice(child.start,i);
+        if(reserved.test(token))continue;
+        if(!parent.pins)parent.pins=new Set([token]);
+        else if(!parent.pins.has(token)){parent.pins.add(token);count++}
+      }
+    }
+    if(stack.length!==1)throw Error('Unbalanced ADA brackets.');
+    return count;
+  }
+  const display=new Intl.NumberFormat('en',{minimumFractionDigits:2,maximumFractionDigits:2});
+  function format(n){return Number.isSafeInteger(n)?display.format(n/100):'Unavailable'}
+  // Headings partition a manuscript. A declaration owns its statement and
+  // proof once. Its satellites, the nested steps and linked books do not
+  // contribute again to the heading total.
+  function apply(graph,docId,{values,theoryUnits}){
+    const headings=[];
+    for(const n of graph.order){
+      if(n.docId!==docId)continue;
+      if(['root','inheritor','import'].includes(n.kind)){
+        n.complexityUnits=theoryUnits;
+        continue;
+      }
+      if(n.kind==='section'||n.kind==='subsection'){headings.push(n);continue}
+      const row=values[n.address];
+      if(!row){n.complexityUnits=null;continue}
+      const [statement,proof,parts,pending]=row;
+      if(n.component){
+        n.complexityUnits=parts[n.part-1]??null;
+      }else if(n.kind==='subargument'){
+        n.complexityUnits=proof;
+      }else if(n.declaration){
+        n.statementUnits=statement;
+        n.proofUnits=proof;
+        n.proofPending=!!pending;
+        n.complexityUnits=statement==null||pending?null:statement+(proof??0);
+      }else n.complexityUnits=statement;
+    }
+    for(const n of headings.reverse()){
+      let total=0;
+      for(const id of n.children){
+        const child=graph.nodes.get(id);
+        if(child.docId!==docId)continue;
+        if(child.complexityUnits==null){total=null;break}
+        total+=child.complexityUnits;
+      }
+      n.complexityUnits=total;
+    }
+  }
+  // The reader gives each occurrence in the namespace of its own book.
+  // Store only numeric addresses and import positions in the score cache.
+  // Slot zero is local. An unknown alias must never become a local citation.
+  function scores(plan,{values,theoryUnits,citations={}}){
+    const aliases=new Map((plan.imports||[]).map((p,i)=>[p.alias,i+1]));
+    const uses={};
+    for(const [n,refs] of Object.entries(citations)){
+      uses[n]=refs.map(ref=>{
+        const match=/^(?:([A-Za-z_]\w*)\.)?(\d+(?:\.\d+)*)$/.exec(ref);
+        if(!match)return [-1,''];
+        const [,alias,address]=match;
+        return [alias===undefined?0:aliases.get(alias)??-1,address];
+      });
+    }
+    return {values,theoryUnits,uses};
+  }
+
+  // Depth is the cost of expanding each theorem use, including repeated
+  // uses of the same proof. Map arrows intentionally forget multiplicity.
+  // Resolve each reachable proof once, from the leaves up, without growing
+  // the call stack or rounding a possibly very large sum.
+  function proofDepths(graph,ids){
+    const waiting=new Set(ids),books=new Map(),needed=new Set();
+    const declarations=graph.order.filter(n=>n.declaration);
+    function receive(plan,result){
+      const id=plan.id,keys=[id,...(plan.imports||[]).map(p=>p.id)];
+      waiting.delete(id);
+      const book=new Map();
+      books.set(id,book);
+      for(const [address,refs] of Object.entries(result?.uses||{})){
+        const row=result.values[address],own=row?.[1];
+        if(Number.isSafeInteger(own)&&!row[3])
+          book.set(address,{own:BigInt(own),refs:refs.map(([slot,n])=>[keys[slot],n])});
+      }
+      needed.clear();
+      const costs=new Map(),ready=[];
+      function visit(proof){
+        if(!costs.has(proof))costs.set(proof,{sum:proof.own,pending:false,left:0,users:[]});
+        return costs.get(proof);
+      }
+      const entry=n=>books.get(n.docId)?.get(String(n.address));
+      for(const n of declarations)if(entry(n))visit(entry(n));
+      // Map iteration visits appended entries. The editor can thus request
+      // just the ancestors needed by the current manuscript.
+      for(const [proof,cost] of costs){
+        for(const [target,address] of proof.refs){
+          const dependency=books.get(target)?.get(address);
+          if(dependency){
+            visit(dependency).users.push(cost);
+            cost.left++;
+          }else{
+            cost.sum=null;
+            if(waiting.has(target)){cost.pending=true;needed.add(target)}
+          }
+        }
+        if(!cost.left)ready.push(cost);
+      }
+      for(const cost of ready){
+        for(const user of cost.users){
+          user.pending||=cost.pending;
+          if(cost.sum===null)user.sum=null;
+          else if(user.sum!==null)user.sum+=cost.sum;
+          if(!--user.left)ready.push(user);
+        }
+      }
+      const changed=new Set();
+      for(const n of declarations){
+        if(waiting.has(n.docId))continue;
+        const cost=costs.get(entry(n));
+        // A cycle or missing proof has no finite known depth.
+        const value=cost&&!cost.left?cost.sum:null,pending=!!cost?.pending;
+        if(value!==n.depthUnits||pending!==n.depthPending)changed.add(n.docId);
+        n.depthUnits=value;
+        n.depthPending=pending;
+      }
+      return changed;
+    }
+    return {receive,needed};
+  }
+  globalThis.ADAArgumentComplexity={units,format,apply,scores,proofDepths};
+})();
+</script>
+<script>
+// Rank only the chosen edition's own declarations. The map and chart share
+// integer hundredths, including for ordering ties and computing tick marks.
+(() => {
+  'use strict';
+  const numbers=new Intl.NumberFormat('en');
+  const format=n=>numbers.format(BigInt(n)/100n)+'.'+String(BigInt(n)%100n).padStart(2,'0');
+  const metrics={proofUnits:'Proof',depthUnits:'Depth',statementUnits:'Statement',complexityUnits:'Total'};
+  const depthHelp='Depth adds the proof’s complexity and each cited theorem’s depth, once per use.';
+  const columnWidth=58;
+  const measured=n=>(typeof n==='bigint'||Number.isSafeInteger(n))&&n>=0;
+  const element=(tag,text='',css='')=>{
+    const el=document.createElement(tag);
+    if(css)el.className=css;
+    el.textContent=text;
+    return el;
+  };
+  // A chain of repeated citations can outgrow even the floating-point
+  // exponent range. Keep the scale and ordering in integer hundredths.
+  function scale(value){
+    const max=value>0?BigInt(value):0n,span=(max+3n)/4n;
+    const base=10n**BigInt(String(span).length-1);
+    const step=[base,2n*base,5n*base/2n,5n*base,10n*base].find(n=>n>=span);
+    return {step,count:Math.max(2,Number((max+step-1n)/step))};
+  }
+  // Only shorten display labels. Titles and the selected declaration
+  // retain every digit, including both decimals.
+  function compact(value,text,limit=7){
+    if(text.length<=limit)return text;
+    const plain=text.replaceAll(',','');
+    if(plain.length<=limit)return plain;
+    const digits=String(value);
+    let exponent=digits.length-3,leading=Math.round(Number(digits.slice(0,4))/10);
+    if(leading===1000){leading=100;exponent++}
+    return leading/100+'e'+exponent;
+  }
+  let active;
+  function open({graph,docId,jump,pending=false,editorActions,glyph=icon}){
+    if(active)active.close();
+    const dialog=element('dialog');
+    dialog.id='am-chart';
+    dialog.setAttribute('aria-labelledby','am-chart-title');
+    // Only fixed markup goes here. Manuscript text and labels use textContent.
+    dialog.innerHTML=`
+      <div class="ac-header">
+        <h2 id="am-chart-title">Complexity</h2>
+        <label>Theory <select id="am-chart-book"></select></label>
+        <button id="am-chart-close" class="square" aria-label="Close complexity chart" autofocus>${glyph('x',20)}</button>
+      </div>
+      <div class="ac-controls">
+        <div class="ac-metrics" role="group" aria-label="Rank declarations by complexity">
+          <span>Rank by</span>
+          <div>${Object.entries(metrics).map(([key,name])=>`<button data-metric="${key}">${name}</button>`).join('')}</div>
+        </div>
+        <label class="ac-search">${glyph('search',16)}<input type="search" id="am-chart-find" placeholder="Find a declaration…" aria-label="Find a declaration"></label>
+      </div>
+      <p id="am-chart-depth-help" hidden>${depthHelp}</p>
+      <section class="ac-plot" aria-labelledby="am-chart-axis">
+        <div class="ac-legend">
+          <h3 id="am-chart-axis"></h3>
+          <span><i></i>Theorems</span><span><i class="ac-axiom"></i>Axioms</span>
+          <div class="ac-tools">
+            <div class="ac-zoom" role="group" aria-label="Horizontal zoom">
+              <button id="am-chart-zoom-out" title="Zoom out horizontally" aria-label="Zoom out horizontally">${glyph('minus',17)}</button>
+              <button id="am-chart-reset" title="Reset horizontal zoom" aria-label="Reset horizontal zoom">100%</button>
+              <button id="am-chart-zoom-in" title="Zoom in horizontally" aria-label="Zoom in horizontally">${glyph('plus',17)}</button>
+              <button id="am-chart-fit" title="Fit all bars to the chart" aria-pressed="false">Fit all</button>
+            </div>
+            <div id="am-chart-nav">
+              <button aria-label="Previous bars">${glyph('back',16)}</button>
+              <button aria-label="Next bars">${glyph('arrow',16)}</button>
+            </div>
+          </div>
+        </div>
+        <div class="ac-area">
+          <div class="ac-grid" aria-hidden="true"></div>
+          <div class="ac-scroll" role="group" aria-labelledby="am-chart-axis" tabindex="-1"><div class="ac-bars"></div></div>
+        </div>
+        <p class="ac-empty"></p>
+      </section>
+      <section class="ac-detail">
+        <div class="ac-source" aria-live="polite"><strong></strong><p></p></div>
+        <button id="am-chart-show" class="btn dark">Show on map ${glyph('arrow',16)}</button>
+      </section>
+      <p class="ac-count" role="status"></p>
+      <div class="ac-list">
+        <table aria-label="Declarations ranked by complexity">
+          <thead><tr><th scope="col">Rank</th><th scope="col">Declaration</th>
+            ${Object.entries(metrics).map(([key,name])=>`<th scope="col" data-column="${key}">${name}</th>`).join('')}
+          </tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>`;
+    const get=s=>dialog.querySelector(s);
+    get('[data-metric="depthUnits"]').title=get('[data-column="depthUnits"]').title=depthHelp;
+    const book=get('#am-chart-book'),search=get('#am-chart-find'),plot=get('.ac-plot'),
+      grid=get('.ac-grid'),bars=get('.ac-bars'),scroller=get('.ac-scroll'),
+      list=get('.ac-list'),rows=get('tbody'),nav=get('#am-chart-nav'),
+      prev=nav.firstElementChild,next=nav.lastElementChild,
+      zoomOut=get('#am-chart-zoom-out'),zoomIn=get('#am-chart-zoom-in'),
+      reset=get('#am-chart-reset'),fit=get('#am-chart-fit');
+    let metric='proofUnits',items=[],index=-1,waiting=false,manual=false;
+    let zoom=1; // null keeps the entire ranking fitted as the viewport or data changes.
+    let improve,total;
+    if(editorActions){
+      dialog.classList.add('ac-editor');
+      book.parentElement.hidden=true;
+      const name=element('span',graph.nodes.get(graph.root).label,'ac-title');
+      total=element('strong');
+      total.id='am-chart-total';
+      total.setAttribute('role','status');
+      get('#am-chart-close').before(name,total);
+      const go=get('#am-chart-show');
+      go.textContent='Go to source';
+      improve=element('button','Improve proof');
+      improve.id='am-chart-improve';
+      const actions=element('div','','ac-actions');
+      go.before(actions);
+      actions.append(go,improve);
+    }
+    const books=new Map();
+    function collect(preferred){
+      const groups=new Map();
+      books.clear();
+      for(const n of graph.nodes.values()){
+        if(n.kind==='root'||n.kind==='import'||n.kind==='inheritor')books.set(n.docId,{label:n.label});
+        if(n.declaration){
+          if(!groups.has(n.docId))groups.set(n.docId,[]);
+          groups.get(n.docId).push(n);
+        }
+      }
+      book.replaceChildren();
+      for(const [id,record] of books){
+        record.entries=groups.get(id)||[];
+        book.add(new Option(record.label,id));
+      }
+      book.value=books.has(preferred)?preferred:graph.nodes.get(graph.root).docId;
+    }
+    function score(n,key){
+      if(measured(n[key]))return format(n[key]);
+      if(waiting)return '…';
+      if(key==='proofUnits'||key==='depthUnits'){
+        if(n.proofPending)return 'Pending';
+        if(key==='depthUnits'&&measured(n.proofUnits))
+          return n.depthPending?'Measuring…':'Missing dependency';
+        if(measured(n.complexityUnits))return 'No proof';
+      }
+      return 'Unavailable';
+    }
+    function scoreCell(n,key){
+      const exact=score(n,key),cell=element('td',exact);
+      if(measured(n[key])){
+        cell.textContent=compact(n[key],exact,14);
+        const narrow=compact(n[key],exact);
+        if(narrow!==cell.textContent){
+          cell.replaceChildren(element('span',cell.textContent,'ac-full'),element('span',narrow,'ac-short'));
+        }
+        cell.title=exact;
+        cell.setAttribute('aria-label',exact);
+      }
+      if(key==='depthUnits')cell.className='ac-depth';
+      return cell;
+    }
+    function navigation(){
+      const end=scroller.scrollWidth-scroller.clientWidth;
+      prev.disabled=scroller.scrollLeft<=1;
+      next.disabled=scroller.scrollLeft>=end-1;
+      if(index>=0&&bars.classList.contains('ac-compact')){
+        // The selected score extends beyond a narrow column. Keep it
+        // inside the plot even for the first or last declaration.
+        const bar=bars.children[index],label=bar.querySelector('.ac-fill span');
+        const pane=scroller.getBoundingClientRect(),column=bar.getBoundingClientRect();
+        const x=column.left+column.width/2,half=label.getBoundingClientRect().width/2+1;
+        const offset=Math.max(pane.left+half,Math.min(pane.right-half,x))-x;
+        label.style.setProperty('--ac-offset',x>=pane.left&&x<=pane.right?offset+'px':'0px');
+      }
+    }
+    function fitZoom(){
+      return scroller.clientWidth/(columnWidth*items.length);
+    }
+    function layout(){
+      const count=items.length;
+      fit.setAttribute('aria-pressed',String(zoom===null));
+      fit.disabled=reset.disabled=zoomOut.disabled=zoomIn.disabled=!count;
+      if(!count){navigation();return}
+      const full=fitZoom(),ratio=zoom??Math.min(full,1);
+      bars.style.minWidth=zoom===null?'0':count*columnWidth*zoom+'px';
+      reset.textContent=(ratio<.01?'<1':Math.round(100*ratio))+'%';
+      zoomOut.disabled=zoom===null||zoom<=full;
+      zoomIn.disabled=Math.max(ratio,full)>=2;
+      // Thin the labels, never the data. Every declaration still has its
+      // own button, keyboard position, title and exact score in the list.
+      const width=bars.getBoundingClientRect().width/count;
+      bars.classList.toggle('ac-compact',width<48);
+      bars.classList.toggle('ac-dense',width<12);
+      bars.classList.toggle('ac-continuous',width<3);
+      for(const bar of bars.querySelectorAll('.ac-tick'))bar.classList.remove('ac-tick');
+      if(width<48){
+        const stride=Math.ceil(columnWidth/width);
+        for(let j=Math.floor(stride/2);(j+.5)*width<=count*width-27;j+=stride)
+          bars.children[j]?.classList.add('ac-tick');
+      }
+      navigation();
+    }
+    function setZoom(value){
+      if(!items.length)return;
+      // Keep the selected bar in view. If the user paged away from the
+      // selection, zoom the part of the ranking they are looking at.
+      const center=scroller.scrollLeft+scroller.clientWidth/2;
+      const selected=(index+.5)/items.length;
+      const anchor=Math.abs(selected*bars.offsetWidth-center)<=scroller.clientWidth/2
+        ?selected:center/bars.offsetWidth;
+      zoom=value;
+      layout();
+      scroller.scrollLeft=anchor*bars.offsetWidth-scroller.clientWidth/2;
+      navigation();
+    }
+    zoomOut.onclick=()=>{
+      const target=zoom>1?Math.max(1,zoom/1.5):zoom/1.5;
+      setZoom(target<=fitZoom()?null:target);
+    };
+    zoomIn.onclick=()=>{
+      const current=Math.max(zoom??0,fitZoom());
+      setZoom(Math.min(current<1?1:2,current*1.5));
+    };
+    fit.onclick=()=>setZoom(zoom===null?1:null);
+    reset.onclick=()=>setZoom(1);
+    function caption(n){
+      const result=score(n,metric);
+      return n.label+' · '+(result==='No proof'?result:metrics[metric]+' '+result);
+    }
+    function select(i,origin){
+      if(i<0||i>=items.length)return;
+      if(index!==-1){
+        const old=bars.children[index];
+        old.tabIndex=-1;
+        old.setAttribute('aria-pressed','false');
+        rows.children[index].removeAttribute('aria-selected');
+      }
+      const n=items[i],bar=bars.children[i],row=rows.children[i];
+      index=i;
+      if(improve){
+        improve.disabled=!n.improvable||!measured(n.proofUnits);
+        improve.title=!measured(n.proofUnits)?'Select a completed theorem proof.':
+          !n.improvable?'This proof cannot be replaced independently.':'Search for a proof with lower complexity';
+      }
+      if(origin!=='initial')manual=true;
+      bar.tabIndex=0;
+      bar.setAttribute('aria-pressed','true');
+      row.setAttribute('aria-selected','true');
+      const heading=get('.ac-source strong');
+      heading.textContent=heading.title=caption(n);
+      heading.scrollTop=0;
+      get('.ac-source p').textContent=n.statementText||n.text||'';
+      get('.ac-source p').scrollTop=0;
+      // Move only the internal scroll panes, leaving the document and map still.
+      if(origin!=='bar'){
+        const left=bar.offsetLeft,right=left+bar.offsetWidth;
+        if(left<scroller.scrollLeft)scroller.scrollLeft=left;
+        else if(right>scroller.scrollLeft+scroller.clientWidth)scroller.scrollLeft=right-scroller.clientWidth;
+      }
+      if(origin!=='list'){
+        const top=row.offsetTop-get('thead').offsetHeight,bottom=row.offsetTop+row.offsetHeight;
+        if(top<list.scrollTop)list.scrollTop=top;
+        else if(bottom>list.scrollTop+list.clientHeight)list.scrollTop=bottom-list.clientHeight;
+      }
+      if(origin==='keys')bar.focus({preventScroll:true});
+      navigation();
+    }
+    function render(keep){
+      // Opening during measurement should still lead with the highest
+      // score when it arrives, unless the user picked a specific item.
+      if(!keep)manual=false;
+      const selected=manual&&items[index]?.id;
+      const term=search.value.trim().toLowerCase(),all=books.get(book.value)?.entries||[];
+      waiting=graph.measuring?.has(book.value)??pending;
+      if(total){
+        const amount=graph.nodes.get(graph.root).complexityUnits;
+        total.textContent=waiting?'Measuring…':measured(amount)?'Theory · '+format(amount):
+          graph.error||'Theory incomplete';
+        total.title='The local argument excludes inherited theories. Unfinished proofs leave the theory total open.';
+      }
+      items=all.filter(n=>!term||[n.label,n.text,n.stamp].some(text=>String(text||'').toLowerCase().includes(term)));
+      const value=n=>measured(n[metric])?n[metric]:-1;
+      items.sort((a,b)=>value(a)>value(b)?-1:value(a)<value(b)?1:0);
+      index=-1;
+      for(const btn of dialog.querySelectorAll('[data-metric]'))
+        btn.setAttribute('aria-pressed',String(btn.dataset.metric===metric));
+      for(const th of dialog.querySelectorAll('[data-column]')){
+        if(th.dataset.column===metric)th.setAttribute('aria-sort','descending');
+        else th.removeAttribute('aria-sort');
+      }
+      const depth=metric==='depthUnits';
+      get('#am-chart-depth-help').hidden=!depth;
+      get('#am-chart-axis').textContent=depth?'Proof depth':metrics[metric]+' complexity';
+      dialog.classList.toggle('ac-depth-view',depth);
+      get('.ac-area').hidden=get('.ac-list').hidden=get('.ac-detail').hidden=!items.length;
+      get('.ac-empty').hidden=!!items.length;
+      get('.ac-empty').textContent=all.length?'No matching declarations.':'This theory has no declarations.';
+      const {count,step}=scale(items.length?value(items[0]):0);
+      grid.replaceChildren();
+      const max=BigInt(count)*step;
+      let gutter=5;
+      for(let j=count;j>=0;j--){
+        const tick=BigInt(j)*step,exact=format(tick);
+        const label=compact(tick,step%100n===0n?exact.slice(0,-3):exact);
+        grid.append(element('span',label));
+        gutter=Math.max(gutter,label.length+1);
+      }
+      plot.style.setProperty('--ac-gutter',gutter+'ch');
+      const columns=document.createDocumentFragment(),lines=document.createDocumentFragment();
+      let absent=0,unknown=0,measuring=0,unresolved=0;
+      for(const [j,n] of items.entries()){
+        const bar=element('button','','ac-bar'),v=value(n);
+        const name=score(n,metric),title=caption(n);
+        const stamp=n.label.match(/\d+(?:\.\d+)+/)?.[0]||n.stamp||String(j+1);
+        bar.dataset.index=j;
+        bar.title=title;
+        bar.setAttribute('aria-label',title);
+        bar.setAttribute('aria-pressed','false');
+        bar.tabIndex=-1;
+        if(n.kind==='axiom'||n.kind==='assumption')bar.classList.add('ac-axiom');
+        const fill=element('span','','ac-fill');
+        if(v<0){
+          fill.classList.add('ac-missing');
+          const missing=name==='No proof';
+          const underway=waiting||name==='Measuring…';
+          if(missing)absent++;
+          else if(underway)measuring++;
+          else if(name==='Missing dependency')unresolved++;
+          else unknown++;
+          fill.append(element('span',missing?'—':underway?'…':'?'));
+        }else{
+          fill.style.height=(Number(BigInt(v)*100000000n/max)/1000000)+'%';
+          if(v>0)fill.style.minHeight='1px';
+          fill.append(element('span',compact(v,name)));
+        }
+        bar.append(fill,element('span',stamp,'ac-label'));
+        columns.append(bar);
+        const tr=element('tr'),label=element('td'),button=element('button',n.label);
+        tr.dataset.index=j;
+        button.title=n.label;
+        label.append(button);
+        tr.append(element('td',v<0?'—':String(j+1)),label);
+        for(const key in metrics)tr.append(scoreCell(n,key));
+        lines.append(tr);
+      }
+      bars.replaceChildren(columns);
+      rows.replaceChildren(lines);
+      const summary=[(term?items.length+' of ': '')+all.length+(all.length===1?' declaration':' declarations'),'Highest first'];
+      if(waiting)summary.push('Calculating…');
+      else{
+        if(measuring)summary.push('Measuring depth ('+measuring+')');
+        if(unresolved)summary.push('? Missing dependency ('+unresolved+')');
+        if(absent)summary.push('— No proof ('+absent+')');
+        if(unknown)summary.push('? Unmeasured ('+unknown+')');
+      }
+      get('.ac-count').textContent=summary.join('  ·  ').replaceAll(' (','\u00a0(');
+      scroller.scrollLeft=list.scrollTop=0;
+      layout();
+      select(Math.max(0,items.findIndex(n=>n.id===selected)),'initial');
+    }
+    book.onchange=()=>render(false);
+    search.oninput=()=>render(false);
+    for(const b of dialog.querySelectorAll('[data-metric]'))b.onclick=()=>{
+      metric=b.dataset.metric;
+      render(false);
+    };
+    bars.onclick=e=>{
+      const bar=e.target.closest('.ac-bar');
+      if(bar)select(+bar.dataset.index,'bar');
+    };
+    bars.onkeydown=e=>{
+      const position={Home:0,End:items.length-1,ArrowLeft:index-1,ArrowRight:index+1}[e.key];
+      if(typeof position!=='number')return;
+      e.preventDefault();
+      select(position,'keys');
+    };
+    rows.onclick=e=>{
+      const row=e.target.closest('tr');
+      if(row)select(+row.dataset.index,'list');
+    };
+    prev.onclick=()=>scroller.scrollLeft-=scroller.clientWidth*.85;
+    next.onclick=()=>scroller.scrollLeft+=scroller.clientWidth*.85;
+    scroller.onscroll=navigation;
+    const observer=new ResizeObserver(layout);
+    observer.observe(scroller);
+    // The mapper has its own Escape shortcut for leaving full screen.
+    dialog.onkeydown=e=>{if(e.key==='Escape')e.stopPropagation()};
+    const close=()=>{
+      if(active?.close!==close)return;
+      active=null;
+      editorActions?.dispose();
+      observer.disconnect();
+      if(dialog.open)dialog.close();
+      dialog.remove();
+    };
+    get('#am-chart-close').onclick=dialog.onclose=close;
+    get('#am-chart-show').onclick=()=>{
+      const n=items[index];
+      if(n){close();jump(n.id)}
+    };
+    if(improve)improve.onclick=()=>{
+      const n=items[index];
+      if(n?.improvable&&measured(n.proofUnits)){close();editorActions.improve(n.id)}
+    };
+    active={close,refresh(update){
+      const changed=graph!==update.graph;
+      graph=update.graph;
+      pending=!!update.pending;
+      if(!changed&&waiting===(graph.measuring?.has(book.value)??pending)){
+        if(!update.depthChanged)return;
+        // Another edition has supplied dependency depths. Avoid shifting
+        // the proof chart or losing a user's place in the list.
+        if(metric!=='depthUnits'){
+          items.forEach((n,i)=>rows.children[i].querySelector('.ac-depth').replaceWith(scoreCell(n,'depthUnits')));
+          return;
+        }
+      }
+      const chosen=book.value;
+      if(changed)collect(chosen);
+      const focused=bars.contains(document.activeElement);
+      render(true);
+      if(focused)bars.children[index]?.focus({preventScroll:true});
+    }};
+    collect(docId);
+    document.body.append(dialog);
+    dialog.showModal();
+    render(false);
+  }
+  globalThis.ADAArgumentChart={open,refresh:update=>active?.refresh(update),close:()=>active?.close()};
+})();
+</script>
 </head>
 <body>
 <div id="editorSplash" role="status" aria-label="Opening the ADA editor">
@@ -125553,7 +126833,8 @@ def _run_lines(lines, numbers, base, B, imported, named, origins, seconds, repor
                 if not prefix:
                     _uniform_diagnostics(row, A, before, scopes.table[prior_slot], body, ending, rows)
                     try:
-                        _editor_proof_cost(row, rows, index, A, before, ending, strictRows)
+                        _editor_proof_cost(row, rows, index, A, before, ending, strictRows,
+                                           frame is not None and frame.parent is not None)
                     except (AttributeError, TypeError, KeyError, IndexError, ValueError):
                         # Unavailable costs must never change the proof verdict.
                         pass
@@ -125919,7 +127200,27 @@ def _recorded_proof_cost(argument, start, level):
     return [count, depth]
 
 
-def _editor_proof_cost(row, rows, index, argument, start, ending, strict_rows):
+def _proof_units(expression):
+    """Count integer hundredths using the selected kernel's expression tree.
+
+    The published kernels predate ada.complexityUnits. As in that function,
+    the root and empty slots count, and each pin contributes one unit per
+    distinct bare formulator declared by its immediate children.
+    """
+    nodes = ada._expressionStructure(expression)
+    if not nodes:
+        return None
+    units = len(nodes)
+    for node in nodes:
+        if len(node.children) > 1:
+            names = {nodes[k].token for k in node.children
+                     if nodes[k].bare and not ada._fixedSemanticToken(nodes[k].token)}
+            if names:
+                units += len(names) - 1
+    return units
+
+
+def _editor_proof_cost(row, rows, index, argument, start, ending, strict_rows, nested=False):
     kind = row['kind']
     if row['status'] != 'ok' or row.get('restored') or argument is None:
         return
@@ -125928,7 +127229,7 @@ def _editor_proof_cost(row, rows, index, argument, start, ending, strict_rows):
         if not ending or not ending.parent or ending.parent.parent:
             return
         header = ending.header
-    elif kind not in ('prove', 'compute', 'theorem', 'conclude'):
+    elif kind not in ('prove', 'compute', 'theorem', 'conclude', 'introduce'):
         return
     if strict_rows is not None:
         # A preview can record a placeholder instead of the checked steps.
@@ -125943,12 +127244,33 @@ def _editor_proof_cost(row, rows, index, argument, start, ending, strict_rows):
             score = rows[index-1].get('proofCost')
         else:
             score = _recorded_proof_cost(parent, first, -1)
-    else:
+    elif kind != 'introduce':
         score = _recorded_proof_cost(argument, start, -1 if kind == 'prove' else 0)
+    else:
+        score = None
     if score is not None:
         row['proofCost'] = score
         if header is not None:
             rows[header]['proofCost'] = score
+
+    # A closed outer argument includes its nested steps exactly once. Avoid
+    # parsing every intermediate line or any provisional draft transcript.
+    if nested:
+        return
+    if strict_rows is not None:
+        units = strict_rows[index].get('proofUnits')
+    elif header is not None:
+        units = _proof_units(ending.arg._stat)
+    elif len(argument._steps) > start:
+        # Inline proofs have no child frame. Use the same local expression
+        # as the argument mapper, including any embedded proof operations.
+        units = _proof_units('@[' + ''.join(argument._transcript_parts[3 * start:]) + ']')
+    else:
+        return
+    if units is not None:
+        row['proofUnits'] = units
+        if header is not None:
+            rows[header]['proofUnits'] = units
 
 
 def _uniform_diagnostics(row, argument, start, fixed, body, ending, rows):
@@ -147935,12 +149257,12 @@ function arrangeEditorTools(){
  picker.append(filterMenu,...filters.map(([,filter])=>filter.button));
  selectProofFilter('unbadged');
  const mapper=typeof argumentMapperButton==='function'?argumentMapperButton():null;
- group(menus,'theoryMenu','Theory',['editCover','importFolder',mapper,'depGraph'],'layers');
+ group(menus,'theoryMenu','Theory',['editCover',theoryComplexityControl(),'importFolder',mapper,'depGraph'],'layers');
  const strategies=button('Proof strategies…','history',openProofStrategies);
  let selectedInputs;
  const inspect=button('Show inferred inputs…','braces',()=>showInferredInputs(selectedInputs?.doc===editor.state.doc?selectedInputs.request:selectedInputRequest()));
  inspect.id='showInferredInputs';
- const proofOptions=group(menus,'proofOptions','Proof',[kernelControl(),'badgeSearchControl','assignBadges',shorterControl(false),shorterControl(true),'deleteProofs','checkAfterSearch','autoRecheck','insertSteps',inspect,parallelSearchControl(),...miloControls(),strategies],'list-checks');
+ const proofOptions=group(menus,'proofOptions','Proof',[kernelControl(),'badgeSearchControl','assignBadges',improveProofControl(),shorterControl(false),shorterControl(true),'deleteProofs','checkAfterSearch','autoRecheck','insertSteps',inspect,parallelSearchControl(),...miloControls(),strategies],'list-checks');
  proofOptions.addEventListener('pointerdown',()=>{
    selectedInputs={doc:editor.state.doc,request:selectedInputRequest()}
  });
@@ -149812,6 +151134,184 @@ function shorterControl(all){
    '. Each available engine gets the selected time per proof. Review shorter proofs before applying them.';
  return control
 }
+// Prepare each imported proof once, in the citation namespace already
+// resolved by refreshImports. Only its public declarations enter other plans.
+function editorDepthPlans(declarations){
+ const byAlias=new Map(declarations.map(d=>[d.alias,d]));
+ const contexts=new Map(),plans=new Map();
+ for(const item of importList()){
+   const {alias:id,branch,replayLines}=item;
+   // checkLineage puts prerequisites first. Older snapshots may list only
+   // direct parents. Local file imports without a lineage see earlier files.
+   const parents=item.parents??(item.inherited?[]:contexts.keys());
+   const context=new Set();
+   for(const alias of parents){
+     for(const entry of contexts.get(alias)||[])context.add(entry);
+     if(byAlias.has(alias))context.add(byAlias.get(alias))
+   }
+   const imports=[...context];
+   contexts.set(id,imports);
+   if(item.python||item.useBoolean)continue;
+   plans.set(id,{id,imports,branch,replayLines})
+ }
+ return plans
+}
+
+// Read the current CodeMirror snapshot. A chart never installs a proof or
+// contributes a verdict to the editor, even when all statements are measured.
+function theoryComplexityControl(){
+ const control=button('Complexity…',null,openTheoryComplexity);
+ control.id='theoryComplexity';
+ control.title='Rank the statements and proofs of this theory by complexity or proof depth';
+ control.insertAdjacentHTML('afterbegin',complexityIcon('chart',18));
+ return control
+}
+function complexityIcon(name,size){
+ const path={chart:'M3 3v18h18M8 16V6m5 10V9m5 7v-4',plus:'M5 12h14M12 5v14',minus:'M5 12h14',
+   arrow:'M4 12h16m-7-7 7 7-7 7',back:'M20 12H4m7-7-7 7 7 7',x:'M5 5l14 14M19 5 5 19',
+   search:'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0m-2 5 6 6'}[name];
+ return '<svg aria-hidden="true" width="'+size+'" height="'+size+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+path+'"/></svg>'
+}
+function complexityImports(){
+ // The editor has already resolved aliases and branch selections. Keep
+ // each public command at its original address and omit inherited proofs.
+ return importPayload.map(({alias,title,python,names,lines,numbers})=>{
+   const rows=importedSource.get(alias+'.'),positions=new Map(numbers.map((n,i)=>[String(n),i]));
+   const data={id:alias,alias,title,python,names,lines:[],numbers:[],theorems:[]};
+   for(const r of rows){
+     if(!r.cmd||r.hidden||r.depth||r.paragraph||['proof','prooflink','prove','compute'].includes(r.cmd))continue;
+     const pos=positions.get(String(r.n));
+     if(pos===undefined)continue;
+     data.lines.push(lines[pos].replace(/^Introduce !claim /i,'Introduce '));
+     data.numbers.push(r.n);
+     if(['theorem','lemma','corollary','proposition','conclusion','conclude','introduce'].includes(r.cmd))
+       data.theorems.push(String(r.n))
+   }
+   return data
+ })
+}
+function complexityReader(){
+ const worker=$('#worker').textContent;
+ const start=worker.indexOf('function createADAEngine(emit)'),end=worker.indexOf('  py.runPython(`',start);
+ if(start<0||end<0)throw Error('Missing ADA runtime.');
+ const blob=new Blob([$('#complexity-score').textContent,'\n',worker.slice(start,end),
+   $('#complexity-runtime').textContent],{type:'text/javascript'});
+ const url=URL.createObjectURL(blob);
+ try{return new Worker(url)}finally{URL.revokeObjectURL(url)}
+}
+const measuredManuscripts=new WeakMap(),measuredImports=new WeakMap();
+function openTheoryComplexity(){
+ commitInput();
+ const doc=editor.state.doc,owner=active,context=importSet,selected=sources;
+ const current=()=>owner===active&&editor.state.doc===doc&&context===importSet&&sources===selected;
+ const meta=structure(doc).rows,nums=displayNumbering(meta),plan=checkingPlan({meta});
+ const layout=localLayout(meta,plan);
+ const eligible=new Set(layout.units.filter(unit=>comparisonEdit(layout,unit,true)).map(unit=>unit.claim));
+ const replayLines=structureScanOptions(plan).structureReplay;
+ const evidence=JSON.stringify(replayLines||{});
+ const root={id:'editor:draft',docId:'editor:draft',kind:'root',label:active.title.trim()||'Current theory'};
+ const nodes=new Map([[root.id,root]]);
+ for(const [i,r] of meta.entries()){
+   if(r.hidden||r.paragraph||r.depth||!citationLabels[r.cmd]||['proof','prove','compute'].includes(r.cmd))continue;
+   const kind=resultKind(r);
+   const label=nums.citation(r,resultLabel(r))+(r.name?' · '+r.name:'');
+   nodes.set(i,{id:i,docId:root.id,kind:['definition','notation','axiom','assume'].includes(kind)?'axiom':'theorem',
+     stamp:nums.stamp(r),label,text:r.line.text,statementText:(r.clean||'').replace(/^[\w-]+\s*:?\s*/,''),
+     declaration:true,address:r.n,improvable:eligible.has(i)})
+ }
+ const graph={nodes,root:root.id,order:[...nodes.values()],measuring:new Set([root.id])};
+ let reader,closed=false;
+ function dispose(){closed=true;reader?.terminate();reader=null}
+ function read(book){
+   return new Promise((resolve,reject)=>{
+     const init=!reader;
+     reader??=complexityReader();
+     reader.onerror=reader.onmessageerror=()=>{reader?.terminate();reader=null;reject(Error('Expression reader stopped.'))};
+     reader.onmessage=({data})=>{
+       if(Number.isInteger(data.done)){
+         if(book.id===root.id)$('#am-chart-total').textContent='Measuring · '+Math.round(data.done*100/book.lines.length)+'%';
+       }else if(data.result)resolve(data.result);
+       else reject(Error(data.error))
+     };
+     const request={plan:book};
+     if(init)Object.assign(request,{packed,sources:{'ada.py':selected['ada.py'],'ada_editor_engine.py':selected['ada_editor_engine.py'],
+       'argument_measure.py':$('#complexity-source').textContent}});
+     reader.postMessage(request)
+   })
+ }
+ function locate(i,improve=false){
+   if(!current()){blink('The manuscript changed. Reopen Complexity.');return}
+   if(improve){compareProofs(false,true,i);return}
+   if(languageMode==='notebook')notebookGo(i);
+   else{chooseView('source');revealAxiom(editor,i)}
+ }
+ ADAArgumentChart.open({graph,docId:root.id,pending:true,glyph:complexityIcon,jump:locate,
+   editorActions:{dispose,improve:i=>locate(i,true)}});
+ async function measure(){
+   const imports=complexityImports();
+   const draft={id:root.id,lines:plan.lines,numbers:plan.numbers,imports,replayLines,boolean:active.boolean};
+   const depths=ADAArgumentComplexity.proofDepths(graph,[root.id,...imports.map(i=>i.id)]);
+   const cached=measuredManuscripts.get(doc);
+   let inherited=measuredImports.get(importPayload);
+   if(inherited?.selected!==selected){
+     inherited={selected,scores:new Map()};
+     measuredImports.set(importPayload,inherited)
+   }
+   let books,book=draft;
+   while(book&&!closed){
+     const local=book===draft;
+     let result=local?(cached?.context===context&&cached.selected===selected&&cached.evidence===evidence?cached.result:null)
+       :inherited.scores.get(book.id);
+     if(!result&&!book.unavailable)try{
+       // Only prepare an inherited proof manuscript on a cache miss. Keep
+       // the original branch-filtered rows and proof ownership addresses.
+       if(!local){
+         const {lines,numbers}=checkingPlan({meta:importedSource.get(book.id+'.')});
+         Object.assign(book,{lines,numbers})
+       }
+       const data=await read(book);
+       // Keep only declarations, never the thousands of intermediate steps.
+       const addresses=local?graph.order.filter(n=>n.declaration).map(n=>n.address):Object.keys(data.citations);
+       data.values=Object.fromEntries(addresses.map(n=>[n,data.values[n]]));
+       result=ADAArgumentComplexity.scores(book,data);
+       if(local)measuredManuscripts.set(doc,{context,selected,evidence,result});
+       else inherited.scores.set(book.id,result)
+     }catch{}
+     if(closed)return;
+     if(!current()){ADAArgumentChart.close();blink('The manuscript changed. Reopen Complexity.');return}
+     if(local){
+       if(result)ADAArgumentComplexity.apply(graph,root.id,result);
+       else graph.error='Measurement unavailable';
+       graph.measuring.clear()
+     }
+     const changed=depths.receive(book,result);
+     ADAArgumentChart.refresh({graph,pending:false,depthChanged:changed.has(root.id)});
+     if(!depths.needed.size)break;
+     books??=editorDepthPlans(imports);
+     const id=depths.needed.values().next().value;
+     book=books.get(id)||{id,unavailable:true}
+   }
+ }
+ measure().catch(()=>{
+   if(closed)return;
+   graph.error='Measurement unavailable';
+   graph.measuring.clear();
+   for(const n of graph.order)n.depthPending=false;
+   ADAArgumentChart.refresh({graph,pending:false,depthChanged:true})
+ }).finally(dispose)
+}
+
+function improveProofControl(){
+ const control=button('Improve proof','search',()=>compareProofs(false,true));
+ control.id='improveProof';
+ control.title='Place the cursor in a theorem or its proof. Each available engine gets the selected time to find a proof of lower complexity. Review the result before replacing the original.';
+ return control
+}
+function proofComplexityText(units){return (units/100).toFixed(2)}
+function comparisonScore(task,row){
+ const score=task.improve?row?.proofUnits:row?.proofCost?.[0];
+ return Number.isSafeInteger(score)&&score>=0?score:null
+}
 function closeComparison(task){
  if(!task?.comparison)return;
  clearInterval(task.timer);
@@ -149884,23 +151384,16 @@ async function comparisonRows(task,slot,plan,options={},trial=null){
  }else projectResult(display,plan);
  return {raw:rows,rows:display.rows}
 }
-// Use the claim's complete, strictly checked derivation. Never substitute
-// the saved search certificate for measuring the author's current proof.
-function comparisonTarget(task,unit){
- const {meta,layout,before}=task,{claim}=unit,r=meta[claim],g=r.proofGroup;
+// The chart and the comparison worker must agree on which proof can
+// be replaced without removing the statement or a shared argument.
+function comparisonEdit(layout,unit,improve){
+ const {meta}=layout,{claim}=unit,r=meta[claim],g=r.proofGroup;
  if(!proofClaim(r)||r.cmd==='introduce'||meta[r.root]?.cmd==='argument')return;
- const checked=before.rows[claim];
- if(!verifiedResult(checked)||proofState(r,checked)!=='confirmed'){
-   if(!task.all)task.reason=!g&&!unit.body.length&&checked?.pending?
-     'There is no completed proof to compare. Choose Find proof to search for one.':
-     'Ada could not verify the original proof without a new search. Confirm the proof and its prerequisites before comparing.';
-   return
- }
- let first,last,original,changes=[];
+ let first,last,at,changes=[];
  if(g){
    if(!g.attached||!g.closed||g.naming||g.steps.some(s=>s.namedProof||s.next||s.completes))return;
    first=g.start;last=g.end;
-   original=before.raw[layout.plan.map[first].block.begin]?.proofCost
+   at=layout.plan.map[first].block.begin
  }else if(unit.body.length){
    // An explicit adjacent Proof block or a recorded standalone Prove.
    const lines=unit.rows.filter(i=>i!==claim);
@@ -149908,28 +151401,50 @@ function comparisonTarget(task,unit){
    if(first!==claim+1||!(wholeRequest(layout,unit)||
       meta[first].cmd==='proof'&&meta[first].end===last&&meta[last].cmd==='qed'))return;
    if(lines.length!==last-first+1)return;
-   original=before.raw[unit.body[0]]?.proofCost
+   at=unit.body[0]
  }else{
    // Inline citations are replaceable only if their statement survives.
    const body=citationBody(r),prefix=proofPrefixLength(body.s),suffix=inlineProofStart(meta,claim,body);
-   if(suffix<0&&prefix<=0)return;
+   // A bare restatement can already be a verified proof. Keep its
+   // entire assertion when testing a separate replacement paragraph.
+   if(prefix<0||suffix<0&&!prefix&&!improve)return;
    const from=r.line.from+body.start;
    if(prefix>0)changes.push({from,to:from+prefix,insert:''});
-   else{
+   else if(suffix>=0){
      const that=body.s.match(/^that\s+/i);
      if(that)changes.push({from,to:from+that[0].length,insert:''});
      changes.push({from:from+suffix,to:from+body.s.length,insert:''})
    }
-   original=before.raw[unit.head]?.proofCost
- }
- if(!Number.isSafeInteger(original?.[0]))return;
- if(original[0]===0){
-   if(!task.all)task.reason='The current proof already uses zero deductions. It cannot be shortened by this measure.';
-   return
+   at=unit.head
  }
  const edit=text=>[...changes,first==null?{from:r.line.to,insert:'\n'+text}:
    {from:meta[first].line.from,to:meta[last].line.to,insert:text}];
- return {claim,first,last,g,edit,count:original[0],value:before.rows[claim].value,
+ return {claim,first,last,g,edit,at}
+}
+// Use the claim's complete, strictly checked derivation. Never substitute
+// the saved search certificate for measuring the author's current proof.
+function comparisonTarget(task,unit){
+ const {meta,layout,before}=task,{claim}=unit,r=meta[claim],g=r.proofGroup;
+ const site=comparisonEdit(layout,unit,task.improve);
+ if(!site)return;
+ const checked=before.rows[claim];
+ if(!verifiedResult(checked)||proofState(r,checked)!=='confirmed'){
+   if(!task.all)task.reason=!g&&!unit.body.length&&checked?.pending?
+     'There is no completed proof to compare. Choose Find proof to search for one.':
+     'Ada could not verify the original proof without a new search. Confirm the proof and its prerequisites before comparing.';
+   return
+ }
+ const original=before.raw[site.at];
+ const score=comparisonScore(task,original);
+ if(score===null){
+   if(task.improve)task.reason='Ada could not measure the existing proof. The manuscript is unchanged.';
+   return
+ }
+ if(!task.improve&&score===0){
+   if(!task.all)task.reason='The current proof already uses zero deductions. It cannot be shortened by this measure.';
+   return
+ }
+ return {...site,score,count:original.proofCost?.[0],value:checked.value,
    label:task.nums.citation(r,resultLabel(r))+(r.name?' ('+r.name+')':'')}
 }
 function shorterPlan(target,text){
@@ -149996,8 +151511,12 @@ async function compareOne(task,target){
      proofLens.activity(slot.work,'Finished');
      if(!verifiedResult(head)||head.verdict?.state!=='confirmed'||head.value!==target.value||
         !verifiedResult(step)||!step.checkedSteps?.length)continue;
-     const cost=checked.raw[trial.begin].proofCost;
-     if(!cost||cost[0]>=target.count)continue;
+     // An equal or longer deduction sequence may use smaller expressions.
+     // For complexity, compare only the fully rendered and replayed proof.
+     if(!task.improve){
+       const cost=checked.raw[trial.begin].proofCost;
+       if(!cost||cost[0]>=target.score)continue
+     }
      const text=candidateSteps(task,target,trial,step);
      if(!text)continue;
      const prior=candidates.get(text);
@@ -150014,27 +151533,28 @@ async function compareOne(task,target){
    const slot=task.pool[0];
    proofLens.activity(slot.work,'Checking written steps');
    const check=await comparisonRows(task,slot,written.plan,{structureReplay:stored},written);
-   const head=check.rows[target.claim],cost=check.raw[written.begin]?.proofCost;
+   const head=check.rows[target.claim],header=check.raw[written.begin],cost=header?.proofCost;
+   const score=comparisonScore(task,header);
    if(!verifiedResult(head)||head.verdict?.state!=='confirmed'||head.value!==target.value||
-      !Number.isSafeInteger(cost?.[0])||cost[0]>=target.count||
+      score===null||score>=target.score||!Number.isSafeInteger(cost?.[0])||
       !shorterBadge(check.raw,written.plan,written.g,task.filters))continue;
-   if(!winner||cost[0]<winner.count||cost[0]===winner.count&&candidate.rank<winner.rank)
-     winner={target,...candidate,count:cost[0],depth:cost[1]}
+   if(!winner||score<winner.score||score===winner.score&&candidate.rank<winner.rank)
+     winner={target,...candidate,score,count:cost[0],depth:cost[1]}
  }
  return winner
 }
 
-async function compareProofs(all){
+async function compareProofs(all,improve=false,claimLine){
  if(!batchAvailable())return;
  if(!store.proofSeconds){blink('Set Proof search time above zero to compare proofs.');limit.focus();return}
  const doc=editor.state.doc,meta=structure(doc).rows,plan=checkingPlan({meta});
  const layout=localLayout(meta,plan);
- const line=chosenProof?.doc===doc?chosenProof.i:doc.lineAt(editor.state.selection.main.head).number-1;
+ const line=claimLine??(chosenProof?.doc===doc?chosenProof.i:doc.lineAt(editor.state.selection.main.head).number-1);
  const focus=meta[line]?.paragraph?.claim??line;
  const units=layout.units.filter(u=>proofClaim(meta[u.claim])&&(all||u.rows.includes(focus)));
  if(!units.length){blink(all?'There are no proofs to compare.':'Place the cursor in a theorem or its proof.');return}
  const engines=Array.from(enginePicker.options).filter(o=>!o.disabled).map(o=>o.value);
- const task={id:++seq,comparison:true,doc,owner:active,meta,revision,importSet,boolean:active.boolean,
+ const task={id:++seq,comparison:true,improve,doc,owner:active,meta,revision,importSet,boolean:active.boolean,
    sources,kernel:kernelVersion,nums:displayNumbering(meta),engines,filters:searchFilters(),
    layout,all,seconds:store.proofSeconds,model:typeof currentMilo==='function'?currentMilo():null,
    pool:[],winners:[],steps:0,saved:0,started:performance.now(),recipes:structureScanOptions(plan).structureReplay};
@@ -150064,6 +151584,7 @@ async function compareProofs(all){
    task.confirmed=new Set(view?.layout.units.filter(u=>view.states[u.index]==='confirmed').map(u=>u.claim));
    const targets=units.map(u=>comparisonTarget(task,u)).filter(Boolean);
    task.total=targets.length;
+   if(improve)task.originalUnits=targets[0]?.score;
    // The full worker response is only needed to measure the originals.
    // Retain just the previous verdicts and claims for the combined check.
    task.previous=task.before.rows.map((r,i)=>({valid:verifiedResult(r),
@@ -150074,12 +151595,16 @@ async function compareProofs(all){
      if(running!==task||!comparisonCurrent(task))return;
      proofLens.begin(task,target.claim,null,task.started);
      setVerification(activity(target.claim,'searching'));
-     summary('waiting','Comparing '+(i+1)+' of '+targets.length+' · '+target.label);
+     summary('waiting',improve?'Improving '+target.label+' · Complexity '+proofComplexityText(target.score):
+       'Comparing '+(i+1)+' of '+targets.length+' · '+target.label);
      const winner=await compareOne(task,target);
      if(!winner)continue;
      task.winners.push(winner);
-     task.steps+=winner.count;task.saved+=target.count-winner.count;
-     proofLens.totals(0,task.winners.length,task.steps,task.saved);
+     // Lens counters count deductions only. A complexity improvement can
+     // use the same number of deductions, or even require more.
+     task.steps+=winner.count;
+     task.saved+=Math.max(0,(target.count??winner.count)-winner.count);
+     proofLens.totals(0,task.saved?task.winners.length:0,task.steps,task.saved);
      proofLens.found()
    }
    complete=true
@@ -150097,12 +151622,20 @@ async function compareProofs(all){
  }
 }
 function shorterCount(n){return n+(n===1?' deduction':' deductions')}
+function improvementSummary(task){
+ const winner=task.winners[0],score=proofComplexityText(task.originalUnits);
+ const tried=task.engines.length+' engines tried this proof. ';
+ if(!winner)return tried+'No verified proof had complexity below '+score+'. The original proof is unchanged.';
+ return tried+'Proof complexity '+score+' → '+proofComplexityText(winner.score)+
+   ' · Reduction '+proofComplexityText(task.originalUnits-winner.score)+'.'
+}
 function reviewShorter(task){
- const {total,engines,winners,saved}=task,n=winners.length;
- showDialog(n?'Shorter proofs':'Proof comparison',!!n);
+ const {total,engines,winners,saved,improve}=task,n=winners.length;
+ showDialog(improve?'Improve proof':n?'Shorter proofs':'Proof comparison',!!n);
  const report=el('p','',!total?task.reason||(task.all?
    'No eligible proof was found. Ada needs a completed proof she can verify that uses at least one deduction.':
    'Ada could not isolate this proof. Select a theorem with a separate, completed proof paragraph.'):
+   improve?improvementSummary(task):
    engines.length+' engines tried '+proofQuantity(total)+'. '+
    (n?proofQuantity(n)+' shortened · '+shorterCount(task.steps)+' selected · '+shorterCount(saved)+' saved.':
    'No verified alternative used fewer deductions. The original proofs are unchanged.'));
@@ -150111,7 +151644,8 @@ function reviewShorter(task){
    const list=el('div','proofReview shorterList');
    for(const {target,engine,count,text} of winners){
      const item=el('details'),caption=el('summary');
-     caption.append(el('span','',target.label),el('b','',proofEngineName(engine)+' · '+target.count+' → '+count));
+     const detail=improve?shorterCount(count):target.count+' → '+count;
+     caption.append(el('span','',target.label),el('b','',proofEngineName(engine)+' · '+detail));
      item.append(caption);
      item.ontoggle=()=>{
        if(item.open&&item.childElementCount===1){
@@ -150122,18 +151656,20 @@ function reviewShorter(task){
      };
      list.append(item);item.open=n===1
    }
-   body.append(list,el('p','muted','The numbers count deductions before and after the change. A simultaneous rewrite counts once. Assumptions, restatements and closures add nothing, so a shorter proof can have more lines. One Undo restores all originals.'))
+   body.append(list,el('p','muted',improve?
+     'Ada measured each verified proof as an expression. Applying this proof checks the edited theory again. Undo restores the original.':
+     'The numbers count deductions before and after the change. A simultaneous rewrite counts once. Assumptions, restatements and closures add nothing, so a shorter proof can have more lines. One Undo restores all originals.'))
    dialog.addEventListener('close',()=>{if(body.contains(list))body.replaceChildren()},{once:true})
  }
  const controls=el('div','headingActions proofActions'),cancel=button(n?'Cancel':'Close',null,closeDialog);
  cancel.id='cancelShorter';
  controls.append(el('span','grow'),cancel);
  if(n){
-   const apply=button(n===1?'Use shorter proof':'Use shorter proofs',null,()=>{
+   const apply=button(improve?'Use improved proof':n===1?'Use shorter proof':'Use shorter proofs',null,()=>{
      closeDialog();
      if(!comparisonCurrent(task)||!batchAvailable()){blink('The manuscript changed. Compare the proofs again.');return}
      forceRequest={shorter:task};queued=true;busy(true);
-     summary('waiting','Verifying the selected proofs together…');
+     summary('waiting',improve?'Checking the improved proof in the theory…':'Verifying the selected proofs together…');
      if(!worker)boot();
      if(ready&&!tokenQuery)performCheck()
    },'primary');
@@ -150166,9 +151702,10 @@ function finishShorter(done,m){
  const map=i=>edit.newDoc.lineAt(edit.changes.mapPos(task.meta[i].line.from,-1)).number-1;
  const changed=new Set(),selected=new Map();
  let ok=!m.importError&&!m.expired&&m.rows?.length===edit.newDoc.lines&&!!m.localRaw;
- for(const {target,count,strategy,depth} of task.winners){
+ for(const {target,count,score,strategy,depth} of task.winners){
    const i=map(target.claim),row=m.rows?.[i],g=done.meta[i]?.proofGroup;
    if(!ok||!g?.closed||!verifiedResult(row)||row.verdict?.state!=='confirmed'||row.value!==target.value||
+      comparisonScore(task,row)!==score||score>=target.score||
       row.proofCost?.[0]!==count||!shorterBadge(m.localRaw.rows,done.layout.plan,g,task.filters)){
      ok=false;break
    }
@@ -150190,7 +151727,9 @@ function finishShorter(done,m){
  const tr=editor.state.update({changes:edit.changes,filter:false,userEvent:'input.shorten',annotations:isolateHistory.of('full')});
  commitProofBatch(tr);
  finishResult({...done,shorter:null,compared:true,revision,searchOutcomes:selected},m);
- blink('Shortened '+proofQuantity(selected.size)+'. Saved '+shorterCount(task.saved)+'. Undo restores the originals.')
+ blink(task.improve?'Proof complexity '+proofComplexityText(task.originalUnits)+' → '+
+   proofComplexityText(task.winners[0].score)+'. Undo restores the original.':
+   'Shortened '+proofQuantity(selected.size)+'. Saved '+shorterCount(task.saved)+'. Undo restores the originals.')
 }
 
 function batchAvailable(){
@@ -150686,6 +152225,7 @@ $('#deleteProofs').onclick=confirmProofDeletion;
 
 function busy(flag){
  if($('#shorterProof'))$('#shorterProof').disabled=$('#shorterAll').disabled=flag;
+ if($('#improveProof'))$('#improveProof').disabled=flag;
  if($('#proofKernel'))$('#proofKernel').disabled=flag||!!publicationKernel;
  $('#searchEngine').disabled=flag;refreshMiloPicker();refreshStreamEngines();
  $('#checkAfterSearch').disabled=flag;
@@ -153098,6 +154638,8 @@ function projectResult(m,plan){
      if(valid&&header.polished)target.polished=header.polished;
      if(valid&&header.proofCost)target.proofCost=header.proofCost;
      else delete target.proofCost;
+     if(valid&&Number.isSafeInteger(header.proofUnits))target.proofUnits=header.proofUnits;
+     else delete target.proofUnits;
      const deferred=checks.some(i=>raw[i].searchDeferred);
      // A proof cannot be matched against a statement that failed to parse.
      // Keep the formulation error on the theorem and proof errors on their steps.
@@ -157630,6 +159172,7 @@ Theorem P({(a)(b)(c)}).</pre>
  <p>Choose the default engine beside <b>Proof search time</b>. All engines use the same proof checker. <b>Leo</b> uses the v22 search order. <b>Anna v4</b> combines local rules, follows equations and can strengthen an induction predicate when an induction principle is available. <b>Cole</b> tries short proofs across several methods before searching deeper. <b>Lisa v1</b> uses Anna’s approach and tries Scoped rule chaining (Strategy 23) earlier. <b>Jake v1</b> searches for saturated proofs. He uses the structure of the goal and the number of places in each formulator to select relevant rules. Every use of a formulator must fill all its places. Declarations and substitution templates can still have open places. <b>Iris v2</b> recognises equality and disjunction by the structure of their inferences. She uses compressed expressions throughout automatic search and translates each solution into ordinary [ADA] steps for checking. Jake and Iris require saturated proofs. <b>Tess v1</b> uses kernel v60 to combine independent rewrites in one deduction. She can also derive several premises together on the way to one conclusion. To try another engine on the gaps, change engines after the current run and choose <b>Compute all proofs</b> again.</p>
  <p>Click the [ADA] portrait beside QED to open a proof certificate. It shows the engine, search time for that proof, deduction count, Fitch depth sum and recorded strategy tree. Milo’s suggestions appear separately. The proof check reflects the current verdict, including when you have deferred confirmation.</p>
  <p>Open the proof dropdown beside <b>Proof output</b>. Choose <b>No A</b> for handwritten proofs or other proofs without Ada generation credit, or <b>No S</b> for non-saturated proofs. Click the count to go to the next match. Each proof counts once per category. Gaps and inherited proofs are skipped. Unassessed proofs are excluded from the saturation count.</p>
+ <p>Choose <b>Theory → Complexity</b> to see this draft’s own complexity and rank its declarations. Choose <b>Depth</b> to add the full depth of each theorem used, once per use, to the proof’s own complexity. Select a bar or row and choose <b>Improve proof</b>. You can also put the cursor in a proof and choose <b>Proof → Improve proof</b>. Each available engine tries the goal under your current time and badge settings. Review the old and new complexities before deciding whether to replace the proof.</p>
  <p>Open <b>Proof</b> for automatic checking, inserting steps, proof strategies and deleting proofs. <b>Check after search</b> is on initially. Turn it off to insert generated steps as unchecked text. Choose <b>Confirm</b> beside a theorem or <b>Recheck all</b> when ready. Publication still requires verification. <b>Find</b> and <b>Check</b> show the time spent searching and checking generated text. For one theorem, Find shows elapsed search time. For parallel searches on different theorems, it adds the time spent by each worker.</p>
  <p><b>Compute all proofs</b> looks for missing proofs in manuscript order and keeps written proofs and conjectures. <b>Proof search time</b> sets a shared limit of up to 10 hours, including local checking. The slider moves in seconds up to one minute, then in progressively larger steps. <b>Find proof</b> gives one theorem the full selected time, up to 10 hours. Changing the time during an individual search restarts that search. Moving the slider during a batch changes its total allowance and keeps the time already spent. The countdown starts after inherited theories are ready. The main search works in order with no individual timeout. It moves on when the engine finds a proof or exhausts its methods.</p>
  <p>In <b>Proof</b>, set <b>Parallel searches</b> from 1 to 8. Under <b>Engines by stream</b>, choose a different engine for each stream or leave it on <b>Default</b>. <b>Find proof</b> uses every stream on the selected theorem. With different engines, each first tries the entire theorem briefly. Iris and Tess each continue to search the complete goal independently. The other streams can tackle subgoals and exchange deductions. The editor checks the combined result. If several searches contributed, the certificate shows how many. Raising the slider from one restarts a solo search with the remaining time. For <b>Compute all proofs</b>, use <b>On the same proof</b> to choose how many slots work together on the current theorem, including the lead. For example, with four slots and two on the same proof, two can search ahead.</p>

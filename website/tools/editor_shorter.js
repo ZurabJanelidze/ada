@@ -7,6 +7,17 @@ function shorterControl(all){
    '. Each available engine gets the selected time per proof. Review shorter proofs before applying them.';
  return control
 }
+function improveProofControl(){
+ const control=button('Improve proof','search',()=>compareProofs(false,true));
+ control.id='improveProof';
+ control.title='Place the cursor in a theorem or its proof. Each available engine gets the selected time to find a proof of lower complexity. Review the result before replacing the original.';
+ return control
+}
+function proofComplexityText(units){return (units/100).toFixed(2)}
+function comparisonScore(task,row){
+ const score=task.improve?row?.proofUnits:row?.proofCost?.[0];
+ return Number.isSafeInteger(score)&&score>=0?score:null
+}
 function closeComparison(task){
  if(!task?.comparison)return;
  clearInterval(task.timer);
@@ -79,23 +90,16 @@ async function comparisonRows(task,slot,plan,options={},trial=null){
  }else projectResult(display,plan);
  return {raw:rows,rows:display.rows}
 }
-// Use the claim's complete, strictly checked derivation. Never substitute
-// the saved search certificate for measuring the author's current proof.
-function comparisonTarget(task,unit){
- const {meta,layout,before}=task,{claim}=unit,r=meta[claim],g=r.proofGroup;
+// The chart and the comparison worker must agree on which proof can
+// be replaced without removing the statement or a shared argument.
+function comparisonEdit(layout,unit,improve){
+ const {meta}=layout,{claim}=unit,r=meta[claim],g=r.proofGroup;
  if(!proofClaim(r)||r.cmd==='introduce'||meta[r.root]?.cmd==='argument')return;
- const checked=before.rows[claim];
- if(!verifiedResult(checked)||proofState(r,checked)!=='confirmed'){
-   if(!task.all)task.reason=!g&&!unit.body.length&&checked?.pending?
-     'There is no completed proof to compare. Choose Find proof to search for one.':
-     'Ada could not verify the original proof without a new search. Confirm the proof and its prerequisites before comparing.';
-   return
- }
- let first,last,original,changes=[];
+ let first,last,at,changes=[];
  if(g){
    if(!g.attached||!g.closed||g.naming||g.steps.some(s=>s.namedProof||s.next||s.completes))return;
    first=g.start;last=g.end;
-   original=before.raw[layout.plan.map[first].block.begin]?.proofCost
+   at=layout.plan.map[first].block.begin
  }else if(unit.body.length){
    // An explicit adjacent Proof block or a recorded standalone Prove.
    const lines=unit.rows.filter(i=>i!==claim);
@@ -103,28 +107,50 @@ function comparisonTarget(task,unit){
    if(first!==claim+1||!(wholeRequest(layout,unit)||
       meta[first].cmd==='proof'&&meta[first].end===last&&meta[last].cmd==='qed'))return;
    if(lines.length!==last-first+1)return;
-   original=before.raw[unit.body[0]]?.proofCost
+   at=unit.body[0]
  }else{
    // Inline citations are replaceable only if their statement survives.
    const body=citationBody(r),prefix=proofPrefixLength(body.s),suffix=inlineProofStart(meta,claim,body);
-   if(suffix<0&&prefix<=0)return;
+   // A bare restatement can already be a verified proof. Keep its
+   // entire assertion when testing a separate replacement paragraph.
+   if(prefix<0||suffix<0&&!prefix&&!improve)return;
    const from=r.line.from+body.start;
    if(prefix>0)changes.push({from,to:from+prefix,insert:''});
-   else{
+   else if(suffix>=0){
      const that=body.s.match(/^that\s+/i);
      if(that)changes.push({from,to:from+that[0].length,insert:''});
      changes.push({from:from+suffix,to:from+body.s.length,insert:''})
    }
-   original=before.raw[unit.head]?.proofCost
- }
- if(!Number.isSafeInteger(original?.[0]))return;
- if(original[0]===0){
-   if(!task.all)task.reason='The current proof already uses zero deductions. It cannot be shortened by this measure.';
-   return
+   at=unit.head
  }
  const edit=text=>[...changes,first==null?{from:r.line.to,insert:'\n'+text}:
    {from:meta[first].line.from,to:meta[last].line.to,insert:text}];
- return {claim,first,last,g,edit,count:original[0],value:before.rows[claim].value,
+ return {claim,first,last,g,edit,at}
+}
+// Use the claim's complete, strictly checked derivation. Never substitute
+// the saved search certificate for measuring the author's current proof.
+function comparisonTarget(task,unit){
+ const {meta,layout,before}=task,{claim}=unit,r=meta[claim],g=r.proofGroup;
+ const site=comparisonEdit(layout,unit,task.improve);
+ if(!site)return;
+ const checked=before.rows[claim];
+ if(!verifiedResult(checked)||proofState(r,checked)!=='confirmed'){
+   if(!task.all)task.reason=!g&&!unit.body.length&&checked?.pending?
+     'There is no completed proof to compare. Choose Find proof to search for one.':
+     'Ada could not verify the original proof without a new search. Confirm the proof and its prerequisites before comparing.';
+   return
+ }
+ const original=before.raw[site.at];
+ const score=comparisonScore(task,original);
+ if(score===null){
+   if(task.improve)task.reason='Ada could not measure the existing proof. The manuscript is unchanged.';
+   return
+ }
+ if(!task.improve&&score===0){
+   if(!task.all)task.reason='The current proof already uses zero deductions. It cannot be shortened by this measure.';
+   return
+ }
+ return {...site,score,count:original.proofCost?.[0],value:checked.value,
    label:task.nums.citation(r,resultLabel(r))+(r.name?' ('+r.name+')':'')}
 }
 function shorterPlan(target,text){
@@ -191,8 +217,12 @@ async function compareOne(task,target){
      proofLens.activity(slot.work,'Finished');
      if(!verifiedResult(head)||head.verdict?.state!=='confirmed'||head.value!==target.value||
         !verifiedResult(step)||!step.checkedSteps?.length)continue;
-     const cost=checked.raw[trial.begin].proofCost;
-     if(!cost||cost[0]>=target.count)continue;
+     // An equal or longer deduction sequence may use smaller expressions.
+     // For complexity, compare only the fully rendered and replayed proof.
+     if(!task.improve){
+       const cost=checked.raw[trial.begin].proofCost;
+       if(!cost||cost[0]>=target.score)continue
+     }
      const text=candidateSteps(task,target,trial,step);
      if(!text)continue;
      const prior=candidates.get(text);
@@ -209,27 +239,28 @@ async function compareOne(task,target){
    const slot=task.pool[0];
    proofLens.activity(slot.work,'Checking written steps');
    const check=await comparisonRows(task,slot,written.plan,{structureReplay:stored},written);
-   const head=check.rows[target.claim],cost=check.raw[written.begin]?.proofCost;
+   const head=check.rows[target.claim],header=check.raw[written.begin],cost=header?.proofCost;
+   const score=comparisonScore(task,header);
    if(!verifiedResult(head)||head.verdict?.state!=='confirmed'||head.value!==target.value||
-      !Number.isSafeInteger(cost?.[0])||cost[0]>=target.count||
+      score===null||score>=target.score||!Number.isSafeInteger(cost?.[0])||
       !shorterBadge(check.raw,written.plan,written.g,task.filters))continue;
-   if(!winner||cost[0]<winner.count||cost[0]===winner.count&&candidate.rank<winner.rank)
-     winner={target,...candidate,count:cost[0],depth:cost[1]}
+   if(!winner||score<winner.score||score===winner.score&&candidate.rank<winner.rank)
+     winner={target,...candidate,score,count:cost[0],depth:cost[1]}
  }
  return winner
 }
 
-async function compareProofs(all){
+async function compareProofs(all,improve=false,claimLine){
  if(!batchAvailable())return;
  if(!store.proofSeconds){blink('Set Proof search time above zero to compare proofs.');limit.focus();return}
  const doc=editor.state.doc,meta=structure(doc).rows,plan=checkingPlan({meta});
  const layout=localLayout(meta,plan);
- const line=chosenProof?.doc===doc?chosenProof.i:doc.lineAt(editor.state.selection.main.head).number-1;
+ const line=claimLine??(chosenProof?.doc===doc?chosenProof.i:doc.lineAt(editor.state.selection.main.head).number-1);
  const focus=meta[line]?.paragraph?.claim??line;
  const units=layout.units.filter(u=>proofClaim(meta[u.claim])&&(all||u.rows.includes(focus)));
  if(!units.length){blink(all?'There are no proofs to compare.':'Place the cursor in a theorem or its proof.');return}
  const engines=Array.from(enginePicker.options).filter(o=>!o.disabled).map(o=>o.value);
- const task={id:++seq,comparison:true,doc,owner:active,meta,revision,importSet,boolean:active.boolean,
+ const task={id:++seq,comparison:true,improve,doc,owner:active,meta,revision,importSet,boolean:active.boolean,
    sources,kernel:kernelVersion,nums:displayNumbering(meta),engines,filters:searchFilters(),
    layout,all,seconds:store.proofSeconds,model:typeof currentMilo==='function'?currentMilo():null,
    pool:[],winners:[],steps:0,saved:0,started:performance.now(),recipes:structureScanOptions(plan).structureReplay};
@@ -259,6 +290,7 @@ async function compareProofs(all){
    task.confirmed=new Set(view?.layout.units.filter(u=>view.states[u.index]==='confirmed').map(u=>u.claim));
    const targets=units.map(u=>comparisonTarget(task,u)).filter(Boolean);
    task.total=targets.length;
+   if(improve)task.originalUnits=targets[0]?.score;
    // The full worker response is only needed to measure the originals.
    // Retain just the previous verdicts and claims for the combined check.
    task.previous=task.before.rows.map((r,i)=>({valid:verifiedResult(r),
@@ -269,12 +301,16 @@ async function compareProofs(all){
      if(running!==task||!comparisonCurrent(task))return;
      proofLens.begin(task,target.claim,null,task.started);
      setVerification(activity(target.claim,'searching'));
-     summary('waiting','Comparing '+(i+1)+' of '+targets.length+' · '+target.label);
+     summary('waiting',improve?'Improving '+target.label+' · Complexity '+proofComplexityText(target.score):
+       'Comparing '+(i+1)+' of '+targets.length+' · '+target.label);
      const winner=await compareOne(task,target);
      if(!winner)continue;
      task.winners.push(winner);
-     task.steps+=winner.count;task.saved+=target.count-winner.count;
-     proofLens.totals(0,task.winners.length,task.steps,task.saved);
+     // Lens counters count deductions only. A complexity improvement can
+     // use the same number of deductions, or even require more.
+     task.steps+=winner.count;
+     task.saved+=Math.max(0,(target.count??winner.count)-winner.count);
+     proofLens.totals(0,task.saved?task.winners.length:0,task.steps,task.saved);
      proofLens.found()
    }
    complete=true
@@ -292,12 +328,20 @@ async function compareProofs(all){
  }
 }
 function shorterCount(n){return n+(n===1?' deduction':' deductions')}
+function improvementSummary(task){
+ const winner=task.winners[0],score=proofComplexityText(task.originalUnits);
+ const tried=task.engines.length+' engines tried this proof. ';
+ if(!winner)return tried+'No verified proof had complexity below '+score+'. The original proof is unchanged.';
+ return tried+'Proof complexity '+score+' → '+proofComplexityText(winner.score)+
+   ' · Reduction '+proofComplexityText(task.originalUnits-winner.score)+'.'
+}
 function reviewShorter(task){
- const {total,engines,winners,saved}=task,n=winners.length;
- showDialog(n?'Shorter proofs':'Proof comparison',!!n);
+ const {total,engines,winners,saved,improve}=task,n=winners.length;
+ showDialog(improve?'Improve proof':n?'Shorter proofs':'Proof comparison',!!n);
  const report=el('p','',!total?task.reason||(task.all?
    'No eligible proof was found. Ada needs a completed proof she can verify that uses at least one deduction.':
    'Ada could not isolate this proof. Select a theorem with a separate, completed proof paragraph.'):
+   improve?improvementSummary(task):
    engines.length+' engines tried '+proofQuantity(total)+'. '+
    (n?proofQuantity(n)+' shortened · '+shorterCount(task.steps)+' selected · '+shorterCount(saved)+' saved.':
    'No verified alternative used fewer deductions. The original proofs are unchanged.'));
@@ -306,7 +350,8 @@ function reviewShorter(task){
    const list=el('div','proofReview shorterList');
    for(const {target,engine,count,text} of winners){
      const item=el('details'),caption=el('summary');
-     caption.append(el('span','',target.label),el('b','',proofEngineName(engine)+' · '+target.count+' → '+count));
+     const detail=improve?shorterCount(count):target.count+' → '+count;
+     caption.append(el('span','',target.label),el('b','',proofEngineName(engine)+' · '+detail));
      item.append(caption);
      item.ontoggle=()=>{
        if(item.open&&item.childElementCount===1){
@@ -317,18 +362,20 @@ function reviewShorter(task){
      };
      list.append(item);item.open=n===1
    }
-   body.append(list,el('p','muted','The numbers count deductions before and after the change. A simultaneous rewrite counts once. Assumptions, restatements and closures add nothing, so a shorter proof can have more lines. One Undo restores all originals.'))
+   body.append(list,el('p','muted',improve?
+     'Ada measured each verified proof as an expression. Applying this proof checks the edited theory again. Undo restores the original.':
+     'The numbers count deductions before and after the change. A simultaneous rewrite counts once. Assumptions, restatements and closures add nothing, so a shorter proof can have more lines. One Undo restores all originals.'))
    dialog.addEventListener('close',()=>{if(body.contains(list))body.replaceChildren()},{once:true})
  }
  const controls=el('div','headingActions proofActions'),cancel=button(n?'Cancel':'Close',null,closeDialog);
  cancel.id='cancelShorter';
  controls.append(el('span','grow'),cancel);
  if(n){
-   const apply=button(n===1?'Use shorter proof':'Use shorter proofs',null,()=>{
+   const apply=button(improve?'Use improved proof':n===1?'Use shorter proof':'Use shorter proofs',null,()=>{
      closeDialog();
      if(!comparisonCurrent(task)||!batchAvailable()){blink('The manuscript changed. Compare the proofs again.');return}
      forceRequest={shorter:task};queued=true;busy(true);
-     summary('waiting','Verifying the selected proofs together…');
+     summary('waiting',improve?'Checking the improved proof in the theory…':'Verifying the selected proofs together…');
      if(!worker)boot();
      if(ready&&!tokenQuery)performCheck()
    },'primary');
@@ -361,9 +408,10 @@ function finishShorter(done,m){
  const map=i=>edit.newDoc.lineAt(edit.changes.mapPos(task.meta[i].line.from,-1)).number-1;
  const changed=new Set(),selected=new Map();
  let ok=!m.importError&&!m.expired&&m.rows?.length===edit.newDoc.lines&&!!m.localRaw;
- for(const {target,count,strategy,depth} of task.winners){
+ for(const {target,count,score,strategy,depth} of task.winners){
    const i=map(target.claim),row=m.rows?.[i],g=done.meta[i]?.proofGroup;
    if(!ok||!g?.closed||!verifiedResult(row)||row.verdict?.state!=='confirmed'||row.value!==target.value||
+      comparisonScore(task,row)!==score||score>=target.score||
       row.proofCost?.[0]!==count||!shorterBadge(m.localRaw.rows,done.layout.plan,g,task.filters)){
      ok=false;break
    }
@@ -385,5 +433,7 @@ function finishShorter(done,m){
  const tr=editor.state.update({changes:edit.changes,filter:false,userEvent:'input.shorten',annotations:isolateHistory.of('full')});
  commitProofBatch(tr);
  finishResult({...done,shorter:null,compared:true,revision,searchOutcomes:selected},m);
- blink('Shortened '+proofQuantity(selected.size)+'. Saved '+shorterCount(task.saved)+'. Undo restores the originals.')
+ blink(task.improve?'Proof complexity '+proofComplexityText(task.originalUnits)+' → '+
+   proofComplexityText(task.winners[0].score)+'. Undo restores the original.':
+   'Shortened '+proofQuantity(selected.size)+'. Saved '+shorterCount(task.saved)+'. Undo restores the originals.')
 }

@@ -108,6 +108,8 @@ def build(output):
     html = install_inheritance_cache(html)
     from editor_shorter import install as shorter_proofs
     html = shorter_proofs(html)
+    from editor_complexity import install as complexity_view
+    html = complexity_view(html, standalone=True)
     with output.open('x', encoding='utf-8') as f:
         f.write(opening_screen(html))
 

@@ -4,17 +4,23 @@ import assert from 'node:assert/strict';
 import {createHash,randomUUID} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {author,primeId,primeBody,programme,reviewedRH} from './rh-editions.mjs';
-import {rhSQL} from './rh-sql.mjs';
+import {rhSQL,standaloneRHSQL} from './rh-sql.mjs';
 
 const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
 const folder=new URL('prepared/',programme);
 const bundle=file=>new URL(file+'.json',folder);
+const backwardsI={
+  file:'RH_Backwards_I.ada',
+  digest:'98a528d7445695efc663dd1580bfe689b28a186dba40ed766e0819ed233e116d',
+  preparedHash:'f5e09c23f9e3effbfcc4622d27378b844aed6e693fcca790004d74f5a842dbfe'
+};
 
 function prepared(spec){
   let bytes;
+  const hint=spec===backwardsI?' Restore the prepared Backwards I packet.':' Run --check-rh separately.';
   try{bytes=readFileSync(bundle(spec.file))}
-  catch{throw Error('Missing prepared edition for '+spec.file+'. Run --check-rh separately.')}
-  assert(hash(bytes)===spec.preparedHash,'Prepared data changed for '+spec.file+'. Run --check-rh separately.');
+  catch{throw Error('Missing prepared edition for '+spec.file+'.'+hint)}
+  assert(hash(bytes)===spec.preparedHash,'Prepared data changed for '+spec.file+'.'+hint);
   return JSON.parse(bytes);
 }
 
@@ -27,6 +33,12 @@ function pending(spec){
   const parts=b.source.parts||[];
   const stored=parts.length?'@ada-source:'+randomUUID()+':'+parts.length+':'+b.sourceHash:b.source.stored;
   return {...b,source:{parts,stored}};
+}
+
+export async function uploadRHBackwards({apply,log=console.log}){
+  const item=pending(backwardsI);
+  await apply(standaloneRHSQL(item));
+  log('Published '+item.title+' · https://ada-library.pages.dev/publication.html?id='+item.id);
 }
 
 export async function uploadRH({select,apply,log=console.log}){

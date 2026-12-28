@@ -87,9 +87,9 @@ for(const [scope,label] of [['unsaturated','No S'],['unbadged','No A']]){
 const hosted=!!id('library-editions')&&/^https?:$/.test(location.protocol);
 assert(!!id('argumentMapper')===hosted,'Only the Lab editor can open the argument mapper');
 for(const [menu,items] of Object.entries({
-  theoryMenu:['editCover','importFolder',...(hosted?['argumentMapper']:[]),'depGraph'],viewMenu:['displaySettings','headings','axiomsFirst'],
+  theoryMenu:['editCover','theoryComplexity','importFolder',...(hosted?['argumentMapper']:[]),'depGraph'],viewMenu:['displaySettings','headings','axiomsFirst'],
   helpMenu:['guide','examples'],exportMenu:['exportPDF','exportLatex'],
-  proofOptions:['proofKernel','badgeSaturated','assignBadges','checkAfterSearch','autoRecheck','insertSteps','showInferredInputs','deleteProofs']
+  proofOptions:['proofKernel','improveProof','badgeSaturated','assignBadges','checkAfterSearch','autoRecheck','insertSteps','showInferredInputs','deleteProofs']
 })){
   const panel=open(menu);
   if(menu==='theoryMenu')openAppearance=menuAppearance(menu);

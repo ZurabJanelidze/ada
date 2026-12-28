@@ -28,12 +28,18 @@ assert(Math.abs((radius(a)/radius(b))**2-33/43)<.00001,'Projected area follows c
 assert(book.value==='paths'&&document.querySelectorAll('.ac-bar').length===12,'One book');
 assert(bar(0).title.includes('0.22')&&bar(6).title.includes('No proof'),'Descending proof order and no-proof marker');
 assert(parseFloat(bar(0).firstChild.style.height)>parseFloat(bar(2).firstChild.style.height),'Scale');
+document.querySelector('[data-metric="depthUnits"]').click();
+assert(a.depthUnits===34n&&bar(0).title.includes('Depth 0.34'),'Continuation needs 1.9, which needs 1.7');
+assert(b.depthUnits===22n&&byLabel('Axiom 1.2 · identity').depthUnits===null,'Theorem-definition and axiom');
+assert(el('chart-axis').textContent==='Proof depth'&&document.querySelector('[data-column="depthUnits"]').getAttribute('aria-sort')==='descending','Rank by depth');
 document.querySelector('[data-metric="statementUnits"]').click();
 assert(bar(0).title.includes('0.21'),'Expression ranking');
 document.querySelector('[data-metric="complexityUnits"]').click();
 assert(bar(0).title.includes('0.43'),'Total ranking');
 book.value='cycles';book.dispatchEvent(new Event('change',{bubbles:true}));
 assert(document.querySelectorAll('.ac-bar').length===2,'Switch theory');
+document.querySelector('[data-metric="depthUnits"]').click();
+assert(bar(0).title.includes('0.39')&&bar(1).title.includes('No proof'),'Inherited dependency 0.05 + 0.34');
 const search=el('chart-find');
 search.value='round trip';search.dispatchEvent(new Event('input'));
 assert(bar(0)&&!bar(1),'Search the ranking');
@@ -49,7 +55,7 @@ assert(el('chart-book').value==='cycles','Rank the selected inheritor');
 // to load a published theory. The two metrics reverse the order.
 const nodes=new Map([['long',{kind:'root',docId:'long',label:'Long ranking'}]]);
 for(let j=0;j<364;j++)nodes.set(j,{id:j,docId:'long',declaration:true,kind:'theorem',
-  label:'Theorem 1.'+(j+1),text:j%2?'odd':'even',proofUnits:364-j,statementUnits:j+1,complexityUnits:365});
+  label:'Theorem 1.'+(j+1),text:j%2?'odd':'even',proofUnits:364-j,depthUnits:10n**400n+BigInt(j),statementUnits:j+1,complexityUnits:365});
 ADAArgumentChart.open({graph:{root:'long',nodes},docId:'long',jump(){}});
 await frame();
 const pane=document.querySelector('.ac-scroll'),fit=el('chart-fit');
@@ -83,6 +89,9 @@ const filter=el('chart-find');
 filter.value='even';filter.dispatchEvent(new Event('input'));await frame();fitted(182);
 document.querySelector('[data-metric="statementUnits"]').click();await frame();fitted(182);
 filter.value='';filter.dispatchEvent(new Event('input'));await frame();fitted(364);
+document.querySelector('[data-metric="depthUnits"]').click();await frame();fitted(364);
+assert(bar(0).title.startsWith('Theorem 1.364')&&bar(0).title.endsWith('.63'),'Order and display exact large values');
+assert(!bar(0).firstChild.style.height.includes('NaN')&&parseFloat(bar(0).firstChild.style.height)>0,'Scale large depths');
 el('chart-close').click();el('overview').click();el('complexity').click();await frame();
 assert(document.documentElement.scrollWidth<=innerWidth,'No viewport overflow');
 assert(el('chart').getBoundingClientRect().width<=innerWidth,'Chart fits on screen');

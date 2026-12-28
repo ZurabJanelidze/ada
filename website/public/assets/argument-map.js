@@ -343,14 +343,15 @@
     if(!graph?.direction)return;
     for(const n of graph.nodes.values())n.complexityUnits=manuscript.theories.get(n.docId)?.complexityUnits;
   }
-  function measured(id){
+  function measured(id,changed){
     syncBranch();
     space.draw();
     const focus=graph.nodes.get(graph.selected.size===1?[...graph.selected][0]:graph.root);
     if(focus.docId===id)updateControls();
     const target=graph.nodes.get(hovered);
     if(target?.docId===id)el('tooltip').querySelector('p').textContent='Complexity · '+metricText(target);
-    ADAArgumentChart.refresh({graph:manuscript,pending:!!manuscript.measuring.size});
+    ADAArgumentChart.refresh({graph:manuscript,pending:!!manuscript.measuring.size,
+      depthChanged:changed.has(el('chart-book')?.value)});
   }
   el('complexity').onclick=async()=>{
     const {docId}=graph.nodes.get(graph.selected.size===1?[...graph.selected][0]:graph.root);
@@ -492,7 +493,7 @@ Conclude by Theorem 1.10 with a: R(a,a). QED.`;
         await new Promise((resolve,reject)=>{
           const tag=document.createElement('script');
           tag.onload=resolve;tag.onerror=()=>reject(Error('The argument parser could not be loaded.'));
-          tag.src='assets/argument-'+name+'.js?v=6';document.head.append(tag);
+          tag.src='assets/argument-'+name+'.js?v=7';document.head.append(tag);
         });
       }
       signal.throwIfAborted();
@@ -500,7 +501,7 @@ Conclude by Theorem 1.10 with a: R(a,a). QED.`;
     };
     if(location.protocol==='file:'||!globalThis.Worker)return fallback();
     return new Promise((resolve,reject)=>{
-      worker=new Worker('assets/argument-worker.js?v=6');
+      worker=new Worker('assets/argument-worker.js?v=7');
       const active=worker;
       signal.addEventListener('abort',()=>{active.terminate();reject(signal.reason)},{once:true});
       active.onmessage=({data})=>data.error?reject(Error(data.error)):resolve(data.model);

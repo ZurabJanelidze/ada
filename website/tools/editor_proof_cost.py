@@ -35,7 +35,27 @@ def _recorded_proof_cost(argument, start, level):
     return [count, depth]
 
 
-def _editor_proof_cost(row, rows, index, argument, start, ending, strict_rows):
+def _proof_units(expression):
+    """Count integer hundredths using the selected kernel's expression tree.
+
+    The published kernels predate ada.complexityUnits. As in that function,
+    the root and empty slots count, and each pin contributes one unit per
+    distinct bare formulator declared by its immediate children.
+    """
+    nodes = ada._expressionStructure(expression)
+    if not nodes:
+        return None
+    units = len(nodes)
+    for node in nodes:
+        if len(node.children) > 1:
+            names = {nodes[k].token for k in node.children
+                     if nodes[k].bare and not ada._fixedSemanticToken(nodes[k].token)}
+            if names:
+                units += len(names) - 1
+    return units
+
+
+def _editor_proof_cost(row, rows, index, argument, start, ending, strict_rows, nested=False):
     kind = row['kind']
     if row['status'] != 'ok' or row.get('restored') or argument is None:
         return
@@ -44,7 +64,7 @@ def _editor_proof_cost(row, rows, index, argument, start, ending, strict_rows):
         if not ending or not ending.parent or ending.parent.parent:
             return
         header = ending.header
-    elif kind not in ('prove', 'compute', 'theorem', 'conclude'):
+    elif kind not in ('prove', 'compute', 'theorem', 'conclude', 'introduce'):
         return
     if strict_rows is not None:
         # A preview can record a placeholder instead of the checked steps.
@@ -59,12 +79,33 @@ def _editor_proof_cost(row, rows, index, argument, start, ending, strict_rows):
             score = rows[index-1].get('proofCost')
         else:
             score = _recorded_proof_cost(parent, first, -1)
-    else:
+    elif kind != 'introduce':
         score = _recorded_proof_cost(argument, start, -1 if kind == 'prove' else 0)
+    else:
+        score = None
     if score is not None:
         row['proofCost'] = score
         if header is not None:
             rows[header]['proofCost'] = score
+
+    # A closed outer argument includes its nested steps exactly once. Avoid
+    # parsing every intermediate line or any provisional draft transcript.
+    if nested:
+        return
+    if strict_rows is not None:
+        units = strict_rows[index].get('proofUnits')
+    elif header is not None:
+        units = _proof_units(ending.arg._stat)
+    elif len(argument._steps) > start:
+        # Inline proofs have no child frame. Use the same local expression
+        # as the argument mapper, including any embedded proof operations.
+        units = _proof_units('@[' + ''.join(argument._transcript_parts[3 * start:]) + ']')
+    else:
+        return
+    if units is not None:
+        row['proofUnits'] = units
+        if header is not None:
+            rows[header]['proofUnits'] = units
 
 
 '''
@@ -77,13 +118,16 @@ def install(html):
     marker = '     if(valid&&header.polished)target.polished=header.polished;'
     html = once(html, marker, marker + '''
      if(valid&&header.proofCost)target.proofCost=header.proofCost;
-     else delete target.proofCost;''')
+     else delete target.proofCost;
+     if(valid&&Number.isSafeInteger(header.proofUnits))target.proofUnits=header.proofUnits;
+     else delete target.proofUnits;''')
     anchor = 'def _uniform_diagnostics(row, argument, start, fixed, body, ending, rows):'
     html = once(html, anchor, RUNTIME + anchor)
     marker = '                    _uniform_diagnostics(row, A, before, scopes.table[prior_slot], body, ending, rows)'
     return once(html, marker, marker + '''
                     try:
-                        _editor_proof_cost(row, rows, index, A, before, ending, strictRows)
+                        _editor_proof_cost(row, rows, index, A, before, ending, strictRows,
+                                           frame is not None and frame.parent is not None)
                     except (AttributeError, TypeError, KeyError, IndexError, ValueError):
                         # Unavailable costs must never change the proof verdict.
                         pass''')

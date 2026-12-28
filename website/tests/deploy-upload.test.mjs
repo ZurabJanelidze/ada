@@ -8,7 +8,8 @@ import {fileURLToPath} from 'node:url';
 
 // Exercise the actual Terminal entry point in an isolated environment. Only
 // Node, dirname and the two recording shims are on PATH. Never load credentials.
-function release(t, args = [], {production = true, isolated = false} = {}) {
+function release(t, args = [], {production = true, isolated = false, auth = '', terminal = false,
+                                apiToken = false, success = production} = {}) {
   const bin = mkdtempSync(join(tmpdir(), 'ada-upload-test-'));
   t.after(() => rmSync(bin, {recursive:true, force:true}));
   let script = fileURLToPath(new URL('../deploy.sh', import.meta.url));
@@ -16,7 +17,7 @@ function release(t, args = [], {production = true, isolated = false} = {}) {
     // No release checks, editor catalogue, Python, checker or RH rehearsal.
     const site = join(bin, 'site');
     mkdirSync(join(site, 'tools'), {recursive:true});
-    for (const file of ['deploy.sh', 'tools/deploy.mjs', 'tools/d1-receipt.mjs', 'wrangler.jsonc'])
+    for (const file of ['deploy.sh', 'tools/deploy.mjs', 'tools/cloudflare-access.mjs','tools/d1-receipt.mjs', 'wrangler.jsonc'])
       copyFileSync(new URL('../'+file, import.meta.url), join(site, file));
     script = join(site, 'deploy.sh');
     if (args.includes('--check-rh')) {
@@ -45,7 +46,8 @@ function release(t, args = [], {production = true, isolated = false} = {}) {
   writeFileSync(trace, '');
   symlinkSync(process.execPath, join(bin, 'node'));
   symlinkSync('/usr/bin/dirname', join(bin, 'dirname'));
-  writeFileSync(join(bin, 'offline.cjs'), 'globalThis.fetch = () => process.exit(93);');
+  writeFileSync(join(bin, 'offline.cjs'), 'globalThis.fetch = () => process.exit(93);' +
+    (terminal ? 'Object.defineProperty(process.stdin,"isTTY",{value:true});' : ''));
   writeFileSync(join(bin, 'git'), `#!/bin/bash
 echo "git $*" >> "$TRACE"
 case "$1" in
@@ -62,7 +64,21 @@ case "$1 $2" in
   "pages functions") exit 0 ;;
   "whoami --json") echo '{"loggedIn":true,"authType":"User API Token"}' ;;
   "pages project") echo '[{"Project Name":"ada-library","Git Provider":"No","Project Domains":"ada-library.pages.dev"}]' ;;
-  "d1 list") echo '[{"name":"ada-library","uuid":"fake-binding"}]' ;;
+  "login --scopes")
+    [[ "$*" == "login --scopes account:read user:read pages:write d1:write" ]] || exit 91
+    [[ "$AUTH" != cancelled ]] || exit 1
+    echo ok > "$HOME/login" ;;
+  "d1 list")
+    if [[ "$AUTH" == offline ]]; then
+      echo 'Failed to fetch auth token: TypeError: fetch failed' >&2
+      exit 1
+    fi
+    if [[ -n "$AUTH" && ( ! -f "$HOME/login" || "$AUTH" == rejected ) ]]; then
+      echo 'Failed to fetch auth token: 400 Bad Request' >&2
+      echo "In a non-interactive environment, it's necessary to set a CLOUDFLARE_API_TOKEN environment variable for wrangler to work." >&2
+      exit 1
+    fi
+    echo '[{"name":"ada-library","uuid":"fake-binding"}]' ;;
   "d1 migrations") exit 0 ;;
   "d1 execute")
     case "$*" in
@@ -81,15 +97,16 @@ esac
 `, {mode:0o700});
   const run = spawnSync('/bin/bash', [script, ...args], {
     cwd:bin, encoding:'utf8', timeout:30000,
-    env:{HOME:bin, TMPDIR:bin, PATH:bin, CI:'1', TRACE:trace,
+    env:{HOME:bin, TMPDIR:bin, PATH:bin, CI:terminal?'':'1', TRACE:trace, AUTH:auth,
+      CLOUDFLARE_API_TOKEN:apiToken?'test-only':'',
       ADA_WRANGLER:join(bin, 'wrangler'), ADA_PYTHON:join(bin, 'no-python'),
       NODE_OPTIONS:'--require="' + join(bin, 'offline.cjs') + '"'}
   });
   assert.ifError(run.error);
-  assert.equal(run.status, production ? 0 : 1, run.stdout + run.stderr);
+  assert.equal(run.status, success ? 0 : 1, run.stdout + run.stderr);
   const commands = readFileSync(trace, 'utf8');
   if (!args.includes('--publish-rh')) assert.doesNotMatch(commands, /^wrangler d1 execute/m);
-  if (!args.includes('--migrate'))
+  if (!args.includes('--migrate') && !auth)
     assert.doesNotMatch(commands, /^wrangler (whoami|login|pages project|deploy --dry-run|pages functions build)/m);
   return {commands, stdout:run.stdout, stderr:run.stderr};
 }
@@ -143,4 +160,32 @@ test('only an explicit migration applies schema updates and it uploads nothing',
   const {commands} = release(t, ['--migrate']);
   assert.match(commands, /^wrangler d1 migrations apply DB --remote/m);
   assert.doesNotMatch(commands, /^(git |wrangler (pages )?deploy)/m);
+});
+
+test('an expired browser session prompts in Terminal, retries the read and uploads only once', t => {
+  const {commands, stdout} = release(t, [], {isolated:true, auth:'expired', terminal:true});
+  assert.match(stdout, /Cloudflare window/);
+  assert.deepEqual(commands.trim().split('\n').filter(c=>c.startsWith('wrangler ')), [
+    'wrangler d1 list --json',
+    'wrangler login --scopes account:read user:read pages:write d1:write',
+    'wrangler d1 list --json',
+    'wrangler pages deploy public --project-name ada-library --bundle'
+  ]);
+  assert.equal(commands.match(/^git push /gm)?.length,1);
+});
+
+test('failed renewals cannot loop or reach a write', t => {
+  for(const auth of ['cancelled','rejected']){
+    const {commands} = release(t, [], {isolated:true, auth, terminal:true, success:false});
+    assert.equal(commands.match(/^wrangler login /gm)?.length,1);
+    assert.equal(commands.match(/^wrangler d1 list /gm)?.length,auth==='cancelled'?1:2);
+    assert.doesNotMatch(commands, /^(git |wrangler pages |wrangler d1 migrations)/m);
+  }
+});
+
+test('network failures, CI and explicit API credentials never open browser login', t => {
+  for(const options of [{auth:'offline',terminal:true},{auth:'expired'},{auth:'expired',apiToken:true,terminal:true}]){
+    const {commands} = release(t, [], {isolated:true, ...options, success:false});
+    assert.equal(commands.trim(),'wrangler d1 list --json');
+  }
 });
