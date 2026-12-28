@@ -1,10 +1,8 @@
-// The graph has one movable card per visible heading or result. A collapsed
+// The graph has one movable node per visible heading or result. A collapsed
 // heading owns every result below it. The server derives the edges again
 // from the manuscript and receives only the final result-to-part map.
 (() => {
   'use strict';
-  const W=226,H=116;
-  const cell=([x,y])=>x+','+y;
   const count=(n,s)=>n+' '+s+(n===1?'':'s');
   const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const path=(d,size=17)=>'<svg width="'+size+'" height="'+size+'" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="'+d+'"/></svg>';
@@ -40,18 +38,19 @@
     return links.length===ids.length-1?'':'The parts are disconnected. Each part must connect to the tree through a citation or a formulator.';
   }
 
-  // Route longer arrows through the space between cards.
-  function route(a,b,index){
-    const [x,y]=[a[0]*W,a[1]*H],[u,v]=[b[0]*W,b[1]*H];
-    const dx=Math.sign(u-x),dy=Math.sign(v-y),k=(index%5-2)*3;
-    if(y===v&&Math.abs(x-u)===W)return 'M'+(x+dx*90)+' '+(y+k)+'H'+(u-dx*94);
-    if(x===u&&Math.abs(y-v)===H)return 'M'+(x+k)+' '+(y+dy*36)+'V'+(v-dy*40);
-    if(x===u){
-      const mid=x+dy*(W/2+k);
-      return 'M'+(x+dy*90)+' '+(y+k)+'H'+mid+'V'+(v-k)+'H'+(u+dy*94);
-    }
-    const side=dy||-dx,mid=v-side*(H/2+k);
-    return 'M'+(x+dx*90)+' '+(y+k)+'H'+(x+dx*(W/2+k))+'V'+mid+'H'+(u+k)+'V'+(v-side*40);
+  // Bend in the moving edge's own frame. Reversing direction puts a
+  // reciprocal arrow on the other side, even as nodes pass one another.
+  function route(a,b,r1,r2,opposite=false){
+    const [x,y]=a,[u,v]=b,dx=u-x,dy=v-y,d=Math.hypot(dx,dy);
+    if(d<1)return null;
+    const clearance=Math.max(r1,r2)+15;
+    const bow=Math.max(d*(opposite ? .34 : .2)/(1+d/980),
+      Math.sqrt(Math.max(0,clearance*clearance-d*d/4)));
+    const cx=(x+u)/2+dy*bow/d,cy=(y+v)/2-dx*bow/d;
+    // Clip along the two tangents so that the arrow points directly at
+    // its node and leaves room for the marker tip, even at close range.
+    const reach=Math.hypot(d/2,bow),start=(r1+2)/reach,end=(r2+5)/reach;
+    return [[x+(cx-x)*start,y+(cy-y)*start],[cx,cy],[u+(cx-u)*end,v+(cy-v)*end]];
   }
   function marker(name,color){
     return '<marker id="ts-'+name+'" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10L2 5Z" fill="'+color+'"/></marker>';
@@ -110,7 +109,9 @@
     let phase='load',request=null,dirty=false;
     const history=[],future=[];
     let nodes=[],source=[],tops=[],leaves=[],edges=[],warnings=[],dependents=[],saved;
-    let positions=new Map(),regions=new Map(),expanded=new Set(),selected=null;
+    let positions=new Map(),members=new Map(),regions=[],expanded=new Set(),selected=null;
+    let labelSides=new Map(),partLayout='';
+    const hitTest=document.createElement('canvas').getContext('2d');
     let ids=[],registry=new Map(),serial=0,active,continuation,editing,draw=false;
     let projected=[],summary,drag=null,reviewed=null;
     let partGraph=false,partPositions=new Map();
@@ -122,7 +123,10 @@
     const chip=id=>'<span class="ts-chip" style="--tint:'+color(id)+'">'+number(id)+'</span>';
     const group=i=>nodes[i].kind!=='result';
     const label=i=>nodes[i].label||nodes[i].text||nodes[i].kind;
-    const assigned=i=>regions.get(cell(positions.get(i)))||'';
+    const assigned=i=>members.get(i)||'';
+    const graph=()=>partGraph?partPositions:positions;
+    const radius=i=>typeof i==='string'?20:({section:15,subsection:12,result:9}[nodes[i].kind]||10);
+    const keyOf=el=>el.dataset.theory||Number(el.dataset.node);
     function changePhase(next){
       phase=next;
       $('work').hidden=$('tools').hidden=phase!=='graph';
@@ -168,7 +172,7 @@
     dialog.addEventListener('keydown',e=>{
       e.stopPropagation();
       if(e.target.matches('input,textarea,select')||phase!=='graph')return;
-      if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();undo(e.shiftKey)}
+      if(!drag&&(e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();undo(e.shiftKey)}
       if(e.key==='Escape'&&drag){e.preventDefault();endDrag(true)}
     });
     dialog.showModal();
@@ -208,12 +212,28 @@
       place(tops.filter(i=>nodes[i].count));
       redraw(true);
     }
+    // Only the starting layout uses manuscript order. Coordinates are in
+    // graph pixels and never rounded to a slot when the author moves a node.
     function place(indices,destination=positions){
-      const ratio=board.clientWidth/Math.max(board.clientHeight-120,220);
-      const cols=Math.min(indices.length,Math.max(2,Math.round(Math.sqrt(indices.length*ratio*H/W))));
+      const ratio=board.clientWidth/Math.max(board.clientHeight-100,220);
+      const cols=Math.min(indices.length,Math.max(2,Math.round(Math.sqrt(indices.length*ratio*.65))));
+      const compact=board.clientWidth<=510;
+      // For a dense set of headings, leave the centre open for arrows.
+      if(!compact&&indices.length>=7&&indices.length<=20&&source.length>indices.length*2){
+        const w=Math.max(334,indices.length*23),h=Math.max(205,indices.length*14);
+        indices.forEach((i,j)=>{
+          const a=2*Math.PI*(j+.5)/indices.length-Math.PI;
+          destination.set(i,[w*Math.cos(a),h*Math.sin(a)]);
+        });
+        return;
+      }
+      const width=compact?165:indices.length<=8?230:192;
+      const rise=compact?116:indices.length<=8?170:130;
       indices.forEach((i,j)=>{
-        const y=Math.floor(j/cols);
-        destination.set(i,[y%2?cols-1-j%cols:j%cols,y]);
+        const row=Math.floor(j/cols),n=Math.min(cols,indices.length-row*cols);
+        const col=row%2?n-1-j%cols:j%cols;
+        destination.set(i,[(col+(cols-n)/2+.26*(row%2))*width,
+          row*rise+Math.cos((col+.55*row)*Math.PI*.8)*rise*.14]);
       });
     }
     function restore(){
@@ -225,7 +245,7 @@
       ids=saved.parts.map(p=>p.id);
       registry=new Map(saved.parts.map(p=>[p.id,{...p}]));
       active=continuation=ids[0];
-      positions.clear();regions.clear();expanded.clear();selected=null;editing=null;
+      positions.clear();members.clear();regions=[];labelSides.clear();expanded.clear();selected=null;editing=null;partGraph=false;
       // Expand only the headings whose descendants have different parts.
       const parts=new Map();
       function part(i){
@@ -244,11 +264,12 @@
       }
       tops.forEach(show);
       place(present);
-      for(const i of present)if(parts.get(i))regions.set(cell(positions.get(i)),parts.get(i));
+      for(const i of present)if(parts.get(i))assign(i,parts.get(i));
       redraw(true);
     }
     function snapshot(){
-      return {positions:new Map(positions),regions:new Map(regions),expanded:new Set(expanded),
+      return {camera:{...point},positions:new Map(positions),members:new Map(members),regions:[...regions],expanded:new Set(expanded),
+        partGraph,partPositions:new Map(partPositions),partLayout,labelSides:new Map(labelSides),
         ids:[...ids],registry:new Map(registry),active,continuation,selected};
     }
     function record(){
@@ -262,60 +283,54 @@
       const entry=(redo?future:history).pop();
       if(!entry)return;
       (redo?history:future).push(snapshot());
-      ({positions,regions,expanded,ids,registry,active,continuation,selected}=entry);
-      draw=false;editing=null;notice('');redraw(true);
+      ({positions,members,regions,expanded,ids,registry,active,continuation,selected,partGraph,partPositions,partLayout,labelSides}=entry);
+      Object.assign(point,entry.camera);
+      draw=false;editing=null;notice('');redraw();camera();
     }
-    // Opening a heading puts its children in nearby vacant cells. Keep
-    // every other node, including hand-placed ones, where it was.
-    function expand(i,occupied){
+    // Fan out around a heading, leaving every hand-placed node in place.
+    function expand(i){
       if(!group(i)||expanded.has(i))return;
       expanded.add(i);
       const [cx,cy]=positions.get(i),id=assigned(i);
       const children=nodes[i].children.filter(j=>nodes[j].count);
-      let next=0;
-      for(let r=1;next<children.length;r++){
-        for(let y=r;y>=-r&&next<children.length;y--){
-          for(let x=-r;x<=r&&next<children.length;x+=Math.abs(y)===r?1:2*r){
-            const pos=[cx+x,cy+y],key=cell(pos);
-            if(occupied.has(key)||(regions.has(key)&&regions.get(key)!==id))continue;
-            occupied.add(key);positions.set(children[next++],pos);
-            if(id)regions.set(key,id);
-          }
-        }
+      let k=0;
+      for(const j of children){
+        let pos;
+        do{
+          const angle=k*2.39996323+Math.PI/2,r=Math.sqrt(1+k++/3);
+          pos=[cx+Math.cos(angle)*168*r,cy+Math.sin(angle)*103*r];
+        }while(crowded(pos));
+        positions.set(j,pos);assign(j,id);
       }
+    }
+    function crowded([x,y]){
+      for(const [a,b] of positions.values()){
+        if(Math.abs(x-a)<140&&Math.abs(y-b)<85)return true;
+      }
+      return false;
     }
     function fold(i){
       if(!expanded.delete(i))return;
       for(const j of nodes[i].children)if(positions.has(j)){
-        fold(j);regions.delete(cell(positions.get(j)));positions.delete(j);if(selected===j)selected=i;
+        fold(j);members.delete(j);positions.delete(j);if(selected===j)selected=i;
       }
     }
     function toggle(i){
       record();selected=i;
-      if(expanded.has(i))fold(i);
-      else expand(i,new Set([...positions.values()].map(cell)));
+      if(expanded.has(i))fold(i);else expand(i);
       redraw(true);
     }
     function level(depth){
       partGraph=draw=false;
       if(atLevel(depth)){redraw(true);return}
       record();
-      // Lay out whole-level views in manuscript order. Expanding one
-      // heading with its + button leaves the hand-arranged layout alone.
-      const order=[],parts=new Map();
-      expanded.clear();
-      function visit(i,parentPart){
-        if(!nodes[i].count)return;
-        const id=positions.has(i)?assigned(i):parentPart;
-        parts.set(i,id);order.push(i);
-        if(group(i)&&depth>(nodes[i].kind==='section'?0:1)){
-          expanded.add(i);nodes[i].children.forEach(j=>visit(j,id));
-        }
+      function visit(i){
+        if(!nodes[i].count||!group(i))return;
+        if(depth>(nodes[i].kind==='section'?0:1)){
+          expand(i);nodes[i].children.forEach(visit);
+        }else fold(i);
       }
-      tops.forEach(i=>visit(i,''));
-      positions.clear();regions.clear();place(order);
-      if(selected!=null&&!positions.has(selected))selected=null;
-      for(const i of order)assign(i,parts.get(i));
+      tops.forEach(visit);
       redraw(true);
     }
     function atLevel(depth){
@@ -326,17 +341,15 @@
         record();
         const family=[];
         for(let j=nodes[i].up;j!=null;j=nodes[j].up)family.unshift(j);
-        const occupied=new Set([...positions.values()].map(cell));
-        for(const j of family)expand(j,occupied);
+        for(const j of family)expand(j);
       }
       draw=partGraph=false;editing=null;selected=i;
       redraw();center(i);board.focus({preventScroll:true});
       $('work').scrollTop=0;
     }
     function assign(i,id){
-      const key=cell(positions.get(i));
-      if(id)regions.set(key,id);
-      else regions.delete(key);
+      if(id)members.set(i,id);
+      else members.delete(i);
     }
     // Projection is always derived from leaf assignments, even when an
     // expanded heading and its visible descendants occupy different parts.
@@ -378,18 +391,23 @@
 
     function camera(){
       plane.style.transform='translate('+point.x+'px,'+point.y+'px) scale('+point.z+')';
+      plane.style.setProperty('--ts-enlarge',Math.min(5,Math.max(1,.95/point.z)));
+      plane.classList.toggle('ts-dense',point.z<.48&&graph().size>30);
       $('zoom').textContent=Math.round(point.z*100)+'%';
     }
     function fit(){
-      if(!positions.size)return;
+      if(!graph().size)return;
       let l=Infinity,r=-Infinity,t=Infinity,b=-Infinity;
-      for(const [x,y] of (partGraph?partPositions:positions).values()){
-        l=Math.min(l,x);r=Math.max(r,x);t=Math.min(t,y);b=Math.max(b,y);
+      for(const [i,[x,y]] of graph()){
+        const rad=radius(i)+6,box=tags.get(i).box;
+        l=Math.min(l,x-rad,box.l);r=Math.max(r,x+rad,box.r);
+        t=Math.min(t,y-rad,box.t);b=Math.max(b,y+rad,box.b);
       }
       const w=board.clientWidth,h=board.clientHeight;
-      point.z=Math.min(1.18,(w-32)/((r-l+1)*W),Math.max(80,h-102)/((b-t+1)*H));
-      point.x=(w-(l+r)*W*point.z)/2;
-      point.y=(h-(t+b)*H*point.z)/2;
+      point.z=w<510?Math.min(1.2,(w-16)/(r-l+16),Math.max(90,h-86)/(b-t+14)):
+        Math.min(1.25,(w-32)/(r-l+45),Math.max(90,h-106)/(b-t+46));
+      point.x=(w-(l+r)*point.z)/2;
+      point.y=(h-(t+b)*point.z)/2-6;
       camera();
     }
     function zoom(factor,x=board.clientWidth/2,y=board.clientHeight/2){
@@ -398,53 +416,70 @@
       point.z=z;camera();
     }
     function center(i){
-      const [x,y]=(partGraph?partPositions:positions).get(i);
+      const [x,y]=graph().get(i);
       point.z=Math.max(.85,point.z);
-      point.x=board.clientWidth/2-x*W*point.z;point.y=board.clientHeight/2-y*H*point.z;
+      point.x=board.clientWidth/2-x*point.z;point.y=board.clientHeight/2-y*point.z;
       camera();
     }
     function renderRegions(){
-      const shapes=new Map(ids.map(id=>[id,{fill:'',border:'',labels:''}]));
-      for(const [key,id] of regions){
-        const [x,y]=key.split(',').map(Number),shape=shapes.get(id);
-        const a=x*W-W/2,b=y*H-H/2;
-        const different=(u,v)=>regions.get(u+','+v)!==id;
-        shape.fill+='M'+a+' '+b+'h'+W+'v'+H+'h-'+W+'Z';
-        if(different(x-1,y)){
-          shape.border+='M'+a+' '+b+'v'+H;
-          if(different(x,y-1))shape.labels+='<text x="'+(a+7)+'" y="'+(b+14)+'">PART '+number(id)+'</text>';
-        }
-        if(different(x+1,y))shape.border+='M'+(a+W)+' '+b+'v'+H;
-        if(different(x,y-1))shape.border+='M'+a+' '+b+'h'+W;
-        if(different(x,y+1))shape.border+='M'+a+' '+(b+H)+'h'+W;
-      }
-      $('regions').innerHTML=ids.map(id=>{
-        const s=shapes.get(id);
-        return '<g fill="'+color(id)+'"><path opacity=".115" d="'+s.fill+'"/><path stroke="'+color(id)+'" fill="none" stroke-width="1.7" d="'+s.border+'"/>'+s.labels+'</g>';
-      }).join('');
+      $('regions').innerHTML=regions.map(({id,d})=>
+        '<path d="'+d+'" fill-rule="evenodd" stroke="'+color(id)+'" fill="'+color(id)+
+        '" fill-opacity=".11" stroke-width="1.7"><title>'+esc(name(id))+'</title></path>').join('');
+    }
+
+    // Keep path elements and an adjacency index. Only incident curves need
+    // to change while moving one node, even in a large results graph.
+    const incident=new Map();
+    function connect(line){
+      const {from,to,opposite,el}=line;
+      const curve=route(graph().get(from),graph().get(to),radius(from),radius(to),opposite);
+      line.curve=curve;
+      el.setAttribute('d',curve?'M'+curve[0]+'Q'+curve[1]+' '+curve[2]:'');
     }
     function renderEdges(){
-      let regular='',highlight='';
-      const family=selection();
-      projected.forEach(({from,to,n},index)=>{
-        const focus=family.has(from)||family.has(to);
-        const d=route(positions.get(from),positions.get(to),index);
-        const attr=focus?'stroke="#fff4ad" stroke-width="2.4" marker-end="url(#ts-focus)"':'stroke="#b2bad6" stroke-width="1.6" marker-end="url(#ts-arrow)"';
-        const edge='<path d="'+d+'" '+attr+'><title>'+esc(label(from))+' → '+esc(label(to))+' · '+n+'</title></path>';
-        if(focus)highlight+=edge;
-        else regular+=edge;
+      const links=partGraph?edges:projected,family=partGraph?new Set():selection();
+      const directed=new Set(links.map(e=>e.from+'>'+e.to));
+      const normal=[],focus=[];
+      for(const edge of links)(family.has(edge.from)||family.has(edge.to)?focus:normal).push(edge);
+      const edgeHTML=({from,to,n})=>{
+        const title=partGraph?name:label;
+        return '<path><title>'+esc(title(from))+' → '+esc(title(to))+' · '+n+'</title></path>';
+      };
+      const opacity=family.size ? .2 : Math.min(.83,Math.max(.32,3.9/Math.sqrt(links.length||1)));
+      $('edges').innerHTML='<g stroke="#b2bad6" stroke-width="'+(partGraph?2.25:1.65)+'" marker-end="url(#ts-arrow)" style="--ts-fade:'+
+        opacity+'">'+normal.map(edgeHTML).join('')+'</g>'+
+        '<g stroke="#fff4ad" stroke-width="2.3" marker-end="url(#ts-focus)">'+focus.map(edgeHTML).join('')+'</g>';
+      incident.clear();
+      const paths=$('edges').querySelectorAll('path');
+      [...normal,...focus].forEach(({from,to},k)=>{
+        const line={from,to,opposite:directed.has(to+'>'+from),el:paths[k]};
+        for(const key of [from,to]){
+          if(!incident.has(key))incident.set(key,[]);
+          incident.get(key).push(line);
+        }
+        connect(line);
       });
-      $('edges').innerHTML='<g opacity="'+(selected!=null?'.22':'.84')+'">'+regular+'</g>'+highlight;
     }
+    // Hovering traces one node without disturbing the selected result.
+    function traceIncident(e,on){
+      const node=e.target.closest('.ts-node');
+      if(!node||node.contains(e.relatedTarget)||draw||(!partGraph&&selected!=null))return;
+      for(const {el} of incident.get(keyOf(node))||[])el.classList.toggle('ts-near',on);
+    }
+    board.addEventListener('pointerover',e=>traceIncident(e,true));
+    board.addEventListener('pointerout',e=>traceIncident(e,false));
     function selection(){
       const family=new Set();
       function include(i){family.add(i);if(expanded.has(i))nodes[i].children.forEach(include)}
       if(selected!=null)include(selected);
       return family;
     }
-    // Give each prerequisite a column before its dependents. Even when
-    // there is a cycle, keep all parts visible for diagnosis.
-    function drawParts(){
+    // Place prerequisites before their dependents. Preserve adjustments
+    // to the parts view while its set of nodes and connections is unchanged.
+    function layoutParts(){
+      const key=ids.join(',')+'|'+edges.map(e=>e.from+'>'+e.to).sort().join(',');
+      if(key===partLayout)return;
+      partLayout=key;
       partPositions=new Map();
       const pending=new Map(ids.map(id=>[id,0])),levels=[];
       for(const {to} of edges)pending.set(to,pending.get(to)+1);
@@ -456,34 +491,99 @@
         for(const {from,to} of edges)if(row.includes(from))pending.set(to,pending.get(to)-1);
       }
       if(pending.size||levels.length<2)place(ids,partPositions);
-      else levels.forEach((row,x)=>row.forEach((id,y)=>partPositions.set(id,[x,y])));
-      $('regions').replaceChildren();
-      $('edges').innerHTML=edges.map(({from,to,n},k)=>{
-        const d=route(partPositions.get(from),partPositions.get(to),k);
-        return '<path d="'+d+'" stroke="#b2bad6" stroke-width="2.3" marker-end="url(#ts-arrow)"><title>'+
-          esc(name(from))+' → '+esc(name(to))+' · '+n+'</title></path>';
-      }).join('');
-      $('nodes').innerHTML=ids.map(id=>{
-        const [x,y]=partPositions.get(id);
-        return '<div class="ts-node" data-theory="'+esc(id)+'" style="left:'+x*W+'px;top:'+y*H+'px;--tint:'+color(id)+'">'+
-          '<button class="ts-pick" aria-pressed="'+(active===id)+'" title="'+esc(name(id))+'"><span><b>'+number(id)+'</b>'+
-          count(summary.counts.get(id),'result')+'</span><strong>'+esc(name(id))+'</strong></button></div>';
-      }).join('');
+      else levels.forEach((row,x)=>row.forEach((id,y)=>partPositions.set(id,[x*250,(y-(row.length-1)/2)*144])));
+    }
+
+    // Float labels around the node. Prefer unobstructed space, then avoid
+    // the curve leaving the node and the incoming arrowheads. Dragging a
+    // name chooses a side explicitly, independent of the partition.
+    const tags=new Map();
+    let narrow=false;
+    const sides=[[1,0],[1,1],[0,1],[-1,1],[-1,0],[-1,-1],[0,-1],[1,-1]];
+    function tagBox(i,side){
+      const {w,h}=tags.get(i),[x,y]=graph().get(i);
+      const [dx,dy]=Array.isArray(side)?side:sides[side];
+      const gap=radius(i)+7;
+      const l=x+dx*(gap+w/2)-w/2;
+      const t=y+dy*(gap+h/2)-h/2;
+      return {l,t,r:l+w,b:t+h};
+    }
+    function edgePenalty(i,box){
+      let score=0;
+      for(const {from,curve} of incident.get(i)||[]){
+        if(!curve)continue;
+        const [a,c,b]=curve;
+        for(const d of [.04,.18,.36,.55,.75]){
+          const v=i===from?d:1-d,u=1-v;
+          const x=u*u*a[0]+2*u*v*c[0]+v*v*b[0],y=u*u*a[1]+2*u*v*c[1]+v*v*b[1];
+          if(x>box.l-4&&x<box.r+4&&y>box.t-4&&y<box.b+4){score+=d<.2?14:6;break}
+        }
+      }
+      return score;
+    }
+    function placeTag(i,nearby){
+      const tag=tags.get(i),[x,y]=graph().get(i);
+      let box,best=Infinity;
+      if(labelSides.has(i))box=tagBox(i,labelSides.get(i));
+      else for(const side of [2,6,0,4,1,3,7,5]){
+        const option=tagBox(i,side);
+        let score=edgePenalty(i,option);
+        if(narrow&&sides[side][0])score+=28;
+        for(const other of nearby){
+          if(other.i===i||option.r+4<other.l||option.l-4>other.r||option.b+4<other.t||option.t-4>other.b)continue;
+          score+=other.disc?1000:120;
+        }
+        if(score<best){box=option;best=score}
+        if(!score)break;
+      }
+      tag.box={i,...box};
+      tag.el.style.transformOrigin=(x<box.l?'left':x>box.r?'right':'center')+' '+
+        (y<box.t?'top':y>box.b?'bottom':'center');
+      tag.el.style.left=(box.l-x+radius(i))+'px';
+      tag.el.style.top=(box.t-y+radius(i))+'px';
+    }
+    function arrangeTags(){
+      tags.clear();
+      narrow=board.clientWidth<=510;
+      for(const node of $('nodes').children){
+        const el=node.querySelector('.ts-label');
+        tags.set(keyOf(node),{el,w:el.offsetWidth,h:el.offsetHeight});
+      }
+      const obstacles=[];
+      for(const [i,[x,y]] of graph()){
+        const r=radius(i)+4;
+        obstacles.push({i,disc:true,l:x-r,r:x+r,t:y-r,b:y+r});
+      }
+      // An explicitly placed name takes precedence over automatic ones.
+      for(const manual of [true,false])for(const i of graph().keys()){
+        if(labelSides.has(i)!==manual)continue;
+        placeTag(i,obstacles);
+        obstacles.push(tags.get(i).box);
+      }
+    }
+    function nodeHTML(i,[x,y]){
+      const part=typeof i==='string',heading=!part&&group(i);
+      const id=part?i:assigned(i),open=!part&&expanded.has(i);
+      const text=part?name(i):label(i);
+      const n=nodes[i];
+      const info=part?count(summary.counts.get(id),'result'):heading?
+        (n.kind==='section'?'Section':'Subsection')+' · '+count(n.count,'result'):n.text||'';
+      const title=esc([text,info,part?'':id?name(id):'Unassigned'].filter(Boolean).join(' · '));
+      const hint=(open?'Collapse and assign all descendants to this node’s part':'Expand')+' '+text;
+      return '<div class="ts-node" '+(part?'data-theory="'+esc(i)+'"':'data-node="'+i+'"')+
+        ' data-kind="'+(part?'part':n.kind)+'" data-open="'+open+'" style="left:'+x+'px;top:'+y+
+        'px;--r:'+radius(i)+'px;--tint:'+color(id)+'">'+
+        '<button type="button" class="ts-pick" aria-pressed="'+(part?active===i:selected===i)+
+        '" title="'+title+'" aria-label="'+title+'">'+(id?number(id):'')+'</button>'+
+        '<span class="ts-label" title="'+title+' · Drag to place the name. Alt-click for automatic placement."><button type="button" class="ts-caption" tabindex="-1">'+esc(text)+'</button>'+
+        (heading?'<button type="button" class="ts-toggle" aria-expanded="'+open+'" title="'+esc(hint)+'" aria-label="'+esc(hint)+'">'+
+          (open?icons.less:icons.add)+'</button>':'')+'</span></div>';
     }
     function renderNodes(){
-      if(partGraph){drawParts();return}
-      $('nodes').innerHTML=[...positions].map(([i,[x,y]])=>{
-        const n=nodes[i],id=assigned(i),open=expanded.has(i);
-        const head=group(i)?(n.kind==='section'?'Section':'Subsection')+' · '+count(n.count,'result'):n.label||'Result';
-        const body=group(i)?label(i):n.text||label(i);
-        const hint=group(i)?(open?'Collapse and move all descendants to this card’s part':'Expand')+' '+label(i):'';
-        return `<div class="ts-node" data-node="${i}" style="left:${x*W}px;top:${y*H}px;--tint:${color(id)}" data-open="${open}">
-          <button type="button" class="ts-pick" aria-pressed="${selected===i}" title="${esc(head+' · '+body+' · '+(id?name(id):'Unassigned'))}">
-            <span>${id?'<b>'+number(id)+'</b>':''}${esc(head)}</span><strong>${esc(body)}</strong>
-          </button>
-          ${group(i)?'<button type="button" class="ts-toggle" aria-expanded="'+open+'" title="'+esc(hint)+'" aria-label="'+esc(hint)+'">'+(open?icons.less:icons.add)+'</button>':''}
-        </div>`;
-      }).join('');
+      if(partGraph){layoutParts();$('regions').replaceChildren()}
+      renderEdges();
+      $('nodes').innerHTML=Array.from(graph(),([i,pos])=>nodeHTML(i,pos)).join('');
+      arrangeTags();
     }
     function toolbar(){
       const drawButton=$('draw');
@@ -493,8 +593,8 @@
       drawButton.style.setProperty('--tint',color(active));
       drawButton.lastElementChild.textContent=draw?'Cancel':partGraph?'Back':'Draw region';
       board.classList.toggle('ts-drawing',draw);
-      $('guide').textContent=draw?'Drag a rectangle to mark Part '+number(active)+'. It will include each card you touch.':'A → B means B cites A or uses a formulator from A.';
-      if(partGraph)$('guide').textContent='A → B means Part B inherits Part A.';
+      $('guide').textContent=draw?'Draw a loop or drag a rectangle around the nodes for Part '+number(active)+'.':'A → B means B cites A or uses a formulator from A.';
+      if(partGraph)$('guide').textContent='A → B means Part B inherits Part A. Drag nodes to rearrange the tree.';
       dialog.querySelector('[data-action="undo"]').disabled=!history.length;
       dialog.querySelector('[data-action="redo"]').disabled=!future.length;
       dialog.querySelectorAll('[data-level]').forEach(button=>{
@@ -530,11 +630,11 @@
         return;
       }
       if(selected==null){
-        detail.innerHTML='<p><strong>Choose a part, then draw around its cards.</strong> Drag cards to rearrange them, or select one to assign it. Use + to expand. Collapsing a heading moves all its results into its part.</p>';
+        detail.innerHTML='<p><strong>Drag nodes to arrange the graph.</strong> Drag a name to move it around its node. Choose a part and draw around its nodes. Use + to expand a heading.</p>';
         return;
       }
       const i=selected,n=nodes[i],id=assigned(i);
-      const info=expanded.has(i)?'Collapsing assigns all '+count(n.count,'result')+' to this part.':group(i)?'Moving this card assigns all '+count(n.count,'result')+'.':n.text||'';
+      const info=expanded.has(i)?'Collapsing assigns all '+count(n.count,'result')+' to this part.':group(i)?'Moving this node assigns all '+count(n.count,'result')+'.':n.text||'';
       const trail=[label(i)];
       for(let j=n.up;j!=null;j=nodes[j].up)trail.unshift(label(j));
       detail.innerHTML='<div class="ts-selection"><strong>'+esc(trail.join(' › '))+'</strong>'+connections()+'<p>'+esc(info)+'</p></div>'+
@@ -647,7 +747,7 @@
     }
     function redraw(rescale=false){
       project();
-      if(!partGraph){renderRegions();renderEdges()}
+      if(!partGraph)renderRegions();
       renderNodes();renderDetail();renderAside();toolbar();
       if(rescale)fit();
     }
@@ -755,7 +855,8 @@ Older editions will stay available. Existing private drafts will stay unchanged.
         case 'add':record();active=newPart();draw=false;redraw();aside.querySelector('[data-active=true]').scrollIntoView({block:'nearest'});break;
         case 'remove':{
           record();
-          for(const [key,id] of regions)if(id===editing)regions.delete(key);
+          regions=regions.filter(region=>region.id!==editing);
+          for(const [i,id] of members)if(id===editing)members.delete(i);
           ids=ids.filter(id=>id!==editing);
           if(continuation===editing)continuation=ids[0];
           active=ids[0];editing=null;redraw();break;
@@ -780,6 +881,11 @@ Older editions will stay available. Existing private drafts will stay unchanged.
       if(button.dataset.action){handle(button.dataset.action,button);return}
       if(button.dataset.level!=null){level(Number(button.dataset.level));return}
       if(button.dataset.find!=null){reveal(Number(button.dataset.find));return}
+      if(button.matches('.ts-caption')&&e.altKey){
+        const i=keyOf(button.closest('.ts-node'));
+        if(labelSides.has(i)){record();labelSides.delete(i);arrangeTags();toolbar()}
+        return;
+      }
       const part=button.closest('[data-theory]');
       if(button.matches('.ts-choose')||part){
         active=part?part.dataset.theory:button.closest('[data-part]').dataset.part;
@@ -802,77 +908,169 @@ Older editions will stay available. Existing private drafts will stay unchanged.
         $('assign').focus({preventScroll:true});
       }
     });
-    // A rectangle paints whole cells. Adjacent rectangles of the same
-    // part form one region, and the last stroke wins on shared cells.
+    // Use the very same path for the preview, the boundary and containment.
+    // A direct drag draws a rounded rectangle. Closing a loop keeps the
+    // actual contour traced by the pointer, including concave boundaries.
     function locationInBoard(e){
       const rect=board.getBoundingClientRect();
       const x=e.clientX-rect.left,y=e.clientY-rect.top;
-      const col=Math.round((x-point.x)/point.z/W),row=Math.round((y-point.y)/point.z/H);
-      return {x,y,slot:[col,row]};
+      return {x,y,world:[(x-point.x)/point.z,(y-point.y)/point.z]};
     }
-    function rectangle(a,b){
-      const x=Math.min(a[0],b[0]),y=Math.min(a[1],b[1]);
-      return {x,y,w:Math.abs(a[0]-b[0])+1,h:Math.abs(a[1]-b[1])+1};
+    function outline(d){
+      const [a,b]=d.start.world,[x,y]=d.end.world;
+      const loop=d.trace.length>=5&&d.extent>14/point.z&&Math.hypot(x-a,y-b)<d.extent*.53;
+      if(loop){
+        let path='M'+a+' '+b;
+        for(let k=1;k<d.trace.length;k++){
+          const [u,v]=d.trace[k],[p,q]=d.trace[k+1]||[x,y];
+          path+='Q'+u+' '+v+' '+(u+p)/2+' '+(v+q)/2;
+        }
+        return path+'Q'+x+' '+y+' '+a+' '+b+'Z';
+      }
+      const pad=d.moved?5:26;
+      const l=Math.min(a,x)-pad,r=Math.max(a,x)+pad,t=Math.min(b,y)-pad,h=Math.max(b,y)+pad;
+      const k=Math.min(24,(r-l)/2,(h-t)/2);
+      return 'M'+(l+k)+' '+t+'H'+(r-k)+'Q'+r+' '+t+' '+r+' '+(t+k)+'V'+(h-k)+'Q'+r+' '+h+' '+(r-k)+' '+h+
+        'H'+(l+k)+'Q'+l+' '+h+' '+l+' '+(h-k)+'V'+(t+k)+'Q'+l+' '+t+' '+(l+k)+' '+t+'Z';
     }
-    let suppressClick=false;
+    const contains=(region,[x,y])=>hitTest.isPointInPath(region.path,x,y,'evenodd');
+    function regionAt(pos){
+      for(let i=regions.length-1;i>=0;i--)if(contains(regions[i],pos))return regions[i].id;
+      return '';
+    }
+    function droppedPart(d,pos){
+      const id=regionAt(pos);
+      return id===regionAt(d.anchor)?assigned(d.index):id;
+    }
+    // Leave stationary nodes alone. Only adjust a drop that would hide
+    // another node, preferring free space inside the requested region.
+    function freePoint(i,pos){
+      const available=([x,y])=>{
+        for(const [j,[u,v]] of graph()){
+          if(i!==j&&Math.hypot(x-u,y-v)<radius(i)+radius(j)+8)return false;
+        }
+        return true;
+      };
+      if(available(pos))return pos;
+      const zone=!partGraph&&regionAt(pos);
+      let fallback;
+      for(let r=6;r<400;r+=6){
+        for(let k=0;k<16;k++){
+          const angle=k*Math.PI/8;
+          const attempt=[pos[0]+r*Math.cos(angle),pos[1]+r*Math.sin(angle)];
+          if(!available(attempt))continue;
+          if(partGraph||regionAt(attempt)===zone)return attempt;
+          fallback??=attempt;
+        }
+        if(r>70&&fallback)break;
+      }
+      return fallback||pos;
+    }
+    let suppressClick=false,frame=0;
     board.addEventListener('pointerdown',e=>{
-      if(e.button!==0||drag||e.target.closest('.ts-camera')||!draw&&e.target.closest('.ts-toggle'))return;
-      const node=e.target.closest('[data-node]');
-      const start=locationInBoard(e);
-      drag={pointer:e.pointerId,start,end:start,origin:{...point},node,index:node?Number(node.dataset.node):null,
-        kind:draw?'draw':node?'move':'pan',moved:false};
-      // Capture on the pressed element so a stationary button still clicks.
+      if(e.button!==0||drag||e.target.closest('.ts-camera,.ts-shortcut')||!draw&&e.target.closest('.ts-toggle'))return;
+      const node=e.target.closest('.ts-node');
+      const start=locationInBoard(e),index=node?keyOf(node):null;
+      const kind=draw?'draw':!node?'pan':e.target.closest('.ts-label')?'label':'move';
+      drag={pointer:e.pointerId,start,end:start,origin:{...point},node,index,kind,moved:false,
+        anchor:graph().get(index),side:labelSides.get(index),trace:[start.world],extent:0};
       if(e.target.setPointerCapture&&e.isTrusted)e.target.setPointerCapture(e.pointerId);
     });
-    board.addEventListener('pointermove',e=>{
-      if(!drag||e.pointerId!==drag.pointer)return;
-      const end=drag.end=locationInBoard(e),dx=end.x-drag.start.x,dy=end.y-drag.start.y;
-      if(!drag.moved&&Math.hypot(dx,dy)<4)return;
+    function moveTag(i){
+      const nearby=[];
+      for(const [j,[x,y]] of graph()){
+        if(i===j)continue;
+        const rad=radius(j)+4;
+        nearby.push(tags.get(j).box,{l:x-rad,r:x+rad,t:y-rad,b:y+rad,disc:true});
+      }
+      placeTag(i,nearby);
+    }
+    function paintDrag(){
+      frame=0;
+      const d=drag;
+      if(!d||!d.moved)return;
+      const {index:i,end,start}=d,dx=end.x-start.x,dy=end.y-start.y;
+      if(d.kind==='pan'){
+        point.x=d.origin.x+dx;point.y=d.origin.y+dy;camera();return;
+      }
+      if(d.kind==='draw'){
+        $('ghost').innerHTML='<path d="'+outline(d)+'" fill-rule="evenodd" fill="'+color(active)+
+          '" fill-opacity=".17" stroke="'+color(active)+'" stroke-width="2" stroke-dasharray="7 5"/>';
+        return;
+      }
+      d.node.classList.add('ts-moving');
+      if(d.kind==='label'){
+        const {w,h}=tags.get(i),gap=radius(i)+7;
+        const u=(end.world[0]-d.anchor[0])/(gap+w/2),v=(end.world[1]-d.anchor[1])/(gap+h/2);
+        const scale=Math.max(Math.abs(u),Math.abs(v));
+        if(scale>.05)labelSides.set(i,[u/scale,v/scale]);
+      }else{
+        const pos=[d.anchor[0]+dx/point.z,d.anchor[1]+dy/point.z];
+        graph().set(i,pos);
+        d.node.style.left=pos[0]+'px';d.node.style.top=pos[1]+'px';
+        if(!partGraph){
+          const part=droppedPart(d,pos);
+          d.node.style.setProperty('--tint',color(part));
+          d.node.firstElementChild.textContent=part?number(part):'';
+        }
+        for(const line of incident.get(i)||[])connect(line);
+      }
+      moveTag(i);
+    }
+    function updateDrag(e){
+      const end=drag.end=locationInBoard(e);
+      const distance=Math.hypot(end.x-drag.start.x,end.y-drag.start.y);
+      if(!drag.moved&&distance<3)return;
+      const first=!drag.moved;
       drag.moved=true;
-      if(drag.kind==='pan'){
-        point.x=drag.origin.x+dx;point.y=drag.origin.y+dy;camera();return;
+      if(drag.kind==='draw'){
+        const [x,y]=drag.trace.at(-1);
+        drag.extent=Math.max(drag.extent,distance/point.z);
+        if(Math.hypot(end.world[0]-x,end.world[1]-y)*point.z>4)drag.trace.push(end.world);
       }
-      const moving=drag.kind==='move';
-      if(moving){
-        drag.node.classList.add('ts-moving');
-        drag.node.style.translate=dx/point.z+'px '+dy/point.z+'px';
-      }
-      const box=rectangle(moving?end.slot:drag.start.slot,end.slot);
-      const stroke=moving?'#ffffff':color(active);
-      $('ghost').innerHTML='<rect x="'+((box.x-.5)*W)+'" y="'+((box.y-.5)*H)+'" width="'+box.w*W+
-        '" height="'+box.h*H+'" fill="'+stroke+'" fill-opacity=".2" stroke="'+stroke+'" stroke-width="2" stroke-dasharray="7 5"/>';
+      if(first)paintDrag();
+      else if(!frame)frame=requestAnimationFrame(paintDrag);
+    }
+    board.addEventListener('pointermove',e=>{
+      if(drag&&e.pointerId===drag.pointer)updateDrag(e);
     });
     function endDrag(cancel){
-      const d=drag;drag=null;
+      const d=drag;
+      if(frame){cancelAnimationFrame(frame);frame=0}
+      if(!cancel)paintDrag();
+      drag=null;
       $('ghost').replaceChildren();
-      if(d.node){d.node.classList.remove('ts-moving');d.node.style.translate=''}
-      if(cancel||(!d.moved&&d.kind!=='draw'))return;
+      if(!d.moved&&(cancel||d.kind!=='draw'))return;
       suppressClick=true;setTimeout(()=>{suppressClick=false},0);
-      if(d.kind==='pan')return;
+      if(d.kind==='pan'){
+        if(cancel){Object.assign(point,d.origin);camera()}
+        return;
+      }
       if(d.kind==='move'){
-        const target=d.end.slot,prior=positions.get(d.index);
-        if(cell(target)!==cell(prior)){
+        const target=graph().get(d.index);
+        graph().set(d.index,d.anchor);
+        if(!cancel){
           record();
-          for(const [i,pos] of positions)if(cell(pos)===cell(target))positions.set(i,prior);
-          positions.set(d.index,target);
+          graph().set(d.index,freePoint(d.index,target));
+          if(!partGraph)assign(d.index,droppedPart(d,target));
         }
-        selected=d.index;
-      }else{
-        const {x,y,w,h}=rectangle(d.start.slot,d.end.slot);
-        if(w*h>Math.max(nodes.length*4,10000)){
-          notice('Zoom in and draw a smaller region.');return;
-        }
-        record();
-        for(let u=x;u<x+w;u++)for(let v=y;v<y+h;v++)regions.set(u+','+v,active);
+      }else if(d.kind==='label'){
+        const side=labelSides.get(d.index);
+        if(d.side===undefined)labelSides.delete(d.index);else labelSides.set(d.index,d.side);
+        if(!cancel&&side!==undefined){record();labelSides.set(d.index,side)}
+      }else if(!cancel){
+        const path=outline(d),region={id:active,d:path,path:new Path2D(path)};
+        record();regions.push(region);
+        for(const [i,pos] of positions)if(contains(region,pos))assign(i,active);
         draw=false;
       }
       redraw();
     }
     board.addEventListener('click',e=>{if(suppressClick&&e.detail!==0){e.stopPropagation();e.preventDefault()}},true);
     board.addEventListener('pointerup',e=>{
-      if(drag&&drag.pointer===e.pointerId){drag.end=locationInBoard(e);endDrag(false)}
+      if(drag&&drag.pointer===e.pointerId){updateDrag(e);endDrag(false)}
     });
-    board.addEventListener('pointercancel',()=>{if(drag)endDrag(true)});
+    board.addEventListener('pointercancel',e=>{if(drag&&drag.pointer===e.pointerId)endDrag(true)});
     board.addEventListener('lostpointercapture',e=>{if(drag&&drag.pointer===e.pointerId)endDrag(true)});
     board.addEventListener('wheel',e=>{
       e.preventDefault();

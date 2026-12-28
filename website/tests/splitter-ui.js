@@ -50,21 +50,93 @@ await window.openTheorySplitter({
 await wait(80);
 const mode=new URL(location.href).searchParams.get('split');
 const content=()=>q('#ts-aside').innerText;
-const cards=()=>all('.ts-node').length;
+const nodeCount=()=>all('.ts-node').length;
 const board=q('#ts-board');
 const node=i=>'[data-node="'+i+'"] ';
+const part=i=>'[data-theory="p'+i+'"] ';
 const choose=i=>click('[data-part="p'+i+'"] .ts-choose');
 function assign(i,id){
   click(node(i)+'.ts-pick');
   const sel=q('#ts-assign');
   sel.value=id;sel.dispatchEvent(new Event('change',{bubbles:true}));
 }
-function drag(a,b){
-  const at=(type,i)=>{
-    const el=q(node(i)),r=el.getBoundingClientRect();
-    el.dispatchEvent(new PointerEvent(type,{bubbles:true,pointerId:2,clientX:r.x+r.width/2,clientY:r.y+r.height/2}));
-  };
-  at('pointerdown',a);at('pointermove',b);at('pointerup',b);
+function center(selector){
+  const r=q(selector).getBoundingClientRect();
+  return [r.x+r.width/2,r.y+r.height/2];
+}
+const closeTo=([x,y],[u,v])=>Math.hypot(x-u,y-v)<1.5;
+function pointer(type,[clientX,clientY],el=board){
+  el.dispatchEvent(new PointerEvent(type,{bubbles:true,pointerId:2,pointerType:'mouse',
+    buttons:type==='pointerdown'||type==='pointermove'?1:0,clientX,clientY}));
+}
+function drawAround(i,scale=1){
+  act('draw');
+  const [x,y]=center(node(i)),pad=Math.max(10,q(node(i)).getBoundingClientRect().width*scale);
+  pointer('pointerdown',[x-pad,y-pad]);
+  pointer('pointermove',[x+pad,y+pad]);
+  pointer('pointerup',[x+pad,y+pad]);
+}
+function loopAround(i){
+  act('draw');
+  const [x,y]=center(node(i)),radius=Math.max(16,q(node(i)).getBoundingClientRect().width);
+  const start=[x+radius,y];
+  pointer('pointerdown',start);
+  for(let k=1;k<=12;k++){
+    const angle=k*Math.PI/6;
+    pointer('pointermove',[x+radius*Math.cos(angle),y+radius*Math.sin(angle)]);
+  }
+  pointer('pointerup',start);
+  const shape=all('#ts-regions path').at(-1).getAttribute('d');
+  assert(shape.endsWith('Z')&&!/[HV]/i.test(shape),'Closed freehand loop became a rectangle');
+  assert(q(node(i)+'.ts-pick').textContent==='1','Freehand loop missed the enclosed node');
+}
+function paths(){
+  return all('#ts-edges path').map(edge=>{
+    const d=edge.getAttribute('d');
+    assert(/[QC]/i.test(d)&&!/[HV]|NaN|Infinity/i.test(d),'Expected a smooth curve, got '+d);
+    assert(edge.getAttribute('marker-end')||getComputedStyle(edge).markerEnd!=='none','Missing direction marker');
+    return d;
+  });
+}
+function checkName(selector,text){
+  const dot=q(selector).getBoundingClientRect(),name=q(selector+'.ts-label');
+  assert(Math.abs(dot.width-dot.height)<1&&dot.width>0&&q(selector).offsetWidth<48,'Expected a compact round node');
+  assert(name&&name.textContent.includes(text),'Missing name next to '+selector);
+  const [x,y]=center(selector+'.ts-label');
+  assert(x<dot.left||x>dot.right||y<dot.top||y>dot.bottom,'Name sits inside the node');
+}
+async function moveName(i){
+  const selector=node(i),caption=selector+'.ts-caption',name=selector+'.ts-label';
+  const origin=center(selector),owner=q(selector+'.ts-pick').textContent,links=paths();
+  const [x,y]=origin;
+  // Force a side change even if automatic placement starts above the node.
+  for(const side of [1,-1]){
+    const target=[x,y+side*46];
+    pointer('pointerdown',center(caption),q(caption));
+    pointer('pointermove',target);pointer('pointerup',target);
+    await wait(50);
+    const [u,v]=center(name);
+    assert(Math.abs(u-x)<1.5&&side*(v-y)>0,'Name did not move to the chosen side');
+    assert(closeTo(center(selector),origin)&&q(selector+'.ts-pick').textContent===owner,
+      'Moving a name changed the node position or its part');
+    assert(paths().every(d=>links.includes(d)),'Moving a name displaced a connector');
+  }
+}
+async function freeMove(selector,other,cancel=false){
+  const start=center(selector),end=[start[0]+13,start[1]-9],fixed=center(other);
+  const original=paths();
+  pointer('pointerdown',start,q(selector+'.ts-pick'));
+  pointer('pointermove',end);
+  await wait(50);
+  assert(closeTo(center(selector),end),'Node did not follow a small drag');
+  const live=paths();
+  assert(live.length===original.length&&original.filter(d=>!live.includes(d)).length===1,
+    'Only the incident arrow should change during a drag');
+  pointer(cancel?'pointercancel':'pointerup',end);
+  await wait(50);
+  assert(closeTo(center(selector),cancel?start:end),cancel?'Cancel lost the original position':'Node snapped on release');
+  assert(closeTo(center(other),fixed),'A stationary node moved during the drag');
+  if(cancel)assert(paths().every(d=>original.includes(d)),'Cancelled drag left a displaced arrow');
 }
 const noOverflow=()=>{
   const d=document.getElementById('theory-splitter');
@@ -73,30 +145,43 @@ const noOverflow=()=>{
     if(el.offsetWidth)assert(el.scrollWidth<=el.clientWidth+1,'Overflowing '+el.className+' '+el.scrollWidth+' > '+el.clientWidth);
   }
 };
-assert(cards()===6&&q('#ts-review').disabled,'Wrong initial graph');
-assert(all('#ts-edges path').length===5,'Wrong projected links');
+assert(nodeCount()===6&&q('#ts-review').disabled,'Wrong initial graph');
+assert(paths().length===5,'Wrong projected links');
+checkName(node(0),sections[0]);
 noOverflow();
-if(mode==='initial')return {visible:cards()};
-act('draw');drag(0,4);
-assert(content().includes('4 results'),'Drawing missed neighbouring cells');
-choose(2);act('fill');
+if(mode==='initial')return {visible:nodeCount()};
+await freeMove(node(0),node(4),true);
+await freeMove(node(0),node(4));
+checkName(node(0),sections[0]);
+// Use the actual on-screen centers so these gestures also test zoomed views.
+drawAround(0);loopAround(4);
+assert(q('[data-part="p1"]').innerText.includes('4 results'),'Drawing did not assign both headings');
+await moveName(4);
+choose(2);drawAround(12,1.75);act('fill');
 assert(!q('#ts-review').disabled&&q('.ts-valid'),'Expected valid partition');
 assert(all('.ts-links li').length===1,'Expected one part link');
-if(mode==='parts')return {visible:cards(),paragraph:content()};
-act('tree');assert(all('[data-theory]').length===2&&all('#ts-edges path').length===1,'Part graph did not aggregate');
-if(mode==='tree')return {visible:cards()};
+if(mode==='parts')return {visible:nodeCount(),paragraph:content()};
+act('tree');assert(all('[data-theory]').length===2&&paths().length===1,'Part graph did not aggregate');
+checkName(part(1),'Part 1');
+if(mode==='tree')return {visible:nodeCount()};
+await freeMove(part(1),part(2));
 act('tree');
-drag(0,12);
+// A drop on another node's region transfers ownership without a swap.
+const target=center(node(12));
+pointer('pointerdown',center(node(0)),q(node(0)+'.ts-pick'));
+pointer('pointermove',target);pointer('pointerup',target);
+await wait(50);
+assert(closeTo(center(node(12)),target),'The target node swapped places');
 assert(q('#ts-review').disabled&&content().includes('cycle'),'Opposing arrows must block a split');
 act('undo');assert(!q('#ts-review').disabled,'Undo did not repair cycle');
 act('redo');assert(q('#ts-review').disabled,'Redo did not restore cycle');
 act('undo');
 click(node(0)+'.ts-toggle');click(node(1)+'.ts-toggle');
-assert(cards()===9,'Missing descendants');
+assert(nodeCount()===9,'Missing descendants');
 assign(2,'p2');
 assert(q('#ts-review').disabled,'Leaf assignment did not propagate');
 click(node(0)+'.ts-toggle');
-assert(cards()===6&&!q('#ts-review').disabled,'Collapse did not reset descendants');
+assert(nodeCount()===6&&!q('#ts-review').disabled,'Collapse did not reset descendants');
 const find=q('#ts-find');
 find.value='Theorem 1.2';find.dispatchEvent(new Event('input',{bubbles:true}));
 click('[data-find="3"]');
@@ -104,8 +189,8 @@ assert(q(node(3)+'.ts-pick').getAttribute('aria-pressed')==='true','Search did n
 click('.ts-connections [data-find="2"]');
 assert(q(node(2)+'.ts-pick').getAttribute('aria-pressed')==='true','Could not follow a dependency');
 click('[data-level="2"]');
-assert(cards()===24&&all('#ts-edges path').length===11,'Result projection');
-if(mode==='results')return {visible:cards()};
+assert(nodeCount()===24&&paths().length===11,'Result projection');
+if(mode==='results')return {visible:nodeCount()};
 click('[data-level="0"]');
 act('add');
 assert(q('#ts-review').disabled,'Empty part must block a split');
@@ -122,7 +207,7 @@ function fill(id,title,continues=false){
   click('#ts-cover [type=submit]');
 }
 noOverflow();
-if(mode==='metadata')return {visible:cards()};
+if(mode==='metadata')return {visible:nodeCount()};
 fill('p1','Sets');fill('p2','Pairs',true);
 assert(!q('#ts-cover'),'Cannot save details');
 abortTest=true;act('review');act('cancel');await wait(10);

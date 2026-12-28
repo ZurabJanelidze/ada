@@ -43,8 +43,8 @@ const click=s=>{assert(q(s)&&!q(s).disabled,'Unavailable '+s);q(s).click()};
 await ready('.ts-node');
 assert(document.querySelectorAll('.ts-node').length===2,'Expected two sections');
 for(const [title,pid] of [['Assumptions','p1'],['Consequences','p2']]){
-  const card=[...document.querySelectorAll('.ts-node')].find(e=>e.textContent.includes(title));
-  card.querySelector('.ts-pick').click();
+  const node=[...document.querySelectorAll('.ts-node')].find(e=>e.textContent.includes(title));
+  node.querySelector('.ts-pick').click();
   const sel=q('#ts-assign');sel.value=pid;sel.dispatchEvent(new Event('change',{bubbles:true}));
   click('[data-part="'+pid+'"] [data-action=edit]');
   for(const [k,v] of Object.entries({title,abstract:'The '+title.toLowerCase()+'.',msc:'03C10'})){
