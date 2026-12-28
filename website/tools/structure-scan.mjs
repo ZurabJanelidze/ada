@@ -27,11 +27,11 @@ function makeReader(){
 }
 const reader=makeReader();
 
-export async function inspectStructure(raw,python,folder,kernel='53',graded=kernel==='60'){
+export async function inspectStructure(raw,python,folder,kernel='53',graded=kernel==='60',timeout=900000){
   const {input,layout}=await reader.readPublication({raw,ancestors:[]},reader.ADAEditorModules);
   const output=await new Promise((resolve,reject)=>{
     const child=execFile(python,['-I','-B',fileURLToPath(new URL('./structure_scan.py',import.meta.url))],{
-      encoding:'utf8', timeout:900000, maxBuffer:64*1024*1024,
+      encoding:'utf8', timeout, maxBuffer:64*1024*1024,
       env:{PATH:process.env.PATH,LANG:'en_US.UTF-8',HOME:folder,TMPDIR:folder}
     },(error,stdout)=>error?reject(Error('The offline structure scan failed.')):resolve(stdout));
     child.stdin.on('error',()=>reject(Error('Could not send the offline plan.')));

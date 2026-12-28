@@ -1,5 +1,6 @@
 // One D1 file import, as in revision-deploy.mjs. No changes to existing rows.
 import {createHash, randomUUID} from 'node:crypto';
+import {sourceInfo} from '../worker/workspace-source.mjs';
 import {archiveFormat} from '../worker/python.mjs';
 import {checkerVersion} from '../worker/checker-versions.mjs';
 
@@ -11,7 +12,7 @@ function check(ok,message){if(!ok)throw Error(message)}
 
 export function insertion({prime,existing,items}){
   const all=[prime,...existing,...items];
-  check(prime.id===primeId && items.length && existing.length<=3 && all.length<=5 &&
+  check(prime.id===primeId && items.length && existing.length<=4 && all.length<=6 &&
     new Set(all.map(b=>b.id)).size===all.length,'Unexpected RH publication chain.');
   for(const b of all)check(/^[a-z0-9_-]{1,64}$/.test(b.id) && b.version==='v1' &&
     /^[0-9a-f]{64}$/.test(b.hash) && b.sourceHash===sha(b.raw),'Invalid RH source or edition.');
@@ -48,7 +49,7 @@ export function insertion({prime,existing,items}){
   for(const b of [prime,...existing]){
     insist('EXISTS(SELECT 1 FROM '+catalog+' WHERE p.id='+hex(b.id)+' AND p.edition=1 AND p.use_boolean=0'+
       ' AND u.username='+owner+' AND p.author='+owner+' AND '+effective+'='+hex(b.title)+
-      ' AND p.raw='+value(b.raw)+' AND p.manuscript_hash='+hex(b.hash)+
+      ' AND p.raw='+value(b.storedRaw)+' AND p.manuscript_hash='+hex(b.hash)+
       " AND json_extract(p.proof_stats,'$.sourceHash')="+hex(b.sourceHash)+')');
   }
   const stamp=hex(new Date().toISOString());
@@ -71,11 +72,22 @@ export function insertion({prime,existing,items}){
       'lower(trim(p.title))='+normalized+' OR lower(trim('+effective+'))='+normalized+
       ' OR p.manuscript_hash='+hex(b.hash)+'))');
 
+    // The Lab uses a single immutable key for both rows of a large manuscript.
+    // Honour the same account-specific workspace grant as the editor.
+    const {stored,parts}=b.source,info=sourceInfo(stored);
+    check(info?info.hash===b.sourceHash&&info.parts===parts.length:stored===b.raw&&!parts.length,
+      'Stored RH source does not match the checked manuscript.');
+    if(parts.length){
+      insist('EXISTS(SELECT 1 FROM workspace_unlimited w JOIN accounts u ON u.id=w.owner WHERE u.username='+owner+')');
+    }
     // Each theory has its own draft and publication history. Its only
     // outgoing link is recorded in proof_stats.editionState.extensions.
     add('INSERT INTO drafts(id,owner,title,raw,revision,updated_at,source_publication_id,structure_lines) '+
-      'SELECT '+draft+',d.owner,'+title+','+value(b.raw)+',1,'+stamp+',NULL,'+value(b.structureLines)+
+      'SELECT '+draft+',d.owner,'+title+','+value(stored)+',1,'+stamp+',NULL,'+value(b.structureLines)+
       ' FROM publications p JOIN drafts d ON d.id=p.draft_id WHERE p.id='+hex(primeId));
+    parts.forEach((part,i)=>add('INSERT INTO workspace_source_parts(source,part,data) VALUES('+
+      hex(stored)+','+i+','+value(part)+')'));
+    if(info)insist('(SELECT count(*) FROM workspace_source_parts WHERE source='+hex(stored)+')='+info.parts);
     add('INSERT INTO publications(id,draft_id,revision,series_id,edition,author,title,raw,manuscript_hash,'+
       'use_boolean,parents,ancestors,summary,published_at,proof_stats,ada_source_hash,structure_lines) '+
       'SELECT '+id+',d.id,d.revision,d.id,1,'+owner+',d.title,d.raw,'+hex(b.hash)+",0,'[]','[]',"+

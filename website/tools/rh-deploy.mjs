@@ -16,12 +16,16 @@ import {inspectStructure} from './structure-scan.mjs';
 import {packStructure,readStructure} from '../worker/structure.mjs';
 import {archiveBytes,archiveFormat} from '../worker/python.mjs';
 import {generatedProofStamps} from '../worker/proof-origins.mjs';
+import {encodeSource} from '../worker/workspace-source.mjs';
+import {readWorkspaceSource} from './workspace-source.mjs';
 import {insertion} from './rh-insert.mjs';
 
 const origin='https://ada-library.pages.dev';
 const author='zurabjanelidze';
 const primeId='de85c644-000a-48a6-9ae8-fd5355c46b85';
 const version=checkerVersion('60');
+// Each independent v60 pass includes every nested predecessor.
+const checkTimeout=30*60*1000;
 const python=process.env.ADA_PYTHON || (existsSync('/opt/anaconda3/bin/python')?'/opt/anaconda3/bin/python':'python3');
 const hash=s=>createHash('sha256').update(s).digest('hex');
 const body=s=>s.slice(s.search(/^Theory /m)).replace(/\r\n?/g,'\n');
@@ -51,6 +55,14 @@ export function reviewedRH(){
       file:'RH_Theorem_C.ada',id:'9413fd1d-3485-4683-9aaa-49184a313f14',n:84,
       digest:'c6f254c72b94637fc0d5b0ce8cb0880ebfefd00266790b5f5d6222709ab49a5d',
       target:'1.88',name:'The reduction through Theorem B with arbitrary formulators'
+    });
+  }
+  if(existsSync(pathOf('RH_Good_Twists.ada'))){
+    assert(editions.length===4,'RH_Good_Twists.ada needs its reviewed predecessor RH_Theorem_C.ada.');
+    editions.push({
+      file:'RH_Good_Twists.ada',id:'5a62d870-6cd6-4342-addf-191dddff3aea',n:101,
+      digest:'e7665696bd9f8e370204d86a61581dd7bb09cf0cb21d3ef4d3ee6625510d3b1c',
+      target:'1.105',name:'The reduction through Theorem C with arbitrary formulators'
     });
   }
   return editions;
@@ -93,8 +105,8 @@ async function checkManuscript(item) {
     writeFileSync(path,item.raw,{flag:'wx',mode:0o600});
     console.log('Checking '+item.n+' proofs, saturation and Python replay for '+item.title+' …');
     const task=promisify(execFile)(python,['-IB',fileURLToPath(new URL('rh-verify.py',import.meta.url)),path],
-      {maxBuffer:32*1024*1024,timeout:900000,encoding:'utf8'});
-    const results=await Promise.allSettled([task,inspectStructure(item.raw,python,temp,'60')]);
+      {maxBuffer:32*1024*1024,timeout:checkTimeout,encoding:'utf8'});
+    const results=await Promise.allSettled([task,inspectStructure(item.raw,python,temp,'60',true,checkTimeout)]);
     for (const result of results) if(result.status==='rejected')throw result.reason;
     const {proofStats,python:replay}=JSON.parse(results[0].value.stdout);
     const structureReport=results[1].value;
@@ -124,6 +136,10 @@ function readEdition(select,id){
     "p.structure_lines AS structureLines,p.parents,p.ancestors,'v'||p.edition AS version,"+
     visibleTitle+" AS title"+scope+" AND p.use_boolean=0 AND p.id='"+id+"'");
   const b=rows[0];
+  if(b){
+    b.storedRaw=b.raw;
+    b.raw=readWorkspaceSource(query=>select(query)[0],b.storedRaw);
+  }
   assert(b?.id===id&&b.version==='v1'&&b.hash===hash(body(b.raw))&&b.parents==='[]'&&b.ancestors==='[]',
     'Expected the original standalone RH edition. Check '+url(id));
   const report=JSON.parse(b.proofStats);
@@ -180,7 +196,7 @@ async function prepare(pending,prior,tmp,verify){
       assert(report.kernel==='60'&&report.confirmed===b.n&&report.axioms===0&&!adaProofs.length);
       const {archive,proofStats}=await worker.editionFiles(db,[],{id:b.id,title:b.title,version:b.version},
         result.python,report,{adaProofs,extensions:m.extensions},{});
-      assert(Buffer.byteLength(b.raw+structureLines+proofStats+b.title+b.summary)+2048<=2000000,'Oversized RH edition.');
+      assert(Buffer.byteLength(b.source.stored+structureLines+proofStats+b.title+b.summary)+2048<=2000000,'Oversized RH edition.');
       items.push({...b,hash:m.hash,sourceHash:report.sourceHash,structureLines,proofStats,archive});
       put.run(b.id,b.raw);
     }
@@ -213,11 +229,22 @@ export async function installRH({tmp,select,apply,verify=checkManuscript,log=con
       log('Already verified · '+url(found));
     }else{
       parent=item;
-      pending.push(item);
+      pending.push({...item,source:await encodeSource(item.raw)});
     }
     draft=local;
   }
   if(!pending.length){log('All requested RH editions are present. No changes.');return}
+  // Check storage before a long proof replay. The transaction rechecks the grant.
+  if(pending.some(b=>b.source.parts.length)){
+    let grants;
+    try{
+      [grants]=select("SELECT 1 AS enabled FROM accounts u JOIN workspace_unlimited w ON w.owner=u.id "+
+        "WHERE u.username='"+author+"';SELECT source,part,data FROM workspace_source_parts LIMIT 0");
+    }catch{
+      throw Error('Cannot check large-manuscript storage. Check D1 access and migration 0017_workspace_sources.sql.');
+    }
+    assert(grants?.length===1,'Missing large-manuscript exemption for '+author+'. Check migration 0017_workspace_sources.sql.');
+  }
   const items=await prepare(pending,[prime,...existing],tmp,verify);
   const sql=insertion({prime,existing,items});
   log('Installing '+items.length+' RH edition(s) in one transaction …');

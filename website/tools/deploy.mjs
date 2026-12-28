@@ -13,7 +13,7 @@ import {checkAccess, staleSearchModules} from './release-checks.mjs';
 const mode = process.argv[2] || '';
 if (mode === '--pages-zip' && (process.argv.length !== 4 || !/\.zip$/i.test(process.argv[3])))
   throw Error('Usage: bash deploy.sh --pages-zip FILE.zip');
-if (mode !== '--pages-zip' && (process.argv.length > 3 || !['', '--check', '--github-only', '--cloudflare-only', '--migrate', '--structure-badges', '--standard-specialisations', '--check-revision', '--revise-theories', '--check-cardinals-s2', '--cardinals-s2','--check-rh','--publish-rh'].includes(mode)))
+if (mode !== '--pages-zip' && (process.argv.length > 3 || !['', '--check', '--github-only', '--cloudflare-only', '--migrate', '--structure-badges', '--standard-specialisations', '--check-revision', '--revise-theories', '--check-cardinals-s2', '--cardinals-s2','--check-rh','--publish-rh','--check-category','--publish-category'].includes(mode)))
   throw Error('Unexpected deploy option');
 const github = 'https://github.com/ZurabJanelidze/ada.git';
 const tmp = mkdtempSync(join(tmpdir(), 'ada-release-'));
@@ -510,7 +510,21 @@ async function rhProgramme(){
   await installRH({tmp,...maintenanceDB('rh')});
 }
 
+async function categoryTheory(){
+  const {categorySource,installCategory}=await import('./category-deploy.mjs');
+  const source=await categorySource(tmp);
+  if(mode==='--check-category'){
+    const {checkCategory}=await import('../tests/category-rehearsal.mjs');
+    return checkCategory(source,tmp);
+  }
+  mkdirSync(pages,{recursive:true});
+  writePagesConfig();
+  configureCloudflare();
+  await installCategory({source,tmp,...maintenanceDB('category')});
+}
+
 async function main() {
+  if(mode==='--check-category'||mode==='--publish-category')return categoryTheory();
   if(mode==='--publish-rh'||mode==='--check-rh')return rhProgramme();
   if(['--check-cardinals-s2','--cardinals-s2'].includes(mode))return cardinalsS2();
   if(['--check-revision','--revise-theories'].includes(mode))return reviseTheories();

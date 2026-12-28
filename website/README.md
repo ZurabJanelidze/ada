@@ -870,7 +870,7 @@ Run `python3 -B tests/search_jake.py` and `python3 -B tests/search_saturation.py
 
 Run `python3 -B tools/build_editor.py` to regenerate the hosted editor, reader, checker, Python publisher and bundled runtime from the same standalone release. Rebuild before deploying a new editor version. Run `python3 -B tools/check_editions.py path/to/file.ada` with PySide6 for an offline check. The reader and proof checker share a version based on their combined SHA-256 digest. A change to the ZIP layout can increment `archiveFormat` in `worker/python.mjs` without invalidating proof reports.
 
-**Update** and **Publish** verify the manuscript and generate the Python download. The Lab saves the report, attribution, counts and Python archive with the edition. Readers can download an existing compatible archive even when the proof checker version changes. A website upload leaves published editions, historical proof reports and ZIPs untouched.
+**Update** and **Publish** verify the manuscript and generate the Python download. Once the checker starts, a long proof, inherited argument or Python export can finish even if it sends no progress messages for several minutes. You can still cancel a check. The Lab saves the report, attribution, counts and Python archive with the edition. Readers can download an existing compatible archive even when the proof checker version changes. A website upload leaves published editions, historical proof reports and ZIPs untouched.
 
 The browser can prepare a local inheritance context after publication. Without a matching trusted context, a reader may need to verify the inherited source on first use. The editor keeps its ordinary checks on inherited evidence.
 
@@ -922,6 +922,12 @@ The D1 binding is `DB` and the production database name is `ada-library`. The ch
 Apply `0017_workspace_sources.sql` through `bash deploy.sh --migrate` before uploading this version. The migration exempts the existing `zurabjanelidze` account by ID from the workspace source-size limit. A later registration cannot acquire that exemption. A signed-in session reports `maxSourceBytes: null` for the exempt account. Cloudflare request, storage and execution limits still apply.
 
 Existing manuscripts remain inline. Larger saves use immutable, compressed blocks in `workspace_source_parts`. The draft and its publication share the same blocks until both release the reference. The Worker verifies the source digest when reassembling a file. For offline maintenance use `readWorkspaceSource` in `tools/workspace-source.mjs` before processing the stored value. Run `node --test tests/backend-large-source.test.mjs tests/workspace-source-limit.test.mjs` to check account isolation, publication and rollback.
+
+### Publishing General Category Theory
+
+Run `bash deploy.sh --publish-category` for the first edition of General Category Theory. It accepts only the reviewed `~/Downloads/General_Category_Theory.ada` and the original workspace account. It matches all seven embedded theories to their published editions, requires a complete kernel v60 report for the exact file, and replays the Python ZIP before writing. An identical saved draft can supply the publication revision. Other drafts stay unchanged. A retry verifies the stored edition and download. If a different edition already exists the command stops.
+
+Run `bash deploy.sh --check-category` for a local rehearsal. It uses the embedded dependencies and a temporary SQLite database. Both commands can reuse a temporary local proof report if its checksum, source and checker version match the verified run. Otherwise they run the native checker and structure scan again.
 
 ### Publishing the RH extensions
 

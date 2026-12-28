@@ -22,6 +22,7 @@ export async function checkRH(tmp,verify){
     const raw=readFileSync(new URL('../../RH_Programme/RH_Prime_Sums_Local.ada',import.meta.url),'utf8');
     const title=JSON.parse(raw.match(/^\/\/ @cover v1 (.+)$/m)[1]).title;
     db.prepare("INSERT INTO accounts VALUES('a',?,'test','test',1,'now')").run(owner);
+    db.exec("INSERT INTO workspace_unlimited(owner) VALUES('a')");
     db.exec("INSERT INTO drafts(id,owner,title,raw,revision,updated_at) VALUES('d','a','Private','Untouched',3,'now')");
     db.prepare("INSERT INTO publications(id,draft_id,revision,edition,author,title,raw,manuscript_hash,use_boolean,parents,ancestors,summary,published_at,proof_stats) "+
       "VALUES(?,'d',1,1,?,?,?,?,0,'[]','[]','Summary','now',?)").run(prime,owner,title,raw,
@@ -40,11 +41,24 @@ export async function checkRH(tmp,verify){
       assert.equal(count('publications'),1);
       assert.equal(count('drafts'),1);
       assert.equal(count('publication_python'),0);
+      assert.equal(count('workspace_source_parts'),0);
       db.exec('DROP TRIGGER force_rollback');
+      if(sql.includes('workspace_source_parts')){
+        db.exec("DELETE FROM workspace_unlimited WHERE owner='a'");
+        assert.throws(()=>commit(sql),/CHECK constraint/);
+        assert.equal(count('workspace_source_parts'),0);
+        db.exec("INSERT INTO workspace_unlimited(owner) VALUES('a')");
+      }
       commit(sql);
       assert.throws(()=>commit(sql),/CHECK constraint/);
     };
     const run=extras=>installRH({tmp,select,verify,log:()=>{},...extras});
+    if(editions.some(({file})=>readFileSync(new URL('../../RH_Programme/'+file,import.meta.url)).length>1_800_000)){
+      db.exec("DELETE FROM workspace_unlimited WHERE owner='a'");
+      await assert.rejects(run({apply,verify:()=>assert.fail('Storage must be checked before replay')}),
+        /Missing large-manuscript exemption/);
+      db.exec("INSERT INTO workspace_unlimited(owner) VALUES('a')");
+    }
     await run({apply});
     await run({apply:()=>assert.fail('Unexpected repeat upload')});
     assert.equal(count('publications'),editions.length+1);
@@ -67,10 +81,15 @@ export async function checkRH(tmp,verify){
       const {publication:p}=await read('/'+entry.id);
       assert.deepEqual(p.extends,[parent]);assert.deepEqual(p.parents,[]);
       assert(p.raw.includes('# Extends ['+parent+'] '+target+' · '));
-      if(file==='RH_Theorem_C.ada'){
+      if(file==='RH_Theorem_C.ada'||file==='RH_Good_Twists.ada'){
         assert.equal(hash(p.raw),hash(readFileSync(new URL('../../RH_Programme/'+file,import.meta.url))));
         assert.equal(p.proofStats.axioms,0);
         assert.match(p.saturationBadge,/^S\d+I0$/);
+      }
+      if(Buffer.byteLength(p.raw)>1_800_000){
+        const key=db.prepare('SELECT raw FROM publications WHERE id=?').get(id).raw;
+        assert.match(key,/^@ada-source:/);
+        assert(db.prepare('SELECT count(*) AS n FROM workspace_source_parts WHERE source=?').get(key).n>1);
       }
       assert(p.pythonReady&&p.structure==='S'&&p.proofStats.confirmed===n);
       parent=p.id;
