@@ -56,8 +56,6 @@ def paper_patch(html, once):
   if(paper)return paper.art(pg,object,x,top,w,h);''')
     change('  pg.images.add(image.id);','''  if(paper)return paper.art(pg,image,x+offset*size,top+offset*size,image.w*size,image.h*size,true);
   pg.images.add(image.id);''')
-    change('    showArt(key,x,base-.94*size,w,size*artwork[key].h);',
-           '    showArt(key,x,base-.94*size,w,size*artwork[key].h);\n    if(paper)return w;')
     change('function hairline(at){',"""function hairline(at){
   if(paper)return paper.rule(pg,L,at,R,at,.45,'#b9b6c7');""")
     change('     const begin=x+last.w+6;',"""     const begin=x+last.w+6;

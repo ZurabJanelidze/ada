@@ -5,6 +5,7 @@ commands and, for abbreviated steps, replay data checked by the editor. The
 public statements of imports provide context without entering the local cost.
 """
 
+import gc
 import re
 from collections import ChainMap
 from contextlib import redirect_stdout
@@ -130,8 +131,19 @@ def _align_inputs(argument, goal, recipe, refs):
 engine._saved_derivation = _align_inputs
 
 
+# Only an explicit revision request retains a draft. The editor terminates
+# this private reader at the end of comparison or when the manuscript changes.
+_revision = None
+
+
 def measure(plan, progress=lambda done: None, units=ada.complexityUnits):
     """Return integer hundredths, completion flags and theorem uses by address."""
+    global _revision
+    if _revision is not None and (plan.get('revision') or plan.get('endRevision')):
+        # Let the combined manuscript reuse the memory of the reference
+        # run, including cycles held by the context and undo log.
+        _revision = None
+        gc.collect()
     lines = plan['lines']
     numbers = list(map(str, plan['numbers']))
     imports = plan.get('imports', [])
@@ -145,6 +157,10 @@ def measure(plan, progress=lambda done: None, units=ada.complexityUnits):
     ada._Exp, ada._notebook, ada._expNo = {}, [], 0
     try:
         with redirect_stdout(StringIO()):
+            if 'trial' in plan:
+                if _revision is None:
+                    raise ValueError('No reference manuscript for this proof.')
+                return _revision.trial(str(plan['trial']), lines, numbers, units)
             context = engine._prepare_document(False, imports, 0, None, catalogue=True)
             if 'importError' in context:
                 raise ValueError(context['importError'])
@@ -162,10 +178,13 @@ def measure(plan, progress=lambda done: None, units=ada.complexityUnits):
                     last = now
 
             engine._fresh_outputs = _protect_introductions(lines)
+            draft = _Revision(lines, numbers, context, imports) if plan.get('revision') else None
             rows, _, frame = engine._run_lines(
                 lines, numbers, **context['options'], seconds=0, report=budget,
-                expand=False, records=records, progress=notify)
-            result = _values(lines, rows, records, numbers, frame, units, context, imports)
+                expand=False, records=records, progress=notify, resume=draft.run if draft else None)
+            result = _values(lines, rows, records, numbers, frame, units, context, imports, draft=draft)
+            if draft:
+                _revision = draft
         progress(len(lines))
         return result
     finally:
@@ -173,7 +192,8 @@ def measure(plan, progress=lambda done: None, units=ada.complexityUnits):
         ada._Exp, ada._notebook, ada._expNo = previous
 
 
-def _values(lines, rows, records, numbers, frame, units, context, imports):
+def _values(lines, rows, records, numbers, frame, units, context, imports, *, draft=None, trial=None):
+    indices = range(trial.start if trial else 0, len(lines))
     values, roots, proofs, attached = {}, {}, {}, {}
     complete = True
 
@@ -183,7 +203,8 @@ def _values(lines, rows, records, numbers, frame, units, context, imports):
 
     # The opening row's frame still owns the entire argument at the end of
     # the pass. Its _stat already embeds each closed subproof exactly once.
-    for n, line, row, record in zip(numbers, lines, rows, records):
+    for i in indices:
+        n, line, row, record = numbers[i], lines[i], rows[i], records[i]
         kind = row['kind']
         if pending(row):
             complete = False
@@ -211,7 +232,8 @@ def _values(lines, rows, records, numbers, frame, units, context, imports):
             if missing:
                 complete = False
 
-    for n, row, record in zip(numbers, rows, records):
+    for i in indices:
+        n, row, record = numbers[i], rows[i], records[i]
         kind = row['kind']
         if not record or kind in ('theory', 'argument', 'proof', 'inherit', 'prooflink'):
             continue
@@ -244,7 +266,7 @@ def _values(lines, rows, records, numbers, frame, units, context, imports):
             values[n][1] = values[source][1]
             values[n][3] = values[n][3] or values[source][3]
 
-    if not roots and frame is not None and not frame.parent and complete:
+    if not trial and not roots and frame is not None and not frame.parent and complete:
         # The editor also accepts a bare sequence of argument commands.
         roots[''] = units(str(frame.arg._stat))
     if len(roots) == 1 and not complete:
@@ -252,7 +274,8 @@ def _values(lines, rows, records, numbers, frame, units, context, imports):
         # Never present that partial transcript as the finished theory.
         values[next(iter(roots))] = [0, None, [], True]
     total = sum(roots.values()) if roots and complete else None
-    citations = _citations(lines, rows, records, numbers, attached, context, imports)
+    citations = _citations(lines, rows, records, numbers, attached, context, imports,
+                           indices, draft, trial)
     return {'theoryUnits': total, 'values': values, 'citations': citations}
 
 
@@ -346,18 +369,8 @@ class _TheoremTrace(engine._Dependencies):
         return self.blocks[arg]
 
 
-def _citations(lines, rows, records, numbers, attached, context, imports):
-    # Index a proved declaration and its proof address as the same result.
-    # In particular an open declaration must not accidentally become evidence.
-    sources = {n: attached.get(n, n) for n, row, record in zip(numbers, rows, records)
-               if row['kind'] in _THEOREMS and record and record[3] and not record[3].parent}
-    uses = {source: [] for source in sources.values()}
-    owners = {n: n for n in sources}
-    for n, source in sources.items():
-        owners.setdefault(source, n)
-
+def _index_imports(trace, owners, context, imports):
     options = context['options']
-    trace = _TheoremTrace()
     if options['base'] is not None:
         base, scopes = None, {}
         for item in imports:
@@ -377,7 +390,41 @@ def _citations(lines, rows, records, numbers, attached, context, imports):
             if value and not isinstance(value, engine._Note):
                 scopes[alias].publish(value, owners.get(key), key)
 
-    for n, line, row, record in zip(numbers, lines, rows, records):
+
+def _citations(lines, rows, records, numbers, attached, context, imports, indices, draft, trial):
+    # Index a proved declaration and its proof address as the same result.
+    # In particular an open declaration must not accidentally become evidence.
+    # Different Theory headers in one manuscript share numeric addresses.
+    # Keep the enclosing header so Inherit @... cannot add another theory's
+    # proof cost, even when no external alias is present.
+    sources = {}
+    homes = trial.homes if trial else {}
+    for i in indices:
+        frame = records[i] and records[i][3]
+        if rows[i]['kind'] in _THEOREMS and frame and not frame.parent:
+            n = numbers[i]
+            sources[n] = attached.get(n, n)
+            if not trial:
+                homes[n] = frame.header
+    uses = {source: [] for source in sources.values()}
+    owners = {n: n for n in sources}
+    for n, source in sources.items():
+        owners.setdefault(source, n)
+
+    options = context['options']
+    if trial:
+        trace = trial.trace
+        owners = ChainMap(owners, trial.owners)
+    else:
+        trace = _TheoremTrace()
+        _index_imports(trace, owners, context, imports)
+        if draft:
+            draft.owners = owners
+            draft.homes = homes
+
+    for position in indices:
+        n, line = numbers[position], lines[position]
+        row, record = rows[position], records[position]
         if not record or row['status'] != 'ok':
             continue
         arg, start, stop, frame, ending = record
@@ -406,6 +453,8 @@ def _citations(lines, rows, records, numbers, attached, context, imports):
             if n not in attached:
                 ref = n if i == stop - 1 else None
                 scope.publish(value, owners.get(ref), ref)
+                if draft and frame and not frame.parent:
+                    draft.facts.append((position, arg, value, ref))
 
         if ending and frame:
             # The child was already visited one command at a time. Publish
@@ -415,6 +464,8 @@ def _citations(lines, rows, records, numbers, attached, context, imports):
             parent.fixed.update(ada.contextTokens(result))
             ref = numbers[ending.header]
             parent.publish(result, owners.get(ref), ref)
+            if draft and not frame.parent:
+                draft.facts.append((position, frame.arg, result, ref))
 
         if source not in uses:
             continue
@@ -437,5 +488,81 @@ def _citations(lines, rows, records, numbers, attached, context, imports):
         except _INSPECTION_ERRORS:
             del uses[source]
 
-    return {n: [key for key in uses[source] if key != n]
+    return {n: [key for key in uses[source]
+                if key != n and (key not in homes or homes[key] == homes.get(n))]
             for n, source in sources.items() if source in uses}
+
+
+class _Revision:
+    """Reuse a checked draft for alternative paragraphs, in manuscript order.
+
+    The kernel's reversible document cursor supplies the exact earlier facts,
+    spellings and references at a declaration. A trial never replaces any of
+    them. The editor updates the depths associated with those stable addresses
+    separately and checks the combined manuscript before applying the edits.
+    """
+
+    def __init__(self, lines, numbers, context, imports):
+        self.lines, self.numbers = lines, numbers
+        self.positions = {n: i for i, n in enumerate(numbers)}
+        self.context, self.imports = context, imports
+        self.run = engine._Run(context['options'])
+        self.registry, self.notebook = ada._Exp, ada._notebook
+        self.facts, self.steps, self.prefix = [], None, None
+
+    def _seek(self, start):
+        # Keep the suffix detached. Reattach only the intervening original
+        # steps on the way to the next claim. An out-of-order retry rewinds.
+        run = self.run
+        if self.steps is None:
+            self.steps = list(run.log)
+        if len(run.log) > start or self.prefix is None:
+            run.undo(0, keep=True)
+            self.prefix = _TheoremTrace()
+            self.next_fact = 0
+            _index_imports(self.prefix, self.owners, self.context, self.imports)
+        run.redo(self.steps[len(run.log):start])
+        while self.next_fact < len(self.facts):
+            i, arg, value, ref = self.facts[self.next_fact]
+            if i >= start:
+                break
+            scope = self.prefix.scope(arg)
+            scope.fixed.update(ada.contextTokens(value))
+            scope.publish(value, self.owners.get(ref), ref)
+            self.next_fact += 1
+        # Isolate the trial's local proof steps and closing result. They
+        # must not shadow a dependency in the next trial of the same goal.
+        trace = _TheoremTrace()
+        if run.frame:
+            arg = run.frame.arg
+            prefix = self.prefix.scope(arg)
+            scope = trace._Scope(prefix, ada._ScopedNames(prefix.fixed))
+            scope.signatures = ChainMap({}, prefix.signatures)
+            scope.calls = []
+            trace.blocks[arg] = scope
+        return SimpleNamespace(start=start, trace=trace, owners=self.owners, homes=self.homes)
+
+    def trial(self, claim, lines, numbers, units):
+        if not numbers or numbers[0] != claim or claim not in self.positions:
+            raise ValueError('The replacement has no matching declaration.')
+        start = self.positions[claim]
+        ada._Exp, ada._notebook, ada._expNo = self.registry, self.notebook, self.run.expno
+        trial = self._seek(start)
+        budget = engine._DocumentBudget(None)
+        budget.memory = SimpleNamespace(structure_replay={}, search_lines=set())
+        engine._fresh_outputs = _protect_introductions(lines)
+        lines, numbers = self.lines[:start] + lines, self.numbers[:start] + numbers
+        records = [None] * len(lines)
+        try:
+            rows, _, frame = engine._run_lines(
+                lines, numbers, **self.context['options'], seconds=0, report=budget,
+                expand=False, records=records, resume=self.run)
+            result = _values(lines, rows, records, numbers, frame, units, self.context,
+                             self.imports, trial=trial)
+            row = result['values'].get(claim)
+            if (not row or row[1] is None or row[3] or claim not in result['citations']
+                    or any(r['status'] not in ('ok', 'idle', 'note') for r in rows[start:])):
+                raise ValueError('Could not measure this replacement proof.')
+            return result
+        finally:
+            self.run.undo(start)

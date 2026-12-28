@@ -4,7 +4,8 @@
 const navy='.039 .027 .2 rg',berry='.682 .078 .302 rg',slate='.318 .31 .388 rg';
 let pageInk='0 g';
 const libraryHome='ada-library-cover';
-const publisherPrefix='Mathematical',publisherTitle='Theory Lab [ADA]';
+const publisherPrefix='Mathematical',publisherTitle='Theory Lab';
+const publisher=publisherPrefix+' '+publisherTitle+' [ADA]';
 const theoryLabel=blocks.find(b=>b.kind==='chapter'&&/^Theory(?: \d+)?$/.test(b.label))?.label;
 async function publicationArtwork(){
   const art={};
@@ -17,22 +18,51 @@ async function publicationArtwork(){
     }
     art[name]={id:imgs.push({ref:image.ref})-1,w:node.width/em,h:node.height/em}
   };
-  const size=170;
-  for(const key of ['[ADA]',publisherPrefix,publisherTitle]){
-    const c=document.createElement('canvas'),brush=c.getContext('2d');
-    const font=(key===publisherPrefix?'italic ':'')+size+'px Georgia, "Times New Roman", serif';
-    brush.font=font;
-    const letters=Array.from(key),widths=letters.map(s=>brush.measureText(s).width-.022*size);
-    c.width=Math.ceil(widths.reduce((a,b)=>a+b,0)+.08*size);
-    c.height=Math.ceil(size*1.32);
-    brush.font=font;brush.fillStyle='#fff';brush.fillRect(0,0,c.width,c.height);
-    let x=.025*size;
-    letters.forEach((s,i)=>{
-      brush.fillStyle=s==='['||s===']'?'#d51a5c':'#0a0733';
-      brush.fillText(s,x,.94*size);x+=widths[i]
-    });
-    await add(key,c,size)
+  const size=170,face='px Georgia, "Times New Roman", serif';
+  const logo=document.createElement('canvas'),pen=logo.getContext('2d');
+  // Match the landing page's type and tracking. Measure the visible edges
+  // so the two lines fit the brackets even with a substitute serif face.
+  function line(text,font,tracking){
+    pen.font=font;pen.letterSpacing=tracking+'px';
+    const m=pen.measureText(text);
+    return {text,font,tracking,left:m.actualBoundingBoxLeft,up:m.actualBoundingBoxAscent,
+      w:m.actualBoundingBoxLeft+m.actualBoundingBoxRight,
+      h:m.actualBoundingBoxAscent+m.actualBoundingBoxDescent}
   }
+  const upper=line(publisherPrefix,'italic '+size+face,-.023*size);
+  const lower=line(publisherTitle,size+face,-.035*size);
+  const initials=line('[ADA]',2*size+face,-.022*2*size);
+  const fit=lower.w/upper.w,pad=2,gap=.43*size;
+  const height=Math.max(initials.h,upper.h*fit+lower.h+.15*size);
+  logo.width=Math.ceil(lower.w+gap+initials.w+2*pad);
+  logo.height=Math.ceil(height+2*pad);
+  pen.fillStyle='#fff';pen.fillRect(0,0,logo.width,logo.height);
+  function paint(row,x,y,sx=1,sy=sx){
+    pen.save();pen.translate(x,y);pen.scale(sx,sy);
+    pen.font=row.font;pen.letterSpacing=row.tracking+'px';
+    for(const part of row===initials?['[','ADA',']']:[row.text]){
+      pen.fillStyle=part==='['||part===']'?'#d51a5c':'#0a0733';
+      pen.fillText(part,row.left,row.up);pen.translate(pen.measureText(part).width,0)
+    }
+    pen.restore()
+  }
+  paint(upper,pad,pad,fit);
+  paint(lower,pad,pad+height-lower.h);
+  paint(initials,pad+lower.w+gap,pad,1,height/initials.h);
+  await add(publisher,logo,logo.height);
+  // Inline [ADA] keeps its original advance and baseline in running text.
+  const inline=document.createElement('canvas'),ink=inline.getContext('2d');
+  ink.font=size+face;
+  const letters=Array.from('[ADA]'),widths=letters.map(s=>ink.measureText(s).width-.022*size);
+  inline.width=Math.ceil(widths.reduce((a,b)=>a+b,0)+.08*size);
+  inline.height=Math.ceil(size*1.32);
+  ink.font=size+face;ink.fillStyle='#fff';ink.fillRect(0,0,inline.width,inline.height);
+  let x=.025*size;
+  letters.forEach((s,i)=>{
+    ink.fillStyle=s==='['||s===']'?'#d51a5c':'#0a0733';
+    ink.fillText(s,x,.94*size);x+=widths[i]
+  });
+  await add('[ADA]',inline,size);
   const portrait=new Image();
   portrait.src=$('#library-portrait').textContent;
   await portrait.decode();
@@ -50,10 +80,14 @@ async function publicationArtwork(){
 }
 // Fall back to a coloured text imprint if a browser disallows canvas export.
 const artwork=await publicationArtwork().catch(()=>null);
-function showArt(key,x,top,w,h){
+function showArt(key,x,top,w,h,base){
   const object=artwork[key];
   pg.images.add(object.id);
   pg.ops.push('q '+num(w)+' 0 0 '+num(h)+' '+num(x)+' '+num(H-top-h)+' cm /I'+object.id+' Do Q')
+  // Keep the complete name searchable as a single phrase.
+  pg.ops.push('q BT 3 Tr ET');
+  textAt(key,x,base,w/width('R',1,key),'R',true);
+  pg.ops.push('Q')
 }
 function portraitAt(x,top,size){
   if(!artwork)return;
@@ -66,26 +100,27 @@ function portraitAt(x,top,size){
     '0 .2238576 .2238576 0 .5 0 c .7761424 0 1 .2238576 1 .5 c h W n',
     image.w+' 0 0 '+image.h+' '+offset+' '+offset+' cm /I'+image.id+' Do Q')
 }
-function markWidth(key,size){
-  return artwork?artwork[key].w*size:width(key===publisherPrefix?'RItalic':'R',size,key)
-}
-function libraryName(x,base,size,key,fit){
-  const font=key===publisherPrefix?'RItalic':'R';
-  const w=fit||markWidth(key,size);
-  if(artwork){
-    showArt(key,x,base-.94*size,w,size*artwork[key].h);
-    // The visible artwork is accompanied by a selectable text equivalent.
-    pg.ops.push('q BT 3 Tr ET');
-    textAt(key,x,base,w/width(font,1,key),font,true);
-    pg.ops.push('Q')
-  }else{
-    const em=w/width(font,1,key);
-    for(const s of key.split(/(\[|\])/)){
-      if(!s)continue;
-      textAt(s,x,base,em,font,true,s==='['||s===']'?'.835 .102 .361 rg':navy);x+=width(font,em,s)
-    }
+function initialsAt(x,base,size,w){
+  if(artwork)return showArt('[ADA]',x,base-.94*size,w,size*artwork['[ADA]'].h,base);
+  const em=w/width('R',1,'[ADA]');
+  for(const s of ['[','ADA',']']){
+    textAt(s,x,base,em,'R',true,s==='ADA'?navy:'.835 .102 .361 rg');x+=width('R',em,s)
   }
-  return w
+}
+function publisherAt(x,top,h,alignRight=false){
+  const lowerSize=.56*h,column=width('R',lowerSize,publisherTitle);
+  const initialsWidth=width('R',h,'[ADA]');
+  const w=artwork?artwork[publisher].w*h:column+.15*h+initialsWidth;
+  if(alignRight)x-=w;
+  if(artwork)showArt(publisher,x,top,w,h,top+.65*h);
+  else{
+    // The embedded Roman face has a .75em ascent and .25em descent for [].
+    const upperSize=column/width('RItalic',1,publisherPrefix);
+    textAt(publisherPrefix,x,top+.694*upperSize,upperSize,'RItalic',true,navy);
+    textAt(publisherTitle,x,top+h-.194*lowerSize,lowerSize,'R',true,navy);
+    initialsAt(x+w-initialsWidth,top+.75*h,h,initialsWidth)
+  }
+  return x
 }
 function hairline(at){
   pg.ops.push('.725 .714 .78 RG .45 w '+num(L)+' '+num(H-at)+' m '+num(R)+' '+num(H-at)+' l S')
@@ -95,12 +130,8 @@ function running(p){
   const first=pg===front[0];
   const label=first?(theoryLabel||'Manuscript').toUpperCase():
     pg.kind==='contents'?'Contents':safeTitle(pg.chapter||title||'Manuscript');
-  const headSize=10.5;
-  const titleX=R-markWidth(publisherTitle,headSize);
-  const prefixX=titleX-.21*headSize-markWidth(publisherPrefix,headSize);
-  const left=prefixX-(first||!artwork?0:23);
-  libraryName(prefixX,58,headSize,publisherPrefix);
-  libraryName(titleX,58,headSize,publisherTitle);
+  const nameX=publisherAt(R,45,18,true);
+  const left=nameX-(first||!artwork?0:23);
   if(!first)portraitAt(left,45,18);
   jump(libraryHome,left,43,R-left,21);
   pageInk=first?berry:slate;
@@ -133,8 +164,7 @@ hairline(B+4);
 portraitAt(L,B+17,42);
 const nameLeft=L+(artwork?52:0);
 textAt('Prepared with',nameLeft,B+22,9,'RItalic',false,slate);
-libraryName(nameLeft,B+36,11.5,publisherPrefix);
-libraryName(nameLeft,B+54,18,publisherTitle);
+publisherAt(nameLeft,B+28,30);
 pageInk=navy;
 right('Manuscript',R,B+33,10,'R');
 pageInk=slate;

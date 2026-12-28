@@ -33,10 +33,16 @@
   // Headings partition a manuscript. A declaration owns its statement and
   // proof once. Its satellites, the nested steps and linked books do not
   // contribute again to the heading total.
-  function apply(graph,docId,{values,theoryUnits}){
-    const headings=[];
+  function apply(graph,docId,result){
+    const {values,theoryUnits}=result;
+    const headings=[],depths=proofDepths(result);
     for(const n of graph.order){
       if(n.docId!==docId)continue;
+      if(n.declaration){
+        const cost=depths.get(String(n.address));
+        n.depthUnits=cost?.depthUnits??null;
+        n.substantialityUnits=cost?.substantialityUnits??null;
+      }
       if(['root','inheritor','import'].includes(n.kind)){
         n.complexityUnits=theoryUnits;
         continue;
@@ -67,88 +73,52 @@
       n.complexityUnits=total;
     }
   }
-  // The reader gives each occurrence in the namespace of its own book.
-  // Store only numeric addresses and import positions in the score cache.
-  // Slot zero is local. An unknown alias must never become a local citation.
-  function scores(plan,{values,theoryUnits,citations={}}){
-    const aliases=new Map((plan.imports||[]).map((p,i)=>[p.alias,i+1]));
+  // The reader resolves references before scoring. A qualified address
+  // points outside this theory, even if its number also exists locally.
+  // Keep repeated local uses, independently of the merged map arrows.
+  function scores({values,theoryUnits,citations={}}){
     const uses={};
     for(const [n,refs] of Object.entries(citations)){
-      uses[n]=refs.map(ref=>{
-        const match=/^(?:([A-Za-z_]\w*)\.)?(\d+(?:\.\d+)*)$/.exec(ref);
-        if(!match)return [-1,''];
-        const [,alias,address]=match;
-        return [alias===undefined?0:aliases.get(alias)??-1,address];
-      });
+      uses[n]=refs.filter(ref=>!/^[A-Za-z_]\w*\./.test(ref));
     }
     return {values,theoryUnits,uses};
   }
 
-  // Depth is the cost of expanding each theorem use, including repeated
-  // uses of the same proof. Map arrows intentionally forget multiplicity.
-  // Resolve each reachable proof once, from the leaves up, without growing
-  // the call stack or rounding a possibly very large sum.
-  function proofDepths(graph,ids){
-    const waiting=new Set(ids),books=new Map(),needed=new Set();
-    const declarations=graph.order.filter(n=>n.declaration);
-    function receive(plan,result){
-      const id=plan.id,keys=[id,...(plan.imports||[]).map(p=>p.id)];
-      waiting.delete(id);
-      const book=new Map();
-      books.set(id,book);
-      for(const [address,refs] of Object.entries(result?.uses||{})){
-        const row=result.values[address],own=row?.[1];
-        if(Number.isSafeInteger(own)&&!row[3])
-          book.set(address,{own:BigInt(own),refs:refs.map(([slot,n])=>[keys[slot],n])});
-      }
-      needed.clear();
-      const costs=new Map(),ready=[];
-      function visit(proof){
-        if(!costs.has(proof))costs.set(proof,{sum:proof.own,pending:false,left:0,users:[]});
-        return costs.get(proof);
-      }
-      const entry=n=>books.get(n.docId)?.get(String(n.address));
-      for(const n of declarations)if(entry(n))visit(entry(n));
-      // Map iteration visits appended entries. The editor can thus request
-      // just the ancestors needed by the current manuscript.
-      for(const [proof,cost] of costs){
-        for(const [target,address] of proof.refs){
-          const dependency=books.get(target)?.get(address);
-          if(dependency){
-            visit(dependency).users.push(cost);
-            cost.left++;
-          }else{
-            cost.sum=null;
-            if(waiting.has(target)){cost.pending=true;needed.add(target)}
-          }
-        }
-        if(!cost.left)ready.push(cost);
-      }
-      for(const cost of ready){
-        for(const user of cost.users){
-          user.pending||=cost.pending;
-          if(cost.sum===null)user.sum=null;
-          else if(user.sum!==null)user.sum+=cost.sum;
-          if(!--user.left)ready.push(user);
-        }
-      }
-      const changed=new Set();
-      for(const n of declarations){
-        if(waiting.has(n.docId))continue;
-        const proof=entry(n),cost=costs.get(proof);
-        // A cycle or missing proof has no finite known depth.
-        const value=cost&&!cost.left?cost.sum:null,pending=!!cost?.pending;
-        // Both factors are integer hundredths. Preserve the full product
-        // in ten-thousandths, including when inherited proofs arrive later.
-        const product=value===null?null:value*proof.own;
-        if(value!==n.depthUnits||product!==n.substantialityUnits||pending!==n.depthPending)changed.add(n.docId);
-        n.depthUnits=value;
-        n.substantialityUnits=product;
-        n.depthPending=pending;
-      }
-      return changed;
+  // Evaluate a chart entry or a candidate proof against the same local
+  // depths. Integer hundredths give an exact product in ten-thousandths.
+  function proofMetric(units,refs,depths){
+    if(!Number.isSafeInteger(units)||!refs)return;
+    const own=BigInt(units);
+    let depthUnits=own;
+    for(const address of refs){
+      const dependency=depths.get(address);
+      if(!dependency)return;
+      depthUnits+=dependency.depthUnits;
     }
-    return {receive,needed};
+    return {depthUnits,substantialityUnits:depthUnits*own};
   }
-  globalThis.ADAArgumentComplexity={units,format,apply,scores,proofDepths};
+
+  // Resolve local proofs from the leaves up without expanding the citation
+  // tree. Missing proofs, cycles and their dependants have no known depth.
+  function proofDepths({values,uses={}}){
+    const costs=new Map(),ready=[],depths=new Map();
+    for(const [n,refs] of Object.entries(uses)){
+      const row=values[n];
+      if(Number.isSafeInteger(row?.[1])&&!row[3])costs.set(n,{n,refs,left:0,users:[]});
+    }
+    for(const cost of costs.values()){
+      for(const address of cost.refs){
+        const prior=costs.get(address);
+        if(prior){cost.left++;prior.users.push(cost)}
+      }
+      if(!cost.left)ready.push(cost);
+    }
+    for(const cost of ready){
+      const score=proofMetric(values[cost.n][1],cost.refs,depths);
+      if(score)depths.set(cost.n,score);
+      for(const user of cost.users)if(!--user.left)ready.push(user);
+    }
+    return depths;
+  }
+  globalThis.ADAArgumentComplexity={units,format,apply,scores,proofDepths,proofMetric};
 })();

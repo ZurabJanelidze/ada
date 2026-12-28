@@ -14,8 +14,8 @@
 #am-chart.ac-editor .ac-list button{height:auto;padding:0;font-weight:inherit}
 #am-chart.ac-editor .ac-list button:hover{background:none;color:var(--green)}
 #am-chart.ac-editor .ac-actions{display:flex;gap:8px;flex:none}
-#am-chart.ac-editor #am-chart-show,#am-chart-improve{height:36px;font-weight:600;font-size:13px}
-#am-chart.ac-editor #am-chart-show{border:1px solid var(--line)}
+#am-chart.ac-editor #am-chart-show,#am-chart-improve,#am-chart-revise{height:36px;font-weight:600;font-size:13px}
+#am-chart.ac-editor :is(#am-chart-show,#am-chart-revise){border:1px solid var(--line)}
 #am-chart-improve{background:var(--ink);color:white;padding:0 14px}
 #am-chart-improve:enabled:hover{background:var(--green);color:white}
 #am-chart.ac-editor #am-chart-close{padding:0;width:34px;border:1px solid var(--line)}
@@ -30,3 +30,20 @@
  #am-chart.ac-editor .ac-actions{justify-content:flex-end}
  #am-chart.ac-editor .ac-actions button{flex:1}
 }
+
+#am-chart-revise{color:var(--green);padding:0 12px;white-space:nowrap}
+@media(max-width:940px){
+ #am-chart.ac-editor .ac-detail{align-items:stretch;flex-direction:column;gap:8px}
+ #am-chart.ac-editor .ac-actions{justify-content:flex-end;flex-wrap:wrap}
+}
+@media(max-width:460px){
+ #am-chart.ac-editor #am-chart-revise{flex-basis:100%}
+ #am-chart.ac-editor #am-chart-show{align-self:stretch}
+}
+#dialog .revisionModes{display:grid;gap:8px;border:none;margin:16px 0;padding:0;min-width:0}
+#dialog .revisionModes legend{font-weight:600;padding:0 0 7px}
+#dialog .revisionModes label{display:flex;align-items:flex-start;gap:12px;padding:12px 14px;border:1px solid var(--line);border-radius:9px;cursor:pointer}
+#dialog .revisionModes label:has(:checked){background:var(--mint);border-color:var(--teal)}
+#dialog .revisionModes input{flex:none;accent-color:var(--teal);margin:3px 0;width:16px;height:16px}
+#dialog .revisionModes .muted{display:block;margin-top:3px;font-size:13px;line-height:1.5}
+#dialog .revisionList summary b{white-space:normal;overflow-wrap:anywhere}

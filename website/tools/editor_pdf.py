@@ -35,7 +35,7 @@ def style_pdf(html, replace_once, *, standalone=False):
    if(!literal&&s.includes('[ADA]')){
      for(const part of s.split(/(\\[ADA\\])/)){
        const w=width(font,size,part);
-       if(part==='[ADA]')libraryName(x,base,size,part,w);
+       if(part==='[ADA]')initialsAt(x,base,size,w);
        else textAt(part,x,base,size,font,true,ink);
        x+=w
      }

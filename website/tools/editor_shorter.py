@@ -7,6 +7,7 @@ from editor_proof_cost import install as measure
 def install(html):
     html = measure(html)
     js = Path(__file__).with_suffix('.js').read_text(encoding='utf-8')
+    js += '\n' + Path(__file__).with_name('editor_revision.js').read_text(encoding='utf-8')
     html = once(html, 'function batchAvailable(){', js + '\nfunction batchAvailable(){')
     def after(marker, body):
         nonlocal html
@@ -19,7 +20,8 @@ def install(html):
     marker = 'function polishedParagraph(doc,meta,g){'
     html = once(html, marker, 'function retainProofNotes(parts,meta,g){\n' + notes + '}\n' + marker)
     after('function busy(flag){', """if($('#shorterProof'))$('#shorterProof').disabled=$('#shorterAll').disabled=flag;
- if($('#improveProof'))$('#improveProof').disabled=flag;""")
+ if($('#improveProof'))$('#improveProof').disabled=flag;
+ if($('#reviseAllProofs'))$('#reviseAllProofs').disabled=flag;""")
     after('function dispatchCheck(){', '''if(forceRequest?.shorter){
    const {shorter}=forceRequest;forceRequest=false;queued=false;
    applyShorter(shorter);return

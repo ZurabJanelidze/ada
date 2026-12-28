@@ -114,7 +114,7 @@
     <p>Shift-click to change the selection or Shift-drag to add a rectangle. On a touch screen use the box tool. Choose one level or all levels, then expand or collapse. With no selection the commands apply to the whole map. Overview restores the initial arrangement.</p>
     <h3>Compare complexity</h3>
     <p>Each expression node adds 0.01. A pin adds 0.01 per distinct formulator it pins. A theory counts its own argument, excluding inherited context. A declaration combines its statement and proof. Sections and subsections sum the declarations inside them.</p>
-    <p>Node area scales with complexity. Very small nodes retain a minimum marker for selection. Choose Complexity to rank declarations by proof complexity, depth, substantiality or statement complexity. <b>Depth</b> adds each cited theorem’s depth to the proof’s complexity, counting repeated uses separately and following inherited proofs. <b>Substantiality</b> multiplies depth by proof complexity. Select a bar to see both factors. Choose <b>Fit all</b> to show the whole ranking. Use − and + to zoom horizontally or click the percentage to return to 100%. Select a bar to inspect the declaration. A missing proof has no score.</p>
+    <p>Node area scales with complexity. Very small nodes retain a minimum marker for selection. Choose Complexity to rank declarations by proof complexity, depth, substantiality or statement complexity. <b>Depth</b> adds the depth of each cited theorem in the same theory to the proof’s own complexity. Repeated local uses count separately. Citations to other theories add no depth. <b>Substantiality</b> multiplies depth by proof complexity. Select a bar to see both factors. Choose <b>Fit all</b> to show the whole ranking. Use − and + to zoom horizontally or click the percentage to return to 100%. Select a bar to inspect the declaration. A missing proof has no score.</p>
     <h3>Follow the arrows</h3>
     <p>Gold hierarchy arrows point from a theory to its contents and to each theory that inherits it directly. If A inherits B and B inherits C, the arrows are C → B → A. Pink citation arrows point from the cited result or formulator to the step that uses it. If A cites B, the arrow runs B → A. Cyan dependence arrows follow the same direction between collapsed branches.</p>
     <p>Choose a direction separately for each layer. Outgoing shows arrows starting at a selected node. Incoming shows arrows ending there. With no selection, hover over a node to preview its arrows. All shows the entire layer.</p>
@@ -130,9 +130,9 @@
 <script src="assets/argument-loader.js?v=6"></script>
 <script src="assets/argument-graph.js?v=6"></script>
 <script src="assets/argument-space.js?v=6"></script>
-<script src="assets/argument-complexity.js?v=3"></script>
-<script src="assets/argument-measure.js?v=2"></script>
-<script src="assets/argument-chart.js?v=6"></script>
-<script src="assets/argument-map.js?v=7"></script>
+<script src="assets/argument-complexity.js?v=4"></script>
+<script src="assets/argument-measure.js?v=3"></script>
+<script src="assets/argument-chart.js?v=7"></script>
+<script src="assets/argument-map.js?v=8"></script>
 </body>
 </html>

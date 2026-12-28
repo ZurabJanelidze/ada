@@ -38,5 +38,5 @@ self.onmessage=async ({data})=>{
                 scripts + '<script id="complexity-score">\n' + scores + '</script>\n' +
                 '<script>\n' + chart + '</script>\n</head>')
     anchor = 'function improveProofControl(){'
-    controls = (tools / 'editor_depth.js').read_text() + '\n' + (tools / 'editor_complexity.js').read_text()
+    controls = (tools / 'editor_complexity.js').read_text()
     return once(html, anchor, controls + '\n' + anchor)

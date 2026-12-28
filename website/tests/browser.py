@@ -36,6 +36,26 @@ bridge = r"""
  };
 })();
 """
+def check_publisher_layout(pdf):
+    # Check the printed lettering independently of the searchable text layer.
+    scale=3
+    cover=pdf.render(0,(pdf.pagePointSize(0)*scale).toSize())
+    for name,x,y,w,h in [('header',345,41,184,26),('imprint',120,710,255,90)]:
+        area=cover.copy(x*scale,y*scale,w*scale,h*scale)
+        brackets,letters=set(),set()
+        # Scan left to right. Only the navy type before the first pink
+        # bracket belongs to the two lines on the left.
+        for col in range(area.width()):
+            for row in range(area.height()):
+                r,g,b,a=area.pixelColor(col,row).getRgb()
+                if a>150 and g<100:
+                    if r>150: brackets.add(row)
+                    elif r<60 and not brackets: letters.add(row)
+        assert letters and brackets, f'Missing publisher in the {name}'
+        assert max(letters)-min(letters)+1-len(letters)>=scale, f'Expected two lines in the {name}'
+        assert abs(min(letters)-min(brackets))<=scale and abs(max(letters)-max(brackets))<=scale, \
+            f'[ADA] must span the two lines of the publisher in the {name}'
+
 def check_pdf(encoded):
     publisher='Mathematical Theory Lab [ADA]'
     buffer=QBuffer()
@@ -44,6 +64,7 @@ def check_pdf(encoded):
     pdf=QPdfDocument()
     pdf.load(buffer)
     assert pdf.pageCount()>1, 'expected a cover and manuscript pages'
+    check_publisher_layout(pdf)
     assert pdf.metaData(QPdfDocument.MetaDataField.Creator)==publisher, 'PDF creator'
     for i in range(pdf.pageCount()):
         text=' '.join(pdf.getAllText(i).text().split())

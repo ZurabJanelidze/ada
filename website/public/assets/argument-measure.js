@@ -6,7 +6,7 @@
   function load(){
     if(!bundle)bundle=new Promise((resolve,reject)=>{
       const s=document.createElement('script');
-      s.src='assets/argument-runtime.js?v=2';
+      s.src='assets/argument-runtime.js?v=3';
       s.onload=resolve;
       s.onerror=()=>{bundle=null;reject(Error('Could not load the ADA expression reader.'))};
       document.head.append(s);
@@ -17,7 +17,7 @@
   // written to this cache. Failure of optional storage leaves scoring intact.
   async function key(plan){
     if(!globalThis.crypto?.subtle)return;
-    const data=new TextEncoder().encode('argument-v3\n'+JSON.stringify(plan));
+    const data=new TextEncoder().encode('argument-v4\n'+JSON.stringify(plan));
     const digest=await crypto.subtle.digest('SHA-256',data);
     return Array.from(new Uint8Array(digest),v=>v.toString(16).padStart(2,'0')).join('');
   }
@@ -42,7 +42,6 @@
   function start(graph,plans,onchange,status){
     const pending=graph.measuring=new Set(plans.map(p=>p.id));
     const queue=new Map(plans.map(p=>[p.id,p]));
-    const depths=ADAArgumentComplexity.proofDepths(graph,pending);
     const titles=new Map(graph.order.filter(n=>['root','inheritor','import'].includes(n.kind)).map(n=>[n.docId,n.label]));
     let active,preferred=graph.nodes.get(graph.root).docId,stopped=false;
     const missing=new Set();
@@ -62,10 +61,9 @@
       if(stopped)return;
       if(result?.values)ADAArgumentComplexity.apply(graph,id,result);
       if(result?.theoryUnits==null)missing.add(id);
-      const changed=depths.receive(queue.get(id),result);
       pending.delete(id);
       queue.delete(id);
-      onchange(id,changed);
+      onchange(id);
     }
     async function process(){
       const keys=new Map();
@@ -83,7 +81,7 @@
           const plan=queue.get(preferred)||queue.values().next().value;
           status('Measuring '+titles.get(plan.id)+'…');
           let result;
-          try{result=ADAArgumentComplexity.scores(plan,await run(plan))}catch{}
+          try{result=ADAArgumentComplexity.scores(await run(plan))}catch{}
           if(stopped)return;
           if(result?.theoryUnits!=null)cache(keys.get(plan.id),result);
           finish(plan.id,result);

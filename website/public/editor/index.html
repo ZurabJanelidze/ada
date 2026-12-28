@@ -3562,8 +3562,8 @@ body:has(#am-chart[open]){overflow:hidden}
 #am-chart.ac-editor .ac-list button{height:auto;padding:0;font-weight:inherit}
 #am-chart.ac-editor .ac-list button:hover{background:none;color:var(--green)}
 #am-chart.ac-editor .ac-actions{display:flex;gap:8px;flex:none}
-#am-chart.ac-editor #am-chart-show,#am-chart-improve{height:36px;font-weight:600;font-size:13px}
-#am-chart.ac-editor #am-chart-show{border:1px solid var(--line)}
+#am-chart.ac-editor #am-chart-show,#am-chart-improve,#am-chart-revise{height:36px;font-weight:600;font-size:13px}
+#am-chart.ac-editor :is(#am-chart-show,#am-chart-revise){border:1px solid var(--line)}
 #am-chart-improve{background:var(--ink);color:white;padding:0 14px}
 #am-chart-improve:enabled:hover{background:var(--green);color:white}
 #am-chart.ac-editor #am-chart-close{padding:0;width:34px;border:1px solid var(--line)}
@@ -3578,6 +3578,23 @@ body:has(#am-chart[open]){overflow:hidden}
  #am-chart.ac-editor .ac-actions{justify-content:flex-end}
  #am-chart.ac-editor .ac-actions button{flex:1}
 }
+
+#am-chart-revise{color:var(--green);padding:0 12px;white-space:nowrap}
+@media(max-width:940px){
+ #am-chart.ac-editor .ac-detail{align-items:stretch;flex-direction:column;gap:8px}
+ #am-chart.ac-editor .ac-actions{justify-content:flex-end;flex-wrap:wrap}
+}
+@media(max-width:460px){
+ #am-chart.ac-editor #am-chart-revise{flex-basis:100%}
+ #am-chart.ac-editor #am-chart-show{align-self:stretch}
+}
+#dialog .revisionModes{display:grid;gap:8px;border:none;margin:16px 0;padding:0;min-width:0}
+#dialog .revisionModes legend{font-weight:600;padding:0 0 7px}
+#dialog .revisionModes label{display:flex;align-items:flex-start;gap:12px;padding:12px 14px;border:1px solid var(--line);border-radius:9px;cursor:pointer}
+#dialog .revisionModes label:has(:checked){background:var(--mint);border-color:var(--teal)}
+#dialog .revisionModes input{flex:none;accent-color:var(--teal);margin:3px 0;width:16px;height:16px}
+#dialog .revisionModes .muted{display:block;margin-top:3px;font-size:13px;line-height:1.5}
+#dialog .revisionList summary b{white-space:normal;overflow-wrap:anywhere}
 </style>
 <script type="text/plain" id="complexity-source">"""Measure the v60 kernel's recorded expressions in the mapper's private worker.
 
@@ -3586,6 +3603,7 @@ commands and, for abbreviated steps, replay data checked by the editor. The
 public statements of imports provide context without entering the local cost.
 """
 
+import gc
 import re
 from collections import ChainMap
 from contextlib import redirect_stdout
@@ -3711,8 +3729,19 @@ def _align_inputs(argument, goal, recipe, refs):
 engine._saved_derivation = _align_inputs
 
 
+# Only an explicit revision request retains a draft. The editor terminates
+# this private reader at the end of comparison or when the manuscript changes.
+_revision = None
+
+
 def measure(plan, progress=lambda done: None, units=ada.complexityUnits):
     """Return integer hundredths, completion flags and theorem uses by address."""
+    global _revision
+    if _revision is not None and (plan.get('revision') or plan.get('endRevision')):
+        # Let the combined manuscript reuse the memory of the reference
+        # run, including cycles held by the context and undo log.
+        _revision = None
+        gc.collect()
     lines = plan['lines']
     numbers = list(map(str, plan['numbers']))
     imports = plan.get('imports', [])
@@ -3726,6 +3755,10 @@ def measure(plan, progress=lambda done: None, units=ada.complexityUnits):
     ada._Exp, ada._notebook, ada._expNo = {}, [], 0
     try:
         with redirect_stdout(StringIO()):
+            if 'trial' in plan:
+                if _revision is None:
+                    raise ValueError('No reference manuscript for this proof.')
+                return _revision.trial(str(plan['trial']), lines, numbers, units)
             context = engine._prepare_document(False, imports, 0, None, catalogue=True)
             if 'importError' in context:
                 raise ValueError(context['importError'])
@@ -3743,10 +3776,13 @@ def measure(plan, progress=lambda done: None, units=ada.complexityUnits):
                     last = now
 
             engine._fresh_outputs = _protect_introductions(lines)
+            draft = _Revision(lines, numbers, context, imports) if plan.get('revision') else None
             rows, _, frame = engine._run_lines(
                 lines, numbers, **context['options'], seconds=0, report=budget,
-                expand=False, records=records, progress=notify)
-            result = _values(lines, rows, records, numbers, frame, units, context, imports)
+                expand=False, records=records, progress=notify, resume=draft.run if draft else None)
+            result = _values(lines, rows, records, numbers, frame, units, context, imports, draft=draft)
+            if draft:
+                _revision = draft
         progress(len(lines))
         return result
     finally:
@@ -3754,7 +3790,8 @@ def measure(plan, progress=lambda done: None, units=ada.complexityUnits):
         ada._Exp, ada._notebook, ada._expNo = previous
 
 
-def _values(lines, rows, records, numbers, frame, units, context, imports):
+def _values(lines, rows, records, numbers, frame, units, context, imports, *, draft=None, trial=None):
+    indices = range(trial.start if trial else 0, len(lines))
     values, roots, proofs, attached = {}, {}, {}, {}
     complete = True
 
@@ -3764,7 +3801,8 @@ def _values(lines, rows, records, numbers, frame, units, context, imports):
 
     # The opening row's frame still owns the entire argument at the end of
     # the pass. Its _stat already embeds each closed subproof exactly once.
-    for n, line, row, record in zip(numbers, lines, rows, records):
+    for i in indices:
+        n, line, row, record = numbers[i], lines[i], rows[i], records[i]
         kind = row['kind']
         if pending(row):
             complete = False
@@ -3792,7 +3830,8 @@ def _values(lines, rows, records, numbers, frame, units, context, imports):
             if missing:
                 complete = False
 
-    for n, row, record in zip(numbers, rows, records):
+    for i in indices:
+        n, row, record = numbers[i], rows[i], records[i]
         kind = row['kind']
         if not record or kind in ('theory', 'argument', 'proof', 'inherit', 'prooflink'):
             continue
@@ -3825,7 +3864,7 @@ def _values(lines, rows, records, numbers, frame, units, context, imports):
             values[n][1] = values[source][1]
             values[n][3] = values[n][3] or values[source][3]
 
-    if not roots and frame is not None and not frame.parent and complete:
+    if not trial and not roots and frame is not None and not frame.parent and complete:
         # The editor also accepts a bare sequence of argument commands.
         roots[''] = units(str(frame.arg._stat))
     if len(roots) == 1 and not complete:
@@ -3833,7 +3872,8 @@ def _values(lines, rows, records, numbers, frame, units, context, imports):
         # Never present that partial transcript as the finished theory.
         values[next(iter(roots))] = [0, None, [], True]
     total = sum(roots.values()) if roots and complete else None
-    citations = _citations(lines, rows, records, numbers, attached, context, imports)
+    citations = _citations(lines, rows, records, numbers, attached, context, imports,
+                           indices, draft, trial)
     return {'theoryUnits': total, 'values': values, 'citations': citations}
 
 
@@ -3927,18 +3967,8 @@ class _TheoremTrace(engine._Dependencies):
         return self.blocks[arg]
 
 
-def _citations(lines, rows, records, numbers, attached, context, imports):
-    # Index a proved declaration and its proof address as the same result.
-    # In particular an open declaration must not accidentally become evidence.
-    sources = {n: attached.get(n, n) for n, row, record in zip(numbers, rows, records)
-               if row['kind'] in _THEOREMS and record and record[3] and not record[3].parent}
-    uses = {source: [] for source in sources.values()}
-    owners = {n: n for n in sources}
-    for n, source in sources.items():
-        owners.setdefault(source, n)
-
+def _index_imports(trace, owners, context, imports):
     options = context['options']
-    trace = _TheoremTrace()
     if options['base'] is not None:
         base, scopes = None, {}
         for item in imports:
@@ -3958,7 +3988,41 @@ def _citations(lines, rows, records, numbers, attached, context, imports):
             if value and not isinstance(value, engine._Note):
                 scopes[alias].publish(value, owners.get(key), key)
 
-    for n, line, row, record in zip(numbers, lines, rows, records):
+
+def _citations(lines, rows, records, numbers, attached, context, imports, indices, draft, trial):
+    # Index a proved declaration and its proof address as the same result.
+    # In particular an open declaration must not accidentally become evidence.
+    # Different Theory headers in one manuscript share numeric addresses.
+    # Keep the enclosing header so Inherit @... cannot add another theory's
+    # proof cost, even when no external alias is present.
+    sources = {}
+    homes = trial.homes if trial else {}
+    for i in indices:
+        frame = records[i] and records[i][3]
+        if rows[i]['kind'] in _THEOREMS and frame and not frame.parent:
+            n = numbers[i]
+            sources[n] = attached.get(n, n)
+            if not trial:
+                homes[n] = frame.header
+    uses = {source: [] for source in sources.values()}
+    owners = {n: n for n in sources}
+    for n, source in sources.items():
+        owners.setdefault(source, n)
+
+    options = context['options']
+    if trial:
+        trace = trial.trace
+        owners = ChainMap(owners, trial.owners)
+    else:
+        trace = _TheoremTrace()
+        _index_imports(trace, owners, context, imports)
+        if draft:
+            draft.owners = owners
+            draft.homes = homes
+
+    for position in indices:
+        n, line = numbers[position], lines[position]
+        row, record = rows[position], records[position]
         if not record or row['status'] != 'ok':
             continue
         arg, start, stop, frame, ending = record
@@ -3987,6 +4051,8 @@ def _citations(lines, rows, records, numbers, attached, context, imports):
             if n not in attached:
                 ref = n if i == stop - 1 else None
                 scope.publish(value, owners.get(ref), ref)
+                if draft and frame and not frame.parent:
+                    draft.facts.append((position, arg, value, ref))
 
         if ending and frame:
             # The child was already visited one command at a time. Publish
@@ -3996,6 +4062,8 @@ def _citations(lines, rows, records, numbers, attached, context, imports):
             parent.fixed.update(ada.contextTokens(result))
             ref = numbers[ending.header]
             parent.publish(result, owners.get(ref), ref)
+            if draft and not frame.parent:
+                draft.facts.append((position, frame.arg, result, ref))
 
         if source not in uses:
             continue
@@ -4018,8 +4086,84 @@ def _citations(lines, rows, records, numbers, attached, context, imports):
         except _INSPECTION_ERRORS:
             del uses[source]
 
-    return {n: [key for key in uses[source] if key != n]
+    return {n: [key for key in uses[source]
+                if key != n and (key not in homes or homes[key] == homes.get(n))]
             for n, source in sources.items() if source in uses}
+
+
+class _Revision:
+    """Reuse a checked draft for alternative paragraphs, in manuscript order.
+
+    The kernel's reversible document cursor supplies the exact earlier facts,
+    spellings and references at a declaration. A trial never replaces any of
+    them. The editor updates the depths associated with those stable addresses
+    separately and checks the combined manuscript before applying the edits.
+    """
+
+    def __init__(self, lines, numbers, context, imports):
+        self.lines, self.numbers = lines, numbers
+        self.positions = {n: i for i, n in enumerate(numbers)}
+        self.context, self.imports = context, imports
+        self.run = engine._Run(context['options'])
+        self.registry, self.notebook = ada._Exp, ada._notebook
+        self.facts, self.steps, self.prefix = [], None, None
+
+    def _seek(self, start):
+        # Keep the suffix detached. Reattach only the intervening original
+        # steps on the way to the next claim. An out-of-order retry rewinds.
+        run = self.run
+        if self.steps is None:
+            self.steps = list(run.log)
+        if len(run.log) > start or self.prefix is None:
+            run.undo(0, keep=True)
+            self.prefix = _TheoremTrace()
+            self.next_fact = 0
+            _index_imports(self.prefix, self.owners, self.context, self.imports)
+        run.redo(self.steps[len(run.log):start])
+        while self.next_fact < len(self.facts):
+            i, arg, value, ref = self.facts[self.next_fact]
+            if i >= start:
+                break
+            scope = self.prefix.scope(arg)
+            scope.fixed.update(ada.contextTokens(value))
+            scope.publish(value, self.owners.get(ref), ref)
+            self.next_fact += 1
+        # Isolate the trial's local proof steps and closing result. They
+        # must not shadow a dependency in the next trial of the same goal.
+        trace = _TheoremTrace()
+        if run.frame:
+            arg = run.frame.arg
+            prefix = self.prefix.scope(arg)
+            scope = trace._Scope(prefix, ada._ScopedNames(prefix.fixed))
+            scope.signatures = ChainMap({}, prefix.signatures)
+            scope.calls = []
+            trace.blocks[arg] = scope
+        return SimpleNamespace(start=start, trace=trace, owners=self.owners, homes=self.homes)
+
+    def trial(self, claim, lines, numbers, units):
+        if not numbers or numbers[0] != claim or claim not in self.positions:
+            raise ValueError('The replacement has no matching declaration.')
+        start = self.positions[claim]
+        ada._Exp, ada._notebook, ada._expNo = self.registry, self.notebook, self.run.expno
+        trial = self._seek(start)
+        budget = engine._DocumentBudget(None)
+        budget.memory = SimpleNamespace(structure_replay={}, search_lines=set())
+        engine._fresh_outputs = _protect_introductions(lines)
+        lines, numbers = self.lines[:start] + lines, self.numbers[:start] + numbers
+        records = [None] * len(lines)
+        try:
+            rows, _, frame = engine._run_lines(
+                lines, numbers, **self.context['options'], seconds=0, report=budget,
+                expand=False, records=records, resume=self.run)
+            result = _values(lines, rows, records, numbers, frame, units, self.context,
+                             self.imports, trial=trial)
+            row = result['values'].get(claim)
+            if (not row or row[1] is None or row[3] or claim not in result['citations']
+                    or any(r['status'] not in ('ok', 'idle', 'note') for r in rows[start:])):
+                raise ValueError('Could not measure this replacement proof.')
+            return result
+        finally:
+            self.run.undo(start)
 </script>
 <script type="text/plain" id="complexity-runtime">
    py.globals.set('_score', self.ADAArgumentComplexity.units);
@@ -4029,10 +4173,12 @@ import json, gc, ada
 ada.complexityUnits = _score
 from argument_measure import measure
 def _read_plan(source):
+    plan = json.loads(source)
     try:
-        return json.dumps(measure(json.loads(source), _progress, _score), separators=(',',':'))
+        return json.dumps(measure(plan, _progress, _score), separators=(',',':'))
     finally:
-        gc.collect()
+        # An alternative paragraph reuses the whole retained manuscript.
+        gc.collect(0 if 'trial' in plan else 2)
 `);
  }
  return async runtime=>{
@@ -4092,10 +4238,16 @@ self.onmessage=async ({data})=>{
   // Headings partition a manuscript. A declaration owns its statement and
   // proof once. Its satellites, the nested steps and linked books do not
   // contribute again to the heading total.
-  function apply(graph,docId,{values,theoryUnits}){
-    const headings=[];
+  function apply(graph,docId,result){
+    const {values,theoryUnits}=result;
+    const headings=[],depths=proofDepths(result);
     for(const n of graph.order){
       if(n.docId!==docId)continue;
+      if(n.declaration){
+        const cost=depths.get(String(n.address));
+        n.depthUnits=cost?.depthUnits??null;
+        n.substantialityUnits=cost?.substantialityUnits??null;
+      }
       if(['root','inheritor','import'].includes(n.kind)){
         n.complexityUnits=theoryUnits;
         continue;
@@ -4126,90 +4278,54 @@ self.onmessage=async ({data})=>{
       n.complexityUnits=total;
     }
   }
-  // The reader gives each occurrence in the namespace of its own book.
-  // Store only numeric addresses and import positions in the score cache.
-  // Slot zero is local. An unknown alias must never become a local citation.
-  function scores(plan,{values,theoryUnits,citations={}}){
-    const aliases=new Map((plan.imports||[]).map((p,i)=>[p.alias,i+1]));
+  // The reader resolves references before scoring. A qualified address
+  // points outside this theory, even if its number also exists locally.
+  // Keep repeated local uses, independently of the merged map arrows.
+  function scores({values,theoryUnits,citations={}}){
     const uses={};
     for(const [n,refs] of Object.entries(citations)){
-      uses[n]=refs.map(ref=>{
-        const match=/^(?:([A-Za-z_]\w*)\.)?(\d+(?:\.\d+)*)$/.exec(ref);
-        if(!match)return [-1,''];
-        const [,alias,address]=match;
-        return [alias===undefined?0:aliases.get(alias)??-1,address];
-      });
+      uses[n]=refs.filter(ref=>!/^[A-Za-z_]\w*\./.test(ref));
     }
     return {values,theoryUnits,uses};
   }
 
-  // Depth is the cost of expanding each theorem use, including repeated
-  // uses of the same proof. Map arrows intentionally forget multiplicity.
-  // Resolve each reachable proof once, from the leaves up, without growing
-  // the call stack or rounding a possibly very large sum.
-  function proofDepths(graph,ids){
-    const waiting=new Set(ids),books=new Map(),needed=new Set();
-    const declarations=graph.order.filter(n=>n.declaration);
-    function receive(plan,result){
-      const id=plan.id,keys=[id,...(plan.imports||[]).map(p=>p.id)];
-      waiting.delete(id);
-      const book=new Map();
-      books.set(id,book);
-      for(const [address,refs] of Object.entries(result?.uses||{})){
-        const row=result.values[address],own=row?.[1];
-        if(Number.isSafeInteger(own)&&!row[3])
-          book.set(address,{own:BigInt(own),refs:refs.map(([slot,n])=>[keys[slot],n])});
-      }
-      needed.clear();
-      const costs=new Map(),ready=[];
-      function visit(proof){
-        if(!costs.has(proof))costs.set(proof,{sum:proof.own,pending:false,left:0,users:[]});
-        return costs.get(proof);
-      }
-      const entry=n=>books.get(n.docId)?.get(String(n.address));
-      for(const n of declarations)if(entry(n))visit(entry(n));
-      // Map iteration visits appended entries. The editor can thus request
-      // just the ancestors needed by the current manuscript.
-      for(const [proof,cost] of costs){
-        for(const [target,address] of proof.refs){
-          const dependency=books.get(target)?.get(address);
-          if(dependency){
-            visit(dependency).users.push(cost);
-            cost.left++;
-          }else{
-            cost.sum=null;
-            if(waiting.has(target)){cost.pending=true;needed.add(target)}
-          }
-        }
-        if(!cost.left)ready.push(cost);
-      }
-      for(const cost of ready){
-        for(const user of cost.users){
-          user.pending||=cost.pending;
-          if(cost.sum===null)user.sum=null;
-          else if(user.sum!==null)user.sum+=cost.sum;
-          if(!--user.left)ready.push(user);
-        }
-      }
-      const changed=new Set();
-      for(const n of declarations){
-        if(waiting.has(n.docId))continue;
-        const proof=entry(n),cost=costs.get(proof);
-        // A cycle or missing proof has no finite known depth.
-        const value=cost&&!cost.left?cost.sum:null,pending=!!cost?.pending;
-        // Both factors are integer hundredths. Preserve the full product
-        // in ten-thousandths, including when inherited proofs arrive later.
-        const product=value===null?null:value*proof.own;
-        if(value!==n.depthUnits||product!==n.substantialityUnits||pending!==n.depthPending)changed.add(n.docId);
-        n.depthUnits=value;
-        n.substantialityUnits=product;
-        n.depthPending=pending;
-      }
-      return changed;
+  // Evaluate a chart entry or a candidate proof against the same local
+  // depths. Integer hundredths give an exact product in ten-thousandths.
+  function proofMetric(units,refs,depths){
+    if(!Number.isSafeInteger(units)||!refs)return;
+    const own=BigInt(units);
+    let depthUnits=own;
+    for(const address of refs){
+      const dependency=depths.get(address);
+      if(!dependency)return;
+      depthUnits+=dependency.depthUnits;
     }
-    return {receive,needed};
+    return {depthUnits,substantialityUnits:depthUnits*own};
   }
-  globalThis.ADAArgumentComplexity={units,format,apply,scores,proofDepths};
+
+  // Resolve local proofs from the leaves up without expanding the citation
+  // tree. Missing proofs, cycles and their dependants have no known depth.
+  function proofDepths({values,uses={}}){
+    const costs=new Map(),ready=[],depths=new Map();
+    for(const [n,refs] of Object.entries(uses)){
+      const row=values[n];
+      if(Number.isSafeInteger(row?.[1])&&!row[3])costs.set(n,{n,refs,left:0,users:[]});
+    }
+    for(const cost of costs.values()){
+      for(const address of cost.refs){
+        const prior=costs.get(address);
+        if(prior){cost.left++;prior.users.push(cost)}
+      }
+      if(!cost.left)ready.push(cost);
+    }
+    for(const cost of ready){
+      const score=proofMetric(values[cost.n][1],cost.refs,depths);
+      if(score)depths.set(cost.n,score);
+      for(const user of cost.users)if(!--user.left)ready.push(user);
+    }
+    return depths;
+  }
+  globalThis.ADAArgumentComplexity={units,format,apply,scores,proofDepths,proofMetric};
 })();
 </script>
 <script>
@@ -4220,7 +4336,7 @@ self.onmessage=async ({data})=>{
   const numbers=new Intl.NumberFormat('en');
   const metrics={proofUnits:'Proof',depthUnits:'Depth',substantialityUnits:'Substantiality',statementUnits:'Statement'};
   const depthMetrics={
-    depthUnits:'Depth adds the proof’s complexity and each cited theorem’s depth, once per use.',
+    depthUnits:'Depth adds the proof’s complexity and each cited local theorem’s depth, once per use. Inherited theorems add no depth.',
     substantialityUnits:'Substantiality = depth × proof complexity.'
   };
   const decimals=key=>key==='substantialityUnits'?4:2;
@@ -4329,7 +4445,7 @@ self.onmessage=async ({data})=>{
       reset=get('#am-chart-reset'),fit=get('#am-chart-fit');
     let metric='proofUnits',items=[],index=-1,waiting=false,manual=false;
     let zoom=1; // null keeps the entire ranking fitted as the viewport or data changes.
-    let improve,total;
+    let improve,total,revise;
     if(editorActions){
       dialog.classList.add('ac-editor');
       book.parentElement.hidden=true;
@@ -4345,6 +4461,12 @@ self.onmessage=async ({data})=>{
       const actions=element('div','','ac-actions');
       go.before(actions);
       actions.append(go,improve);
+      if(editorActions.revise){
+        revise=element('button','Revise all proofs…','btn');
+        revise.id='am-chart-revise';
+        revise.title='Review all eligible proofs in the theory, including those outside this filter.';
+        actions.append(revise);
+      }
     }
     const books=new Map();
     function collect(preferred){
@@ -4369,8 +4491,7 @@ self.onmessage=async ({data})=>{
       if(waiting)return '…';
       if(key==='proofUnits'||depthMetrics[key]){
         if(n.proofPending)return 'Pending';
-        if(depthMetrics[key]&&measured(n.proofUnits))
-          return n.depthPending?'Measuring…':'Missing dependency';
+        if(depthMetrics[key]&&measured(n.proofUnits))return 'Missing dependency';
         if(measured(n.complexityUnits))return 'No proof';
       }
       return 'Unavailable';
@@ -4386,7 +4507,6 @@ self.onmessage=async ({data})=>{
         cell.title=exact;
         cell.setAttribute('aria-label',exact);
       }
-      if(depthMetrics[key])cell.dataset.score=key;
       if(key==='depthUnits')cell.className='ac-depth';
       return cell;
     }
@@ -4545,7 +4665,7 @@ self.onmessage=async ({data})=>{
       }
       plot.style.setProperty('--ac-gutter',gutter+'ch');
       const columns=document.createDocumentFragment(),lines=document.createDocumentFragment();
-      let absent=0,unknown=0,measuring=0,unresolved=0;
+      let absent=0,unknown=0,unresolved=0;
       for(const [j,n] of items.entries()){
         const bar=element('button','','ac-bar'),v=value(n);
         const name=score(n,metric),title=caption(n);
@@ -4560,12 +4680,10 @@ self.onmessage=async ({data})=>{
         if(v<0){
           fill.classList.add('ac-missing');
           const missing=name==='No proof';
-          const underway=waiting||name==='Measuring…';
           if(missing)absent++;
-          else if(underway)measuring++;
           else if(name==='Missing dependency')unresolved++;
           else unknown++;
-          fill.append(element('span',missing?'—':underway?'…':'?'));
+          fill.append(element('span',missing?'—':waiting?'…':'?'));
         }else{
           fill.style.height=(Number(BigInt(v)*100000000n/max)/1000000)+'%';
           if(v>0)fill.style.minHeight='1px';
@@ -4586,7 +4704,6 @@ self.onmessage=async ({data})=>{
       const summary=[(term?items.length+' of ': '')+all.length+(all.length===1?' declaration':' declarations'),'Highest first'];
       if(waiting)summary.push('Calculating…');
       else{
-        if(measuring)summary.push('Measuring depth ('+measuring+')');
         if(unresolved)summary.push('? Missing dependency ('+unresolved+')');
         if(absent)summary.push('— No proof ('+absent+')');
         if(unknown)summary.push('? Unmeasured ('+unknown+')');
@@ -4636,6 +4753,7 @@ self.onmessage=async ({data})=>{
       const n=items[index];
       if(n){close();jump(n.id)}
     };
+    if(revise)revise.onclick=()=>{close();editorActions.revise()};
     if(improve)improve.onclick=()=>{
       const n=items[index];
       if(n?.improvable&&measured(n.proofUnits)){close();editorActions.improve(n.id)}
@@ -4644,18 +4762,8 @@ self.onmessage=async ({data})=>{
       const changed=graph!==update.graph;
       graph=update.graph;
       pending=!!update.pending;
-      if(!changed&&waiting===(graph.measuring?.has(book.value)??pending)){
-        if(!update.depthChanged)return;
-        // Another edition has supplied dependency depths. Avoid shifting
-        // the proof chart or losing a user's place in the list.
-        if(!depthMetrics[metric]){
-          items.forEach((n,i)=>{
-            for(const cell of rows.children[i].querySelectorAll('[data-score]'))
-              cell.replaceWith(scoreCell(n,cell.dataset.score));
-          });
-          return;
-        }
-      }
+      // Measurements in other editions cannot affect this book's scores.
+      if(!changed&&waiting===(graph.measuring?.has(book.value)??pending))return;
       const chosen=book.value;
       if(changed)collect(chosen);
       const focused=bars.contains(document.activeElement);
@@ -149310,7 +149418,7 @@ function arrangeEditorTools(){
  let selectedInputs;
  const inspect=button('Show inferred inputs…','braces',()=>showInferredInputs(selectedInputs?.doc===editor.state.doc?selectedInputs.request:selectedInputRequest()));
  inspect.id='showInferredInputs';
- const proofOptions=group(menus,'proofOptions','Proof',[kernelControl(),'badgeSearchControl','assignBadges',improveProofControl(),shorterControl(false),shorterControl(true),'deleteProofs','checkAfterSearch','autoRecheck','insertSteps',inspect,parallelSearchControl(),...miloControls(),strategies],'list-checks');
+ const proofOptions=group(menus,'proofOptions','Proof',[kernelControl(),'badgeSearchControl','assignBadges',improveProofControl(),reviseAllProofsControl(),shorterControl(false),shorterControl(true),'deleteProofs','checkAfterSearch','autoRecheck','insertSteps',inspect,parallelSearchControl(),...miloControls(),strategies],'list-checks');
  proofOptions.addEventListener('pointerdown',()=>{
    selectedInputs={doc:editor.state.doc,request:selectedInputRequest()}
  });
@@ -151182,29 +151290,6 @@ function shorterControl(all){
    '. Each available engine gets the selected time per proof. Review shorter proofs before applying them.';
  return control
 }
-// Prepare each imported proof once, in the citation namespace already
-// resolved by refreshImports. Only its public declarations enter other plans.
-function editorDepthPlans(declarations){
- const byAlias=new Map(declarations.map(d=>[d.alias,d]));
- const contexts=new Map(),plans=new Map();
- for(const item of importList()){
-   const {alias:id,branch,replayLines}=item;
-   // checkLineage puts prerequisites first. Older snapshots may list only
-   // direct parents. Local file imports without a lineage see earlier files.
-   const parents=item.parents??(item.inherited?[]:contexts.keys());
-   const context=new Set();
-   for(const alias of parents){
-     for(const entry of contexts.get(alias)||[])context.add(entry);
-     if(byAlias.has(alias))context.add(byAlias.get(alias))
-   }
-   const imports=[...context];
-   contexts.set(id,imports);
-   if(item.python||item.useBoolean)continue;
-   plans.set(id,{id,imports,branch,replayLines})
- }
- return plans
-}
-
 // Read the current CodeMirror snapshot. A chart never installs a proof or
 // contributes a verdict to the editor, even when all statements are measured.
 function theoryComplexityControl(){
@@ -151247,7 +151332,47 @@ function complexityReader(){
  const url=URL.createObjectURL(blob);
  try{return new Worker(url)}finally{URL.revokeObjectURL(url)}
 }
-const measuredManuscripts=new WeakMap(),measuredImports=new WeakMap();
+const measuredManuscripts=new WeakMap();
+// The chart and revision each own an isolated reader. Imported statements
+// are available to resolve proof steps, but their proofs are never measured.
+function complexitySession(selected,progress){
+ let reader,closed=false,abort;
+ function close(){
+   closed=true;
+   reader?.terminate();reader=null;
+   abort?.()
+ }
+ function read(book){
+   return new Promise((resolve,reject)=>{
+     if(closed)throw Error('Measurement stopped.');
+     const init=!reader;
+     reader??=complexityReader();
+     abort=()=>reject(Error('Measurement stopped.'));
+     reader.onerror=reader.onmessageerror=()=>{
+       closed=true;reader?.terminate();reader=null;
+       reject(Error('The expression reader stopped.'))
+     };
+     reader.onmessage=({data})=>{
+       if(Number.isInteger(data.done)){progress?.(book,data.done);return}
+       abort=null;
+       if(data.result)resolve(data.result);
+       else reject(Error(data.error||'Could not measure this proof.'))
+     };
+     const request={plan:book};
+     if(init)Object.assign(request,{packed,sources:{'ada.py':selected['ada.py'],'ada_editor_engine.py':selected['ada_editor_engine.py'],
+       'argument_measure.py':$('#complexity-source').textContent}});
+     reader.postMessage(request)
+   })
+ }
+ async function scores(book,addresses){
+   const data=await read(book);
+   // Cache only declarations. Intermediate proof lines can be very large.
+   const keys=addresses||Object.keys(data.citations);
+   data.values=Object.fromEntries(keys.map(n=>[n,data.values[n]]));
+   return ADAArgumentComplexity.scores(data)
+ }
+ return {get closed(){return closed},close,read,scores}
+}
 function openTheoryComplexity(){
  commitInput();
  const doc=editor.state.doc,owner=active,context=importSet,selected=sources;
@@ -151268,25 +151393,10 @@ function openTheoryComplexity(){
      declaration:true,address:r.n,improvable:eligible.has(i)})
  }
  const graph={nodes,root:root.id,order:[...nodes.values()],measuring:new Set([root.id])};
- let reader,closed=false;
- function dispose(){closed=true;reader?.terminate();reader=null}
- function read(book){
-   return new Promise((resolve,reject)=>{
-     const init=!reader;
-     reader??=complexityReader();
-     reader.onerror=reader.onmessageerror=()=>{reader?.terminate();reader=null;reject(Error('Expression reader stopped.'))};
-     reader.onmessage=({data})=>{
-       if(Number.isInteger(data.done)){
-         if(book.id===root.id)$('#am-chart-total').textContent='Measuring · '+Math.round(data.done*100/book.lines.length)+'%';
-       }else if(data.result)resolve(data.result);
-       else reject(Error(data.error))
-     };
-     const request={plan:book};
-     if(init)Object.assign(request,{packed,sources:{'ada.py':selected['ada.py'],'ada_editor_engine.py':selected['ada_editor_engine.py'],
-       'argument_measure.py':$('#complexity-source').textContent}});
-     reader.postMessage(request)
-   })
- }
+ const session=complexitySession(selected,(book,done)=>{
+   if(book.id===root.id)$('#am-chart-total').textContent='Measuring · '+Math.round(done*100/book.lines.length)+'%';
+ });
+ const dispose=session.close;
  function locate(i,improve=false){
    if(!current()){blink('The manuscript changed. Reopen Complexity.');return}
    if(improve){compareProofs(false,true,i);return}
@@ -151294,58 +151404,31 @@ function openTheoryComplexity(){
    else{chooseView('source');revealAxiom(editor,i)}
  }
  ADAArgumentChart.open({graph,docId:root.id,pending:true,glyph:complexityIcon,jump:locate,
-   editorActions:{dispose,improve:i=>locate(i,true)}});
+   editorActions:{dispose,improve:i=>locate(i,true),revise:()=>{
+     if(!current()){blink('The manuscript changed. Reopen Complexity.');return}
+     openProofRevision()
+   }}});
  async function measure(){
    const imports=complexityImports();
    const draft={id:root.id,lines:plan.lines,numbers:plan.numbers,imports,replayLines,boolean:active.boolean};
-   const depths=ADAArgumentComplexity.proofDepths(graph,[root.id,...imports.map(i=>i.id)]);
    const cached=measuredManuscripts.get(doc);
-   let inherited=measuredImports.get(importPayload);
-   if(inherited?.selected!==selected){
-     inherited={selected,scores:new Map()};
-     measuredImports.set(importPayload,inherited)
+   let result;
+   if(cached?.context===context&&cached.selected===selected&&cached.evidence===evidence)result=cached.result;
+   else{
+     result=await session.scores(draft,graph.order.filter(n=>n.declaration).map(n=>n.address));
+     measuredManuscripts.set(doc,{context,selected,evidence,result})
    }
-   let books,book=draft;
-   while(book&&!closed){
-     const local=book===draft;
-     let result=local?(cached?.context===context&&cached.selected===selected&&cached.evidence===evidence?cached.result:null)
-       :inherited.scores.get(book.id);
-     if(!result&&!book.unavailable)try{
-       // Only prepare an inherited proof manuscript on a cache miss. Keep
-       // the original branch-filtered rows and proof ownership addresses.
-       if(!local){
-         const {lines,numbers}=checkingPlan({meta:importedSource.get(book.id+'.')});
-         Object.assign(book,{lines,numbers})
-       }
-       const data=await read(book);
-       // Keep only declarations, never the thousands of intermediate steps.
-       const addresses=local?graph.order.filter(n=>n.declaration).map(n=>n.address):Object.keys(data.citations);
-       data.values=Object.fromEntries(addresses.map(n=>[n,data.values[n]]));
-       result=ADAArgumentComplexity.scores(book,data);
-       if(local)measuredManuscripts.set(doc,{context,selected,evidence,result});
-       else inherited.scores.set(book.id,result)
-     }catch{}
-     if(closed)return;
-     if(!current()){ADAArgumentChart.close();blink('The manuscript changed. Reopen Complexity.');return}
-     if(local){
-       if(result)ADAArgumentComplexity.apply(graph,root.id,result);
-       else graph.error='Measurement unavailable';
-       graph.measuring.clear()
-     }
-     const changed=depths.receive(book,result);
-     ADAArgumentChart.refresh({graph,pending:false,depthChanged:changed.has(root.id)});
-     if(!depths.needed.size)break;
-     books??=editorDepthPlans(imports);
-     const id=depths.needed.values().next().value;
-     book=books.get(id)||{id,unavailable:true}
-   }
+   if(session.closed)return;
+   if(!current()){ADAArgumentChart.close();blink('The manuscript changed. Reopen Complexity.');return}
+   ADAArgumentComplexity.apply(graph,root.id,result);
+   graph.measuring.clear();
+   ADAArgumentChart.refresh({graph,pending:false})
  }
  measure().catch(()=>{
-   if(closed)return;
+   if(session.closed)return;
    graph.error='Measurement unavailable';
    graph.measuring.clear();
-   for(const n of graph.order)n.depthPending=false;
-   ADAArgumentChart.refresh({graph,pending:false,depthChanged:true})
+   ADAArgumentChart.refresh({graph,pending:false})
  }).finally(dispose)
 }
 
@@ -151363,6 +151446,8 @@ function comparisonScore(task,row){
 function closeComparison(task){
  if(!task?.comparison)return;
  clearInterval(task.timer);
+ task.reader?.close();
+ delete task.reader;delete task.scores;
  for(const slot of task.pool){
    slot.abort?.();
    slot.worker?.terminate()
@@ -151492,12 +151577,16 @@ function comparisonTarget(task,unit){
    if(!task.all)task.reason='The current proof already uses zero deductions. It cannot be shortened by this measure.';
    return
  }
- return {...site,score,count:original.proofCost?.[0],value:checked.value,
+ return {...site,score,address:String(r.n),count:original.proofCost?.[0],value:checked.value,
    label:task.nums.citation(r,resultLabel(r))+(r.name?' ('+r.name+')':'')}
 }
-function shorterPlan(target,text){
- const tr=proofBatchEdit(target.edit(text),'input.shorten');
- const meta=structure(tr.newDoc).rows,g=meta[target.claim]?.proofGroup;
+function shorterPlan(target,text,task){
+ // The real editor remains untouched. A later search sees the complete
+ // prefix of selected revisions with the same renumbering as the final edit.
+ const changes=task?.revisionMode?task.winners.flatMap(w=>w.target.edit(w.text)):[];
+ const tr=proofBatchEdit([...changes,...target.edit(text)],'input.shorten');
+ const claim=changes.length?tr.newDoc.lineAt(tr.changes.mapPos(task.meta[target.claim].line.from,-1)).number-1:target.claim;
+ const meta=structure(tr.newDoc).rows,g=meta[claim]?.proofGroup;
  if(!g?.attached||!g.closed||g.naming)return;
  const rows=meta.slice(0,g.end+1),plan=checkingPlan({meta:rows});
  return {meta:rows,g,plan,begin:plan.map[g.start].block.begin}
@@ -151526,15 +151615,19 @@ function candidateSteps(task,target,trial,result){
  return paragraphText(parts)
 }
 async function compareOne(task,target){
- const trial=shorterPlan(target,'The proof is easy.');
+ const trial=shorterPlan(target,'The proof is easy.',task);
  if(!trial||!trial.g.automatic)return;
  const {plan,g}=trial,at=plan.map[g.start].steps[0].at,line=String(plan.numbers[at]);
  // An existing recipe for the same *number* belongs to the old proof.
  // Only earlier abbreviations can supply evidence for the new one.
  const stored={};
- if(task.recipes)for(let k=0;k<plan.map[target.claim].at;k++){
-   const n=plan.numbers[k];
-   if(task.recipes[n])stored[n]=task.recipes[n]
+ if(task.recipes){
+   const recipes=task.revisionMode&&task.winners.length?
+     comparisonReplay(task,localLayout(trial.meta,plan)):task.recipes;
+   for(let k=0;k<plan.map[g.claim].at;k++){
+     const n=plan.numbers[k];
+     if(recipes[n])stored[n]=recipes[n]
+   }
  }
  const candidates=new Map();
  let cursor=0;
@@ -151555,7 +151648,7 @@ async function compareOne(task,target){
        watchSearch:true,searchEngine:engine,seconds:task.seconds,searchLines:[line],
        ...task.filters,...(task.model&&engine!=='tess'?{miloModel:task.model}:{})
      },trial);
-     const head=checked.rows[target.claim],step=checked.raw[at];
+     const head=checked.rows[g.claim],step=checked.raw[at];
      proofLens.activity(slot.work,'Finished');
      if(!verifiedResult(head)||head.verdict?.state!=='confirmed'||head.value!==target.value||
         !verifiedResult(step)||!step.checkedSteps?.length)continue;
@@ -151576,23 +151669,33 @@ async function compareOne(task,target){
  // may use different deductions from the paragraph an author will save.
  let winner;
  for(const candidate of candidates.values()){
-   const written=shorterPlan(target,candidate.text);
+   const written=shorterPlan(target,candidate.text,task);
    if(!written)continue;
    const slot=task.pool[0];
    proofLens.activity(slot.work,'Checking written steps');
    const check=await comparisonRows(task,slot,written.plan,{structureReplay:stored},written);
-   const head=check.rows[target.claim],header=check.raw[written.begin],cost=header?.proofCost;
+   const head=check.rows[written.g.claim],header=check.raw[written.begin],cost=header?.proofCost;
    const score=comparisonScore(task,header);
    if(!verifiedResult(head)||head.verdict?.state!=='confirmed'||head.value!==target.value||
-      score===null||score>=target.score||!Number.isSafeInteger(cost?.[0])||
+      score===null||!Number.isSafeInteger(cost?.[0])||
       !shorterBadge(check.raw,written.plan,written.g,task.filters))continue;
-   if(!winner||score<winner.score||score===winner.score&&candidate.rank<winner.rank)
-     winner={target,...candidate,score,count:cost[0],depth:cost[1]}
+   let evaluation={metric:score};
+   if(task.substantial){
+     // Recompile this text at its original addresses for the retained
+     // measurement context. The applied edit is independently remeasured.
+     const original=task.winners.length?shorterPlan(target,candidate.text):written;
+     evaluation=original&&await task.scores.candidate(target,original,score);
+     if(!evaluation){task.unmeasured++;continue}
+   }
+   const {metric}=evaluation;
+   if(metric>=target.metric)continue;
+   if(!winner||metric<winner.metric||metric===winner.metric&&candidate.rank<winner.rank)
+     winner={target,...candidate,...evaluation,score,count:cost[0],depth:cost[1]}
  }
  return winner
 }
 
-async function compareProofs(all,improve=false,claimLine){
+async function compareProofs(all,improve=false,claimLine,revisionMode=null){
  if(!batchAvailable())return;
  if(!store.proofSeconds){blink('Set Proof search time above zero to compare proofs.');limit.focus();return}
  const doc=editor.state.doc,meta=structure(doc).rows,plan=checkingPlan({meta});
@@ -151603,6 +151706,7 @@ async function compareProofs(all,improve=false,claimLine){
  if(!units.length){blink(all?'There are no proofs to compare.':'Place the cursor in a theorem or its proof.');return}
  const engines=Array.from(enginePicker.options).filter(o=>!o.disabled).map(o=>o.value);
  const task={id:++seq,comparison:true,improve,doc,owner:active,meta,revision,importSet,boolean:active.boolean,
+   revisionMode,substantial:revisionMode==='substantiality',attempted:0,claims:units.length,unmeasured:0,
    sources,kernel:kernelVersion,nums:displayNumbering(meta),engines,filters:searchFilters(),
    layout,all,seconds:store.proofSeconds,model:typeof currentMilo==='function'?currentMilo():null,
    pool:[],winners:[],steps:0,saved:0,started:performance.now(),recipes:structureScanOptions(plan).structureReplay};
@@ -151611,7 +151715,7 @@ async function compareProofs(all,improve=false,claimLine){
  proofLens.begin(task,units[0].claim,null,task.started);
  task.timer=setInterval(()=>showElapsed('Comparing',task.started),120);
  summary('waiting','Checking the existing proofs…');
- $('#engine').textContent='Comparing proofs…';
+ $('#engine').textContent=revisionMode?'Revising proofs…':'Comparing proofs…';
  let complete=false;
  try{
    await prepareInheritance();
@@ -151639,13 +151743,23 @@ async function compareProofs(all,improve=false,claimLine){
      confirmed:proofState(meta[i],r)==='confirmed'||task.confirmed.has(i),value:r.targetValue??r.value}));
    delete task.before;
    delete task.confirmed;
+   if(task.substantial&&targets.length){
+     summary('waiting','Measuring local proof depths…');
+     task.scores=await revisionScores(task)
+   }
    for(const [i,target] of targets.entries()){
      if(running!==task||!comparisonCurrent(task))return;
+     target.metric=task.substantial?task.scores.baseline(target):target.score;
+     if(target.metric==null)continue;
+     task.attempted++;
      proofLens.begin(task,target.claim,null,task.started);
      setVerification(activity(target.claim,'searching'));
-     summary('waiting',improve?'Improving '+target.label+' · Complexity '+proofComplexityText(target.score):
+     summary('waiting',revisionMode?'Revising '+(i+1)+' of '+targets.length+' · '+target.label+' · '+
+       revisionMetric(task)+' '+revisionNumber(task,target.metric):
+       improve?'Improving '+target.label+' · Complexity '+proofComplexityText(target.score):
        'Comparing '+(i+1)+' of '+targets.length+' · '+target.label);
      const winner=await compareOne(task,target);
+     if(task.substantial&&winner)task.scores.select(target,winner);
      if(!winner)continue;
      task.winners.push(winner);
      // Lens counters count deductions only. A complexity improvement can
@@ -151654,6 +151768,11 @@ async function compareProofs(all,improve=false,claimLine){
      task.saved+=Math.max(0,(target.count??winner.count)-winner.count);
      proofLens.totals(0,task.saved?task.winners.length:0,task.steps,task.saved);
      proofLens.found()
+   }
+   if(revisionMode&&task.winners.length){
+     summary('waiting','Checking the proposed revisions together…');
+     task.proposal=comparisonProposal(task);
+     if(task.substantial)await task.scores.verify(task.proposal)
    }
    complete=true
  }catch(e){
@@ -151679,8 +151798,8 @@ function improvementSummary(task){
 }
 function reviewShorter(task){
  const {total,engines,winners,saved,improve}=task,n=winners.length;
- showDialog(improve?'Improve proof':n?'Shorter proofs':'Proof comparison',!!n);
- const report=el('p','',!total?task.reason||(task.all?
+ showDialog(task.revisionMode?'Revise all proofs':improve?'Improve proof':n?'Shorter proofs':'Proof comparison',!!n);
+ const report=el('p','',task.revisionMode?revisionReport(task):!total?task.reason||(task.all?
    'No eligible proof was found. Ada needs a completed proof she can verify that uses at least one deduction.':
    'Ada could not isolate this proof. Select a theorem with a separate, completed proof paragraph.'):
    improve?improvementSummary(task):
@@ -151690,10 +151809,12 @@ function reviewShorter(task){
  report.id='shorterSummary';body.append(report);
  if(n){
    const list=el('div','proofReview shorterList');
-   for(const {target,engine,count,text} of winners){
+   if(task.revisionMode)list.classList.add('revisionList');
+   for(const winner of winners){
+     const {target,engine,count,text}=winner;
      const item=el('details'),caption=el('summary');
      const detail=improve?shorterCount(count):target.count+' → '+count;
-     caption.append(el('span','',target.label),el('b','',proofEngineName(engine)+' · '+detail));
+     caption.append(el('span','',target.label),el('b','',task.revisionMode?revisionDetail(task,winner):proofEngineName(engine)+' · '+detail));
      item.append(caption);
      item.ontoggle=()=>{
        if(item.open&&item.childElementCount===1){
@@ -151704,7 +151825,10 @@ function reviewShorter(task){
      };
      list.append(item);item.open=n===1
    }
-   body.append(list,el('p','muted',improve?
+   body.append(list,el('p','muted',task.revisionMode?
+     (task.substantial?'Each comparison uses the depth after earlier revisions. ':'')+
+     'Only strict improvements are included. Ada checks the revised theory before applying it. One Undo restores the originals.':
+     improve?
      'Ada measured each verified proof as an expression. Applying this proof checks the edited theory again. Undo restores the original.':
      'The numbers count deductions before and after the change. A simultaneous rewrite counts once. Assumptions, restatements and closures add nothing, so a shorter proof can have more lines. One Undo restores all originals.'))
    dialog.addEventListener('close',()=>{if(body.contains(list))body.replaceChildren()},{once:true})
@@ -151713,11 +151837,11 @@ function reviewShorter(task){
  cancel.id='cancelShorter';
  controls.append(el('span','grow'),cancel);
  if(n){
-   const apply=button(improve?'Use improved proof':n===1?'Use shorter proof':'Use shorter proofs',null,()=>{
+   const apply=button(task.revisionMode?'Apply revisions':improve?'Use improved proof':n===1?'Use shorter proof':'Use shorter proofs',null,()=>{
      closeDialog();
      if(!comparisonCurrent(task)||!batchAvailable()){blink('The manuscript changed. Compare the proofs again.');return}
      forceRequest={shorter:task};queued=true;busy(true);
-     summary('waiting',improve?'Checking the improved proof in the theory…':'Verifying the selected proofs together…');
+     summary('waiting',improve&&!task.revisionMode?'Checking the improved proof in the theory…':'Verifying the selected proofs together…');
      if(!worker)boot();
      if(ready&&!tokenQuery)performCheck()
    },'primary');
@@ -151725,19 +151849,26 @@ function reviewShorter(task){
  }
  body.append(controls);cancel.focus()
 }
-// Check the exact combined edit on the regular editor worker. An individually
-// valid paragraph can still change the target of a later numbered citation.
-function applyShorter(task){
- if(!comparisonCurrent(task)){busy(false);return}
- const changes=task.winners.flatMap(w=>w.target.edit(w.text));
- const edit=proofBatchEdit(changes,'input.shorten');
- const meta=structure(edit.newDoc).rows,plan=checkingPlan({meta}),layout=localLayout(meta,plan);
+function comparisonReplay(task,layout){
  const remap=compareLocal(task.layout,layout).remap;
  const replay={};
  for(const [n,recipe] of Object.entries(task.recipes||{})){
    const moved=remap.get(n);
    if(moved)replay[moved]=recipe
  }
+ return replay
+}
+function comparisonProposal(task){
+ const changes=task.winners.flatMap(w=>w.target.edit(w.text));
+ const edit=proofBatchEdit(changes,'input.shorten');
+ const meta=structure(edit.newDoc).rows,plan=checkingPlan({meta}),layout=localLayout(meta,plan);
+ return {edit,meta,plan,layout,replay:comparisonReplay(task,layout)}
+}
+// Check the exact combined edit on the regular editor worker. An individually
+// valid paragraph can still change the target of a later numbered citation.
+function applyShorter(task){
+ if(!comparisonCurrent(task)){busy(false);return}
+ const {edit,meta,plan,layout,replay}=task.proposal||comparisonProposal(task);
  running={id:++seq,revision,importSet,boolean:task.boolean,meta,layout,shorter:task,edit,seconds:0};
  busy(true);
  const packet=checkPayload(running,false,plan);
@@ -151750,10 +151881,10 @@ function finishShorter(done,m){
  const map=i=>edit.newDoc.lineAt(edit.changes.mapPos(task.meta[i].line.from,-1)).number-1;
  const changed=new Set(),selected=new Map();
  let ok=!m.importError&&!m.expired&&m.rows?.length===edit.newDoc.lines&&!!m.localRaw;
- for(const {target,count,score,strategy,depth} of task.winners){
+ for(const {target,count,score,metric,strategy,depth} of task.winners){
    const i=map(target.claim),row=m.rows?.[i],g=done.meta[i]?.proofGroup;
    if(!ok||!g?.closed||!verifiedResult(row)||row.verdict?.state!=='confirmed'||row.value!==target.value||
-      comparisonScore(task,row)!==score||score>=target.score||
+      comparisonScore(task,row)!==score||metric>=target.metric||
       row.proofCost?.[0]!==count||!shorterBadge(m.localRaw.rows,done.layout.plan,g,task.filters)){
      ok=false;break
    }
@@ -151775,9 +151906,117 @@ function finishShorter(done,m){
  const tr=editor.state.update({changes:edit.changes,filter:false,userEvent:'input.shorten',annotations:isolateHistory.of('full')});
  commitProofBatch(tr);
  finishResult({...done,shorter:null,compared:true,revision,searchOutcomes:selected},m);
- blink(task.improve?'Proof complexity '+proofComplexityText(task.originalUnits)+' → '+
+ blink(task.revisionMode?'Revised '+proofQuantity(selected.size)+' by '+revisionMetric(task).toLowerCase()+'. Undo restores the originals.':
+   task.improve?'Proof complexity '+proofComplexityText(task.originalUnits)+' → '+
    proofComplexityText(task.winners[0].score)+'. Undo restores the original.':
    'Shortened '+proofQuantity(selected.size)+'. Saved '+shorterCount(task.saved)+'. Undo restores the originals.')
+}
+
+// A revision is a single forward pass. Engines may run concurrently for
+// one claim. They must finish before the next claim can use its new depth.
+function reviseAllProofsControl(){
+ const control=button('Revise all proofs…','list-checks',openProofRevision);
+ control.id='reviseAllProofs';
+ control.title='Try to reduce substantiality or proof complexity in manuscript order.';
+ return control
+}
+function openProofRevision(){
+ if(!batchAvailable())return;
+ showDialog('Revise all proofs');
+ const intro=el('p','','Choose what the engines should minimise. Ada will consider completed proofs in manuscript order.');
+ const choices=el('fieldset','revisionModes');
+ choices.append(el('legend','','Minimise'));
+ function choice(id,name,description,checked){
+   const label=el('label'),radio=el('input'),copy=el('span');
+   radio.type='radio';radio.name='revisionMetric';radio.id=id;radio.checked=checked;
+   copy.append(el('strong','',name),el('span','muted',description));
+   label.append(radio,copy);choices.append(label);
+   return radio
+ }
+ const substantial=choice('reviseSubstantiality','Substantiality',
+   'Depth × proof complexity. Only citations within this theory add depth. Each revision updates the depth used for later proofs.',true);
+ choice('reviseComplexity','Proof complexity','Measure the proof expression alone. Dependencies add no cost.',false);
+ const note=el('p','muted','Each available engine gets the current search time per proof and uses your badge settings. Inherited proofs stay unchanged. You can review the results before applying them.');
+ const controls=el('div','headingActions proofActions');
+ const start=button('Start revision',null,()=>{
+   const mode=substantial.checked?'substantiality':'complexity';
+   closeDialog();compareProofs(true,true,undefined,mode)
+ },'primary');
+ start.id='startRevision';
+ controls.append(el('span','grow'),button('Cancel',null,closeDialog),start);
+ body.append(intro,choices,note,controls);substantial.focus()
+}
+function revisionMetric(task){return task.substantial?'Substantiality':'Proof complexity'}
+function revisionNumber(task,value){
+ return task.substantial?(value/10000n).toLocaleString('en')+'.'+String(value%10000n).padStart(4,'0'):
+   proofComplexityText(value)
+}
+function revisionReport(task){
+ const n=task.winners.length,skipped=task.claims-task.attempted;
+ const result=n?n+(n===1?' revision':' revisions')+' selected.':
+   'No strictly smaller verified alternative was found. The original proofs are unchanged.';
+ const summary=revisionMetric(task)+' · '+proofQuantity(task.attempted)+' compared in manuscript order. '+result;
+ const omissions=skipped?' Skipped '+skipped+' without an independently replaceable, verified and measured proof.':'';
+ const missing=task.unmeasured?' Could not measure '+task.unmeasured+' alternative'+(task.unmeasured===1?'':'s')+'.':'';
+ return summary+omissions+missing
+}
+function revisionDetail(task,winner){
+ const {target}=winner;
+ return proofEngineName(winner.engine)+' · '+revisionNumber(task,target.metric)+' → '+revisionNumber(task,winner.metric)
+}
+// A worker retains the original statement context at every proof boundary.
+// Proofs are measured in those stable addresses. Their mutable costs and
+// citation occurrences are evaluated here by the same resolver as the chart.
+async function revisionScores(task){
+ const imports=complexityImports(),id='editor:draft',plan=task.layout.plan;
+ const reader=task.reader=complexitySession(task.sources);
+ const draft={id,imports,lines:plan.lines,numbers:plan.numbers,boolean:task.boolean,
+   revision:true,replayLines:task.recipes};
+ const data=await reader.scores(draft);
+ const {proofDepths,proofMetric,scores}=ADAArgumentComplexity;
+ let depths=proofDepths(data);
+ function baseline(target){
+   const n=target.address;
+   if(data.values[n]?.[1]!==target.score)return;
+   return depths.get(n)?.substantialityUnits
+ }
+ async function candidate(target,written,units){
+   const {plan,g}=written,from=plan.map[g.claim].at,n=target.address;
+   if(String(plan.numbers[from])!==n)return;
+   let raw;
+   try{
+     raw=await reader.read({trial:n,lines:plan.lines.slice(from),numbers:plan.numbers.slice(from)})
+   }catch(error){
+     if(reader.closed||running!==task||!comparisonCurrent(task))throw error;
+     return
+   }
+   const local=scores(raw),value=local.values[n],uses=local.uses[n];
+   if(value?.[1]!==units||value[3]||!uses)return;
+   const metric=proofMetric(units,uses,depths)?.substantialityUnits;
+   return metric==null?null:{metric,record:{value,uses}}
+ }
+ function select(target,winner){
+   const n=target.address;
+   data.values[n]=winner.record.value;
+   data.uses[n]=winner.record.uses;
+   depths=proofDepths(data);
+   delete winner.record
+ }
+ async function verify(proposal){
+   // Re-read the exact combined text with its new physical addresses.
+   // A shifted reference must never make a different product pass review.
+   const {edit,meta,plan,replay}=proposal;
+   const final=await reader.scores({id,imports,lines:plan.lines,numbers:plan.numbers,
+     boolean:task.boolean,replayLines:replay,endRevision:true});
+   const result=proofDepths(final);
+   for(const winner of task.winners){
+     const at=edit.newDoc.lineAt(edit.changes.mapPos(task.meta[winner.target.claim].line.from,-1)).number-1;
+     const n=String(meta[at].n);
+     if(final.values[n]?.[1]!==winner.score||result.get(n)?.substantialityUnits!==winner.metric)
+       throw Error('The combined revision changed the measured proof of '+winner.target.label+'. No changes were made.')
+   }
+ }
+ return {baseline,candidate,select,verify}
 }
 
 function batchAvailable(){
@@ -152274,6 +152513,7 @@ $('#deleteProofs').onclick=confirmProofDeletion;
 function busy(flag){
  if($('#shorterProof'))$('#shorterProof').disabled=$('#shorterAll').disabled=flag;
  if($('#improveProof'))$('#improveProof').disabled=flag;
+ if($('#reviseAllProofs'))$('#reviseAllProofs').disabled=flag;
  if($('#proofKernel'))$('#proofKernel').disabled=flag||!!publicationKernel;
  $('#searchEngine').disabled=flag;refreshMiloPicker();refreshStreamEngines();
  $('#checkAfterSearch').disabled=flag;
@@ -159220,7 +159460,8 @@ Theorem P({(a)(b)(c)}).</pre>
  <p>Choose the default engine beside <b>Proof search time</b>. All engines use the same proof checker. <b>Leo</b> uses the v22 search order. <b>Anna v4</b> combines local rules, follows equations and can strengthen an induction predicate when an induction principle is available. <b>Cole</b> tries short proofs across several methods before searching deeper. <b>Lisa v1</b> uses Anna’s approach and tries Scoped rule chaining (Strategy 23) earlier. <b>Jake v1</b> searches for saturated proofs. He uses the structure of the goal and the number of places in each formulator to select relevant rules. Every use of a formulator must fill all its places. Declarations and substitution templates can still have open places. <b>Iris v2</b> recognises equality and disjunction by the structure of their inferences. She uses compressed expressions throughout automatic search and translates each solution into ordinary [ADA] steps for checking. Jake and Iris require saturated proofs. <b>Tess v1</b> uses kernel v60 to combine independent rewrites in one deduction. She can also derive several premises together on the way to one conclusion. To try another engine on the gaps, change engines after the current run and choose <b>Compute all proofs</b> again.</p>
  <p>Click the [ADA] portrait beside QED to open a proof certificate. It shows the engine, search time for that proof, deduction count, Fitch depth sum and recorded strategy tree. Milo’s suggestions appear separately. The proof check reflects the current verdict, including when you have deferred confirmation.</p>
  <p>Open the proof dropdown beside <b>Proof output</b>. Choose <b>No A</b> for handwritten proofs or other proofs without Ada generation credit, or <b>No S</b> for non-saturated proofs. Click the count to go to the next match. Each proof counts once per category. Gaps and inherited proofs are skipped. Unassessed proofs are excluded from the saturation count.</p>
- <p>Choose <b>Theory → Complexity</b> to see this draft’s own complexity and rank its declarations. Choose <b>Depth</b> to add the full depth of each theorem used, once per use, to the proof’s own complexity. <b>Substantiality</b> multiplies depth by proof complexity. Select a bar or row and choose <b>Improve proof</b>. You can also put the cursor in a proof and choose <b>Proof → Improve proof</b>. Each available engine tries the goal under your current time and badge settings. Review the old and new complexities before deciding whether to replace the proof.</p>
+ <p>Choose <b>Theory → Complexity</b> to see this draft’s own complexity and rank its declarations. <b>Depth</b> starts with the proof’s own complexity and adds each local theorem’s full depth once per use. An inherited theorem can justify a step, but its proof adds no depth. <b>Substantiality</b> multiplies depth by proof complexity. Select a bar or row and choose <b>Improve proof</b>. You can also put the cursor in a proof and choose <b>Proof → Improve proof</b>. Each available engine tries the goal under your current time and badge settings. Review the old and new complexities before deciding whether to replace the proof.</p>
+ <p>Choose <b>Proof → Revise all proofs…</b> or <b>Revise all proofs…</b> in the complexity chart. Select <b>Substantiality</b> (the default) or <b>Proof complexity</b>, then <b>Start revision</b>. Ada works in manuscript order, skipping shared or detached proofs, naming introductions and proofs she cannot verify or measure. Each available engine gets the current search time per local proof and follows your badge settings. In Substantiality mode, earlier improvements update the depths used for later comparisons. Review the verified improvements. Choose <b>Apply revisions</b> to check and apply them together or <b>Cancel</b> to keep the draft unchanged. One <b>Undo</b> restores all originals.</p>
  <p>Open <b>Proof</b> for automatic checking, inserting steps, proof strategies and deleting proofs. <b>Check after search</b> is on initially. Turn it off to insert generated steps as unchecked text. Choose <b>Confirm</b> beside a theorem or <b>Recheck all</b> when ready. Publication still requires verification. <b>Find</b> and <b>Check</b> show the time spent searching and checking generated text. For one theorem, Find shows elapsed search time. For parallel searches on different theorems, it adds the time spent by each worker.</p>
  <p><b>Compute all proofs</b> looks for missing proofs in manuscript order and keeps written proofs and conjectures. <b>Proof search time</b> sets a shared limit of up to 10 hours, including local checking. The slider moves in seconds up to one minute, then in progressively larger steps. <b>Find proof</b> gives one theorem the full selected time, up to 10 hours. Changing the time during an individual search restarts that search. Moving the slider during a batch changes its total allowance and keeps the time already spent. The countdown starts after inherited theories are ready. The main search works in order with no individual timeout. It moves on when the engine finds a proof or exhausts its methods.</p>
  <p>In <b>Proof</b>, set <b>Parallel searches</b> from 1 to 8. Under <b>Engines by stream</b>, choose a different engine for each stream or leave it on <b>Default</b>. <b>Find proof</b> uses every stream on the selected theorem. With different engines, each first tries the entire theorem briefly. Iris and Tess each continue to search the complete goal independently. The other streams can tackle subgoals and exchange deductions. The editor checks the combined result. If several searches contributed, the certificate shows how many. Raising the slider from one restarts a solo search with the remaining time. For <b>Compute all proofs</b>, use <b>On the same proof</b> to choose how many slots work together on the current theorem, including the lead. For example, with four slots and two on the same proof, two can search ahead.</p>
@@ -163562,7 +163803,7 @@ function latexDocument(notify=()=>{},forPDF=false,notebook=false,nativeRow=null)
  // Only look at the generated manuscript. Formula contents are opaque.
  for(let i=1;i<lines.length;i++)lines[i]=publicationLists(lines[i],forPDF);
  if(forPDF)return {lines,cover,title,pdfEquations,needed,generated,plates,localPlates,headingLabels,nbRows};
- const manuscriptStyle="\n% XeTeX annotations that span a page break can encompass the running\n% head. Keep each linked word self-contained, with ordinary spaces\n% between words, so a sentence can still break across lines and pages.\n\\ifdefined\\XeTeXversion\n  \\ExplSyntaxOn\n  \\seq_new:N \\l_ada_ref_words_seq\n  \\renewcommand{\\adaref}[2]\n   {\n    \\group_begin:\n    \\seq_set_split:Nnn \\l_ada_ref_words_seq { ~ } { #2 }\n    \\seq_map_indexed_inline:Nn \\l_ada_ref_words_seq\n     {\n      \\int_compare:nNnT { ##1 } > { 1 } { \\space }\n      \\mbox{\\hyperref[ada:#1]{##2}}\n     }\n    \\group_end:\n   }\n  \\ExplSyntaxOff\n\\fi\n\\makeatletter\n\\RequirePackage{graphicx}\n\\RequirePackage{tikz}\n\\definecolor{ADAInk}{HTML}{0A0733}\n\\definecolor{ADAPink}{HTML}{D51A5C}\n\\definecolor{ADABerry}{HTML}{AE144D}\n\\definecolor{ADAType}{HTML}{1C1927}\n\\definecolor{ADAGray}{HTML}{514F63}\n\\definecolor{ADALine}{HTML}{B9B6C7}\n\\definecolor{ADALeader}{HTML}{B7B4C3}\n\n% Use the regular Georgia of the landing page. The wordmark stays upright\n% even when it appears in italic text or a bold heading.\n\\IfFontExistsTF{Georgia}{\\newfontfamily\\ADAface{Georgia}\\newcommand\\ada@tracking[1]{\\addfontfeatures{LetterSpace=#1}}}{%\n  \\newcommand\\ADAface{\\normalfont}\\newcommand\\ada@tracking[1]{}%\n  \\PackageWarningNoLine{ada-library}{Georgia unavailable. Using the document serif for headings}}\n\\newcommand{\\ada@name}{%\n  \\textcolor{ADAPink}{[}\\kern-.022em A\\kern-.022em D\\kern-.022em A\\kern-.022em\\textcolor{ADAPink}{]}}\n\\DeclareRobustCommand{\\ADA}{\\mbox{\\normalfont\\ADAface\\color{ADAInk}\\ada@name}}\n\\newcommand{\\ada@labname}{Theory Lab\\kern.213em\\ada@name}\n\\DeclareRobustCommand{\\ADALab}{\\mbox{\\normalfont\\ADAface\\color{ADAInk}\\textit{Mathematical} \\ada@labname}}\n% Keep the original command available to authors of earlier manuscripts.\n\\DeclareRobustCommand{\\ADALibrary}{\\ADALab}\n\\pdfstringdefDisableCommands{\\def\\ADA{[ADA]}\\def\\ADALab{Mathematical Theory Lab [ADA]}\\let\\ADALibrary\\ADALab}\n\n% The circle matches the 712-pixel view of the original ADA website artwork.\n% Use a clipping path in the document and leave the supplied graphic intact.\n\\newsavebox{\\ada@medallion}\n\\AtBeginDocument{%\n  \\sbox{\\ada@medallion}{%\n    \\begin{tikzpicture}[x=1pt,y=1pt,baseline=0pt]\n      \\path[use as bounding box] (0,0) rectangle (100,100);\n      \\begin{pgfinterruptboundingbox}\n        \\clip (50,50) circle[radius=50pt];\n        \\IfFileExists{ada-logo.png}{%\n          \\node[inner sep=0pt,anchor=south west] at (-7.9354,-2.1770)\n          {\\includegraphics[width=294.66292pt]{ada-logo.png}};}{%\n          \\fill[ADAInk] (50,50) circle[radius=50pt];\n          \\filldraw[fill=ADABerry,draw=ADAPink,line width=3pt]\n            (50,85)--(85,50)--(50,15)--(15,50)--cycle;\n          \\draw[white,line width=2pt] (50,85)--(50,15) (15,50)--(85,50)\n            (50,72)--(72,50)--(50,28)--(28,50)--cycle;}\n      \\end{pgfinterruptboundingbox}\n    \\end{tikzpicture}}}\n\\newcommand{\\ADAPortrait}[1]{\\resizebox{#1}{!}{\\usebox{\\ada@medallion}}}\n\\newcommand{\\ada@headname}{{\\fontsize{10.5}{13}\\selectfont\\ADALab}}\n\\newcommand{\\ada@smallmark}{%\n  \\raisebox{-5.2pt}{\\ADAPortrait{18pt}}\\hspace{5pt}\\ada@headname}\n\\newcommand{\\ada@bar}{\\nointerlineskip{\\color{ADALine}\\hrule height.45pt}}\n\\newcommand{\\ada@accent}[1]{{\\color{ADABerry}\\ADAface\\ada@tracking{12}%\n  \\fontsize{8.8}{11}\\selectfont\\MakeUppercase{#1}}}\n\\newcommand{\\ada@size}[2]{\\linespread{1}\\fontsize{#1}{#2}\\selectfont}\n\\newcommand{\\ada@style}{\\normalfont\\ADAface\\color{ADAInk}}\n\n% Running head on every page, including the cover and chapter openers.\n\\newsavebox{\\ada@headmark}\n\\newlength{\\ada@headroom}\n\\newcommand{\\ada@head}[2]{%\n  \\vbox{\\hbox to\\textwidth{\\normalfont\\color{ADAGray}\\ada@size{9}{11}%\n  \\sbox{\\ada@headmark}{#2}%\n  \\setlength{\\ada@headroom}{\\dimexpr\\textwidth-\\wd\\ada@headmark-15pt\\relax}%\n  #1\\hfil\\hyperlink{page.i}{\\usebox{\\ada@headmark}}}\\kern 7pt\\ada@bar}}\n\\newcommand{\\ada@folioText}{\\hfil{\\ada@style\\ada@size{10}{12}\\thepage}\\hfil}\n\\newcommand{\\ada@context}{%\n  \\begingroup\\ADAface\\setbox\\z@=\\hbox{\\leftmark}\\setbox\\tw@=\\hbox{\\rightmark}%\n  \\ifdim\\wd\\z@<\\ada@headroom\\copy\\z@\n    \\ifdim\\wd\\tw@>0pt\\ifdim\\dimexpr\\wd\\z@+\\wd\\tw@+24pt\\relax<\\ada@headroom\n      \\enspace\\textcolor{ADAPink}{\\textperiodcentered}\\enspace\\copy\\tw@\n    \\fi\\fi\n  \\else\\setbox\\z@=\\hbox{\\@title}\\ifdim\\wd\\z@<\\ada@headroom\\copy\\z@\\fi\n  \\fi\\endgroup}\n\\def\\ps@adabook{%\n  \\def\\@oddhead{\\ada@head{\\ada@context}{\\ada@smallmark}}\\let\\@evenhead\\@oddhead\n  \\let\\@oddfoot\\ada@folioText\\let\\@evenfoot\\@oddfoot\n  \\let\\@mkboth\\markboth\n  \\def\\chaptermark##1{\\markboth{##1}{}}\n  \\def\\sectionmark##1{\\markright{##1}}}\n\\let\\ps@plain\\ps@adabook\n\\def\\ps@adacover{%\n  \\def\\@oddhead{\\ada@head{\\ada@accent{\\ada@series}}{\\ada@headname}}\\let\\@evenhead\\@oddhead\n  \\let\\@oddfoot\\@empty\\let\\@evenfoot\\@empty}\n\\pagestyle{adabook}\n\n% Publication metadata.\n\\newcommand{\\ADAseries}[1]{\\gdef\\ada@series{#1}}\n\\newcommand{\\ADAversion}[1]{\\gdef\\ada@version{#1}}\n\\newcommand{\\ADAaffiliations}[1]{\\gdef\\ada@affiliations{#1}}\n\\ADAseries{}\\ADAversion{}\\ADAaffiliations{}\n\\newcommand{\\ada@heading}[1]{\\par\\noindent{\\ada@style\\ada@size{17}{20}#1}\\par\\nobreak}\n\\newcommand{\\ada@imprint}{%\n  \\par\\vskip 18pt plus 1fill\\ada@bar\\nobreak\\vskip 13pt\n  \\noindent\\hbox to\\linewidth{%\n    \\raisebox{-.5\\height}{\\ADAPortrait{42pt}}\\hspace{10pt}%\n    \\begin{tabular}[c]{@{}l@{}}\n      {\\ada@style\\color{ADAGray}\\ada@size{9}{11}\\itshape Prepared with}\\\\[2pt]\n      {\\ada@style\\ada@size{11.5}{13}\\itshape Mathematical}\\\\[1pt]\n      {\\ada@style\\ada@size{18}{19}\\ada@labname}\n    \\end{tabular}\\hfill\n    \\begin{tabular}[c]{@{}r@{}}\n      {\\ada@style\\ada@size{10}{12}\\ada@version}\\\\[2pt]\n      {\\ada@style\\color{ADAGray}\\ada@size{10}{12}\\@date}\n    \\end{tabular}}}\n% Compact linked contents. Subsections remain in the PDF navigation pane.\n\\newcommand{\\ADAcontentsleading}{18.8}\n\\newcommand{\\ADAintrochapters}{0}\n\\newcommand{\\ada@entry}[2]{%\n  \\par\\noindent\\begingroup\\ada@size{10.9}{\\ADAcontentsleading}\\ADAface\\color{ADAType}%\n  \\hangindent=1.3em\\rightskip=2em\\parfillskip=-2em\n  #1\\nobreak\\hspace{.7em}%\n  \\leaders\\hbox to 4.15pt{\\hss\\textcolor{ADALeader}{\\raisebox{2.5pt}{\\rule{.7pt}{.7pt}}}\\hss}\\hfill\n  \\nobreak\\hspace{.52em}\\makebox[1.45em][r]{\\color{ADAInk}#2}\\par\\endgroup}\n\\newcommand{\\ada@overview}{%\n  \\ada@heading{Contents\\hfill{\\ada@size{9.6}{12}\\itshape\\color{ADAGray}Page}}\\vskip 8pt\\begingroup\n  \\setlength{\\parskip}{0pt}\\def\\l@subsection##1##2{}%\n  \\def\\numberline##1{##1\\enspace}%\n  \\def\\l@part##1##2{\\ada@entry{{\\bfseries ##1}}{##2}}%\n  \\def\\l@section##1##2{\\ada@entry{##1}{##2}}%\n  \\def\\l@chapter##1##2{%\n    % Give introductory graph pages their own entries. The cover title\n    % already identifies the theory chapter immediately following them.\n    \\ifnum\\value{ada@opened}=\\ADAintrochapters\\relax\n      \\ifnum\\value{ada@opened}>0\\vskip 6pt\\fi\n    \\else\n      \\ifnum\\value{ada@opened}=\\numexpr\\ADAintrochapters+1\\relax\\vskip 6pt\\fi\n      \\ada@entry{{\\itshape ##1}}{##2}%\n    \\fi\\stepcounter{ada@opened}}%\n  \\setcounter{ada@opened}{0}%\n  \\@starttoc{toc}\\endgroup}\n\\newcounter{ada@opened}\n\n\\newcommand{\\adamsc}[1]{\\par\\vskip 12pt\n  {\\ada@style\\ada@size{10}{14}\\textit{Mathematics Subject Classification.} #1\\par}}\n\\newenvironment{adaacknowledgements}{%\n  \\par\\vskip 16pt\\ada@heading{Acknowledgements}\\nobreak\\vskip 5pt\n  \\ada@style\\color{ADAType}\\ada@size{10}{14}\\parskip=3pt}{\\par}\n\n\\newcommand{\\ADAaftercontents}{}\n\n% The title, affiliations, classifications and abstract are all optional.\n\\newcommand{\\adaaddress}{\\ADAaffiliations}\n\\newcommand{\\adacoverfont}{\\ada@size{47}{52}\\ada@tracking{-2.5}}\n\\newenvironment{abstract}{\\vskip 23pt\\ada@heading{Abstract}\\vskip 6pt\n  \\ada@style\\color{ADAType}\\ada@size{10.7}{15.5}}{\\par}\n\\newcommand{\\ADAmanuscript}{%\n  \\thispagestyle{adacover}\\parindent=0pt\\parskip=0pt\n  \\phantomsection\\pdfbookmark[0]{Title and contents}{ada.home}\\par\n  \\vspace*{0pt}%\n  {\\raggedright\\ada@style\\adacoverfont\\adaprinttitle{\\@title}\\par}%\n  \\ifx\\@author\\@empty\\else\\nobreak\\vskip 11pt\n    {\\raggedright\\ada@style\\ada@size{16}{20}\\@author\\par}\\fi\n  \\ifx\\ada@affiliations\\@empty\\else\\nobreak\\vskip 20.359pt\n    {\\raggedright\\ada@style\\color{ADAGray}\\ada@size{9.4}{14}\\ada@affiliations\\par}\\fi}\n\\newcommand{\\adacontents}{\\vskip 24pt\\ada@overview}\n\\let\\adaimprint\\ada@imprint\n\\makeatother\n\\hypersetup{pdfcreator={Mathematical Theory Lab [ADA]},bookmarksopen=false,pdfstartview=Fit}\n\\ADAversion{Manuscript}\n";
+ const manuscriptStyle="\n% XeTeX annotations that span a page break can encompass the running\n% head. Keep each linked word self-contained, with ordinary spaces\n% between words, so a sentence can still break across lines and pages.\n\\ifdefined\\XeTeXversion\n  \\ExplSyntaxOn\n  \\seq_new:N \\l_ada_ref_words_seq\n  \\renewcommand{\\adaref}[2]\n   {\n    \\group_begin:\n    \\seq_set_split:Nnn \\l_ada_ref_words_seq { ~ } { #2 }\n    \\seq_map_indexed_inline:Nn \\l_ada_ref_words_seq\n     {\n      \\int_compare:nNnT { ##1 } > { 1 } { \\space }\n      \\mbox{\\hyperref[ada:#1]{##2}}\n     }\n    \\group_end:\n   }\n  \\ExplSyntaxOff\n\\fi\n\\makeatletter\n\\RequirePackage{graphicx}\n\\RequirePackage{tikz}\n\\definecolor{ADAInk}{HTML}{0A0733}\n\\definecolor{ADAPink}{HTML}{D51A5C}\n\\definecolor{ADABerry}{HTML}{AE144D}\n\\definecolor{ADAType}{HTML}{1C1927}\n\\definecolor{ADAGray}{HTML}{514F63}\n\\definecolor{ADALine}{HTML}{B9B6C7}\n\\definecolor{ADALeader}{HTML}{B7B4C3}\n\n% Use the regular Georgia of the landing page. The wordmark stays upright\n% even when it appears in italic text or a bold heading.\n\\IfFontExistsTF{Georgia}{\\newfontfamily\\ADAface{Georgia}\\newcommand\\ada@tracking[1]{\\addfontfeatures{LetterSpace=#1}}}{%\n  \\newcommand\\ADAface{\\normalfont}\\newcommand\\ada@tracking[1]{}%\n  \\PackageWarningNoLine{ada-library}{Georgia unavailable. Using the document serif for headings}}\n\\newcommand{\\ada@name}{%\n  \\textcolor{ADAPink}{[}\\kern-.022em A\\kern-.022em D\\kern-.022em A\\kern-.022em\\textcolor{ADAPink}{]}}\n\\DeclareRobustCommand{\\ADA}{\\mbox{\\normalfont\\ADAface\\color{ADAInk}\\ada@name}}\n\\newcommand{\\ada@labname}{Theory Lab\\kern.213em\\ada@name}\n\\DeclareRobustCommand{\\ADALab}{\\mbox{\\normalfont\\ADAface\\color{ADAInk}\\textit{Mathematical} \\ada@labname}}\n% Keep the original command available to authors of earlier manuscripts.\n\\DeclareRobustCommand{\\ADALibrary}{\\ADALab}\n\\pdfstringdefDisableCommands{\\def\\ADA{[ADA]}\\def\\ADALab{Mathematical Theory Lab [ADA]}\\let\\ADALibrary\\ADALab}\n\n% The circle matches the 712-pixel view of the original ADA website artwork.\n% Use a clipping path in the document and leave the supplied graphic intact.\n\\newsavebox{\\ada@medallion}\n\\AtBeginDocument{%\n  \\sbox{\\ada@medallion}{%\n    \\begin{tikzpicture}[x=1pt,y=1pt,baseline=0pt]\n      \\path[use as bounding box] (0,0) rectangle (100,100);\n      \\begin{pgfinterruptboundingbox}\n        \\clip (50,50) circle[radius=50pt];\n        \\IfFileExists{ada-logo.png}{%\n          \\node[inner sep=0pt,anchor=south west] at (-7.9354,-2.1770)\n          {\\includegraphics[width=294.66292pt]{ada-logo.png}};}{%\n          \\fill[ADAInk] (50,50) circle[radius=50pt];\n          \\filldraw[fill=ADABerry,draw=ADAPink,line width=3pt]\n            (50,85)--(85,50)--(50,15)--(15,50)--cycle;\n          \\draw[white,line width=2pt] (50,85)--(50,15) (15,50)--(85,50)\n            (50,72)--(72,50)--(50,28)--(28,50)--cycle;}\n      \\end{pgfinterruptboundingbox}\n    \\end{tikzpicture}}}\n\\newcommand{\\ADAPortrait}[1]{\\resizebox{#1}{!}{\\usebox{\\ada@medallion}}}\n\\newcommand{\\ada@size}[2]{\\linespread{1}\\fontsize{#1}{#2}\\selectfont}\n\\newcommand{\\ada@style}{\\normalfont\\ADAface\\color{ADAInk}}\n% Match the landing page. Fit the italic line to Theory Lab, then set\n% the brackets to the full height of both lines, including the y descender.\n\\newsavebox{\\ada@labline}\n\\newsavebox{\\ada@labstack}\n\\newcommand{\\ada@publisher}[1]{%\n  \\begingroup\\ada@style\\ada@size{20}{20}%\n  \\sbox{\\ada@labline}{{\\ada@tracking{-3.5}Theory Lab}}%\n  \\sbox{\\ada@labstack}{\\vbox{\\offinterlineskip\n    \\hbox{\\resizebox{\\wd\\ada@labline}{!}{%\n      \\itshape\\ada@tracking{-2.3}\\kern.035em Mathematical\\kern.035em}}%\n    \\kern.22em\\copy\\ada@labline}}%\n  \\resizebox{!}{#1}{%\n    \\raisebox{\\depth}{\\usebox{\\ada@labstack}}\\kern.27em%\n    \\resizebox{!}{\\dimexpr\\ht\\ada@labstack+\\dp\\ada@labstack\\relax}{%\n      \\raisebox{\\depth}{\\ada@name}}}%\n  \\endgroup}\n\\newcommand{\\ada@headname}{\\raisebox{-5.2pt}{\\ada@publisher{18pt}}}\n\\newcommand{\\ada@smallmark}{%\n  \\raisebox{-5.2pt}{\\ADAPortrait{18pt}}\\hspace{5pt}\\ada@headname}\n\\newcommand{\\ada@bar}{\\nointerlineskip{\\color{ADALine}\\hrule height.45pt}}\n\\newcommand{\\ada@accent}[1]{{\\color{ADABerry}\\ADAface\\ada@tracking{12}%\n  \\fontsize{8.8}{11}\\selectfont\\MakeUppercase{#1}}}\n\n% Running head on every page, including the cover and chapter openers.\n\\newsavebox{\\ada@headmark}\n\\newlength{\\ada@headroom}\n\\newcommand{\\ada@head}[2]{%\n  \\vbox{\\hbox to\\textwidth{\\normalfont\\color{ADAGray}\\ada@size{9}{11}%\n  \\sbox{\\ada@headmark}{#2}%\n  \\setlength{\\ada@headroom}{\\dimexpr\\textwidth-\\wd\\ada@headmark-15pt\\relax}%\n  #1\\hfil\\hyperlink{page.i}{\\usebox{\\ada@headmark}}}\\kern 7pt\\ada@bar}}\n\\newcommand{\\ada@folioText}{\\hfil{\\ada@style\\ada@size{10}{12}\\thepage}\\hfil}\n\\newcommand{\\ada@context}{%\n  \\begingroup\\ADAface\\setbox\\z@=\\hbox{\\leftmark}\\setbox\\tw@=\\hbox{\\rightmark}%\n  \\ifdim\\wd\\z@<\\ada@headroom\\copy\\z@\n    \\ifdim\\wd\\tw@>0pt\\ifdim\\dimexpr\\wd\\z@+\\wd\\tw@+24pt\\relax<\\ada@headroom\n      \\enspace\\textcolor{ADAPink}{\\textperiodcentered}\\enspace\\copy\\tw@\n    \\fi\\fi\n  \\else\\setbox\\z@=\\hbox{\\@title}\\ifdim\\wd\\z@<\\ada@headroom\\copy\\z@\\fi\n  \\fi\\endgroup}\n\\def\\ps@adabook{%\n  \\def\\@oddhead{\\ada@head{\\ada@context}{\\ada@smallmark}}\\let\\@evenhead\\@oddhead\n  \\let\\@oddfoot\\ada@folioText\\let\\@evenfoot\\@oddfoot\n  \\let\\@mkboth\\markboth\n  \\def\\chaptermark##1{\\markboth{##1}{}}\n  \\def\\sectionmark##1{\\markright{##1}}}\n\\let\\ps@plain\\ps@adabook\n\\def\\ps@adacover{%\n  \\def\\@oddhead{\\ada@head{\\ada@accent{\\ada@series}}{\\ada@headname}}\\let\\@evenhead\\@oddhead\n  \\let\\@oddfoot\\@empty\\let\\@evenfoot\\@empty}\n\\pagestyle{adabook}\n\n% Publication metadata.\n\\newcommand{\\ADAseries}[1]{\\gdef\\ada@series{#1}}\n\\newcommand{\\ADAversion}[1]{\\gdef\\ada@version{#1}}\n\\newcommand{\\ADAaffiliations}[1]{\\gdef\\ada@affiliations{#1}}\n\\ADAseries{}\\ADAversion{}\\ADAaffiliations{}\n\\newcommand{\\ada@heading}[1]{\\par\\noindent{\\ada@style\\ada@size{17}{20}#1}\\par\\nobreak}\n\\newcommand{\\ada@imprint}{%\n  \\par\\vskip 18pt plus 1fill\\ada@bar\\nobreak\\vskip 13pt\n  \\noindent\\hbox to\\linewidth{%\n    \\raisebox{-.5\\height}{\\ADAPortrait{42pt}}\\hspace{10pt}%\n    \\raisebox{-.5\\height}{\\vbox{\\offinterlineskip\n      \\hbox{\\ada@style\\color{ADAGray}\\ada@size{9}{11}\\itshape Prepared with}%\n      \\kern 5pt\\hbox{\\ada@publisher{30pt}}}}\\hfill\n    \\begin{tabular}[c]{@{}r@{}}\n      {\\ada@style\\ada@size{10}{12}\\ada@version}\\\\[2pt]\n      {\\ada@style\\color{ADAGray}\\ada@size{10}{12}\\@date}\n    \\end{tabular}}}\n% Compact linked contents. Subsections remain in the PDF navigation pane.\n\\newcommand{\\ADAcontentsleading}{18.8}\n\\newcommand{\\ADAintrochapters}{0}\n\\newcommand{\\ada@entry}[2]{%\n  \\par\\noindent\\begingroup\\ada@size{10.9}{\\ADAcontentsleading}\\ADAface\\color{ADAType}%\n  \\hangindent=1.3em\\rightskip=2em\\parfillskip=-2em\n  #1\\nobreak\\hspace{.7em}%\n  \\leaders\\hbox to 4.15pt{\\hss\\textcolor{ADALeader}{\\raisebox{2.5pt}{\\rule{.7pt}{.7pt}}}\\hss}\\hfill\n  \\nobreak\\hspace{.52em}\\makebox[1.45em][r]{\\color{ADAInk}#2}\\par\\endgroup}\n\\newcommand{\\ada@overview}{%\n  \\ada@heading{Contents\\hfill{\\ada@size{9.6}{12}\\itshape\\color{ADAGray}Page}}\\vskip 8pt\\begingroup\n  \\setlength{\\parskip}{0pt}\\def\\l@subsection##1##2{}%\n  \\def\\numberline##1{##1\\enspace}%\n  \\def\\l@part##1##2{\\ada@entry{{\\bfseries ##1}}{##2}}%\n  \\def\\l@section##1##2{\\ada@entry{##1}{##2}}%\n  \\def\\l@chapter##1##2{%\n    % Give introductory graph pages their own entries. The cover title\n    % already identifies the theory chapter immediately following them.\n    \\ifnum\\value{ada@opened}=\\ADAintrochapters\\relax\n      \\ifnum\\value{ada@opened}>0\\vskip 6pt\\fi\n    \\else\n      \\ifnum\\value{ada@opened}=\\numexpr\\ADAintrochapters+1\\relax\\vskip 6pt\\fi\n      \\ada@entry{{\\itshape ##1}}{##2}%\n    \\fi\\stepcounter{ada@opened}}%\n  \\setcounter{ada@opened}{0}%\n  \\@starttoc{toc}\\endgroup}\n\\newcounter{ada@opened}\n\n\\newcommand{\\adamsc}[1]{\\par\\vskip 12pt\n  {\\ada@style\\ada@size{10}{14}\\textit{Mathematics Subject Classification.} #1\\par}}\n\\newenvironment{adaacknowledgements}{%\n  \\par\\vskip 16pt\\ada@heading{Acknowledgements}\\nobreak\\vskip 5pt\n  \\ada@style\\color{ADAType}\\ada@size{10}{14}\\parskip=3pt}{\\par}\n\n\\newcommand{\\ADAaftercontents}{}\n\n% The title, affiliations, classifications and abstract are all optional.\n\\newcommand{\\adaaddress}{\\ADAaffiliations}\n\\newcommand{\\adacoverfont}{\\ada@size{47}{52}\\ada@tracking{-2.5}}\n\\newenvironment{abstract}{\\vskip 23pt\\ada@heading{Abstract}\\vskip 6pt\n  \\ada@style\\color{ADAType}\\ada@size{10.7}{15.5}}{\\par}\n\\newcommand{\\ADAmanuscript}{%\n  \\thispagestyle{adacover}\\parindent=0pt\\parskip=0pt\n  \\phantomsection\\pdfbookmark[0]{Title and contents}{ada.home}\\par\n  \\vspace*{0pt}%\n  {\\raggedright\\ada@style\\adacoverfont\\adaprinttitle{\\@title}\\par}%\n  \\ifx\\@author\\@empty\\else\\nobreak\\vskip 11pt\n    {\\raggedright\\ada@style\\ada@size{16}{20}\\@author\\par}\\fi\n  \\ifx\\ada@affiliations\\@empty\\else\\nobreak\\vskip 20.359pt\n    {\\raggedright\\ada@style\\color{ADAGray}\\ada@size{9.4}{14}\\ada@affiliations\\par}\\fi}\n\\newcommand{\\adacontents}{\\vskip 24pt\\ada@overview}\n\\let\\adaimprint\\ada@imprint\n\\makeatother\n\\hypersetup{pdfcreator={Mathematical Theory Lab [ADA]},bookmarksopen=false,pdfstartview=Fit}\n\\ADAversion{Manuscript}\n";
  const sections=lines.filter(line=>/^\\(part|section)(?:\{|\[)/.test(line)).length;
  const chapters=lines.filter(line=>line.startsWith('\\chapter{'));
  const theories=rows.filter(row=>row.cmd==='theory'&&!row.depth);
@@ -164411,7 +164652,7 @@ async function pdfBook(model,tick,paper=null){
    if(!literal&&s.includes('[ADA]')){
      for(const part of s.split(/(\[ADA\])/)){
        const w=width(font,size,part);
-       if(part==='[ADA]')libraryName(x,base,size,part,w);
+       if(part==='[ADA]')initialsAt(x,base,size,w);
        else textAt(part,x,base,size,font,true,ink);
        x+=w
      }
@@ -164584,7 +164825,8 @@ async function pdfBook(model,tick,paper=null){
 const navy='.039 .027 .2 rg',berry='.682 .078 .302 rg',slate='.318 .31 .388 rg';
 let pageInk='0 g';
 const libraryHome='ada-library-cover';
-const publisherPrefix='Mathematical',publisherTitle='Theory Lab [ADA]';
+const publisherPrefix='Mathematical',publisherTitle='Theory Lab';
+const publisher=publisherPrefix+' '+publisherTitle+' [ADA]';
 const theoryLabel=blocks.find(b=>b.kind==='chapter'&&/^Theory(?: \d+)?$/.test(b.label))?.label;
 async function publicationArtwork(){
   const art={};
@@ -164600,22 +164842,51 @@ async function publicationArtwork(){
     }
     art[name]={id:imgs.push({ref:image.ref})-1,w:node.width/em,h:node.height/em}
   };
-  const size=170;
-  for(const key of ['[ADA]',publisherPrefix,publisherTitle]){
-    const c=document.createElement('canvas'),brush=c.getContext('2d');
-    const font=(key===publisherPrefix?'italic ':'')+size+'px Georgia, "Times New Roman", serif';
-    brush.font=font;
-    const letters=Array.from(key),widths=letters.map(s=>brush.measureText(s).width-.022*size);
-    c.width=Math.ceil(widths.reduce((a,b)=>a+b,0)+.08*size);
-    c.height=Math.ceil(size*1.32);
-    brush.font=font;brush.fillStyle='#fff';brush.fillRect(0,0,c.width,c.height);
-    let x=.025*size;
-    letters.forEach((s,i)=>{
-      brush.fillStyle=s==='['||s===']'?'#d51a5c':'#0a0733';
-      brush.fillText(s,x,.94*size);x+=widths[i]
-    });
-    await add(key,c,size)
+  const size=170,face='px Georgia, "Times New Roman", serif';
+  const logo=document.createElement('canvas'),pen=logo.getContext('2d');
+  // Match the landing page's type and tracking. Measure the visible edges
+  // so the two lines fit the brackets even with a substitute serif face.
+  function line(text,font,tracking){
+    pen.font=font;pen.letterSpacing=tracking+'px';
+    const m=pen.measureText(text);
+    return {text,font,tracking,left:m.actualBoundingBoxLeft,up:m.actualBoundingBoxAscent,
+      w:m.actualBoundingBoxLeft+m.actualBoundingBoxRight,
+      h:m.actualBoundingBoxAscent+m.actualBoundingBoxDescent}
   }
+  const upper=line(publisherPrefix,'italic '+size+face,-.023*size);
+  const lower=line(publisherTitle,size+face,-.035*size);
+  const initials=line('[ADA]',2*size+face,-.022*2*size);
+  const fit=lower.w/upper.w,pad=2,gap=.43*size;
+  const height=Math.max(initials.h,upper.h*fit+lower.h+.15*size);
+  logo.width=Math.ceil(lower.w+gap+initials.w+2*pad);
+  logo.height=Math.ceil(height+2*pad);
+  pen.fillStyle='#fff';pen.fillRect(0,0,logo.width,logo.height);
+  function paint(row,x,y,sx=1,sy=sx){
+    pen.save();pen.translate(x,y);pen.scale(sx,sy);
+    pen.font=row.font;pen.letterSpacing=row.tracking+'px';
+    for(const part of row===initials?['[','ADA',']']:[row.text]){
+      pen.fillStyle=part==='['||part===']'?'#d51a5c':'#0a0733';
+      pen.fillText(part,row.left,row.up);pen.translate(pen.measureText(part).width,0)
+    }
+    pen.restore()
+  }
+  paint(upper,pad,pad,fit);
+  paint(lower,pad,pad+height-lower.h);
+  paint(initials,pad+lower.w+gap,pad,1,height/initials.h);
+  await add(publisher,logo,logo.height);
+  // Inline [ADA] keeps its original advance and baseline in running text.
+  const inline=document.createElement('canvas'),ink=inline.getContext('2d');
+  ink.font=size+face;
+  const letters=Array.from('[ADA]'),widths=letters.map(s=>ink.measureText(s).width-.022*size);
+  inline.width=Math.ceil(widths.reduce((a,b)=>a+b,0)+.08*size);
+  inline.height=Math.ceil(size*1.32);
+  ink.font=size+face;ink.fillStyle='#fff';ink.fillRect(0,0,inline.width,inline.height);
+  let x=.025*size;
+  letters.forEach((s,i)=>{
+    ink.fillStyle=s==='['||s===']'?'#d51a5c':'#0a0733';
+    ink.fillText(s,x,.94*size);x+=widths[i]
+  });
+  await add('[ADA]',inline,size);
   const portrait=new Image();
   portrait.src=$('#library-portrait').textContent;
   await portrait.decode();
@@ -164633,11 +164904,15 @@ async function publicationArtwork(){
 }
 // Fall back to a coloured text imprint if a browser disallows canvas export.
 const artwork=paper?await notebookArtwork(publicationArtwork):await publicationArtwork().catch(()=>null);
-function showArt(key,x,top,w,h){
+function showArt(key,x,top,w,h,base){
   const object=artwork[key];
   if(paper)return paper.art(pg,object,x,top,w,h);
   pg.images.add(object.id);
   pg.ops.push('q '+num(w)+' 0 0 '+num(h)+' '+num(x)+' '+num(H-top-h)+' cm /I'+object.id+' Do Q')
+  // Keep the complete name searchable as a single phrase.
+  pg.ops.push('q BT 3 Tr ET');
+  textAt(key,x,base,w/width('R',1,key),'R',true);
+  pg.ops.push('Q')
 }
 function portraitAt(x,top,size){
   if(!artwork)return;
@@ -164651,27 +164926,27 @@ function portraitAt(x,top,size){
     '0 .2238576 .2238576 0 .5 0 c .7761424 0 1 .2238576 1 .5 c h W n',
     image.w+' 0 0 '+image.h+' '+offset+' '+offset+' cm /I'+image.id+' Do Q')
 }
-function markWidth(key,size){
-  return artwork?artwork[key].w*size:width(key===publisherPrefix?'RItalic':'R',size,key)
-}
-function libraryName(x,base,size,key,fit){
-  const font=key===publisherPrefix?'RItalic':'R';
-  const w=fit||markWidth(key,size);
-  if(artwork){
-    showArt(key,x,base-.94*size,w,size*artwork[key].h);
-    if(paper)return w;
-    // The visible artwork is accompanied by a selectable text equivalent.
-    pg.ops.push('q BT 3 Tr ET');
-    textAt(key,x,base,w/width(font,1,key),font,true);
-    pg.ops.push('Q')
-  }else{
-    const em=w/width(font,1,key);
-    for(const s of key.split(/(\[|\])/)){
-      if(!s)continue;
-      textAt(s,x,base,em,font,true,s==='['||s===']'?'.835 .102 .361 rg':navy);x+=width(font,em,s)
-    }
+function initialsAt(x,base,size,w){
+  if(artwork)return showArt('[ADA]',x,base-.94*size,w,size*artwork['[ADA]'].h,base);
+  const em=w/width('R',1,'[ADA]');
+  for(const s of ['[','ADA',']']){
+    textAt(s,x,base,em,'R',true,s==='ADA'?navy:'.835 .102 .361 rg');x+=width('R',em,s)
   }
-  return w
+}
+function publisherAt(x,top,h,alignRight=false){
+  const lowerSize=.56*h,column=width('R',lowerSize,publisherTitle);
+  const initialsWidth=width('R',h,'[ADA]');
+  const w=artwork?artwork[publisher].w*h:column+.15*h+initialsWidth;
+  if(alignRight)x-=w;
+  if(artwork)showArt(publisher,x,top,w,h,top+.65*h);
+  else{
+    // The embedded Roman face has a .75em ascent and .25em descent for [].
+    const upperSize=column/width('RItalic',1,publisherPrefix);
+    textAt(publisherPrefix,x,top+.694*upperSize,upperSize,'RItalic',true,navy);
+    textAt(publisherTitle,x,top+h-.194*lowerSize,lowerSize,'R',true,navy);
+    initialsAt(x+w-initialsWidth,top+.75*h,h,initialsWidth)
+  }
+  return x
 }
 function hairline(at){
   if(paper)return paper.rule(pg,L,at,R,at,.45,'#b9b6c7');
@@ -164682,12 +164957,8 @@ function running(p){
   const first=pg===front[0];
   const label=first?(theoryLabel||'Manuscript').toUpperCase():
     pg.kind==='contents'?'Contents':safeTitle(pg.chapter||title||'Manuscript');
-  const headSize=10.5;
-  const titleX=R-markWidth(publisherTitle,headSize);
-  const prefixX=titleX-.21*headSize-markWidth(publisherPrefix,headSize);
-  const left=prefixX-(first||!artwork?0:23);
-  libraryName(prefixX,58,headSize,publisherPrefix);
-  libraryName(titleX,58,headSize,publisherTitle);
+  const nameX=publisherAt(R,45,18,true);
+  const left=nameX-(first||!artwork?0:23);
   if(!first)portraitAt(left,45,18);
   jump(libraryHome,left,43,R-left,21);
   pageInk=first?berry:slate;
@@ -164801,8 +165072,7 @@ hairline(B+4);
 portraitAt(L,B+17,42);
 const nameLeft=L+(artwork?52:0);
 textAt('Prepared with',nameLeft,B+22,9,'RItalic',false,slate);
-libraryName(nameLeft,B+36,11.5,publisherPrefix);
-libraryName(nameLeft,B+54,18,publisherTitle);
+publisherAt(nameLeft,B+28,30);
 pageInk=navy;
 right('Manuscript',R,B+33,10,'R');
 pageInk=slate;

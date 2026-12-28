@@ -5,7 +5,7 @@
   const numbers=new Intl.NumberFormat('en');
   const metrics={proofUnits:'Proof',depthUnits:'Depth',substantialityUnits:'Substantiality',statementUnits:'Statement'};
   const depthMetrics={
-    depthUnits:'Depth adds the proof’s complexity and each cited theorem’s depth, once per use.',
+    depthUnits:'Depth adds the proof’s complexity and each cited local theorem’s depth, once per use. Inherited theorems add no depth.',
     substantialityUnits:'Substantiality = depth × proof complexity.'
   };
   const decimals=key=>key==='substantialityUnits'?4:2;
@@ -114,7 +114,7 @@
       reset=get('#am-chart-reset'),fit=get('#am-chart-fit');
     let metric='proofUnits',items=[],index=-1,waiting=false,manual=false;
     let zoom=1; // null keeps the entire ranking fitted as the viewport or data changes.
-    let improve,total;
+    let improve,total,revise;
     if(editorActions){
       dialog.classList.add('ac-editor');
       book.parentElement.hidden=true;
@@ -130,6 +130,12 @@
       const actions=element('div','','ac-actions');
       go.before(actions);
       actions.append(go,improve);
+      if(editorActions.revise){
+        revise=element('button','Revise all proofs…','btn');
+        revise.id='am-chart-revise';
+        revise.title='Review all eligible proofs in the theory, including those outside this filter.';
+        actions.append(revise);
+      }
     }
     const books=new Map();
     function collect(preferred){
@@ -154,8 +160,7 @@
       if(waiting)return '…';
       if(key==='proofUnits'||depthMetrics[key]){
         if(n.proofPending)return 'Pending';
-        if(depthMetrics[key]&&measured(n.proofUnits))
-          return n.depthPending?'Measuring…':'Missing dependency';
+        if(depthMetrics[key]&&measured(n.proofUnits))return 'Missing dependency';
         if(measured(n.complexityUnits))return 'No proof';
       }
       return 'Unavailable';
@@ -171,7 +176,6 @@
         cell.title=exact;
         cell.setAttribute('aria-label',exact);
       }
-      if(depthMetrics[key])cell.dataset.score=key;
       if(key==='depthUnits')cell.className='ac-depth';
       return cell;
     }
@@ -330,7 +334,7 @@
       }
       plot.style.setProperty('--ac-gutter',gutter+'ch');
       const columns=document.createDocumentFragment(),lines=document.createDocumentFragment();
-      let absent=0,unknown=0,measuring=0,unresolved=0;
+      let absent=0,unknown=0,unresolved=0;
       for(const [j,n] of items.entries()){
         const bar=element('button','','ac-bar'),v=value(n);
         const name=score(n,metric),title=caption(n);
@@ -345,12 +349,10 @@
         if(v<0){
           fill.classList.add('ac-missing');
           const missing=name==='No proof';
-          const underway=waiting||name==='Measuring…';
           if(missing)absent++;
-          else if(underway)measuring++;
           else if(name==='Missing dependency')unresolved++;
           else unknown++;
-          fill.append(element('span',missing?'—':underway?'…':'?'));
+          fill.append(element('span',missing?'—':waiting?'…':'?'));
         }else{
           fill.style.height=(Number(BigInt(v)*100000000n/max)/1000000)+'%';
           if(v>0)fill.style.minHeight='1px';
@@ -371,7 +373,6 @@
       const summary=[(term?items.length+' of ': '')+all.length+(all.length===1?' declaration':' declarations'),'Highest first'];
       if(waiting)summary.push('Calculating…');
       else{
-        if(measuring)summary.push('Measuring depth ('+measuring+')');
         if(unresolved)summary.push('? Missing dependency ('+unresolved+')');
         if(absent)summary.push('— No proof ('+absent+')');
         if(unknown)summary.push('? Unmeasured ('+unknown+')');
@@ -421,6 +422,7 @@
       const n=items[index];
       if(n){close();jump(n.id)}
     };
+    if(revise)revise.onclick=()=>{close();editorActions.revise()};
     if(improve)improve.onclick=()=>{
       const n=items[index];
       if(n?.improvable&&measured(n.proofUnits)){close();editorActions.improve(n.id)}
@@ -429,18 +431,8 @@
       const changed=graph!==update.graph;
       graph=update.graph;
       pending=!!update.pending;
-      if(!changed&&waiting===(graph.measuring?.has(book.value)??pending)){
-        if(!update.depthChanged)return;
-        // Another edition has supplied dependency depths. Avoid shifting
-        // the proof chart or losing a user's place in the list.
-        if(!depthMetrics[metric]){
-          items.forEach((n,i)=>{
-            for(const cell of rows.children[i].querySelectorAll('[data-score]'))
-              cell.replaceWith(scoreCell(n,cell.dataset.score));
-          });
-          return;
-        }
-      }
+      // Measurements in other editions cannot affect this book's scores.
+      if(!changed&&waiting===(graph.measuring?.has(book.value)??pending))return;
       const chosen=book.value;
       if(changed)collect(chosen);
       const focused=bars.contains(document.activeElement);

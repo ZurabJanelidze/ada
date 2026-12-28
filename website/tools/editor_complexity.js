@@ -40,7 +40,47 @@ function complexityReader(){
  const url=URL.createObjectURL(blob);
  try{return new Worker(url)}finally{URL.revokeObjectURL(url)}
 }
-const measuredManuscripts=new WeakMap(),measuredImports=new WeakMap();
+const measuredManuscripts=new WeakMap();
+// The chart and revision each own an isolated reader. Imported statements
+// are available to resolve proof steps, but their proofs are never measured.
+function complexitySession(selected,progress){
+ let reader,closed=false,abort;
+ function close(){
+   closed=true;
+   reader?.terminate();reader=null;
+   abort?.()
+ }
+ function read(book){
+   return new Promise((resolve,reject)=>{
+     if(closed)throw Error('Measurement stopped.');
+     const init=!reader;
+     reader??=complexityReader();
+     abort=()=>reject(Error('Measurement stopped.'));
+     reader.onerror=reader.onmessageerror=()=>{
+       closed=true;reader?.terminate();reader=null;
+       reject(Error('The expression reader stopped.'))
+     };
+     reader.onmessage=({data})=>{
+       if(Number.isInteger(data.done)){progress?.(book,data.done);return}
+       abort=null;
+       if(data.result)resolve(data.result);
+       else reject(Error(data.error||'Could not measure this proof.'))
+     };
+     const request={plan:book};
+     if(init)Object.assign(request,{packed,sources:{'ada.py':selected['ada.py'],'ada_editor_engine.py':selected['ada_editor_engine.py'],
+       'argument_measure.py':$('#complexity-source').textContent}});
+     reader.postMessage(request)
+   })
+ }
+ async function scores(book,addresses){
+   const data=await read(book);
+   // Cache only declarations. Intermediate proof lines can be very large.
+   const keys=addresses||Object.keys(data.citations);
+   data.values=Object.fromEntries(keys.map(n=>[n,data.values[n]]));
+   return ADAArgumentComplexity.scores(data)
+ }
+ return {get closed(){return closed},close,read,scores}
+}
 function openTheoryComplexity(){
  commitInput();
  const doc=editor.state.doc,owner=active,context=importSet,selected=sources;
@@ -61,25 +101,10 @@ function openTheoryComplexity(){
      declaration:true,address:r.n,improvable:eligible.has(i)})
  }
  const graph={nodes,root:root.id,order:[...nodes.values()],measuring:new Set([root.id])};
- let reader,closed=false;
- function dispose(){closed=true;reader?.terminate();reader=null}
- function read(book){
-   return new Promise((resolve,reject)=>{
-     const init=!reader;
-     reader??=complexityReader();
-     reader.onerror=reader.onmessageerror=()=>{reader?.terminate();reader=null;reject(Error('Expression reader stopped.'))};
-     reader.onmessage=({data})=>{
-       if(Number.isInteger(data.done)){
-         if(book.id===root.id)$('#am-chart-total').textContent='Measuring · '+Math.round(data.done*100/book.lines.length)+'%';
-       }else if(data.result)resolve(data.result);
-       else reject(Error(data.error))
-     };
-     const request={plan:book};
-     if(init)Object.assign(request,{packed,sources:{'ada.py':selected['ada.py'],'ada_editor_engine.py':selected['ada_editor_engine.py'],
-       'argument_measure.py':$('#complexity-source').textContent}});
-     reader.postMessage(request)
-   })
- }
+ const session=complexitySession(selected,(book,done)=>{
+   if(book.id===root.id)$('#am-chart-total').textContent='Measuring · '+Math.round(done*100/book.lines.length)+'%';
+ });
+ const dispose=session.close;
  function locate(i,improve=false){
    if(!current()){blink('The manuscript changed. Reopen Complexity.');return}
    if(improve){compareProofs(false,true,i);return}
@@ -87,57 +112,30 @@ function openTheoryComplexity(){
    else{chooseView('source');revealAxiom(editor,i)}
  }
  ADAArgumentChart.open({graph,docId:root.id,pending:true,glyph:complexityIcon,jump:locate,
-   editorActions:{dispose,improve:i=>locate(i,true)}});
+   editorActions:{dispose,improve:i=>locate(i,true),revise:()=>{
+     if(!current()){blink('The manuscript changed. Reopen Complexity.');return}
+     openProofRevision()
+   }}});
  async function measure(){
    const imports=complexityImports();
    const draft={id:root.id,lines:plan.lines,numbers:plan.numbers,imports,replayLines,boolean:active.boolean};
-   const depths=ADAArgumentComplexity.proofDepths(graph,[root.id,...imports.map(i=>i.id)]);
    const cached=measuredManuscripts.get(doc);
-   let inherited=measuredImports.get(importPayload);
-   if(inherited?.selected!==selected){
-     inherited={selected,scores:new Map()};
-     measuredImports.set(importPayload,inherited)
+   let result;
+   if(cached?.context===context&&cached.selected===selected&&cached.evidence===evidence)result=cached.result;
+   else{
+     result=await session.scores(draft,graph.order.filter(n=>n.declaration).map(n=>n.address));
+     measuredManuscripts.set(doc,{context,selected,evidence,result})
    }
-   let books,book=draft;
-   while(book&&!closed){
-     const local=book===draft;
-     let result=local?(cached?.context===context&&cached.selected===selected&&cached.evidence===evidence?cached.result:null)
-       :inherited.scores.get(book.id);
-     if(!result&&!book.unavailable)try{
-       // Only prepare an inherited proof manuscript on a cache miss. Keep
-       // the original branch-filtered rows and proof ownership addresses.
-       if(!local){
-         const {lines,numbers}=checkingPlan({meta:importedSource.get(book.id+'.')});
-         Object.assign(book,{lines,numbers})
-       }
-       const data=await read(book);
-       // Keep only declarations, never the thousands of intermediate steps.
-       const addresses=local?graph.order.filter(n=>n.declaration).map(n=>n.address):Object.keys(data.citations);
-       data.values=Object.fromEntries(addresses.map(n=>[n,data.values[n]]));
-       result=ADAArgumentComplexity.scores(book,data);
-       if(local)measuredManuscripts.set(doc,{context,selected,evidence,result});
-       else inherited.scores.set(book.id,result)
-     }catch{}
-     if(closed)return;
-     if(!current()){ADAArgumentChart.close();blink('The manuscript changed. Reopen Complexity.');return}
-     if(local){
-       if(result)ADAArgumentComplexity.apply(graph,root.id,result);
-       else graph.error='Measurement unavailable';
-       graph.measuring.clear()
-     }
-     const changed=depths.receive(book,result);
-     ADAArgumentChart.refresh({graph,pending:false,depthChanged:changed.has(root.id)});
-     if(!depths.needed.size)break;
-     books??=editorDepthPlans(imports);
-     const id=depths.needed.values().next().value;
-     book=books.get(id)||{id,unavailable:true}
-   }
+   if(session.closed)return;
+   if(!current()){ADAArgumentChart.close();blink('The manuscript changed. Reopen Complexity.');return}
+   ADAArgumentComplexity.apply(graph,root.id,result);
+   graph.measuring.clear();
+   ADAArgumentChart.refresh({graph,pending:false})
  }
  measure().catch(()=>{
-   if(closed)return;
+   if(session.closed)return;
    graph.error='Measurement unavailable';
    graph.measuring.clear();
-   for(const n of graph.order)n.depthPending=false;
-   ADAArgumentChart.refresh({graph,pending:false,depthChanged:true})
+   ADAArgumentChart.refresh({graph,pending:false})
  }).finally(dispose)
 }

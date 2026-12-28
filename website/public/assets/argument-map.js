@@ -343,15 +343,14 @@
     if(!graph?.direction)return;
     for(const n of graph.nodes.values())n.complexityUnits=manuscript.theories.get(n.docId)?.complexityUnits;
   }
-  function measured(id,changed){
+  function measured(id){
     syncBranch();
     space.draw();
     const focus=graph.nodes.get(graph.selected.size===1?[...graph.selected][0]:graph.root);
     if(focus.docId===id)updateControls();
     const target=graph.nodes.get(hovered);
     if(target?.docId===id)el('tooltip').querySelector('p').textContent='Complexity · '+metricText(target);
-    ADAArgumentChart.refresh({graph:manuscript,pending:!!manuscript.measuring.size,
-      depthChanged:changed.has(el('chart-book')?.value)});
+    ADAArgumentChart.refresh({graph:manuscript,pending:!!manuscript.measuring.size});
   }
   el('complexity').onclick=async()=>{
     const {docId}=graph.nodes.get(graph.selected.size===1?[...graph.selected][0]:graph.root);

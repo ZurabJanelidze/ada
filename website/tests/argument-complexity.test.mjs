@@ -103,69 +103,55 @@ Assume P(replacement in (j) of (u) into (v) satisfying (Q(u,v))). Conclude P(j) 
   assert.ok(parts('4.2').every(n=>n.text.includes('some a, b')));
 });
 
-const {proofDepths,scores}=globalThis.ADAArgumentComplexity;
+const {proofDepths,scores,proofMetric}=globalThis.ADAArgumentComplexity;
 const claim=(docId,address)=>({declaration:true,docId,address});
 const proof=units=>[2,units,[],units===null];
 
-test('depth follows repeated uses and shared premises across alias namespaces as books arrive',()=>{
-  const main={id:'m',imports:[{alias:'P',id:'base'},{alias:'Unused',id:'u'}]};
-  const base={id:'base',imports:[{alias:'P',id:'older'}]};
-  const [a,b,c,d]=['2','3','4','5'].map(n=>claim('m',n));
-  const depths=proofDepths({order:[a,b,c,d]},['m','base','older','u']);
-  const local=scores(main,{values:{2:proof(3),3:proof(4),4:proof(5),5:proof(6)},
+test('each theory counts repeated local uses and excludes qualified citations, including matching numbers',()=>{
+  const order=['2','3','4','5'].map(n=>claim('m',n)),external=claim('base','2');
+  const graph={order:[...order,external]};
+  const local=scores({values:{2:proof(3),3:proof(4),4:proof(5),5:proof(6)},
     citations:{2:[],3:['P.2','P.2'],4:['2','P.2'],5:['3','4','4']}});
-  assert.deepEqual(local.uses[3],[[1,'2'],[1,'2']]);
-  depths.receive(main,local);
-  assert.deepEqual([...depths.needed],['base']);
-  assert.equal(a.depthUnits,3n);
-  assert.equal(d.depthUnits,null);
-  assert.equal(d.substantialityUnits,null);
-  assert.equal(d.depthPending,true);
-  depths.receive(base,scores(base,{values:{2:proof(6),3:proof(10)},citations:{2:['P.2'],3:['P.3']}}));
-  assert.deepEqual([...depths.needed],['older']);
-  const old={id:'older'};
-  const changed=depths.receive(old,scores(old,{values:{2:proof(4)},citations:{2:[]}}));
-  assert.deepEqual([...changed],['m']);
-  assert.deepEqual([a,b,c,d].map(n=>n.depthUnits),[3n,24n,18n,66n]);
-  assert.deepEqual([a,b,c,d].map(n=>n.substantialityUnits),[9n,96n,90n,396n]);
-  assert.equal(d.depthPending,false);
-  assert.equal(depths.needed.size,0);
+  assert.deepEqual(local.uses[3],[]);
+  assert.deepEqual(local.uses[4],['2']);
+  apply(graph,'m',local);
+  assert.deepEqual(order.map(n=>n.depthUnits),[3n,4n,8n,26n]);
+  assert.deepEqual(order.map(n=>n.substantialityUnits),[9n,16n,40n,156n]);
+  assert.equal(external.depthUnits,undefined);
+  apply(graph,'base',scores({values:{2:proof(91)},citations:{2:['P.2']}}));
+  assert.equal(external.depthUnits,91n);
+  assert.deepEqual(order.map(n=>n.depthUnits),[3n,4n,8n,26n]);
 });
 
-test('missing and cyclic dependencies prevent partial scores without affecting independent proofs',()=>{
+test('missing and cyclic local dependencies prevent partial scores without affecting independent proofs',()=>{
   const order=['1','2','3','4','5','6','7','8','9'].map(n=>claim('x',n));
-  const plan={id:'x',imports:[{id:'z',alias:'Missing'}]},depths=proofDepths({order},['x','z']);
-  depths.receive({id:'z'},null);
-  depths.receive(plan,scores(plan,{values:Object.fromEntries(order.map(n=>[n.address,proof(n.address==='4'?null:7)])),
-    citations:{1:['2'],2:['1'],3:['1','5'],4:[],5:[],6:['4'],7:['Typo.5'],8:['Missing.5'],9:['91']}}));
-  assert.deepEqual(order.map(n=>n.depthUnits),[null,null,null,null,7n,null,null,null,null]);
-  assert.deepEqual(order.map(n=>n.substantialityUnits),[null,null,null,null,49n,null,null,null,null]);
-  assert.ok(!order.some(n=>n.depthPending));
+  apply({order},'x',scores({values:Object.fromEntries(order.map(n=>[n.address,proof(n.address==='4'?null:7)])),
+    citations:{1:['2'],2:['1'],3:['1','5'],4:[],5:[],6:['4'],7:['P_1.5'],8:['Missing.5'],9:['91']}}));
+  assert.deepEqual(order.map(n=>n.depthUnits),[null,null,null,null,7n,null,7n,7n,null]);
+  assert.deepEqual(order.map(n=>n.substantialityUnits),[null,null,null,null,49n,null,49n,49n,null]);
 });
 
 test('deep chains use exact hundredths without recursion or expanding the citation tree',()=>{
-  const values={},citations={},plan={id:'x'};
+  const values={},citations={};
   for(let i=1;i<=12000;i++){
     values[i]=proof(1);
     citations[i]=i===1?[]:[String(i-1),String(i-1)];
   }
-  const last=claim('x','12000');
-  proofDepths({order:[last]},['x']).receive(plan,scores(plan,{values,citations}));
+  const last=proofDepths(scores({values,citations})).get('12000');
   assert.equal(last.depthUnits,2n**12000n-1n);
   assert.equal(last.substantialityUnits,2n**12000n-1n);
 });
 
-test('substantiality multiplies proof complexity by depth, preserving all four decimal places',()=>{
-  const plan={id:'x'},order=[claim('x','1'),claim('x','2')];
-  const depths=proofDepths({order},['x']);
-  const score=(a,b)=>scores(plan,{values:{1:proof(a),2:proof(b)},citations:{1:[],2:['1','1']}});
-  depths.receive(plan,score(20,30));
-  assert.equal(order[0].substantialityUnits,400n);  // 0.20 × 0.20
-  assert.equal(order[1].depthUnits,70n);
-  assert.equal(order[1].substantialityUnits,2100n); // 0.70 × 0.30
-  depths.receive(plan,score(21,28));
-  assert.equal(order[1].depthUnits,70n);
-  assert.equal(order[1].substantialityUnits,1960n);
-  depths.receive(plan,score(1,1));
-  assert.equal(order[1].substantialityUnits,3n);    // 0.03 × 0.01
+test('trials use the revised local depths and preserve all four decimal places',()=>{
+  const score=(a,b)=>scores({values:{1:proof(a),2:proof(b)},citations:{1:[],2:['1','P.1','1']}});
+  const first=proofDepths(score(20,30));
+  assert.equal(first.get('1').substantialityUnits,400n);
+  assert.equal(first.get('2').depthUnits,70n);
+  assert.equal(first.get('2').substantialityUnits,2100n);
+  const updated=score(10,28);
+  const revised=proofDepths(updated);
+  assert.equal(proofMetric(28,updated.uses[2],first).substantialityUnits,1904n);
+  assert.deepEqual(proofMetric(28,updated.uses[2],revised),revised.get('2'));
+  assert.equal(revised.get('2').substantialityUnits,1344n);
+  assert.equal(proofDepths(score(1,1)).get('2').substantialityUnits,3n);
 });

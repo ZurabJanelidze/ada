@@ -50,10 +50,14 @@ assert(el('chart').querySelector('tbody tr').cells.length===6,'Rank, declaration
 book.value='cycles';book.dispatchEvent(new Event('change',{bubbles:true}));
 assert(document.querySelectorAll('.ac-bar').length===2,'Switch theory');
 document.querySelector('[data-metric="depthUnits"]').click();
-assert(bar(0).title.includes('0.39')&&bar(1).title.includes('No proof'),'Inherited dependency 0.05 + 0.34');
+const round=byLabel('Theorem 2.2 · round trip');
+assert(g.edges.some(e=>e.kind==='citation'&&e.to===a.id&&g.contains(round.id,e.from)),
+  'Cross-theory citations remain visible on the map');
+assert(round.proofUnits===5&&round.depthUnits===5n&&bar(0).title.includes('Depth 0.05')&&bar(1).title.includes('No proof'),
+  'The local step costs 0.05 and the inherited proof adds no depth');
 substantiality();
-assert(bar(0).title.includes('Substantiality 0.0195')&&el('chart').querySelector('tbody tr').cells[4].title==='0.0195',
-  'Inherited depth times local proof complexity');
+assert(round.substantialityUnits===25n&&bar(0).title.includes('Substantiality 0.0025')&&
+       el('chart').querySelector('tbody tr').cells[4].title==='0.0025','Local depth times local proof complexity');
 const search=el('chart-find');
 search.value='round trip';search.dispatchEvent(new Event('input'));
 assert(bar(0)&&!bar(1),'Search the ranking');

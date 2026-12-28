@@ -21,6 +21,8 @@ function comparisonScore(task,row){
 function closeComparison(task){
  if(!task?.comparison)return;
  clearInterval(task.timer);
+ task.reader?.close();
+ delete task.reader;delete task.scores;
  for(const slot of task.pool){
    slot.abort?.();
    slot.worker?.terminate()
@@ -150,12 +152,16 @@ function comparisonTarget(task,unit){
    if(!task.all)task.reason='The current proof already uses zero deductions. It cannot be shortened by this measure.';
    return
  }
- return {...site,score,count:original.proofCost?.[0],value:checked.value,
+ return {...site,score,address:String(r.n),count:original.proofCost?.[0],value:checked.value,
    label:task.nums.citation(r,resultLabel(r))+(r.name?' ('+r.name+')':'')}
 }
-function shorterPlan(target,text){
- const tr=proofBatchEdit(target.edit(text),'input.shorten');
- const meta=structure(tr.newDoc).rows,g=meta[target.claim]?.proofGroup;
+function shorterPlan(target,text,task){
+ // The real editor remains untouched. A later search sees the complete
+ // prefix of selected revisions with the same renumbering as the final edit.
+ const changes=task?.revisionMode?task.winners.flatMap(w=>w.target.edit(w.text)):[];
+ const tr=proofBatchEdit([...changes,...target.edit(text)],'input.shorten');
+ const claim=changes.length?tr.newDoc.lineAt(tr.changes.mapPos(task.meta[target.claim].line.from,-1)).number-1:target.claim;
+ const meta=structure(tr.newDoc).rows,g=meta[claim]?.proofGroup;
  if(!g?.attached||!g.closed||g.naming)return;
  const rows=meta.slice(0,g.end+1),plan=checkingPlan({meta:rows});
  return {meta:rows,g,plan,begin:plan.map[g.start].block.begin}
@@ -184,15 +190,19 @@ function candidateSteps(task,target,trial,result){
  return paragraphText(parts)
 }
 async function compareOne(task,target){
- const trial=shorterPlan(target,'The proof is easy.');
+ const trial=shorterPlan(target,'The proof is easy.',task);
  if(!trial||!trial.g.automatic)return;
  const {plan,g}=trial,at=plan.map[g.start].steps[0].at,line=String(plan.numbers[at]);
  // An existing recipe for the same *number* belongs to the old proof.
  // Only earlier abbreviations can supply evidence for the new one.
  const stored={};
- if(task.recipes)for(let k=0;k<plan.map[target.claim].at;k++){
-   const n=plan.numbers[k];
-   if(task.recipes[n])stored[n]=task.recipes[n]
+ if(task.recipes){
+   const recipes=task.revisionMode&&task.winners.length?
+     comparisonReplay(task,localLayout(trial.meta,plan)):task.recipes;
+   for(let k=0;k<plan.map[g.claim].at;k++){
+     const n=plan.numbers[k];
+     if(recipes[n])stored[n]=recipes[n]
+   }
  }
  const candidates=new Map();
  let cursor=0;
@@ -213,7 +223,7 @@ async function compareOne(task,target){
        watchSearch:true,searchEngine:engine,seconds:task.seconds,searchLines:[line],
        ...task.filters,...(task.model&&engine!=='tess'?{miloModel:task.model}:{})
      },trial);
-     const head=checked.rows[target.claim],step=checked.raw[at];
+     const head=checked.rows[g.claim],step=checked.raw[at];
      proofLens.activity(slot.work,'Finished');
      if(!verifiedResult(head)||head.verdict?.state!=='confirmed'||head.value!==target.value||
         !verifiedResult(step)||!step.checkedSteps?.length)continue;
@@ -234,23 +244,33 @@ async function compareOne(task,target){
  // may use different deductions from the paragraph an author will save.
  let winner;
  for(const candidate of candidates.values()){
-   const written=shorterPlan(target,candidate.text);
+   const written=shorterPlan(target,candidate.text,task);
    if(!written)continue;
    const slot=task.pool[0];
    proofLens.activity(slot.work,'Checking written steps');
    const check=await comparisonRows(task,slot,written.plan,{structureReplay:stored},written);
-   const head=check.rows[target.claim],header=check.raw[written.begin],cost=header?.proofCost;
+   const head=check.rows[written.g.claim],header=check.raw[written.begin],cost=header?.proofCost;
    const score=comparisonScore(task,header);
    if(!verifiedResult(head)||head.verdict?.state!=='confirmed'||head.value!==target.value||
-      score===null||score>=target.score||!Number.isSafeInteger(cost?.[0])||
+      score===null||!Number.isSafeInteger(cost?.[0])||
       !shorterBadge(check.raw,written.plan,written.g,task.filters))continue;
-   if(!winner||score<winner.score||score===winner.score&&candidate.rank<winner.rank)
-     winner={target,...candidate,score,count:cost[0],depth:cost[1]}
+   let evaluation={metric:score};
+   if(task.substantial){
+     // Recompile this text at its original addresses for the retained
+     // measurement context. The applied edit is independently remeasured.
+     const original=task.winners.length?shorterPlan(target,candidate.text):written;
+     evaluation=original&&await task.scores.candidate(target,original,score);
+     if(!evaluation){task.unmeasured++;continue}
+   }
+   const {metric}=evaluation;
+   if(metric>=target.metric)continue;
+   if(!winner||metric<winner.metric||metric===winner.metric&&candidate.rank<winner.rank)
+     winner={target,...candidate,...evaluation,score,count:cost[0],depth:cost[1]}
  }
  return winner
 }
 
-async function compareProofs(all,improve=false,claimLine){
+async function compareProofs(all,improve=false,claimLine,revisionMode=null){
  if(!batchAvailable())return;
  if(!store.proofSeconds){blink('Set Proof search time above zero to compare proofs.');limit.focus();return}
  const doc=editor.state.doc,meta=structure(doc).rows,plan=checkingPlan({meta});
@@ -261,6 +281,7 @@ async function compareProofs(all,improve=false,claimLine){
  if(!units.length){blink(all?'There are no proofs to compare.':'Place the cursor in a theorem or its proof.');return}
  const engines=Array.from(enginePicker.options).filter(o=>!o.disabled).map(o=>o.value);
  const task={id:++seq,comparison:true,improve,doc,owner:active,meta,revision,importSet,boolean:active.boolean,
+   revisionMode,substantial:revisionMode==='substantiality',attempted:0,claims:units.length,unmeasured:0,
    sources,kernel:kernelVersion,nums:displayNumbering(meta),engines,filters:searchFilters(),
    layout,all,seconds:store.proofSeconds,model:typeof currentMilo==='function'?currentMilo():null,
    pool:[],winners:[],steps:0,saved:0,started:performance.now(),recipes:structureScanOptions(plan).structureReplay};
@@ -269,7 +290,7 @@ async function compareProofs(all,improve=false,claimLine){
  proofLens.begin(task,units[0].claim,null,task.started);
  task.timer=setInterval(()=>showElapsed('Comparing',task.started),120);
  summary('waiting','Checking the existing proofs…');
- $('#engine').textContent='Comparing proofs…';
+ $('#engine').textContent=revisionMode?'Revising proofs…':'Comparing proofs…';
  let complete=false;
  try{
    await prepareInheritance();
@@ -297,13 +318,23 @@ async function compareProofs(all,improve=false,claimLine){
      confirmed:proofState(meta[i],r)==='confirmed'||task.confirmed.has(i),value:r.targetValue??r.value}));
    delete task.before;
    delete task.confirmed;
+   if(task.substantial&&targets.length){
+     summary('waiting','Measuring local proof depths…');
+     task.scores=await revisionScores(task)
+   }
    for(const [i,target] of targets.entries()){
      if(running!==task||!comparisonCurrent(task))return;
+     target.metric=task.substantial?task.scores.baseline(target):target.score;
+     if(target.metric==null)continue;
+     task.attempted++;
      proofLens.begin(task,target.claim,null,task.started);
      setVerification(activity(target.claim,'searching'));
-     summary('waiting',improve?'Improving '+target.label+' · Complexity '+proofComplexityText(target.score):
+     summary('waiting',revisionMode?'Revising '+(i+1)+' of '+targets.length+' · '+target.label+' · '+
+       revisionMetric(task)+' '+revisionNumber(task,target.metric):
+       improve?'Improving '+target.label+' · Complexity '+proofComplexityText(target.score):
        'Comparing '+(i+1)+' of '+targets.length+' · '+target.label);
      const winner=await compareOne(task,target);
+     if(task.substantial&&winner)task.scores.select(target,winner);
      if(!winner)continue;
      task.winners.push(winner);
      // Lens counters count deductions only. A complexity improvement can
@@ -312,6 +343,11 @@ async function compareProofs(all,improve=false,claimLine){
      task.saved+=Math.max(0,(target.count??winner.count)-winner.count);
      proofLens.totals(0,task.saved?task.winners.length:0,task.steps,task.saved);
      proofLens.found()
+   }
+   if(revisionMode&&task.winners.length){
+     summary('waiting','Checking the proposed revisions together…');
+     task.proposal=comparisonProposal(task);
+     if(task.substantial)await task.scores.verify(task.proposal)
    }
    complete=true
  }catch(e){
@@ -337,8 +373,8 @@ function improvementSummary(task){
 }
 function reviewShorter(task){
  const {total,engines,winners,saved,improve}=task,n=winners.length;
- showDialog(improve?'Improve proof':n?'Shorter proofs':'Proof comparison',!!n);
- const report=el('p','',!total?task.reason||(task.all?
+ showDialog(task.revisionMode?'Revise all proofs':improve?'Improve proof':n?'Shorter proofs':'Proof comparison',!!n);
+ const report=el('p','',task.revisionMode?revisionReport(task):!total?task.reason||(task.all?
    'No eligible proof was found. Ada needs a completed proof she can verify that uses at least one deduction.':
    'Ada could not isolate this proof. Select a theorem with a separate, completed proof paragraph.'):
    improve?improvementSummary(task):
@@ -348,10 +384,12 @@ function reviewShorter(task){
  report.id='shorterSummary';body.append(report);
  if(n){
    const list=el('div','proofReview shorterList');
-   for(const {target,engine,count,text} of winners){
+   if(task.revisionMode)list.classList.add('revisionList');
+   for(const winner of winners){
+     const {target,engine,count,text}=winner;
      const item=el('details'),caption=el('summary');
      const detail=improve?shorterCount(count):target.count+' → '+count;
-     caption.append(el('span','',target.label),el('b','',proofEngineName(engine)+' · '+detail));
+     caption.append(el('span','',target.label),el('b','',task.revisionMode?revisionDetail(task,winner):proofEngineName(engine)+' · '+detail));
      item.append(caption);
      item.ontoggle=()=>{
        if(item.open&&item.childElementCount===1){
@@ -362,7 +400,10 @@ function reviewShorter(task){
      };
      list.append(item);item.open=n===1
    }
-   body.append(list,el('p','muted',improve?
+   body.append(list,el('p','muted',task.revisionMode?
+     (task.substantial?'Each comparison uses the depth after earlier revisions. ':'')+
+     'Only strict improvements are included. Ada checks the revised theory before applying it. One Undo restores the originals.':
+     improve?
      'Ada measured each verified proof as an expression. Applying this proof checks the edited theory again. Undo restores the original.':
      'The numbers count deductions before and after the change. A simultaneous rewrite counts once. Assumptions, restatements and closures add nothing, so a shorter proof can have more lines. One Undo restores all originals.'))
    dialog.addEventListener('close',()=>{if(body.contains(list))body.replaceChildren()},{once:true})
@@ -371,11 +412,11 @@ function reviewShorter(task){
  cancel.id='cancelShorter';
  controls.append(el('span','grow'),cancel);
  if(n){
-   const apply=button(improve?'Use improved proof':n===1?'Use shorter proof':'Use shorter proofs',null,()=>{
+   const apply=button(task.revisionMode?'Apply revisions':improve?'Use improved proof':n===1?'Use shorter proof':'Use shorter proofs',null,()=>{
      closeDialog();
      if(!comparisonCurrent(task)||!batchAvailable()){blink('The manuscript changed. Compare the proofs again.');return}
      forceRequest={shorter:task};queued=true;busy(true);
-     summary('waiting',improve?'Checking the improved proof in the theory…':'Verifying the selected proofs together…');
+     summary('waiting',improve&&!task.revisionMode?'Checking the improved proof in the theory…':'Verifying the selected proofs together…');
      if(!worker)boot();
      if(ready&&!tokenQuery)performCheck()
    },'primary');
@@ -383,19 +424,26 @@ function reviewShorter(task){
  }
  body.append(controls);cancel.focus()
 }
-// Check the exact combined edit on the regular editor worker. An individually
-// valid paragraph can still change the target of a later numbered citation.
-function applyShorter(task){
- if(!comparisonCurrent(task)){busy(false);return}
- const changes=task.winners.flatMap(w=>w.target.edit(w.text));
- const edit=proofBatchEdit(changes,'input.shorten');
- const meta=structure(edit.newDoc).rows,plan=checkingPlan({meta}),layout=localLayout(meta,plan);
+function comparisonReplay(task,layout){
  const remap=compareLocal(task.layout,layout).remap;
  const replay={};
  for(const [n,recipe] of Object.entries(task.recipes||{})){
    const moved=remap.get(n);
    if(moved)replay[moved]=recipe
  }
+ return replay
+}
+function comparisonProposal(task){
+ const changes=task.winners.flatMap(w=>w.target.edit(w.text));
+ const edit=proofBatchEdit(changes,'input.shorten');
+ const meta=structure(edit.newDoc).rows,plan=checkingPlan({meta}),layout=localLayout(meta,plan);
+ return {edit,meta,plan,layout,replay:comparisonReplay(task,layout)}
+}
+// Check the exact combined edit on the regular editor worker. An individually
+// valid paragraph can still change the target of a later numbered citation.
+function applyShorter(task){
+ if(!comparisonCurrent(task)){busy(false);return}
+ const {edit,meta,plan,layout,replay}=task.proposal||comparisonProposal(task);
  running={id:++seq,revision,importSet,boolean:task.boolean,meta,layout,shorter:task,edit,seconds:0};
  busy(true);
  const packet=checkPayload(running,false,plan);
@@ -408,10 +456,10 @@ function finishShorter(done,m){
  const map=i=>edit.newDoc.lineAt(edit.changes.mapPos(task.meta[i].line.from,-1)).number-1;
  const changed=new Set(),selected=new Map();
  let ok=!m.importError&&!m.expired&&m.rows?.length===edit.newDoc.lines&&!!m.localRaw;
- for(const {target,count,score,strategy,depth} of task.winners){
+ for(const {target,count,score,metric,strategy,depth} of task.winners){
    const i=map(target.claim),row=m.rows?.[i],g=done.meta[i]?.proofGroup;
    if(!ok||!g?.closed||!verifiedResult(row)||row.verdict?.state!=='confirmed'||row.value!==target.value||
-      comparisonScore(task,row)!==score||score>=target.score||
+      comparisonScore(task,row)!==score||metric>=target.metric||
       row.proofCost?.[0]!==count||!shorterBadge(m.localRaw.rows,done.layout.plan,g,task.filters)){
      ok=false;break
    }
@@ -433,7 +481,8 @@ function finishShorter(done,m){
  const tr=editor.state.update({changes:edit.changes,filter:false,userEvent:'input.shorten',annotations:isolateHistory.of('full')});
  commitProofBatch(tr);
  finishResult({...done,shorter:null,compared:true,revision,searchOutcomes:selected},m);
- blink(task.improve?'Proof complexity '+proofComplexityText(task.originalUnits)+' → '+
+ blink(task.revisionMode?'Revised '+proofQuantity(selected.size)+' by '+revisionMetric(task).toLowerCase()+'. Undo restores the originals.':
+   task.improve?'Proof complexity '+proofComplexityText(task.originalUnits)+' → '+
    proofComplexityText(task.winners[0].score)+'. Undo restores the original.':
    'Shortened '+proofQuantity(selected.size)+'. Saved '+shorterCount(task.saved)+'. Undo restores the originals.')
 }

@@ -113,6 +113,14 @@ class ProofDepth(TestCase):
         ]
         self.assertEqual(self.read(lines), {'6': [], '12': [], '13': ['6']})
 
+    def test_inheritance_within_one_file_keeps_only_same_theory_uses(self):
+        lines = self.chain + ['Theory Child', 'Inherit @1', 'Theorem R(a) by @4 with a',
+                              'Theorem @9 and @6']
+        self.assertEqual(self.read(lines, revision=True), {'6': [], '9': [], '10': ['9']})
+        trial = dict(trial='10', numbers=['10'], lines=['Theorem @9 and @6 and @9'])
+        self.assertEqual(self.worker.measure(trial)['citations'], {'10': ['9', '9']})
+        self.assertEqual(self.read(lines, endRevision=True), {'6': [], '9': [], '10': ['9']})
+
     def test_imported_premise_and_named_reference(self):
         base = self.plan(self.chain, alias='Base', title='Base', names={'lemma': '6'},
                          theorems=['6'])

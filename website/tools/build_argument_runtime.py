@@ -15,10 +15,12 @@ import json, gc, ada
 ada.complexityUnits = _score
 from argument_measure import measure
 def _read_plan(source):
+    plan = json.loads(source)
     try:
-        return json.dumps(measure(json.loads(source), _progress, _score), separators=(',',':'))
+        return json.dumps(measure(plan, _progress, _score), separators=(',',':'))
     finally:
-        gc.collect()
+        # An alternative paragraph reuses the whole retained manuscript.
+        gc.collect(0 if 'trial' in plan else 2)
 `);
  }
  return async runtime=>{
