@@ -3,6 +3,32 @@
 (() => {
   'use strict';
 
+  // Project the catalogue onto the editions in view. Keep ancestorIds as
+  // published so the section reader can still identify the exact citation.
+  window.adaMapProjection = (all, aliases, members=null, includePrerequisites=false) => {
+    const latest = id => aliases.get(id) || id;
+    const links = (ids,slug) => [...new Set(ids.map(latest))].filter(id=>id!==slug);
+    const projected = all.map(t=>({...t, parentIds:links(t.parentIds,t.slug),
+      extends:links(t.extends||[],t.slug)}));
+    let books=projected, outside=0;
+    if (members) {
+      const selected=new Set(members.map(latest)), closure=new Set(selected);
+      const byId=new Map(projected.map(t=>[t.slug,t]));
+      // Walk only inheritance. An extension is a citation, never a prerequisite.
+      for (const id of closure) for (const parent of byId.get(id)?.parentIds||[])
+        if (byId.has(parent)) closure.add(parent);
+      outside=closure.size-selected.size;
+      const visible=includePrerequisites?closure:selected;
+      const shown=id=>visible.has(id);
+      books=projected.filter(t=>shown(t.slug)).map(t=>({...t,
+        outsideLibrary:!selected.has(t.slug),
+        parentIds:t.parentIds.filter(shown), extends:t.extends.filter(shown)}));
+    }
+    const visible=new Set(books.map(t=>t.slug));
+    const hasPins=all.some(t=>visible.has(t.slug)&&t.parentIds.some(id=>aliases.has(id)&&visible.has(latest(id))));
+    return {books, outside, hasPins};
+  };
+
   // A layout preference only. Keep the two relations separate so that
   // extensions cannot create a dependency cycle or change edition pinning.
   window.adaMapLayers = (books, {spatial=false, extensions=true}={}) => {

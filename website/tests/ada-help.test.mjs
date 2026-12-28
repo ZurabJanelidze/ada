@@ -70,6 +70,7 @@ test('the same engine handles free text, spelling errors, multiword keys and hel
     ['How do you feel today?', 'casual', /mood/i],
     ['Hello!', 'casual', /hello/i],
     ['How do I create a library?', 'platform', /Libraries → New library/],
+    ['How do I open the map inside a library?', 'platform', /Map beside Cards/],
     ['Can theories inherit across libraries?', 'platform', /inherit across them/],
     ['How do I publish a theory?', 'platform', /publish/i],
     ['How do I run proof search?', 'platform', /proof search time/i],

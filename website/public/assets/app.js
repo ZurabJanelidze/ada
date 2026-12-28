@@ -379,7 +379,24 @@ function library(){
 function mapPage(){
  content.innerHTML=`<div class="wrap inner mapPage">
  <div class="crumb"><a href="index.html">Lab</a>${icon('right',14)}Theory map</div>
- <h1>Theory map</h1>
+ <h1>Theory map</h1></div>`;
+ const map=createTheoryMap($('.mapPage'),{
+  focus:new URLSearchParams(location.search).get('focus'),
+  onChange({focus}){
+   const href=new URL(location.href);
+   if(focus)href.searchParams.set('focus',focus);
+   else href.searchParams.delete('focus');
+   try{history.replaceState(null,'',href)}catch{}
+  }
+ });
+ liveCatalogue(map.render)
+}
+
+// The full Lab and the open library share the same renderer. A library
+// supplies its own authorised snapshot and owns the map's lifetime.
+function createTheoryMap(host,{members=null,mode='diagramView',focus='',onChange}={}){
+ const $=selector=>host.querySelector(selector), $$=selector=>host.querySelectorAll(selector);
+ host.insertAdjacentHTML('beforeend',`
  <p class="lead" id="mapDescription"></p>
  <div class="mapControls" hidden>
   <label for="scope">Focus on</label><select id="scope"></select>
@@ -390,7 +407,7 @@ function mapPage(){
   </div>
  </div>
  <div id="mapContent"></div>
- <div id="catalogueNotice" role="status"></div></div>`;
+ ${members?'':'<div id="catalogueNotice" role="status"></div>'}`);
  const scope=$('#scope'), el=$('#mapContent');
  const number=new Intl.NumberFormat('en-GB');
  function mapCounts(t){
@@ -408,12 +425,12 @@ function mapPage(){
    ?vocabulary+' '+term(axioms,'axiom')+' '+term(theorems,'theorem'):'Counts unavailable';
   return '<span class="mapCounts">'+text+'</span>'
  }
- let books=[],aliases=new Map(),observer,space,mode='diagramView',requested=new URLSearchParams(location.search).get('focus');
+ let books=[],aliases=new Map(),observer,space,requested=focus;
  function update(){
   observer?.disconnect();
   if(space&&(mode!=='spaceView'||!books.length)){space.dispose();space=null}
   for(const badge of $$('.mapControls > .structureBadge'))badge.remove();
-  $('.mapPage').classList.toggle('spatial',mode==='spaceView'&&!!books.length);
+  host.classList.toggle('spatial',mode==='spaceView'&&!!books.length);
   if(!books.length){el.replaceChildren();return}
   for(const button of $$('.mapControls .viewSwitch button'))button.setAttribute('aria-pressed',button.id===mode);
   const selected=scope.value;
@@ -448,11 +465,13 @@ function mapPage(){
    return book?`<a href="${url(book)}">${esc(book.title)}</a>${publicationBadgesHTML(book)}`:'Unavailable edition'
   }).join(', ')||'—';
   const extensions=t=>[['Extends',t.extends],['Extended by',extendedBy.get(t.slug)]].filter(([,ids])=>ids.length);
-  const relations=t=>[['Inherits',t.parentIds],...extensions(t)].filter(([,ids])=>ids.length)
-   .map(([kind,ids])=>kind+' '+ids.map(label).join(', ')).join('. ');
+  const relations=t=>[t.outsideLibrary?'Prerequisite outside this library':'',
+   ...[['Inherits',t.parentIds],...extensions(t)].filter(([,ids])=>ids.length)
+    .map(([kind,ids])=>kind+' '+ids.map(label).join(', '))].filter(Boolean).join('. ');
   function showList(){
    el.innerHTML=`<div class="mapList"><div class="mapRow mapLabels"><span>Publication</span><span>Inherits</span><span>Inherited by</span></div>${list.map(t=>`
     <div class="mapRow"><span><span class="mapPublication"><a class="mapTitle" href="${url(t)}">${brandedText(t.title)} <small>${esc(t.v)}</small>${mapCounts(t)}</a>${publicationBadgesHTML(t)}</span>
+    ${t.outsideLibrary?'<small class="mapOutsideLabel">Outside this library</small>':''}
     ${extensions(t).map(([kind,ids])=>`<span class="mapExtension"><b>${kind}</b> ${links(ids)}</span>`).join('')}</span>
     <div><strong>Inherits</strong> ${links(t.parentIds)}</div>
     <div><strong>Inherited by</strong> ${links(children.get(t.slug))}</div></div>`).join('')}</div>`
@@ -472,7 +491,7 @@ function mapPage(){
   }
   el.innerHTML=`<div class="graph" tabindex="0" role="region" aria-label="Scrollable theory map">
    <div class="mapCanvas"><svg class="edges" aria-hidden="true"></svg>
-   ${rows.flat().map(t=>badgedPublication(t,`<a class="mapnode ${t.community?'community':t.slug} ${t.slug===selected?'chosen':''}" href="${url(t)}"
+   ${rows.flat().map(t=>badgedPublication(t,`<a class="mapnode ${t.outsideLibrary?'mapOutside ':''}${t.community?'community':t.slug} ${t.slug===selected?'chosen':''}" href="${url(t)}"
       title="${esc([t.title,t.v,t.author,relations(t)].filter(Boolean).join(' · '))}">
       <span class="mapArt">${illustration(t)}</span>
       <span class="nodeText"><strong>${brandedText(t.title)}</strong><small>${esc(t.v)}</small>${mapCounts(t)}</span>
@@ -614,41 +633,47 @@ function mapPage(){
  }
  scope.onchange=()=>{
   requested=scope.value;
-  const href=new URL(location.href);
-  if(requested)href.searchParams.set('focus',requested);
-  else href.searchParams.delete('focus');
-  try{history.replaceState(null,'',href)}catch{}
+  onChange?.({mode,focus:requested});
   update()
  };
  for(const id of ['diagramView','spaceView','tableView'])$('#'+id).onclick=()=>{
   mode=id;
+  onChange?.({mode,focus:scope.value});
   update()
  };
- liveCatalogue((all,editionAliases)=>{
+ function render(all,editionAliases,includePrerequisites=false){
   aliases=editionAliases;
-  // The map represents theories. An edition and its inherited source remain
-  // pinned to their exact published versions, even when a parent is renamed.
-  const latest=id=>aliases.get(id)||id;
-  const project=(ids,slug)=>[...new Set(ids.map(latest))].filter(id=>id!==slug);
-  books=all.map(t=>({...t,parentIds:project(t.parentIds,t.slug),extends:project(t.extends||[],t.slug)}));
+  const projection=window.adaMapProjection(all,aliases,members,includePrerequisites);
+  const {hasPins,outside}=projection;
+  books=projection.books;
   const hasExtensions=books.some(t=>t.extends.length);
-  const hasPins=all.some(t=>t.parentIds.some(id=>aliases.has(id)));
   $('.mapControls').hidden=!books.length;
-  $('#mapDescription').innerHTML=!books.length?'':books.length===1
-   ?esc(books[0].title)+publicationBadgesHTML(books[0])+' has no dependencies. Switch to 3D to explore its sections.'
-   :(hasExtensions?'<span class="mapInheritKey"><span aria-hidden="true">↓</span> Inheritance</span> points from a source theory to one that inherits it. '+
-    '<span class="mapExtendKey"><span aria-hidden="true">↑</span> Extends</span> points from the new theory back to the earlier one.':
+  const description=$('#mapDescription');
+  description.innerHTML=!books.length?'':books.length===1
+   ?(members?'Switch to 3D to explore this theory’s sections.':
+     esc(books[0].title)+publicationBadgesHTML(books[0])+' has no dependencies. Switch to 3D to explore its sections.')
+   :members&&!hasExtensions&&!books.some(t=>t.parentIds.length)?'These theories have no direct links within this library.'
+   :(hasExtensions?'<span class="mapInheritKey"><span aria-hidden="true">↓</span> Inheritance</span> points to the theory that inherits. '+
+    '<span class="mapExtendKey"><span aria-hidden="true">↑</span> Extends</span> points back to the earlier theory.':
     'Arrows point from a theory to the theories that inherit it.')+
     (hasPins?' The map shows the latest editions. Open a theory to see the exact editions it inherits.':'');
-  const focus=latest(requested||scope.value);
-  scope.replaceChildren(new Option('All theories',''));
-  for(const t of books)scope.add(new Option([t.title,t.v,t.community?t.author:''].filter(Boolean).join(' · '),t.slug));
-  if(books.some(t=>t.slug===focus)){
-   scope.value=focus;
-   if(requested&&requested!==focus){scope.onchange();return}
-  }
-  update()
- })
+  if(outside&&includePrerequisites)
+   description.insertAdjacentHTML('beforeend','<span class="mapOutsideKey"> Dashed borders mark prerequisites outside this library.</span>');
+  const currentId=aliases.get(requested)||requested;
+  scope.replaceChildren(new Option(members?(outside&&includePrerequisites?'All shown theories':'All in this library'):'All theories',''));
+  for(const t of books)scope.add(new Option([t.title,t.v,t.community?t.author:'',t.outsideLibrary?'Outside library':''].filter(Boolean).join(' · '),t.slug));
+  if(books.some(t=>t.slug===currentId))scope.value=currentId;
+  if(requested&&scope.value!==requested)scope.onchange();
+  else update();
+  return outside
+ }
+ function dispose(){
+  observer?.disconnect();
+  space?.dispose();
+  host.classList.remove('spatial');
+  host.replaceChildren()
+ }
+ return {render,dispose}
 }
 
 function aboutPage(){

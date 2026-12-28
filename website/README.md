@@ -10,6 +10,8 @@ Use **The Lab → Browse** to return to the start screen and **The Lab → Creat
 
 **The Lab → Libraries** lists public collections. Search by name, curator or theory. Signed-in users can create private or public libraries of published theories from any author. Choose **Add to library** on a reading page or select several theories under **New library**. **Workspace → My libraries** links to the owner's collections.
 
+Choose **Map** beside **Cards** inside a library to explore inheritance and extension links in 2D, 3D or list view. **Include outside prerequisites** shows the current editions’ prerequisite chains without changing the library. **Copy link** on a public library includes the chosen view and focus.
+
 Each library follows the latest surviving edition of each selected publication history. Any number of libraries can select the same theory. Neither membership nor visibility changes authorship, proof records, inherited editions or the theory map. Removing the final edition also removes the reference from libraries.
 
 Apply migration `0016_libraries.sql` through `bash deploy.sh --migrate` before uploading the site. The Worker serves public and own libraries via `GET /api/libraries`. Only the curator can save or delete a library. Updates and deletions check the revision. Run `node --test tests/backend-libraries.test.mjs` for access, membership and edition tests.

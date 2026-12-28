@@ -4,6 +4,7 @@
   'use strict';
   const {api,accountForm}=window.ADACloud;
   const link=id=>'libraries.html?id='+encodeURIComponent(id);
+  const mapLink=id=>link(id)+'&amp;view=map';
   const mine='libraries.html?mine=1';
   const count=n=>n+(n===1?' theory':' theories');
   const visibility=library=>library.isPublic?'Public':icon('lock',14)+' Private';
@@ -18,7 +19,7 @@
     // An edition can change between the two reads. Never drop an unresolved
     // member just because a checkbox could not be rendered for it.
     for(const library of libraries)library.publicationIds=library.publicationIds.map(latest);
-    return {user,libraries,books,byId,latest};
+    return {user,libraries,books,byId,latest,aliases:new Map(Object.entries(aliases))};
   }
 
   function modal(title,html,wide=false){
@@ -220,6 +221,7 @@
       for(const dialog of $$('dialog.libraryDialog[open]'))dialog.close();
       if(page==='libraries'){
         query='';
+        closeMap();
         content.replaceChildren();
         document.title='Libraries · Mathematical Theory Lab [ADA]';
         load();
@@ -233,7 +235,42 @@
   const id=params.get('id'), personal=params.get('mine')==='1';
   const crumb='<div class="crumb"><a href="index.html">Lab</a>'+icon('right',14)+
     (id?'<a href="libraries.html">Libraries</a>':'Libraries')+'</div>';
-  function render(html){content.innerHTML='<div class="wrap inner libraryPage">'+crumb+html+'</div>'}
+  let map, detailKey, showingMap=params.get('view')==='map';
+  const mapState={
+    focus:params.get('focus')||'',
+    mode:params.get('mode')==='3d'?'spaceView':params.get('mode')==='list'?'tableView':'diagramView',
+    include:params.get('prerequisites')==='1'
+  };
+  function closeMap(){
+    map?.dispose();
+    map=null;
+  }
+  function render(html){
+    closeMap();
+    content.innerHTML='<div class="wrap inner libraryPage">'+crumb+html+'</div>';
+  }
+  // Only the view and the selected publication are part of the link. The
+  // service checks visibility and resolves membership on every visit.
+  function libraryAddress(){
+    const address=new URL(link(id),location.href);
+    if(showingMap){
+      address.searchParams.set('view','map');
+      if(mapState.focus)address.searchParams.set('focus',mapState.focus);
+      if(mapState.include)address.searchParams.set('prerequisites','1');
+      if(mapState.mode!=='diagramView')address.searchParams.set('mode',mapState.mode==='spaceView'?'3d':'list');
+    }
+    return address;
+  }
+  function rememberView(){
+    const href=new URL(location.href);
+    href.search=libraryAddress().search;
+    if(href.search!==location.search)try{history.replaceState(null,'',href)}catch{}
+    const copy=$('#copyLibrary');
+    if(copy?.dataset.copied){
+      delete copy.dataset.copied;
+      copy.innerHTML=icon('link',16)+' Copy link';
+    }
+  }
   function search(placeholder,show){
     const input=$('#librarySearch'), clear=$('.libraryPage .clear'),key=$('.libraryPage kbd');
     input.placeholder=placeholder;
@@ -281,12 +318,17 @@
       const text=norm([library.name,library.description,'@'+library.owner,...members.map(t=>t.title+' @'+t.author)].join(' '));
       const titles=members.slice(0,3).map(t=>esc(t.title));
       if(members.length>3)titles.push('+'+(members.length-3)+' more');
-      const html=`<a class="libraryCard" href="${link(library.id)}">
-        <div class="libraryMeta">${icon('libraries',20)} <b>${count(library.publicationIds.length)}</b>
-          ${personal?'<span>'+visibility(library)+'</span>':''}${icon('arrow',20)}</div>
-        <h2>${esc(library.name)}</h2><div class="libraryOwner">Curated by @${esc(library.owner)}</div>
-        ${library.description?'<p>'+esc(library.description)+'</p>':''}
-        <div class="libraryPreview">${titles.join(' · ')||'No theories yet'}</div></a>`;
+      const html=`<article class="libraryEntry">
+        <a class="libraryCard" href="${link(library.id)}">
+          <div class="libraryMeta">${icon('libraries',20)} <b>${count(library.publicationIds.length)}</b>
+            ${personal?'<span>'+visibility(library)+'</span>':''}</div>
+          <h2>${esc(library.name)}</h2><div class="libraryOwner">Curated by @${esc(library.owner)}</div>
+          ${library.description?'<p>'+esc(library.description)+'</p>':''}
+          <div class="libraryPreview">${titles.join(' · ')||'No theories yet'}</div>
+        </a>
+        <a class="libraryText libraryMapLink" href="${mapLink(library.id)}"
+          aria-label="Map of ${esc(library.name)} by @${esc(library.owner)}">${icon('map',17)} Map</a>
+      </article>`;
       return {text,html};
     });
     $('#libraryList').className='libraryGrid';
@@ -308,6 +350,11 @@
       return;
     }
     document.title=library.name+' · Libraries · Mathematical Theory Lab [ADA]';
+    // Recheck access on every return to this tab, but keep the 3D camera
+    // and expanded sections when the authorised data has not changed.
+    const key=JSON.stringify([state.user?.id,library,state.books,[...state.aliases]]);
+    if(map&&key===detailKey)return;
+    detailKey=key;
     const books=library.publicationIds.map(key=>state.byId.get(key)).filter(Boolean);
     if(books.length!==library.publicationIds.length)throw Error('The catalogue changed while this library was loading. Please try again.');
     render(`
@@ -320,8 +367,20 @@
         </div>
       </div>
       ${library.description?'<p class="lead libraryDescription">'+esc(library.description)+'</p>':''}
-      <div class="libraryTools"><h2>${count(books.length)}</h2>${books.length>1?searchControl():''}</div>
+      <div class="libraryTools">
+        <div class="libraryViews">
+          <h2>${count(books.length)}</h2>
+          <div class="libraryTabs" role="group" aria-label="Library view">
+            <button type="button" id="libraryCards" aria-controls="cards">${icon('grid',16)} Cards</button>
+            <button type="button" id="libraryMap" aria-controls="libraryMapPanel">${icon('map',17)} Map</button>
+          </div>
+        </div>
+        ${books.length>1?searchControl():''}
+        <label class="libraryPrerequisites" hidden><input type="checkbox" id="includePrerequisites">
+          <span>Include outside prerequisites <span id="outsideCount"></span></span></label>
+      </div>
       <div id="cards"></div>
+      <section id="libraryMapPanel" class="mapPage" aria-label="Library theory map" hidden></section>
       <p class="libraryEmpty" role="status" hidden></p>
       <div class="libraryBottom">
         <a href="index.html#collection" class="libraryText">Browse all theories ${icon('arrow',16)}</a>
@@ -332,9 +391,11 @@
       $('#deleteLibrary').onclick=()=>remove(state,library);
     }
     if(library.isPublic)$('#copyLibrary').onclick=async e=>{
-      const button=e.currentTarget, address=new URL(link(id),location.href).href;
-      try{await navigator.clipboard.writeText(address);button.textContent='Link copied'}
-      catch{window.prompt('Copy this library link',address)}
+      const button=e.currentTarget, address=libraryAddress().href;
+      try{
+        await navigator.clipboard.writeText(address);
+        if(address===libraryAddress().href){button.dataset.copied='1';button.textContent='Link copied'}
+      }catch{window.prompt('Copy this library link',address)}
     };
     function display(q){
       const visible=books.filter(t=>matches(bookText(t),q));
@@ -347,8 +408,43 @@
       empty.textContent=books.length?'No matching theories.':'This library has no theories yet.'+
         (library.mine?' Choose Edit library to add published theories.':'');
     }
-    if(books.length>1)search('Search this library',display);
-    else display('');
+    const panel=$('#libraryMapPanel'), include=$('#includePrerequisites');
+    const cardsButton=$('#libraryCards'), mapButton=$('#libraryMap');
+    function drawMap(){
+      const outside=map.render(state.books,state.aliases,mapState.include);
+      if(!outside)mapState.include=false;
+      include.checked=mapState.include;
+      include.closest('label').hidden=!outside;
+      $('#outsideCount').textContent='('+outside+')';
+      rememberView();
+    }
+    include.onchange=()=>{mapState.include=include.checked;drawMap()};
+    function switchView(show){
+      showingMap=show;
+      cardsButton.setAttribute('aria-pressed',!show);
+      mapButton.setAttribute('aria-pressed',show);
+      $('#cards').hidden=show;
+      panel.hidden=!show;
+      const searchBox=$('.libraryTools .searchbox');
+      if(searchBox)searchBox.hidden=show;
+      if(show&&books.length){
+        $('.libraryEmpty').hidden=true;
+        map??=createTheoryMap(panel,{
+          members:library.publicationIds,mode:mapState.mode,focus:mapState.focus,
+          onChange(selection){Object.assign(mapState,selection);rememberView()}
+        });
+        drawMap();
+      }else{
+        closeMap();
+        include.closest('label').hidden=true;
+        if(books.length>1)search('Search this library',display);
+        else display('');
+        rememberView();
+      }
+    }
+    cardsButton.onclick=()=>{if(showingMap)switchView(false)};
+    mapButton.onclick=()=>{if(!showingMap)switchView(true)};
+    switchView(showingMap);
   }
 
   let query='',sequence=0;
@@ -364,13 +460,14 @@
       if(create&&state.user)edit(state);
     }catch(e){
       if(token!==sequence)return;
+      document.title='Libraries · Mathematical Theory Lab [ADA]';
       render('<h1>Libraries</h1><p role="alert" class="lead">'+esc(e.message)+'</p><button class="btn" id="retryLibraries">Try again</button>');
       $('#retryLibraries').onclick=()=>load();
     }
   }
   document.addEventListener('keydown',e=>{
     const input=$('#librarySearch');
-    if(!input||$('dialog[open]'))return;
+    if(!input||input.closest('[hidden]')||$('dialog[open]'))return;
     if(e.key==='/'&&!/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)&&!e.ctrlKey&&!e.metaKey&&!e.altKey){
       e.preventDefault();input.focus();input.select();
     }

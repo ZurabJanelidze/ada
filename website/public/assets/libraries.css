@@ -16,9 +16,9 @@
 .libraryPage .lead+.libraryText,.libraryPage .lead+.btn{margin:20px 20px 0 0}
 .libraryTools{margin:32px 0 24px;padding-bottom:15px;border-bottom:1px solid var(--line);gap:12px 22px}
 .libraryTabs{gap:4px;padding:4px;background:#f5eaf2;border-radius:10px}
-.libraryTabs a{border-radius:7px;padding:9px 15px;color:var(--muted);font-size:14px;font-weight:550}
-.libraryTabs a:hover{color:var(--berry)}
-.libraryTabs [aria-current]{background:var(--paper);color:var(--berry);box-shadow:0 1px 5px #25032914}
+.libraryTabs :is(a,button){border-radius:7px;padding:9px 15px;color:var(--muted);font-size:14px;font-weight:550}
+.libraryTabs :is(a,button):hover{color:var(--berry)}
+.libraryTabs :is([aria-current],[aria-pressed=true]){background:var(--paper);color:var(--berry);box-shadow:0 1px 5px #25032914}
 .libraryPage .searchbox{margin:0;flex:1 1 300px;max-width:390px;height:46px;gap:10px;padding:0 12px;font-size:15px}
 .libraryEmpty{display:flex;flex-direction:column;align-items:center;gap:12px;border:1px dashed #d8c5d7;border-radius:14px;
   padding:clamp(28px,5vw,60px) 20px;color:var(--muted);text-align:center;background:#ffffff9c;text-wrap:pretty}
@@ -26,9 +26,14 @@
 .libraryEmpty h2{color:var(--ink)}
 .libraryEmpty .libraryText{padding:6px 0}
 .libraryGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,314px),1fr));gap:20px}
+.libraryEntry{display:grid;min-width:0;--inset:23px}
+.libraryCard,.libraryMapLink{grid-area:1/1}
+.libraryMapLink{place-self:start end;margin:calc(var(--inset) - 8px) calc(var(--inset) - 9px);
+  padding:9px 10px;border-radius:8px;background:#ffffffb3}
+.libraryMapLink:hover{background:white}
 .libraryCard{display:flex;flex-direction:column;min-width:0;border:1px solid var(--line);border-radius:13px;
-  background:linear-gradient(165deg,#f5f3fe,white 55%);padding:23px;transition:border-color .16s,box-shadow .16s}
-.libraryCard:nth-child(even){background:linear-gradient(165deg,#ffeef5,white 55%)}
+  background:linear-gradient(165deg,#f5f3fe,white 55%);padding:var(--inset);transition:border-color .16s,box-shadow .16s}
+.libraryEntry:nth-child(even) .libraryCard{background:linear-gradient(165deg,#ffeef5,white 55%)}
 .libraryCard:hover{border-color:var(--pink);box-shadow:0 5px 15px #3102290b}
 .libraryCard h2,.libraryCard p,.libraryPreview{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .libraryCard h2{font-size:30px;margin:20px 0 5px;padding-bottom:2px}
@@ -36,11 +41,10 @@
 .libraryCard p{margin:14px 0 0;color:var(--muted);font-size:15px}
 .libraryOwner,.libraryMeta,.libraryPreview{font-size:14px;color:var(--muted)}
 .libraryMeta{gap:6px 10px;margin-bottom:10px}
-.libraryCard .libraryMeta{margin:0}
+.libraryCard .libraryMeta{margin:0 76px 0 0}
 .libraryMeta b{font-weight:550}
 .libraryMeta span,.libraryPicker small{display:inline-flex;align-items:center;gap:4px}
 .libraryMeta span{border-left:1px solid #d7c6d9;padding-left:10px}
-.libraryMeta>.ico:last-child{margin-left:auto;color:var(--berry)}
 .libraryPreview{margin-top:auto;padding-top:26px;font:18px/1.45 var(--serif);color:var(--ink);-webkit-line-clamp:2}
 .libraryPreview::before{content:"";display:block;border-top:1px solid var(--line);margin-bottom:14px}
 .libraryBottom{margin-top:32px;gap:16px 24px}
@@ -106,7 +110,7 @@ html:has(.libraryDialog[open]){overflow:hidden}
   .libraryHeading h1{font-size:42px;flex-basis:170px}
   .libraryTools{margin:25px 0 18px}
   .libraryPage .searchbox{max-width:none}
-  .libraryCard{padding:19px}
+  .libraryEntry{--inset:19px}
   #deleteLibrary{margin:0}
 }
 @media(max-width:500px){
@@ -122,4 +126,30 @@ html:has(.libraryDialog[open]){overflow:hidden}
 @media(max-height:430px){
   .libraryWide{overflow:auto}
   .libraryWide form{max-height:none}
+}
+
+/* Inline theory map and cards use the same library toolbar. */
+.libraryViews,.libraryViews button,.libraryPrerequisites{display:flex;align-items:center}
+.libraryViews{flex-wrap:wrap;gap:12px 24px}
+.libraryViews button{gap:7px;justify-content:center}
+.libraryPrerequisites{cursor:pointer;gap:9px;color:var(--muted);font-size:14px;padding:7px 0}
+.libraryPrerequisites input{width:17px;height:17px;margin:0;accent-color:var(--berry);cursor:pointer}
+#outsideCount{font-weight:550;color:var(--berry)}
+#libraryMapPanel{width:100%;padding:0}
+#libraryMapPanel #mapDescription{max-width:none;font:400 15px/1.5 var(--ui);margin:0}
+#libraryMapPanel .mapControls{margin:14px 0}
+#libraryMapPanel .mapnode.mapOutside,#libraryMapPanel .mapOutside>button{
+  border:1.5px dashed #907f9f;background:#faf8fc
+}
+#libraryMapPanel .mapOutside.chosen,#libraryMapPanel .mapOutside.chosen>button{border-color:var(--pink)}
+#libraryMapPanel:has(.mapList) .mapOutsideKey{display:none}
+.mapOutsideLabel{display:block;margin-top:5px;font:500 13px/1.4 var(--ui);color:var(--muted)}
+@media(max-width:600px){
+ .libraryViews{width:100%;justify-content:space-between;gap:8px}
+ .libraryViews h2{font-size:25px}
+ .libraryViews .libraryTabs{width:auto}
+ .libraryViews button{padding:9px 11px;gap:5px}
+ .libraryPrerequisites{padding:2px 0}
+ .libraryTools:has(#libraryMap[aria-pressed=true]){margin-bottom:15px}
+ #libraryMapPanel #mapDescription{font-size:14px}
 }

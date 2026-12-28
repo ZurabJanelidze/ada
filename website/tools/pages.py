@@ -18,14 +18,14 @@ for page in ['index','map','libraries','about',*RELEASES]:
   styles.extend(['assets/structure-badge.css?v=4','assets/catalogue-badges.css?v=5'])
   scripts.insert(-1,'assets/structure-badge.js?v=5')
  if page in ('libraries','index'):
-  styles.append('assets/libraries.css?v=1')
- if page=='libraries':
-  styles.insert(-1,'assets/cloud.css?v=20')
-  scripts.extend(['assets/cloud-editor.js?v=53','assets/libraries.js?v=1'])
- if page=='map':
+  styles.append('assets/libraries.css?v=2')
+ if page in ('map','libraries'):
   styles.append('assets/map-space.css?v=7')
-  scripts[-1]='assets/app.js?v=46'
-  scripts[-1:-1]=['assets/map-sections.js?v=1','assets/map-routes.js?v=2','assets/map-space.js?v=8']
+  scripts[-1]='assets/app.js?v=47'
+  scripts[-1:-1]=['assets/map-sections.js?v=1','assets/map-routes.js?v=3','assets/map-space.js?v=9']
+ if page=='libraries':
+  styles.insert(-2,'assets/cloud.css?v=20')
+  scripts.extend(['assets/cloud-editor.js?v=53','assets/libraries.js?v=2'])
  if page=='index':
   scripts.extend('assets/ada-'+part+'.js' for part in ('streams','face','hands','gem','motion'))
  if detail:

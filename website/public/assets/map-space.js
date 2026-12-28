@@ -277,6 +277,7 @@
         }
       }
       pinned=pins;
+      const visible=new Set(books.map(t=>t.slug));
       display=books.map(t=>{
         const slug=pin(t.slug),index=indexes.get(slug);
         const edition=slug===t.slug?{}:{id:slug,v:index?.version||'Earlier edition',title:index?.title||t.title,
@@ -285,8 +286,10 @@
         // An extension never asks for an edition or changes any pins.
         // If a different edition is on display, use its own metadata.
         const earlier=slug===t.slug?t.extends:index?.extends;
-        const links=Array.isArray(earlier)?earlier.map(id=>pin(latest(id))):[];
-        return {...t,...edition,slug,parentIds:parents.map(pin),extends:links};
+        // A pinned edition can carry additional links. Keep its own
+        // metadata but do not reintroduce nodes outside the current view.
+        const links=Array.isArray(earlier)?earlier.map(latest).filter(id=>visible.has(id)).map(pin):[];
+        return {...t,...edition,slug,parentIds:parents.filter(id=>visible.has(id)).map(pin),extends:links};
       });
       wanted=new Set(Array.from(needed,pin));
       for(const [id,controller] of loading)if(!wanted.has(id))controller.abort();
@@ -344,7 +347,7 @@
       if(disposed)return;
       const opened=new Set(Array.from(expanded,pin));
       const phone=portrait();
-      const id=phone+JSON.stringify(display.map(t=>[t.slug,t.title,t.v,t.adaGenerated,t.structure,t.saturationVersion,t.saturationBadge,t.proofStats?.axioms,
+      const id=phone+JSON.stringify(display.map(t=>[t.slug,t.title,t.v,t.outsideLibrary,t.adaGenerated,t.structure,t.saturationVersion,t.saturationBadge,t.proofStats?.axioms,
         t.proofStats?.theorems,t.proofStats?.formulators,t.proofStats?.theoremFormulators,
         opened.has(t.slug),isOpen(t.slug)||0,t.parentIds,t.extends,chosen]));
       if(shape!==id){
@@ -364,6 +367,7 @@
           box.className='spNode '+(s?'spSection':('spTheory'+(open?' open':'')+(n.small?' compactBook':'')));
           if(s&&n.paired)box.classList.add('pairColumn');
           box.dataset.key=n.key;
+          if(t.outsideLibrary&&!s)box.classList.add('mapOutside');
           if(latest(t.slug)===chosen&&!s)box.classList.add('chosen');
           box.style.width=n.w+'px';box.style.height=n.h+'px';
           action.type='button';
@@ -376,6 +380,7 @@
             action.innerHTML='<span class="spBookTitle">'+esc(t.title)+'</span><i aria-hidden="true">'+(open?'−':'+')+'</i>'+
               '<span class="spMeta"><small>'+esc(t.v)+'</small>'+mapCounts(t)+'</span>';
             const description=[action.querySelector('.mapCounts').textContent];
+            if(t.outsideLibrary)description.push('Prerequisite outside this library');
             if(t.extends.length)description.push('Extends '+t.extends.map(id=>byId.get(id)?.title||'Unavailable theory').join(', '));
             if(extendedBy.get(t.slug).length)description.push('Extended by '+extendedBy.get(t.slug).join(', '));
             action.setAttribute('aria-description',description.join('. '));

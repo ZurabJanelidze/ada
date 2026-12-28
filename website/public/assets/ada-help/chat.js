@@ -178,7 +178,7 @@
   }
   async function loadLibrary(){
     if(offline)return offlineLibrary();
-    await Promise.all(['search','casual','platform','technical','explain'].map(x=>load(x+'.js?v='+(x==='platform'?13:11))));
+    await Promise.all(['search','casual','platform','technical','explain'].map(x=>load(x+'.js?v='+(x==='platform'?14:11))));
   }
   let engine,worker;
   async function inline(text) {

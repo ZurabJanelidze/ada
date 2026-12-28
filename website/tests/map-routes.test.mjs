@@ -7,6 +7,35 @@ const browser = {};
 runInNewContext(readFileSync(new URL('../public/assets/map-routes.js', import.meta.url), 'utf8'), {window:browser});
 const book = (slug,...parentIds) => ({slug,parentIds});
 const books = [book('a'),book('b','a'),book('c','b')];
+test('library maps project current editions and preserve the exact editions for section expansion', () => {
+  const aliases=new Map([['old-b','b']]);
+  const all=[book('a'), book('b','a'), {...book('c','old-b','b'),ancestorIds:['a','old-b']},
+    {...book('d'),extends:['old-b','x']},book('x'),book('e','c')];
+  const project=include=>structuredClone(browser.adaMapProjection(all,aliases,['old-b','c','d'],include));
+  const scoped=project(false);
+  assert.equal(scoped.outside,1);
+  assert.equal(scoped.hasPins,true);
+  assert.deepEqual(scoped.books.map(t=>[t.slug,t.parentIds,t.extends]),
+    [['b',[],[]],['c',['b'],[]],['d',[],['b']]]);
+  assert.deepEqual(scoped.books[1].ancestorIds,['a','old-b']);
+  const expanded=project(true);
+  assert.deepEqual(expanded.books.map(t=>t.slug),['a','b','c','d']);
+  assert.deepEqual(expanded.books.filter(t=>t.outsideLibrary).map(t=>t.slug),['a']);
+  assert.deepEqual(expanded.books[1].parentIds,['a']);
+  assert.deepEqual(all[2].parentIds,['old-b','b']);
+  assert.equal(browser.adaMapProjection(all,aliases).books.length,all.length);
+});
+
+test('empty libraries stay empty and prerequisite traversal terminates even across edition cycles', () => {
+  const aliases=new Map([['old-a','a']]);
+  const all=[book('a','b'),book('b','old-a'),book('c','a'),book('unrelated')];
+  assert.equal(browser.adaMapProjection(all,aliases,[],true).books.length,0);
+  const {books:visible,outside}=browser.adaMapProjection(all,aliases,['c'],true);
+  assert.equal(outside,2);
+  assert.deepEqual(Array.from(visible,t=>t.slug),['a','b','c']);
+  assert.equal(browser.adaMapLayers(visible),null);
+});
+
 const edge = (from,to,kind,via) => via ? {from,to,kind,via} : {from,to,kind};
 function index(owners, local = [], external = []) {
   const sections = [...new Set(Object.values(owners))].map(id => ({id}));
