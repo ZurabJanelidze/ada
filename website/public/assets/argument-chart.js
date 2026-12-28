@@ -4,7 +4,7 @@
   'use strict';
   const numbers=new Intl.NumberFormat('en');
   const format=n=>numbers.format(BigInt(n)/100n)+'.'+String(BigInt(n)%100n).padStart(2,'0');
-  const metrics={proofUnits:'Proof',depthUnits:'Depth',statementUnits:'Statement',complexityUnits:'Total'};
+  const metrics={proofUnits:'Proof',depthUnits:'Depth',statementUnits:'Statement'};
   const depthHelp='Depth adds the proof’s complexity and each cited theorem’s depth, once per use.';
   const columnWidth=58;
   const measured=n=>(typeof n==='bigint'||Number.isSafeInteger(n))&&n>=0;

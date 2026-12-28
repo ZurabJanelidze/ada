@@ -152,7 +152,7 @@ body:has(#am-chart[open]){overflow:hidden}
   .ac-list th,.ac-list td{padding:9px 6px}
   .ac-list th:first-child{width:42px}
   .ac-list th:nth-child(n+3){width:15%}
-  .ac-list th:nth-child(5){width:17%}
+  .ac-list th:last-child{width:max(17%,100px)}
   .ac-list th{font-size:11px}
 }
 @media(max-width:590px){
@@ -171,7 +171,7 @@ body:has(#am-chart[open]){overflow:hidden}
   .ac-list :is(th,td):first-child{padding-left:8px}
   .ac-list :is(th,td):last-child{padding-right:8px}
   .ac-list button{white-space:normal;overflow-wrap:anywhere}
-  .ac-list th:nth-child(5){width:19%}
+  .ac-list th:last-child{width:max(19%,82px)}
   .ac-list th:nth-child(4){width:16%}
 }
 @media(max-width:370px){
@@ -180,5 +180,5 @@ body:has(#am-chart[open]){overflow:hidden}
   .ac-list th,.ac-list td{font-size:10px;padding-inline:2px}
   .ac-list :is(th,td):first-child{padding-left:5px}
   .ac-list :is(th,td):last-child{padding-right:5px}
-  .ac-list th:nth-child(5){width:20%}
+  .ac-list th:last-child{width:74px}
 }

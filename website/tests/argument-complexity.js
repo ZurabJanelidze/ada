@@ -34,8 +34,11 @@ assert(b.depthUnits===22n&&byLabel('Axiom 1.2 · identity').depthUnits===null,'T
 assert(el('chart-axis').textContent==='Proof depth'&&document.querySelector('[data-column="depthUnits"]').getAttribute('aria-sort')==='descending','Rank by depth');
 document.querySelector('[data-metric="statementUnits"]').click();
 assert(bar(0).title.includes('0.21'),'Expression ranking');
-document.querySelector('[data-metric="complexityUnits"]').click();
-assert(bar(0).title.includes('0.43'),'Total ranking');
+for(const selector of ['[data-metric]','[data-column]']){
+  const names=Array.from(el('chart').querySelectorAll(selector),cell=>cell.textContent);
+  assert(names.join()==='Proof,Depth,Statement','Ranking controls and columns match '+names);
+}
+assert(el('chart').querySelector('tbody tr').cells.length===5,'Rank, declaration and three scores');
 book.value='cycles';book.dispatchEvent(new Event('change',{bubbles:true}));
 assert(document.querySelectorAll('.ac-bar').length===2,'Switch theory');
 document.querySelector('[data-metric="depthUnits"]').click();
