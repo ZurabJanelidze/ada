@@ -9,7 +9,7 @@
 <link rel="stylesheet" href="assets/site.css?v=16">
 <link rel="stylesheet" href="assets/wordmark.css">
 <link rel="stylesheet" href="assets/ada-theme.css?v=30">
-<link rel="stylesheet" href="assets/argument-map.css?v=1">
+<link rel="stylesheet" href="assets/argument-map.css?v=2">
 </head>
 <body data-page="arguments">
 <a href="#content" class="skip">Skip to content</a>
@@ -55,9 +55,25 @@
     <aside id="am-tools" aria-label="Map controls">
       <div class="am-block">
         <div class="am-row"><h2>Layers</h2><button id="am-overview">Overview</button></div>
-        <label><input type="checkbox" id="am-hierarchy" checked>Hierarchy<i class="am-tree"></i></label>
-        <label title="One arrow between each pair of closed branches with a citation"><input type="checkbox" id="am-dependence" checked>Dependence<i class="am-arrow"></i></label>
-        <label title="Exact citations between visible endpoints"><input type="checkbox" id="am-direct">Direct citations<i class="am-arrow direct"></i></label>
+        <div class="am-layer">
+          <label title="From each parent to its visible children"><input type="checkbox" id="am-hierarchy" checked>Hierarchy<i class="am-arrow am-tree"></i></label>
+          <select id="am-hierarchy-direction" aria-label="Hierarchy direction">
+            <option value="all">All</option><option value="outgoing">Outgoing</option><option value="incoming">Incoming</option>
+          </select>
+        </div>
+        <div class="am-layer">
+          <label title="From a closed branch to the branch it depends on"><input type="checkbox" id="am-dependence" checked>Dependence<i class="am-arrow"></i></label>
+          <select id="am-dependence-direction" aria-label="Dependence direction">
+            <option value="all">All</option><option value="outgoing">Outgoing</option><option value="incoming">Incoming</option>
+          </select>
+        </div>
+        <div class="am-layer">
+          <label title="From a visible citing step to its source"><input type="checkbox" id="am-direct">Direct citations<i class="am-arrow direct"></i></label>
+          <select id="am-direct-direction" aria-label="Direct citation direction" disabled>
+            <option value="all">All</option><option value="outgoing">Outgoing</option><option value="incoming">Incoming</option>
+          </select>
+        </div>
+        <p id="am-direction-hint" hidden>Select or hover over a node to see its incoming or outgoing arrows.</p>
         <label><input type="checkbox" id="am-formulators" checked>Include formulator uses</label>
         <label><input type="checkbox" id="am-labels" checked>Node labels</label>
         <p id="am-stats" aria-live="polite"></p>
@@ -86,7 +102,9 @@
     <h3>Work on several branches</h3>
     <p>Shift-click to change the selection or Shift-drag to add a rectangle. On a touch screen use the box tool. Choose one level or all levels, then expand or collapse. With no selection the commands apply to the whole map. Overview restores the initial arrangement.</p>
     <h3>Follow the arrows</h3>
-    <p>Arrows point from the user of a result or formulator to its source. Direct citations connect visible endpoints. Dependence combines the citations inside two closed branches into one arrow per direction. Click the count beside a dependency to list its citations. Choose one to reveal both endpoints.</p>
+    <p>Gold hierarchy arrows point from each parent to its children. Cyan dependence arrows point from a closed branch to a branch it relies on. Pink direct citations point from a visible step to the result or formulator it uses.</p>
+    <p>Choose a direction separately for each layer. Outgoing shows arrows starting at a selected node. Incoming shows arrows ending there. With no selection, hover over a node to preview its arrows. All shows the entire layer.</p>
+    <p>Dependence combines citations into one arrow per direction between closed branches. Click the count beside a dependency to list its citations. Choose one to reveal both endpoints.</p>
     <h3>Keyboard</h3>
     <p>Focus the map. Arrow keys rotate, Shift and arrows move the selection, + and − zoom, Home fits, Enter toggles a node and Escape clears the selection. Find also searches inside closed branches.</p>
   </dialog>
@@ -96,8 +114,8 @@
 <script src="data/catalogue.js"></script>
 <script src="assets/app.js?v=48"></script>
 <script src="assets/argument-loader.js?v=2"></script>
-<script src="assets/argument-graph.js?v=2"></script>
-<script src="assets/argument-space.js?v=2"></script>
-<script src="assets/argument-map.js?v=2"></script>
+<script src="assets/argument-graph.js?v=3"></script>
+<script src="assets/argument-space.js?v=3"></script>
+<script src="assets/argument-map.js?v=3"></script>
 </body>
 </html>

@@ -37,6 +37,8 @@
   }
   const format=n=>n.toLocaleString('en');
   const book=el('book'),input=el('file'),find=el('find'),results=el('results'),detail=el('detail');
+  const layers=['hierarchy','dependence','direct'];
+  const directions={};
   let graph,recursive=false,controller,current='',hovered,worker;
   const space=new Space(el('cloud'),{
     select,toggle,
@@ -44,13 +46,15 @@
     hover(n,x,y){
       const tip=el('tooltip');
       tip.hidden=!n;
-      if(!n){hovered=null;return}
-      if(hovered!==n.id){
-        hovered=n.id;
+      if(hovered!==n?.id){
+        hovered=n?.id;
+        if(graph&&!graph.selected.size&&layers.some(k=>directions[k]!=='all'))filterArrows();
+        if(!n)return;
         tip.replaceChildren(element('strong',n.label.slice(0,155)));
         if(n.text&&n.text!==n.label)tip.append(element('p',n.text.slice(0,200)+(n.text.length>200?'…':'')));
         if(n.children.length)tip.append(element('p',graph.open.has(n.id)?'Double-click to collapse':'Double-click to expand'));
       }
+      if(!n)return;
       tip.style.left=Math.max(4,Math.min(x+18,space.w-tip.offsetWidth-8))+'px';
       tip.style.top=Math.max(4,y+24+tip.offsetHeight>space.h?y-tip.offsetHeight-16:y+24)+'px';
     }
@@ -73,13 +77,17 @@
   }
   function project(rearrange=true,reset=false){
     if(!graph)return;
-    graph.project({direct:el('direct').checked,dependence:el('dependence').checked,
+    graph.project({hierarchy:el('hierarchy').checked,direct:el('direct').checked,dependence:el('dependence').checked,
       formulators:el('formulators').checked});
-    space.hierarchy=el('hierarchy').checked;
     if(rearrange)space.setGraph(graph,reset);
     else space.draw();
-    el('stats').textContent=format(graph.shown.length)+' of '+format(graph.nodes.size)+' nodes · '+format(graph.links.length)+' arrows';
     updateControls();
+  }
+  function filterArrows(){
+    graph.filterArrows(directions,hovered);
+    const arrows=graph.tree.length+graph.links.length;
+    el('stats').textContent=format(graph.shown.length)+' of '+format(graph.nodes.size)+' nodes · '+
+      format(arrows)+(arrows===1?' arrow':' arrows');
   }
   function jump(id){
     graph.reveal(id);
@@ -176,6 +184,13 @@
   }
   function updateControls(){
     const ids=graph.selected,count=ids.size;
+    for(const k of layers){
+      const menu=el(k+'-direction');
+      menu.disabled=!el(k).checked;
+      directions[k]=menu.disabled?'all':menu.value;
+    }
+    el('direction-hint').hidden=!!count||layers.every(k=>directions[k]==='all');
+    filterArrows();
     el('count').textContent=count?format(count)+' selected':'Whole map';
     el('clear').hidden=!count;
     const targets=graph.targets();
@@ -227,8 +242,8 @@
     const outgoing=[],incoming=[],targetsOut=[],targetsIn=[];
     for(const e of graph.edges){
       const label=e.kind==='formulator'?'Formulator':'';
-      if(e.from===id)outgoing.push([e.to,label]);
-      if(e.to===id)incoming.push([e.from,label]);
+      if(e.from===id&&directions.direct!=='incoming')outgoing.push([e.to,label]);
+      if(e.to===id&&directions.direct!=='outgoing')incoming.push([e.from,label]);
     }
     for(const p of graph.links){
       const note=format(p.citations+p.formulators)+' ↗';
@@ -298,7 +313,12 @@
     if(!graph)return;
     graph.fold(id==='open',recursive);project();
   };
-  for(const id of ['hierarchy','direct','dependence','formulators'])el(id).onchange=()=>project(false);
+  for(const id of [...layers,'formulators'])el(id).onchange=()=>project(false);
+  for(const id of layers)el(id+'-direction').onchange=()=>{
+    if(!graph)return;
+    updateControls();
+    space.draw();
+  };
   el('labels').onchange=()=>{space.labels=el('labels').checked;space.draw()};
   el('out').onclick=()=>space.zoom(.8);
   el('in').onclick=()=>space.zoom(1.25);

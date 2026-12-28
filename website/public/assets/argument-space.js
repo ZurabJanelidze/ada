@@ -10,6 +10,27 @@
   };
   const clamp=(x,lo,hi)=>Math.max(lo,Math.min(hi,x));
   const tau=Math.PI*2;
+  const hierarchyColor='#ffc05c';
+  function arrowhead(path,x,y,u,v,size){
+    path.moveTo(x,y);
+    path.lineTo(x-size*(u-.47*v),y-size*(v+.47*u));
+    path.lineTo(x-size*(u+.47*v),y-size*(v-.47*u));
+    path.closePath();
+  }
+  // Place the marker along the exposed shaft, clear of the child's
+  // expansion ring and the label normally drawn just below it.
+  function hierarchyArrow(lines,heads,a,b,size){
+    const dx=b.x-a.x,dy=b.y-a.y,length=Math.hypot(dx,dy);
+    const gap=length-a.r-b.r;
+    if(gap<=0)return;
+    const u=dx/length,v=dy/length;
+    lines.moveTo(a.x+a.r*u,a.y+a.r*v);
+    lines.lineTo(b.x-b.r*u,b.y-b.r*v);
+    const s=Math.min(size,gap*.4);
+    if(s<2)return;
+    const d=a.r+gap*.54+s*.5;
+    arrowhead(heads,a.x+d*u,a.y+d*v,u,v,s);
+  }
   function basis(yaw,pitch){
     const c=Math.cos(yaw),s=Math.sin(yaw),a=Math.cos(pitch),b=Math.sin(pitch);
     return {
@@ -61,8 +82,10 @@
       // initial view, even for a band thousands of nodes across.
       this.yaw=-.14;this.pitch=0;this.scale=1;this.x=this.y=0;
       this.hover=null;
+      this.actions.hover(null);
       this.fit();
     }
+    get tree(){return this.graph.tree}
     setGraph(graph,reset=false){
       const anchor=[...graph.selected][0];
       const previous=this.points.get(anchor);
@@ -75,7 +98,6 @@
       this.places=ADAArgumentGraph.layout(graph,this.w/this.h);
       this.visible=[];this.labelBoxes=[];
       this.points=new Map(graph.shown.map(n=>[n.id,{n}]));
-      this.tree=graph.shown.filter(n=>n.parent!=null).concat(graph.extraLinks);
       this.fit();
       // Keep the active branch under the pointer when exploring up close.
       if(retain&&this.points.has(anchor)){
@@ -188,27 +210,7 @@
         if(p.x>=-35&&p.x<=w+35&&p.y>=-35&&p.y<=h+35) visible.push(p);
       }
       const sparse=visible.length<900;
-      if(this.hierarchy){
-        ctx.lineWidth=sparse?1.15:.6;
-        ctx.strokeStyle=focus?'#9fadd42e':'#abbbe459';
-        ctx.beginPath();
-        for(const n of this.tree){
-          const a=this.points.get(n.parent),b=this.points.get(n.id);
-          if(!this.inBounds(a,b)) continue;
-          if(hot(n.id)||hot(n.parent)){neighbors.add(n.id);neighbors.add(n.parent)}
-          ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);
-        }
-        ctx.stroke();
-        if(focus){
-          ctx.strokeStyle='#d4d9ffad';ctx.lineWidth=1.45;
-          ctx.beginPath();
-          for(const n of this.tree) if(hot(n.id)||hot(n.parent)){
-            const a=this.points.get(n.parent),b=this.points.get(n.id);
-            ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);
-          }
-          ctx.stroke();
-        }
-      }
+      if(this.tree.length)this.paintHierarchy(sparse,focus,hot,neighbors);
       // Render selected links last, so a dense bundle cannot cover them.
       const accents=[],batches=[new Path2D(),new Path2D()];
       const batch=!sparse&&g.links.length>1500;
@@ -291,6 +293,29 @@
     inBounds(a,b){
       return !(Math.max(a.x,b.x)<0||Math.min(a.x,b.x)>this.w||Math.max(a.y,b.y)<0||Math.min(a.y,b.y)>this.h);
     }
+    paintHierarchy(sparse,focus,hot,neighbors){
+      const ctx=this.pen,lines=new Path2D(),heads=new Path2D();
+      const activeLines=new Path2D(),activeHeads=new Path2D();
+      for(const {parent,id} of this.tree){
+        const a=this.points.get(parent),b=this.points.get(id);
+        if(!this.inBounds(a,b))continue;
+        if(hot(parent)||hot(id)){
+          neighbors.add(parent);neighbors.add(id);
+          hierarchyArrow(activeLines,activeHeads,a,b,11);
+        }else hierarchyArrow(lines,heads,a,b,sparse?8:4);
+      }
+      // Two batches per emphasis level, including shared parents.
+      ctx.fillStyle=ctx.strokeStyle=hierarchyColor;
+      ctx.lineWidth=sparse?1.15:.65;
+      ctx.globalAlpha=focus?.18:sparse?.55:.28;ctx.stroke(lines);
+      ctx.globalAlpha=focus?.27:sparse?.95:.52;ctx.fill(heads);
+      if(focus){
+        ctx.lineWidth=1.75;
+        ctx.globalAlpha=.92;ctx.stroke(activeLines);
+        ctx.globalAlpha=1;ctx.fill(activeHeads);
+      }
+      ctx.globalAlpha=1;
+    }
     arrow(a,b,link,alpha,detail){
       const ctx=this.pen,dx=b.x-a.x,dy=b.y-a.y,L=Math.hypot(dx,dy);
       if(L<a.r+b.r+3)return;
@@ -305,9 +330,7 @@
       const s=Math.min(alpha===1?11:detail?8:4,(L-a.r-b.r)*.42);
       ctx.beginPath();ctx.moveTo(a.x+ux*a.r,a.y+uy*a.r);
       ctx.quadraticCurveTo(mx,my,tx-vx*s*.65,ty-vy*s*.65);ctx.stroke();
-      ctx.beginPath();ctx.moveTo(tx,ty);
-      ctx.lineTo(tx-s*(vx-.47*vy),ty-s*(vy+.47*vx));
-      ctx.lineTo(tx-s*(vx+.47*vy),ty-s*(vy-.47*vx));ctx.closePath();ctx.fill();
+      ctx.beginPath();arrowhead(ctx,tx,ty,vx,vy,s);ctx.fill();
       ctx.globalAlpha=1;
     }
     paintLabels(visible,hot,neighbors,focus){

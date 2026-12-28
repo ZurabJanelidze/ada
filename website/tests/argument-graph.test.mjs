@@ -49,6 +49,33 @@ test('direct layer uses exact visible endpoints and merges shared arrows when bo
   assert.deepEqual(g.links,[]);
 });
 
+test('direction filters use the projected ends, independently for each layer',()=>{
+  const g=tree().project({direct:true}),shown=g.shown;
+  const directions={hierarchy:'incoming',dependence:'outgoing',direct:'incoming'};
+  g.filterArrows(directions);
+  assert.deepEqual(g.tree,[]);
+  assert.deepEqual(g.links,[]);
+  g.filterArrows(directions,'a');
+  assert.deepEqual(g.tree.map(n=>n.parent+'>'+n.id),['root>a']);
+  assert.deepEqual(pairs(g),['a>b','c>a']);
+  assert.equal(g.links.find(p=>!p.direct).formulators,2);
+  g.selected.add('a');
+  g.filterArrows({hierarchy:'outgoing',dependence:'incoming',direct:'outgoing'},'c');
+  assert.deepEqual(g.tree,[]);
+  assert.deepEqual(pairs(g),['b>a']);
+  g.selected.add('c');
+  g.filterArrows({dependence:'incoming',direct:'outgoing'});
+  assert.deepEqual(pairs(g),['b>a','c>a']);
+  assert.equal(g.tree.length,3);
+  g.filterArrows();
+  assert.deepEqual(pairs(g),['a>b','b>a','c>a']);
+  assert.equal(g.shown,shown);
+  g.toggle('a');g.project({direct:true}).filterArrows({hierarchy:'outgoing'});
+  assert.deepEqual(g.tree.map(n=>n.id),['a1','a2']);
+  g.project({hierarchy:false}).filterArrows({hierarchy:'incoming'});
+  assert.deepEqual(g.tree,[]);
+});
+
 test('one level operates on the frontier once, even with overlapping selections',()=>{
   const g=tree();
   g.selected=new Set(['a','b']);
@@ -132,6 +159,11 @@ test('a shared theory has one subtree and an upward link from each open direct p
   assert.deepEqual(g.extraLinks,[]);
   toggle('Ordinals');
   assert.deepEqual(g.extraLinks,[{id:join,parent:id('Ordinals')}]);
+  g.filterArrows({hierarchy:'incoming'},join);
+  assert.deepEqual(g.tree.map(n=>n.parent).sort(),[id('Functions'),id('Ordinals')].sort());
+  g.filterArrows({hierarchy:'outgoing'},id('Ordinals'));
+  assert.ok(g.tree.every(n=>n.parent===id('Ordinals'))&&g.tree.some(n=>n.id===join));
+  g.filterArrows();
   assert.equal(green().filter(t=>t==='Cardinals').length,1);
   const positions=layout(g);
   for(const {id,parent} of g.shown.concat(g.extraLinks))if(parent)

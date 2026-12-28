@@ -168,7 +168,7 @@
     toggle(id){
       this.fold(!this.open.has(id),this.open.has(id),new Set([id]));
     }
-    project({direct=false,dependence=true,formulators=true}={}){
+    project({hierarchy=true,direct=false,dependence=true,formulators=true}={}){
       this.index();
       const visible=new Set(), frontier=new Map(), shown=[];
       // Expanded nodes keep their own direct citations but never act as
@@ -207,7 +207,21 @@
           this.extraLinks.push({id:n.id,parent});
       }
       this.shown=shown;
-      this.links=Array.from(pairs.values());
+      this.allTree=hierarchy?shown.filter(n=>n.parent!=null).concat(this.extraLinks):[];
+      this.allLinks=Array.from(pairs.values());
+      this.tree=this.allTree;
+      this.links=this.allLinks;
+      return this;
+    }
+    // Filter the visible endpoints after folding. Hovering does not have
+    // to revisit the citation records inside every closed branch.
+    filterArrows({hierarchy='all',direct='all',dependence='all'}={},hover=null){
+      const involved=id=>this.selected.size?this.selected.has(id):hover===id;
+      const matches=(direction,from,to)=>direction==='all'||involved(direction==='outgoing'?from:to);
+      this.tree=hierarchy==='all'?this.allTree:
+        this.allTree.filter(n=>matches(hierarchy,n.parent,n.id));
+      this.links=direct==='all'&&dependence==='all'?this.allLinks:
+        this.allLinks.filter(e=>matches(e.direct?direct:dependence,e.from,e.to));
       return this;
     }
   }
