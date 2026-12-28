@@ -9,7 +9,7 @@
 <link rel="stylesheet" href="assets/site.css?v=16">
 <link rel="stylesheet" href="assets/wordmark.css">
 <link rel="stylesheet" href="assets/ada-theme.css?v=30">
-<link rel="stylesheet" href="assets/argument-map.css?v=2">
+<link rel="stylesheet" href="assets/argument-map.css?v=3">
 </head>
 <body data-page="arguments">
 <a href="#content" class="skip">Skip to content</a>
@@ -61,20 +61,20 @@
             <option value="all">All</option><option value="outgoing">Outgoing</option><option value="incoming">Incoming</option>
           </select>
         </div>
-        <div class="am-layer">
+        <div class="am-layer" data-proof-layer>
           <label title="From a closed branch to the branch it depends on"><input type="checkbox" id="am-dependence" checked>Dependence<i class="am-arrow"></i></label>
           <select id="am-dependence-direction" aria-label="Dependence direction">
             <option value="all">All</option><option value="outgoing">Outgoing</option><option value="incoming">Incoming</option>
           </select>
         </div>
-        <div class="am-layer">
+        <div class="am-layer" data-proof-layer>
           <label title="From a visible citing step to its source"><input type="checkbox" id="am-direct">Direct citations<i class="am-arrow direct"></i></label>
           <select id="am-direct-direction" aria-label="Direct citation direction" disabled>
             <option value="all">All</option><option value="outgoing">Outgoing</option><option value="incoming">Incoming</option>
           </select>
         </div>
         <p id="am-direction-hint" hidden>Select or hover over a node to see its incoming or outgoing arrows.</p>
-        <label><input type="checkbox" id="am-formulators" checked>Include formulator uses</label>
+        <label data-proof-layer><input type="checkbox" id="am-formulators" checked>Include formulator uses</label>
         <label><input type="checkbox" id="am-labels" checked>Node labels</label>
         <p id="am-stats" aria-live="polite"></p>
       </div>
@@ -88,6 +88,13 @@
           <button id="am-open" class="btn dark" data-icon="plus">Expand</button>
           <button id="am-close" class="btn" data-icon="minus">Collapse</button>
         </div>
+        <div id="am-theories" hidden>
+          <div class="am-row"><h3>Theories only</h3><button id="am-back" hidden>Back to arguments</button></div>
+          <div class="am-buttons" id="am-branches" role="group" aria-label="Expand a theory in one direction">
+            <button id="am-inherits" aria-pressed="false" title="Show only the theories this theory inherits">Inherits</button>
+            <button id="am-inheritors" aria-pressed="false" title="Show only the theories that inherit this theory">Inherited by</button>
+          </div>
+        </div>
       </div>
       <div class="am-block" id="am-detail"></div>
     </aside>
@@ -96,6 +103,7 @@
     <div class="am-row"><h2 id="am-controls-heading">Using the mapper</h2><button data-icon="x" aria-label="Close help"></button></div>
     <h3>Explore a theory</h3>
     <p>Choose a published edition or open a local .ada file. The purple node is your starting point. Red theory nodes are immediate prerequisites. Green nodes inherit their parent directly. Expand either kind to follow inheritance one step at a time. A shared theory appears once, linked to each open parent.</p>
+    <p>Under <b>Theories only</b>, choose <b>Inherits</b> for prerequisites or <b>Inherited by</b> for theories that use the selected theory. With no selection, start from the purple node. Choose <b>One level</b> or <b>All levels</b> first. You can expand further, select another theory to change direction, or choose <b>Back to arguments</b> to restore your proof branches.</p>
     <p>Click a node for its source and links. A ring marks a branch. Double-click or double-tap to open or close it. Small coloured satellites show the parts of a statement. Expand it to inspect each part.</p>
     <h3>Move through space</h3>
     <p>Drag the background to rotate. Scroll or pinch to zoom. Use the pan tool, two fingers or the right mouse button to pan. Drag a node to move its branch. Hold Alt to move it in depth.</p>
@@ -113,9 +121,9 @@
 <noscript>Enable JavaScript to explore arguments in 3D.</noscript>
 <script src="data/catalogue.js"></script>
 <script src="assets/app.js?v=48"></script>
-<script src="assets/argument-loader.js?v=3"></script>
-<script src="assets/argument-graph.js?v=4"></script>
-<script src="assets/argument-space.js?v=4"></script>
-<script src="assets/argument-map.js?v=4"></script>
+<script src="assets/argument-loader.js?v=4"></script>
+<script src="assets/argument-graph.js?v=5"></script>
+<script src="assets/argument-space.js?v=5"></script>
+<script src="assets/argument-map.js?v=5"></script>
 </body>
 </html>

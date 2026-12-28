@@ -174,6 +174,63 @@ test('a published snapshot can rebind an intermediate without pulling in its for
   assert.equal(requests.length,2);
 });
 
+test('an imported theory reveals its other users from the catalogue without downloading proofs', async () => {
+  const rows = [
+    row('C'), row('B',['C']), row('A',['B'],{ancestors:['C','B']}), row('side'),
+    row('X',['B','side'],{ancestors:['C','B','side']}), row('Z',['B']),
+    row('Y',['Z','X'],{ancestors:['C','B','side','Z','X']}),
+    row('extension',[],{extends:['B']}), row('broken',['missing'],{ancestors:['C','B','missing']})
+  ];
+  const {api, requests} = setup(rows);
+  const {documents} = await api.local(ada([item('C'),item('B',['C'])],source('A')),rows);
+  assert.equal(documents[0].id,'A');
+  assert.ok(!documents.some(d => d.id === 'X'));
+  const branch = (id, direction) => structuredClone(api.theoryBranch(documents,rows,id,direction));
+  const pairs = list => list.map(d => [d.id,d.directParents]);
+  const users = branch('B','inheritors');
+  assert.deepEqual(pairs(users),[['B',[]],['A',['B']],['X',['B']],['Z',['B']],['Y',['Z','X']]]);
+  assert.deepEqual(users[0],{id:'B',title:'B',version:'v1',directParents:[]});
+  assert.deepEqual(users[2],{id:'X',title:'X',version:'v1',directParents:['B']});
+  assert.deepEqual(pairs(branch('B','inherits')),[['B',['C']],['C',[]]]);
+  assert.deepEqual(pairs(branch('X','inherits')),[['X',['B','side']],['B',['C']],['side',[]],['C',[]]]);
+  assert.deepEqual(pairs(branch('X','inheritors')),[['X',[]],['Y',['X']]]);
+  assert.equal(requests.length,0);
+});
+
+test('branches keep exact source bindings, the latest matching users and their pinned intermediates', () => {
+  const rows = [
+    row('old',[],{latestId:'new'}),row('new'),row('mid',['old'],{ancestors:['old']}),
+    row('top',['mid'],{ancestors:['new','mid']}),row('rebased',['mid'],{ancestors:['old','mid']}),
+    row('first',['new'],{latestId:'latest'}),row('second',['new'],{latestId:'latest',version:'v2'}),
+    row('latest',['old'],{version:'v3'}),row('pinned',['first'],{ancestors:['new','first']}),
+    row('obsolete',['new'],{latestId:'active'}),row('active',['new'],{version:'v2'})
+  ];
+  const {api, requests} = setup(rows);
+  const docs = [{id:'top',directParents:['mid']},{id:'mid',directParents:['new']},{id:'new',directParents:[]}];
+  const branch = (id, direction) => structuredClone(api.theoryBranch(docs,rows,id,direction));
+  assert.deepEqual(branch('top','inherits').map(d => d.id),['top','mid','new']);
+  const users = branch('new','inheritors');
+  assert.deepEqual(users.map(d => d.id).sort(),['active','first','mid','new','pinned','second','top']);
+  assert.deepEqual(users.find(d => d.id === 'mid').directParents,['new']);
+  assert.deepEqual(users.find(d => d.id === 'pinned').directParents,['first']);
+  assert.equal(requests.length,0);
+});
+
+test('unmatched files and examples use only their own reduced hierarchy in both directions', async () => {
+  const rows = [row('C'),row('B',['C']),row('other',['B'])];
+  const {api, requests} = setup(rows);
+  const {documents} = await api.local(ada([item('C'),item('B',['C'])],source('private')),rows);
+  const docs = documents.map(({id,imports}) => ({id,imports}));
+  const pairs = (editions, id, direction) => structuredClone(api.theoryBranch(docs,editions,id,direction))
+    .map(d => [d.id,d.directParents]);
+  assert.deepEqual(pairs(rows,'B','inheritors'),[['B',[]],['file:root',['B']]]);
+  assert.deepEqual(pairs(rows,'file:root','inherits'),[['file:root',['B']],['B',['C']],['C',[]]]);
+  assert.deepEqual(pairs(rows,'other','inherits'),[]);
+  docs[0].id = 'example';
+  assert.deepEqual(pairs([],'C','inheritors'),[['C',[]],['example',['B']],['B',['C']]]);
+  assert.equal(requests.length,0);
+});
+
 test('the API identifies immediate parents in older publications with incomplete nested aliases', async () => {
   const rows = [row('a'), row('b',['a']), row('c',['b'],{ancestors:['a','b']})];
   const files = {b:ada([item('a')],source('b')), c:ada([item('a'),item('b')],source('c'))};

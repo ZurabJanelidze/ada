@@ -20,9 +20,9 @@ for page in ['index','map','libraries','about',*RELEASES]:
  if page in ('libraries','index'):
   styles.append('assets/libraries.css?v=2')
  if page in ('map','libraries'):
-  styles.append('assets/map-space.css?v=7')
-  scripts[-1]='assets/app.js?v=47'
-  scripts[-1:-1]=['assets/map-sections.js?v=1','assets/map-routes.js?v=4','assets/map-space.js?v=10']
+  styles.append('assets/map-space.css?v=8')
+  scripts[-1]='assets/app.js?v=49'
+  scripts[-1:-1]=['assets/map-sections.js?v=1','assets/map-routes.js?v=4','assets/map-space.js?v=11']
  if page=='libraries':
   styles.insert(-2,'assets/cloud.css?v=20')
   scripts.extend(['assets/cloud-editor.js?v=53','assets/libraries.js?v=2'])

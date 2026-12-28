@@ -80,6 +80,8 @@ body.spaceEnlarged{overflow:hidden}
 .spaceDetail [data-jump]{display:inline-flex;text-align:left;border-left:2px solid var(--edge);background:#f6f5fc;padding:4px 9px;border-radius:2px 5px 5px 2px}
 .spaceDetail [data-jump]:hover{background:var(--faint)}
 @media(max-width:680px){
+ .mapControls #scope:has(~ #scopeDirection:not([hidden])){flex-basis:52%}
+ .mapControls #scopeDirection{flex:none}
  .mapControls .viewSwitch button{width:32px}
  .mapPage.spatial .mapControls label{position:absolute;clip-path:inset(100%)}
  .spaceTools{padding:6px 8px;gap:4px}

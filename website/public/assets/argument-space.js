@@ -197,7 +197,10 @@
       // lasso encloses thousands of nodes, keep the edge batches intact.
       const bulk=selected.size>350;
       const hot=id=>id===hover||(!bulk&&selected.has(id));
-      const focus=!!hover||selected.size>0,neighbors=new Set();
+      // The entire directional branch belongs to its focus theory. Keep
+      // distant levels readable until another node is selected or hovered.
+      const wholeBranch=g.direction&&selected.size===1&&selected.has(g.root);
+      const focus=!!hover||selected.size>0&&!wholeBranch,neighbors=new Set();
       const size=clamp(Math.pow(this.scale,.52),.18,1.65);
       const visible=[];
       for(const [id,p] of this.points){
@@ -299,7 +302,7 @@
       for(const {from,to} of this.tree){
         const a=this.points.get(from),b=this.points.get(to);
         if(!this.inBounds(a,b))continue;
-        if(hot(from)||hot(to)){
+        if(focus&&(hot(from)||hot(to))){
           neighbors.add(from);neighbors.add(to);
           hierarchyArrow(activeLines,activeHeads,a,b,11);
         }else hierarchyArrow(lines,heads,a,b,sparse?8:4);

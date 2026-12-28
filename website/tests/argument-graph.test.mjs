@@ -124,6 +124,39 @@ const theoryArrows=g=>g.tree.flatMap(({from,to})=>{
   return theory(a)&&theory(b)?[a.label+'>'+b.label]:[];
 }).sort();
 
+test('theory-only expansion reverses at any edition and keeps shared branches and arrows intact',()=>{
+  const documents=[
+    {id:'A',title:'A',directParents:['B','C']},
+    {id:'B',title:'B',directParents:['D']},
+    {id:'C',title:'C',directParents:['D']},
+    {id:'D',title:'D',directParents:[]}
+  ];
+  const editions=[{id:'X',title:'X',parents:['B'],ancestors:['D','B']}];
+  const branch=(focus,direction)=>{
+    const docs=globalThis.ADAArgumentLoader.theoryBranch(documents,editions,focus,direction);
+    return ArgumentGraph.theoryBranch(docs,focus,direction).project();
+  };
+  for(const [focus,direction,direct,all] of [
+    ['A','inherits',['B>A','C>A'],['B>A','C>A','D>B','D>C']],
+    ['D','inheritors',['D>B','D>C'],['B>A','B>X','C>A','D>B','D>C']]
+  ]){
+    const g=branch(focus,direction);
+    assert.equal(g.root,focus);
+    assert.deepEqual(theoryArrows(g),direct);
+    g.fold(true,true);g.project();
+    assert.deepEqual(theoryArrows(g),all);
+    assert.equal(g.shown.length,g.nodes.size);
+    const positions=layout(g);
+    for(const {from,to} of g.tree)assert(positions.get(from).y>positions.get(to).y);
+    g.toggle('B');g.project();
+    assert.deepEqual(theoryArrows(g),direction==='inherits'?['B>A','C>A','D>C']:['C>A','D>B','D>C']);
+  }
+  assert.deepEqual(theoryArrows(branch('B','inherits')),['D>B']);
+  assert.deepEqual(theoryArrows(branch('B','inheritors')),['B>A','B>X']);
+  assert.deepEqual(theoryArrows(branch('X','inherits')),['B>X']);
+  assert.deepEqual(branch('X','inheritors').shown.map(n=>n.id),['X']);
+});
+
 test('opening A shows B → A, expanding B adds C → B, and a proof in A still cites C',async()=>{
   const items=[
     {alias:'C',parents:[],source:'Theory 1 (C).\nFormulators 1.1. P(), a.\nAxiom 1.2 (identity). P(a).'},

@@ -401,6 +401,11 @@ function createTheoryMap(host,{members=null,mode='diagramView',focus='',onChange
  <p class="lead" id="mapDescription"></p>
  <div class="mapControls" hidden>
   <label for="scope">Focus on</label><select id="scope"></select>
+  <select id="scopeDirection" aria-label="Inheritance direction" hidden>
+   <option value="both">Both directions</option>
+   <option value="inherits">Inherits</option>
+   <option value="inheritors">Inherited by</option>
+  </select>
   <div class="viewSwitch" aria-label="Map view" role="group">
    <button id="diagramView" aria-label="2D diagram view" title="2D diagram" aria-pressed="true">2D</button>
    <button id="spaceView" aria-label="Interactive 3D view" title="Interactive 3D map" aria-pressed="false">3D</button>
@@ -409,7 +414,7 @@ function createTheoryMap(host,{members=null,mode='diagramView',focus='',onChange
  </div>
  <div id="mapContent"></div>
  ${members?'':'<div id="catalogueNotice" role="status"></div>'}`);
- const scope=$('#scope'), el=$('#mapContent');
+ const scope=$('#scope'), direction=$('#scopeDirection'), el=$('#mapContent');
  const number=new Intl.NumberFormat('en-GB');
  function mapCounts(t){
   // Use this edition's own declarations, even when a link points through a
@@ -435,6 +440,11 @@ function createTheoryMap(host,{members=null,mode='diagramView',focus='',onChange
   if(!books.length){el.replaceChildren();return}
   for(const button of $$('.mapControls .viewSwitch button'))button.setAttribute('aria-pressed',button.id===mode);
   const selected=scope.value;
+  direction.hidden=!selected;
+  if(!selected)direction.value='both';
+  const both=direction.value==='both';
+  const extensionKey=$('#mapDescription .mapExtensionKey');
+  if(extensionKey)extensionKey.hidden=!both;
   const byId=new Map(books.map(t=>[t.slug,t]));
   if(selected)scope.insertAdjacentHTML('afterend',publicationBadgesHTML(byId.get(selected)));
   const children=new Map(books.map(t=>[t.slug,[]]));
@@ -453,19 +463,25 @@ function createTheoryMap(host,{members=null,mode='diagramView',focus='',onChange
     for(const other of next(id))queue.push(other)
    }
   }
-  follow(id=>byId.get(id).parentIds);
-  follow(id=>children.get(id));
-  // Show the focused theory's lines of development in both directions,
-  // without treating extensions as inherited ancestors or descendants.
-  follow(id=>byId.get(id).extends);
-  follow(id=>extendedBy.get(id));
-  const list=books.filter(t=>!selected||visible.has(t.slug));
+  if(direction.value!=='inheritors')follow(id=>byId.get(id).parentIds);
+  if(direction.value!=='inherits')follow(id=>children.get(id));
+  // Extensions are separate lines of development, never inheritance.
+  if(both){
+   follow(id=>byId.get(id).extends);
+   follow(id=>extendedBy.get(id));
+  }
+  // Trim links as well as cards so list entries, tooltips and 3D arrows
+  // agree even when a descendant also inherits an unrelated theory.
+  const inView=id=>visible.has(id);
+  const list=books.filter(t=>!selected||inView(t.slug)).map(t=>both?t:{
+   ...t,parentIds:t.parentIds.filter(inView),extends:[]
+  });
   const label=id=>byId.get(id)?.title||'Unavailable edition';
-  const links=ids=>ids.map(id=>{
+  const links=ids=>(both?ids:ids.filter(inView)).map(id=>{
    const book=byId.get(id);
    return book?`<a href="${url(book)}">${esc(book.title)}</a>${publicationBadgesHTML(book)}`:'Unavailable edition'
   }).join(', ')||'—';
-  const extensions=t=>[['Extends',t.extends],['Extended by',extendedBy.get(t.slug)]].filter(([,ids])=>ids.length);
+  const extensions=t=>both?[['Extends',t.extends],['Extended by',extendedBy.get(t.slug)]].filter(([,ids])=>ids.length):[];
   const relations=t=>[t.outsideLibrary?'Prerequisite outside this library':'',
    ...[['Inherits',t.parentIds],...extensions(t)].filter(([,ids])=>ids.length)
     .map(([kind,ids])=>kind+' '+ids.map(label).join(', '))].filter(Boolean).join('. ');
@@ -480,7 +496,7 @@ function createTheoryMap(host,{members=null,mode='diagramView',focus='',onChange
   if(mode==='tableView'){showList();return}
   if(mode==='spaceView'){
    space??=window.adaSpatialMap(el,{esc,icon,mapCounts,url,publicationBadgesHTML});
-   space.update(list,aliases,selected);
+   space.update(list,aliases,selected,both);
    return
   }
   const rows=window.adaMapLayers(list);
@@ -632,6 +648,7 @@ function createTheoryMap(host,{members=null,mode='diagramView',focus='',onChange
   observer=new ResizeObserver(layout);
   observer.observe(graph)
  }
+ direction.onchange=update;
  scope.onchange=()=>{
   requested=scope.value;
   onChange?.({mode,focus:requested});
@@ -655,7 +672,7 @@ function createTheoryMap(host,{members=null,mode='diagramView',focus='',onChange
      esc(books[0].title)+publicationBadgesHTML(books[0])+' has no dependencies. Switch to 3D to explore its sections.')
    :members&&!hasExtensions&&!books.some(t=>t.parentIds.length)?'These theories have no direct links within this library.'
    :(hasExtensions?'<span class="mapInheritKey"><span aria-hidden="true">↓</span> Inheritance</span> points to the theory that inherits. '+
-    '<span class="mapExtendKey"><span aria-hidden="true">↑</span> Extends</span> points back to the earlier theory.':
+    '<span class="mapExtensionKey"><span class="mapExtendKey"><span aria-hidden="true">↑</span> Extends</span> points back to the earlier theory.</span>':
     'Arrows point from a theory to the theories that inherit it.')+
     (hasPins?' The map shows the latest editions. Open a theory to see the exact editions it inherits.':'');
   if(outside&&includePrerequisites)

@@ -45,5 +45,34 @@ for(const line of document.querySelectorAll('.mapEdge')){
 }
 assert(!missing.size,'Missing arrows '+[...missing]);
 assert(document.documentElement.scrollWidth<=innerWidth,'Page overflows');
+const find=s=>document.querySelector(s);
+function choose(selector,value){
+  const control=find(selector);
+  control.value=value;
+  control.dispatchEvent(new Event('change'));
+  assert(document.documentElement.scrollWidth<=innerWidth,'Focus controls overflow');
+}
+const shown=selector=>[...document.querySelectorAll(selector)].map(n=>n.dataset.key||new URL(n.href).searchParams.get('id')).sort().join();
+assert(find('#scopeDirection').hidden,'Direction requires a focus');
+choose('#scope','functions');
+assert(!find('#scopeDirection').hidden&&find('#scopeDirection').value==='both','Default focus should show both directions');
+choose('#scopeDirection','inherits');
+const parents='functions,logic,relations,sets',children='cardinals,categories,equivalence,functions,ordinals,posets';
+assert(shown('.mapnode')===parents&&document.querySelectorAll('.mapEdge').length===3,'Show only prerequisites');
+choose('#scopeDirection','inheritors');
+assert(shown('.mapnode')===children&&document.querySelectorAll('.mapEdge').length===5,'Show only inheritors');
+assert(!find('.mapnode[href$="id=categories"]').title.includes('Real Numbers'),'Unrelated parent in tooltip');
+find('#tableView').click();
+assert(shown('.mapTitle')===children&&!/Real Numbers|Basic Logic/.test(find('.mapList').textContent),'List reveals a hidden theory');
+find('#spaceView').click();
+await until(()=>find('.spTheory[data-key=functions]')?.style.transform);
+assert(shown('.spTheory')===children,'3D lost direction');
+choose('#scopeDirection','inherits');
+assert(shown('.spTheory')===parents,'3D should switch direction in place');
+choose('#scope','logic');
+assert(shown('.spTheory')==='logic','A theory with no prerequisites remains visible');
+find('#diagramView').click();
+choose('#scope','');
+assert(find('#scopeDirection').hidden&&document.querySelectorAll('.mapnode').length===books.length,'Clear focus');
 document.querySelector('.graph').scrollIntoView({block:'start'});
 return {width:innerWidth,connections:ports.length};

@@ -226,6 +226,52 @@
     return {targets:[...chosen.values()], reachable};
   }
 
+  // An imported book may have users outside the original map. Explore
+  // those from catalogue metadata only, keeping the actual bindings of
+  // any manuscripts already loaded. Unmatched drafts stay self-contained.
+  function theoryBranch(documents, editions, focusId, direction) {
+    const users = direction === 'inheritors', byId = new Map();
+    let pins;
+    if (documents[0]?.id !== 'file:root') {
+      for (const {id, title, version, latestId, parents, ancestors} of editions) {
+        // Flattened ancestry constrains the exact editions on this path.
+        // Only one-step parents establish a connection to the focus.
+        if (users && id !== focusId && ancestors && !ancestors.includes(focusId)) continue;
+        if (!users && id === focusId && ancestors) pins = new Set(ancestors);
+        byId.set(id, {id, title, version, latestId, parents:parents ?? ancestors ?? []});
+      }
+    }
+    for (const {id, title, version, directParents, imports} of documents) {
+      if (id === focusId) pins = undefined;
+      byId.set(id, {id, title, version, latestId:byId.get(id)?.latestId, parents:directParents ?? imports ?? []});
+    }
+    const focus = byId.get(focusId);
+    if (!focus) return [];
+    // Legacy lists and examples can include the entire import chain.
+    for (const doc of byId.values()) {
+      if (doc.parents.length < 2) continue;
+      const indirect = new Set(doc.parents.flatMap(id => byId.get(id)?.parents ?? []));
+      for (const id of indirect) for (const parent of byId.get(id)?.parents ?? []) indirect.add(parent);
+      doc.parents = doc.parents.filter(id => !indirect.has(id));
+    }
+    const included = new Set([focusId]);
+    if (users) {
+      const {targets, reachable} = descendants(focus, byId);
+      pins = reachable;
+      for (const doc of documents) if (reachable.has(doc.id)) included.add(doc.id);
+      for (const doc of targets) included.add(doc.id);
+    }
+    // Retain earlier editions pinned by visible consumers, including
+    // shared intermediates, without adding their unrelated prerequisites.
+    for (const id of included) for (const parent of byId.get(id).parents) {
+      if (byId.has(parent) && (!pins || pins.has(parent))) included.add(parent);
+    }
+    return [...included].map(id => {
+      const {title, version, parents} = byId.get(id);
+      return {id, title, version, directParents:parents.filter(parent => included.has(parent))};
+    });
+  }
+
   async function fetchEdition(id, byId, options, warnings) {
     if (!validId(id)) throw Error('Invalid publication link.');
     const {publication:p} = await request('/' + id, options.signal);
@@ -319,5 +365,5 @@
     return assemble({...pack, edition}, byId, options, warnings);
   }
 
-  globalThis.ADAArgumentLoader = {catalogue, published, local};
+  globalThis.ADAArgumentLoader = {catalogue, published, local, theoryBranch};
 })();

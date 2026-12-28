@@ -3,6 +3,26 @@
 (() => {
   'use strict';
   class ArgumentGraph {
+    // Only the fold tree changes direction. The hierarchy arrows always
+    // run from the prerequisite to the theory that inherits it.
+    static theoryBranch(documents,focus,direction){
+      const inherits=direction==='inherits';
+      const parents=new Map(documents.map(d=>[d.id,[]]));
+      for(const doc of documents)for(const base of doc.directParents){
+        if(parents.has(base))parents.get(inherits?base:doc.id).push(inherits?doc.id:base);
+      }
+      const nodes=documents.map(({id,title,version})=>{
+        const label=title+(version?' · v'+String(version).replace(/^v/i,''):'');
+        const kind=id===focus?'root':inherits?'import':'inheritor';
+        const paths=parents.get(id);
+        return {id,docId:id,kind,label,text:label,parent:paths[0]??null,
+          parents:paths.length>1?paths:undefined};
+      });
+      const graph=new ArgumentGraph({nodes,edges:[]});
+      graph.direction=direction;
+      graph.selected.add(focus);
+      return graph;
+    }
     constructor({nodes,edges}) {
       this.nodes=new Map(nodes.map(n=>[n.id,{...n,children:[],components:[]}]));
       this.edges=edges;

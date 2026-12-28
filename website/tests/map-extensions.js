@@ -50,6 +50,15 @@ assert(getComputedStyle(find(ext)).stroke!==getComputedStyle(find(inh)).stroke,'
 assert(getComputedStyle(find(ext)).stroke===getComputedStyle(find('#mapExtensionHead path')).fill,'Arrowhead colour');
 assert(find('.mapnode[href$="id=one"] .visuallyHidden').textContent.includes('Extends Prime sums'),'Accessible 2D relation');
 assert(find('.mapnode[href$="id=early"] .visuallyHidden').textContent.includes('Extended by'),'Accessible inverse');
+find('#scope').value='sets';find('#scope').dispatchEvent(new Event('change'));
+const direction=find('#scopeDirection');
+direction.value='inherits';direction.dispatchEvent(new Event('change'));
+assert(all('.mapnode').length===2&&find(inh)&&!find(ext),'One direction excludes even parallel extensions');
+find('#tableView').click();
+assert(!find('.mapExtension'),'Extension in directional list');
+find('#diagramView').click();
+direction.value='both';direction.dispatchEvent(new Event('change'));
+assert(find(ext)&&find(inh),'Both directions restores extensions');
 find('#scope').value='one';find('#scope').dispatchEvent(new Event('change'));
 assert(all('.mapnode').length===3&&all(ext).length===3&&!find(inh),'Focus includes only extension chain');
 inspect();

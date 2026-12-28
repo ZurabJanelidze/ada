@@ -252,7 +252,7 @@
     home();
     const expanded=new Set(),offsets=new Map(),indexes=new Map(),loading=new Map(),failed=new Set(),hidden=new Set();
     const listeners=new AbortController();
-    let books=[],aliases=new Map(),chosen='',nodes=new Map(),edges=[],wanted=new Set(),pinned=new Map();
+    let books=[],aliases=new Map(),chosen='',showExtensions=true,nodes=new Map(),edges=[],wanted=new Set(),pinned=new Map();
     let display=[],selection='',hover='',pan=false,disposed=false,frame,cam,fit=true,shape='';
     const latest=id=>aliases.get(id)||id;
     const pin=id=>pinned.get(id)||id;
@@ -288,7 +288,7 @@
         const earlier=slug===t.slug?t.extends:index?.extends;
         // A pinned edition can carry additional links. Keep its own
         // metadata but do not reintroduce nodes outside the current view.
-        const links=Array.isArray(earlier)?earlier.map(latest).filter(id=>visible.has(id)).map(pin):[];
+        const links=showExtensions&&Array.isArray(earlier)?earlier.map(latest).filter(id=>visible.has(id)).map(pin):[];
         const parentIds=[...new Set(parents.filter(id=>visible.has(id)&&id!==t.slug).map(pin))];
         return {...t,...edition,slug,parentIds,extends:links};
       }));
@@ -712,8 +712,8 @@
     });
     observer.observe(stage);
     return {
-      update(list,editionAliases,selected){
-        books=list;aliases=editionAliases;chosen=selected;
+      update(list,editionAliases,selected,includeExtensions=true){
+        books=list;aliases=editionAliases;chosen=selected;showExtensions=includeExtensions;
         for(const slug of expanded)if(!books.some(t=>t.slug===slug))expanded.delete(slug);
         requestData();
       },

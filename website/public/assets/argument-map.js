@@ -29,17 +29,20 @@
     mark.style.setProperty('--color',colors[kind]);
     return mark;
   }
-  for(const [kind,label] of Object.entries({root:'Theory',section:'Section',subsection:'Subsection',
+  const theoryKinds=['root','import','inheritor'];
+  for(const [kind,label] of Object.entries({root:'Theory',import:'Prerequisite',inheritor:'Inheriting theory',
+      section:'Section',subsection:'Subsection',
       axiom:'Axiom / assumption',subargument:'Subargument',theorem:'Theorem / conclusion',
-      inheritor:'Inheriting theory',axiomFormulator:'Axiom formulator',theoremFormulator:'Theorem formulator'})){
+      axiomFormulator:'Axiom formulator',theoremFormulator:'Theorem formulator'})){
     const item=element('span',label);
+    if(!theoryKinds.includes(kind))item.dataset.proofLayer='';
     item.prepend(dot(kind));el('key').append(item);
   }
   const format=n=>n.toLocaleString('en');
   const book=el('book'),input=el('file'),find=el('find'),results=el('results'),detail=el('detail');
   const layers=['hierarchy','dependence','direct'];
   const directions={};
-  let graph,recursive=false,controller,current='',hovered,worker;
+  let graph,manuscript,books,editions=[],recursive=false,controller,current='',hovered,worker;
   const space=new Space(el('cloud'),{
     select,toggle,
     zoom(value){el('zoom').textContent=value+'%'},
@@ -185,14 +188,29 @@
       detail.append(expand);
     }else linkList('Inherited by',inheritors);
     linkList('Contents',children);
+    if(graph.direction&&node.id===graph.root&&!node.children.length){
+      detail.append(element('p',graph.direction==='inherits'?'No direct prerequisites.':
+        'No direct inheriting theories found.'));
+    }
+  }
+  function focusTheory(){
+    if(graph.selected.size>1)return;
+    const node=graph.nodes.get(graph.selected.size?[...graph.selected][0]:graph.root);
+    if(theoryKinds.includes(node.kind))return node;
   }
   function updateControls(){
     const ids=graph.selected,count=ids.size;
     for(const k of layers){
       const menu=el(k+'-direction');
-      menu.disabled=!el(k).checked;
+      menu.disabled=!el(k).checked||!!graph.direction&&k!=='hierarchy';
       directions[k]=menu.disabled?'all':menu.value;
     }
+    const focus=focusTheory();
+    el('theories').hidden=!focus&&!graph.direction;
+    el('back').hidden=!graph.direction;
+    el('branches').hidden=!focus;
+    for(const direction of ['inherits','inheritors'])
+      el(direction).setAttribute('aria-pressed',String(graph.direction===direction));
     el('direction-hint').hidden=!!count||layers.every(k=>directions[k]==='all');
     filterArrows();
     el('count').textContent=count?format(count)+' selected':'Whole map';
@@ -203,7 +221,9 @@
     detail.replaceChildren();
     if(!count){
       const root=graph.nodes.get(graph.root);
-      detail.append(element('h2',root.label),element('p','Select a node to see its source and citations. Shift-click to select several nodes.'));
+      detail.append(element('h2',root.label),element('p',graph.direction?
+        'Select a theory to explore from it. Double-click to expand or collapse a branch.':
+        'Select a node to see its source and citations. Shift-click to select several nodes.'));
       contents(root);
       return;
     }
@@ -228,7 +248,7 @@
       return;
     }
     const id=[...ids][0],n=graph.nodes.get(id);
-    const tag=element('div',kindNames[n.kind]||n.kind,'am-tag');
+    const tag=element('div',graph.direction&&n.id===graph.root?'Focus theory':kindNames[n.kind]||n.kind,'am-tag');
     tag.prepend(dot(n.kind));
     detail.append(tag,element('h2',n.label));
     if(n.text&&n.text!==n.label)detail.append(element('p',n.text,'am-source'));
@@ -298,13 +318,38 @@
   };
   document.addEventListener('pointerdown',e=>{if(!e.target.closest('.am-search'))results.hidden=true});
   el('clear').onclick=()=>select([]);
-  function overview(isExample){
-    graph.overview();
-    if(isExample){
-      const a=graph.order.find(n=>n.stamp==='1.10'&&n.kind==='theorem');
-      if(a)graph.fold(true,false,new Set([a.id]));
-    }
+  function showGraph(next){
+    graph=next;
+    for(const item of document.querySelectorAll('[data-proof-layer]'))item.hidden=!!graph.direction;
+    results.hidden=true;
+    find.value='';
     project(true,true);
+  }
+  for(const direction of ['inherits','inheritors'])el(direction).onclick=()=>{
+    const focus=focusTheory();
+    if(!focus)return;
+    if(graph.direction===direction&&focus.id===graph.root){
+      graph.fold(true,recursive);
+      project();
+      return;
+    }
+    // Re-root at the selected edition, even if it was a folded prerequisite
+    // in the manuscript. Leave that manuscript and its proof folds intact.
+    try{
+      const branch=loader.theoryBranch(books,editions,focus.docId,direction);
+      const next=ArgumentGraph.theoryBranch(branch,focus.docId,direction);
+      if(recursive)next.fold(true,true);
+      showGraph(next);
+    }catch(e){notice(e.message||'Could not open this theory branch.')}
+  };
+  el('back').onclick=()=>showGraph(manuscript);
+  function overview(isExample){
+    manuscript.overview();
+    if(isExample){
+      const a=manuscript.order.find(n=>n.stamp==='1.10'&&n.kind==='theorem');
+      if(a)manuscript.fold(true,false,new Set([a.id]));
+    }
+    showGraph(manuscript);
   }
   el('overview').onclick=()=>{if(graph)overview(!current)};
   for(const id of ['one','all'])el(id).onclick=()=>{
@@ -433,15 +478,19 @@ Conclude by Theorem 1.10 with a: R(a,a). QED.`;
     const options={signal,onProgress:status,title:local?.title,filename:local?.filename,publicationId:local?.publicationId};
     loading.hidden=false;status('Opening the theory…');notice();find.value='';results.hidden=true;
     try{
-      const pack=local?await loader.local(local.text,await catalogue,options):
-        id?await loader.published(id,await catalogue,options):example();
+      const items=id||local?await catalogue:[];
+      const pack=local?await loader.local(local.text,items,options):
+        id?await loader.published(id,items,options):example();
       signal.throwIfAborted();
       status('Mapping statements and citations across '+pack.documents.length+(pack.documents.length===1?' theory…':' theories…'));
       await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
       signal.throwIfAborted();
       const model=await parse(pack.documents,signal);
       signal.throwIfAborted();
-      graph=new ArgumentGraph(model);
+      manuscript=new ArgumentGraph(model);
+      editions=items;
+      books=pack.documents.map(({id,title,version,directParents,imports})=>
+        ({id,title,version,directParents:directParents??imports}));
       overview(!id&&!local);
       const root=pack.documents[0];
       current=local?'@file':id;

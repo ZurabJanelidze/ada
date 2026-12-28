@@ -90,6 +90,13 @@ assert(edge('relations','functions')&&!edge('logic','functions'),'Including prer
 assert(membership(panel+' .mapOutside')==='logic,sets','Outside prerequisites must be marked');
 fits();
 focus('sets');
+const direction=find('#scopeDirection');
+direction.value='inheritors';direction.dispatchEvent(new Event('change'));
+assert(nodeIds()==='functions,relations,sets'&&edge('sets','relations')&&edge('relations','functions'),
+  'Focused inheritors must stay inside the library and omit extensions');
+direction.value='inherits';direction.dispatchEvent(new Event('change'));
+assert(nodeIds()==='logic,sets'&&edge('logic','sets'),'Only included prerequisites of an outside focus');
+fits();
 find('#includePrerequisites').click();
 assert(!find('#scope').value&&nodeIds()===core,'Removing outside focus should restore the library');
 find('#tableView').click();
