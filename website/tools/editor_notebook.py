@@ -49,7 +49,8 @@ def notebook_editor(html, once, online=False):
     js = '\n'.join(p.read_text(encoding='utf-8') for p in
                    (path.with_name('notebook_structure.js'), path.with_name('notebook_raw.js'), path.with_name('notebook_typing.js'),
                     path.with_name('notebook_modes.js'), path.with_name('notebook_latex.js'),
-                    path.with_name('notebook_caret.js'), path.with_name('notebook_completions.js'),
+                    path.with_name('notebook_caret.js'), path.with_name('notebook_selection.js'),
+                    path.with_name('notebook_completions.js'),
                     path.with_name('notebook_suggestions.js'), path.with_suffix('.js')))
     anchor = " const node=el('span','fitchSentence'),raw=step.raw,marks=[];"
     html = once(html, anchor, anchor + '\n node.onclick=e=>fitchReference(e,node,scope,step);')

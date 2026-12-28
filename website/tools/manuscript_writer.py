@@ -123,5 +123,8 @@ def install(html, once, *, editor=False):
    if(!words.trim()&&row.steps?.length===1&&row.steps[0].cmd==='assume'&&active.displays.writer==='leo')return;''')
     from writer_square import install as square
     html = square(html, once, editor=editor)
+    if editor:
+        from notebook_sentence import install as notebook_sentence
+        html = notebook_sentence(html, once)
     from native_writer import install as native_writer
     return native_writer(html, once, editor=editor)

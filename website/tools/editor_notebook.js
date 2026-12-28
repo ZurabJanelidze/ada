@@ -346,6 +346,7 @@ class Notebook{
    this.listeners=new AbortController();
    const options={signal:this.listeners.signal};
    this.suggestions=new NotebookSuggestions(this,options);
+   this.selection=new NotebookSelection(this);
    dialog.addEventListener('close',()=>{if(!this.inspecting)this.refresh()},options);
    pane.addEventListener('keydown',event=>this.keys(event),options);
    document.addEventListener('selectionchange',()=>{
@@ -443,7 +444,8 @@ class Notebook{
      const region=paragraph&&this.edit?.region;
      // A separately written QED shares the last line's baseline. Compose
      // both together when the preceding paragraph grows or shrinks.
-     const single=region&&Number.isInteger(region.key)&&region.hit&&region.block?.proofEndSource==null&&
+     const single=region&&(this.printedSentence==null||this.printedSentence===region.key)&&
+       Number.isInteger(region.key)&&region.hit&&region.block?.proofEndSource==null&&
        this.places.get(region.key)?.length===1&&this.mapped?.lines===doc.lines&&
        ['comment','proof','paragraph'].includes(region.block?.kind);
      const references=new Map();
@@ -454,8 +456,12 @@ class Notebook{
      if(this.edit?.navigating&&omissions.hidden.has(rows[i])){
        this.start(i,null,'navigate');return this.refresh()
      }
+     const edit=this.edit;
+     if(edit&&!this.dragging&&!this.selection.head&&!edit.composing&&document.activeElement===edit.node)
+       edit.sentence=nbLeoSentence(doc,edit,...nbSelection(edit.node));
+     const sentence=edit?.sentence;
      const model=pdfModel(()=>{},{references,caretRuns:new Map(),line:single?region.key:null,
-       omissions,editing:this.edit?.navigating?undefined:i});
+       omissions,editing:edit?.navigating?undefined:i,sentence});
      model.nbReferences=references;
      // A lone # has a margin mark but no ink. Give it a real line for
      // hit testing and the caret, even after leaving the paragraph.
@@ -475,19 +481,24 @@ class Notebook{
        let at=after;
        if(at<0)at=model.blocks.findLastIndex(b=>b.nbFrom!=null)+1;
        const text=this.edit.node.textContent;
-       model.blocks.splice(at,0,{kind:'comment',temporary:!text,nbFrom:i,nbTo:i,indent:0,runs:[{text:text||'·'}]})
+       const firstIndent=active.displays.writer!=='leo'||model.blocks[at-1]?.kind==='comment';
+       model.blocks.splice(at,0,{kind:'comment',temporary:!text,nbFrom:i,nbTo:i,indent:0,firstIndent,runs:[{text:text||'·'}]})
      }
      if(single){
        const block=model.blocks.find(b=>b.nbFrom===region.key);
-       if(!['comment','proof','paragraph'].includes(block?.kind))return this.refresh();
+       if(!block||block.kind!==region.block.kind)return this.refresh();
+       // A single-row layout cannot see the paragraph or heading above it.
+       block.firstIndent=region.block.firstIndent;
        model.blocks=[block];model.nbLine=region
      }
      const pages=await notebookPaper(model,tick);
      if(!current())return;
-     this.omissions=omissions;
-
      if(single){
        if(pages.length!==1||!pages[0].regions.length||this.edit?.region!==region)return this.refresh();
+     }
+     this.printedSentence=sentence?.key;
+     this.omissions=omissions;
+     if(single){
        this.updateLine(region,pages[0].regions[0]);
        // Page breaks and reference links still need a complete layout.
        // Allow longer pauses between words on an unchanged sheet.
@@ -641,24 +652,29 @@ class Notebook{
    hit.onpointerdown=e=>{
      if(e.button!==0||e.pointerType==='touch')return;
      e.preventDefault();
-     this.point(r,e);
-     const edit=this.edit;if(!edit)return;
+     this.dragging=true;
+     if(!this.selection.extendClick(r,e))this.point(r,e);
+     const edit=this.edit;if(!edit){this.dragging=false;return}
      const anchor=nbSelection(edit.node)[0];
      const drag=ev=>{
        if(!ev.buttons||this.edit!==edit)return release();
        if(Math.abs(ev.clientX-e.clientX)+Math.abs(ev.clientY-e.clientY)<3)return;
+       if(this.selection.drag(ev,anchor))return;
        const pos=edit.map.hit(ev.clientX,ev.clientY,true);
        nbSelect(edit.node,anchor,pos);this.paint(true)
      };
      const release=()=>{
        document.removeEventListener('pointermove',drag);
        document.removeEventListener('pointerup',release);
-       document.removeEventListener('pointercancel',release)
+       document.removeEventListener('pointercancel',release);
+       this.dragging=false;
+       if(this.edit===edit)this.paint()
      };
      for(const name of ['pointerup','pointercancel'])document.addEventListener(name,release);
      document.addEventListener('pointermove',drag)
    };
    hit.onclick=e=>{
+     if(this.selection.head)return;
      if(!e.detail&&!e.clientX&&!e.clientY)this.start(r.key);
      else{
        if(e.pointerType==='touch'||this.edit?.key!==r.key||e.detail>1)this.point(r,e);
@@ -1093,6 +1109,7 @@ class Notebook{
    return entry
  }
  point(r,event){
+   this.selection.clear();
    const old=this.edit?.key===r.key?this.edit:null;
    const anchor=old&&nbSelection(old.node)[0];
    this.start(r.key,null,'point');
@@ -1113,6 +1130,12 @@ class Notebook{
    edit.region=r;
    if(edit.field)for(const b of this.pages[0].element.querySelectorAll('.nbCoverTools button'))
      b.toggleAttribute('data-current',b.dataset.field===edit.field);
+   const previous=edit.map;
+   edit.map=this.paragraphMap(edit,projection,r);
+   if(previous?.source===edit.map.source)edit.map.restore(previous.anchor());
+   this.paint(true)
+ }
+ paragraphMap(edit,projection,r){
    let value=edit.node.textContent;
    // The first click still lands on the abridged page. Mask omitted text
    // at its true offsets so repeated words hit the visible sentence. Once
@@ -1141,10 +1164,7 @@ class Notebook{
        from:prefix+projection.offset(from),to:prefix+projection.offset(to),words
      }))
    }
-   const previous=edit.map;
-   edit.map=nbCaretMap(this.places.get(edit.key)||[r],value,edit.node.textContent,replacements);
-   if(previous?.source===edit.map.source)edit.map.restore(previous.anchor());
-   this.paint(true)
+   return nbCaretMap(this.places.get(edit.key)||[r],value,edit.node.textContent,replacements)
  }
  paint(scroll=false){
    const edit=this.edit;
@@ -1152,7 +1172,17 @@ class Notebook{
    const [a,b]=nbSelection(edit.node);
    edit.savedSelection=[a,b];
    edit.map.releaseUnless(b,edit.node.textContent);
+   // Keep the printed positions stable during a drag. Only lay out again
+   // when the active sentence changes, not for every caret movement.
+   if(!this.dragging&&!this.selection.head&&!edit.composing&&active.displays.writer==='leo'){
+     const sentence=nbLeoSentence(this.doc,edit,a,b);
+     if(edit.sentence?.id!==sentence?.id){
+       edit.sentence=sentence;
+       this.refresh(0,true)
+     }
+   }
    this.writingPlace(edit,a,b);
+   if(this.selection.head)return this.selection.paint(scroll);
    const mark=nbPaintSelection(edit,a,b,this.scale);
    if(!mark)return;
    if(scroll)this.reveal(mark);
@@ -1206,6 +1236,7 @@ class Notebook{
    if(line&&!this.restoring)editor.dispatch({selection:{anchor:line.to}});
    node.addEventListener('compositionstart',()=>{edit.composing=true;this.suggestions.close()});
    node.oninput=event=>{
+     if(this.selection.head)return this.selection.input(event);
      edit.typing=!edit.composing&&(!event?.inputType||event.inputType==='insertText'||event.inputType==='insertCompositionText');
      edit.pendingWord=edit.typing&&!field?nbWordInput(edit,this.doc,event):null;
      edit.word=null;
@@ -1229,6 +1260,7 @@ class Notebook{
    // visible premise numbers. Never copy internal selectors or SVG labels.
    node.oncopy=node.oncut=e=>{
      if(!e.clipboardData||edit.composing)return;
+     if(this.selection.head)return this.selection.copy(e);
      const [a,b]=nbSelection(node);
      if(a===b)return;
      const from=Math.min(a,b),to=Math.max(a,b);
@@ -1243,6 +1275,7 @@ class Notebook{
    node.ondrop=e=>{e.preventDefault();this.insertText(edit,e.dataTransfer.getData('text/plain'),true)};
    node.onbeforeinput=e=>{
      if(edit.composing)return;
+     if(this.selection.head&&this.selection.beforeInput(e))return;
      if(!field&&(e.inputType==='historyUndo'||e.inputType==='historyRedo')){
        e.preventDefault();this.history(e.inputType==='historyRedo')
      }else if(e.inputType==='insertParagraph'||e.inputType==='insertLineBreak'){
@@ -1272,6 +1305,7 @@ class Notebook{
  }
  finish(print=true){
    const edit=this.edit;if(!edit)return;
+   this.selection.clear();
    this.suggestions.close();
    if(print&&edit.dirty)this.complete(edit);
    this.edit=null;
@@ -1292,7 +1326,7 @@ class Notebook{
    edit.region?.left?.removeAttribute('data-current');
    if(edit.field)for(const b of this.pages[0].element.querySelectorAll('.nbCoverTools [data-current]'))
      b.removeAttribute('data-current');
-   if(print&&(edit.dirty||edit.region.temporary||!this.places.has(edit.key)||!edit.navigating&&this.omissions?.has(edit.key)))this.refresh()
+   if(print&&(edit.sentence||edit.dirty||edit.region.temporary||!this.places.has(edit.key)||!edit.navigating&&this.omissions?.has(edit.key)))this.refresh()
  }
  convert(edit,text,final){
    const {field,context,original,mode,key}=edit;
@@ -1402,6 +1436,7 @@ class Notebook{
  }
  insertText(edit,s,paste=false){
    if(this.edit!==edit)return;
+   if(this.selection.head)return this.selection.replace(s,paste);
    const {node,field,key}=edit,caret=nbSelection(node);
    if(this.touchesFold(edit,Math.min(...caret),Math.max(...caret)))return;
    const before=node.textContent.slice(0,Math.min(...caret)),after=node.textContent.slice(Math.max(...caret));
@@ -1587,6 +1622,7 @@ class Notebook{
  }
  keys(e){
    if(e.defaultPrevented||e.isComposing||this.edit?.composing)return;
+   if(this.selection.keys(e))return;
    if(this.suggestions.keys(e))return;
    const edit=this.edit,mod=e.ctrlKey||e.metaKey;
    if(mod&&e.key==='Enter'){e.preventDefault();requestCheck(true,e.shiftKey);return}

@@ -23,10 +23,10 @@ await until(()=>q('.nbHit[data-line="6"]')||q('.nbNotice'),30000);
 assert(!q('.nbNotice'),q('.nbNotice')?.innerText);
 
 async function glyphs(line){
- const hit=q('.nbHit[data-line="'+line+'"]');
- hit.scrollIntoView({block:'center',inline:'nearest'});await wait(40);
- const box=hit.getBoundingClientRect(),out=[];
- for(const node of hit.closest('.nbPaper').querySelectorAll('svg > g text')){
+ const hit=()=>q('.nbHit[data-line="'+line+'"]');
+ hit().scrollIntoView({block:'center',inline:'nearest'});await wait(40);
+ const box=hit().getBoundingClientRect(),out=[];
+ for(const node of hit().closest('.nbPaper').querySelectorAll('svg > g text')){
    const matrix=node.getScreenCTM();
    for(let i=0;i<node.getNumberOfChars();i++){
      const p=node.getStartPositionOfChar(i).matrixTransform(matrix);
@@ -36,12 +36,15 @@ async function glyphs(line){
    }
  }
  return (word,index=0)=>{
-   const ink=out.map(p=>p.s).join(''),at=ink.indexOf(word);
+   const visible=out.filter(p=>!/^\s$/.test(p.s)),ink=visible.map(p=>p.s).join(''),at=ink.indexOf(word);
    assert(at>=0,'Missing '+word+' on line '+line+' in '+ink);
-   return out[at+index]
+   return visible[at+index]
  }
 }
-async function place({line,x,y,s}){
+function printed(word){
+ return [...document.querySelectorAll('.nbPaper>svg>g')].some(g=>g.textContent.replace(/\s/g,'').includes(word))
+}
+async function place({line,x,y,s},activeWord,index=0,ready=activeWord){
  const target=document.elementFromPoint(x+.7,y),label='Line '+line+', '+s+' at '+x+', '+y;
  assert(target,'Missing target for '+label);
  const init={clientX:x+.7,clientY:y,button:0,pointerType:'mouse',isPrimary:true,detail:1,bubbles:true,cancelable:true};
@@ -49,6 +52,12 @@ async function place({line,x,y,s}){
  target.dispatchEvent(new PointerEvent('pointerup',init));
  target.dispatchEvent(new PointerEvent('click',init));
  await wait(40);
+ // Leo reveals the authored sentence at the cursor. A new line break,
+ // label or phrase can move the ink even though the selection is correct.
+ if(activeWord){
+   await until(()=>printed(ready)&&printed(activeWord));
+   ({x,y}=(await glyphs(line))(activeWord,index))
+ }
  const editor=q('.nbType'),caret=q('.nbCaret')?.getBoundingClientRect();
  assert(editor?.dataset.line===String(line)&&document.activeElement===editor&&caret,'Cannot edit '+label);
  assert(Math.abs(caret.x-x)<2&&Math.abs(caret.y+caret.height/2-y)<8,
@@ -58,16 +67,20 @@ async function place({line,x,y,s}){
 
 // A result's own heading is a link in printed output, but editable here.
 const heading=await glyphs(3);
-await place(heading('reflexive',4));
+await place(heading('reflexive',4),'reflexiveexample)1.2.',4);
 // Leo's replacement phrases have different lengths from their source.
 // Check both the first click and repositioning while already editing.
 const proof=await glyphs(4);
-await place(proof('Suppose',2));
-await place(proof('Suppose',5));
-await place(proof('obtain',1));
+const intro=await place(proof('Suppose',1),'Letxbesuchthat',2);
+assert(intro===q('.nbType').textContent.indexOf('Let x')+2,'Wrong supposition offset');
+const editing=await glyphs(4);
+await place(editing('such',2));
+const result=await place(editing('obtain',4),'#1:R(a,x)',3);
+assert(result===q('.nbType').textContent.lastIndexOf('R(a,x)'),'Wrong citation offset');
 const wrapped=await glyphs(5),first=wrapped('Opening'),last=wrapped('Closing',2);
 assert(last.y>first.y+15,'Expected a wrapped paragraph');
-await place(last);await place(first);
+await place(last,'Closing',2,'weobtain');
+await place((await glyphs(5))('Opening'));
 assert(view.state.doc.toString()===source,'Moving the caret changed the source');
 
 // Punctuation can start at the exact visual position of the hidden }}.

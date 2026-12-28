@@ -7,7 +7,7 @@
   const authorLink = (id,stamp='') => 'publication.html?id='+encodeURIComponent(id)+(stamp?'#item-'+encodeURIComponent(stamp):'');
   const label = r => r.kind+(r.visible?' '+r.visible:'');
   const originsURL=new URL('reader-origins.js?v=10',document.currentScript.src);
-  const displayURL=new URL('reader-display.js?v=7',document.currentScript.src);
+  const displayURL=new URL('reader-display.js?v=8',document.currentScript.src);
   // The checker pins the original reader. All wiki editions share one
   // display reader for proof labels, with notation chosen per edition.
   const hasWriterSettings=displays=>!!displays?.writer||[1,2,3].includes(displays?.logicConvention);
@@ -356,7 +356,11 @@
           if(/^Proof of\s/i.test(text))value=links.get('proof of @'+a+' by @'+b);
           if(/^Inherit\s/i.test(text))value=links.get('inherit @'+a)
         }
-        current.parts.push({kind,runs,value,proofOf,firstIndent:kind==='comment'||block.firstIndent})
+        // Older editions have no indent flags. Check the preceding visible
+        // block in this section, which also handles a subsection boundary.
+        const firstIndent=kind==='comment'?
+          displays?.writer!=='leo'||current.parts.at(-1)?.kind==='comment':block.firstIndent;
+        current.parts.push({kind,runs,value,proofOf,firstIndent})
       }
     }
     const byId=new Map(entries.map(e=>[e.id,e]));

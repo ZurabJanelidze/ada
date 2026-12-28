@@ -74,7 +74,8 @@ function writerBoundSpelling(earlier,closing,protectedNames=new Set()){
 
 function logicalNotation(text,masked,marks,env,unit){
  const leo=env.writer==='leo',iris=env.writer==='iris';
- if(!(leo&&masked.includes(','))&&!/[∀∃¬∧∨⇒⇔⊤⊥]|\b(?:for|if|iff|implies|and|or|there|false|truth|true|contradiction|we)\b/i.test(masked))return [];
+ const law=leo&&unit&&masked.includes('Law of Excluded Middle');
+ if(!law&&!(leo&&masked.includes(','))&&!/[∀∃¬∧∨⇒⇔⊤⊥]|\b(?:for|if|iff|implies|and|or|there|false|truth|true|contradiction|we)\b/i.test(masked))return [];
  const edits=[],groups=[],clauses=[];
  const spelling={forall:'For any',exists:'There is some',not:'It is false that'};
  const symbolic={'∧':'and','∨':'or','⇒':'implies','⇔':'iff','¬':'not','∀':'forall','∃':'exists','⊤':'true','⊥':'false'};
@@ -425,6 +426,10 @@ function logicalNotation(text,masked,marks,env,unit){
  // One outer ADA inference can have inputs, conditions, witnesses and
  // multiple outputs. Its logical operands can in turn be whole inferences.
  function outer(a,capital,role='root',depth=0){
+   // Only an entire spoken operand can be a clause. In particular, a
+   // name in an application, a binder or a symbolic formula stays literal.
+   if(law&&a.length===1&&a[0].kind==='atom'&&take(a)==='Law of Excluded Middle')
+     return writerLawClause(unit,a[0],role,edits);
    const premiseList=leo&&role==='premise'&&a.some(t=>t.kind===',');
    if(!a.length||depth>64||!premiseList&&!hasLogic(a))return;
    const next=(b,r,cap=false)=>outer(b,cap,r,depth+1);
@@ -539,7 +544,9 @@ function logicalNotation(text,masked,marks,env,unit){
    const before=text.slice(0,first(a)).trimEnd();
    const capital=!before||before.endsWith('.')||marks.some(m=>m.cls==='headingText'&&m.to>=before.length);
    const saved=edits.length;
-   const premise=/\b(?:be\s+such\s+that|we\s+are\s+given)\s*$/i.test(before);
+   const premise=/\b(?:be\s+such\s+that|we\s+are\s+given)\s*$/i.test(before)||
+     law&&unit.step?.cmd==='assume'&&a[0]?.kind==='atom'&&a.some(t=>t.kind===',')&&
+     /\b(?:Assume|Suppose)(?:\s+that)?$/i.test(before);
    try{
      // Iris starts with the whole formula. The same symbolic renderer
      // delegates any higher-order binder back to its own prose span.

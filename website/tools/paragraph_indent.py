@@ -1,4 +1,4 @@
-"""Give body paragraphs a first-line indent in the shared print model."""
+"""Indent consecutive body paragraphs in the shared print model."""
 
 
 def install(html, once, *, editor=False):
@@ -6,15 +6,22 @@ def install(html, once, *, editor=False):
         nonlocal html
         html = once(html, old, new)
 
-    # Keep horizontal space outside the source and the step addresses.
-    # In LaTeX it goes inside the paragraph so both passes of the formula
-    # fitter measure exactly the same space, including after a heading.
-    change(r'\newcommand{\adacomment}[1]{\adapar{0}{#1}}',
-           r'''\newcommand{\adaindent}{\hspace*{1.5em}}
-\newcommand{\adacomment}[1]{\adapar{0}{\adaindent{}#1}}''')
+    # Look at the preceding printed paragraph, not the preceding source
+    # line. Empty lines and hidden notes do not interrupt a run of prose.
+    anchor = r'\newcommand{\adacomment}[1]{\adapar{0}{#1}}'
+    change(anchor, r'\newcommand{\adaindent}{\hspace*{1.5em}}' + '\n' + anchor)
+    change(r"""   lines.push('\\adacomment{'+font+commentText(text.trim(),i)+'}')""",
+           r"""   const indent=active.displays.writer!=='leo'||lines.at(-1)?.startsWith('\\adacomment{')?'\\adaindent{}':'';
+   lines.push('\\adacomment{'+indent+font+commentText(text.trim(),i)+'}')""")
+    change("     case 'adacomment':add('comment',rich(group()));break;",
+           r"""     case 'adacomment':{
+       const words=group(),prefix='\\adaindent{}',firstIndent=words.startsWith(prefix);
+       add('comment',rich(firstIndent?words.slice(prefix.length):words),{firstIndent});
+       break
+     }""")
     anchor = '   if(row.stamp||row.paragraph)words=dest(row)+words;'
     change(anchor, anchor + r"""
-   if(!first&&row.paragraph&&row.steps?.some(s=>s.cmd!=='qed'))
+   if(!first&&row.paragraph&&(active.displays.writer!=='leo'||lines.at(-1)?.startsWith('\\adaproofstep{'))&&row.steps?.some(s=>s.cmd!=='qed'))
      words='\\adaindent{}'+words;""")
     change("       add(m[1]==='adastep'?'paragraph':'proof',rich(group()),{indent});",
            r"""       const words=group(),prefix='\\adaindent{}',firstIndent=words.startsWith(prefix);
@@ -25,7 +32,7 @@ def install(html, once, *, editor=False):
 
     # The first line alone has less room. A display still has the entire
     # measure, and a continuation on the next page never restarts the indent.
-    change('   return {pad,style}', """   style.firstIndent=b.kind==='comment'||b.firstIndent?1.5*bodySize:0;
+    change('   return {pad,style}', """   style.firstIndent=b.firstIndent?1.5*bodySize:0;
    return {pad,style}""")
     change('function reset(){line={size,a:size*.81',
            'function reset(){line={inset:rows.length?0:style.firstIndent||0,size,a:size*.81')

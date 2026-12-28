@@ -76,7 +76,11 @@ async function checkHashes(after){
  assert(type().textContent===''&&read(line)==='#'&&!ink().includes('#'),'Marker entered the body');
  assert(Math.abs(box(hit(line+1)).top-below.top)<1,'Next paragraph moved up');
  const caret=box(q('.nbCaret'));
- assert(Math.abs(caret.top-start.top)<1&&Math.abs(caret.left-box(hit(line)).left)<1,'Misplaced caret');
+ // The default writer indents a new comment by 1.5 em. Its hit area
+ // still extends to the paragraph margin, including inside a proof.
+ const scale=box(hit(line).closest('.nbPaper')).width/595.28;
+ const inset=(caret.left-box(hit(line)).left)/scale;
+ assert(Math.abs(caret.top-start.top)<1&&Math.abs(inset-16.5)<1,'Misplaced caret '+inset);
  write('#');
  await until(()=>ink().includes('#'));
  assert(type().textContent==='#'&&marks(line).length===1&&ink().split('#').length===2,'Expected one literal #');

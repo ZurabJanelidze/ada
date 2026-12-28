@@ -131,6 +131,21 @@ function writerFrame(edits,from,to,start,names,frame){
  writerReplace(edits,from,start,frame[0]);
  writerReplace(edits,start+names.length,to,frame[1])
 }
+// Leo treats this name as a proposition in a spoken clause, and as
+// a noun after a standalone "Suppose", "Assume" or "Assuming".
+function writerLawClause(unit,{from,to},role,edits){
+ const {raw,step,rows,i}=unit;
+ const row=rows?.[i],r=step||row;
+ if(!r||r.comment||r.hidden||r.waiting)return;
+ if(step){
+   if(!['assume','conclude'].includes(step.cmd))return;
+   if(step.cmd==='assume'&&/^(?:\[[\d.]+\]\s*)?(?:Now )?(?:Assume|Suppose) (?:that |we are given )?$/i.test(raw.slice(0,from))&&
+      /^\.\s*$/.test(raw.slice(to)))return;
+ }else if(!['theorem','lemma','proposition','corollary','conjecture','axiom'].includes(row.cmd))return;
+ const leading=!step&&from===citationBody(row).start&&role!=='premise';
+ const article=leading?'The ':'the ';
+ edits.push({from,to,words:article+'Law of Excluded Middle holds',writer:true,law:true})
+}
 function writerPrefix(s,env,edits,phrase){
  const {raw,body,from,step,claim,confirmed,steps,index}=s;
  const leo=env.writer==='leo',branch=leo&&confirmed&&writerBranch(steps,index,claim);
@@ -315,6 +330,7 @@ function writerCitations(s,env,edits,phrase){
    return
  }
  const conditional=leo&&(/^(?:if |for (?:any|all) |there |\bwe have )/i.test(raw.slice(result))||
+   edits.some(e=>e.from===result&&e.law)||
    edits.some(e=>e.from===result&&/^(?:if |for any |there )/i.test(e.words||'')));
  const consequence=conditional?phrase.consequenceClause:phrase.consequence;
  const contradiction=leo&&raw.slice(result)==='contradiction.';
@@ -447,6 +463,12 @@ function writeSituation(s,env,edits){
  const {from,body,raw,kind,step}=s,phrase=manuscriptWriters[env.writer]?.phrases;
  if(!phrase||!kind)return;
  writerPrefix(s,env,edits,phrase);
+ for(const edit of edits)if(edit.law){
+   // A universal opening can already have replaced "we have" with
+   // "The following always holds". Only a surviving verb takes "that".
+   const have=/\bwe have\s+$/i.exec(raw.slice(0,edit.from));
+   if(have&&!edits.some(e=>e.from<edit.from&&e.to>have.index))edit.words='that '+edit.words
+ }
  if(!step)return;
  if(kind==='supposition'&&s.index===0&&s.rows[s.i].paragraph.closed&&writerProofInputs(s.claim,s.steps,env)){
    writerReplace(edits,0,raw.length,'');return

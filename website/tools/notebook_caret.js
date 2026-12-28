@@ -173,7 +173,9 @@ function nbPrintedCharacters(value,source,runs){
    if(!words)continue;
    const raw=value.slice(from,to),printed=nbCharacters(words);
    if(raw===words){out.push(...nbCharacters(raw,from));continue}
-   if(words.includes('[')&&raw.trim()){
+   // An article or a verb around an unchanged name must not move
+   // insertion points within that name.
+   if(raw.trim()&&(words.includes('[')||active.displays.writer==='leo'&&words.includes(raw))){
      nbAlign(nbCharacters(raw,from),printed)
    }else{
      const boundaries=[from];

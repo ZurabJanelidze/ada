@@ -41,8 +41,8 @@ for(const page of pdf.getPages()){
    if(ops.includes('<61> Tj'))content.push(ops)
  }
 }
-assert(tex.includes('\\adacomment{a\\adaexpr{1}{}\\adaexpr{2}{.}}')&&
-       tex.includes('\\adacomment{a \\adaexpr{1}{} \\adaexpr{2}{} .}'),'TeX altered expression boundaries');
+assert(tex.includes('\\adacomment{\\adaindent{}a\\adaexpr{1}{}\\adaexpr{2}{.}}')&&
+       tex.includes('\\adacomment{\\adaindent{}a \\adaexpr{1}{} \\adaexpr{2}{} .}'),'TeX altered expression boundaries');
 // At 11 pt, a and each digit have a 5.5 pt advance. Each word space is 2.75 pt.
 const expected=[[0,5.5,11],[0,5.5,11,16.5],[0,8.25,16.5,24.75]];
 function check(rows,name){
