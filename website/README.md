@@ -806,7 +806,9 @@ To measure discovery, start with statements alone. Record the time limit and whe
 
 **View → Complexity and depth** adds margin scores to Source, Notebook and explicit [ADA]. **C** is proof complexity for proved items and statement complexity for axioms, axiom-definitions and formulator declarations. Sections and subsections show the sum of statement and proof complexities. **D** is local proof depth. A dash marks a missing or inapplicable score. Hover over a pair for the full values.
 
-**View → Classify theorems…** sets three minimum depths for **Lemma**, **Proposition** and **Theorem**. Results below the first threshold appear as **Observation**. Sliders move between distinct depths, and the boxes accept exact hundredths. **Suggest cutoffs** divides the distinct scores into four groups. Equal depths stay together. Expand the result count to preview the labels, then choose **Apply labels** to save the ranges with the theory. **Original labels** restores the author’s labels. Unmeasured results keep their original names.
+The **Theory → Complexity** chart has four sliders for **Observation**, **Lemma**, **Proposition** and **Theorem**. Choose **Proof complexity**, **Depth** or **Substantiality**. Adjust the bands or enter the three inclusive minimum scores. Scores are exact in hundredths for complexity and depth, ten-thousandths for substantiality. Tied scores share a label. The coloured bars preview the choice until **Confirm labels**. Closing discards the preview. **View → Classify theorems…** also offers the three thresholds.
+
+The `depthClasses` section of the `.ada` display header stores the metric, thresholds, canonical statement numbers, assigned classes and a source signature. Older depth-only choices still work. Inheriting theories use the saved labels. Source, Notebook and explicit [ADA] omit proof sentences using observations. **View → Show omitted proof steps** temporarily reveals them. The measurement reader records the source of implicit premises as well as explicit references. The checked manuscript, exported proofs and Python replay stay complete.
 
 Theorem-definitions appear as **Definition** with their proofs intact and are excluded from the four groups. The source commands stay unchanged. Moving the cursor onto a heading reveals its editable command. Numbered references follow the display labels.
 
@@ -967,6 +969,7 @@ The script uses Node.js, npm, Wrangler and Git. It uses the existing Cloudflare 
 | Command | Purpose |
 | --- | --- |
 | `bash deploy.sh --publish-rh-ii` | Publish Backwards II as an extension of Backwards I. |
+| `bash deploy.sh --publish-rh-iii` | Publish Backwards III as an extension of Backwards II. |
 | `bash deploy.sh --publish-rh-i` | Publish the first consolidated volume on its own. |
 | `bash deploy.sh --publish-rh` | Upload outstanding editions in the older incremental series. |
 | `bash deploy.sh --check-rh` | Check and prepare the incremental series locally. |
@@ -1007,6 +1010,8 @@ The uploader checks each source digest, links the new editions in the order show
 Use `bash deploy.sh --check-pointed` for an optional local rehearsal. It checks the catalogue, theory map, public reader, edition history and archives. It also tests rollback on a failed final archive, a lost import receipt and duplicate protection. Neither command deploys the website or applies migrations.
 
 ### Publishing the RH extensions
+
+Run `bash deploy.sh --publish-rh-iii` to upload *Riemann-Alpöge Theorem Backwards III* with its prepared proof report, saturation badges and Python download. It extends Volume II v1 at Theorem 1.588. It leaves earlier volumes unchanged and skips proof replay, website deployment and GitHub sync.
 
 Run `bash deploy.sh --publish-rh-ii` to upload the prepared edition of *Riemann-Alpöge Theorem Backwards II*. One database transaction creates its draft and publication with the Python download and an extension link to Volume I, Theorem 1.466. It requires the original Volume I edition, leaves it unchanged and works after retirement of the incremental series. The command skips proof replay, website deployment and GitHub sync. A repeat attempt cannot create a duplicate.
 

@@ -201,7 +201,20 @@ function resetLanguagePaint(){
  languageObserver?.disconnect();
  languageObserver=null
 }
-function fitchCommands(host,rows,lines,numbers,locations,copy){
+function fitchCommands(host,rows,lines,numbers,source,locations,copy){
+ // Match commands by their checker addresses, since inherited claims may
+ // follow their proofs in the replay. An omitted sentence does not hide
+ // the implicit scope boundaries or the proof link emitted on its line.
+ const omitted=new Set(),headings=new Map();
+ if(source){
+   const nums=displayNumbering(source);
+   for(const entry of source){
+     const label=nums.kind(entry);
+     if(label)headings.set(String(entry.n),label)
+   }
+   for(const step of observationOmissions(source).hidden)
+     if(!step.paragraph)omitted.add(String(step.n))
+ }
  const lazy=rows.length>240&&typeof IntersectionObserver==='function';
  if(lazy&&!languageObserver){
    languageObserver=new IntersectionObserver((entries,observer)=>{
@@ -228,6 +241,8 @@ function fitchCommands(host,rows,lines,numbers,locations,copy){
  for(const [k,r] of rows.entries()){
    const place=locations?.[k],line=lines[k],raw=place?.text?.trim()||line;
    if(line==='!end-draft'||!raw)continue;
+   const number=String(numbers[k]);
+   if(omitted.has(number)||line.startsWith('Compute !rest ')&&omitted.has(number.replace(/\.0\.\d+$/,'')))continue;
    const isHeading=r.kind==='theory'||r.kind==='argument';
    const comment=isComment(raw)||r.kind==='comment';
    const depth=r.depth||0;
@@ -247,8 +262,7 @@ function fitchCommands(host,rows,lines,numbers,locations,copy){
    row.dataset.depth=depth;row.dataset.kind=r.kind;
    const claim=/^(notation|definition|introduce|lemma|theorem|corollary|proposition|conjecture|axiom)$/.test(place?.cmd);
    const kind=(claim?place.cmd:r.resultKind)||r.kind;
-   const local=place&&structure(editor.state.doc).rows;
-   const projected=local&&displayNumbering(local).kind(local[place.i]);
+   const projected=headings.get(number);
    const label=projected||(claim&&kind==='introduce'?'Definition':
      names[kind]||kind.charAt(0).toUpperCase()+kind.slice(1));
    if(place&&claim){
@@ -288,6 +302,7 @@ function fitchCommands(host,rows,lines,numbers,locations,copy){
 function paintLanguage(cache){
  const {meta,plan,m}=cache,locations=manuscriptCommands(meta,plan);
  const pane=$('#languageView'),copy=$('#copyLanguage');
+ const expanded=new Set(Array.from(pane.querySelectorAll('.explicitImport[open]'),n=>n.dataset.alias));
  pane.replaceChildren();pane.scrollTop=0;
  const draft=meta.some(r=>unfinishedLine(r)||r.proofGroup?.closed===false)||m.rows.some(r=>r.gap);
  if(draft||m.pythonTheoryError&&languageMode==='python'){
@@ -312,17 +327,19 @@ function paintLanguage(cache){
    const parts=[];
    for(const item of m.languageImports||[]){
      const section=el('details','explicitImport'),head=el('summary','','Inherited · '+item.title);
+     section.dataset.alias=item.alias;
      section.append(head);pane.append(section);
      const content=el('div');
      section.ontoggle=()=>{
        if(section.open&&!content.childNodes.length){
-         fitchCommands(content,item.rows,item.lines,item.numbers);
+         fitchCommands(content,item.rows,item.lines,item.numbers,importedSource.get(item.alias+'.'));
          section.append(content)
        }
-     }
+     };
+     if(expanded.has(item.alias))section.open=true
    }
    const local=el('div','explicitLocal');pane.append(local);
-   fitchCommands(local,m.rows,plan.lines,plan.numbers,locations,parts);
+   fitchCommands(local,m.rows,plan.lines,plan.numbers,meta,locations,parts);
    cache.copy=parts.join('\n');copy.title='Copy local [ADA] lines including justifications'
  }
  if(languageMode==='python')copy.title='Copy all Python commands';

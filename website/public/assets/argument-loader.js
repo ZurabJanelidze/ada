@@ -367,5 +367,5 @@
     return assemble({...pack, edition}, byId, options, warnings);
   }
 
-  globalThis.ADAArgumentLoader = {catalogue, published, local, theoryBranch};
+  globalThis.ADAArgumentLoader = {catalogue, published, local, theoryBranch, unpack};
 })();

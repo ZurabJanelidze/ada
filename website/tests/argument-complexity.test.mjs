@@ -173,3 +173,23 @@ test('the mapper classifies measured results at inclusive cutoffs and preserves 
   assert.deepEqual(results.map(n=>n.label),['Observation 1.3','Lemma 1.4','Proposition 1.5','Theorem 1.6','Definition 1.7']);
   assert.equal(results.at(-1).depthUnits,20n);
 });
+
+test('the mapper uses the saved criterion and restores the original label for a missing proof',()=>{
+  const source=['Theory 1.','Formulators 1.1. P(), a.','Theorem 1.2. P(a).','Lemma 1.3. P(a).'].join('\n');
+  for(const [metric,limits,expected] of [
+    ['proofUnits',['4','5','7'],['Lemma','Lemma']],
+    ['depthUnits',['4','5','7'],['Lemma','Theorem']],
+    ['substantialityUnits',['17','32','64'],['Observation','Proposition']]
+  ]){
+    const doc={id:'metric',source,displays:{depthClasses:{metric,limits}}};
+    const g=new ArgumentGraph(build([doc]));
+    g.theories=new Map([[doc.id,g.nodes.get(g.root)]]);
+    const results=g.order.filter(n=>n.kind==='theorem'&&n.declaration);
+    const [a,b]=results.map(n=>n.address);
+    const render=cost=>apply(g,doc.id,scores({values:{[a]:proof(4),[b]:proof(cost)},citations:{[a]:[],[b]:[a]}}));
+    render(4);
+    assert.deepEqual(results.map(n=>n.label.split(' ')[0]),expected);
+    render(null);
+    assert.equal(results[1].label,'Lemma 1.3');
+  }
+});

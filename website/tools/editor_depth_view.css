@@ -54,3 +54,9 @@
  #dialog .depthControl label{font-size:12px}
  #dialog .depthActions button{padding:0 7px}
 }
+.depthCriterion{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;white-space:nowrap}
+.depthCriterion select{
+ appearance:auto;font:inherit;border:1px solid var(--line);padding:6px 8px;border-radius:7px;
+ color:var(--ink);background:#fff;text-overflow:ellipsis;min-width:0;cursor:pointer
+}
+#dialog .depthCriterion{margin:0 0 12px}

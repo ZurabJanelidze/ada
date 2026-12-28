@@ -393,7 +393,11 @@ class Notebook{
        this.places.get(region.key)?.length===1&&this.mapped?.lines===doc.lines&&
        ['comment','proof','paragraph'].includes(region.block?.kind);
      const references=new Map();
-     const model=pdfModel(()=>{},{references,line:single?region.key:null});
+     // An active paragraph is always edited in full. The hidden sentences
+     // remain in the document and must have real caret positions while typing.
+     const omissions=observationOmissions(structure(doc).rows);
+     const model=pdfModel(()=>{},{references,line:single?region.key:null,
+       omissions:omissions.hidden,editing:this.edit?.key});
      model.nbReferences=references;
      // A lone # has a margin mark but no ink. Give it a real line for
      // hit testing and the caret, even after leaving the paragraph.
@@ -423,6 +427,7 @@ class Notebook{
      }
      const pages=await notebookPaper(model,tick);
      if(!current())return;
+     this.omissions=omissions;
 
      if(single){
        if(pages.length!==1||!pages[0].regions.length||this.edit?.region!==region)return this.refresh();
@@ -947,12 +952,24 @@ class Notebook{
    if(edit.pendingMode){this.setMode(edit.pendingMode);edit.pendingMode=null}
    this.paint()
  }
- attach(edit){
+ attach(edit,projection){
    const r=this.locate(edit.key);
    edit.region=r;
    if(edit.field)for(const b of this.pages[0].element.querySelectorAll('.nbCoverTools button'))
      b.toggleAttribute('data-current',b.dataset.field===edit.field);
-   edit.map=nbCaretMap(this.places.get(edit.key)||[r],edit.node.textContent);
+   let value=edit.node.textContent;
+   // The first click still lands on the abridged page. Mask omitted text
+   // at its true offsets so repeated words hit the visible sentence. Once
+   // the edited paragraph is laid out in full, use its normal caret map.
+   if(projection&&this.mapped===this.doc&&this.omissions?.has(edit.key)){
+     const prefix=value.length-projection.text.length;
+     for(const range of this.omissions.get(edit.key)){
+       const a=prefix+projection.offset(range.from),b=prefix+projection.offset(range.to);
+       value=value.slice(0,a)+' '.repeat(b-a)+value.slice(b)
+     }
+     value=value.trimEnd()
+   }
+   edit.map=nbCaretMap(this.places.get(edit.key)||[r],value);
    this.paint(true)
  }
  paint(scroll=false){
@@ -977,7 +994,8 @@ class Notebook{
    const field=typeof key==='string'?key:null;
    if(!field&&(key<0||key>=this.doc.lines))return;
    const line=field?null:this.doc.line(key+1);
-   const original=line?nbPartLine(this.doc,key).text:(field==='title'?active.title:active.cover?.[field]||'');
+   const projection=line&&nbPartLine(this.doc,key);
+   const original=line?projection.text:(field==='title'?active.title:active.cover?.[field]||'');
    const context=line?nbContext(this.doc,key):null;
    const value=line?nbEditingText(original,context):original;
    const node=el('div','nbType',value);
@@ -1041,7 +1059,7 @@ class Notebook{
      }
    };
    this.describe(edit);
-   this.attach(edit);
+   this.attach(edit,fromPoint&&projection);
    node.focus({preventScroll:true});
    if(field==='title'&&/^Untitled (document|theory)$/i.test(value))nbSelect(node,0,value.length);
    else nbSelect(node,offset??value.length);
@@ -1051,7 +1069,7 @@ class Notebook{
    }
    this.paint(!fromPoint);
    this.updateMargins();
-   if(!this.places.has(key)||edit.region.temporary)this.refresh()
+   if(!this.places.has(key)||edit.region.temporary||this.omissions?.has(key))this.refresh()
  }
  finish(print=true){
    const edit=this.edit;if(!edit)return;
@@ -1075,7 +1093,7 @@ class Notebook{
    edit.region?.left?.removeAttribute('data-current');
    if(edit.field)for(const b of this.pages[0].element.querySelectorAll('.nbCoverTools [data-current]'))
      b.removeAttribute('data-current');
-   if(print&&(edit.dirty||edit.region.temporary||!this.places.has(edit.key)))this.refresh()
+   if(print&&(edit.dirty||edit.region.temporary||!this.places.has(edit.key)||this.omissions?.has(edit.key)))this.refresh()
  }
  convert(edit,text,final){
    const {field,context,original,mode,key}=edit;
@@ -1267,6 +1285,11 @@ class Notebook{
    }
    const first=edit.key+(direction<0?-1:0);
    if(first<0||first+1>=this.doc.lines)return;
+   // Reveal a neighbouring elided line before joining it to the current one.
+   const adjacent=edit.key+direction;
+   if(this.omissions?.has(adjacent)){
+     this.start(adjacent,direction<0?null:0);return
+   }
    const a=this.doc.line(first+1),b=this.doc.line(first+2);
    const context=nbContext(this.doc,first);
    const x=nbEditingText(a.text,context),y=nbEditingText(b.text,nbContext(this.doc,first+1));

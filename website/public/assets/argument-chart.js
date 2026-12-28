@@ -112,11 +112,21 @@
       prev=nav.firstElementChild,next=nav.lastElementChild,
       zoomOut=get('#am-chart-zoom-out'),zoomIn=get('#am-chart-zoom-in'),
       reset=get('#am-chart-reset'),fit=get('#am-chart-fit');
-    let metric='proofUnits',items=[],index=-1,waiting=false,manual=false;
+    const classification=editorActions?.classification;
+    let metric=classification?.metric||'proofUnits',items=[],index=-1,waiting=false,manual=false;
     let zoom=1; // null keeps the entire ranking fitted as the viewport or data changes.
     let improve,total,revise;
     if(editorActions){
       dialog.classList.add('ac-editor');
+      if(classification){
+        plot.after(classification.panel);
+        const preview=element('span','','ac-preview');
+        preview.hidden=true;
+        get('.ac-source').prepend(preview);
+        get('.ac-legend span').lastChild.textContent='Other results';
+        classification.rank=key=>{if(key!==metric){metric=key;render(false)}};
+        classification.paint=paintBands;
+      }
       book.parentElement.hidden=true;
       const name=element('span',graph.nodes.get(graph.root).label,'ac-title');
       total=element('strong');
@@ -247,6 +257,28 @@
       const result=score(n,metric);
       return n.label+' · '+(result==='No proof'?result:metrics[metric]+' '+result);
     }
+    // Preview changes are confined to this chart. Leave the manuscript
+    // labels and table, current selection, filter and zoom untouched.
+    function paintBands(){
+      if(!classification?.bands)return;
+      for(const [i,n] of items.entries()){
+        const bar=bars.children[i],label=classification.bands.get(n.id);
+        if(bar.dataset.band===(label||''))continue;
+        bar.dataset.band=label||'';
+        bar.title=caption(n)+(label?' · Preview as '+label:'');
+        bar.setAttribute('aria-label',bar.title);
+      }
+      const selection=items[index];
+      if(selection)previewBand(selection);
+    }
+    function previewBand(n){
+      if(!classification)return;
+      const name=classification.bands?.get(n.id);
+      const indicator=get('.ac-preview');
+      indicator.hidden=!name;
+      indicator.dataset.band=name||'';
+      indicator.textContent=name?'Preview · '+name:'';
+    }
     function select(i,origin){
       if(i<0||i>=items.length)return;
       if(index!==-1){
@@ -270,6 +302,7 @@
       const factors=metric==='substantialityUnits'&&measured(n[metric])
         ?' = '+score(n,'depthUnits')+' × '+score(n,'proofUnits'):'';
       heading.textContent=heading.title=caption(n)+factors;
+      previewBand(n);
       heading.scrollTop=0;
       get('.ac-source p').textContent=n.statementText||n.text||'';
       get('.ac-source p').scrollTop=0;
@@ -370,6 +403,7 @@
       }
       bars.replaceChildren(columns);
       rows.replaceChildren(lines);
+      paintBands();
       const summary=[(term?items.length+' of ': '')+all.length+(all.length===1?' declaration':' declarations'),'Highest first'];
       if(waiting)summary.push('Calculating…');
       else{
@@ -386,6 +420,10 @@
     search.oninput=()=>render(false);
     for(const b of dialog.querySelectorAll('[data-metric]'))b.onclick=()=>{
       metric=b.dataset.metric;
+      if(classification&&metric!=='statementUnits'&&classification.metric!==metric){
+        classification.metric=metric;
+        classification.onrank?.(metric);
+      }
       render(false);
     };
     bars.onclick=e=>{

@@ -189,9 +189,13 @@
       if (books.has(doc.id)) throw Error('Duplicate theory in argument map.');
       const label=(doc.title||'Untitled theory')+(doc.version?' · v'+String(doc.version).replace(/^v/i,''):'');
       const root=add(nodes[0],i?(doc.role==='inheritor'?'inheritor':'import'):'root',label,label,{docId:doc.id});
-      const limits=doc.displays?.depthClasses?.limits;
+      const {limits,metric='depthUnits'}=doc.displays?.depthClasses||{};
       if(Array.isArray(limits)&&limits.length===3&&limits.every(x=>typeof x==='string'&&/^[1-9]\d{0,8191}$/.test(x))&&
-         BigInt(limits[0])<BigInt(limits[1])&&BigInt(limits[1])<BigInt(limits[2]))root.depthLimits=limits;
+         BigInt(limits[0])<BigInt(limits[1])&&BigInt(limits[1])<BigInt(limits[2])&&
+         ['depthUnits','proofUnits','substantialityUnits'].includes(metric)){
+        root.depthLimits=limits;
+        root.classMetric=metric;
+      }
       books.set(doc.id,{doc,root,addresses:new Map(),names:new Map(),pins:new Map()});
     }
 

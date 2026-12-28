@@ -128,22 +128,27 @@
   }
   // The versioned verification reader deliberately ignores newer display
   // options. Match the editor's source signature before using a saved rank.
+  const rankNames=['Observation','Lemma','Proposition','Theorem'];
   function depthClasses(raw,rows){
     const header=raw?.match(/^\uFEFF?(?:\/\/ @use ADA_Boolean\r?\n)?(?:\/\/ @imports [^\r\n]*\r?\n)?\/\/ @displays v1 ([^\r\n]*)\r?\n/);
     if(!header||header[1].length>8100000)return;
     let data;
     try{data=JSON.parse(header[1])?.depthClasses}catch{return}
-    const {limits,classes,source}=data||{};
+    return checkedClasses(data,rows.map(r=>r.line))
+  }
+  function checkedClasses(data,lines){
+    const {limits,classes,source,metric='depthUnits'}=data||{};
+    if(!['proofUnits','depthUnits','substantialityUnits'].includes(metric))return;
     if(typeof classes!=='string'||!/^[0123-]{1,1000000}$/.test(classes)||
        !Array.isArray(limits)||limits.length!==3||
        !limits.every(n=>typeof n==='string'&&/^[1-9]\d{0,8191}$/.test(n))||
        !(BigInt(limits[0])<BigInt(limits[1])&&BigInt(limits[1])<BigInt(limits[2])))return;
     let sum=5381;
-    for(const {line} of rows){
+    for(const line of lines){
       for(let i=0;i<line.length;i++)sum=Math.imul(sum,33)^line.charCodeAt(i);
       sum=Math.imul(sum,33)^10
     }
-    if(source===rows.length.toString(36)+'.'+(sum>>>0).toString(36))return classes
+    if(source===lines.length.toString(36)+'.'+(sum>>>0).toString(36))return classes
   }
   function publicationCaptions(raw,rows,claims){
     const labels=new Map(),local=[],classes=depthClasses(raw,rows);
@@ -155,8 +160,40 @@
       else if(classes&&theory&&claims.has(r.stamp))local.push(r.num)
     }
     if(classes&&classes.length===local.length){
-      const names=['Observation','Lemma','Proposition','Theorem'];
-      local.forEach((num,i)=>{if(classes[i]!=='-')labels.set(num,names[classes[i]])})
+      local.forEach((num,i)=>{if(classes[i]!=='-')labels.set(num,rankNames[classes[i]])})
+    }
+    return labels
+  }
+  // Resolve by publication id and canonical stamp. The same number may
+  // occur locally and in several imports, each with different cutoffs.
+  async function inheritedCaptions(raw,model){
+    const refs=Object.entries(model.external||{}).filter(([,ref])=>ref.stamp);
+    if(!refs.length)return;
+    const header=raw.match(/^\uFEFF?(?:\/\/ @use ADA_Boolean\r?\n)?\/\/ @imports ([^\r\n]*)\r?\n/);
+    if(!header)return;
+    const snapshots=await window.ADAArgumentLoader.unpack(JSON.parse(header[1]));
+    const ranks=new Map(),cited=new Set(refs.map(([,ref])=>ref.id));
+    for(const [i,item] of snapshots.entries()){
+      const verified=model.verification.imports[i],id=verified?.publicationId;
+      const data=item?.displays?.depthClasses;
+      if(!data||!cited.has(id)||item.alias!==verified.alias||item.source!==verified.source)continue;
+      const lines=item.source.split(/\r?\n/),classes=checkedClasses(data,lines);
+      if(!classes)continue;
+      // Older files carried just the bands. Recover their addresses only
+      // when every classified item has an explicit numbered heading.
+      const stamps=data.stamps??lines.flatMap(line=>{
+        const m=/^\s*(?:Theorem|Lemma|Proposition|Corollary|Conclusion|Conclude)\s+(\d+\.\d+)\b/i.exec(line);
+        return m?[m[1]]:[]
+      });
+      if(!Array.isArray(stamps)||stamps.length!==classes.length)continue;
+      const labels=new Map();
+      for(const [j,stamp] of stamps.entries())if(classes[j]!=='-')labels.set(stamp,rankNames[classes[j]]);
+      ranks.set(id,labels)
+    }
+    const labels=new Map();
+    for(const [key,{id,stamp}] of refs){
+      const label=ranks.get(id)?.get(stamp);
+      if(label)labels.set(key,label)
     }
     return labels
   }
@@ -171,7 +208,7 @@
       if(!run.text||!run.heading&&!run.link)continue;
       const name=labels.get(run.link||(run.heading&&dest));
       let text=run.text;
-      if(name)text=text.replace(/^(\s*\(?)(?:Theorem-Definition|Definition \(Theorem\)|Introduce|Theorem|Lemma|Proposition|Corollary|Conclusion)(?=\s+\d)/i,'$1'+name);
+      if(name)text=text.replace(/^(\s*\(?(?:[A-Za-z_]\w*\.)?)(?:Theorem-Definition|Definition \(Theorem\)|Introduce|Theorem|Lemma|Proposition|Corollary|Conclusion)(?=\s+\d)/i,'$1'+name);
       // The name of an external definition is independent of this
       // manuscript's depth ranges. Keep the printed theory qualifier.
       else if(run.link?.startsWith('ext'))
@@ -183,8 +220,9 @@
     }
     return copy?{...block,runs:copy}:block
   }
-  function indexManuscript({rows,blocks,notes,verification},claims,{proofs,lines,links},raw) {
+  function indexManuscript({rows,blocks,notes,verification,importLabels},claims,{proofs,lines,links},raw) {
     const captions=publicationCaptions(raw,rows,claims);
+    if(importLabels)for(const [key,label] of importLabels)captions.set(key,label);
     const sections=[],entries=[],target=new Map(),byNumber=new Map(),steps=new Map(),anchors=new Map();
     // Closing markers only occur in the source rows. Keep their scope even
     // when a subsection ends before the next typeset heading.
@@ -446,7 +484,9 @@
         }))blocks=display.blocks
       }
     }catch{/* Keep the verified edition readable even with malformed TeX. */}
-    return {...model,blocks:blocks.map(previewBlock)}
+    let importLabels;
+    try{importLabels=await inheritedCaptions(raw,model)}catch{/* Unavailable labels leave the original citations intact. */}
+    return {...model,importLabels,blocks:blocks.map(previewBlock)}
   };
 
   // Other views of this same publication can reuse the formatted runs

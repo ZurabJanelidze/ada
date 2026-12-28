@@ -21,8 +21,18 @@ def display_model(html, once):
 def editor_metrics(html, once):
     from depth_labels import install_source_labels
     html = install_source_labels(display_model(html, once), once)
+    anchor = 'function stepAtomicRanges(view){'
+    html = once(html, anchor, (TOOLS / 'editor_observations.js').read_text() + '\n' + anchor)
+    html = once(html, 'constructor(group,pos,nums){super();Object.assign(this,{group,pos,nums,settings:active.displays})}',
+                'constructor(group,pos,nums,omitted){super();Object.assign(this,{group,pos,nums,omitted,settings:active.displays})}')
+    html = once(html, 'this.group===w.group&&this.pos===w.pos&&this.nums===w.nums&&this.settings===w.settings',
+                'this.group===w.group&&this.pos===w.pos&&this.nums===w.nums&&this.settings===w.settings&&this.omitted===w.omitted')
+    html = once(html, ' const list=group.steps,depthOf=t=>', """ const omitted=observationOmissions(meta).hidden;
+ const list=group.steps,depthOf=t=>""")
+    html = once(html, ' for(const [at,step] of list.entries()){\n   const depth=depthOf(step);',
+                ' for(const [at,step] of list.entries()){\n   if(omitted.has(step))continue;\n   const depth=depthOf(step);')
     html = once(html, 'sourceProofState,statuses,verification,numbering,',
-                'sourceProofState,statuses,verification,theoryScoreGutter,numbering,')
+                'sourceProofState,statuses,verification,theoryScoreGutter,observationSteps,numbering,')
     anchor = '   if(update.docChanged)scheduleStructure();'
     html = once(html, anchor, anchor + '''
    if(update.docChanged||update.transactions.some(t=>t.effects.some(e=>e.is(proofVerdicts))))

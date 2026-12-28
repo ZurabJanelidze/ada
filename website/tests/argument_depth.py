@@ -51,6 +51,14 @@ class ProofDepth(TestCase):
         ]
         self.assertEqual(self.read(lines), {'6': [], '7': []})
 
+    def test_editor_records_step_evidence_without_affecting_depth(self):
+        lines = self.chain + ['Theorem R(a)', 'Proof !checking @7', 'Conclude by @4 with a',
+                              'QED', 'Proof of @7 by @8']
+        plain = self.worker.measure(self.plan(lines))
+        detailed = self.worker.measure(self.plan(lines, stepUses=True))
+        self.assertEqual(detailed.pop('stepUses'), {'9': ['6']})
+        self.assertEqual(plain, detailed)
+
     def test_equivalent_public_sources_and_explicit_choices(self):
         lines = self.chain + [
             'Theorem Q(a)', 'Theorem R(a) by @4 with a',

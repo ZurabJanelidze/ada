@@ -5,11 +5,22 @@ from pathlib import Path
 def install_labels(html, once):
     """Shared display numbering for the reader, editor and print model."""
     helper = Path(__file__).with_suffix('.js').read_text(encoding='utf-8')
+    # Read the original complete sequence before a branch selection hides
+    # sibling declarations. Keep display data out of the proof payload.
+    anchor = " let rows=structure(item.python?s.doc:expandNamingProofs(s.doc,item.displays),!!item.python).rows;"
+    html = once(html, anchor, anchor + """
+ const ranks=!item.python&&depthLabelsFromFile(rows,item.displays?.depthClasses);""")
+    anchor = " const names=Object.assign(Object.create(null),item.names||{}),labels=Object.create(null);"
+    html = once(html, anchor, """ if(ranks){
+   inheritedDepthLabels.set(rows,ranks);
+   if(item.displays.depthClasses.classes.includes('0'))importsWithObservations.add(rows)
+ }
+""" + anchor)
     anchor = 'function displayNumbering(rows){'
     html = once(html, anchor, helper + '\n' + anchor)
     html = once(html, ''' if(old?.key===key)return old;
- const changed=!show||sections||subs;''', ''' const depthLabels=typeof theoryDepthLabels==='function'?theoryDepthLabels(rows):
-   typeof savedDepthLabels==='function'?savedDepthLabels(rows):null;
+ const changed=!show||sections||subs;''', ''' const depthLabels=inheritedDepthLabels.get(rows)||
+   (typeof theoryDepthLabels==='function'?theoryDepthLabels(rows):savedDepthLabels(rows));
  if(old?.key===key&&old.depthLabels===depthLabels)return old;
  const projection=projectedResultLabels(rows,depthLabels);
  const changed=!show||sections||subs;''')
@@ -19,12 +30,12 @@ def install_labels(html, once):
    const id=String(r.stamp),target=foreign(r.prefix)||api,value=target.number(id);
    const label=target.kind(r)||(r.cmd==='definition'&&citationLabels.definition);
    if(label)words=words.replace(/^(\(?(?:[A-Za-z_]\w*\.)?)([^.\d]+?)(?=\s+\d+(?:\.\d+)+\b)/i,
-     (hit,lead,word)=>target.keyword(id,word,lead.includes('.'))===label?lead+label:hit);''')
+     (hit,lead,word)=>target.keyword(id,word)===label?lead+label:hit);''')
     html = once(html, r'   if(!changed||!words||!/\d/.test(words))return changes;',
                 r'   if(!changed&&!projection.hasLabels||!words||!/\d/.test(words))return changes;')
     html = once(html, '''     const target=foreign(prefix)||api;
      let value=target.number(id),''', '''     const target=foreign(prefix)||api;
-     const label=kind&&target.keyword(id,kind,!!prefix);
+     const label=kind&&target.keyword(id,kind);
      if(label&&label!==kind){
        const from=m.index+(prefix?.length||0);
        changes.push({from,to:from+kind.length,value:label})
@@ -44,6 +55,9 @@ def install_labels(html, once):
 
 def install_source_labels(html, once):
     """Source decorations, collapsed previews and proof captions."""
+    typed = Path(__file__).with_name('depth_references.js').read_text(encoding='utf-8')
+    anchor = 'function extensions(){return ['
+    html = once(html, anchor, typed + '\n' + anchor + 'EditorState.transactionFilter.of(typeRankReference),')
     html = once(html, '''class DefinitionLabel extends WidgetType{
  constructor(kind){super();this.kind=kind}
  eq(other){return other.kind===this.kind}''', '''class DefinitionLabel extends WidgetType{
@@ -82,7 +96,7 @@ def install_source_labels(html, once):
     html = once(html, 'heading?source:nums.project(source.text,source.marks,parts);',
                 'heading?source:nums.project(source.text,source.marks,parts,nums.rows[i]);')
     html = once(html, 'new FitchPanel(g,pos,nums.changed?nums:null)',
-                'new FitchPanel(g,pos,nums.changed||nums.hasLabels?nums:null)')
+                'new FitchPanel(g,pos,nums.changed||nums.hasLabels?nums:null,nums.hasObservations?observationOmissions(rows):null)')
     html = once(html, '      displayStamp:nums.stamp(r),displayTheory};',
                 '      displayStamp:nums.stamp(r),displayKind:nums.kind(r),displayTheory};')
     html = once(html, 'return n.members?n.name:(citationLabels[n.kind]||',

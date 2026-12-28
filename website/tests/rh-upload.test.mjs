@@ -131,55 +131,58 @@ test('a separate preparation restores missing and damaged packets after a checke
   assert.throws(()=>savePreparedRH(items,2),/Different checked export/);
 });
 
-const volumes=['I','II'].map(v=>'RH_Backwards_'+v+'.ada');
-test('Backwards II needs only the exact first volume and leaves it unchanged', {
-  skip:volumes.some(f=>!existsSync(new URL('prepared/'+f+'.json',programme)))
-}, async t=>{
-  const {uploadRHBackwards}=await import('../tools/rh-upload.mjs');
-  const db=new DatabaseSync(':memory:');
-  t.after(()=>db.close());
-  db.exec('PRAGMA foreign_keys=ON');
-  const dir=new URL('../migrations/',import.meta.url);
-  for(const file of readdirSync(dir).filter(s=>s.endsWith('.sql')).sort())
-    db.exec(readFileSync(new URL(file,dir),'utf8'));
-  db.prepare("INSERT INTO accounts VALUES('a',?,'test','test',1,'now')").run(author);
-  db.exec("INSERT INTO workspace_unlimited(owner) VALUES('a')");
-  const [i,ii]=volumes.map(f=>JSON.parse(readFileSync(new URL('prepared/'+f+'.json',programme))));
-  const run=volume=>uploadRHBackwards({log:()=>{},apply(sql){
-    assert.doesNotMatch(sql,/\b(?:DELETE|UPDATE)\b/);
-    assert(sql.split('\n').every(line=>Buffer.byteLength(line)<96000));
-    db.exec('BEGIN');
-    try{db.exec(sql);db.exec('COMMIT')}catch(error){db.exec('ROLLBACK');throw error}
-  }},volume);
-  const row=id=>db.prepare('SELECT * FROM publications WHERE id=?').get(id);
-  const count=()=>['publications','drafts','publication_python','publication_python_parts','workspace_source_parts']
-    .map(name=>db.prepare('SELECT count(*) AS n FROM '+name).get().n);
-  await assert.rejects(run('II'),/CHECK constraint/);
-  assert.deepEqual(count(),[0,0,0,0,0]);
-  await run('I');
-  const first=row(i.id),baseline=count();
-  db.prepare("UPDATE publications SET manuscript_hash='mismatch' WHERE id=?").run(i.id);
-  await assert.rejects(run('II'),/CHECK constraint/);
-  db.prepare('UPDATE publications SET manuscript_hash=? WHERE id=?').run(i.hash,i.id);
-  db.exec("CREATE TRIGGER simulate_failure BEFORE INSERT ON publication_python_parts BEGIN SELECT RAISE(ABORT,'forced'); END");
-  await assert.rejects(run('II'),/forced/);
-  assert.deepEqual(count(),baseline);
-  db.exec('DROP TRIGGER simulate_failure');
-  await run('II');
-  const second=row(ii.id),installed=count();
-  assert.equal(installed[0],2);
-  assert.equal(installed[1],2);
-  assert.equal(installed[2],2);
-  assert.deepEqual(row(i.id),first);
-  assert.equal(second.manuscript_hash,ii.hash);
-  assert.equal(second.parents,'[]');
-  assert.equal(second.ancestors,'[]');
-  assert.deepEqual(JSON.parse(second.proof_stats).editionState.extensions,[i.id]);
-  assert.equal(readWorkspaceSource(sql=>db.prepare(sql).all(),second.raw),readFileSync(new URL(volumes[1],programme),'utf8'));
-  const zip=db.prepare('SELECT a.payload_hash,a.deductions FROM publications p JOIN publication_python a ON '+matchingArchive+' WHERE p.id=?').get(ii.id);
-  assert.equal(zip.payload_hash,ii.archive.digest);
-  assert.equal(zip.deductions,ii.archive.deductions);
-  await assert.rejects(run('II'),/CHECK constraint/);
-  assert.deepEqual(count(),installed);
-  assert.deepEqual(row(ii.id),second);
-});
+for (const chain of [['I','II'],['I','II','III']]) {
+  const volumes=chain.map(v=>'RH_Backwards_'+v+'.ada');
+  const current=chain.at(-1);
+  test('Backwards '+current+' needs the exact preceding volume and leaves it unchanged', {
+    skip:volumes.some(f=>!existsSync(new URL('prepared/'+f+'.json',programme)))
+  }, async t=>{
+    const {uploadRHBackwards}=await import('../tools/rh-upload.mjs');
+    const db=new DatabaseSync(':memory:');
+    t.after(()=>db.close());
+    db.exec('PRAGMA foreign_keys=ON');
+    const dir=new URL('../migrations/',import.meta.url);
+    for(const file of readdirSync(dir).filter(s=>s.endsWith('.sql')).sort())
+      db.exec(readFileSync(new URL(file,dir),'utf8'));
+    db.prepare("INSERT INTO accounts VALUES('a',?,'test','test',1,'now')").run(author);
+    db.exec("INSERT INTO workspace_unlimited(owner) VALUES('a')");
+    const [prior,packet]=volumes.slice(-2).map(f=>JSON.parse(readFileSync(new URL('prepared/'+f+'.json',programme))));
+    const run=volume=>uploadRHBackwards({log:()=>{},apply(sql){
+      assert.doesNotMatch(sql,/\b(?:DELETE|UPDATE)\b/);
+      assert(sql.split('\n').every(line=>Buffer.byteLength(line)<96000));
+      db.exec('BEGIN');
+      try{db.exec(sql);db.exec('COMMIT')}catch(error){db.exec('ROLLBACK');throw error}
+    }},volume);
+    const row=id=>db.prepare('SELECT * FROM publications WHERE id=?').get(id);
+    const count=()=>['publications','drafts','publication_python','publication_python_parts','workspace_source_parts']
+      .map(name=>db.prepare('SELECT count(*) AS n FROM '+name).get().n);
+    await assert.rejects(run(current),/CHECK constraint/);
+    assert.deepEqual(count(),[0,0,0,0,0]);
+    for(const v of chain.slice(0,-1))await run(v);
+    const before=row(prior.id),baseline=count();
+    db.prepare("UPDATE publications SET manuscript_hash='mismatch' WHERE id=?").run(prior.id);
+    await assert.rejects(run(current),/CHECK constraint/);
+    db.prepare('UPDATE publications SET manuscript_hash=? WHERE id=?').run(prior.hash,prior.id);
+    db.exec("CREATE TRIGGER simulate_failure BEFORE INSERT ON publication_python_parts BEGIN SELECT RAISE(ABORT,'forced'); END");
+    await assert.rejects(run(current),/forced/);
+    assert.deepEqual(count(),baseline);
+    db.exec('DROP TRIGGER simulate_failure');
+    await run(current);
+    const after=row(packet.id),installed=count();
+    assert.equal(installed[0],chain.length);
+    assert.equal(installed[1],chain.length);
+    assert.equal(installed[2],chain.length);
+    assert.deepEqual(row(prior.id),before);
+    assert.equal(after.manuscript_hash,packet.hash);
+    assert.equal(after.parents,'[]');
+    assert.equal(after.ancestors,'[]');
+    assert.deepEqual(JSON.parse(after.proof_stats).editionState.extensions,[prior.id]);
+    assert.equal(readWorkspaceSource(sql=>db.prepare(sql).all(),after.raw),readFileSync(new URL(volumes.at(-1),programme),'utf8'));
+    const zip=db.prepare('SELECT a.payload_hash,a.deductions FROM publications p JOIN publication_python a ON '+matchingArchive+' WHERE p.id=?').get(packet.id);
+    assert.equal(zip.payload_hash,packet.archive.digest);
+    assert.equal(zip.deductions,packet.archive.deductions);
+    await assert.rejects(run(current),/CHECK constraint/);
+    assert.deepEqual(count(),installed);
+    assert.deepEqual(row(packet.id),after);
+  });
+}

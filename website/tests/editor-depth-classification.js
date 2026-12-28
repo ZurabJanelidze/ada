@@ -94,13 +94,18 @@ for(const i of [2,1,0])set(id('depthCut'+i),depths[i+1]);
 assert(!id('applyDepthClassification').disabled,'Valid thresholds should be applicable');
 id('applyDepthClassification').click();await until(()=>!id('dialog').open);
 await labels(classified);
-assert(cm.textContent.includes('Conclude as in Observation 1.4.')&&
-  cm.textContent.includes('Conclude as in Proposition 1.6.'),'Source links retain only their display labels');
+assert(!cm.textContent.includes('Conclude as in Observation 1.4.')&&
+  cm.textContent.includes('Conclude as in Proposition 1.6.'),'Source must hide deductions using observations, preserving other citations');
+openView('showObservationSteps');
+await frame();
+assert(cm.textContent.includes('Conclude as in Observation 1.4.')&&view.state.doc===doc,
+  'Showing omitted steps should reveal the original deduction with its display label');
+openView('showObservationSteps');await frame();
 set(id('languageMode'),'notebook');
 await until(()=>q('.nbTheoryScore'),20000);
 const paper=q('.nbTheoryScore').closest('.nbPaper').textContent.replace(/\s/g,'');
 assert(paper.includes('Observation1.4.')&&paper.includes('Definition1.8.')&&
-       paper.includes('asinProposition1.6.'),'Notebook labels '+paper);
+       !paper.includes('asinObservation1.4.')&&paper.includes('asinProposition1.6.'),'Notebook labels '+paper);
 assert(all('.nbTheoryScore').some(n=>n.title.includes('Depth 0.16')),'Missing Notebook depth');
 set(id('languageMode'),'source');await frame();
 openView('showTheoryScores');

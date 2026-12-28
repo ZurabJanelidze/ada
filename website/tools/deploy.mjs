@@ -12,7 +12,7 @@ import {needsLogin, signIn} from './cloudflare-access.mjs';
 import {d1Failure,parseD1Receipt} from './d1-receipt.mjs';
 
 const mode = process.argv[2] || '';
-const rhVolumes = new Map([['--publish-rh-i','I'],['--publish-rh-ii','II']]);
+const rhVolumes = new Map([['--publish-rh-i','I'],['--publish-rh-ii','II'],['--publish-rh-iii','III']]);
 if (mode === '--pages-zip' && (process.argv.length !== 4 || !/\.zip$/i.test(process.argv[3])))
   throw Error('Usage: bash deploy.sh --pages-zip FILE.zip');
 if (mode !== '--pages-zip' && (process.argv.length > 3 || !['', '--check', '--github-only', '--cloudflare-only', '--migrate', '--structure-badges', '--standard-specialisations', '--check-revision', '--revise-theories', '--check-cardinals-s2', '--cardinals-s2','--check-rh','--publish-rh',...rhVolumes.keys(),'--check-category','--publish-category','--check-algebra','--publish-algebra','--check-pointed','--publish-pointed'].includes(mode)))
@@ -188,7 +188,9 @@ function inspectSnapshot() {
       'tools/editor_complexity.py','tools/editor_complexity.js','tools/editor_complexity.css',
       'tools/depth_view.py','tools/depth_display.js','tools/depth_labels.py','tools/depth_labels.js',
       'tools/editor_depth_view.js','tools/editor_depth_dialog.js','tools/editor_depth_view.css',
+      'tools/editor_observations.js','tools/depth_references.js',
       'tests/editor-depth-classification.js','tests/publication-depth.js',
+      'tests/editor-chart-labels.js','tests/editor-observation-views.js','tests/inherited-ranks.js',
       'tools/editor_revision.js','tools/editor_shorter.js','tools/editor_shorter.py',
       'tests/editor-revise-all.js','tests/editor-revise-inherited.js','tests/revision_trace.py',
       'tests/editor-complexity.js','tests/editor-depth.js','tests/argument_depth.py','tools/argument_measure.py','tests/argument-complexity.test.mjs','tests/argument-complexity.js',

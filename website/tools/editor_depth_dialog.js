@@ -1,26 +1,51 @@
-// Use exact hundredths for cutoffs. Slider stops represent distinct depths
-// so a few very deep dependency chains cannot compress the useful range.
-function depthStops(claims){
- return [...new Set(claims.flatMap(c=>c.depth==null?[]:[c.depth]))].sort((a,b)=>a<b?-1:a>b?1:0)
-}
-function defaultDepthCuts(depths){
- if(!depths.length)return [10n,50n,100n];
+// Keep all thresholds in exact hundredths (C, D) or ten-thousandths (S).
+// Sliders step over distinct scores so that tied results remain together.
+const classCriteria={
+ proofUnits:['Proof complexity','C',2],
+ depthUnits:['Depth','D',2],
+ substantialityUnits:['Substantiality','S',4]
+};
+function defaultDepthCuts(scores){
+ if(!scores.length)return [10n,50n,100n];
  const cuts=[];
  for(let i=1;i<=3;i++){
-   const boundary=depths[Math.ceil(i*depths.length/4)]??(depths.at(-1)+1n);
+   const boundary=scores[Math.ceil(i*scores.length/4)]??(scores.at(-1)+1n);
    cuts.push(boundary>(cuts.at(-1)??0n)?boundary:(cuts.at(-1)??0n)+1n)
  }
  return cuts
 }
-function parseDepthCut(text){
- const match=/^(\d{0,8190})(?:[.,](\d{1,2}))?$/.exec(text.trim());
- if(!match||!match[1]&&!match[2])return;
- return BigInt((match[1]||'0')+(match[2]||'').padEnd(2,'0'))
+function parseDepthCut(text,places){
+ const match=/^(\d*)(?:[.,](\d+))?$/.exec(text.trim());
+ if(!match||!match[1]&&!match[2]||match[1].length+places>8192||match[2]?.length>places)return;
+ return BigInt((match[1]||'0')+(match[2]||'').padEnd(places,'0'))
+}
+// A band grows towards higher scores first. If it reaches the end, spill
+// towards lower scores. Reposition only the boundaries that must move.
+function resizeClassBand(cuts,scores,band,size){
+ const limits=cuts.slice(),n=scores.length;
+ const before=band===0?0:scores.findIndex(s=>s>=cuts[band-1]);
+ const start=Math.min(band===3||before<0?n:before,n-size),end=start+size;
+ if(size===0&&band>0&&band<3){
+   // Two distinct cuts must fit in the same gap to leave a middle band
+   // empty. An adjacent pair of integer scores has no such gap.
+   let nearest=n;
+   for(let i=0;i<n;i++)if(scores[i]>BigInt(band)&&(!i||scores[i]>scores[i-1]+1n)&&
+     Math.abs(i-start)<Math.abs(nearest-start))nearest=i;
+   limits[band]=(scores[nearest]??scores.at(-1)+2n);
+   limits[band-1]=limits[band]-1n
+ }else{
+   if(band>0&&start!==before)limits[band-1]=scores[start]??scores.at(-1)+1n;
+   if(band<3)limits[band]=scores[end]??scores.at(-1)+1n
+ }
+ // Preserve unaffected neighbours where the decimal precision allows.
+ for(let i=band-2;i>=0;i--)if(limits[i]>=limits[i+1])limits[i]=limits[i+1]-1n;
+ for(let i=0;i<3;i++)if(limits[i]<=(limits[i-1]??0n))limits[i]=(limits[i-1]??0n)+1n;
+ return limits
 }
 async function openDepthClassification(){
  commitInput();
  showDialog('Classify theorems');
- const panel=el('div','depthPanel'),status=el('p','muted','Measuring local proof depths…');
+ const panel=el('div','depthPanel'),status=el('p','muted','Measuring local proofs…');
  status.setAttribute('role','status');
  panel.append(status);body.append(panel);
  let request;
@@ -33,32 +58,55 @@ async function openDepthClassification(){
    if(!currentReading(reading))throw Error('The manuscript changed.');
    depthClassControls(panel,reading)
  }catch(error){
-   if(current())status.textContent='The proof depths could not be measured. Reopen this view after checking the draft.'
+   if(current())status.textContent='The proofs could not be measured. Reopen this view after checking the draft.'
  }finally{request?.release()}
 }
-function depthClassControls(panel,reading){
- const prior=active.displays.depthClasses,depths=depthStops(reading.claims);
- const defaults=defaultDepthCuts(depths);
- let cuts=prior?.limits.map(BigInt)||defaults.slice();
- const known=reading.claims.filter(r=>r.depth!=null),missing=reading.claims.length-known.length;
- const stops=depths.length?[...depths,depths.at(-1)+1n]:[];
- if(!stops.length)for(let i=1n;i<=200n;i++)stops.push(i);
- const intro=el('p','depthIntro','Each slider sets the minimum depth for its label. Equal depths always share a label.');
+function depthClassControls(panel,reading,chart){
+ const prior=active.displays.depthClasses,choices=new Map();
+ if(prior)choices.set(prior.metric||'depthUnits',prior.limits.map(BigInt));
+ let metric,places,symbol,cuts,known,scores,stops;
+ const chooser=el('label','depthCriterion','Classify by '),select=el('select');
+ select.id=chart?'am-class-metric':'depthMetric';
+ for(const [key,[title]] of Object.entries(classCriteria))select.add(new Option(title,key));
+ select.onchange=()=>{
+   if(chart){chart.metric=select.value;chart.rank(select.value)}
+   criterion(select.value)
+ };
+ chooser.append(select);
+ const intro=el('p','depthIntro','Each slider sets a minimum score. Equal scores always share a label.');
  const summary=el('div','depthSummary');
  summary.setAttribute('aria-live','polite');
- const bands=depthNames.map(label=>{
+ const bands=depthNames.map((name,i)=>{
    const item=el('div'),count=el('strong'),interval=el('span','depthInterval');
-   item.append(el('span','depthName',label),count,interval);summary.append(item);
-   return {count,interval}
+   const label=el(chart?'label':'span','depthName',name);
+   item.append(label,count);summary.append(item);
+   if(!chart){item.append(interval);return {count,interval}}
+   item.dataset.band=name;
+   const slider=el('input');
+   slider.type='range';slider.min=0;slider.step=1;
+   slider.id=label.htmlFor='am-class-slider-'+i;
+   let original;
+   slider.onpointerdown=()=>{original=cuts};
+   slider.onpointerup=slider.onpointercancel=slider.onchange=()=>{original=null};
+   slider.oninput=()=>{cuts=resizeClassBand(original||cuts,scores,i,+slider.value);update()};
+   item.append(slider,interval);
+   return {count,interval,slider}
  });
  const controls=el('div','depthControls');
  const fields=depthNames.slice(1).map((name,i)=>{
-   const row=el('div','depthControl'),label=el('label','',name+' from'),slider=el('input'),field=el('input');
-   slider.type='range';slider.min=0;slider.max=stops.length-1;slider.step=1;
+   const field=el('input');
+   field.type='text';field.id=chart?'am-class-cut-'+i:'depthCut'+i;
+   field.inputMode='decimal';field.autocomplete='off';
+   field.oninput=()=>update(true);
+   field.onchange=()=>{if(!apply.disabled)update()};
+   if(chart){
+     const label=el('label','','From ');
+     label.append(field);bands[i+1].interval.append(label);
+     return {field}
+   }
+   const row=el('div','depthControl'),label=el('label','',name+' from'),slider=el('input');
+   slider.type='range';slider.min=0;slider.step=1;
    slider.id=label.htmlFor='depthSlider'+i;
-   field.type='text';field.id='depthCut'+i;field.inputMode='decimal';field.autocomplete='off';
-   field.setAttribute('aria-label','Minimum depth for '+name);
-   field.title='Enter the minimum depth to two decimal places';
    slider.oninput=()=>{
      const stop=stops[+slider.value];
      cuts[i]=stop>BigInt(i)?stop:BigInt(i+1);
@@ -66,76 +114,116 @@ function depthClassControls(panel,reading){
      for(let k=i+1;k<3;k++)if(cuts[k]<=cuts[k-1])cuts[k]=cuts[k-1]+1n;
      update()
    };
-   field.oninput=()=>update(true);
-   field.onchange=()=>{if(!apply.disabled)update()};
    row.append(label,slider,field);controls.append(row);
    return {field,slider}
  });
  const error=el('div','depthError');
  error.setAttribute('role','alert');
- const reset=button('Suggest cutoffs',null,()=>{cuts=defaults.slice();update()});
- reset.id='suggestDepthCuts';
- reset.title='Divide the distinct measured depths into four groups';
- const note=el('p','muted depthNote',
-   'Proved definitions appear as Definition and keep their proofs. '+
-   (missing?missing+(missing===1?' result has':' results have')+' no measured depth and '+(missing===1?'keeps its label.':'keep their labels.')+' ':'')+
-   'Labels change in the manuscript and its references. The original commands stay editable.');
- const details=el('details','depthExamples'),head=el('summary','',known.length+' measured '+(known.length===1?'result':'results'));
- const examples=el('div','depthSample');
+ const reset=button('Suggest cutoffs',null,()=>{cuts=defaultDepthCuts(scores);update()});
+ reset.id=chart?'am-class-suggest':'suggestDepthCuts';
+ reset.title='Divide distinct scores into four groups';
+ const note=el('p','muted depthNote');
+ const details=el('details','depthExamples'),head=el('summary'),examples=el('div','depthSample');
  details.append(head,examples);
  details.ontoggle=()=>{if(details.open)preview()};
- const clear=button('Original labels',null,()=>saveChoice(null));clear.id='clearDepthClassification';
- clear.title='Return to the labels written in this theory';clear.hidden=!prior;
- const cancel=button('Cancel',null,closeDialog);
- const apply=button('Apply labels',null,()=>saveChoice(cuts),'primary');apply.id='applyDepthClassification';
+ const clear=button('Original labels',null,()=>saveChoice(null));
+ clear.id=chart?'am-class-clear':'clearDepthClassification';
+ clear.title='Restore the labels written in this theory';clear.hidden=!prior;
+ const apply=button('Confirm labels',null,()=>saveChoice(cuts),'primary');
+ apply.id=chart?'am-class-confirm':'applyDepthClassification';
  const actions=el('div','depthActions');
- actions.append(clear,el('span','grow'),cancel,apply);
+ const close=chart?()=>ADAArgumentChart.close():closeDialog;
+ function decimal(value){
+   const digits=String(value).padStart(places+1,'0');
+   return digits.slice(0,-places)+'.'+digits.slice(-places)
+ }
+ function criterion(key){
+   if(cuts)choices.set(metric,cuts);
+   metric=select.value=key;
+   const criterion=classCriteria[key];
+   symbol=criterion[1];places=criterion[2];
+   known=reading.claims.filter(r=>r[key]!=null);
+   scores=[...new Set(known.map(r=>r[key]))].sort((a,b)=>a<b?-1:a>b?1:0);
+   cuts=choices.get(key)||defaultDepthCuts(scores);
+   stops=scores.length?[...scores,scores.at(-1)+1n]:Array.from({length:200},(_,i)=>BigInt(i+1));
+   for(const [i,{field,slider}] of fields.entries()){
+     field.setAttribute('aria-label','Minimum '+criterion[0].toLowerCase()+' for '+depthNames[i+1]);
+     if(slider)slider.max=stops.length-1
+   }
+   const missing=reading.claims.length-known.length;
+   note.textContent=(chart?'Equal scores stay together. ':'Definitions keep their labels. ')+
+     'Proof steps citing observations are hidden in the editor.'+
+     (missing?' '+missing+' unmeasured '+(missing===1?'result keeps its label.':'results keep their labels.'):'');
+   head.textContent=known.length+' measured '+(known.length===1?'result':'results');
+   update()
+ }
  function preview(){
+   if(chart){
+     chart.bands=new Map(known.map(r=>[r.i,depthNames[depthBand(r[metric],cuts)]]));
+     chart.paint();
+     return
+   }
    if(!details.open)return;
    const numbers=displayNumbering(reading.rows);
-   const nodes=known.map(({i,depth})=>{
-     const r=reading.rows[i],row=el('div'),label=depthNames[depthBand(depth,cuts)];
+   const nodes=known.map(claim=>{
+     const r=reading.rows[claim.i],row=el('div'),label=depthNames[depthBand(claim[metric],cuts)];
      row.append(el('strong','',label+' '+numbers.stamp(r)),
-       el('span','',r.name||citationBody(r).s),el('span','',depthDecimal(depth)));
+       el('span','',r.name||citationBody(r).s),el('span','',decimal(claim[metric])));
      return row
    });
    examples.replaceChildren(...nodes)
  }
  function update(typing=false){
    if(typing){
-     const values=fields.map(({field})=>parseDepthCut(field.value));
+     const values=fields.map(({field})=>parseDepthCut(field.value,places));
      const ok=values.every((n,i)=>n!=null&&n>(values[i-1]??0n));
-     error.textContent=ok?'':'Enter three increasing positive depths with up to two decimal places.';
+     error.textContent=ok?'':'Enter three increasing positive cutoffs with up to '+places+' decimal places.';
      apply.disabled=!ok;
      if(!ok)return;
      cuts=values
    }
    error.textContent='';apply.disabled=false;
-   const text=cuts.map(depthDecimal),counts=[0,0,0,0];
-   for(const {depth} of known)counts[depthBand(depth,cuts)]++;
-   for(const [i,{count,interval}] of bands.entries()){
+   const text=cuts.map(decimal),counts=[0,0,0,0],sizes=[0,0,0,0];
+   for(const r of known)counts[depthBand(r[metric],cuts)]++;
+   for(const value of scores)sizes[depthBand(value,cuts)]++;
+   for(const [i,{count,interval,slider}] of bands.entries()){
      count.textContent=counts[i].toLocaleString('en');
-     interval.textContent=i===0?'D < '+text[0]:i===3?'D ≥ '+text[2]:text[i-1]+' ≤ D < '+text[i];
-     interval.title=interval.textContent
+     const range=i===0?symbol+' < '+text[0]:i===3?symbol+' ≥ '+text[2]:text[i-1]+' ≤ '+symbol+' < '+text[i];
+     interval.title=range;
+     if(chart){
+       if(!i)interval.textContent='Below '+text[0];
+       slider.max=scores.length;slider.value=sizes[i];slider.disabled=!scores.length;
+       slider.title=counts[i]+(counts[i]===1?' result':' results')+' · '+range;
+       slider.setAttribute('aria-valuetext',slider.title);
+     }else interval.textContent=range
    }
    fields.forEach(({field,slider},i)=>{
      if(!typing)field.value=text[i];
+     field.title='Minimum '+classCriteria[metric][0].toLowerCase()+' '+text[i];
+     if(!slider)return;
      const at=stops.findIndex(d=>d>=cuts[i]);
      slider.value=at<0?stops.length-1:at;
-     slider.setAttribute('aria-valuetext',text[i]);
+     slider.setAttribute('aria-valuetext',text[i])
    });
    preview()
  }
  function saveChoice(values){
-   if(!currentReading(reading)){closeDialog();blink('The manuscript changed. Reopen Classify theorems.');return}
-   const assigned=values&&assignedDepthClasses(reading,values);
+   if(!currentReading(reading)){close();blink('The manuscript changed. Reopen Classify theorems.');return}
+   const assigned=values&&assignedDepthClasses(reading,values,metric);
    if(!saveDisplays({...active.displays,depthClasses:assigned?.settings}))return;
    viewScores={...reading,labels:assigned?.labels??null};
-   closeDialog();
+   close();
    repaintTheoryScores(true)
  }
- const foot=el('div','depthInfo');
- foot.append(details,reset);
- panel.replaceChildren(intro,summary,controls,error,foot,note,actions);
- update()
+ if(chart){
+   chart.onrank=criterion;
+   actions.append(chooser,note,reset,clear,apply);
+   panel.replaceChildren(actions,summary,error)
+ }else{
+   actions.append(clear,el('span','grow'),button('Cancel',null,closeDialog),apply);
+   const foot=el('div','depthInfo');
+   foot.append(details,reset);
+   panel.replaceChildren(chooser,intro,summary,controls,error,foot,note,actions)
+ }
+ criterion(chart?.metric||prior?.metric||'depthUnits')
 }

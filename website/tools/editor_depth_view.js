@@ -7,10 +7,35 @@ function currentReading(reading,doc=editor?.state.doc){
  return !!reading&&reading.doc===doc&&reading.owner===active&&reading.context===importSet&&
    reading.selected===sources&&reading.boolean===active.boolean
 }
+// While a new proof is being written, earlier references must still
+// accept their displayed names. Carry only the unchanged source prefix
+// across edits, never across a file load or an inheritance change.
+const pendingRankPrefixes=new WeakMap();
+function rankPrefix(rows){
+ const prefix=pendingRankPrefixes.get(rows);
+ if(prefix?.choice===active?.displays?.depthClasses&&prefix?.context===importSet&&prefix?.owner===active)
+   return prefix
+}
+function retainRankPrefix(tr){
+ const choice=active?.displays?.depthClasses;
+ if(!choice||!tr.docChanged||!(tr.isUserEvent('input')||tr.isUserEvent('delete')||nbInput(tr)))return;
+ const prior=structure(tr.startState.doc).rows,labels=displayNumbering(prior).depthLabels;
+ if(!labels?.size)return;
+ const rows=changedStructure(tr).rows,kept=new Map(),measured=Object.create(null);
+ const uses=viewScores?.rows===prior&&currentReading(viewScores,tr.startState.doc)?
+   viewScores.result?.stepUses:rankPrefix(prior)?.measured;
+ for(let i=0;i<rows.length&&i<prior.length;i++){
+   const r=rows[i],old=prior[i];
+   if(r.line.text!==old.line.text||r.stamp!==old.stamp||r.n!==old.n)break;
+   if(labels.has(r.stamp)&&depthClassifiable(r))kept.set(r.stamp,labels.get(r.stamp));
+   if(uses)for(const step of r.steps||[r])if(uses[step.n])measured[step.n]=uses[step.n]
+ }
+ if(kept.size)pendingRankPrefixes.set(rows,{context:importSet,owner:active,choice,labels:kept,measured})
+}
 function theoryDepthLabels(rows){
  if(!active?.displays?.depthClasses)return null;
  if(rows===viewScores?.rows&&currentReading(viewScores))return viewScores.labels;
- return savedDepthLabels(rows)
+ return rankPrefix(rows)?.labels||savedDepthLabels(rows)
 }
 function theoryMarginScore(doc,i){
  if(!scoresVisible)return;
@@ -76,7 +101,11 @@ function scoreTable(reading,result){
    const r=rows[i],value=result.values[r.n],depth=depths.get(String(r.n))?.depthUnits;
    const proof=proofClaim(r)||value?.[1]!=null;
    margin.set(i,marginScore(value?.[proof?1:0],depth,proof?'Proof':'Statement'));
-   if(depthClassifiable(r))claims.push({i,stamp:r.stamp,depth})
+   if(depthClassifiable(r)){
+     const proofUnits=!value?.[3]&&Number.isSafeInteger(value?.[1])?BigInt(value[1]):null;
+     claims.push({i,stamp:r.stamp,depth,depthUnits:depth,proofUnits,
+       substantialityUnits:depths.get(String(r.n))?.substantialityUnits})
+   }
  }
  // A section owns its declarations once, including those inside a
  // subsection. A missing proof leaves the corresponding sum unknown.
@@ -110,7 +139,7 @@ function scoreRequestFor(doc,rows,plan,items,progress){
    const request=scoreRequest={doc,rows,items,evidence,context:importSet,selected:sources,
      owner:active,boolean:active.boolean,reader,listeners};
    const draft={id:'editor:draft',lines:plan.lines,numbers:plan.numbers,imports:complexityImports(),
-     replayLines,boolean:active.boolean};
+     replayLines,boolean:active.boolean,stepUses:true};
    const addresses=items.map(i=>rows[i].n);
    for(const r of rows)if(r.cmd==='theory'&&!r.depth)addresses.push(r.n);
    request.promise=reader.scores(draft,addresses).then(result=>{
@@ -136,15 +165,16 @@ function requestCurrentScores(){
  return scoreRequestFor(doc,rows,checkingPlan({meta:rows}),theoryItems(rows))
 }
 const {depthBand}=ADAArgumentComplexity;
-function assignedDepthClasses(reading,cuts){
+function assignedDepthClasses(reading,cuts,metric='depthUnits'){
  const labels=new Map();
  let classes='';
- for(const {stamp,depth} of reading.claims){
-   const band=depthBand(depth,cuts);
+ for(const claim of reading.claims){
+   const {stamp}=claim;
+   const band=depthBand(claim[metric],cuts);
    classes+=band<0?'-':String(band);
    if(band>=0)labels.set(stamp,depthNames[band])
  }
- return {labels,settings:{limits:cuts.map(String),classes,source:depthDisplaySource(reading.rows)}}
+ return {labels,settings:{metric,limits:cuts.map(String),classes,stamps:reading.claims.map(c=>c.stamp),source:depthDisplaySource(reading.rows)}}
 }
 function repaintTheoryScores(labels=false){
  if(!editor)return;
@@ -163,21 +193,22 @@ function repaintTheoryScores(labels=false){
 }
 function showMeasuredScores(reading,choice=active.displays.depthClasses){
  if(!currentReading(reading))return;
- const assigned=choice&&assignedDepthClasses(reading,choice.limits.map(BigInt));
+ const assigned=choice&&assignedDepthClasses(reading,choice.limits.map(BigInt),choice.metric);
  viewScores={...reading,labels:assigned?.labels??null};
  // Refresh only the saved presentation for an edited manuscript. Loading
  // a file or showing its scores must never affect its proof certificates.
- if(assigned&&(choice.source!==assigned.settings.source||choice.classes!==assigned.settings.classes)&&
+ if(assigned&&(choice.source!==assigned.settings.source||choice.classes!==assigned.settings.classes||!choice.stamps)&&
     active.source===reading.doc.toString())
    saveDisplays({...active.displays,depthClasses:assigned.settings});
- repaintTheoryScores(!!choice)
+ repaintTheoryScores(!!choice||displayNumbering(reading.rows).hasObservations)
 }
 function scheduleTheoryScores(delay=0){
  clearTimeout(scoreTimer);
  const generation=++scoreGeneration;
  if(scoreRequest&&!currentReading(scoreRequest))scoreRequest.reader.close();
  if(viewScores&&!currentReading(viewScores))viewScores=null;
- if(!editor||(!scoresVisible&&!active.displays.depthClasses))return;
+ if(!editor||(!scoresVisible&&!active.displays.depthClasses&&
+   ![...importedSource.values()].some(rows=>importsWithObservations.has(rows))))return;
  scoreTimer=setTimeout(async()=>{
    if(generation!==scoreGeneration)return;
    let request;
@@ -212,7 +243,7 @@ function theoryDepthControls(){
  document.body.classList.toggle('showTheoryScores',scoresVisible);
  const choose=button('Classify theorems…',null,openDepthClassification);
  choose.id='classifyTheorems';choose.type='button';
- choose.title='Set the depth ranges for observations, lemmas, propositions and theorems';
+ choose.title='Classify results by proof complexity, depth or substantiality';
  choose.insertAdjacentHTML('afterbegin',complexityIcon('chart',18));
- return [show,choose]
+ return [show,choose,observationStepControl()]
 }

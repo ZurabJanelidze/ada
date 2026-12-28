@@ -45,8 +45,24 @@ def notebook_editor(html, once, online=False):
     html = once(html, anchor, anchor + 'notebook?.previewRows??')
     anchor = "function statement(row,i,text,stop='.'){\n   const env=visualEnv(i);"
     html = once(html, anchor, anchor.replace('visualEnv(i)', "visualEnv(i,notebook?.prefix||'')"))
+    # Compose only the visible sentences. Keep the original rows intact for
+    # resolving references, scope, numbering, exports and the proof checker.
+    anchor = ' function paragraph(row,i){'
+    html = once(html, anchor, ''' function omitted(row,i){
+   return notebook?.omissions?.has(row)&&notebook.editing!==i
+ }
+''' + anchor)
+    anchor = '     const offset=step.from-row.line.from;'
+    html = once(html, anchor, anchor + '''
+     if(omitted(step,i)){at=offset+step.raw.length;continue}''')
+    # If a proof starts on an omitted line, move the italic "Proof." to
+    # its first remaining sentence, including a closing QED on its own.
+    html = once(html, 'const first=row.proofGroup.steps.find(s=>s.announcement||!s.comment||rows[s.physical].cluster);',
+                '''const first=row.proofGroup.steps.find(s=>!omitted(s,s.physical)&&
+       (s.announcement||!s.comment||rows[s.physical].cluster));''')
     anchor = 'function writeManuscriptRow(row,i){'
     html = once(html, anchor, anchor + r"""
+   if(omitted(row,i))return;
    if(notebook?.previewRows){
      const step=notebook.previewStep;
      let text;

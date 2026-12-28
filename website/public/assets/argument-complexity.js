@@ -36,16 +36,20 @@
   function apply(graph,docId,result){
     const {values,theoryUnits}=result;
     const headings=[],depths=proofDepths(result);
-    const cuts=graph.theories?.get(docId)?.depthLimits?.map(BigInt);
+    const root=graph.theories?.get(docId),cuts=root?.depthLimits?.map(BigInt);
     for(const n of graph.order){
       if(n.docId!==docId)continue;
       if(n.declaration){
         const cost=depths.get(String(n.address));
         n.depthUnits=cost?.depthUnits??null;
         n.substantialityUnits=cost?.substantialityUnits??null;
-        if(cuts&&n.classifiable&&cost){
-          const name=['Observation','Lemma','Proposition','Theorem'][depthBand(cost.depthUnits,cuts)];
-          n.label=n.label.replace(/^\S+/,name);
+        if(cuts&&n.classifiable){
+          const row=values[n.address];
+          const score=root.classMetric==='proofUnits'?
+            (!row?.[3]&&Number.isSafeInteger(row?.[1])?BigInt(row[1]):null):cost?.[root.classMetric||'depthUnits'];
+          const name=['Observation','Lemma','Proposition','Theorem'][depthBand(score,cuts)];
+          n.originalLabel??=n.label;
+          n.label=name?n.originalLabel.replace(/^\S+/,name):n.originalLabel;
         }
       }
       if(['root','inheritor','import'].includes(n.kind)){

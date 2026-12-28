@@ -18,15 +18,23 @@ const backwardsI={
 };
 const backwardsII={
   file:'RH_Backwards_II.ada',
+  id:'6a7c7f1d-6073-4da7-afe4-3139d2983589',
+  hash:'afb5dceb83e8ab96b5e45aca7b1cca92c0d7b58bed2ce22a2d65878866a82c9d',
   digest:'85adc81a6800f9fdd05a873cc9d44fae615f273964376073b831036810ab77d3',
   preparedHash:'1ff43420cba585c1f58378c82919eab186b89faedf471e326e830462a5305598',
   extension:backwardsI
 };
-const volumes=new Map([['I',backwardsI],['II',backwardsII]]);
+const backwardsIII={
+  file:'RH_Backwards_III.ada',
+  digest:'9bee948ba164ffa8556df27cbb408094210462cae926b032774f0fdef7515e19',
+  preparedHash:'95c64137dc83d2531cf556ce527080151bd039e10472d01f9475d432d4926b34',
+  extension:backwardsII
+};
+const volumes=new Map([['I',backwardsI],['II',backwardsII],['III',backwardsIII]]);
 
 function prepared(spec){
   let bytes;
-  const hint=spec===backwardsI||spec===backwardsII?' Restore the prepared '+spec.file+'.json.':' Run --check-rh separately.';
+  const hint=[...volumes.values()].includes(spec)?' Restore the prepared '+spec.file+'.json.':' Run --check-rh separately.';
   try{bytes=readFileSync(bundle(spec.file))}
   catch{throw Error('Missing prepared edition for '+spec.file+'.'+hint)}
   assert(hash(bytes)===spec.preparedHash,'Prepared data changed for '+spec.file+'.'+hint);

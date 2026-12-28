@@ -150,7 +150,7 @@ test('RH upload only uses the prepared publisher and its database connection', t
   assert.match(commands, /--file .*\/rh\.sql --yes --json/);
 });
 
-for(const volume of ['I','II'])test('Backwards '+volume+' uploads only its own prepared edition', t => {
+for(const volume of ['I','II','III'])test('Backwards '+volume+' uploads only its own prepared edition', t => {
   const {commands,stdout}=release(t,['--publish-rh-'+volume.toLowerCase()],{isolated:true});
   assert.equal(stdout.trim(),'Prepared volume '+volume);
   assert.match(commands,/^wrangler d1 list --json\nwrangler d1 execute DB --remote --file [^\n]+\/rh\.sql --yes --json\n$/);

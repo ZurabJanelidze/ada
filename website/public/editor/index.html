@@ -3599,6 +3599,53 @@ body:has(#am-chart[open]){overflow:hidden}
 #dialog .revisionModes input{flex:none;accent-color:var(--teal);margin:3px 0;width:16px;height:16px}
 #dialog .revisionModes .muted{display:block;margin-top:3px;font-size:13px;line-height:1.5}
 #dialog .revisionList summary b{white-space:normal;overflow-wrap:anywhere}
+
+/* Visual preview is local to the chart. Use a darker companion for each
+   colour on paper and a brighter fill on the chart's midnight background. */
+#am-chart [data-band=Observation]{--ac-color:#73c7ff;--ac-track:#17659d}
+#am-chart [data-band=Lemma]{--ac-color:#6bdbc1;--ac-track:#0a7766}
+#am-chart [data-band=Proposition]{--ac-color:#bfabff;--ac-track:#6544b3}
+#am-chart [data-band=Theorem]{--ac-color:#ffdb56;--ac-track:#945a09}
+#am-chart.ac-editor .ac-legend span:first-of-type i{background:#aeb6cc}
+#am-chart.ac-editor .ac-bar:not(.ac-axiom):not([data-band]),
+#am-chart.ac-editor .ac-bar:not(.ac-axiom)[data-band=""]{--ac-color:#aeb6cc}
+#am-chart.ac-editor .ac-source .ac-preview{float:left;color:var(--ac-track);margin-right:9px;font-size:12px;font-weight:650;line-height:20px;background:color-mix(in srgb,var(--ac-color) 24%,white);padding:0 8px;border-radius:6px}
+#am-chart .ac-classification{margin:12px var(--ac-pad) 0;font-size:13px;padding-bottom:12px;border-bottom:1px solid var(--line)}
+#am-chart .depthActions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:9px}
+#am-chart .depthActions button{padding:0 10px;height:32px;font-weight:600}
+#am-chart .depthActions button:not(.primary){color:var(--green)}
+#am-chart .depthActions .primary{color:white;background:var(--ink);padding-inline:15px}
+#am-chart .depthActions .primary:enabled:hover{background:var(--green)}
+#am-chart .depthNote{flex:1 1 205px;color:var(--sub);font-size:12px;margin:0 6px;line-height:1.35}
+#am-chart .depthSummary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:10px 0;background:var(--bg);border-radius:10px}
+#am-chart .depthSummary>div{display:grid;grid-template-columns:1fr auto;align-items:center;padding:0 16px;gap:1px 8px}
+#am-chart .depthSummary>div+div{border-left:1px solid var(--line)}
+#am-chart .depthName{font-weight:600;display:flex;gap:7px;align-items:center}
+#am-chart .depthName:before{content:'';width:10px;height:10px;background:var(--ac-color);border-radius:3px;box-shadow:inset 0 0 0 1px #10112a1a}
+#am-chart .depthSummary strong{color:var(--ac-track);font-weight:650;font-size:15px}
+#am-chart .depthSummary input[type=range]{grid-column:1/-1;margin:0;padding:0;width:100%;height:23px;accent-color:var(--ac-track);cursor:pointer}
+#am-chart .depthSummary input[type=range]:disabled{opacity:.5;cursor:default}
+#am-chart .depthInterval{grid-column:1/-1;min-width:0;height:25px;line-height:25px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:var(--sub);font-size:12px}
+#am-chart .depthInterval label{display:flex;align-items:center;gap:6px;font-size:inherit}
+#am-chart .depthInterval input{font:inherit;line-height:17px;width:8em;min-width:0;border:1px solid var(--line);border-radius:5px;padding:3px 6px;background:white;color:var(--ink);font-variant-numeric:tabular-nums}
+#am-chart .depthError:not(:empty){margin-top:7px;color:var(--red)}
+@container (max-width:890px){
+ #am-chart .depthNote{order:1;flex-basis:100%;margin:0}
+ #am-chart .depthCriterion{margin-right:auto}
+ #am-chart .depthSummary>div{padding-inline:10px}
+}
+@container (max-width:640px){
+ #am-chart .depthSummary{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:10px}
+ #am-chart .depthSummary>div:nth-child(3){border-left:0}
+ #am-chart .depthActions{gap:5px}
+ #am-chart .depthActions button{padding:0 7px;font-size:12px}
+ #am-chart .depthActions .primary{margin-left:auto}
+ #am-chart .depthCriterion{width:100%;justify-content:space-between}
+ #am-chart .depthCriterion select{flex:1}
+ #am-chart .depthNote{font-size:11.5px}
+ #am-chart .depthName{font-size:12px;gap:4px}
+ #am-chart .depthSummary>div{padding-inline:8px;gap:0 4px}
+}
 /* Keep the measurement gutter separate from existing margin buttons. */
 #editor .theoryScores{display:none}
 .showTheoryScores #editor .theoryScores{display:flex;width:116px;flex:none;color:var(--ink);border-right:1px solid var(--line)}
@@ -3655,6 +3702,12 @@ body:has(#am-chart[open]){overflow:hidden}
  #dialog .depthControl label{font-size:12px}
  #dialog .depthActions button{padding:0 7px}
 }
+.depthCriterion{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;white-space:nowrap}
+.depthCriterion select{
+ appearance:auto;font:inherit;border:1px solid var(--line);padding:6px 8px;border-radius:7px;
+ color:var(--ink);background:#fff;text-overflow:ellipsis;min-width:0;cursor:pointer
+}
+#dialog .depthCriterion{margin:0 0 12px}
 </style>
 <script type="text/plain" id="complexity-source">"""Measure the v60 kernel's recorded expressions in the mapper's private worker.
 
@@ -3840,7 +3893,11 @@ def measure(plan, progress=lambda done: None, units=ada.complexityUnits):
             rows, _, frame = engine._run_lines(
                 lines, numbers, **context['options'], seconds=0, report=budget,
                 expand=False, records=records, progress=notify, resume=draft.run if draft else None)
-            result = _values(lines, rows, records, numbers, frame, units, context, imports, draft=draft)
+            step_uses = {} if plan.get('stepUses') else None
+            result = _values(lines, rows, records, numbers, frame, units, context, imports,
+                             draft=draft, step_uses=step_uses)
+            if step_uses is not None:
+                result['stepUses'] = step_uses
             if draft:
                 _revision = draft
         progress(len(lines))
@@ -3850,7 +3907,7 @@ def measure(plan, progress=lambda done: None, units=ada.complexityUnits):
         ada._Exp, ada._notebook, ada._expNo = previous
 
 
-def _values(lines, rows, records, numbers, frame, units, context, imports, *, draft=None, trial=None):
+def _values(lines, rows, records, numbers, frame, units, context, imports, *, draft=None, trial=None, step_uses=None):
     indices = range(trial.start if trial else 0, len(lines))
     values, roots, proofs, attached = {}, {}, {}, {}
     complete = True
@@ -3933,7 +3990,7 @@ def _values(lines, rows, records, numbers, frame, units, context, imports, *, dr
         values[next(iter(roots))] = [0, None, [], True]
     total = sum(roots.values()) if roots and complete else None
     citations = _citations(lines, rows, records, numbers, attached, context, imports,
-                           indices, draft, trial)
+                           indices, draft, trial, step_uses)
     return {'theoryUnits': total, 'values': values, 'citations': citations}
 
 
@@ -4049,7 +4106,7 @@ def _index_imports(trace, owners, context, imports):
                 scopes[alias].publish(value, owners.get(key), key)
 
 
-def _citations(lines, rows, records, numbers, attached, context, imports, indices, draft, trial):
+def _citations(lines, rows, records, numbers, attached, context, imports, indices, draft, trial, step_uses):
     # Index a proved declaration and its proof address as the same result.
     # In particular an open declaration must not accidentally become evidence.
     # Different Theory headers in one manuscript share numeric addresses.
@@ -4142,7 +4199,14 @@ def _citations(lines, rows, records, numbers, attached, context, imports, indice
                 body, _ = engine._conclusion_annotation(body, deduce=command == 'deduce')
                 body = engine._WORD_IMPORT.sub(
                     lambda m: engine._named_call(m[0], options['named']), body)
+            # Keep per-sentence evidence for the editor only. The same
+            # selection includes implicit premises and excludes unused hints.
+            start_ref = len(uses[source])
             uses[source].extend(scope.references(body, owners))
+            if step_uses is not None and block.parent:
+                refs = uses[source][start_ref:]
+                if refs:
+                    step_uses[n] = refs
         except _INSPECTION_ERRORS:
             del uses[source]
 
@@ -4301,16 +4365,20 @@ self.onmessage=async ({data})=>{
   function apply(graph,docId,result){
     const {values,theoryUnits}=result;
     const headings=[],depths=proofDepths(result);
-    const cuts=graph.theories?.get(docId)?.depthLimits?.map(BigInt);
+    const root=graph.theories?.get(docId),cuts=root?.depthLimits?.map(BigInt);
     for(const n of graph.order){
       if(n.docId!==docId)continue;
       if(n.declaration){
         const cost=depths.get(String(n.address));
         n.depthUnits=cost?.depthUnits??null;
         n.substantialityUnits=cost?.substantialityUnits??null;
-        if(cuts&&n.classifiable&&cost){
-          const name=['Observation','Lemma','Proposition','Theorem'][depthBand(cost.depthUnits,cuts)];
-          n.label=n.label.replace(/^\S+/,name);
+        if(cuts&&n.classifiable){
+          const row=values[n.address];
+          const score=root.classMetric==='proofUnits'?
+            (!row?.[3]&&Number.isSafeInteger(row?.[1])?BigInt(row[1]):null):cost?.[root.classMetric||'depthUnits'];
+          const name=['Observation','Lemma','Proposition','Theorem'][depthBand(score,cuts)];
+          n.originalLabel??=n.label;
+          n.label=name?n.originalLabel.replace(/^\S+/,name):n.originalLabel;
         }
       }
       if(['root','inheritor','import'].includes(n.kind)){
@@ -4512,11 +4580,21 @@ self.onmessage=async ({data})=>{
       prev=nav.firstElementChild,next=nav.lastElementChild,
       zoomOut=get('#am-chart-zoom-out'),zoomIn=get('#am-chart-zoom-in'),
       reset=get('#am-chart-reset'),fit=get('#am-chart-fit');
-    let metric='proofUnits',items=[],index=-1,waiting=false,manual=false;
+    const classification=editorActions?.classification;
+    let metric=classification?.metric||'proofUnits',items=[],index=-1,waiting=false,manual=false;
     let zoom=1; // null keeps the entire ranking fitted as the viewport or data changes.
     let improve,total,revise;
     if(editorActions){
       dialog.classList.add('ac-editor');
+      if(classification){
+        plot.after(classification.panel);
+        const preview=element('span','','ac-preview');
+        preview.hidden=true;
+        get('.ac-source').prepend(preview);
+        get('.ac-legend span').lastChild.textContent='Other results';
+        classification.rank=key=>{if(key!==metric){metric=key;render(false)}};
+        classification.paint=paintBands;
+      }
       book.parentElement.hidden=true;
       const name=element('span',graph.nodes.get(graph.root).label,'ac-title');
       total=element('strong');
@@ -4647,6 +4725,28 @@ self.onmessage=async ({data})=>{
       const result=score(n,metric);
       return n.label+' · '+(result==='No proof'?result:metrics[metric]+' '+result);
     }
+    // Preview changes are confined to this chart. Leave the manuscript
+    // labels and table, current selection, filter and zoom untouched.
+    function paintBands(){
+      if(!classification?.bands)return;
+      for(const [i,n] of items.entries()){
+        const bar=bars.children[i],label=classification.bands.get(n.id);
+        if(bar.dataset.band===(label||''))continue;
+        bar.dataset.band=label||'';
+        bar.title=caption(n)+(label?' · Preview as '+label:'');
+        bar.setAttribute('aria-label',bar.title);
+      }
+      const selection=items[index];
+      if(selection)previewBand(selection);
+    }
+    function previewBand(n){
+      if(!classification)return;
+      const name=classification.bands?.get(n.id);
+      const indicator=get('.ac-preview');
+      indicator.hidden=!name;
+      indicator.dataset.band=name||'';
+      indicator.textContent=name?'Preview · '+name:'';
+    }
     function select(i,origin){
       if(i<0||i>=items.length)return;
       if(index!==-1){
@@ -4670,6 +4770,7 @@ self.onmessage=async ({data})=>{
       const factors=metric==='substantialityUnits'&&measured(n[metric])
         ?' = '+score(n,'depthUnits')+' × '+score(n,'proofUnits'):'';
       heading.textContent=heading.title=caption(n)+factors;
+      previewBand(n);
       heading.scrollTop=0;
       get('.ac-source p').textContent=n.statementText||n.text||'';
       get('.ac-source p').scrollTop=0;
@@ -4770,6 +4871,7 @@ self.onmessage=async ({data})=>{
       }
       bars.replaceChildren(columns);
       rows.replaceChildren(lines);
+      paintBands();
       const summary=[(term?items.length+' of ': '')+all.length+(all.length===1?' declaration':' declarations'),'Highest first'];
       if(waiting)summary.push('Calculating…');
       else{
@@ -4786,6 +4888,10 @@ self.onmessage=async ({data})=>{
     search.oninput=()=>render(false);
     for(const b of dialog.querySelectorAll('[data-metric]'))b.onclick=()=>{
       metric=b.dataset.metric;
+      if(classification&&metric!=='statementUnits'&&classification.metric!==metric){
+        classification.metric=metric;
+        classification.onrank?.(metric);
+      }
       render(false);
     };
     bars.onclick=e=>{
@@ -129105,11 +129211,18 @@ function depthDisplayData(value){
  if(!Array.isArray(limits)||limits.length!==3||
     !limits.every(x=>typeof x==='string'&&/^[1-9]\d{0,8191}$/.test(x))||
     !(BigInt(limits[0])<BigInt(limits[1])&&BigInt(limits[1])<BigInt(limits[2])))return;
- const copy={limits:limits.slice()};
+ const metric=value.metric??'depthUnits';
+ if(!['proofUnits','depthUnits','substantialityUnits'].includes(metric))return;
+ const copy={metric,limits:limits.slice()};
  if(typeof value.classes==='string'&&/^[0123-]{0,1000000}$/.test(value.classes)&&
     typeof value.source==='string'&&/^[a-z0-9]{1,8}\.[a-z0-9]{1,8}$/.test(value.source)){
    copy.classes=value.classes;
-   copy.source=value.source
+   copy.source=value.source;
+   // Canonical stamps let readers resolve imported references without
+   // rechecking or reformatting the parent theory.
+   if(Array.isArray(value.stamps)&&value.stamps.length===value.classes.length&&
+      value.stamps.every(n=>typeof n==='string'&&/^\d+(?:\.\d+)+$/.test(n)))
+     copy.stamps=value.stamps.slice()
  }
  return copy
 }
@@ -129124,21 +129237,23 @@ function depthDisplaySource(rows){
  }
  return rows.length.toString(36)+'.'+(sum>>>0).toString(36)
 }
-const depthDisplayCache=new WeakMap();
+const depthDisplayCache=new WeakMap(),inheritedDepthLabels=new WeakMap(),importsWithObservations=new WeakSet();
+function depthLabelsFromFile(rows,data){
+ if(!data?.classes||depthDisplaySource(rows)!==data.source)return null;
+ const labels=new Map();
+ let j=0;
+ for(const r of rows)if(depthClassifiable(r)){
+   const label=depthNames[data.classes[j++]];
+   if(label)labels.set(r.stamp,label)
+ }
+ return j===data.classes.length?labels:null
+}
 function savedDepthLabels(rows){
  const data=active?.displays?.depthClasses;
  if(!data?.classes||!editor||structure(editor.state.doc).rows!==rows)return null;
  const prior=depthDisplayCache.get(rows);
  if(prior?.data===data)return prior.labels;
- const labels=new Map();
- if(depthDisplaySource(rows)===data.source){
-   let j=0;
-   for(const r of rows)if(depthClassifiable(r)){
-     const label=depthNames[data.classes[j++]];
-     if(label)labels.set(r.stamp,label)
-   }
-   if(j!==data.classes.length)labels.clear()
- }
+ const labels=depthLabelsFromFile(rows,data);
  depthDisplayCache.set(rows,{data,labels});
  return labels
 }
@@ -129969,8 +130084,9 @@ function projectedResultLabels(rows,depthLabels){
    if(!row||row.depth||row.paragraph||row.physical!=null||row.waiting||!row.stamp)return;
    const cmd=row.cmd||row.kind;
    if(cmd==='introduce'&&(row.theory||row.root===-1||row.prefix))return 'Definition';
-   if(row.prefix||!depthLabels||!(theoremWords.has(cmd)||row.theory&&['conclude','conclusion'].includes(cmd)))return;
-   return depthLabels.get(String(row.stamp))
+   if(!(theoremWords.has(cmd)||row.theory&&['conclude','conclusion'].includes(cmd)))return;
+   const labels=row.prefix?inheritedDepthLabels.get(importedSource.get(row.prefix)):depthLabels;
+   return labels?.get(String(row.stamp))
  }
  for(const row of rows){
    const label=kind(row);
@@ -129980,9 +130096,9 @@ function projectedResultLabels(rows,depthLabels){
  }
  // Only substitute a result keyword that actually denotes this entry.
  // In particular, an imported label can have the same stamp as a local one.
- function keyword(id,word,qualified){
+ function keyword(id,word){
    const entry=byStamp.get(id);
-   if(!entry||qualified&&entry.cmd!=='introduce'&&entry.cmd!=='definition')return;
+   if(!entry)return;
    if(labelMatches(entry,word))return entry.label
  }
  function headingEdit(row){
@@ -129994,15 +130110,17 @@ function projectedResultLabels(rows,depthLabels){
    const from=head[1].length,to=definitionPrefix(raw)?.end||head[0].replace(/:$/,'').length;
    if(raw.slice(from,to)!==value)return {from,to,value}
  }
- return {kind,keyword,headingEdit,hasLabels:byStamp.size>0||importedSource.size>0}
+ const hasObservations=!!depthLabels&&[...depthLabels.values()].includes('Observation')||
+   [...importedSource.values()].some(source=>importsWithObservations.has(source));
+ return {kind,keyword,headingEdit,hasObservations,hasLabels:byStamp.size>0||importedSource.size>0}
 }
 
 function displayNumbering(rows){
  const cfg=active?.displays||{},show=cfg.showTheoryNumbers!==false,
   sections=!!cfg.numberSections,subs=!!cfg.numberSubsections,nest=!!cfg.nestItemNumbers&&(sections||subs);
  const key=[show,sections,subs,nest].join('-'),old=displayNumberCache.get(rows);
- const depthLabels=typeof theoryDepthLabels==='function'?theoryDepthLabels(rows):
-   typeof savedDepthLabels==='function'?savedDepthLabels(rows):null;
+ const depthLabels=inheritedDepthLabels.get(rows)||
+   (typeof theoryDepthLabels==='function'?theoryDepthLabels(rows):savedDepthLabels(rows));
  if(old?.key===key&&old.depthLabels===depthLabels)return old;
  const projection=projectedResultLabels(rows,depthLabels);
  const changed=!show||sections||subs;
@@ -130068,7 +130186,7 @@ function displayNumbering(rows){
    const id=String(r.stamp),target=foreign(r.prefix)||api,value=target.number(id);
    const label=target.kind(r)||(r.cmd==='definition'&&citationLabels.definition);
    if(label)words=words.replace(/^(\(?(?:[A-Za-z_]\w*\.)?)([^.\d]+?)(?=\s+\d+(?:\.\d+)+\b)/i,
-     (hit,lead,word)=>target.keyword(id,word,lead.includes('.'))===label?lead+label:hit);
+     (hit,lead,word)=>target.keyword(id,word)===label?lead+label:hit);
    if(value===id)return words;
    // Replace only the referenced stamp, never a part number or an @address.
    const at=words.indexOf(id);
@@ -130086,7 +130204,7 @@ function displayNumbering(rows){
      const [,prefix,kind,stamp,tag]=m,id=stamp||tag;
      if(!id||prefix&&!importedSource.has(prefix))continue;
      const target=foreign(prefix)||api;
-     const label=kind&&target.keyword(id,kind,!!prefix);
+     const label=kind&&target.keyword(id,kind);
      if(label&&label!==kind){
        const from=m.index+(prefix?.length||0);
        changes.push({from,to:from+kind.length,value:label})
@@ -130831,6 +130949,7 @@ function readableProofStep(rows,i){
 function importData(item){
  const s=EditorState.create({doc:item.python?item.source:sectionHeadings(item.source)});
  let rows=structure(item.python?s.doc:expandNamingProofs(s.doc,item.displays),!!item.python).rows;
+ const ranks=!item.python&&depthLabelsFromFile(rows,item.displays?.depthClasses);
  if(item.branch){
    const selected=rows.findIndex((r,i)=>r.cmd==='theory'&&r.root===i&&r.stamp===item.branch);
    const include=new Set();
@@ -130841,6 +130960,10 @@ function importData(item){
    // Keep the source positions and printed numbers stable while omitting
    // entire siblings, even their private proofs and notation declarations.
    rows=rows.map(r=>include.has(r.root)?r:{n:r.n,line:r.line,hidden:true,cmd:'',clean:'',name:'',depth:0,root:r.root,end:-1})
+ }
+ if(ranks){
+   inheritedDepthLabels.set(rows,ranks);
+   if(item.displays.depthClasses.classes.includes('0'))importsWithObservations.add(rows)
  }
  const names=Object.assign(Object.create(null),item.names||{}),labels=Object.create(null);
  for(const [i,r] of rows.entries()){
@@ -133875,8 +133998,8 @@ function fitchButton(view,{pos,label,expanded}){
  return b
 }
 class FitchPanel extends WidgetType{
- constructor(group,pos,nums){super();Object.assign(this,{group,pos,nums,settings:active.displays})}
- eq(w){return this.group===w.group&&this.pos===w.pos&&this.nums===w.nums&&this.settings===w.settings}
+ constructor(group,pos,nums,omitted){super();Object.assign(this,{group,pos,nums,omitted,settings:active.displays})}
+ eq(w){return this.group===w.group&&this.pos===w.pos&&this.nums===w.nums&&this.settings===w.settings&&this.omitted===w.omitted}
  toDOM(view){return buildFitch(view,this.group,this.pos)}
 }
 function fitchSet(rows,folds,open,sources){
@@ -133894,7 +134017,7 @@ function fitchSet(rows,folds,open,sources){
    buttons.set(bottom,{pos,label,expanded});
    if(expanded){
      kept.add(pos);
-     items.push(Decoration.widget({widget:new FitchPanel(g,pos,nums.changed||nums.hasLabels?nums:null),block:true,side:2}).range(end))
+     items.push(Decoration.widget({widget:new FitchPanel(g,pos,nums.changed||nums.hasLabels?nums:null,nums.hasObservations?observationOmissions(rows):null),block:true,side:2}).range(end))
    }
  }
  return {open:kept,buttons,decorations:Decoration.set(items,true)}
@@ -134123,11 +134246,13 @@ function buildFitch(view,group,pos){
  page.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' ')e.stopPropagation()});
  const proof=el('div','fitchProof'),entries=[];
  page.append(proof);
+ const omitted=observationOmissions(meta).hidden;
  const list=group.steps,depthOf=t=>t.cmd==='qed'?0:t.visibleIn.length;
  const maxDepth=list.reduce((d,t)=>Math.max(d,depthOf(t)),1);
  proof.style.setProperty('--indent','min(26px,'+(32/maxDepth).toFixed(3)+'cqw)');
  const scopes=[proof];
  for(const [at,step] of list.entries()){
+   if(omitted.has(step))continue;
    const depth=depthOf(step);
    scopes.length=Math.min(scopes.length,(step.sibling||step.next&&step.open)&&depth&&!step.waiting?depth:depth+1);
    while(scopes.length<=depth){
@@ -142350,6 +142475,126 @@ function typeStepReferences(tr){
 }
 // The single widget represents the entire stored label. Arrow keys and
 // Backspace must not enter or delete individual hidden address digits.
+// Only the three editor views use these ranges. The checker, replay,
+// exports and the saved manuscript retain every original deduction.
+let showObservationSteps=false;
+const omissionCache=new WeakMap();
+function observationOmissions(rows){
+ const nums=displayNumbering(rows),prior=omissionCache.get(rows);
+ const measured=rows===viewScores?.rows&&currentReading(viewScores)?viewScores.result?.stepUses:rankPrefix(rows)?.measured;
+ if(prior?.nums===nums&&prior.measured===measured&&prior.show===showObservationSteps)return prior.ranges;
+ const ranges=new Map(),hidden=ranges.hidden=new Set();
+ omissionCache.set(rows,{nums,measured,show:showObservationSteps,ranges});
+ if(showObservationSteps||!nums.hasObservations)return ranges;
+ // The measuring reader tracks uses even when the author did not
+ // name the premise. Keep qualified addresses distinct from local ones.
+ const observations=new Set();
+ if(measured){
+   for(const r of rows)if(nums.kind(r)==='Observation')observations.add(String(r.n));
+   for(const [prefix,source] of importedSource){
+     const labels=inheritedDepthLabels.get(source);
+     if(labels)for(const r of source)if(!r.depth&&!r.hidden&&labels.get(r.stamp)==='Observation')
+       observations.add(prefix+r.n)
+   }
+ }
+ let scope,group;
+ // Most sentences already have a resolved citation list from the proof
+ // plan. Only build the paragraph's temporary scope when necessary.
+ function context(){return group?(scope??=stepContext(rows,group)):rows}
+ function usesObservation(r,k){
+   if(r.waiting||r.comment||r.malformed||r.cmd==='qed'||!resultCommand.test(r.cmd))return false;
+   if(measured?.[r.n]?.some(address=>observations.has(address)))return true;
+   // A search hint or a target alone does not establish actual use.
+   const hits=resolvedSites.get(r)||referenceSites(context(),k);
+   if(hits.hint||isSearch(r.cmd))return false;
+   if(hits.some(hit=>hit.error))return false;
+   if(hits.some(({target})=>target&&nums.kind(target)==='Observation'))return true;
+   // An explicit margin address can bypass the named citation parser.
+   // Bracketed literals and unresolved references must stay visible.
+   const text=r.clean;
+   if(!text?.includes('@'))return false;
+   let level=0;
+   for(const [token] of text.matchAll(/[\[\]]|(?<![\p{L}\p{N}_@\\])@(?:[A-Za-z_]\w*\.)?\d+(?:\.\d+)*(?![\p{L}\p{N}_]|\.[\p{L}\p{N}_])/gu)){
+     if(token==='[')level++;
+     else if(token===']')level=Math.max(0,level-1);
+     else if(!level&&citationOptions(context(),k,token).some(entry=>entry.ref===token&&nums.kind(entry)==='Observation'))return true
+   }
+   return false
+ }
+ for(const [i,row] of rows.entries()){
+   if(row.hidden||!row.depth&&rows[row.root]?.cmd!=='argument')continue;
+   const {line,paragraph,steps}=row;
+   const spans=[];
+   if(group!==paragraph){group=paragraph;scope=null}
+   if(paragraph){
+     for(const step of steps){
+       if(!usesObservation(step,step.index))continue;
+       hidden.add(step);
+       let from=step.from-line.from,to=step.to-line.from;
+       while(to<line.length&&/\s/.test(line.text[to]))to++;
+       if(to===line.length)while(from>0&&/\s/.test(line.text[from-1]))from--;
+       const last=spans.at(-1);
+       if(last&&last.to>=from)last.to=to;
+       else spans.push({from,to})
+     }
+     if(!spans.length)continue;
+     if(spans.length===1&&spans[0].to===line.length&&!line.text.slice(0,spans[0].from).trim())spans[0].from=0
+   }else if(usesObservation(row,i))spans.push({from:0,to:line.length});
+   else continue;
+   ranges.set(i,spans);
+   if(spans.length===1&&!spans[0].from&&spans[0].to===line.length)hidden.add(row)
+ }
+ return ranges
+}
+// A state field can replace complete physical lines as well as individual
+// sentences. Never join the text on opposite sides of a hidden paragraph.
+function observationDecorations(state){
+ const rows=structure(state.doc).rows,omissions=observationOmissions(rows);
+ const marks=[];
+ for(const [i,spans] of omissions){
+   const {line}=rows[i];
+   for(const span of spans){
+     const whole=omissions.hidden.has(rows[i]);
+     const from=whole&&i?line.from-1:line.from+span.from,to=line.from+span.to;
+     if(from<to)marks.push(Decoration.replace({}).range(from,to))
+   }
+ }
+ return Decoration.set(marks,true)
+}
+const observationSteps=StateField.define({
+ create:observationDecorations,
+ update(previous,tr){
+   if(!tr.docChanged&&!tr.effects.some(e=>e.is(visualRefresh)||e.is(scoreRedraw)))return previous;
+   retainRankPrefix(tr);
+   return observationDecorations(tr.state)
+ },
+ provide:field=>[EditorView.decorations.from(field),EditorView.atomicRanges.of(view=>view.state.field(field)),
+   // CodeMirror can otherwise delete an entire atomic range when the
+   // cursor is just beside it. An intentional selection remains editable.
+   EditorState.changeFilter.of(tr=>{
+     if(!tr.isUserEvent('delete')||!tr.startState.selection.main.empty)return true;
+     const marks=tr.startState.field(field);
+     let hidden=false;
+     tr.changes.iterChangedRanges((from,to)=>{
+       marks.between(from,to,(a,b)=>{if(a<to&&b>from)hidden=true})
+     });
+     if(hidden)queueMicrotask(()=>blink('Use View → Show omitted proof steps to edit this deduction.'));
+     return !hidden
+   })]
+});
+function observationStepControl(){
+ const buttonView=button('Show omitted proof steps',null,()=>{
+   showObservationSteps=!showObservationSteps;
+   buttonView.setAttribute('aria-checked',String(showObservationSteps));
+   repaintTheoryScores(true)
+ });
+ buttonView.type='button';buttonView.id='showObservationSteps';
+ buttonView.title='Reveal proof steps citing observations for inspection or editing';
+ buttonView.setAttribute('role','switch');buttonView.setAttribute('aria-checked',String(showObservationSteps));
+ buttonView.append(el('span','switch'));
+ return buttonView
+}
+
 function stepAtomicRanges(view){
  const ranges=[],doc=view.state.doc;
  for(const {from,to} of view.visibleRanges){
@@ -142463,7 +142708,73 @@ function typeVisibleParts(tr){
  return [tr,{changes,sequential:true,selection:tr.newSelection.map(changes,1)}]
 }
 
-function extensions(){return [EditorState.transactionFilter.of(typeVisibleParts),smartCommentQuotes,EditorView.lineWrapping,visualHistory,EditorView.decorations.of(definitionDecorations),EditorView.decorations.of(visualDecorations),history({joinToEvent:joinManuscriptHistory}),extractedStatement,linkedName,proofNameEdits,EditorState.transactionFilter.of(formatHeadings),EditorState.transactionFilter.of(followProofNames),EditorState.transactionFilter.of(typeStepReferences),EditorState.transactionFilter.of(completeEasyCommand),EditorState.transactionFilter.of(createTheoremCommand),EditorState.transactionFilter.of(propagateRename),EditorState.transactionFilter.of(spaceCommas),EditorState.transactionFilter.of(spaceEquality),EditorState.transactionFilter.of(keepFolds),sourceProofState,statuses,verification,theoryScoreGutter,numbering,structureState,highlightActiveLineGutter(),highlightActiveLine(),marks,EditorView.decorations.of(visibleSyntax),bracketMatching(),highlightSelectionMatches(),
+// Completion already inserts the canonical citation. For a printed label
+// typed by hand, resolve the candidate through the same scoped reference
+// parser before accepting it. A name in prose or a formula is not a link.
+const printedRanks=new WeakMap();
+function rankReferences(nums){
+ if(printedRanks.has(nums))return printedRanks.get(nums);
+ const names=new Map();
+ if(nums.depthLabels?.size)for(const r of nums.rows){
+   if(!depthClassifiable(r))continue;
+   const name=nums.kind(r);
+   if(!name)continue;
+   const key=citationKey(name+' '+nums.stamp(r));
+   names.set(key,names.has(key)?null:r)
+ }
+ printedRanks.set(nums,names);
+ return names
+}
+function typeRankReference(tr){
+ if(!tr.docChanged||!tr.isUserEvent('input')&&!nbInput(tr)||
+    !active.displays.depthClasses&&!importedSource.size)return tr;
+ const doc=tr.newDoc,edits=[],seen=new Set();
+ function resolve(prefix,key){
+   if(prefix)return importedSource.has(prefix)&&rankReferences(currentNums(prefix)).get(key);
+   const local=rankReferences(currentNums()).get(key);
+   if(local!==undefined)return local;
+   let match;
+   for(const rows of importedSource.values()){
+     if(!inheritedDepthLabels.has(rows))continue;
+     const row=rankReferences(displayNumbering(rows)).get(key);
+     if(row===undefined)continue;
+     if(!row||match)return null;
+     match=row
+   }
+   return match
+ }
+ tr.changes.iterChanges((a,b,start,end)=>{
+   if(start===end)return;
+   for(let i=doc.lineAt(start).number,last=doc.lineAt(end).number;i<=last;i++){
+     const line=doc.line(i);
+     for(const hit of line.text.matchAll(/\b([A-Za-z_]\w*\.)?((?:Observation|Lemma|Proposition|Theorem)\s+\d+(?:\.\d+)*)(?![\w]|\.\d)/gi)){
+       const from=line.from+hit.index,to=from+hit[0].length;
+       if(to<start||from>=end||seen.has(from))continue;
+       // Wait for a delimiter before converting a partially typed number.
+       if(to===line.to&&to===end&&!tr.isUserEvent('input.paste')&&!tr.isUserEvent('input.notebook.paste'))continue;
+       seen.add(from);
+       const prefix=hit[1]||'',row=resolve(prefix,citationKey(hit[2]));
+       if(!row)continue;
+       const insert=prefix+resultLabel(row);
+       if(citationKey(insert)===citationKey(hit[0])||referenceAt(doc,from))continue;
+       edits.push({from,to,insert,row,prefix})
+     }
+   }
+ });
+ if(!edits.length)return tr;
+ const test=tr.changes.constructor.of(edits,doc.length),draft=test.apply(doc);
+ const accepted=edits.filter(({from,row,prefix})=>{
+   const target=referenceAt(draft,test.mapPos(from,-1))?.target;
+   if(!target||prefix&&target.prefix!==prefix)return false;
+   return target.prefix?importedSource.get(target.prefix)?.[target.index]===row:
+     row.stamp===target.stamp&&row.cmd===target.cmd
+ });
+ if(!accepted.length)return tr;
+ const changes=tr.changes.constructor.of(accepted,doc.length);
+ return [tr,{changes,sequential:true,selection:tr.newSelection.map(changes,1)}]
+}
+
+function extensions(){return [EditorState.transactionFilter.of(typeRankReference),EditorState.transactionFilter.of(typeVisibleParts),smartCommentQuotes,EditorView.lineWrapping,visualHistory,EditorView.decorations.of(definitionDecorations),EditorView.decorations.of(visualDecorations),history({joinToEvent:joinManuscriptHistory}),extractedStatement,linkedName,proofNameEdits,EditorState.transactionFilter.of(formatHeadings),EditorState.transactionFilter.of(followProofNames),EditorState.transactionFilter.of(typeStepReferences),EditorState.transactionFilter.of(completeEasyCommand),EditorState.transactionFilter.of(createTheoremCommand),EditorState.transactionFilter.of(propagateRename),EditorState.transactionFilter.of(spaceCommas),EditorState.transactionFilter.of(spaceEquality),EditorState.transactionFilter.of(keepFolds),sourceProofState,statuses,verification,theoryScoreGutter,observationSteps,numbering,structureState,highlightActiveLineGutter(),highlightActiveLine(),marks,EditorView.decorations.of(visibleSyntax),bracketMatching(),highlightSelectionMatches(),
  EditorView.contentAttributes.of({'aria-label':'ADA source',spellcheck:'false',autocorrect:'off',autocapitalize:'off',translate:'no'}),
  placeholder('Start with Theory, Argument or Formulators. End each line with a full stop.'),
  restoredClusterItems,updateClusters,foldService.of((s,p)=>foldAt(s,p)),codeFolding({preparePlaceholder:prepareFold,placeholderDOM:foldButton}),visibleProofs,theoremBadges,fitchPanels,clusterPreviews,axiomPreviews,
@@ -146403,7 +146714,11 @@ class Notebook{
        this.places.get(region.key)?.length===1&&this.mapped?.lines===doc.lines&&
        ['comment','proof','paragraph'].includes(region.block?.kind);
      const references=new Map();
-     const model=pdfModel(()=>{},{references,line:single?region.key:null});
+     // An active paragraph is always edited in full. The hidden sentences
+     // remain in the document and must have real caret positions while typing.
+     const omissions=observationOmissions(structure(doc).rows);
+     const model=pdfModel(()=>{},{references,line:single?region.key:null,
+       omissions:omissions.hidden,editing:this.edit?.key});
      model.nbReferences=references;
      // A lone # has a margin mark but no ink. Give it a real line for
      // hit testing and the caret, even after leaving the paragraph.
@@ -146433,6 +146748,7 @@ class Notebook{
      }
      const pages=await notebookPaper(model,tick);
      if(!current())return;
+     this.omissions=omissions;
 
      if(single){
        if(pages.length!==1||!pages[0].regions.length||this.edit?.region!==region)return this.refresh();
@@ -146957,12 +147273,24 @@ class Notebook{
    if(edit.pendingMode){this.setMode(edit.pendingMode);edit.pendingMode=null}
    this.paint()
  }
- attach(edit){
+ attach(edit,projection){
    const r=this.locate(edit.key);
    edit.region=r;
    if(edit.field)for(const b of this.pages[0].element.querySelectorAll('.nbCoverTools button'))
      b.toggleAttribute('data-current',b.dataset.field===edit.field);
-   edit.map=nbCaretMap(this.places.get(edit.key)||[r],edit.node.textContent);
+   let value=edit.node.textContent;
+   // The first click still lands on the abridged page. Mask omitted text
+   // at its true offsets so repeated words hit the visible sentence. Once
+   // the edited paragraph is laid out in full, use its normal caret map.
+   if(projection&&this.mapped===this.doc&&this.omissions?.has(edit.key)){
+     const prefix=value.length-projection.text.length;
+     for(const range of this.omissions.get(edit.key)){
+       const a=prefix+projection.offset(range.from),b=prefix+projection.offset(range.to);
+       value=value.slice(0,a)+' '.repeat(b-a)+value.slice(b)
+     }
+     value=value.trimEnd()
+   }
+   edit.map=nbCaretMap(this.places.get(edit.key)||[r],value);
    this.paint(true)
  }
  paint(scroll=false){
@@ -146987,7 +147315,8 @@ class Notebook{
    const field=typeof key==='string'?key:null;
    if(!field&&(key<0||key>=this.doc.lines))return;
    const line=field?null:this.doc.line(key+1);
-   const original=line?nbPartLine(this.doc,key).text:(field==='title'?active.title:active.cover?.[field]||'');
+   const projection=line&&nbPartLine(this.doc,key);
+   const original=line?projection.text:(field==='title'?active.title:active.cover?.[field]||'');
    const context=line?nbContext(this.doc,key):null;
    const value=line?nbEditingText(original,context):original;
    const node=el('div','nbType',value);
@@ -147051,7 +147380,7 @@ class Notebook{
      }
    };
    this.describe(edit);
-   this.attach(edit);
+   this.attach(edit,fromPoint&&projection);
    node.focus({preventScroll:true});
    if(field==='title'&&/^Untitled (document|theory)$/i.test(value))nbSelect(node,0,value.length);
    else nbSelect(node,offset??value.length);
@@ -147061,7 +147390,7 @@ class Notebook{
    }
    this.paint(!fromPoint);
    this.updateMargins();
-   if(!this.places.has(key)||edit.region.temporary)this.refresh()
+   if(!this.places.has(key)||edit.region.temporary||this.omissions?.has(key))this.refresh()
  }
  finish(print=true){
    const edit=this.edit;if(!edit)return;
@@ -147085,7 +147414,7 @@ class Notebook{
    edit.region?.left?.removeAttribute('data-current');
    if(edit.field)for(const b of this.pages[0].element.querySelectorAll('.nbCoverTools [data-current]'))
      b.removeAttribute('data-current');
-   if(print&&(edit.dirty||edit.region.temporary||!this.places.has(edit.key)))this.refresh()
+   if(print&&(edit.dirty||edit.region.temporary||!this.places.has(edit.key)||this.omissions?.has(edit.key)))this.refresh()
  }
  convert(edit,text,final){
    const {field,context,original,mode,key}=edit;
@@ -147277,6 +147606,11 @@ class Notebook{
    }
    const first=edit.key+(direction<0?-1:0);
    if(first<0||first+1>=this.doc.lines)return;
+   // Reveal a neighbouring elided line before joining it to the current one.
+   const adjacent=edit.key+direction;
+   if(this.omissions?.has(adjacent)){
+     this.start(adjacent,direction<0?null:0);return
+   }
    const a=this.doc.line(first+1),b=this.doc.line(first+2);
    const context=nbContext(this.doc,first);
    const x=nbEditingText(a.text,context),y=nbEditingText(b.text,nbContext(this.doc,first+1));
@@ -148106,7 +148440,20 @@ function resetLanguagePaint(){
  languageObserver?.disconnect();
  languageObserver=null
 }
-function fitchCommands(host,rows,lines,numbers,locations,copy){
+function fitchCommands(host,rows,lines,numbers,source,locations,copy){
+ // Match commands by their checker addresses, since inherited claims may
+ // follow their proofs in the replay. An omitted sentence does not hide
+ // the implicit scope boundaries or the proof link emitted on its line.
+ const omitted=new Set(),headings=new Map();
+ if(source){
+   const nums=displayNumbering(source);
+   for(const entry of source){
+     const label=nums.kind(entry);
+     if(label)headings.set(String(entry.n),label)
+   }
+   for(const step of observationOmissions(source).hidden)
+     if(!step.paragraph)omitted.add(String(step.n))
+ }
  const lazy=rows.length>240&&typeof IntersectionObserver==='function';
  if(lazy&&!languageObserver){
    languageObserver=new IntersectionObserver((entries,observer)=>{
@@ -148133,6 +148480,8 @@ function fitchCommands(host,rows,lines,numbers,locations,copy){
  for(const [k,r] of rows.entries()){
    const place=locations?.[k],line=lines[k],raw=place?.text?.trim()||line;
    if(line==='!end-draft'||!raw)continue;
+   const number=String(numbers[k]);
+   if(omitted.has(number)||line.startsWith('Compute !rest ')&&omitted.has(number.replace(/\.0\.\d+$/,'')))continue;
    const isHeading=r.kind==='theory'||r.kind==='argument';
    const comment=isComment(raw)||r.kind==='comment';
    const depth=r.depth||0;
@@ -148152,8 +148501,7 @@ function fitchCommands(host,rows,lines,numbers,locations,copy){
    row.dataset.depth=depth;row.dataset.kind=r.kind;
    const claim=/^(notation|definition|introduce|lemma|theorem|corollary|proposition|conjecture|axiom)$/.test(place?.cmd);
    const kind=(claim?place.cmd:r.resultKind)||r.kind;
-   const local=place&&structure(editor.state.doc).rows;
-   const projected=local&&displayNumbering(local).kind(local[place.i]);
+   const projected=headings.get(number);
    const label=projected||(claim&&kind==='introduce'?'Definition':
      names[kind]||kind.charAt(0).toUpperCase()+kind.slice(1));
    if(place&&claim){
@@ -148193,6 +148541,7 @@ function fitchCommands(host,rows,lines,numbers,locations,copy){
 function paintLanguage(cache){
  const {meta,plan,m}=cache,locations=manuscriptCommands(meta,plan);
  const pane=$('#languageView'),copy=$('#copyLanguage');
+ const expanded=new Set(Array.from(pane.querySelectorAll('.explicitImport[open]'),n=>n.dataset.alias));
  pane.replaceChildren();pane.scrollTop=0;
  const draft=meta.some(r=>unfinishedLine(r)||r.proofGroup?.closed===false)||m.rows.some(r=>r.gap);
  if(draft||m.pythonTheoryError&&languageMode==='python'){
@@ -148217,17 +148566,19 @@ function paintLanguage(cache){
    const parts=[];
    for(const item of m.languageImports||[]){
      const section=el('details','explicitImport'),head=el('summary','','Inherited · '+item.title);
+     section.dataset.alias=item.alias;
      section.append(head);pane.append(section);
      const content=el('div');
      section.ontoggle=()=>{
        if(section.open&&!content.childNodes.length){
-         fitchCommands(content,item.rows,item.lines,item.numbers);
+         fitchCommands(content,item.rows,item.lines,item.numbers,importedSource.get(item.alias+'.'));
          section.append(content)
        }
-     }
+     };
+     if(expanded.has(item.alias))section.open=true
    }
    const local=el('div','explicitLocal');pane.append(local);
-   fitchCommands(local,m.rows,plan.lines,plan.numbers,locations,parts);
+   fitchCommands(local,m.rows,plan.lines,plan.numbers,meta,locations,parts);
    cache.copy=parts.join('\n');copy.title='Copy local [ADA] lines including justifications'
  }
  if(languageMode==='python')copy.title='Copy all Python commands';
@@ -151559,7 +151910,7 @@ function complexitySession(selected,progress){
    // Cache only declarations. Intermediate proof lines can be very large.
    const keys=addresses||Object.keys(data.citations);
    data.values=Object.fromEntries(keys.map(n=>[n,data.values[n]]));
-   return ADAArgumentComplexity.scores(data)
+   return {...ADAArgumentComplexity.scores(data),stepUses:data.stepUses}
  }
  return {get closed(){return closed},close,read,scores}
 }
@@ -151590,8 +151941,12 @@ function openTheoryComplexity(){
    if(languageMode==='notebook')notebookGo(i);
    else{chooseView('source');revealAxiom(editor,i)}
  }
+ const prior=active.displays.depthClasses;
+ const classification={metric:prior?(prior.metric||'depthUnits'):'proofUnits',
+   panel:el('section','ac-classification','Measuring scores for classification…')};
+ classification.panel.setAttribute('aria-label','Classify results');
  ADAArgumentChart.open({graph,docId:root.id,pending:true,glyph:complexityIcon,jump:locate,
-   editorActions:{dispose,improve:i=>locate(i,true),revise:()=>{
+   editorActions:{classification,dispose,improve:i=>locate(i,true),revise:()=>{
      if(!current()){blink('The manuscript changed. Reopen Complexity.');return}
      openProofRevision()
    }}});
@@ -151611,12 +151966,14 @@ function openTheoryComplexity(){
      }
    }
    ADAArgumentComplexity.apply(graph,root.id,reading.result);
+   depthClassControls(classification.panel,reading,classification);
    graph.measuring.clear();
    ADAArgumentChart.refresh({graph,pending:false})
  }
  measure().catch(()=>{
    if(closed)return;
    graph.error='Measurement unavailable';
+   classification.panel.hidden=true;
    graph.measuring.clear();
    ADAArgumentChart.refresh({graph,pending:false})
  }).finally(dispose)
@@ -151631,10 +151988,35 @@ function currentReading(reading,doc=editor?.state.doc){
  return !!reading&&reading.doc===doc&&reading.owner===active&&reading.context===importSet&&
    reading.selected===sources&&reading.boolean===active.boolean
 }
+// While a new proof is being written, earlier references must still
+// accept their displayed names. Carry only the unchanged source prefix
+// across edits, never across a file load or an inheritance change.
+const pendingRankPrefixes=new WeakMap();
+function rankPrefix(rows){
+ const prefix=pendingRankPrefixes.get(rows);
+ if(prefix?.choice===active?.displays?.depthClasses&&prefix?.context===importSet&&prefix?.owner===active)
+   return prefix
+}
+function retainRankPrefix(tr){
+ const choice=active?.displays?.depthClasses;
+ if(!choice||!tr.docChanged||!(tr.isUserEvent('input')||tr.isUserEvent('delete')||nbInput(tr)))return;
+ const prior=structure(tr.startState.doc).rows,labels=displayNumbering(prior).depthLabels;
+ if(!labels?.size)return;
+ const rows=changedStructure(tr).rows,kept=new Map(),measured=Object.create(null);
+ const uses=viewScores?.rows===prior&&currentReading(viewScores,tr.startState.doc)?
+   viewScores.result?.stepUses:rankPrefix(prior)?.measured;
+ for(let i=0;i<rows.length&&i<prior.length;i++){
+   const r=rows[i],old=prior[i];
+   if(r.line.text!==old.line.text||r.stamp!==old.stamp||r.n!==old.n)break;
+   if(labels.has(r.stamp)&&depthClassifiable(r))kept.set(r.stamp,labels.get(r.stamp));
+   if(uses)for(const step of r.steps||[r])if(uses[step.n])measured[step.n]=uses[step.n]
+ }
+ if(kept.size)pendingRankPrefixes.set(rows,{context:importSet,owner:active,choice,labels:kept,measured})
+}
 function theoryDepthLabels(rows){
  if(!active?.displays?.depthClasses)return null;
  if(rows===viewScores?.rows&&currentReading(viewScores))return viewScores.labels;
- return savedDepthLabels(rows)
+ return rankPrefix(rows)?.labels||savedDepthLabels(rows)
 }
 function theoryMarginScore(doc,i){
  if(!scoresVisible)return;
@@ -151700,7 +152082,11 @@ function scoreTable(reading,result){
    const r=rows[i],value=result.values[r.n],depth=depths.get(String(r.n))?.depthUnits;
    const proof=proofClaim(r)||value?.[1]!=null;
    margin.set(i,marginScore(value?.[proof?1:0],depth,proof?'Proof':'Statement'));
-   if(depthClassifiable(r))claims.push({i,stamp:r.stamp,depth})
+   if(depthClassifiable(r)){
+     const proofUnits=!value?.[3]&&Number.isSafeInteger(value?.[1])?BigInt(value[1]):null;
+     claims.push({i,stamp:r.stamp,depth,depthUnits:depth,proofUnits,
+       substantialityUnits:depths.get(String(r.n))?.substantialityUnits})
+   }
  }
  // A section owns its declarations once, including those inside a
  // subsection. A missing proof leaves the corresponding sum unknown.
@@ -151734,7 +152120,7 @@ function scoreRequestFor(doc,rows,plan,items,progress){
    const request=scoreRequest={doc,rows,items,evidence,context:importSet,selected:sources,
      owner:active,boolean:active.boolean,reader,listeners};
    const draft={id:'editor:draft',lines:plan.lines,numbers:plan.numbers,imports:complexityImports(),
-     replayLines,boolean:active.boolean};
+     replayLines,boolean:active.boolean,stepUses:true};
    const addresses=items.map(i=>rows[i].n);
    for(const r of rows)if(r.cmd==='theory'&&!r.depth)addresses.push(r.n);
    request.promise=reader.scores(draft,addresses).then(result=>{
@@ -151760,15 +152146,16 @@ function requestCurrentScores(){
  return scoreRequestFor(doc,rows,checkingPlan({meta:rows}),theoryItems(rows))
 }
 const {depthBand}=ADAArgumentComplexity;
-function assignedDepthClasses(reading,cuts){
+function assignedDepthClasses(reading,cuts,metric='depthUnits'){
  const labels=new Map();
  let classes='';
- for(const {stamp,depth} of reading.claims){
-   const band=depthBand(depth,cuts);
+ for(const claim of reading.claims){
+   const {stamp}=claim;
+   const band=depthBand(claim[metric],cuts);
    classes+=band<0?'-':String(band);
    if(band>=0)labels.set(stamp,depthNames[band])
  }
- return {labels,settings:{limits:cuts.map(String),classes,source:depthDisplaySource(reading.rows)}}
+ return {labels,settings:{metric,limits:cuts.map(String),classes,stamps:reading.claims.map(c=>c.stamp),source:depthDisplaySource(reading.rows)}}
 }
 function repaintTheoryScores(labels=false){
  if(!editor)return;
@@ -151787,21 +152174,22 @@ function repaintTheoryScores(labels=false){
 }
 function showMeasuredScores(reading,choice=active.displays.depthClasses){
  if(!currentReading(reading))return;
- const assigned=choice&&assignedDepthClasses(reading,choice.limits.map(BigInt));
+ const assigned=choice&&assignedDepthClasses(reading,choice.limits.map(BigInt),choice.metric);
  viewScores={...reading,labels:assigned?.labels??null};
  // Refresh only the saved presentation for an edited manuscript. Loading
  // a file or showing its scores must never affect its proof certificates.
- if(assigned&&(choice.source!==assigned.settings.source||choice.classes!==assigned.settings.classes)&&
+ if(assigned&&(choice.source!==assigned.settings.source||choice.classes!==assigned.settings.classes||!choice.stamps)&&
     active.source===reading.doc.toString())
    saveDisplays({...active.displays,depthClasses:assigned.settings});
- repaintTheoryScores(!!choice)
+ repaintTheoryScores(!!choice||displayNumbering(reading.rows).hasObservations)
 }
 function scheduleTheoryScores(delay=0){
  clearTimeout(scoreTimer);
  const generation=++scoreGeneration;
  if(scoreRequest&&!currentReading(scoreRequest))scoreRequest.reader.close();
  if(viewScores&&!currentReading(viewScores))viewScores=null;
- if(!editor||(!scoresVisible&&!active.displays.depthClasses))return;
+ if(!editor||(!scoresVisible&&!active.displays.depthClasses&&
+   ![...importedSource.values()].some(rows=>importsWithObservations.has(rows))))return;
  scoreTimer=setTimeout(async()=>{
    if(generation!==scoreGeneration)return;
    let request;
@@ -151836,34 +152224,59 @@ function theoryDepthControls(){
  document.body.classList.toggle('showTheoryScores',scoresVisible);
  const choose=button('Classify theorems…',null,openDepthClassification);
  choose.id='classifyTheorems';choose.type='button';
- choose.title='Set the depth ranges for observations, lemmas, propositions and theorems';
+ choose.title='Classify results by proof complexity, depth or substantiality';
  choose.insertAdjacentHTML('afterbegin',complexityIcon('chart',18));
- return [show,choose]
+ return [show,choose,observationStepControl()]
 }
 
-// Use exact hundredths for cutoffs. Slider stops represent distinct depths
-// so a few very deep dependency chains cannot compress the useful range.
-function depthStops(claims){
- return [...new Set(claims.flatMap(c=>c.depth==null?[]:[c.depth]))].sort((a,b)=>a<b?-1:a>b?1:0)
-}
-function defaultDepthCuts(depths){
- if(!depths.length)return [10n,50n,100n];
+// Keep all thresholds in exact hundredths (C, D) or ten-thousandths (S).
+// Sliders step over distinct scores so that tied results remain together.
+const classCriteria={
+ proofUnits:['Proof complexity','C',2],
+ depthUnits:['Depth','D',2],
+ substantialityUnits:['Substantiality','S',4]
+};
+function defaultDepthCuts(scores){
+ if(!scores.length)return [10n,50n,100n];
  const cuts=[];
  for(let i=1;i<=3;i++){
-   const boundary=depths[Math.ceil(i*depths.length/4)]??(depths.at(-1)+1n);
+   const boundary=scores[Math.ceil(i*scores.length/4)]??(scores.at(-1)+1n);
    cuts.push(boundary>(cuts.at(-1)??0n)?boundary:(cuts.at(-1)??0n)+1n)
  }
  return cuts
 }
-function parseDepthCut(text){
- const match=/^(\d{0,8190})(?:[.,](\d{1,2}))?$/.exec(text.trim());
- if(!match||!match[1]&&!match[2])return;
- return BigInt((match[1]||'0')+(match[2]||'').padEnd(2,'0'))
+function parseDepthCut(text,places){
+ const match=/^(\d*)(?:[.,](\d+))?$/.exec(text.trim());
+ if(!match||!match[1]&&!match[2]||match[1].length+places>8192||match[2]?.length>places)return;
+ return BigInt((match[1]||'0')+(match[2]||'').padEnd(places,'0'))
+}
+// A band grows towards higher scores first. If it reaches the end, spill
+// towards lower scores. Reposition only the boundaries that must move.
+function resizeClassBand(cuts,scores,band,size){
+ const limits=cuts.slice(),n=scores.length;
+ const before=band===0?0:scores.findIndex(s=>s>=cuts[band-1]);
+ const start=Math.min(band===3||before<0?n:before,n-size),end=start+size;
+ if(size===0&&band>0&&band<3){
+   // Two distinct cuts must fit in the same gap to leave a middle band
+   // empty. An adjacent pair of integer scores has no such gap.
+   let nearest=n;
+   for(let i=0;i<n;i++)if(scores[i]>BigInt(band)&&(!i||scores[i]>scores[i-1]+1n)&&
+     Math.abs(i-start)<Math.abs(nearest-start))nearest=i;
+   limits[band]=(scores[nearest]??scores.at(-1)+2n);
+   limits[band-1]=limits[band]-1n
+ }else{
+   if(band>0&&start!==before)limits[band-1]=scores[start]??scores.at(-1)+1n;
+   if(band<3)limits[band]=scores[end]??scores.at(-1)+1n
+ }
+ // Preserve unaffected neighbours where the decimal precision allows.
+ for(let i=band-2;i>=0;i--)if(limits[i]>=limits[i+1])limits[i]=limits[i+1]-1n;
+ for(let i=0;i<3;i++)if(limits[i]<=(limits[i-1]??0n))limits[i]=(limits[i-1]??0n)+1n;
+ return limits
 }
 async function openDepthClassification(){
  commitInput();
  showDialog('Classify theorems');
- const panel=el('div','depthPanel'),status=el('p','muted','Measuring local proof depths…');
+ const panel=el('div','depthPanel'),status=el('p','muted','Measuring local proofs…');
  status.setAttribute('role','status');
  panel.append(status);body.append(panel);
  let request;
@@ -151876,32 +152289,55 @@ async function openDepthClassification(){
    if(!currentReading(reading))throw Error('The manuscript changed.');
    depthClassControls(panel,reading)
  }catch(error){
-   if(current())status.textContent='The proof depths could not be measured. Reopen this view after checking the draft.'
+   if(current())status.textContent='The proofs could not be measured. Reopen this view after checking the draft.'
  }finally{request?.release()}
 }
-function depthClassControls(panel,reading){
- const prior=active.displays.depthClasses,depths=depthStops(reading.claims);
- const defaults=defaultDepthCuts(depths);
- let cuts=prior?.limits.map(BigInt)||defaults.slice();
- const known=reading.claims.filter(r=>r.depth!=null),missing=reading.claims.length-known.length;
- const stops=depths.length?[...depths,depths.at(-1)+1n]:[];
- if(!stops.length)for(let i=1n;i<=200n;i++)stops.push(i);
- const intro=el('p','depthIntro','Each slider sets the minimum depth for its label. Equal depths always share a label.');
+function depthClassControls(panel,reading,chart){
+ const prior=active.displays.depthClasses,choices=new Map();
+ if(prior)choices.set(prior.metric||'depthUnits',prior.limits.map(BigInt));
+ let metric,places,symbol,cuts,known,scores,stops;
+ const chooser=el('label','depthCriterion','Classify by '),select=el('select');
+ select.id=chart?'am-class-metric':'depthMetric';
+ for(const [key,[title]] of Object.entries(classCriteria))select.add(new Option(title,key));
+ select.onchange=()=>{
+   if(chart){chart.metric=select.value;chart.rank(select.value)}
+   criterion(select.value)
+ };
+ chooser.append(select);
+ const intro=el('p','depthIntro','Each slider sets a minimum score. Equal scores always share a label.');
  const summary=el('div','depthSummary');
  summary.setAttribute('aria-live','polite');
- const bands=depthNames.map(label=>{
+ const bands=depthNames.map((name,i)=>{
    const item=el('div'),count=el('strong'),interval=el('span','depthInterval');
-   item.append(el('span','depthName',label),count,interval);summary.append(item);
-   return {count,interval}
+   const label=el(chart?'label':'span','depthName',name);
+   item.append(label,count);summary.append(item);
+   if(!chart){item.append(interval);return {count,interval}}
+   item.dataset.band=name;
+   const slider=el('input');
+   slider.type='range';slider.min=0;slider.step=1;
+   slider.id=label.htmlFor='am-class-slider-'+i;
+   let original;
+   slider.onpointerdown=()=>{original=cuts};
+   slider.onpointerup=slider.onpointercancel=slider.onchange=()=>{original=null};
+   slider.oninput=()=>{cuts=resizeClassBand(original||cuts,scores,i,+slider.value);update()};
+   item.append(slider,interval);
+   return {count,interval,slider}
  });
  const controls=el('div','depthControls');
  const fields=depthNames.slice(1).map((name,i)=>{
-   const row=el('div','depthControl'),label=el('label','',name+' from'),slider=el('input'),field=el('input');
-   slider.type='range';slider.min=0;slider.max=stops.length-1;slider.step=1;
+   const field=el('input');
+   field.type='text';field.id=chart?'am-class-cut-'+i:'depthCut'+i;
+   field.inputMode='decimal';field.autocomplete='off';
+   field.oninput=()=>update(true);
+   field.onchange=()=>{if(!apply.disabled)update()};
+   if(chart){
+     const label=el('label','','From ');
+     label.append(field);bands[i+1].interval.append(label);
+     return {field}
+   }
+   const row=el('div','depthControl'),label=el('label','',name+' from'),slider=el('input');
+   slider.type='range';slider.min=0;slider.step=1;
    slider.id=label.htmlFor='depthSlider'+i;
-   field.type='text';field.id='depthCut'+i;field.inputMode='decimal';field.autocomplete='off';
-   field.setAttribute('aria-label','Minimum depth for '+name);
-   field.title='Enter the minimum depth to two decimal places';
    slider.oninput=()=>{
      const stop=stops[+slider.value];
      cuts[i]=stop>BigInt(i)?stop:BigInt(i+1);
@@ -151909,78 +152345,118 @@ function depthClassControls(panel,reading){
      for(let k=i+1;k<3;k++)if(cuts[k]<=cuts[k-1])cuts[k]=cuts[k-1]+1n;
      update()
    };
-   field.oninput=()=>update(true);
-   field.onchange=()=>{if(!apply.disabled)update()};
    row.append(label,slider,field);controls.append(row);
    return {field,slider}
  });
  const error=el('div','depthError');
  error.setAttribute('role','alert');
- const reset=button('Suggest cutoffs',null,()=>{cuts=defaults.slice();update()});
- reset.id='suggestDepthCuts';
- reset.title='Divide the distinct measured depths into four groups';
- const note=el('p','muted depthNote',
-   'Proved definitions appear as Definition and keep their proofs. '+
-   (missing?missing+(missing===1?' result has':' results have')+' no measured depth and '+(missing===1?'keeps its label.':'keep their labels.')+' ':'')+
-   'Labels change in the manuscript and its references. The original commands stay editable.');
- const details=el('details','depthExamples'),head=el('summary','',known.length+' measured '+(known.length===1?'result':'results'));
- const examples=el('div','depthSample');
+ const reset=button('Suggest cutoffs',null,()=>{cuts=defaultDepthCuts(scores);update()});
+ reset.id=chart?'am-class-suggest':'suggestDepthCuts';
+ reset.title='Divide distinct scores into four groups';
+ const note=el('p','muted depthNote');
+ const details=el('details','depthExamples'),head=el('summary'),examples=el('div','depthSample');
  details.append(head,examples);
  details.ontoggle=()=>{if(details.open)preview()};
- const clear=button('Original labels',null,()=>saveChoice(null));clear.id='clearDepthClassification';
- clear.title='Return to the labels written in this theory';clear.hidden=!prior;
- const cancel=button('Cancel',null,closeDialog);
- const apply=button('Apply labels',null,()=>saveChoice(cuts),'primary');apply.id='applyDepthClassification';
+ const clear=button('Original labels',null,()=>saveChoice(null));
+ clear.id=chart?'am-class-clear':'clearDepthClassification';
+ clear.title='Restore the labels written in this theory';clear.hidden=!prior;
+ const apply=button('Confirm labels',null,()=>saveChoice(cuts),'primary');
+ apply.id=chart?'am-class-confirm':'applyDepthClassification';
  const actions=el('div','depthActions');
- actions.append(clear,el('span','grow'),cancel,apply);
+ const close=chart?()=>ADAArgumentChart.close():closeDialog;
+ function decimal(value){
+   const digits=String(value).padStart(places+1,'0');
+   return digits.slice(0,-places)+'.'+digits.slice(-places)
+ }
+ function criterion(key){
+   if(cuts)choices.set(metric,cuts);
+   metric=select.value=key;
+   const criterion=classCriteria[key];
+   symbol=criterion[1];places=criterion[2];
+   known=reading.claims.filter(r=>r[key]!=null);
+   scores=[...new Set(known.map(r=>r[key]))].sort((a,b)=>a<b?-1:a>b?1:0);
+   cuts=choices.get(key)||defaultDepthCuts(scores);
+   stops=scores.length?[...scores,scores.at(-1)+1n]:Array.from({length:200},(_,i)=>BigInt(i+1));
+   for(const [i,{field,slider}] of fields.entries()){
+     field.setAttribute('aria-label','Minimum '+criterion[0].toLowerCase()+' for '+depthNames[i+1]);
+     if(slider)slider.max=stops.length-1
+   }
+   const missing=reading.claims.length-known.length;
+   note.textContent=(chart?'Equal scores stay together. ':'Definitions keep their labels. ')+
+     'Proof steps citing observations are hidden in the editor.'+
+     (missing?' '+missing+' unmeasured '+(missing===1?'result keeps its label.':'results keep their labels.'):'');
+   head.textContent=known.length+' measured '+(known.length===1?'result':'results');
+   update()
+ }
  function preview(){
+   if(chart){
+     chart.bands=new Map(known.map(r=>[r.i,depthNames[depthBand(r[metric],cuts)]]));
+     chart.paint();
+     return
+   }
    if(!details.open)return;
    const numbers=displayNumbering(reading.rows);
-   const nodes=known.map(({i,depth})=>{
-     const r=reading.rows[i],row=el('div'),label=depthNames[depthBand(depth,cuts)];
+   const nodes=known.map(claim=>{
+     const r=reading.rows[claim.i],row=el('div'),label=depthNames[depthBand(claim[metric],cuts)];
      row.append(el('strong','',label+' '+numbers.stamp(r)),
-       el('span','',r.name||citationBody(r).s),el('span','',depthDecimal(depth)));
+       el('span','',r.name||citationBody(r).s),el('span','',decimal(claim[metric])));
      return row
    });
    examples.replaceChildren(...nodes)
  }
  function update(typing=false){
    if(typing){
-     const values=fields.map(({field})=>parseDepthCut(field.value));
+     const values=fields.map(({field})=>parseDepthCut(field.value,places));
      const ok=values.every((n,i)=>n!=null&&n>(values[i-1]??0n));
-     error.textContent=ok?'':'Enter three increasing positive depths with up to two decimal places.';
+     error.textContent=ok?'':'Enter three increasing positive cutoffs with up to '+places+' decimal places.';
      apply.disabled=!ok;
      if(!ok)return;
      cuts=values
    }
    error.textContent='';apply.disabled=false;
-   const text=cuts.map(depthDecimal),counts=[0,0,0,0];
-   for(const {depth} of known)counts[depthBand(depth,cuts)]++;
-   for(const [i,{count,interval}] of bands.entries()){
+   const text=cuts.map(decimal),counts=[0,0,0,0],sizes=[0,0,0,0];
+   for(const r of known)counts[depthBand(r[metric],cuts)]++;
+   for(const value of scores)sizes[depthBand(value,cuts)]++;
+   for(const [i,{count,interval,slider}] of bands.entries()){
      count.textContent=counts[i].toLocaleString('en');
-     interval.textContent=i===0?'D < '+text[0]:i===3?'D ≥ '+text[2]:text[i-1]+' ≤ D < '+text[i];
-     interval.title=interval.textContent
+     const range=i===0?symbol+' < '+text[0]:i===3?symbol+' ≥ '+text[2]:text[i-1]+' ≤ '+symbol+' < '+text[i];
+     interval.title=range;
+     if(chart){
+       if(!i)interval.textContent='Below '+text[0];
+       slider.max=scores.length;slider.value=sizes[i];slider.disabled=!scores.length;
+       slider.title=counts[i]+(counts[i]===1?' result':' results')+' · '+range;
+       slider.setAttribute('aria-valuetext',slider.title);
+     }else interval.textContent=range
    }
    fields.forEach(({field,slider},i)=>{
      if(!typing)field.value=text[i];
+     field.title='Minimum '+classCriteria[metric][0].toLowerCase()+' '+text[i];
+     if(!slider)return;
      const at=stops.findIndex(d=>d>=cuts[i]);
      slider.value=at<0?stops.length-1:at;
-     slider.setAttribute('aria-valuetext',text[i]);
+     slider.setAttribute('aria-valuetext',text[i])
    });
    preview()
  }
  function saveChoice(values){
-   if(!currentReading(reading)){closeDialog();blink('The manuscript changed. Reopen Classify theorems.');return}
-   const assigned=values&&assignedDepthClasses(reading,values);
+   if(!currentReading(reading)){close();blink('The manuscript changed. Reopen Classify theorems.');return}
+   const assigned=values&&assignedDepthClasses(reading,values,metric);
    if(!saveDisplays({...active.displays,depthClasses:assigned?.settings}))return;
    viewScores={...reading,labels:assigned?.labels??null};
-   closeDialog();
+   close();
    repaintTheoryScores(true)
  }
- const foot=el('div','depthInfo');
- foot.append(details,reset);
- panel.replaceChildren(intro,summary,controls,error,foot,note,actions);
- update()
+ if(chart){
+   chart.onrank=criterion;
+   actions.append(chooser,note,reset,clear,apply);
+   panel.replaceChildren(actions,summary,error)
+ }else{
+   actions.append(clear,el('span','grow'),button('Cancel',null,closeDialog),apply);
+   const foot=el('div','depthInfo');
+   foot.append(details,reset);
+   panel.replaceChildren(chooser,intro,summary,controls,error,foot,note,actions)
+ }
+ criterion(chart?.metric||prior?.metric||'depthUnits')
 }
 
 function improveProofControl(){
@@ -160012,7 +160488,8 @@ Theorem P({(a)(b)(c)}).</pre>
  <p>Click the [ADA] portrait beside QED to open a proof certificate. It shows the engine, search time for that proof, deduction count, Fitch depth sum and recorded strategy tree. Milo’s suggestions appear separately. The proof check reflects the current verdict, including when you have deferred confirmation.</p>
  <p>Open the proof dropdown beside <b>Proof output</b>. Choose <b>No A</b> for handwritten proofs or other proofs without Ada generation credit, or <b>No S</b> for non-saturated proofs. Click the count to go to the next match. Each proof counts once per category. Gaps and inherited proofs are skipped. Unassessed proofs are excluded from the saturation count.</p>
  <p>Choose <b>Theory → Complexity</b> to see this draft’s own complexity and rank its declarations. <b>Depth</b> starts with the proof’s own complexity and adds each local theorem’s full depth once per use. An inherited theorem can justify a step, but its proof adds no depth. <b>Substantiality</b> multiplies depth by proof complexity. Select a bar or row and choose <b>Improve proof</b>. You can also put the cursor in a proof and choose <b>Proof → Improve proof</b>. Each available engine tries the goal under your current time and badge settings. Review the old and new complexities before deciding whether to replace the proof.</p>
- <p>Choose <b>View → Complexity and depth</b> to show complexity (C) and local proof depth (D) in the margin. Use <b>View → Classify theorems…</b> to set the minimum depths for Lemma, Proposition and Theorem. Shallower results appear as Observation. Theorem-definitions appear as Definition and retain their proofs. The labels and references follow the selected ranges while the source commands stay unchanged.</p>
+ <p>Choose <b>View → Complexity and depth</b> to show complexity (C) and local proof depth (D) in the margin. In <b>Theory → Complexity</b>, classify results by proof complexity, depth or substantiality. Adjust the four sliders or enter the minimum scores for Lemma, Proposition and Theorem. Equal scores stay together. <b>Confirm labels</b> saves the criterion, cutoffs and labels in the .ada file for use by inheriting theories. <b>Original labels</b> restores the original wording.</p>
+ <p>Source, Notebook and explicit [ADA] omit proof steps that use observations. Choose <b>View → Show omitted proof steps</b> to inspect or edit them. The saved manuscript and checker retain the full proof. Theorem-definitions appear as Definition and retain their proofs.</p>
  <p>Choose <b>Proof → Revise all proofs…</b> or <b>Revise all proofs…</b> in the complexity chart. Select <b>Substantiality</b> (the default) or <b>Proof complexity</b>, then <b>Start revision</b>. Ada works in manuscript order, skipping shared or detached proofs, naming introductions and proofs she cannot verify or measure. Each available engine gets the current search time per local proof and follows your badge settings. In Substantiality mode, earlier improvements update the depths used for later comparisons. Review the verified improvements. Choose <b>Apply revisions</b> to check and apply them together or <b>Cancel</b> to keep the draft unchanged. One <b>Undo</b> restores all originals.</p>
  <p>Open <b>Proof</b> for automatic checking, inserting steps, proof strategies and deleting proofs. <b>Check after search</b> is on initially. Turn it off to insert generated steps as unchecked text. Choose <b>Confirm</b> beside a theorem or <b>Recheck all</b> when ready. Publication still requires verification. <b>Find</b> and <b>Check</b> show the time spent searching and checking generated text. For one theorem, Find shows elapsed search time. For parallel searches on different theorems, it adds the time spent by each worker.</p>
  <p><b>Compute all proofs</b> looks for missing proofs in manuscript order and keeps written proofs and conjectures. <b>Proof search time</b> sets a shared limit of up to 10 hours, including local checking. The slider moves in seconds up to one minute, then in progressively larger steps. <b>Find proof</b> gives one theorem the full selected time, up to 10 hours. Changing the time during an individual search restarts that search. Moving the slider during a batch changes its total allowance and keeps the time already spent. The countdown starts after inherited theories are ready. The main search works in order with no individual timeout. It moves on when the engine finds a proof or exhausts its methods.</p>
@@ -163690,12 +164167,16 @@ function latexDocument(notify=()=>{},forPDF=false,notebook=false,nativeRow=null)
    }
    return value+gap(raw.slice(at))
  }
+ function omitted(row,i){
+   return notebook?.omissions?.has(row)&&notebook.editing!==i
+ }
  function paragraph(row,i){
    const env=visualEnv(i),raw=row.line.text;
    const ctx=stepContext(rows,row.paragraph);
    let value='',at=0;
    for(const step of row.steps){
      const offset=step.from-row.line.from;
+     if(omitted(step,i)){at=offset+step.raw.length;continue}
      // A bare QED is an end marker. Keep source offsets and the preceding sentence intact.
      const text=step.cmd==='qed'?step.raw.replace(/\b(QED)\s*\.$/i,'$1'):step.raw;
      const unit=readerUnit(rows,i,step,ctx,text);
@@ -164060,7 +164541,8 @@ function latexDocument(notify=()=>{},forPDF=false,notebook=false,nativeRow=null)
  const proofRanges=new Map();
  rows.forEach((row,i)=>{
    if(row.proofGroup?.attached){
-     const first=row.proofGroup.steps.find(s=>s.announcement||!s.comment||rows[s.physical].cluster);
+     const first=row.proofGroup.steps.find(s=>!omitted(s,s.physical)&&
+       (s.announcement||!s.comment||rows[s.physical].cluster));
      if(first)proofRanges.set(first.physical,row.proofGroup.end)
    }
    if(row.cmd==='proof'&&!row.depth&&theoremWords.has(rows[i-1]?.cmd)&&
@@ -164094,6 +164576,7 @@ function latexDocument(notify=()=>{},forPDF=false,notebook=false,nativeRow=null)
  const nbRows=notebook?new Map():null;
  let nbMacros;
  function writeManuscriptRow(row,i){
+   if(omitted(row,i))return;
    if(notebook?.previewRows){
      const step=notebook.previewStep;
      let text;

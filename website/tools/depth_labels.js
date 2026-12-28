@@ -6,8 +6,9 @@ function projectedResultLabels(rows,depthLabels){
    if(!row||row.depth||row.paragraph||row.physical!=null||row.waiting||!row.stamp)return;
    const cmd=row.cmd||row.kind;
    if(cmd==='introduce'&&(row.theory||row.root===-1||row.prefix))return 'Definition';
-   if(row.prefix||!depthLabels||!(theoremWords.has(cmd)||row.theory&&['conclude','conclusion'].includes(cmd)))return;
-   return depthLabels.get(String(row.stamp))
+   if(!(theoremWords.has(cmd)||row.theory&&['conclude','conclusion'].includes(cmd)))return;
+   const labels=row.prefix?inheritedDepthLabels.get(importedSource.get(row.prefix)):depthLabels;
+   return labels?.get(String(row.stamp))
  }
  for(const row of rows){
    const label=kind(row);
@@ -17,9 +18,9 @@ function projectedResultLabels(rows,depthLabels){
  }
  // Only substitute a result keyword that actually denotes this entry.
  // In particular, an imported label can have the same stamp as a local one.
- function keyword(id,word,qualified){
+ function keyword(id,word){
    const entry=byStamp.get(id);
-   if(!entry||qualified&&entry.cmd!=='introduce'&&entry.cmd!=='definition')return;
+   if(!entry)return;
    if(labelMatches(entry,word))return entry.label
  }
  function headingEdit(row){
@@ -31,5 +32,7 @@ function projectedResultLabels(rows,depthLabels){
    const from=head[1].length,to=definitionPrefix(raw)?.end||head[0].replace(/:$/,'').length;
    if(raw.slice(from,to)!==value)return {from,to,value}
  }
- return {kind,keyword,headingEdit,hasLabels:byStamp.size>0||importedSource.size>0}
+ const hasObservations=!!depthLabels&&[...depthLabels.values()].includes('Observation')||
+   [...importedSource.values()].some(source=>importsWithObservations.has(source));
+ return {kind,keyword,headingEdit,hasObservations,hasLabels:byStamp.size>0||importedSource.size>0}
 }

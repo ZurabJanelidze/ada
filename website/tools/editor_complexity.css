@@ -47,3 +47,50 @@
 #dialog .revisionModes input{flex:none;accent-color:var(--teal);margin:3px 0;width:16px;height:16px}
 #dialog .revisionModes .muted{display:block;margin-top:3px;font-size:13px;line-height:1.5}
 #dialog .revisionList summary b{white-space:normal;overflow-wrap:anywhere}
+
+/* Visual preview is local to the chart. Use a darker companion for each
+   colour on paper and a brighter fill on the chart's midnight background. */
+#am-chart [data-band=Observation]{--ac-color:#73c7ff;--ac-track:#17659d}
+#am-chart [data-band=Lemma]{--ac-color:#6bdbc1;--ac-track:#0a7766}
+#am-chart [data-band=Proposition]{--ac-color:#bfabff;--ac-track:#6544b3}
+#am-chart [data-band=Theorem]{--ac-color:#ffdb56;--ac-track:#945a09}
+#am-chart.ac-editor .ac-legend span:first-of-type i{background:#aeb6cc}
+#am-chart.ac-editor .ac-bar:not(.ac-axiom):not([data-band]),
+#am-chart.ac-editor .ac-bar:not(.ac-axiom)[data-band=""]{--ac-color:#aeb6cc}
+#am-chart.ac-editor .ac-source .ac-preview{float:left;color:var(--ac-track);margin-right:9px;font-size:12px;font-weight:650;line-height:20px;background:color-mix(in srgb,var(--ac-color) 24%,white);padding:0 8px;border-radius:6px}
+#am-chart .ac-classification{margin:12px var(--ac-pad) 0;font-size:13px;padding-bottom:12px;border-bottom:1px solid var(--line)}
+#am-chart .depthActions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:9px}
+#am-chart .depthActions button{padding:0 10px;height:32px;font-weight:600}
+#am-chart .depthActions button:not(.primary){color:var(--green)}
+#am-chart .depthActions .primary{color:white;background:var(--ink);padding-inline:15px}
+#am-chart .depthActions .primary:enabled:hover{background:var(--green)}
+#am-chart .depthNote{flex:1 1 205px;color:var(--sub);font-size:12px;margin:0 6px;line-height:1.35}
+#am-chart .depthSummary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:10px 0;background:var(--bg);border-radius:10px}
+#am-chart .depthSummary>div{display:grid;grid-template-columns:1fr auto;align-items:center;padding:0 16px;gap:1px 8px}
+#am-chart .depthSummary>div+div{border-left:1px solid var(--line)}
+#am-chart .depthName{font-weight:600;display:flex;gap:7px;align-items:center}
+#am-chart .depthName:before{content:'';width:10px;height:10px;background:var(--ac-color);border-radius:3px;box-shadow:inset 0 0 0 1px #10112a1a}
+#am-chart .depthSummary strong{color:var(--ac-track);font-weight:650;font-size:15px}
+#am-chart .depthSummary input[type=range]{grid-column:1/-1;margin:0;padding:0;width:100%;height:23px;accent-color:var(--ac-track);cursor:pointer}
+#am-chart .depthSummary input[type=range]:disabled{opacity:.5;cursor:default}
+#am-chart .depthInterval{grid-column:1/-1;min-width:0;height:25px;line-height:25px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:var(--sub);font-size:12px}
+#am-chart .depthInterval label{display:flex;align-items:center;gap:6px;font-size:inherit}
+#am-chart .depthInterval input{font:inherit;line-height:17px;width:8em;min-width:0;border:1px solid var(--line);border-radius:5px;padding:3px 6px;background:white;color:var(--ink);font-variant-numeric:tabular-nums}
+#am-chart .depthError:not(:empty){margin-top:7px;color:var(--red)}
+@container (max-width:890px){
+ #am-chart .depthNote{order:1;flex-basis:100%;margin:0}
+ #am-chart .depthCriterion{margin-right:auto}
+ #am-chart .depthSummary>div{padding-inline:10px}
+}
+@container (max-width:640px){
+ #am-chart .depthSummary{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:10px}
+ #am-chart .depthSummary>div:nth-child(3){border-left:0}
+ #am-chart .depthActions{gap:5px}
+ #am-chart .depthActions button{padding:0 7px;font-size:12px}
+ #am-chart .depthActions .primary{margin-left:auto}
+ #am-chart .depthCriterion{width:100%;justify-content:space-between}
+ #am-chart .depthCriterion select{flex:1}
+ #am-chart .depthNote{font-size:11.5px}
+ #am-chart .depthName{font-size:12px;gap:4px}
+ #am-chart .depthSummary>div{padding-inline:8px;gap:0 4px}
+}

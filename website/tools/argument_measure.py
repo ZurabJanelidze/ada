@@ -182,7 +182,11 @@ def measure(plan, progress=lambda done: None, units=ada.complexityUnits):
             rows, _, frame = engine._run_lines(
                 lines, numbers, **context['options'], seconds=0, report=budget,
                 expand=False, records=records, progress=notify, resume=draft.run if draft else None)
-            result = _values(lines, rows, records, numbers, frame, units, context, imports, draft=draft)
+            step_uses = {} if plan.get('stepUses') else None
+            result = _values(lines, rows, records, numbers, frame, units, context, imports,
+                             draft=draft, step_uses=step_uses)
+            if step_uses is not None:
+                result['stepUses'] = step_uses
             if draft:
                 _revision = draft
         progress(len(lines))
@@ -192,7 +196,7 @@ def measure(plan, progress=lambda done: None, units=ada.complexityUnits):
         ada._Exp, ada._notebook, ada._expNo = previous
 
 
-def _values(lines, rows, records, numbers, frame, units, context, imports, *, draft=None, trial=None):
+def _values(lines, rows, records, numbers, frame, units, context, imports, *, draft=None, trial=None, step_uses=None):
     indices = range(trial.start if trial else 0, len(lines))
     values, roots, proofs, attached = {}, {}, {}, {}
     complete = True
@@ -275,7 +279,7 @@ def _values(lines, rows, records, numbers, frame, units, context, imports, *, dr
         values[next(iter(roots))] = [0, None, [], True]
     total = sum(roots.values()) if roots and complete else None
     citations = _citations(lines, rows, records, numbers, attached, context, imports,
-                           indices, draft, trial)
+                           indices, draft, trial, step_uses)
     return {'theoryUnits': total, 'values': values, 'citations': citations}
 
 
@@ -391,7 +395,7 @@ def _index_imports(trace, owners, context, imports):
                 scopes[alias].publish(value, owners.get(key), key)
 
 
-def _citations(lines, rows, records, numbers, attached, context, imports, indices, draft, trial):
+def _citations(lines, rows, records, numbers, attached, context, imports, indices, draft, trial, step_uses):
     # Index a proved declaration and its proof address as the same result.
     # In particular an open declaration must not accidentally become evidence.
     # Different Theory headers in one manuscript share numeric addresses.
@@ -484,7 +488,14 @@ def _citations(lines, rows, records, numbers, attached, context, imports, indice
                 body, _ = engine._conclusion_annotation(body, deduce=command == 'deduce')
                 body = engine._WORD_IMPORT.sub(
                     lambda m: engine._named_call(m[0], options['named']), body)
+            # Keep per-sentence evidence for the editor only. The same
+            # selection includes implicit premises and excludes unused hints.
+            start_ref = len(uses[source])
             uses[source].extend(scope.references(body, owners))
+            if step_uses is not None and block.parent:
+                refs = uses[source][start_ref:]
+                if refs:
+                    step_uses[n] = refs
         except _INSPECTION_ERRORS:
             del uses[source]
 

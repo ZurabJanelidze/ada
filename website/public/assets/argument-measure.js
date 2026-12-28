@@ -6,7 +6,7 @@
   function load(){
     if(!bundle)bundle=new Promise((resolve,reject)=>{
       const s=document.createElement('script');
-      s.src='assets/argument-runtime.js?v=3';
+      s.src='assets/argument-runtime.js?v=4';
       s.onload=resolve;
       s.onerror=()=>{bundle=null;reject(Error('Could not load the ADA expression reader.'))};
       document.head.append(s);

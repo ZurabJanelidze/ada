@@ -77,7 +77,7 @@ function complexitySession(selected,progress){
    // Cache only declarations. Intermediate proof lines can be very large.
    const keys=addresses||Object.keys(data.citations);
    data.values=Object.fromEntries(keys.map(n=>[n,data.values[n]]));
-   return ADAArgumentComplexity.scores(data)
+   return {...ADAArgumentComplexity.scores(data),stepUses:data.stepUses}
  }
  return {get closed(){return closed},close,read,scores}
 }
@@ -108,8 +108,12 @@ function openTheoryComplexity(){
    if(languageMode==='notebook')notebookGo(i);
    else{chooseView('source');revealAxiom(editor,i)}
  }
+ const prior=active.displays.depthClasses;
+ const classification={metric:prior?(prior.metric||'depthUnits'):'proofUnits',
+   panel:el('section','ac-classification','Measuring scores for classification…')};
+ classification.panel.setAttribute('aria-label','Classify results');
  ADAArgumentChart.open({graph,docId:root.id,pending:true,glyph:complexityIcon,jump:locate,
-   editorActions:{dispose,improve:i=>locate(i,true),revise:()=>{
+   editorActions:{classification,dispose,improve:i=>locate(i,true),revise:()=>{
      if(!current()){blink('The manuscript changed. Reopen Complexity.');return}
      openProofRevision()
    }}});
@@ -129,12 +133,14 @@ function openTheoryComplexity(){
      }
    }
    ADAArgumentComplexity.apply(graph,root.id,reading.result);
+   depthClassControls(classification.panel,reading,classification);
    graph.measuring.clear();
    ADAArgumentChart.refresh({graph,pending:false})
  }
  measure().catch(()=>{
    if(closed)return;
    graph.error='Measurement unavailable';
+   classification.panel.hidden=true;
    graph.measuring.clear();
    ADAArgumentChart.refresh({graph,pending:false})
  }).finally(dispose)
