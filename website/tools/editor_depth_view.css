@@ -1,16 +1,14 @@
-/* Keep proof measurements separate from the editor's existing margin
-   buttons. At smaller widths the two readings fit on a single text line
-   by stacking the numbers in the height of that line. */
+/* Keep the measurement gutter separate from existing margin buttons. */
 #editor .theoryScores{display:none}
 .showTheoryScores #editor .theoryScores{display:flex;width:116px;flex:none;color:var(--ink);border-right:1px solid var(--line)}
 #editor .theoryScores .cm-gutterElement{width:100%;padding:0 5px}
 #editor .theoryScore,.explicitRef .theoryScore{
  display:grid;grid-template-columns:1fr 1fr;align-content:center;gap:5px;min-height:1.65em;
- font:500 11px/1.1 var(--ui,system-ui);font-variant-numeric:tabular-nums;text-align:right
+ font:500 12px/1.1 var(--ui,system-ui);font-variant-numeric:tabular-nums;text-align:right
 }
 #editor .theoryScore{height:calc(var(--size,16px)*var(--lh,1.6));max-height:34px}
 #editor .theoryScore span,.explicitRef .theoryScore span{white-space:nowrap}
-#editor .theoryScore b,.explicitRef .theoryScore b{margin-right:3px;font-weight:650;font-size:9px;color:var(--sub)}
+#editor .theoryScore b,.explicitRef .theoryScore b{margin-right:3px;font-weight:650;font-size:10px;color:var(--sub)}
 #editor .theoryScore span:last-child b{color:var(--green)}
 .explicitRef .theoryScore{display:flex;flex-wrap:wrap;margin-top:2px;gap:2px 6px}
 .explicitRef .theoryScore b{color:#9dbbff}
@@ -18,6 +16,7 @@
 @media(max-width:1000px){
  .showTheoryScores #editor .theoryScores{width:57px}
  #editor .theoryScore{grid-template-columns:1fr;gap:1px;font-size:10px;line-height:1}
+ #editor .theoryScore b{font-size:9px}
 }
 #dialog .depthPanel{font-size:14px;line-height:1.45;color:var(--ink)}
 #dialog .depthIntro{margin:0 0 15px}

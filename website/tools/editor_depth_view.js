@@ -13,8 +13,10 @@ function theoryDepthLabels(rows){
  return savedDepthLabels(rows)
 }
 function theoryMarginScore(doc,i){
- if(!scoresVisible||!currentReading(viewScores,doc))return;
- return viewScores.margin.get(i)
+ if(!scoresVisible)return;
+ if(currentReading(viewScores,doc))return viewScores.margin.get(i);
+ const row=structure(doc).rows[i];
+ if(row&&(scoreItem(row)||scoreHeading(row)))return pendingTheoryScore
 }
 function depthDecimal(value){
  if(value==null)return '';
@@ -57,9 +59,15 @@ const theoryScoreGutter=gutter({
  },
  lineMarkerChange:update=>update.docChanged||update.transactions.some(tr=>tr.effects.some(e=>e.is(scoreRedraw)))
 });
+const pendingTheoryScore={fullC:'',fullD:'',c:'…',d:'…',key:'pending',title:'Measuring complexity and depth…'};
+function scoreHeading(r){
+ return !r.depth&&!r.paragraph&&!r.hidden&&(r.cmd==='theory'||r.theory&&['Section','Subsection'].includes(r.cluster?.kind))
+}
+function scoreItem(r){
+ return !r.hidden&&!r.depth&&!r.paragraph&&citationLabels[r.cmd]&&!['proof','prove','compute'].includes(r.cmd)
+}
 function theoryItems(rows){
- return rows.flatMap((r,i)=>r.hidden||r.depth||r.paragraph||!citationLabels[r.cmd]||
-   ['proof','prove','compute'].includes(r.cmd)?[]:[i])
+ return rows.flatMap((r,i)=>scoreItem(r)?[i]:[])
 }
 function scoreTable(reading,result){
  const {rows,items}=reading,depths=ADAArgumentComplexity.proofDepths(result);
@@ -69,6 +77,23 @@ function scoreTable(reading,result){
    const proof=proofClaim(r)||value?.[1]!=null;
    margin.set(i,marginScore(value?.[proof?1:0],depth,proof?'Proof':'Statement'));
    if(depthClassifiable(r))claims.push({i,stamp:r.stamp,depth})
+ }
+ // A section owns its declarations once, including those inside a
+ // subsection. A missing proof leaves the corresponding sum unknown.
+ for(const [i,r] of rows.entries()){
+   if(!scoreHeading(r))continue;
+   if(r.cmd==='theory'){
+     margin.set(i,marginScore(result.values[r.n]?.[1],null,'Theory'));
+     continue
+   }
+   let total=0;
+   for(let j=i+1;j<=r.end&&j<rows.length;j++){
+     if(!scoreItem(rows[j]))continue;
+     const item=result.values[rows[j].n];
+     if(item?.[0]==null||item[3]){total=null;break}
+     total+=item[0]+(item[1]??0)
+   }
+   margin.set(i,marginScore(total,null,r.cluster.kind))
  }
  return {...reading,result,margin,claims}
 }
@@ -86,7 +111,9 @@ function scoreRequestFor(doc,rows,plan,items,progress){
      owner:active,boolean:active.boolean,reader,listeners};
    const draft={id:'editor:draft',lines:plan.lines,numbers:plan.numbers,imports:complexityImports(),
      replayLines,boolean:active.boolean};
-   request.promise=reader.scores(draft,items.map(i=>rows[i].n)).then(result=>{
+   const addresses=items.map(i=>rows[i].n);
+   for(const r of rows)if(r.cmd==='theory'&&!r.depth)addresses.push(r.n);
+   request.promise=reader.scores(draft,addresses).then(result=>{
      if(!currentReading(request))throw Error('The manuscript changed.');
      const {owner,context,selected,boolean}=request;
      const data=scoreTable({doc,rows,items,evidence,owner,context,selected,boolean},result);
@@ -161,7 +188,12 @@ function scheduleTheoryScores(delay=0){
      if(currentReading(viewScores)&&viewScores.result===reading.result)return;
      showMeasuredScores(reading)
    }catch{
-     if(generation===scoreGeneration&&!currentReading(viewScores))blink('Complexity and depth are unavailable for this draft.')
+     if(generation===scoreGeneration&&!currentReading(viewScores)){
+       viewScores={doc:editor.state.doc,context:importSet,owner:active,selected:sources,
+         boolean:active.boolean,margin:new Map()};
+       repaintTheoryScores();
+       blink('Complexity and depth are unavailable for this draft.')
+     }
    }finally{request?.release()}
  },delay)
 }

@@ -21,7 +21,7 @@ assert(byLabel('Cycles').complexityUnits===16,'No parent cost');
 assert(byLabel('Reachability').complexityUnits===37,'Section sum');
 assert(byLabel('Short paths').complexityUnits===37,'Subsections counted once');
 assert(byLabel('Subargument 1').complexityUnits===11,'Nested proof');
-const a=byLabel('Theorem 1.10 · continuation'),b=byLabel('Theorem-Definition 1.11 · return');
+const a=byLabel('Theorem 1.10 · continuation'),b=byLabel('Definition 1.11 · return');
 assert(a.statementUnits===11&&a.proofUnits===22&&a.complexityUnits===33,'Separate expression and proof');
 const radius=n=>space.points.get(n.id).r;
 assert(Math.abs((radius(a)/radius(b))**2-33/43)<.00001,'Projected area follows complexity');

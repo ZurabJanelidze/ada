@@ -58,7 +58,7 @@ function depthClassControls(panel,reading){
    slider.id=label.htmlFor='depthSlider'+i;
    field.type='text';field.id='depthCut'+i;field.inputMode='decimal';field.autocomplete='off';
    field.setAttribute('aria-label','Minimum depth for '+name);
-   field.title='Enter the exact minimum depth in hundredths';
+   field.title='Enter the minimum depth to two decimal places';
    slider.oninput=()=>{
      const stop=stops[+slider.value];
      cuts[i]=stop>BigInt(i)?stop:BigInt(i+1);
@@ -123,7 +123,6 @@ function depthClassControls(panel,reading){
      const at=stops.findIndex(d=>d>=cuts[i]);
      slider.value=at<0?stops.length-1:at;
      slider.setAttribute('aria-valuetext',text[i]);
-     slider.style.setProperty('--fill',100*slider.value/slider.max+'%')
    });
    preview()
  }

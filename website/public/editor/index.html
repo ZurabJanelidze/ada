@@ -3599,19 +3599,17 @@ body:has(#am-chart[open]){overflow:hidden}
 #dialog .revisionModes input{flex:none;accent-color:var(--teal);margin:3px 0;width:16px;height:16px}
 #dialog .revisionModes .muted{display:block;margin-top:3px;font-size:13px;line-height:1.5}
 #dialog .revisionList summary b{white-space:normal;overflow-wrap:anywhere}
-/* Keep proof measurements separate from the editor's existing margin
-   buttons. At smaller widths the two readings fit on a single text line
-   by stacking the numbers in the height of that line. */
+/* Keep the measurement gutter separate from existing margin buttons. */
 #editor .theoryScores{display:none}
 .showTheoryScores #editor .theoryScores{display:flex;width:116px;flex:none;color:var(--ink);border-right:1px solid var(--line)}
 #editor .theoryScores .cm-gutterElement{width:100%;padding:0 5px}
 #editor .theoryScore,.explicitRef .theoryScore{
  display:grid;grid-template-columns:1fr 1fr;align-content:center;gap:5px;min-height:1.65em;
- font:500 11px/1.1 var(--ui,system-ui);font-variant-numeric:tabular-nums;text-align:right
+ font:500 12px/1.1 var(--ui,system-ui);font-variant-numeric:tabular-nums;text-align:right
 }
 #editor .theoryScore{height:calc(var(--size,16px)*var(--lh,1.6));max-height:34px}
 #editor .theoryScore span,.explicitRef .theoryScore span{white-space:nowrap}
-#editor .theoryScore b,.explicitRef .theoryScore b{margin-right:3px;font-weight:650;font-size:9px;color:var(--sub)}
+#editor .theoryScore b,.explicitRef .theoryScore b{margin-right:3px;font-weight:650;font-size:10px;color:var(--sub)}
 #editor .theoryScore span:last-child b{color:var(--green)}
 .explicitRef .theoryScore{display:flex;flex-wrap:wrap;margin-top:2px;gap:2px 6px}
 .explicitRef .theoryScore b{color:#9dbbff}
@@ -3619,6 +3617,7 @@ body:has(#am-chart[open]){overflow:hidden}
 @media(max-width:1000px){
  .showTheoryScores #editor .theoryScores{width:57px}
  #editor .theoryScore{grid-template-columns:1fr;gap:1px;font-size:10px;line-height:1}
+ #editor .theoryScore b{font-size:9px}
 }
 #dialog .depthPanel{font-size:14px;line-height:1.45;color:var(--ink)}
 #dialog .depthIntro{margin:0 0 15px}
@@ -4302,12 +4301,17 @@ self.onmessage=async ({data})=>{
   function apply(graph,docId,result){
     const {values,theoryUnits}=result;
     const headings=[],depths=proofDepths(result);
+    const cuts=graph.theories?.get(docId)?.depthLimits?.map(BigInt);
     for(const n of graph.order){
       if(n.docId!==docId)continue;
       if(n.declaration){
         const cost=depths.get(String(n.address));
         n.depthUnits=cost?.depthUnits??null;
         n.substantialityUnits=cost?.substantialityUnits??null;
+        if(cuts&&n.classifiable&&cost){
+          const name=['Observation','Lemma','Proposition','Theorem'][depthBand(cost.depthUnits,cuts)];
+          n.label=n.label.replace(/^\S+/,name);
+        }
       }
       if(['root','inheritor','import'].includes(n.kind)){
         n.complexityUnits=theoryUnits;
@@ -4386,7 +4390,11 @@ self.onmessage=async ({data})=>{
     }
     return depths;
   }
-  globalThis.ADAArgumentComplexity={units,format,apply,scores,proofDepths,proofMetric};
+  function depthBand(depth,cuts){
+    if(depth==null)return -1;
+    return depth<cuts[0]?0:depth<cuts[1]?1:depth<cuts[2]?2:3;
+  }
+  globalThis.ADAArgumentComplexity={units,format,apply,scores,proofDepths,proofMetric,depthBand};
 })();
 </script>
 <script>
@@ -151629,8 +151637,10 @@ function theoryDepthLabels(rows){
  return savedDepthLabels(rows)
 }
 function theoryMarginScore(doc,i){
- if(!scoresVisible||!currentReading(viewScores,doc))return;
- return viewScores.margin.get(i)
+ if(!scoresVisible)return;
+ if(currentReading(viewScores,doc))return viewScores.margin.get(i);
+ const row=structure(doc).rows[i];
+ if(row&&(scoreItem(row)||scoreHeading(row)))return pendingTheoryScore
 }
 function depthDecimal(value){
  if(value==null)return '';
@@ -151673,9 +151683,15 @@ const theoryScoreGutter=gutter({
  },
  lineMarkerChange:update=>update.docChanged||update.transactions.some(tr=>tr.effects.some(e=>e.is(scoreRedraw)))
 });
+const pendingTheoryScore={fullC:'',fullD:'',c:'…',d:'…',key:'pending',title:'Measuring complexity and depth…'};
+function scoreHeading(r){
+ return !r.depth&&!r.paragraph&&!r.hidden&&(r.cmd==='theory'||r.theory&&['Section','Subsection'].includes(r.cluster?.kind))
+}
+function scoreItem(r){
+ return !r.hidden&&!r.depth&&!r.paragraph&&citationLabels[r.cmd]&&!['proof','prove','compute'].includes(r.cmd)
+}
 function theoryItems(rows){
- return rows.flatMap((r,i)=>r.hidden||r.depth||r.paragraph||!citationLabels[r.cmd]||
-   ['proof','prove','compute'].includes(r.cmd)?[]:[i])
+ return rows.flatMap((r,i)=>scoreItem(r)?[i]:[])
 }
 function scoreTable(reading,result){
  const {rows,items}=reading,depths=ADAArgumentComplexity.proofDepths(result);
@@ -151685,6 +151701,23 @@ function scoreTable(reading,result){
    const proof=proofClaim(r)||value?.[1]!=null;
    margin.set(i,marginScore(value?.[proof?1:0],depth,proof?'Proof':'Statement'));
    if(depthClassifiable(r))claims.push({i,stamp:r.stamp,depth})
+ }
+ // A section owns its declarations once, including those inside a
+ // subsection. A missing proof leaves the corresponding sum unknown.
+ for(const [i,r] of rows.entries()){
+   if(!scoreHeading(r))continue;
+   if(r.cmd==='theory'){
+     margin.set(i,marginScore(result.values[r.n]?.[1],null,'Theory'));
+     continue
+   }
+   let total=0;
+   for(let j=i+1;j<=r.end&&j<rows.length;j++){
+     if(!scoreItem(rows[j]))continue;
+     const item=result.values[rows[j].n];
+     if(item?.[0]==null||item[3]){total=null;break}
+     total+=item[0]+(item[1]??0)
+   }
+   margin.set(i,marginScore(total,null,r.cluster.kind))
  }
  return {...reading,result,margin,claims}
 }
@@ -151702,7 +151735,9 @@ function scoreRequestFor(doc,rows,plan,items,progress){
      owner:active,boolean:active.boolean,reader,listeners};
    const draft={id:'editor:draft',lines:plan.lines,numbers:plan.numbers,imports:complexityImports(),
      replayLines,boolean:active.boolean};
-   request.promise=reader.scores(draft,items.map(i=>rows[i].n)).then(result=>{
+   const addresses=items.map(i=>rows[i].n);
+   for(const r of rows)if(r.cmd==='theory'&&!r.depth)addresses.push(r.n);
+   request.promise=reader.scores(draft,addresses).then(result=>{
      if(!currentReading(request))throw Error('The manuscript changed.');
      const {owner,context,selected,boolean}=request;
      const data=scoreTable({doc,rows,items,evidence,owner,context,selected,boolean},result);
@@ -151724,10 +151759,7 @@ function requestCurrentScores(){
  const doc=editor.state.doc,rows=structure(doc).rows;
  return scoreRequestFor(doc,rows,checkingPlan({meta:rows}),theoryItems(rows))
 }
-function depthBand(depth,cuts){
- if(depth==null)return -1;
- return depth<cuts[0]?0:depth<cuts[1]?1:depth<cuts[2]?2:3
-}
+const {depthBand}=ADAArgumentComplexity;
 function assignedDepthClasses(reading,cuts){
  const labels=new Map();
  let classes='';
@@ -151759,7 +151791,8 @@ function showMeasuredScores(reading,choice=active.displays.depthClasses){
  viewScores={...reading,labels:assigned?.labels??null};
  // Refresh only the saved presentation for an edited manuscript. Loading
  // a file or showing its scores must never affect its proof certificates.
- if(assigned&&choice.source!==assigned.settings.source&&active.source===reading.doc.toString())
+ if(assigned&&(choice.source!==assigned.settings.source||choice.classes!==assigned.settings.classes)&&
+    active.source===reading.doc.toString())
    saveDisplays({...active.displays,depthClasses:assigned.settings});
  repaintTheoryScores(!!choice)
 }
@@ -151779,7 +151812,12 @@ function scheduleTheoryScores(delay=0){
      if(currentReading(viewScores)&&viewScores.result===reading.result)return;
      showMeasuredScores(reading)
    }catch{
-     if(generation===scoreGeneration&&!currentReading(viewScores))blink('Complexity and depth are unavailable for this draft.')
+     if(generation===scoreGeneration&&!currentReading(viewScores)){
+       viewScores={doc:editor.state.doc,context:importSet,owner:active,selected:sources,
+         boolean:active.boolean,margin:new Map()};
+       repaintTheoryScores();
+       blink('Complexity and depth are unavailable for this draft.')
+     }
    }finally{request?.release()}
  },delay)
 }
@@ -151863,7 +151901,7 @@ function depthClassControls(panel,reading){
    slider.id=label.htmlFor='depthSlider'+i;
    field.type='text';field.id='depthCut'+i;field.inputMode='decimal';field.autocomplete='off';
    field.setAttribute('aria-label','Minimum depth for '+name);
-   field.title='Enter the exact minimum depth in hundredths';
+   field.title='Enter the minimum depth to two decimal places';
    slider.oninput=()=>{
      const stop=stops[+slider.value];
      cuts[i]=stop>BigInt(i)?stop:BigInt(i+1);
@@ -151928,7 +151966,6 @@ function depthClassControls(panel,reading){
      const at=stops.findIndex(d=>d>=cuts[i]);
      slider.value=at<0?stops.length-1:at;
      slider.setAttribute('aria-valuetext',text[i]);
-     slider.style.setProperty('--fill',100*slider.value/slider.max+'%')
    });
    preview()
  }
@@ -157474,7 +157511,7 @@ function dependenceModel(snapshotRows=null,snapshotResults=null){
    if(!numbering.has(scope))numbering.set(scope,displayNumbering(scope));
    const nums=numbering.get(scope);
    const node={id,ref,prefix,n:r.n,i:prefix?-1:index,index,stamp:r.stamp,kind,name,statement,theory,
-      displayStamp:nums.stamp(r),displayTheory};
+      displayStamp:nums.stamp(r),displayKind:nums.kind(r),displayTheory};
    byRef.set(ref,node);nodes.push(node);
    return node
  }
@@ -157730,7 +157767,7 @@ function graphShortLabel(n){
  return n.prefix&&!stamp.startsWith(n.prefix)?n.prefix+stamp:stamp
 }
 function graphTitle(n){
- return n.members?n.name:(citationLabels[n.kind]||(n.kind||'theorem').replace(/^./,s=>s.toUpperCase()))+' '+(n.displayStamp??n.stamp)
+ return n.members?n.name:(n.displayKind||citationLabels[n.kind]||(n.kind||'theorem').replace(/^./,s=>s.toUpperCase()))+' '+(n.displayStamp??n.stamp)
 }
 function graphScene(model,view,paperColumns=Infinity){
  let nodes=model.nodes,edges=model.edges;
@@ -159975,6 +160012,7 @@ Theorem P({(a)(b)(c)}).</pre>
  <p>Click the [ADA] portrait beside QED to open a proof certificate. It shows the engine, search time for that proof, deduction count, Fitch depth sum and recorded strategy tree. Milo’s suggestions appear separately. The proof check reflects the current verdict, including when you have deferred confirmation.</p>
  <p>Open the proof dropdown beside <b>Proof output</b>. Choose <b>No A</b> for handwritten proofs or other proofs without Ada generation credit, or <b>No S</b> for non-saturated proofs. Click the count to go to the next match. Each proof counts once per category. Gaps and inherited proofs are skipped. Unassessed proofs are excluded from the saturation count.</p>
  <p>Choose <b>Theory → Complexity</b> to see this draft’s own complexity and rank its declarations. <b>Depth</b> starts with the proof’s own complexity and adds each local theorem’s full depth once per use. An inherited theorem can justify a step, but its proof adds no depth. <b>Substantiality</b> multiplies depth by proof complexity. Select a bar or row and choose <b>Improve proof</b>. You can also put the cursor in a proof and choose <b>Proof → Improve proof</b>. Each available engine tries the goal under your current time and badge settings. Review the old and new complexities before deciding whether to replace the proof.</p>
+ <p>Choose <b>View → Complexity and depth</b> to show complexity (C) and local proof depth (D) in the margin. Use <b>View → Classify theorems…</b> to set the minimum depths for Lemma, Proposition and Theorem. Shallower results appear as Observation. Theorem-definitions appear as Definition and retain their proofs. The labels and references follow the selected ranges while the source commands stay unchanged.</p>
  <p>Choose <b>Proof → Revise all proofs…</b> or <b>Revise all proofs…</b> in the complexity chart. Select <b>Substantiality</b> (the default) or <b>Proof complexity</b>, then <b>Start revision</b>. Ada works in manuscript order, skipping shared or detached proofs, naming introductions and proofs she cannot verify or measure. Each available engine gets the current search time per local proof and follows your badge settings. In Substantiality mode, earlier improvements update the depths used for later comparisons. Review the verified improvements. Choose <b>Apply revisions</b> to check and apply them together or <b>Cancel</b> to keep the draft unchanged. One <b>Undo</b> restores all originals.</p>
  <p>Open <b>Proof</b> for automatic checking, inserting steps, proof strategies and deleting proofs. <b>Check after search</b> is on initially. Turn it off to insert generated steps as unchecked text. Choose <b>Confirm</b> beside a theorem or <b>Recheck all</b> when ready. Publication still requires verification. <b>Find</b> and <b>Check</b> show the time spent searching and checking generated text. For one theorem, Find shows elapsed search time. For parallel searches on different theorems, it adds the time spent by each worker.</p>
  <p><b>Compute all proofs</b> looks for missing proofs in manuscript order and keeps written proofs and conjectures. <b>Proof search time</b> sets a shared limit of up to 10 hours, including local checking. The slider moves in seconds up to one minute, then in progressively larger steps. <b>Find proof</b> gives one theorem the full selected time, up to 10 hours. Changing the time during an individual search restarts that search. Moving the slider during a batch changes its total allowance and keeps the time already spent. The countdown starts after inherited theories are ready. The main search works in order with no individual timeout. It moves on when the engine finds a proof or exhausts its methods.</p>

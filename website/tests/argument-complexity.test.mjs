@@ -155,3 +155,21 @@ test('trials use the revised local depths and preserve all four decimal places',
   assert.equal(revised.get('2').substantialityUnits,1344n);
   assert.equal(proofDepths(score(1,1)).get('2').substantialityUnits,3n);
 });
+
+test('the mapper classifies measured results at inclusive cutoffs and preserves naming proofs',()=>{
+  const source=['Theory 1.','Formulators 1.1. P(), a.','Axiom 1.2. P(a).',
+    'Theorem 1.3. P(a).','Lemma 1.4. P(a).','Corollary 1.5. P(a).','Proposition 1.6. P(a).',
+    'Theorem-Definition 1.7. Test(x) = P(x).','Introduce Test(x) = P(x). QED.'].join('\n');
+  const doc={id:'m',source,displays:{depthClasses:{limits:['8','12','16']}}};
+  const g=new ArgumentGraph(build([doc]));
+  g.theories=new Map([['m',g.nodes.get(g.root)]]);
+  const results=g.order.filter(n=>n.declaration&&n.kind==='theorem');
+  const values={},citations={};
+  for(const [k,n] of results.entries()){
+    values[n.address]=proof(4);
+    citations[n.address]=k?[results[k-1].address]:[]
+  }
+  apply(g,'m',scores({values,citations}));
+  assert.deepEqual(results.map(n=>n.label),['Observation 1.3','Lemma 1.4','Proposition 1.5','Theorem 1.6','Definition 1.7']);
+  assert.equal(results.at(-1).depthUnits,20n);
+});
