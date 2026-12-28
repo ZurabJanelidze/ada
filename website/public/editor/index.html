@@ -3219,7 +3219,7 @@ body.hideStructureBadges :is(.structureBadge,#manuscriptStructure){display:none!
 .nbPaper .nbCommentMark{font:600 9px/1.2 system-ui;color:#62606b}
 .nbPaper .nbSide[data-current] .nbCommentMark{color:var(--green)}
 .nbPaper .nbSide{position:absolute;display:flex;align-items:center;z-index:2;font:500 8px/1 system-ui;gap:2px;top:0;color:#5f5f69}
-.nbPaper .nbLeft{left:2px;width:61px;justify-content:flex-end}
+.nbPaper .nbLeft{left:2px;width:65px;justify-content:flex-end;gap:1px}
 .nbPaper .nbRight{right:3px;width:60px;justify-content:flex-start}
 .nbPaper .nbRight:has(.nbTheoryScore){width:64px;flex-wrap:wrap;row-gap:0}
 .nbPaper .nbTheoryScore{display:flex;gap:4px;flex-basis:100%;min-width:0;font:600 8px/1 system-ui;font-variant-numeric:tabular-nums;color:#44405a}
@@ -3230,8 +3230,10 @@ body.hideStructureBadges :is(.structureBadge,#manuscriptStructure){display:none!
 .nbPaper .nbSide .structureBadge,.nbPaper .nbSide .adaQedBadge{height:12px;width:12px;min-width:12px;flex:none;font-size:7px;vertical-align:middle}
 #languageView .nbSide .nbNumber{font:8px/1.2 system-ui;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums;max-width:35px}
 #languageView .nbSide[data-current] .nbNumber{font-weight:750;color:var(--green)}
-#languageView .nbSide .nbInsert{opacity:0;font-size:11px;line-height:10px;padding:0 2px}
-#languageView .nbSide:is(:hover,:focus-within,[data-current],[data-hover]) .nbInsert{opacity:1}
+#languageView .nbLeft button:is(.nbInsert,.nbDelete){opacity:0;pointer-events:none;flex:none;width:13px;height:13px;font:500 13px/1 system-ui;padding:0}
+#languageView .nbLeft:is(:hover,:focus-within,[data-current],[data-hover]) :is(.nbInsert,.nbDelete){opacity:1;pointer-events:auto}
+#languageView .nbLeft .nbDelete svg{display:block;width:10px;height:10px}
+#languageView .nbLeft button.nbDelete:is(:hover,:focus-visible){color:#af1840;background:#ffedf1}
 .nbCoverTools{position:absolute;top:0;left:4px;width:60px;font:500 8px/1.35 system-ui;color:#565462}
 #languageView .nbCoverTools button[data-current]{color:var(--green);font-weight:750}
 #languageView .nbAdd{position:absolute;left:9px;width:54px;justify-content:end;padding:3px 4px;font:600 8px/1.3 system-ui;color:var(--green)}
@@ -3249,7 +3251,7 @@ body.hideStructureBadges :is(.structureBadge,#manuscriptStructure){display:none!
  .nbBook{padding-top:10px;gap:10px}
  .nbPaper .nbSide,.nbPaper .nbCoverTools{font-size:10px}
 }
-@media(hover:none){#languageView .nbSide .nbInsert{opacity:1}}
+@media(hover:none){#languageView .nbLeft button:is(.nbInsert,.nbDelete){opacity:1;pointer-events:auto}}
 #languageView .nbSide button.nbWarning{color:#ae6500;padding:0 1px}
 #languageView .nbSide button.nbWarning[data-severity=error]{color:#bc1745}
 #languageView .nbSide button.nbWarning svg{display:block;width:11px;height:11px;stroke-width:2.3}
@@ -3727,6 +3729,7 @@ import gc
 import re
 from collections import ChainMap
 from contextlib import redirect_stdout
+from copy import deepcopy
 from io import StringIO
 from time import monotonic
 from types import SimpleNamespace
@@ -3750,7 +3753,7 @@ _strict_replay = engine._saved_derivation
 _fresh_outputs = engine._fresh_outputs
 
 
-def _protect_introductions(lines):
+def _reserved_outputs(lines):
     # With the imports' private spellings absent, a generated witness name
     # can otherwise consume a later explicit name or witness. Add only the
     # upcoming spellings to the allocator's private exclusion set. The
@@ -3759,6 +3762,10 @@ def _protect_introductions(lines):
                 (m := re.match(r'\s*Introduce\s+(\w+[₀-₉]+)\s*=', line, re.I))}
     reserved.update(m[1] for line in lines if
                     (m := re.search(r'\bcalling the witness (\w+[₀-₉]+)', line, re.I)))
+    return reserved
+
+
+def _protect_introductions(reserved):
     if not reserved:
         return _fresh_outputs
 
@@ -3849,14 +3856,67 @@ def _align_inputs(argument, goal, recipe, refs):
 engine._saved_derivation = _align_inputs
 
 
-# Only an explicit revision request retains a draft. The editor terminates
-# this private reader at the end of comparison or when the manuscript changes.
+# A written "by citation" is encoded as a hinted Prove command. The
+# measurement reader has no search budget. If the optional replay was
+# dropped, try precisely the restatement against this argument's evidence.
+# Do not replace a recorded derivation or guess steps for other requests.
+_read_goal = engine._search_goal_body
+
+
+def _measure_goal(A, request, hints, row, seconds, number, report, similar, pattern, strict,
+                  choice_refs=None, *, nearby=None):
+    if (strict and not seconds and not similar and choice_refs is None
+            and row.get('hintRefs') == ['citation'] and '_saved_operations' not in row
+            and not row.get('checkedSteps')):
+        return _strict_replay(A, request, [['restate', str(request)]], None)
+    return _read_goal(A, request, hints, row, seconds, number, report, similar, pattern, strict,
+                      choice_refs, nearby=nearby)
+
+
+engine._search_goal_body = _measure_goal
+
+
+# A revision trial always refers to its own frozen reference manuscript.
+# Live measurements have a separate, single undo cursor in the editor worker.
 _revision = None
+_live = None
+
+
+def _catalogue(imports):
+    context = engine._prepare_document(False, imports, 0, None, catalogue=True)
+    if 'importError' in context:
+        raise ValueError(context['importError'])
+    return context
+
+
+def _resume_scores(saved, imports, reserved, lines, numbers, replay):
+    # A new witness spelling near the end can affect allocations even in
+    # otherwise identical earlier steps. Rewind all local commands then.
+    if saved is None or saved.imports != imports:
+        context = _catalogue(imports)
+        saved = SimpleNamespace(context=context, run=engine._Run(context['options']),
+                                imports=deepcopy(imports), registry=ada._Exp,
+                                notebook=ada._notebook, reserved=reserved, keys=[])
+    ada._Exp, ada._notebook, ada._expNo = saved.registry, saved.notebook, saved.run.expno
+    recipes = deepcopy(replay)
+    keys = [(n, line, recipes.get(n)) for n, line in zip(numbers, lines)]
+    start = 0
+    if reserved == saved.reserved:
+        for old, new in zip(saved.keys, keys):
+            if old != new:
+                break
+            start += 1
+    saved.run.undo(start)
+    saved.keys, saved.reserved = keys, reserved
+    return saved
 
 
 def measure(plan, progress=lambda done: None, units=ada.complexityUnits):
     """Return integer hundredths, completion flags and theorem uses by address."""
-    global _revision
+    global _revision, _live
+    # Only a successful, explicitly incremental request can be resumed.
+    saved, _live = _live, None
+    incremental = plan.get('incremental') and not (plan.get('revision') or plan.get('endRevision'))
     if _revision is not None and (plan.get('revision') or plan.get('endRevision')):
         # Let the combined manuscript reuse the memory of the reference
         # run, including cycles held by the context and undo log.
@@ -3879,13 +3939,16 @@ def measure(plan, progress=lambda done: None, units=ada.complexityUnits):
                 if _revision is None:
                     raise ValueError('No reference manuscript for this proof.')
                 return _revision.trial(str(plan['trial']), lines, numbers, units)
-            context = engine._prepare_document(False, imports, 0, None, catalogue=True)
-            if 'importError' in context:
-                raise ValueError(context['importError'])
+            reserved = _reserved_outputs(lines)
+            replay = plan.get('replayLines') or {}
+            if incremental:
+                saved = _resume_scores(saved, imports, reserved, lines, numbers, replay)
+                context = saved.context
+            else:
+                context = _catalogue(imports)
             budget = engine._DocumentBudget(None)
-            budget.memory = SimpleNamespace(structure_replay=plan.get('replayLines') or {},
-                                            search_lines=set())
-            records = [None] * len(lines)
+            budget.memory = SimpleNamespace(structure_replay=replay, search_lines=set())
+            records = None if incremental else [None] * len(lines)
             last = monotonic()
 
             def notify(index):
@@ -3895,11 +3958,16 @@ def measure(plan, progress=lambda done: None, units=ada.complexityUnits):
                     progress(index)
                     last = now
 
-            engine._fresh_outputs = _protect_introductions(lines)
+            engine._fresh_outputs = _protect_introductions(reserved)
             draft = _Revision(lines, numbers, context, imports) if plan.get('revision') else None
+            resume = saved.run if incremental else draft.run if draft else None
             rows, _, frame = engine._run_lines(
                 lines, numbers, **context['options'], seconds=0, report=budget,
-                expand=False, records=records, progress=notify, resume=draft.run if draft else None)
+                expand=False, records=records, progress=notify, resume=resume)
+            if incremental:
+                # A later QED can change an earlier claim. Read all current
+                # events, including the prefix, to refresh depth and omissions.
+                records = [getattr(step, 'event', None) for step in resume.log]
             step_uses = {} if plan.get('stepUses') else None
             result = _values(lines, rows, records, numbers, frame, units, context, imports,
                              draft=draft, step_uses=step_uses)
@@ -3908,6 +3976,8 @@ def measure(plan, progress=lambda done: None, units=ada.complexityUnits):
             if draft:
                 _revision = draft
         progress(len(lines))
+        if incremental:
+            _live = saved
         return result
     finally:
         engine._fresh_outputs = _fresh_outputs
@@ -4279,7 +4349,7 @@ class _Revision:
         trial = self._seek(start)
         budget = engine._DocumentBudget(None)
         budget.memory = SimpleNamespace(structure_replay={}, search_lines=set())
-        engine._fresh_outputs = _protect_introductions(lines)
+        engine._fresh_outputs = _protect_introductions(_reserved_outputs(lines))
         lines, numbers = self.lines[:start] + lines, self.numbers[:start] + numbers
         records = [None] * len(lines)
         try:
@@ -134973,6 +135043,7 @@ const verification=StateField.define({
    if(!tr.docChanged)return previous;
    if(applying)return null;
    const cut=transactionCut(tr),rows=changedStructure(tr).rows;
+   if(cut!==Infinity&&commentMove(tr))return movedVerification(previous,tr);
    // completedText intentionally omits drafts. A tick covers the entire
    // physical line, even when its earlier sentences are still cached.
    if(previous?.phase==='confirmed'&&unfinishedLine(rows[previous.index]))previous=null;
@@ -134984,7 +135055,10 @@ const verification=StateField.define({
    // Give immediate feedback during the automatic check's short debounce.
    // A still-running search on an unaffected earlier line retains its turn.
    if(previous?.phase==='checking'&&running&&previous.index<cut)return previous;
-   if(store.auto&&text)return activity(cut);
+   // A deletion can also move an unrelated statement into the cut.
+   // Wait for the dependency plan before highlighting an unchanged line.
+   const priorLine=text&&tr.startState.doc.lineAt(tr.changes.invertedDesc.mapPos(rows[cut].line.from,1));
+   if(store.auto&&text&&priorLine.text!==rows[cut].line.text)return activity(cut);
    return previous&&previous.index<cut&&(outputView.links.get(previous.index)??-1)<cut?previous:null
  }
 });
@@ -135003,6 +135077,7 @@ function verificationMap(task,plan,cut){
    for(const b of preview.blocks)visible.fill(b.index,b.start,b.end+1)
  }
  const add=(at,index,sentence)=>{
+   if(task.prefixEdits&&!task.prefixEdits.has(task.layout.owner[at]))return;
    const text=plan.lines[at];
    if(!text||!text.trim()||isComment(text))return;
    const item={at,index,sentence,source:task.batch?.source[index]??task.polish?.group.claim??task.proposal?.i??(preview?visible[index]:index)};
@@ -143292,7 +143367,7 @@ function typeRankReference(tr){
  return [tr,{changes,sequential:true,selection:tr.newSelection.map(changes,1)}]
 }
 
-function extensions(){return [EditorState.transactionFilter.of(typeRankReference),EditorState.transactionFilter.of(typeVisibleParts),smartCommentQuotes,EditorView.lineWrapping,visualHistory,EditorView.decorations.of(definitionDecorations),EditorView.decorations.of(visualDecorations),history({joinToEvent:joinManuscriptHistory}),extractedStatement,linkedName,proofNameEdits,EditorState.transactionFilter.of(formatHeadings),EditorState.transactionFilter.of(followProofNames),EditorState.transactionFilter.of(typeStepReferences),EditorState.transactionFilter.of(completeEasyCommand),EditorState.transactionFilter.of(createTheoremCommand),EditorState.transactionFilter.of(propagateRename),EditorState.transactionFilter.of(spaceCommas),EditorState.transactionFilter.of(spaceEquality),EditorState.transactionFilter.of(keepFolds),sourceProofState,statuses,verification,theoryScoreGutter,observationSteps,numbering,structureState,highlightActiveLineGutter(),highlightActiveLine(),marks,EditorView.decorations.of(visibleSyntax),bracketMatching(),highlightSelectionMatches(),
+function extensions(){return [EditorState.transactionFilter.of(typeRankReference),EditorState.transactionFilter.of(typeVisibleParts),smartCommentQuotes,EditorView.lineWrapping,visualHistory,EditorView.decorations.of(definitionDecorations),EditorView.decorations.of(visualDecorations),history({joinToEvent:joinManuscriptHistory}),extractedStatement,linkedName,proofNameEdits,EditorState.transactionFilter.of(formatHeadings),EditorState.transactionFilter.of(followProofNames),EditorState.transactionFilter.of(typeStepReferences),EditorState.transactionFilter.of(completeEasyCommand),EditorState.transactionFilter.of(createTheoremCommand),EditorState.transactionFilter.of(propagateRename),EditorState.transactionFilter.of(spaceCommas),EditorState.transactionFilter.of(spaceEquality),EditorState.transactionFilter.of(keepFolds),sourceProofState,statuses,verification,theoryScoreGutter,rankHistory,observationSteps,numbering,structureState,highlightActiveLineGutter(),highlightActiveLine(),marks,EditorView.decorations.of(visibleSyntax),bracketMatching(),highlightSelectionMatches(),
  EditorView.contentAttributes.of({'aria-label':'ADA source',spellcheck:'false',autocorrect:'off',autocapitalize:'off',translate:'no'}),
  placeholder('Start with Theory, Argument or Formulators. End each line with a full stop.'),
  restoredClusterItems,updateClusters,foldService.of((s,p)=>foldAt(s,p)),codeFolding({preparePlaceholder:prepareFold,placeholderDOM:foldButton}),visibleProofs,theoremBadges,fitchPanels,clusterPreviews,axiomPreviews,
@@ -147469,6 +147544,60 @@ class Notebook{
    this.start(i+1,0);
    this.refresh()
  }
+ deleteParagraph(r){
+   const i=r.key;
+   // Page layout can lag a line insertion, a deletion or an undo.
+   // Never act on the paragraph that happened to take the old position.
+   if(notebook!==this||active!==this.owner||this.edit?.composing||
+      this.places.get(i)?.[0]!==r||this.mapped?.lines!==this.doc.lines)return;
+   const doc=this.doc,line=doc.line(i+1),rows=structure(doc).rows;
+   const omitted=observationOmissions(rows);
+   if(omitted.hidden.has(rows[i]))return;
+   const attached=omitted.proofs.has(i)?
+     allProofDeletions(doc,new Set([i])).changes.filter(c=>c.from>=line.to||c.to<=line.from):[];
+   const remove=(includeProof=false)=>{
+     if(notebook!==this||active!==this.owner||this.doc!==doc){
+       blink('The manuscript changed. Select the paragraph again.');return
+     }
+     this.finish(false);
+     // Each range takes one separator. If the first line and its proof
+     // go together, consume the separator after the whole block instead.
+     const changes=includeProof?attached.slice():[];
+     let from=Math.max(0,line.from-1),to=line.to;
+     const next=changes.find(c=>c.from===to&&!c.insert);
+     if(next){to=next.to;changes.splice(changes.indexOf(next),1)}
+     if(!line.from&&to<doc.length)to++;
+     if(from===to){this.start(0,0);return}
+     changes.push({from,to,insert:''});
+     changes.sort((a,b)=>a.from-b.from);
+     this.writing=true;
+     try{
+       // Undo should return to this line even when it was only hovered.
+       if(doc.lineAt(editor.state.selection.main.head).number!==i+1)
+         editor.dispatch({selection:{anchor:line.from},annotations:Transaction.addToHistory.of(false)});
+       editor.dispatch({changes,userEvent:'input.notebook.delete',annotations:isolateHistory.of('full')})
+     }finally{this.writing=false}
+     const at=this.doc.lineAt(editor.state.selection.main.head).number-1;
+     const target=Math.min(this.doc.lines-1,at+(line.from?1:0));
+     this.start(target,target===at&&line.from?null:0,'navigate');
+     this.refresh();
+     blink('Paragraph deleted. Undo restores it.')
+   };
+   if(!attached.length&&!omitted.has(i))return remove();
+   // A single printed line can stand for an entire omitted derivation.
+   // Acknowledge hidden text before including any of it in a deletion.
+   showDialog('Delete line '+(i+1)+'?');
+   const actions=el('div','headingActions proofActions');
+   const cancel=button('Cancel',null,closeDialog);
+   const choice=(label,include)=>button(label,'trash-2',()=>{closeDialog();remove(include)},'batchDanger');
+   actions.append(el('span','grow'),cancel);
+   if(attached.length)actions.append(choice('Delete line only',false),choice('Delete with proof',true));
+   else actions.append(choice('Delete line',false));
+   body.append(el('p','',attached.length?
+     'This statement has a hidden proof on separate lines. Deleting only the statement leaves the proof in the manuscript.':
+     'This line includes hidden proof text. Deleting it removes the entire line, including that text.'),actions);
+   cancel.focus()
+ }
  updateMargins(all=false){
    // A completed check publishes all verdicts together, even when its
    // notification shares a frame with a local typing or scrolling update.
@@ -147565,6 +147694,12 @@ class Notebook{
        r.signature=sig;
        r.left.replaceChildren();r.right.replaceChildren();
        const n=nbButton(String(row.n||i+1),'Edit manuscript line '+(i+1),()=>this.start(r.key),'nbNumber');
+       if(r.hit){
+         const del=nbButton(null,'Delete paragraph on line '+(i+1),()=>this.deleteParagraph(r),'nbDelete');
+         del.append(icon('trash-2'));
+         del.onmousedown=e=>e.preventDefault();
+         r.left.append(del)
+       }
        r.left.append(nbButton('+','Insert a paragraph after this line',()=>this.insertAfter(r.key),'nbInsert'),n);
        if(comment){
          const mark=el('span','nbCommentMark','#');
@@ -150826,7 +150961,10 @@ function localDisplay(job,waiting){
  if(waiting){
    lastResult=null;$('#copy').disabled=true;
    summary('dirty',store.auto?'Checking edits…':'Choose Check edit to verify pending changes.')
- }else localSave(m)
+ }else{
+   localSave(m);
+   if(!running&&!queued&&editor.state.field(verification)?.phase==='checking')setVerification()
+ }
 }
 function localEdit(update,after){
  const base=currentBase(),doc=update.state.doc;
@@ -150872,6 +151010,11 @@ function localEdit(update,after){
  if(live){
    const d=compareLocal(running.layout,layout);
    if(!d.proofs.size&&!d.statements.size&&!d.removed.size){
+     // Progress packets still refer to the worker's original plan.
+     for(const item of running.verification?.entries||[]){
+       const line=update.startState.doc.line(item.source+1);
+       item.source=doc.lineAt(update.changes.mapPos(line.from,1)).number-1
+     }
      running.rebase=layout;
      return true
    }
@@ -152595,14 +152738,37 @@ function openTheoryComplexity(){
 let scoresVisible=false,viewScores=null,scoreTimer,scoreRequest,scoreGeneration=0;
 const scoreRedraw=StateEffect.define(),scorePreference='ada-editor-margin-scores';
 try{scoresVisible=localStorage.getItem(scorePreference)==='true'}catch{}
-function currentReading(reading,doc=editor?.state.doc){
- return !!reading&&reading.doc===doc&&reading.owner===active&&reading.context===importSet&&
+function sameScoreContext(reading){
+ return !!reading&&reading.owner===active&&reading.context===importSet&&
    reading.selected===sources&&reading.boolean===active.boolean
+}
+function currentReading(reading,doc=editor?.state.doc){
+ return sameScoreContext(reading)&&reading.doc===doc
 }
 // Moving a paragraph must not discard the presentation of later results.
 // Match by the surviving source positions, never by a reused statement number.
 // These pending labels are only for display until scores arrive.
 const pendingRanks=new WeakMap();
+// Mapping surviving positions cannot recover a deleted heading on Undo.
+// Keep its presentation with the isolated deletion, including implicit
+// omissions. This has no effect on proof results or the verification plan.
+const restoreRanks=StateEffect.define();
+const rankHistory=invertedEffects.of(tr=>{
+ if(!tr.docChanged||!tr.isUserEvent('input.notebook.delete')&&
+    !tr.effects.some(e=>e.is(restoreRanks)))return [];
+ const {depthClasses:choice,observationUses}=active.displays;
+ if(!choice&&!observationUses)return [];
+ const rows=structure(tr.startState.doc).rows,labels=displayNumbering(rows).depthLabels;
+ const source=depthDisplaySource(rows);
+ let measured=measuredStepUses(rows);
+ if(!measured&&observationUses?.source===source){
+   const addresses=new Map([...observedAddresses(rows,labels)].map(([n,stamp])=>[stamp,n]));
+   measured=Object.fromEntries(observationUses.steps.filter(([,stamp])=>addresses.has(stamp))
+     .map(([step,stamp])=>[step,[addresses.get(stamp)]]))
+ }
+ return [restoreRanks.of({owner:active.id,context:importSet,source,labels,measured,
+   metric:choice?.metric,limits:choice?.limits.join()})]
+});
 function pendingRankData(rows){
  const data=pendingRanks.get(rows);
  if(data&&data.owner===active&&data.context===importSet&&data.choice===active.displays.depthClasses)return data
@@ -152613,6 +152779,17 @@ function retainRanks(tr){
  if(!choice&&![...importedSource.values()].some(s=>importsWithObservations.has(s)))return;
  const doc=tr.startState.doc,prior=structure(doc).rows,oldLabels=displayNumbering(prior).depthLabels;
  const rows=changedStructure(tr).rows,labels=new Map();
+ const restored=tr.effects.find(e=>e.is(restoreRanks))?.value;
+ if(restored&&restored.owner===active.id&&restored.context===importSet&&
+    restored.metric===choice?.metric&&restored.limits===choice?.limits.join()&&
+    restored.source===depthDisplaySource(rows)){
+   pendingRanks.set(rows,{owner:active,context:importSet,choice,labels:restored.labels,measured:restored.measured});
+   return
+ }
+ if(choice&&(tr.isUserEvent('undo')||tr.isUserEvent('redo'))){
+   const saved=depthLabelsFromFile(rows,choice);
+   if(saved){pendingRanks.set(rows,{owner:active,context:importSet,choice,labels:saved});return}
+ }
  const uses=measuredStepUses(prior),saved=!uses&&active.displays.observationUses;
  const recorded=saved&&saved.source===depthDisplaySource(prior)?new Map(saved.steps):null;
  const positions=[];
@@ -152744,40 +152921,103 @@ function scoreTable(reading,result){
    }
    margin.set(i,marginScore(total,null,r.cluster.kind))
  }
- return {...reading,result,margin,claims}
+ // A missing replay can leave individual proof steps unmeasured. Keep
+ // recorded implicit uses for the same manuscript as display data only.
+ const stored=active.displays.observationUses;
+ let stepUses=result.stepUses;
+ if(result.theoryUnits==null&&stored?.source===depthDisplaySource(rows)){
+   const addresses=new Map([...observedAddresses(rows,savedDepthLabels(rows))].map(([n,stamp])=>[stamp,n]));
+   stepUses={...stepUses};
+   for(const [step,stamp] of stored.steps)if(addresses.has(stamp))stepUses[step]??=[addresses.get(stamp)]
+ }
+ return {...reading,result,margin,claims,stepUses}
+}
+// Compare the actual commands in order. Comments can move every following
+// address, including the addresses of implicit premises and replay recipes.
+function scorePlan(plan,replayLines,addresses){
+ const numbers=[],lines=[],replays=[];
+ for(const [k,line] of plan.lines.entries()){
+   // The reader also scans for reserved witness spellings before parsing.
+   if(/^\s*(?:$|#|\/\/)/.test(line)&&!/calling the witness /i.test(line))continue;
+   const n=String(plan.numbers[k]);
+   numbers.push(n);lines.push(line);replays.push(replayLines?.[n])
+ }
+ return {numbers,lines,addresses:addresses.map(String),replays:JSON.stringify(replays)}
+}
+function scoreRemap(before,after){
+ if(before.lines.length!==after.lines.length||before.replays!==after.replays||
+    before.addresses.length!==after.addresses.length)return;
+ const move=new Map(before.numbers.map((n,i)=>[n,after.numbers[i]]));
+ if(move.size!==before.numbers.length||new Set(after.numbers).size!==move.size||
+    before.addresses.some((n,i)=>move.get(n)!==after.addresses[i]))return;
+ let unresolved=false;
+ for(const [i,line] of before.lines.entries()){
+   const mapped=localReferences(line,n=>{
+     if(!move.has(n))unresolved=true;
+     return '@'+move.get(n)
+   });
+   if(unresolved||mapped!==after.lines[i])return
+ }
+ return move
+}
+function movedScores(result,move){
+ if(!move||[...move].every(([a,b])=>a===b))return result;
+ const address=n=>move.get(n)??n;
+ const remap=(data,refs)=>Object.fromEntries(Object.entries(data).map(([n,v])=>
+   [address(n),refs?v.map(address):v]));
+ return {...result,values:remap(result.values,false),uses:remap(result.uses,true),
+   stepUses:result.stepUses&&remap(result.stepUses,true)}
+}
+function clearScoreRequest(){
+ const prior=scoreRequest;
+ scoreRequest=null;
+ clearTimeout(prior?.timer);
+ prior?.reader?.close()
 }
 function scoreRequestFor(doc,rows,plan,items,progress){
  const replayLines=structureScanOptions(plan).structureReplay,evidence=JSON.stringify(replayLines||{});
- const match=r=>currentReading(r,doc)&&r.evidence===evidence;
  const cached=measuredManuscripts.get(doc);
- if(match(cached))return {promise:Promise.resolve(cached),release(){}};
- if(!match(scoreRequest)){
-   scoreRequest?.reader.close();
-   const listeners=new Set(),reader=complexitySession(sources,(_,done)=>{
-     for(const notify of listeners)notify(done)
+ if(currentReading(cached,doc)&&cached.evidence===evidence)return {promise:Promise.resolve(cached),release(){}};
+ const reading={doc,rows,items,evidence,context:importSet,selected:sources,owner:active,boolean:active.boolean};
+ const addresses=items.map(i=>rows[i].n);
+ for(const r of rows)if(r.cmd==='theory'&&!r.depth)addresses.push(r.n);
+ const input=scorePlan(plan,replayLines,addresses);
+ if(scoreRequest&&!sameScoreContext(scoreRequest))clearScoreRequest();
+ const move=scoreRequest&&scoreRemap(scoreRequest.input,input);
+ if(!move){
+   // Only reuse an idle reader. A pending worker has one response handler.
+   if(scoreRequest&&!scoreRequest.done)clearScoreRequest();
+   clearTimeout(scoreRequest?.timer);
+   const reader=scoreRequest?.reader||complexitySession(sources,(_,done)=>{
+     if(scoreRequest?.reader===reader)for(const notify of scoreRequest.listeners)notify(done)
    });
-   const request=scoreRequest={doc,rows,items,evidence,context:importSet,selected:sources,
-     owner:active,boolean:active.boolean,reader,listeners};
+   const job=scoreRequest={owner:active,context:importSet,selected:sources,boolean:active.boolean,
+     input,reader,listeners:new Set()};
    const draft={id:'editor:draft',lines:plan.lines,numbers:plan.numbers,imports:complexityImports(),
-     replayLines,boolean:active.boolean,stepUses:true};
-   const addresses=items.map(i=>rows[i].n);
-   for(const r of rows)if(r.cmd==='theory'&&!r.depth)addresses.push(r.n);
-   request.promise=reader.scores(draft,addresses).then(result=>{
-     if(!currentReading(request))throw Error('The manuscript changed.');
-     const {owner,context,selected,boolean}=request;
-     const data=scoreTable({doc,rows,items,evidence,owner,context,selected,boolean},result);
-     measuredManuscripts.set(doc,data);
-     return data
-   }).finally(()=>{
-     reader.close();
-     if(scoreRequest===request)scoreRequest=null
+     replayLines,boolean:active.boolean,stepUses:true,incremental:true};
+   job.promise=reader.scores(draft,addresses).then(result=>{
+     job.done=true;
+     // Release the Python heap after inactivity. Keep the small score table.
+     job.timer=setTimeout(()=>{reader.close();job.reader=null},45000);
+     return result
+   },error=>{
+     if(scoreRequest===job)clearScoreRequest();
+     throw error
    })
  }
- const request=scoreRequest,listener=progress||(()=>{});
- request.listeners.add(listener);
- return {promise:request.promise,release(){
-   request.listeners.delete(listener);
-   if(!request.listeners.size&&scoreRequest===request){scoreRequest=null;request.reader.close()}
+ const job=scoreRequest,listener=progress||(()=>{});
+ job.listeners.add(listener);
+ const promise=job.promise.then(result=>{
+   if(!currentReading(reading)||scoreRequest!==job)throw Error('The manuscript changed.');
+   const existing=measuredManuscripts.get(doc);
+   if(currentReading(existing,doc)&&existing.evidence===evidence)return existing;
+   const data=scoreTable(reading,movedScores(result,move));
+   measuredManuscripts.set(doc,data);
+   return data
+ });
+ return {promise,release(){
+   job.listeners.delete(listener);
+   if(!job.listeners.size&&!job.done&&scoreRequest===job)clearScoreRequest()
  }}
 }
 function requestCurrentScores(){
@@ -152786,14 +153026,14 @@ function requestCurrentScores(){
 }
 const {depthBand}=ADAArgumentComplexity;
 function measuredStepUses(rows){
- return rows===viewScores?.rows&&currentReading(viewScores)?viewScores.result?.stepUses:pendingRankData(rows)?.measured
+ return rows===viewScores?.rows&&currentReading(viewScores)?viewScores.stepUses:pendingRankData(rows)?.measured
 }
 function measuredObservations(reading,assigned){
- if(!reading.result.stepUses)return;
+ if(!reading.stepUses)return;
  const addresses=observedAddresses(reading.rows,assigned?.labels);
  if(!addresses.size)return;
  const steps=[];
- for(const [step,uses] of Object.entries(reading.result.stepUses)){
+ for(const [step,uses] of Object.entries(reading.stepUses)){
    const address=uses.find(n=>addresses.has(n));
    if(address)steps.push([step,addresses.get(address)])
  }
@@ -152801,10 +153041,14 @@ function measuredObservations(reading,assigned){
 }
 function assignedDepthClasses(reading,cuts,metric='depthUnits'){
  const labels=new Map();
+ // A missing measurement is not a request to clear a saved label. Use
+ // only a classification bound to the exact same source on disk.
+ const saved=reading.claims.some(c=>c[metric]==null)&&savedDepthLabels(reading.rows);
  let classes='';
  for(const claim of reading.claims){
    const {stamp}=claim;
-   const band=depthBand(claim[metric],cuts);
+   let band=depthBand(claim[metric],cuts);
+   if(band<0&&saved)band=depthNames.indexOf(saved.get(stamp));
    classes+=band<0?'-':String(band);
    if(band>=0)labels.set(stamp,depthNames[band])
  }
@@ -152839,15 +153083,19 @@ function showMeasuredScores(reading,choice=active.displays.depthClasses){
  const observationUses=measuredObservations(reading,assigned);
  const changed=assigned&&(choice.source!==assigned.settings.source||choice.classes!==assigned.settings.classes||!choice.stamps);
  if(labels?.size!==assigned?.labels.size){repaintTheoryScores(true);return}
- if((changed||JSON.stringify(observationUses)!==JSON.stringify(active.displays.observationUses))&&
-    active.source===reading.doc.toString())
-   saveDisplays({...active.displays,depthClasses:assigned?.settings,observationUses});
+ if(changed||JSON.stringify(observationUses)!==JSON.stringify(active.displays.observationUses)){
+   const next={...active.displays,depthClasses:assigned?.settings,observationUses};
+   // A cache hit can beat the draft save timer. Include the new signature
+   // in that save, without writing the document twice while typing.
+   if(pendingSave)active.displays=displayData(next)||active.displays;
+   else if(active.source===reading.doc.toString())saveDisplays(next)
+ }
  repaintTheoryScores(!!choice||displayNumbering(reading.rows).hasObservations)
 }
 function scheduleTheoryScores(delay=0){
  clearTimeout(scoreTimer);
  const generation=++scoreGeneration;
- if(scoreRequest&&!currentReading(scoreRequest))scoreRequest.reader.close();
+ if(scoreRequest&&!sameScoreContext(scoreRequest))clearScoreRequest();
  if(viewScores&&!currentReading(viewScores))viewScores=null;
  if(!editor||(!scoresVisible&&!active.displays.depthClasses&&
    ![...importedSource.values()].some(rows=>importsWithObservations.has(rows))))return;
@@ -153102,8 +153350,11 @@ function depthClassControls(panel,reading,chart){
  function saveChoice(values){
    if(!currentReading(reading)){close();blink('The manuscript changed. Reopen Classify theorems.');return}
    const assigned=values&&assignedDepthClasses(reading,values,metric);
-   if(!saveDisplays({...active.displays,depthClasses:assigned?.settings,
-     observationUses:measuredObservations(reading,assigned)}))return;
+   const settings={...active.displays,depthClasses:assigned?.settings,
+     observationUses:measuredObservations(reading,assigned)};
+   // Storage can be full even after valid settings took effect in memory.
+   // Keep the draft warning, but still render the confirmed classification.
+   if(!saveDisplays(settings)&&!displayData(settings))return;
    viewScores={...reading,labels:assigned?.labels??null};
    close();
    repaintTheoryScores(true)
@@ -154236,7 +154487,7 @@ function requestCheck(manual=false,force=false,pythonReplay=false,uniformOnly=fa
  manualRequest=manual;
  // Let a still-valid search finish once, then check the newly queued tail.
  if(running&&running.importSet!==importSet){clearClock();boot()}
- if(!ready||outputView.doc!==active||outputView.imports!==importSet){
+ if((force||!proofRecord)&&(!ready||outputView.doc!==active||outputView.imports!==importSet)){
    const first=structure(editor.state.doc).rows.findIndex(r=>completedText(r));
    setVerification(first<0?null:activity(first))
  }
@@ -154855,7 +155106,7 @@ function structureProofs(report,view){
  }
  return index
 }
-function showStructureReport(report,layout,notify=true){
+function showStructureReport(report,layout,notify=true,input){
  const lines=report.structureLines,theorems=new Map();
  for(const u of layout.units){
    if(!proofClaim(layout.meta[u.claim]))continue;
@@ -154866,6 +155117,13 @@ function showStructureReport(report,layout,notify=true){
  clearTimeout(structureTimer);
  const view=currentProofView(),proofs=structureProofs(report,view);
  const replay=JSON.stringify(view?.replayLines??{});
+ // Keep just the latest complete inspection. A draft, a failed scan or a
+ // partial check cannot supply evidence for another document revision.
+ previousInspection=report.saturationBadge==null?null:{
+   owner:active,selected:sources,context:importSet,boolean:active.boolean,
+   input:input??inspectionInput(layout.plan,structureLayout(layout.meta,layout.plan),structureScanOptions(layout.plan)),
+   report
+ };
  editor.dispatch({effects:structureEffect.of({report,imports:importSet,theorems,replay,proofs})});
  if(notify)window.dispatchEvent(new Event('ada-structure-ready'))
 }
@@ -154924,6 +155182,28 @@ function structureScanOptions(plan){
  return Object.keys(steps).length?{structureReplay:steps,strictInsertion:true}:{}
 }
 
+// A comment can move every subsequent address. Match the commands and
+// replay recipes just as for depth, then check which commands belong to
+// each printed line and each sentence. Ignore only uninspected positions.
+let previousInspection;
+function inspectionInput(plan,shape,options){
+ const commands=scorePlan(plan,options.structureReplay,[]);
+ const formal=new Set(commands.numbers),offsets=[0];
+ for(const n of plan.numbers)offsets.push(offsets.at(-1)+Number(formal.has(String(n))));
+ const spans=shape.lines.filter(Boolean).map(line=>line.steps?
+   line.steps.map(s=>s&&[offsets[s[0]],offsets[s[1]+1]]):offsets[line.at]);
+ return {commands,spans:JSON.stringify(spans)}
+}
+function movedInspection(input,shape){
+ const prior=previousInspection;
+ if(!prior||shape.incomplete||!shape.content||prior.owner!==active||prior.context!==importSet||
+    prior.selected!==sources||prior.boolean!==active.boolean||prior.report.saturationKernel!==kernelVersion||
+    prior.input.spans!==input.spans||!scoreRemap(prior.input.commands,input.commands))return;
+ const graded=prior.report.structureLines.filter(Boolean);
+ let i=0;
+ return {...prior.report,structureLines:shape.lines.map(line=>line?graded[i++]:null)}
+}
+
 // With automatic proof checking off, or only a partial check, use a
 // separate read-only worker. It cannot insert steps, publish facts or
 // change the search worker's cache. Reuse its prefix across nearby edits.
@@ -154949,6 +155229,9 @@ function scanStructure(){
  if(!shape.lines.some(Boolean)){
    showStructureReport(structureReport(shape,[],kernelVersion,true),layout);return
  }
+ const options=structureScanOptions(plan),input=inspectionInput(plan,shape,options);
+ const moved=movedInspection(input,shape);
+ if(moved){showStructureReport(moved,layout,true,input);return}
  const current=()=>owner===active&&doc===editor.state.doc&&imports===importSet&&!liveStructure();
  if(structureWorker?.imports!==imports)stopStructureWorker();
  const reuse=!!structureWorker;
@@ -154965,7 +155248,7 @@ function scanStructure(){
    if(current())showStructureReport(structureReport(shape,[],kernelVersion,true),layout)
  }
  function send(){
-   engine.postMessage({id:'structure',boolean:active.boolean,seconds:0,searchLines:[],...structureScanOptions(plan),
+   engine.postMessage({id:'structure',boolean:active.boolean,seconds:0,searchLines:[],...options,
      lines:plan.lines,numbers:plan.numbers,...(reuse?{previous:'structure'}:{imports:importPayload})})
  }
  engine.onerror=engine.onmessageerror=fail;
@@ -154975,7 +155258,7 @@ function scanStructure(){
    if(m.kind==='failed'||m.importError){fail();return}
    if(m.kind!=='result')return;
    session.busy=false;
-   if(current())showStructureReport(structureReport(shape,m.rows||[],kernelVersion,true),layout);
+   if(current())showStructureReport(structureReport(shape,m.rows||[],kernelVersion,true),layout,true,input);
    session.timer=setTimeout(()=>{if(session===structureWorker)stopStructureWorker()},30000)
  };
  if(reuse)send();else engine.postMessage({packed,sources})
@@ -155274,7 +155557,7 @@ function setAutoRecheck(enabled){
  clearTimeout(autoTimer);
  syncAutoRecheck();
  save();
- if(store.auto)requestCheck(false);
+ if(store.auto){if(!confirmedManuscript())requestCheck(false)}
  else if(!running&&!queued){
    if(editor.state.field(verification)?.phase==='checking'){setVerification();busy(false)}
    if(!lastResult&&$('#banner').classList.contains('dirty'))summary('dirty','Choose Check edit to verify pending changes.')
@@ -156888,6 +157171,24 @@ function scopeEdit(task,message,plan){
  message.searchLines=requests;
  task.editedEntry=last;
  if(last)setVerification(activity(last.source))
+}
+// A cut is a position, not evidence that the command which moved into
+// that position needs a check. Keep a real marker on its original line.
+function movedVerification(previous,tr){
+ if(!previous||previous.index>=tr.startState.doc.lines)return null;
+ const before=tr.startState.doc.line(previous.index+1);
+ const after=tr.newDoc.lineAt(tr.changes.mapPos(before.from,1));
+ if(before.text!==after.text)return null;
+ return activity(after.number-1,previous.phase)
+}
+function confirmedManuscript(){
+ if(running||queued||typedTheorem||proofRecord?.owner!==active||proofRecord.importSet!==importSet)return false;
+ const view=currentProofView();
+ if(!view?.states.includes('confirmed')||view.states.some(s=>s&&s!=='confirmed')||
+    view.context!==proofContext()||view.layout.meta.some(unfinishedLine))return false;
+ if(view===proofRecord.base)return true;
+ const diff=compareLocal(proofRecord.base.layout,view.layout);
+ return !diff.statements.size&&!diff.proofs.size&&!diff.removed.size
 }
 function checkPayload(task,expand=false,plan=checkingPlan(task),key=null){
  const same=!task.pythonReplay&&sent&&sent.importSet===task.importSet&&sent.boolean===task.boolean;

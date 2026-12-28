@@ -210,8 +210,11 @@ function depthClassControls(panel,reading,chart){
  function saveChoice(values){
    if(!currentReading(reading)){close();blink('The manuscript changed. Reopen Classify theorems.');return}
    const assigned=values&&assignedDepthClasses(reading,values,metric);
-   if(!saveDisplays({...active.displays,depthClasses:assigned?.settings,
-     observationUses:measuredObservations(reading,assigned)}))return;
+   const settings={...active.displays,depthClasses:assigned?.settings,
+     observationUses:measuredObservations(reading,assigned)};
+   // Storage can be full even after valid settings took effect in memory.
+   // Keep the draft warning, but still render the confirmed classification.
+   if(!saveDisplays(settings)&&!displayData(settings))return;
    viewScores={...reading,labels:assigned?.labels??null};
    close();
    repaintTheoryScores(true)

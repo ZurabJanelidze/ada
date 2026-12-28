@@ -3,14 +3,37 @@
 let scoresVisible=false,viewScores=null,scoreTimer,scoreRequest,scoreGeneration=0;
 const scoreRedraw=StateEffect.define(),scorePreference='ada-editor-margin-scores';
 try{scoresVisible=localStorage.getItem(scorePreference)==='true'}catch{}
-function currentReading(reading,doc=editor?.state.doc){
- return !!reading&&reading.doc===doc&&reading.owner===active&&reading.context===importSet&&
+function sameScoreContext(reading){
+ return !!reading&&reading.owner===active&&reading.context===importSet&&
    reading.selected===sources&&reading.boolean===active.boolean
+}
+function currentReading(reading,doc=editor?.state.doc){
+ return sameScoreContext(reading)&&reading.doc===doc
 }
 // Moving a paragraph must not discard the presentation of later results.
 // Match by the surviving source positions, never by a reused statement number.
 // These pending labels are only for display until scores arrive.
 const pendingRanks=new WeakMap();
+// Mapping surviving positions cannot recover a deleted heading on Undo.
+// Keep its presentation with the isolated deletion, including implicit
+// omissions. This has no effect on proof results or the verification plan.
+const restoreRanks=StateEffect.define();
+const rankHistory=invertedEffects.of(tr=>{
+ if(!tr.docChanged||!tr.isUserEvent('input.notebook.delete')&&
+    !tr.effects.some(e=>e.is(restoreRanks)))return [];
+ const {depthClasses:choice,observationUses}=active.displays;
+ if(!choice&&!observationUses)return [];
+ const rows=structure(tr.startState.doc).rows,labels=displayNumbering(rows).depthLabels;
+ const source=depthDisplaySource(rows);
+ let measured=measuredStepUses(rows);
+ if(!measured&&observationUses?.source===source){
+   const addresses=new Map([...observedAddresses(rows,labels)].map(([n,stamp])=>[stamp,n]));
+   measured=Object.fromEntries(observationUses.steps.filter(([,stamp])=>addresses.has(stamp))
+     .map(([step,stamp])=>[step,[addresses.get(stamp)]]))
+ }
+ return [restoreRanks.of({owner:active.id,context:importSet,source,labels,measured,
+   metric:choice?.metric,limits:choice?.limits.join()})]
+});
 function pendingRankData(rows){
  const data=pendingRanks.get(rows);
  if(data&&data.owner===active&&data.context===importSet&&data.choice===active.displays.depthClasses)return data
@@ -21,6 +44,17 @@ function retainRanks(tr){
  if(!choice&&![...importedSource.values()].some(s=>importsWithObservations.has(s)))return;
  const doc=tr.startState.doc,prior=structure(doc).rows,oldLabels=displayNumbering(prior).depthLabels;
  const rows=changedStructure(tr).rows,labels=new Map();
+ const restored=tr.effects.find(e=>e.is(restoreRanks))?.value;
+ if(restored&&restored.owner===active.id&&restored.context===importSet&&
+    restored.metric===choice?.metric&&restored.limits===choice?.limits.join()&&
+    restored.source===depthDisplaySource(rows)){
+   pendingRanks.set(rows,{owner:active,context:importSet,choice,labels:restored.labels,measured:restored.measured});
+   return
+ }
+ if(choice&&(tr.isUserEvent('undo')||tr.isUserEvent('redo'))){
+   const saved=depthLabelsFromFile(rows,choice);
+   if(saved){pendingRanks.set(rows,{owner:active,context:importSet,choice,labels:saved});return}
+ }
  const uses=measuredStepUses(prior),saved=!uses&&active.displays.observationUses;
  const recorded=saved&&saved.source===depthDisplaySource(prior)?new Map(saved.steps):null;
  const positions=[];
@@ -152,40 +186,103 @@ function scoreTable(reading,result){
    }
    margin.set(i,marginScore(total,null,r.cluster.kind))
  }
- return {...reading,result,margin,claims}
+ // A missing replay can leave individual proof steps unmeasured. Keep
+ // recorded implicit uses for the same manuscript as display data only.
+ const stored=active.displays.observationUses;
+ let stepUses=result.stepUses;
+ if(result.theoryUnits==null&&stored?.source===depthDisplaySource(rows)){
+   const addresses=new Map([...observedAddresses(rows,savedDepthLabels(rows))].map(([n,stamp])=>[stamp,n]));
+   stepUses={...stepUses};
+   for(const [step,stamp] of stored.steps)if(addresses.has(stamp))stepUses[step]??=[addresses.get(stamp)]
+ }
+ return {...reading,result,margin,claims,stepUses}
+}
+// Compare the actual commands in order. Comments can move every following
+// address, including the addresses of implicit premises and replay recipes.
+function scorePlan(plan,replayLines,addresses){
+ const numbers=[],lines=[],replays=[];
+ for(const [k,line] of plan.lines.entries()){
+   // The reader also scans for reserved witness spellings before parsing.
+   if(/^\s*(?:$|#|\/\/)/.test(line)&&!/calling the witness /i.test(line))continue;
+   const n=String(plan.numbers[k]);
+   numbers.push(n);lines.push(line);replays.push(replayLines?.[n])
+ }
+ return {numbers,lines,addresses:addresses.map(String),replays:JSON.stringify(replays)}
+}
+function scoreRemap(before,after){
+ if(before.lines.length!==after.lines.length||before.replays!==after.replays||
+    before.addresses.length!==after.addresses.length)return;
+ const move=new Map(before.numbers.map((n,i)=>[n,after.numbers[i]]));
+ if(move.size!==before.numbers.length||new Set(after.numbers).size!==move.size||
+    before.addresses.some((n,i)=>move.get(n)!==after.addresses[i]))return;
+ let unresolved=false;
+ for(const [i,line] of before.lines.entries()){
+   const mapped=localReferences(line,n=>{
+     if(!move.has(n))unresolved=true;
+     return '@'+move.get(n)
+   });
+   if(unresolved||mapped!==after.lines[i])return
+ }
+ return move
+}
+function movedScores(result,move){
+ if(!move||[...move].every(([a,b])=>a===b))return result;
+ const address=n=>move.get(n)??n;
+ const remap=(data,refs)=>Object.fromEntries(Object.entries(data).map(([n,v])=>
+   [address(n),refs?v.map(address):v]));
+ return {...result,values:remap(result.values,false),uses:remap(result.uses,true),
+   stepUses:result.stepUses&&remap(result.stepUses,true)}
+}
+function clearScoreRequest(){
+ const prior=scoreRequest;
+ scoreRequest=null;
+ clearTimeout(prior?.timer);
+ prior?.reader?.close()
 }
 function scoreRequestFor(doc,rows,plan,items,progress){
  const replayLines=structureScanOptions(plan).structureReplay,evidence=JSON.stringify(replayLines||{});
- const match=r=>currentReading(r,doc)&&r.evidence===evidence;
  const cached=measuredManuscripts.get(doc);
- if(match(cached))return {promise:Promise.resolve(cached),release(){}};
- if(!match(scoreRequest)){
-   scoreRequest?.reader.close();
-   const listeners=new Set(),reader=complexitySession(sources,(_,done)=>{
-     for(const notify of listeners)notify(done)
+ if(currentReading(cached,doc)&&cached.evidence===evidence)return {promise:Promise.resolve(cached),release(){}};
+ const reading={doc,rows,items,evidence,context:importSet,selected:sources,owner:active,boolean:active.boolean};
+ const addresses=items.map(i=>rows[i].n);
+ for(const r of rows)if(r.cmd==='theory'&&!r.depth)addresses.push(r.n);
+ const input=scorePlan(plan,replayLines,addresses);
+ if(scoreRequest&&!sameScoreContext(scoreRequest))clearScoreRequest();
+ const move=scoreRequest&&scoreRemap(scoreRequest.input,input);
+ if(!move){
+   // Only reuse an idle reader. A pending worker has one response handler.
+   if(scoreRequest&&!scoreRequest.done)clearScoreRequest();
+   clearTimeout(scoreRequest?.timer);
+   const reader=scoreRequest?.reader||complexitySession(sources,(_,done)=>{
+     if(scoreRequest?.reader===reader)for(const notify of scoreRequest.listeners)notify(done)
    });
-   const request=scoreRequest={doc,rows,items,evidence,context:importSet,selected:sources,
-     owner:active,boolean:active.boolean,reader,listeners};
+   const job=scoreRequest={owner:active,context:importSet,selected:sources,boolean:active.boolean,
+     input,reader,listeners:new Set()};
    const draft={id:'editor:draft',lines:plan.lines,numbers:plan.numbers,imports:complexityImports(),
-     replayLines,boolean:active.boolean,stepUses:true};
-   const addresses=items.map(i=>rows[i].n);
-   for(const r of rows)if(r.cmd==='theory'&&!r.depth)addresses.push(r.n);
-   request.promise=reader.scores(draft,addresses).then(result=>{
-     if(!currentReading(request))throw Error('The manuscript changed.');
-     const {owner,context,selected,boolean}=request;
-     const data=scoreTable({doc,rows,items,evidence,owner,context,selected,boolean},result);
-     measuredManuscripts.set(doc,data);
-     return data
-   }).finally(()=>{
-     reader.close();
-     if(scoreRequest===request)scoreRequest=null
+     replayLines,boolean:active.boolean,stepUses:true,incremental:true};
+   job.promise=reader.scores(draft,addresses).then(result=>{
+     job.done=true;
+     // Release the Python heap after inactivity. Keep the small score table.
+     job.timer=setTimeout(()=>{reader.close();job.reader=null},45000);
+     return result
+   },error=>{
+     if(scoreRequest===job)clearScoreRequest();
+     throw error
    })
  }
- const request=scoreRequest,listener=progress||(()=>{});
- request.listeners.add(listener);
- return {promise:request.promise,release(){
-   request.listeners.delete(listener);
-   if(!request.listeners.size&&scoreRequest===request){scoreRequest=null;request.reader.close()}
+ const job=scoreRequest,listener=progress||(()=>{});
+ job.listeners.add(listener);
+ const promise=job.promise.then(result=>{
+   if(!currentReading(reading)||scoreRequest!==job)throw Error('The manuscript changed.');
+   const existing=measuredManuscripts.get(doc);
+   if(currentReading(existing,doc)&&existing.evidence===evidence)return existing;
+   const data=scoreTable(reading,movedScores(result,move));
+   measuredManuscripts.set(doc,data);
+   return data
+ });
+ return {promise,release(){
+   job.listeners.delete(listener);
+   if(!job.listeners.size&&!job.done&&scoreRequest===job)clearScoreRequest()
  }}
 }
 function requestCurrentScores(){
@@ -194,14 +291,14 @@ function requestCurrentScores(){
 }
 const {depthBand}=ADAArgumentComplexity;
 function measuredStepUses(rows){
- return rows===viewScores?.rows&&currentReading(viewScores)?viewScores.result?.stepUses:pendingRankData(rows)?.measured
+ return rows===viewScores?.rows&&currentReading(viewScores)?viewScores.stepUses:pendingRankData(rows)?.measured
 }
 function measuredObservations(reading,assigned){
- if(!reading.result.stepUses)return;
+ if(!reading.stepUses)return;
  const addresses=observedAddresses(reading.rows,assigned?.labels);
  if(!addresses.size)return;
  const steps=[];
- for(const [step,uses] of Object.entries(reading.result.stepUses)){
+ for(const [step,uses] of Object.entries(reading.stepUses)){
    const address=uses.find(n=>addresses.has(n));
    if(address)steps.push([step,addresses.get(address)])
  }
@@ -209,10 +306,14 @@ function measuredObservations(reading,assigned){
 }
 function assignedDepthClasses(reading,cuts,metric='depthUnits'){
  const labels=new Map();
+ // A missing measurement is not a request to clear a saved label. Use
+ // only a classification bound to the exact same source on disk.
+ const saved=reading.claims.some(c=>c[metric]==null)&&savedDepthLabels(reading.rows);
  let classes='';
  for(const claim of reading.claims){
    const {stamp}=claim;
-   const band=depthBand(claim[metric],cuts);
+   let band=depthBand(claim[metric],cuts);
+   if(band<0&&saved)band=depthNames.indexOf(saved.get(stamp));
    classes+=band<0?'-':String(band);
    if(band>=0)labels.set(stamp,depthNames[band])
  }
@@ -247,15 +348,19 @@ function showMeasuredScores(reading,choice=active.displays.depthClasses){
  const observationUses=measuredObservations(reading,assigned);
  const changed=assigned&&(choice.source!==assigned.settings.source||choice.classes!==assigned.settings.classes||!choice.stamps);
  if(labels?.size!==assigned?.labels.size){repaintTheoryScores(true);return}
- if((changed||JSON.stringify(observationUses)!==JSON.stringify(active.displays.observationUses))&&
-    active.source===reading.doc.toString())
-   saveDisplays({...active.displays,depthClasses:assigned?.settings,observationUses});
+ if(changed||JSON.stringify(observationUses)!==JSON.stringify(active.displays.observationUses)){
+   const next={...active.displays,depthClasses:assigned?.settings,observationUses};
+   // A cache hit can beat the draft save timer. Include the new signature
+   // in that save, without writing the document twice while typing.
+   if(pendingSave)active.displays=displayData(next)||active.displays;
+   else if(active.source===reading.doc.toString())saveDisplays(next)
+ }
  repaintTheoryScores(!!choice||displayNumbering(reading.rows).hasObservations)
 }
 function scheduleTheoryScores(delay=0){
  clearTimeout(scoreTimer);
  const generation=++scoreGeneration;
- if(scoreRequest&&!currentReading(scoreRequest))scoreRequest.reader.close();
+ if(scoreRequest&&!sameScoreContext(scoreRequest))clearScoreRequest();
  if(viewScores&&!currentReading(viewScores))viewScores=null;
  if(!editor||(!scoresVisible&&!active.displays.depthClasses&&
    ![...importedSource.values()].some(rows=>importsWithObservations.has(rows))))return;

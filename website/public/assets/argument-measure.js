@@ -6,7 +6,7 @@
   function load(){
     if(!bundle)bundle=new Promise((resolve,reject)=>{
       const s=document.createElement('script');
-      s.src='assets/argument-runtime.js?v=4';
+      s.src='assets/argument-runtime.js?v=5';
       s.onload=resolve;
       s.onerror=()=>{bundle=null;reject(Error('Could not load the ADA expression reader.'))};
       document.head.append(s);
@@ -17,7 +17,7 @@
   // written to this cache. Failure of optional storage leaves scoring intact.
   async function key(plan){
     if(!globalThis.crypto?.subtle)return;
-    const data=new TextEncoder().encode('argument-v4\n'+JSON.stringify(plan));
+    const data=new TextEncoder().encode('argument-v5\n'+JSON.stringify(plan));
     const digest=await crypto.subtle.digest('SHA-256',data);
     return Array.from(new Uint8Array(digest),v=>v.toString(16).padStart(2,'0')).join('');
   }

@@ -135,7 +135,7 @@ function structureProofs(report,view){
  }
  return index
 }
-function showStructureReport(report,layout,notify=true){
+function showStructureReport(report,layout,notify=true,input){
  const lines=report.structureLines,theorems=new Map();
  for(const u of layout.units){
    if(!proofClaim(layout.meta[u.claim]))continue;
@@ -146,6 +146,13 @@ function showStructureReport(report,layout,notify=true){
  clearTimeout(structureTimer);
  const view=currentProofView(),proofs=structureProofs(report,view);
  const replay=JSON.stringify(view?.replayLines??{});
+ // Keep just the latest complete inspection. A draft, a failed scan or a
+ // partial check cannot supply evidence for another document revision.
+ previousInspection=report.saturationBadge==null?null:{
+   owner:active,selected:sources,context:importSet,boolean:active.boolean,
+   input:input??inspectionInput(layout.plan,structureLayout(layout.meta,layout.plan),structureScanOptions(layout.plan)),
+   report
+ };
  editor.dispatch({effects:structureEffect.of({report,imports:importSet,theorems,replay,proofs})});
  if(notify)window.dispatchEvent(new Event('ada-structure-ready'))
 }
@@ -204,6 +211,28 @@ function structureScanOptions(plan){
  return Object.keys(steps).length?{structureReplay:steps,strictInsertion:true}:{}
 }
 
+// A comment can move every subsequent address. Match the commands and
+// replay recipes just as for depth, then check which commands belong to
+// each printed line and each sentence. Ignore only uninspected positions.
+let previousInspection;
+function inspectionInput(plan,shape,options){
+ const commands=scorePlan(plan,options.structureReplay,[]);
+ const formal=new Set(commands.numbers),offsets=[0];
+ for(const n of plan.numbers)offsets.push(offsets.at(-1)+Number(formal.has(String(n))));
+ const spans=shape.lines.filter(Boolean).map(line=>line.steps?
+   line.steps.map(s=>s&&[offsets[s[0]],offsets[s[1]+1]]):offsets[line.at]);
+ return {commands,spans:JSON.stringify(spans)}
+}
+function movedInspection(input,shape){
+ const prior=previousInspection;
+ if(!prior||shape.incomplete||!shape.content||prior.owner!==active||prior.context!==importSet||
+    prior.selected!==sources||prior.boolean!==active.boolean||prior.report.saturationKernel!==kernelVersion||
+    prior.input.spans!==input.spans||!scoreRemap(prior.input.commands,input.commands))return;
+ const graded=prior.report.structureLines.filter(Boolean);
+ let i=0;
+ return {...prior.report,structureLines:shape.lines.map(line=>line?graded[i++]:null)}
+}
+
 // With automatic proof checking off, or only a partial check, use a
 // separate read-only worker. It cannot insert steps, publish facts or
 // change the search worker's cache. Reuse its prefix across nearby edits.
@@ -229,6 +258,9 @@ function scanStructure(){
  if(!shape.lines.some(Boolean)){
    showStructureReport(structureReport(shape,[],kernelVersion,true),layout);return
  }
+ const options=structureScanOptions(plan),input=inspectionInput(plan,shape,options);
+ const moved=movedInspection(input,shape);
+ if(moved){showStructureReport(moved,layout,true,input);return}
  const current=()=>owner===active&&doc===editor.state.doc&&imports===importSet&&!liveStructure();
  if(structureWorker?.imports!==imports)stopStructureWorker();
  const reuse=!!structureWorker;
@@ -245,7 +277,7 @@ function scanStructure(){
    if(current())showStructureReport(structureReport(shape,[],kernelVersion,true),layout)
  }
  function send(){
-   engine.postMessage({id:'structure',boolean:active.boolean,seconds:0,searchLines:[],...structureScanOptions(plan),
+   engine.postMessage({id:'structure',boolean:active.boolean,seconds:0,searchLines:[],...options,
      lines:plan.lines,numbers:plan.numbers,...(reuse?{previous:'structure'}:{imports:importPayload})})
  }
  engine.onerror=engine.onmessageerror=fail;
@@ -255,7 +287,7 @@ function scanStructure(){
    if(m.kind==='failed'||m.importError){fail();return}
    if(m.kind!=='result')return;
    session.busy=false;
-   if(current())showStructureReport(structureReport(shape,m.rows||[],kernelVersion,true),layout);
+   if(current())showStructureReport(structureReport(shape,m.rows||[],kernelVersion,true),layout,true,input);
    session.timer=setTimeout(()=>{if(session===structureWorker)stopStructureWorker()},30000)
  };
  if(reuse)send();else engine.postMessage({packed,sources})

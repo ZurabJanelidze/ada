@@ -43,7 +43,7 @@
 .nbPaper .nbCommentMark{font:600 9px/1.2 system-ui;color:#62606b}
 .nbPaper .nbSide[data-current] .nbCommentMark{color:var(--green)}
 .nbPaper .nbSide{position:absolute;display:flex;align-items:center;z-index:2;font:500 8px/1 system-ui;gap:2px;top:0;color:#5f5f69}
-.nbPaper .nbLeft{left:2px;width:61px;justify-content:flex-end}
+.nbPaper .nbLeft{left:2px;width:65px;justify-content:flex-end;gap:1px}
 .nbPaper .nbRight{right:3px;width:60px;justify-content:flex-start}
 .nbPaper .nbRight:has(.nbTheoryScore){width:64px;flex-wrap:wrap;row-gap:0}
 .nbPaper .nbTheoryScore{display:flex;gap:4px;flex-basis:100%;min-width:0;font:600 8px/1 system-ui;font-variant-numeric:tabular-nums;color:#44405a}
@@ -54,8 +54,10 @@
 .nbPaper .nbSide .structureBadge,.nbPaper .nbSide .adaQedBadge{height:12px;width:12px;min-width:12px;flex:none;font-size:7px;vertical-align:middle}
 #languageView .nbSide .nbNumber{font:8px/1.2 system-ui;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums;max-width:35px}
 #languageView .nbSide[data-current] .nbNumber{font-weight:750;color:var(--green)}
-#languageView .nbSide .nbInsert{opacity:0;font-size:11px;line-height:10px;padding:0 2px}
-#languageView .nbSide:is(:hover,:focus-within,[data-current],[data-hover]) .nbInsert{opacity:1}
+#languageView .nbLeft button:is(.nbInsert,.nbDelete){opacity:0;pointer-events:none;flex:none;width:13px;height:13px;font:500 13px/1 system-ui;padding:0}
+#languageView .nbLeft:is(:hover,:focus-within,[data-current],[data-hover]) :is(.nbInsert,.nbDelete){opacity:1;pointer-events:auto}
+#languageView .nbLeft .nbDelete svg{display:block;width:10px;height:10px}
+#languageView .nbLeft button.nbDelete:is(:hover,:focus-visible){color:#af1840;background:#ffedf1}
 .nbCoverTools{position:absolute;top:0;left:4px;width:60px;font:500 8px/1.35 system-ui;color:#565462}
 #languageView .nbCoverTools button[data-current]{color:var(--green);font-weight:750}
 #languageView .nbAdd{position:absolute;left:9px;width:54px;justify-content:end;padding:3px 4px;font:600 8px/1.3 system-ui;color:var(--green)}
@@ -73,7 +75,7 @@
  .nbBook{padding-top:10px;gap:10px}
  .nbPaper .nbSide,.nbPaper .nbCoverTools{font-size:10px}
 }
-@media(hover:none){#languageView .nbSide .nbInsert{opacity:1}}
+@media(hover:none){#languageView .nbLeft button:is(.nbInsert,.nbDelete){opacity:1;pointer-events:auto}}
 #languageView .nbSide button.nbWarning{color:#ae6500;padding:0 1px}
 #languageView .nbSide button.nbWarning[data-severity=error]{color:#bc1745}
 #languageView .nbSide button.nbWarning svg{display:block;width:11px;height:11px;stroke-width:2.3}

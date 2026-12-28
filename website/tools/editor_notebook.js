@@ -629,6 +629,60 @@ class Notebook{
    this.start(i+1,0);
    this.refresh()
  }
+ deleteParagraph(r){
+   const i=r.key;
+   // Page layout can lag a line insertion, a deletion or an undo.
+   // Never act on the paragraph that happened to take the old position.
+   if(notebook!==this||active!==this.owner||this.edit?.composing||
+      this.places.get(i)?.[0]!==r||this.mapped?.lines!==this.doc.lines)return;
+   const doc=this.doc,line=doc.line(i+1),rows=structure(doc).rows;
+   const omitted=observationOmissions(rows);
+   if(omitted.hidden.has(rows[i]))return;
+   const attached=omitted.proofs.has(i)?
+     allProofDeletions(doc,new Set([i])).changes.filter(c=>c.from>=line.to||c.to<=line.from):[];
+   const remove=(includeProof=false)=>{
+     if(notebook!==this||active!==this.owner||this.doc!==doc){
+       blink('The manuscript changed. Select the paragraph again.');return
+     }
+     this.finish(false);
+     // Each range takes one separator. If the first line and its proof
+     // go together, consume the separator after the whole block instead.
+     const changes=includeProof?attached.slice():[];
+     let from=Math.max(0,line.from-1),to=line.to;
+     const next=changes.find(c=>c.from===to&&!c.insert);
+     if(next){to=next.to;changes.splice(changes.indexOf(next),1)}
+     if(!line.from&&to<doc.length)to++;
+     if(from===to){this.start(0,0);return}
+     changes.push({from,to,insert:''});
+     changes.sort((a,b)=>a.from-b.from);
+     this.writing=true;
+     try{
+       // Undo should return to this line even when it was only hovered.
+       if(doc.lineAt(editor.state.selection.main.head).number!==i+1)
+         editor.dispatch({selection:{anchor:line.from},annotations:Transaction.addToHistory.of(false)});
+       editor.dispatch({changes,userEvent:'input.notebook.delete',annotations:isolateHistory.of('full')})
+     }finally{this.writing=false}
+     const at=this.doc.lineAt(editor.state.selection.main.head).number-1;
+     const target=Math.min(this.doc.lines-1,at+(line.from?1:0));
+     this.start(target,target===at&&line.from?null:0,'navigate');
+     this.refresh();
+     blink('Paragraph deleted. Undo restores it.')
+   };
+   if(!attached.length&&!omitted.has(i))return remove();
+   // A single printed line can stand for an entire omitted derivation.
+   // Acknowledge hidden text before including any of it in a deletion.
+   showDialog('Delete line '+(i+1)+'?');
+   const actions=el('div','headingActions proofActions');
+   const cancel=button('Cancel',null,closeDialog);
+   const choice=(label,include)=>button(label,'trash-2',()=>{closeDialog();remove(include)},'batchDanger');
+   actions.append(el('span','grow'),cancel);
+   if(attached.length)actions.append(choice('Delete line only',false),choice('Delete with proof',true));
+   else actions.append(choice('Delete line',false));
+   body.append(el('p','',attached.length?
+     'This statement has a hidden proof on separate lines. Deleting only the statement leaves the proof in the manuscript.':
+     'This line includes hidden proof text. Deleting it removes the entire line, including that text.'),actions);
+   cancel.focus()
+ }
  updateMargins(all=false){
    // A completed check publishes all verdicts together, even when its
    // notification shares a frame with a local typing or scrolling update.
@@ -725,6 +779,12 @@ class Notebook{
        r.signature=sig;
        r.left.replaceChildren();r.right.replaceChildren();
        const n=nbButton(String(row.n||i+1),'Edit manuscript line '+(i+1),()=>this.start(r.key),'nbNumber');
+       if(r.hit){
+         const del=nbButton(null,'Delete paragraph on line '+(i+1),()=>this.deleteParagraph(r),'nbDelete');
+         del.append(icon('trash-2'));
+         del.onmousedown=e=>e.preventDefault();
+         r.left.append(del)
+       }
        r.left.append(nbButton('+','Insert a paragraph after this line',()=>this.insertAfter(r.key),'nbInsert'),n);
        if(comment){
          const mark=el('span','nbCommentMark','#');

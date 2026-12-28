@@ -233,7 +233,34 @@ def live_checks(html):
     html = once(html, marker, """   if(editing&&i===g.end&&g.interrupted)
      block.checks.push(put('!end-draft',g.number+'.0'));
 """ + marker)
-    html = once(html, "   if(store.auto&&text&&!rows[cut]?.paragraph?.interrupted)", "   if(store.auto&&text)")
+    marker = '   const cut=transactionCut(tr),rows=changedStructure(tr).rows;'
+    html = once(html, marker, marker + """
+   if(cut!==Infinity&&commentMove(tr))return movedVerification(previous,tr);""")
+    html = once(html, "   if(store.auto&&text&&!rows[cut]?.paragraph?.interrupted)", """   // A deletion can also move an unrelated statement into the cut.
+   // Wait for the dependency plan before highlighting an unchanged line.
+   const priorLine=text&&tr.startState.doc.lineAt(tr.changes.invertedDesc.mapPos(rows[cut].line.from,1));
+   if(store.auto&&text&&priorLine.text!==rows[cut].line.text)""")
+    # A restored prefix supplies context for a selective check. Only
+    # selected units belong to that check's progress and last-checked tick.
+    marker = ' const add=(at,index,sentence)=>{'
+    html = once(html, marker, marker + """
+   if(task.prefixEdits&&!task.prefixEdits.has(task.layout.owner[at]))return;""")
+    html = once(html, ' if(!ready||outputView.doc!==active||outputView.imports!==importSet){',
+                ' if((force||!proofRecord)&&(!ready||outputView.doc!==active||outputView.imports!==importSet)){')
+    html = once(html, ' if(store.auto)requestCheck(false);',
+                ' if(store.auto){if(!confirmedManuscript())requestCheck(false)}')
+    marker = '     running.rebase=layout;'
+    html = once(html, marker, """     // Progress packets still refer to the worker's original plan.
+     for(const item of running.verification?.entries||[]){
+       const line=update.startState.doc.line(item.source+1);
+       item.source=doc.lineAt(update.changes.mapPos(line.from,1)).number-1
+     }
+""" + marker)
+    html = once(html, ' }else localSave(m)\n}', """ }else{
+   localSave(m);
+   if(!running&&!queued&&editor.state.field(verification)?.phase==='checking')setVerification()
+ }
+}""")
     html = once(html, "     group.interrupted?'Finish the paragraph proof with QED before the next declaration.':\n", "")
     marker = "        if kind in ('blank', 'comment'):\n            continue\n        # Keep fast batches"
     html = once(html, marker, """        if source == '!end-draft' and number.endswith('.0') and not prefix:

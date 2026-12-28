@@ -136,6 +136,26 @@ def _align_inputs(argument, goal, recipe, refs):
 engine._saved_derivation = _align_inputs
 
 
+# A written "by citation" is encoded as a hinted Prove command. The
+# measurement reader has no search budget. If the optional replay was
+# dropped, try precisely the restatement against this argument's evidence.
+# Do not replace a recorded derivation or guess steps for other requests.
+_read_goal = engine._search_goal_body
+
+
+def _measure_goal(A, request, hints, row, seconds, number, report, similar, pattern, strict,
+                  choice_refs=None, *, nearby=None):
+    if (strict and not seconds and not similar and choice_refs is None
+            and row.get('hintRefs') == ['citation'] and '_saved_operations' not in row
+            and not row.get('checkedSteps')):
+        return _strict_replay(A, request, [['restate', str(request)]], None)
+    return _read_goal(A, request, hints, row, seconds, number, report, similar, pattern, strict,
+                      choice_refs, nearby=nearby)
+
+
+engine._search_goal_body = _measure_goal
+
+
 # A revision trial always refers to its own frozen reference manuscript.
 # Live measurements have a separate, single undo cursor in the editor worker.
 _revision = None

@@ -40,7 +40,7 @@ def editor_metrics(html, once):
     html = once(html, ' for(const [at,step] of list.entries()){\n   const depth=depthOf(step);',
                 ' for(const [at,step] of list.entries()){\n   if(omitted.has(step))continue;\n   const depth=depthOf(step);')
     html = once(html, 'sourceProofState,statuses,verification,numbering,',
-                'sourceProofState,statuses,verification,theoryScoreGutter,observationSteps,numbering,')
+                'sourceProofState,statuses,verification,theoryScoreGutter,rankHistory,observationSteps,numbering,')
     anchor = '   if(update.docChanged)scheduleStructure();'
     html = once(html, anchor, anchor + '''
    if(update.docChanged||update.transactions.some(t=>t.effects.some(e=>e.is(proofVerdicts))))

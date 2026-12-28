@@ -812,6 +812,10 @@ The **Theory → Complexity** chart has four sliders for **Observation**, **Lemm
 
 The `depthClasses` section of the `.ada` display header stores the metric, thresholds, canonical statement numbers, assigned classes and a source signature. Older depth-only choices still work. Inheriting theories use the saved labels. The measurement reader records the source of implicit premises as well as explicit references.
 
+Editing prose or adding a blank line preserves scores and confirmations when the formal commands and their references still match. A written **by citation** step without a saved replay can be measured when the kernel accepts the restatement from the available premises. Measuring never grants a confirmation.
+
+In Notebook, hover over a paragraph or place the caret in it to see **+** and the trash icon in the left margin. The trash icon deletes that manuscript line. If the line includes hidden proof text, the editor warns you first. For a separate hidden proof you can keep it or delete it with the statement. Use **Undo** or **⌘Z** (**Ctrl+Z** on Windows and Linux) to restore the deletion in one step.
+
 Notebook, Source, the wiki, PDF and LaTeX keep the statements and omit observation proofs and deductions that use observations. If every deduction in a completed proof uses an observation, the entire proof disappears, including the **Proof** heading and **QED**. **View → Show omitted proof steps** temporarily reveals the full proofs in Notebook and Source. The switch leaves print output unchanged. [ADA], the checked manuscript, the downloaded `.ada` file and Python replay retain every step.
 
 Theorem-definitions appear as **Definition** with their proofs intact and are excluded from the four groups. The source commands stay unchanged. Moving the cursor onto a heading reveals its editable command. Numbered references follow the display labels.

@@ -172,3 +172,21 @@ function scopeEdit(task,message,plan){
  task.editedEntry=last;
  if(last)setVerification(activity(last.source))
 }
+// A cut is a position, not evidence that the command which moved into
+// that position needs a check. Keep a real marker on its original line.
+function movedVerification(previous,tr){
+ if(!previous||previous.index>=tr.startState.doc.lines)return null;
+ const before=tr.startState.doc.line(previous.index+1);
+ const after=tr.newDoc.lineAt(tr.changes.mapPos(before.from,1));
+ if(before.text!==after.text)return null;
+ return activity(after.number-1,previous.phase)
+}
+function confirmedManuscript(){
+ if(running||queued||typedTheorem||proofRecord?.owner!==active||proofRecord.importSet!==importSet)return false;
+ const view=currentProofView();
+ if(!view?.states.includes('confirmed')||view.states.some(s=>s&&s!=='confirmed')||
+    view.context!==proofContext()||view.layout.meta.some(unfinishedLine))return false;
+ if(view===proofRecord.base)return true;
+ const diff=compareLocal(proofRecord.base.layout,view.layout);
+ return !diff.statements.size&&!diff.proofs.size&&!diff.removed.size
+}
