@@ -83,20 +83,23 @@
             </div>
             <button type="button" data-action="draw" id="ts-draw" aria-pressed="false">${icons.draw}<span>Draw region</span></button>
           </div>
-          <div id="ts-board" role="group" aria-label="Dependence graph" tabindex="0">
-            ${action('skip','Skip to part controls','Skip to part controls','ts-shortcut btn')}
-            <div id="ts-plane">
-              <svg id="ts-overlay" width="1" height="1" aria-hidden="true">
-                <defs>${marker('arrow','#b2bad6')}${marker('focus','#fff4ad')}</defs>
-                <g id="ts-regions"></g><g id="ts-edges"></g><g id="ts-ghost"></g>
-              </svg>
-              <div id="ts-nodes"></div>
+          <div class="ts-viewport">
+            <div id="ts-board" role="group" aria-label="Dependence graph" tabindex="0">
+              ${action('skip','Skip to part controls','Skip to part controls','ts-shortcut btn')}
+              <div id="ts-plane">
+                <svg id="ts-overlay" width="1" height="1" aria-hidden="true">
+                  <defs>${marker('arrow','#b2bad6')}${marker('focus','#fff4ad')}</defs>
+                  <g id="ts-regions"></g><g id="ts-edges"></g><g id="ts-ghost"></g>
+                </svg>
+                <div id="ts-nodes"></div>
+              </div>
+              <div id="ts-guide"></div>
+              <div class="ts-camera">
+                ${action('out','Zoom out',icons.less)}<span id="ts-zoom"></span>${action('in','Zoom in',icons.add)}
+                ${action('fit','Fit graph to window',icons.fit)}
+              </div>
             </div>
-            <div id="ts-guide"></div>
-            <div class="ts-camera">
-              ${action('out','Zoom out',icons.less)}<span id="ts-zoom"></span>${action('in','Zoom in',icons.add)}
-              ${action('fit','Fit graph to window',icons.fit)}
-            </div>
+            <section id="ts-contents" aria-labelledby="ts-contents-title" hidden></section>
           </div>
           <div id="ts-detail"></div>
         </div>
@@ -106,6 +109,8 @@
       <div id="ts-notice" role="alert" hidden><span></span>${action('hide','Dismiss message',icons.close)}</div>`;
     document.body.append(dialog);
     const board=$('board'),plane=$('plane'),aside=$('aside'),screen=$('screen');
+    const contents=$('contents');
+    let contentsTrigger=null;
     let phase='load',request=null,dirty=false;
     const history=[],future=[];
     let nodes=[],source=[],tops=[],leaves=[],edges=[],warnings=[],dependents=[],saved;
@@ -128,6 +133,7 @@
     const radius=i=>typeof i==='string'?20:({section:15,subsection:12,result:9}[nodes[i].kind]||10);
     const keyOf=el=>el.dataset.theory||Number(el.dataset.node);
     function changePhase(next){
+      closeContents();
       phase=next;
       $('work').hidden=$('tools').hidden=phase!=='graph';
       screen.hidden=phase==='graph';
@@ -157,7 +163,7 @@
     const observer=new ResizeObserver(()=>{
       if(phase==='graph'&&board.clientWidth&&!drag&&board.clientWidth!==lastWidth){
         lastWidth=board.clientWidth;fit();
-      }
+      }else dockContents();
     });
     observer.observe(board);
     function guard(event){
@@ -168,9 +174,17 @@
       window.removeEventListener('beforeunload',guard);
       observer.disconnect();request?.abort();dialog.remove();
     });
-    dialog.addEventListener('cancel',e=>{e.preventDefault();if(draw){draw=false;renderAside();toolbar()}else dismiss()});
+    dialog.addEventListener('cancel',e=>{
+      e.preventDefault();
+      if(!contents.hidden)closeContents(true);
+      else if(draw){draw=false;renderAside();toolbar()}
+      else dismiss();
+    });
     dialog.addEventListener('keydown',e=>{
       e.stopPropagation();
+      if(e.key==='Escape'&&!contents.hidden){
+        e.preventDefault();closeContents(true);return;
+      }
       if(e.target.matches('input,textarea,select')||phase!=='graph')return;
       if(!drag&&(e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();undo(e.shiftKey)}
       if(e.key==='Escape'&&drag){e.preventDefault();endDrag(true)}
@@ -394,6 +408,7 @@
       plane.style.setProperty('--ts-enlarge',Math.min(5,Math.max(1,.95/point.z)));
       plane.classList.toggle('ts-dense',point.z<.48&&graph().size>30);
       $('zoom').textContent=Math.round(point.z*100)+'%';
+      dockContents();
     }
     function fit(){
       if(!graph().size)return;
@@ -573,13 +588,14 @@
       return '<div class="ts-node" '+(part?'data-theory="'+esc(i)+'"':'data-node="'+i+'"')+
         ' data-kind="'+(part?'part':n.kind)+'" data-open="'+open+'" style="left:'+x+'px;top:'+y+
         'px;--r:'+radius(i)+'px;--tint:'+color(id)+'">'+
-        '<button type="button" class="ts-pick" aria-pressed="'+(part?active===i:selected===i)+
+        '<button type="button" class="ts-pick" aria-controls="ts-contents" aria-pressed="'+(part?active===i:selected===i)+
         '" title="'+title+'" aria-label="'+title+'">'+(id?number(id):'')+'</button>'+
         '<span class="ts-label" title="'+title+' · Drag to place the name. Alt-click for automatic placement."><button type="button" class="ts-caption" tabindex="-1">'+esc(text)+'</button>'+
         (heading?'<button type="button" class="ts-toggle" aria-expanded="'+open+'" title="'+esc(hint)+'" aria-label="'+esc(hint)+'">'+
           (open?icons.less:icons.add)+'</button>':'')+'</span></div>';
     }
     function renderNodes(){
+      closeContents();
       if(partGraph){layoutParts();$('regions').replaceChildren()}
       renderEdges();
       $('nodes').innerHTML=Array.from(graph(),([i,pos])=>nodeHTML(i,pos)).join('');
@@ -619,6 +635,81 @@
       const summary=[uses.size?'Uses '+uses.size:'',usedBy.size?'Used by '+usedBy.size:''].filter(Boolean).join(' · ');
       return '<details class="ts-connections"><summary>'+summary+'</summary>'+links(uses,'Uses')+links(usedBy,'Used by')+'</details>';
     }
+    // Inspect the manuscript hierarchy directly. Folding this outline never
+    // touches the set of expanded graph nodes or the ownership of a result.
+    function closeContents(restoreFocus=false){
+      if(contents.hidden)return;
+      contents.hidden=true;
+      contents.replaceChildren();
+      if(restoreFocus)contentsTrigger?.focus({preventScroll:true});
+      contentsTrigger=null;
+    }
+    function dockContents(){
+      if(contents.hidden||!contentsTrigger?.isConnected)return;
+      const dot=contentsTrigger.getBoundingClientRect(),area=board.getBoundingClientRect();
+      const label=contentsTrigger.nextElementSibling.getBoundingClientRect();
+      if(area.width>=650){
+        // Leave the node's expansion control accessible beside the pane.
+        const left=Math.min(dot.left,label.left)-area.left,right=area.right-Math.max(dot.right,label.right);
+        contents.dataset.dock=left>right?'left':'right';
+        contents.style.setProperty('--ts-room',Math.max(left,right)-26+'px');
+        return;
+      }
+      const above=Math.min(dot.top,label.top)-area.top,below=area.bottom-Math.max(dot.bottom,label.bottom);
+      contents.dataset.dock=above>below?'above':'below';
+      contents.style.setProperty('--ts-room',Math.max(above,below)-21+'px');
+    }
+    function showContents(key,keyboard){
+      const part=typeof key==='string';
+      const title=part?name(key):label(key);
+      const total=part?summary.counts.get(key):nodes[key].count;
+      const kind=part?'Part '+number(key):nodes[key].kind==='section'?'Section':
+        nodes[key].kind==='subsection'?'Subsection':'Result';
+      const proofs=new Map();
+      function statement(i){
+        const n=nodes[i],entry=window.adaPublicationEntry?.(item,n.id,n.text);
+        const text=entry?.statement||esc(n.text||label(i));
+        let html='<div class="math ts-statement">'+text+'</div>';
+        if(entry?.proof){
+          proofs.set(i,entry.proof);
+          html+='<details class="ts-proof" data-proof="'+i+'"><summary>Proof</summary><div class="math"></div></details>';
+        }
+        return html;
+      }
+      function branch(i){
+        const node=nodes[i];
+        if(!group(i)){
+          if(part&&summary.assignments[node.id]!==key)return '';
+          return '<li class="ts-leaf"><strong>'+esc(label(i))+'</strong>'+statement(i)+'</li>';
+        }
+        const children=node.children.map(branch).join('');
+        if(!children)return '';
+        return '<li><details open><summary>'+esc(label(i))+'</summary><ul>'+children+'</ul></details></li>';
+      }
+      let tree;
+      if(!part&&!group(key))tree=statement(key);
+      else if(!total)tree='<p>No results assigned to this part yet.</p>';
+      else tree='<ul class="ts-outline">'+(part?tops:nodes[key].children).map(branch).join('')+'</ul>';
+      contentsTrigger=$('nodes').querySelector((part?'[data-theory="'+key+'"]':'[data-node="'+key+'"]')+' .ts-pick');
+      contents.style.setProperty('--tint',color(part?key:assigned(key)));
+      const caption=part||group(key)?(title===kind?'Contents':kind)+' · '+count(total,'result'):'Result';
+      contents.innerHTML='<div class="ts-contents-head"><div><div class="ts-contents-kind">'+esc(caption)+'</div>'+
+        '<h3 id="ts-contents-title">'+esc(title)+'</h3></div>'+action('closeContents','Close contents',icons.close)+'</div>'+
+        '<div class="ts-contents-body" tabindex="0" role="region" aria-label="Contents of '+esc(title)+'">'+tree+'</div>';
+      for(const proof of contents.querySelectorAll('[data-proof]')){
+        proof.addEventListener('toggle',()=>{
+          if(!proof.open||!proof.isConnected)return;
+          const render=proofs.get(Number(proof.dataset.proof));
+          if(render){
+            proof.lastElementChild.innerHTML=render();
+            proofs.delete(Number(proof.dataset.proof));
+          }
+        });
+      }
+      contents.hidden=false;
+      dockContents();
+      if(keyboard)contents.lastElementChild.focus({preventScroll:true});
+    }
     function renderDetail(){
       const detail=$('detail');
       if(partGraph){
@@ -630,7 +721,7 @@
         return;
       }
       if(selected==null){
-        detail.innerHTML='<p><strong>Drag nodes to arrange the graph.</strong> Drag a name to move it around its node. Choose a part and draw around its nodes. Use + to expand a heading.</p>';
+        detail.innerHTML='<p><strong>Click a node to browse its contents.</strong> Use + to expand it on the graph. Drag a node or its name to reposition it.</p>';
         return;
       }
       const i=selected,n=nodes[i],id=assigned(i);
@@ -700,6 +791,7 @@
       aside.scrollTop=scroll;
     }
     function editPart(id,focus=false){
+      closeContents();
       editing=active=id;draw=false;
       const p=meta(id);
       aside.innerHTML=`<form id="ts-cover">
@@ -751,11 +843,11 @@
       renderNodes();renderDetail();renderAside();toolbar();
       if(rescale)fit();
     }
-    function select(i,focus=false){
+    function select(i,keyboard=false){
       selected=i;
       for(const el of $('nodes').querySelectorAll('.ts-node'))el.firstElementChild.setAttribute('aria-pressed',Number(el.dataset.node)===selected);
       renderEdges();renderDetail();
-      if(focus&&selected!=null)center(i);
+      if(i==null)closeContents();else showContents(i,keyboard);
     }
     function editionList(entries,linked=false){
       return '<ul class="ts-editions">'+entries.map(entry=>'<li><span>'+(linked?link(entry):esc(entry.title))+'</span><small>'+
@@ -843,6 +935,7 @@ Older editions will stay available. Existing private drafts will stay unchanged.
       if(actionName==='commit'){publish();return}
       if(phase!=='graph')return;
       switch(actionName){
+        case 'closeContents':closeContents(true);break;
         case 'skip':aside.querySelector('input')?.focus();break;
         case 'review':runPreview();break;
         case 'undo':undo();break;
@@ -891,7 +984,9 @@ Older editions will stay available. Existing private drafts will stay unchanged.
         active=part?part.dataset.theory:button.closest('[data-part]').dataset.part;
         editing=null;
         if(partGraph){renderNodes();renderDetail()}
-        renderAside();toolbar();return;
+        renderAside();toolbar();
+        if(part)showContents(active,e.detail===0);
+        return;
       }
       const node=button.closest('[data-node]');
       if(node&&phase==='graph'){
@@ -970,6 +1065,7 @@ Older editions will stay available. Existing private drafts will stay unchanged.
     board.addEventListener('pointerdown',e=>{
       if(e.button!==0||drag||e.target.closest('.ts-camera,.ts-shortcut')||!draw&&e.target.closest('.ts-toggle'))return;
       const node=e.target.closest('.ts-node');
+      if(!node)closeContents();
       const start=locationInBoard(e),index=node?keyOf(node):null;
       const kind=draw?'draw':!node?'pan':e.target.closest('.ts-label')?'label':'move';
       drag={pointer:e.pointerId,start,end:start,origin:{...point},node,index,kind,moved:false,
@@ -1022,6 +1118,7 @@ Older editions will stay available. Existing private drafts will stay unchanged.
       const distance=Math.hypot(end.x-drag.start.x,end.y-drag.start.y);
       if(!drag.moved&&distance<3)return;
       const first=!drag.moved;
+      if(first)closeContents();
       drag.moved=true;
       if(drag.kind==='draw'){
         const [x,y]=drag.trace.at(-1);

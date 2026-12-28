@@ -55,6 +55,23 @@ const board=q('#ts-board');
 const node=i=>'[data-node="'+i+'"] ';
 const part=i=>'[data-theory="p'+i+'"] ';
 const choose=i=>click('[data-part="p'+i+'"] .ts-choose');
+const contents=()=>q('#ts-contents:not([hidden])');
+function inspect(selector){
+  q(selector).dispatchEvent(new MouseEvent('click',{bubbles:true,detail:1}));
+  const pane=contents();
+  assert(pane&&pane.clientHeight>0,'Clicking '+selector+' did not show the contents tree');
+  const [x,y]=center(selector),box=pane.getBoundingClientRect();
+  assert(x<box.left||x>box.right||y<box.top||y>box.bottom,'The contents cover the selected node');
+  return pane;
+}
+function escapeContents(){
+  const pane=contents();
+  const key=new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true});
+  // Synthetic key events do not initiate the browser's dialog cancellation.
+  if(pane.dispatchEvent(key)&&contents())
+    document.getElementById('theory-splitter').dispatchEvent(new Event('cancel',{cancelable:true}));
+  assert(!contents()&&document.getElementById('theory-splitter')?.open,'Escape should only close the contents');
+}
 function assign(i,id){
   click(node(i)+'.ts-pick');
   const sel=q('#ts-assign');
@@ -136,6 +153,7 @@ async function freeMove(selector,other,cancel=false){
   await wait(50);
   assert(closeTo(center(selector),cancel?start:end),cancel?'Cancel lost the original position':'Node snapped on release');
   assert(closeTo(center(other),fixed),'A stationary node moved during the drag');
+  assert(!contents(),'Dragging a node opened its contents');
   if(cancel)assert(paths().every(d=>original.includes(d)),'Cancelled drag left a displaced arrow');
 }
 const noOverflow=()=>{
@@ -161,10 +179,47 @@ choose(2);drawAround(12,1.75);act('fill');
 assert(!q('#ts-review').disabled&&q('.ts-valid'),'Expected valid partition');
 assert(all('.ts-links li').length===1,'Expected one part link');
 if(mode==='parts')return {visible:nodeCount(),paragraph:content()};
+// Inspecting a heading or folding a branch inside the pane is independent
+// of opening a branch of the graph or changing its owners.
+await wait(0); // Allow the previous drag's click suppression to finish.
+const beforeBrowse=paths(),owners=()=>all('.ts-pick').map(e=>e.textContent).join(',');
+const originalOwners=owners();
+const pane=inspect(node(0)+'.ts-pick');
+assert(pane.innerText.includes(sections[0])&&pane.innerText.includes('Basic properties')&&
+  pane.innerText.includes('Definition 1.1')&&pane.innerText.includes(nodes[2].text)&&
+  pane.innerText.includes(nodes[3].text)&&!pane.innerText.includes('Definition 2.1'),
+  'The contents tree should show only the selected section, with its full statements');
+if(mode==='contents')return {visible:nodeCount(),contents:pane.innerText};
+const branch=[...pane.querySelectorAll('details')].find(el=>el.querySelector('summary')?.textContent.includes('Basic properties'));
+assert(branch?.open,'Expected an open subsection in the contents');
+branch.querySelector('summary').click();
+assert(!branch.open&&!pane.innerText.includes(nodes[2].text),'The subsection did not fold within the pane');
+assert(nodeCount()===6&&q(node(0)+'.ts-toggle').getAttribute('aria-expanded')==='false'&&
+  q(node(0)+'.ts-pick').getAttribute('aria-pressed')==='true'&&originalOwners===owners()&&
+  paths().every(d=>beforeBrowse.includes(d)),'Browsing the contents changed the graph or assignments');
+act('closeContents');assert(!contents(),'Close did not dismiss the contents');
+assert(inspect(node(4)+'.ts-caption').innerText.includes('Theorem 2.2'),'A label click opened the wrong contents');
+escapeContents();
 act('tree');assert(all('[data-theory]').length===2&&paths().length===1,'Part graph did not aggregate');
 checkName(part(1),'Part 1');
 if(mode==='tree')return {visible:nodeCount()};
 await freeMove(part(1),part(2));
+const partPane=inspect(part(2)+'.ts-pick');
+assert(partPane.innerText.includes('Theorem 3.2')&&partPane.innerText.includes('Theorem 6.2')&&
+  !partPane.innerText.includes('Theorem 2.2'),'Part contents did not respect the partition');
+const scroll=partPane.querySelector('.ts-contents-body');
+assert(scroll&&['auto','scroll'].includes(getComputedStyle(scroll).overflowY),'Contents have no vertical scrolling');
+if(mode==='part-contents')return {visible:nodeCount(),contents:partPane.innerText};
+// Exercise independent scrolling even if the entire fixture fits a tall display.
+const previousMaxHeight=scroll.style.maxHeight;
+scroll.style.maxHeight='90px';
+scroll.scrollTop=60;
+assert(scroll.scrollTop>0,'The contents cannot scroll');
+const zoom=q('#ts-zoom').textContent;
+scroll.dispatchEvent(new WheelEvent('wheel',{bubbles:true,cancelable:true,deltaY:100}));
+assert(q('#ts-zoom').textContent===zoom,'Scrolling the contents zoomed the graph');
+scroll.style.maxHeight=previousMaxHeight;
+act('closeContents');
 act('tree');
 // A drop on another node's region transfers ownership without a swap.
 const target=center(node(12));
@@ -176,8 +231,15 @@ assert(q('#ts-review').disabled&&content().includes('cycle'),'Opposing arrows mu
 act('undo');assert(!q('#ts-review').disabled,'Undo did not repair cycle');
 act('redo');assert(q('#ts-review').disabled,'Redo did not restore cycle');
 act('undo');
-click(node(0)+'.ts-toggle');click(node(1)+'.ts-toggle');
+inspect(node(0)+'.ts-pick');
+click(node(0)+'.ts-toggle');
+assert(!contents()&&nodeCount()===7,'Expand should close the pane and open the graph branch');
+click(node(1)+'.ts-toggle');
 assert(nodeCount()===9,'Missing descendants');
+const resultPane=inspect(node(3)+'.ts-pick');
+assert(resultPane.innerText.includes(nodes[3].text)&&!resultPane.innerText.includes(nodes[2].text),
+  'The result pane should contain the selected statement only');
+act('closeContents');
 assign(2,'p2');
 assert(q('#ts-review').disabled,'Leaf assignment did not propagate');
 click(node(0)+'.ts-toggle');

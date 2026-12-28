@@ -41,10 +41,23 @@ const ready=async selector=>{
 };
 const click=s=>{assert(q(s)&&!q(s).disabled,'Unavailable '+s);q(s).click()};
 await ready('.ts-node');
+await ready('#reading-tools .tools');
 assert(document.querySelectorAll('.ts-node').length===2,'Expected two sections');
 for(const [title,pid] of [['Assumptions','p1'],['Consequences','p2']]){
   const node=[...document.querySelectorAll('.ts-node')].find(e=>e.textContent.includes(title));
   node.querySelector('.ts-pick').click();
+  const pane=q('#ts-contents:not([hidden])');
+  assert(pane&&document.querySelectorAll('.ts-node').length===2,'Inspecting a section expanded the graph');
+  if(pid==='p2'){
+    const proof=pane.querySelector('.ts-proof');
+    assert(proof,'Missing published proof in '+pane.textContent);
+    assert(pane.querySelector('.ts-statement .katex'),'Expected formatted mathematics');
+    assert(!proof.open&&!proof.querySelector('.math').textContent,'Proof should load on demand');
+    proof.querySelector('summary').click();
+    await until(()=>proof.querySelector('.math').textContent.trim());
+    assert(!pane.querySelector('a,[id^="step-"]'),'Contents should not add reader anchors');
+  }
+  click('[data-action=closeContents]');
   const sel=q('#ts-assign');sel.value=pid;sel.dispatchEvent(new Event('change',{bubbles:true}));
   click('[data-part="'+pid+'"] [data-action=edit]');
   for(const [k,v] of Object.entries({title,abstract:'The '+title.toLowerCase()+'.',msc:'03C10'})){

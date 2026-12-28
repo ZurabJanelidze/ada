@@ -449,6 +449,10 @@
     return {...model,blocks:blocks.map(previewBlock)}
   };
 
+  // Other views of this same publication can reuse the formatted runs
+  // without duplicating the reader's anchors or linking out of the view.
+  const entryViews=new WeakMap();
+  window.adaPublicationEntry=(item,stamp,source)=>entryViews.get(item)?.(stamp,source);
   window.showPublication = (item,model)=>{
     const {external={},blocks}=model,cover=item.cover||model.cover;
     const claims=new Set(model.verification.claims.map(c=>c.stamp));
@@ -485,8 +489,8 @@
       if(other?.id)return authorLink(other.id,other.stamp);
       return ''
     }
-    function prose(runs){
-      if(item.extends?.length&&runs[0]?.text?.startsWith('Extends [')){
+    function prose(runs,interactive=true){
+      if(interactive&&item.extends?.length&&runs[0]?.text?.startsWith('Extends [')){
         const tag=/^Extends \[([\w-]{1,128})\] (all|\d+\.\d+) · (.+)$/.exec(plain(runs));
         if(tag&&item.extends.includes(tag[1])){
           const stamp=tag[2]==='all'?'':tag[2];
@@ -497,13 +501,13 @@
       let text='',link='';
       for (let i=0;i<runs.length;i++){
         const r=runs[i];
-        const href=r.link?reference(r.link):'';
+        const href=interactive&&r.link?reference(r.link):'';
         if(link!==href){
           if(link)text+='</a>';
           if(href)text+='<a class="localref" href="'+esc(href)+'">';
           link=href
         }
-        if(r.dest&&steps.has(target.get(r.dest)))text+='<span class="step" id="'+esc(target.get(r.dest))+'"></span>';
+        if(interactive&&r.dest&&steps.has(target.get(r.dest)))text+='<span class="step" id="'+esc(target.get(r.dest))+'"></span>';
         if(typeof r.tex==='string'){
           let tex=r.tex;
           const tail=r.block&&runs[i+1]?.text?.match(/^[,.:;?!]+$/)?.[0];
@@ -515,6 +519,14 @@
       }
       return text+(link?'</a>':'')
     }
+    entryViews.set(item,(stamp,source)=>{
+      const entry=lookup.get('item-'+stamp);
+      if(!entry||entry.source.split('\n',1)[0].trim()!==source?.trim())return;
+      return {
+        statement:prose(entry.body,false),
+        proof:entry.proof.length?()=>entry.proof.map(({runs})=>'<p>'+prose(runs,false)+'</p>').join(''):null
+      };
+    });
     // Decorate just the outer close, after splitting Fitch sentences. Never
     // edit the shared typesetting runs or the downloadable manuscript.
     function proofProse(e,runs,last){
@@ -707,7 +719,7 @@
                   if(groups.at(-1)?.[0].link!==r.link)groups.push([]);
                   groups.at(-1).push(r)
                 }
-                detail='Cites '+groups.map(prose).join(', ')+'.'
+                detail='Cites '+groups.map(group=>prose(group)).join(', ')+'.'
               }
             }
             if(line.exits?.length){

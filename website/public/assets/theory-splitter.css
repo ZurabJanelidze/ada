@@ -31,7 +31,55 @@ body:has(#theory-splitter[open]){overflow:hidden}
 .ts-switch button[aria-pressed=true],.ts-switch button:hover{background:#404c76;color:white}
 #ts-draw{border:1px solid #485377;gap:7px;color:var(--tint)}
 #ts-draw:hover,#ts-draw[aria-pressed=true]{border-color:var(--tint);color:var(--tint);background:color-mix(in srgb,var(--tint) 11%,#0d1123)}
-#ts-board{position:relative;isolation:isolate;flex:1;min-height:0;overflow:clip;touch-action:none;user-select:none;cursor:grab;
+/* The scroll surface sits beside the canvas in the DOM, outside its pan
+   transform and touch handling. Only the contents of this pane scroll. */
+.ts-viewport{position:relative;flex:1;min-height:0;isolation:isolate}
+#ts-contents{position:absolute;z-index:3;display:flex;flex-direction:column;overflow:hidden;
+  width:clamp(245px,var(--ts-room),min(430px,46%));max-height:calc(100% - 100px);top:42px;
+  color:#f8f9ff;background:rgba(16,24,49,.79);border:1px solid #aabbea55;border-radius:15px;
+  box-shadow:0 12px 36px #04091f55,inset 0 1px #d0deff0c;
+  -webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);overflow-wrap:anywhere;
+  overscroll-behavior:contain;scrollbar-color:#8896bf transparent;scrollbar-width:thin}
+#ts-contents[data-dock=left]{left:15px}
+#ts-contents[data-dock=right]{right:15px}
+#ts-contents:is([data-dock=above],[data-dock=below]){width:calc(100% - 20px);left:10px;top:9px;max-height:clamp(126px,var(--ts-room),65%)}
+#ts-contents[data-dock=below]{top:auto;bottom:9px}
+.ts-contents-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex:none;
+  padding:15px 12px 14px 18px;border-bottom:1px solid #aabbea38;background:#2c39634a}
+.ts-contents-head>div{min-width:0}
+.ts-contents-kind{color:var(--tint);font-weight:600;font-size:12px;letter-spacing:.025em}
+#ts-contents h3{font:400 23px/1.18 var(--serif);letter-spacing:-.018em;margin-top:4px;
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+#ts-contents .ts-icon{color:#e3eaff}
+#ts-contents .ts-icon:hover{background:#d0deff22}
+.ts-contents-body{min-height:0;padding:14px 18px 18px;overflow:auto;overscroll-behavior:contain;
+  touch-action:pan-y pan-x;user-select:text;scrollbar-gutter:stable;scrollbar-width:thin}
+#theory-splitter .ts-contents-body:focus-visible{outline-offset:-3px}
+#ts-contents ul{margin:0;padding:0;list-style:none}
+#ts-contents details ul{margin:6px 0 0 6px;padding-left:15px;border-left:1px solid #acbbec48}
+#ts-contents li+li{margin-top:13px}
+#ts-contents .ts-contents-body summary{display:flex;align-items:baseline;gap:8px;line-height:1.35;
+  font-size:14px;color:#f6f8ff;padding:3px 0;user-select:none}
+#ts-contents summary::before{content:"";flex:none;width:7px;height:7px;margin:0 4px 1px 2px;
+  border:solid var(--tint);border-width:0 1.5px 1.5px 0;transform:rotate(-45deg)}
+#ts-contents details[open]>summary::before{transform:translateY(-2px) rotate(45deg)}
+#ts-contents .ts-contents-body summary:hover{color:#fff4ad}
+.ts-leaf{position:relative;padding-left:14px}
+.ts-leaf::before{content:"";position:absolute;left:2px;top:.48em;width:6px;height:6px;border-radius:50%;background:var(--tint)}
+.ts-leaf strong{display:block;font-size:13px;font-weight:600;color:#d3dffe;margin-bottom:4px}
+#ts-contents .math{font:400 16px/1.48 var(--serif);--ad-paper:#1b2544;color:#f5f7ff;overscroll-behavior-x:contain}
+#ts-contents .formula .katex-html>.base:has(>.text){display:inline;white-space:normal;overflow-wrap:normal}
+#ts-contents .formula .katex-html>.base>.text{display:inline-block}
+#ts-contents .ts-proof summary{font-size:12px;color:var(--tint);margin-top:4px}
+#ts-contents .ts-proof p{margin:5px 0 0}
+#ts-contents .ts-proof .math{font-size:15px}
+@media(max-width:760px),(max-height:570px){
+  .ts-contents-head{padding:9px 8px 9px 13px}
+  #ts-contents h3{font-size:19px}
+  .ts-contents-body{padding:10px 13px 14px}
+  #ts-contents details ul{padding-left:10px}
+}
+#ts-board{position:absolute;inset:0;isolation:isolate;overflow:clip;touch-action:none;user-select:none;cursor:grab;
   background:radial-gradient(#bfcfff22 .75px,transparent .95px) center/23px 23px,
     radial-gradient(ellipse at 47% 45%,#222c50,#151c37 60%,#10152b)}
 #theory-splitter #ts-board:focus-visible{outline-offset:-3px}
