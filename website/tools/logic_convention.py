@@ -47,6 +47,17 @@ def install(html, once, *, editor=False):
            'g.env.set(key,all||chosen.size||g.implicit||convention?{convention,tokens,')
     anchor = ' function content(m,depth,runs,binding){'
     change(anchor, anchor + '\n   if(m.logicTex)return m.logicTex;')
+    # The native ¬ template also renders formulas outside a symbolic
+    # inference, including those in comments and the "As written" setting.
+    start = html.index('   // In an atomic negation')
+    end = html.index('   return displayTex(builder?.template||template,args,runs)', start)
+    change(html[start:end], r"""   if(builtIn(m)&&m.token==='¬[]'){
+     const arg=m.args[0],raw=text.slice(arg.from,arg.to);
+     const binary=child=>rank(child)||child.children.some(binary);
+     const words=/(?<![\p{L}\p{M}\p{N}_])(?:if|iff|implies|and|or)(?![\p{L}\p{M}\p{N}_])/iu;
+     if(!m.children.some(binary)&&!words.test(raw))return displayTex('$\\neg #1$',args,runs)
+   }
+""")
     anchor = 'function readerSpans(text,marks,env,declaration=false){'
     change(anchor, Path(__file__).with_suffix('.js').read_text(encoding='utf-8') + '\n' + anchor)
     change(' const edits=declaration?[]:premiseEdits(text,marks,env).filter',

@@ -39,10 +39,12 @@ function notebookTools(){
 }
 function openNotebook(pane){
  notebook=new Notebook(pane);
+ $('#nbSentenceAda').hidden=false;
  notebook.refresh()
 }
 function closeNotebook(){
  const book=notebook;notebook=null;
+ $('#nbSentenceAda').hidden=true;
  book?.dispose()
 }
 function notebookGo(i){
@@ -86,6 +88,28 @@ function nbPartLine(doc,i,inverse=false){
  const edits=/#\d/.test(raw)?partNumberEdits(doc,i,inverse):[];
  if(!inverse&&(raw.includes('[')||numericStepSyntax.test(raw)))edits.push(...stepLineEdits(doc,i));
  return stepProjection(raw,edits.sort((a,b)=>a.from-b.from))
+}
+// A pasted .ada citation already counts hidden declarations. Project
+// just its selector into Notebook coordinates before the usual write
+// converts visible numbers back. At this point a printed “Assumption 1”
+// is still distinguishable from a stored address such as [1.11.1].
+function nbPastedParts(doc,first,before,pasted,after){
+ const sites=new Set();
+ for(const m of pasted.matchAll(/\[\d+(?:\.\d+)+\](?=#\d)/g))sites.add(m.index+m[0].length);
+ if(!sites.size)return pasted;
+ const line=doc.line(first+1),text=(before+pasted+after).replace(nbOpener,'');
+ const start=line.from+text.length-after.length-pasted.length;
+ const draft=editor.state.changes({from:line.from,to:line.to,insert:text}).apply(doc);
+ nbDraftStructure(doc,draft,first);
+ const edits=[];
+ for(let i=first;i<=first+draft.lines-doc.lines;i++){
+   const base=draft.line(i+1).from-start;
+   for(const {from,to,value} of partNumberEdits(draft,i)){
+     if(sites.has(base+from)&&base+to<=pasted.length)
+       edits.push({from:base+from,to:base+to,value})
+   }
+ }
+ return stepProjection(pasted,edits).text
 }
 // Keep the editable paragraph in sync with names and numbers changed by
 // the editor, so the next keystroke cannot restore stale references.
@@ -322,7 +346,7 @@ class Notebook{
    this.listeners=new AbortController();
    const options={signal:this.listeners.signal};
    this.suggestions=new NotebookSuggestions(this,options);
-   dialog.addEventListener('close',()=>this.refresh(),options);
+   dialog.addEventListener('close',()=>{if(!this.inspecting)this.refresh()},options);
    pane.addEventListener('keydown',event=>this.keys(event),options);
    document.addEventListener('selectionchange',()=>{
      if(this.edit&&document.activeElement===this.edit.node&&!this.moving)this.paint()
@@ -331,6 +355,34 @@ class Notebook{
    this.info.textContent='Preparing pages…'
  }
  get doc(){return editor.state.doc}
+ showSentence(){
+   const edit=this.edit;
+   if(!edit||edit.field){
+     blink('Place the cursor in a statement or proof step to see its [ADA] transcript.');
+     return
+   }
+   const {node,key}=edit,line=this.doc.line(key+1),reading=nbPartLine(this.doc,key);
+   const [a,b]=document.activeElement===node?nbSelection(node):edit.savedSelection||nbSelection(node);
+   // The Notebook supplies “Proof.” and hides comment markers. A heading
+   // also loses its trailing colon. Locate the caret in the visible reading
+   // before reversing the variable-length step labels and part selectors.
+   const cluster=structure(this.doc).rows[key].cluster,text=node.textContent;
+   const at=cluster?b+cluster.titleFrom-Math.max(0,text.indexOf(cluster.title)):
+     b+reading.text.length-text.length;
+   let lo=0,hi=line.length;
+   while(lo<hi){
+     const mid=(lo+hi)>>1;
+     if(reading.offset(mid)<at)lo=mid+1;else hi=mid
+   }
+   this.suggestions.close();
+   this.inspecting=true;
+   dialog.addEventListener('close',()=>{
+     this.inspecting=false;
+     if(notebook!==this||this.edit!==edit||!node.isConnected||dialog.open)return;
+     node.focus({preventScroll:true});nbSelect(node,a,b);this.paint()
+   },{once:true});
+   showExpression(line.from+lo,reading)
+ }
  // Inference recovers free names in order of first use. An exact paste
  // back into the same paragraph can also preserve the author's original
  // declaration order. Only the displayed wording goes on the clipboard.
@@ -747,7 +799,7 @@ class Notebook{
        const issue=check.uniformity;
        const result=outputView.steps[i]?.data;
        const failed=result?.steps?.find(s=>s.result?.status==='error');
-       const detail=failed?.result?.message||result?.message||verdict?.message;
+       const detail=proofStepMessage(rows,failed?.result?.message||result?.message||verdict?.message);
        const prefix=failed&&result.steps.length>1?'Sentence '+(result.steps.indexOf(failed)+1)+' · ':'';
        const message=/^Available provisionally\./.test(detail||'')&&problem?
          (code==='invalid'?'The proof does not establish this claim. Inspect the flagged deduction.':
@@ -1131,7 +1183,9 @@ class Notebook{
    };
    node.addEventListener('compositionend',()=>{edit.composing=false;node.oninput()});
    node.onblur=e=>{
-     if(e.relatedTarget===$('#nbMode')||$('#nbModes').contains(e.relatedTarget)){
+     if(this.inspecting)return;
+     if(e.relatedTarget===$('#nbMode')||$('#nbModes').contains(e.relatedTarget)||
+        e.relatedTarget?.closest('#viewMenu,#viewMenuPanel')){
        // The compact selector takes focus before a queued selectionchange
        // can paint the new caret. Snapshot both ends while still available.
        const sel=getSelection();
@@ -1344,6 +1398,7 @@ class Notebook{
        return replaced.startsWith(lead)?replaced.slice(lead.length):line
      }).join('\n')
    }
+   if(range&&!edit.context.explicitComment)pasted=nbPastedParts(this.doc,key,before,pasted,after);
    if(field||!pasted.includes('\n')){
      node.textContent=before+pasted+after;nbSelect(node,before.length+pasted.length);
      this.input(edit,false,paste,range);return

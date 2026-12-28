@@ -39,6 +39,14 @@ def apply_step_ui(html, once):
            "proofStepMessage(scope,r.message)||'ADA could not check this step.'")
     change("const outcome=invalid?verdict.message:",
            "const outcome=invalid?proofStepMessage(scope,verdict.message):")
+    # Preserve the # suffix when formatting a citation outside a paragraph,
+    # too. Its visible number may differ from the kernel's part number.
+    diagnostic = r"r.message.replace(/@(?:[A-Za-z_]\w*\.)?\d+(?:\.\d+)*/g,ref=>displayReference(docRows,ref))"
+    html = html.replace(diagnostic, "proofStepMessage(docRows,r.message)")
+    # An error must still identify the wrong # even if the reader has
+    # hidden part numbers in the exposition.
+    change("}else if(active.displays.showPartNumbers===false)shown=text.replace(",
+           "}else if(active.displays.showPartNumbers===false&&!node.classList.contains('diagnostic'))shown=text.replace(")
     change("return '['+t.num+']'+(suffix?displayedPart(list.find(s=>s.stamp===t.num),suffix):'')",
            "return (stepLabel(group,t.num)||'['+t.num+']')+(suffix?displayedPart(list.find(s=>s.stamp===t.num),suffix):'')")
     change("""   const number=step.stamp||(step.cmd==='qed'?group.stamp+'.'+(group.seq+1):'');

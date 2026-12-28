@@ -373,7 +373,12 @@ function arrangeEditorTools(){
  refreshMiloPicker();refreshStreamEngines();
  const language=languageControls(source);
  const reference=manuscriptAids();
- group(menus,'viewMenu','View',[...language,reference.view,'displaySettings','headings',...theoryDepthControls(),axiomControl(),...badgeControls()],'settings-2');
+ const transcript=button('Show [ADA] transcript','braces',()=>notebook?.showSentence());
+ transcript.id='nbSentenceAda';transcript.type='button';transcript.hidden=true;
+ transcript.title='Show the [ADA] expression for the sentence at the Notebook cursor';
+ const viewMenu=group(menus,'viewMenu','View',[...language,transcript,reference.view,'displaySettings','headings',...theoryDepthControls(),axiomControl(),...badgeControls()],'settings-2');
+ // A mouse press normally ends the paragraph before the click is delivered.
+ viewMenu.onmousedown=transcript.onmousedown=e=>{if(notebook?.edit)e.preventDefault()};
  const manual=button('Documentation ↗','book-open',()=>window.open(document.getElementById('library-editions')?'../manual.html':'https://ada-library.pages.dev/manual','_blank','noopener'));
  manual.id='openManual';
  group(menus,'helpMenu','Help',[reference.help,manual,'guide','examples'],'circle-help');

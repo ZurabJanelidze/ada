@@ -40,7 +40,15 @@ const examples=[
   ['It is false that P(x) and Q(x)','It is false that P(x) ∧ Q(x)'],
   ['It is false that (P(x) or Q(x))','It is false that P(x) ∨ Q(x)'],
   ['If (it is false that P(a) and Q(a)) then Q(t)','If ¬(P(a) ∧ Q(a)) then Q(t)'],
-  ['If (P(a) implies Q(a)) then (Q(a) is false implies P(a) is false)','If P(a) ⇒ Q(a) then ¬(Q(a)) ⇒ ¬(P(a))'],
+  ['If (P(a) implies Q(a)) then (Q(a) is false implies P(a) is false)','If P(a) ⇒ Q(a) then ¬Q(a) ⇒ ¬P(a)'],
+  ['If (it is not true that ((R(f(a),b)))) then P(t)','If ¬R(f(a),b) then P(t)'],
+  ['If (¬(P(a)) and ¬(¬(Q(t)))) then P(a)','If ¬P(a) ∧ ¬¬Q(t) then P(a)'],
+  ['If (it is false that for any x, y, R(x,y)) then P(t)','If ¬∀x,y R(x,y) then P(t)'],
+  ['If (X(x) is false or Y(y) is false) then (X(x) and Y(y)) is false',
+   'If ¬X(x) ∨ ¬Y(y) then (X(x) ∧ Y(y)) is false'],
+  ['If ((P(a) or Q(a)) is false) then P(a)','If ¬(P(a) ∨ Q(a)) then P(a)'],
+  ['If (it is false that if P(a) then Q(a)) then Q(t)','If ¬(P(a) ⇒ Q(a)) then Q(t)'],
+  ['If (¬(P(x) ⇔ Q(x))) then R(x)','If ¬(P(x) ⇔ Q(x)) then R(x)'],
   ['If (for any x, y, if R(x,y), P(x) then Q(y)) then P(a)','If ∀x,y(R(x,y) ∧ P(x) ⇒ Q(y)) then P(a)'],
   ['P(a) ⇔ (there exists x such that Q(x) or P(x))','P(a) iff ∃x(Q(x) ∨ P(x))'],
   ['P(a) ∨ Q(a)','P(a) or Q(a)'],
@@ -138,6 +146,23 @@ for(const renderAll of [false,true])test('Convention 3 fits only the expression 
     assert.deepEqual(groups.map(s=>s.trim().replace(/[.,]$/,'')),expected,sourceLine);
     if(sourceLine.includes('$$'))assert.ok(runs.some(r=>r.block&&r.tex==='P(x)'),sourceLine)
   }
+});
+
+test('native negation uses the same grouping with no convention and custom predicates',async()=>{
+  const raw=file(['Formulators 1.1. R(,), f(), x, y.',
+    'Theorem 1.2. ¬(R(f(x),y)).',
+    'Theorem 1.3. ¬(x = y).',
+    'Theorem 1.4. ¬(R(x,y) ∨ R(y,x)).'
+  ].join('\n'),{logicConvention:undefined,renderAll:true,entries:[
+    {theory:'1',token:'R[][]',tex:'$\\rho(#1,#2)$'}
+  ]});
+  const book=await display(raw),original=await verify(raw);
+  const [,applied,equality,compound]=content(book);
+  assert.equal(applied,'Theorem1.2.¬\\rho(f(x),y).');
+  assert.equal(equality,'Theorem1.3.¬x=y.');
+  assert.equal(compound,'Theorem1.4.¬(\\rho(x,y)∨\\rho(y,x)).');
+  assert.equal(JSON.stringify(book.verification),JSON.stringify(original.verification));
+  assert.equal(JSON.stringify(book.rows),JSON.stringify(original.rows))
 });
 
 test('the local list of declarations survives implicit premise display',async()=>{

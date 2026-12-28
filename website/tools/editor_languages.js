@@ -287,7 +287,8 @@ function fitchCommands(host,rows,lines,numbers,source,locations,copy){
    }
    if(r.gap||missing){
      row.classList.add('explicitGap');
-     body.append(el('div','explicitWarning',r.message||'Unfinished source'))
+     const message=place&&source?proofStepMessage(source,r.message):r.message;
+     body.append(el('div','explicitWarning',message||'Unfinished source'))
    }
    if(['assume','notation','axiom','definition'].includes(r.kind)&&
       !['assume','notation','axiom','definition'].includes(rows[k+1]?.kind))row.classList.add('explicitPremises');

@@ -113,6 +113,26 @@ def language_runtime(html):
     tag = '<script id="language-source" type="text/plain">'
     before, tail = html.split(tag)
     code, after = tail.split('</script>', 1)
+    # Only the editor knows which citation was being resolved. Keep the
+    # number attached to its reference so the view can hide implicit inputs
+    # in both the failed citation and the last available part.
+    code = once(code, "    value = ada.select(value, int(position)) if position else value",
+                """    if position:
+        try:
+            value = ada.select(value, int(position))
+        except ValueError:
+            if not ada.isSta(value):
+                raise
+            count = len(ada.components(value))
+            ref = '@' + str(key)
+            if count > 1:
+                detail = f'The last available part is {ref}#{count}.'
+            elif count == 1:
+                detail = f'{ref} has only one part.'
+            else:
+                detail = f'{ref} has no numbered parts.'
+            raise ValueError(f'{ref}#{position} asks for a part that does not exist. {detail} '
+                             f'To cite the whole statement, use {ref} without a part number.') from None""")
     before = once(before, "        cache.inspect_expression=data['id']=='expression'",
                   """        cache.inspect_expression=data['id'] in ('expression','languages')
         if data['id']=='languages':

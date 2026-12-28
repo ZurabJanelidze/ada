@@ -117897,7 +117897,22 @@ def _reference(key, position, refs):
         local = set(ada.reservedTokens(value)).difference(ada.reservedTokens(verified))
         if local.intersection(refs._bound_names or ()):
             value = verified
-    value = ada.select(value, int(position)) if position else value
+    if position:
+        try:
+            value = ada.select(value, int(position))
+        except ValueError:
+            if not ada.isSta(value):
+                raise
+            count = len(ada.components(value))
+            ref = '@' + str(key)
+            if count > 1:
+                detail = f'The last available part is {ref}#{count}.'
+            elif count == 1:
+                detail = f'{ref} has only one part.'
+            else:
+                detail = f'{ref} has no numbered parts.'
+            raise ValueError(f'{ref}#{position} asks for a part that does not exist. {detail} '
+                             f'To cite the whole statement, use {ref} without a part number.') from None
     # A citation already has kernel names. Keep them out of the source
     # substitution, even in grouped statements containing several citations.
     protected = getattr(refs, 'protected', None)
@@ -133988,7 +134003,7 @@ function drawProofCaption(node){
  else if(kind==='trace'){
    if(active.displays.showSpecialisations===false)
      shown=text.replace(/ · Inputs \([^\n]*?\)(?=  \|  |(?:\.| \d+(?:\.\d+)*)?$)/gm,'')
- }else if(active.displays.showPartNumbers===false)shown=text.replace(/([\d\]])#\d+\b/g,'$1');
+ }else if(active.displays.showPartNumbers===false&&!node.classList.contains('diagnostic'))shown=text.replace(/([\d\]])#\d+\b/g,'$1');
  shown=currentNums().text(shown);
  if(node.textContent!==shown)node.textContent=shown
 }
@@ -140748,6 +140763,7 @@ function logicalNotation(text,masked,marks,env){
  const take=a=>text.slice(first(a),end(a));
  const isBinder=k=>k==='forall'||k==='exists'||k==='nexists';
  const hasLogic=a=>a.some(t=>t.kind==='group'?hasLogic(t.children):t.kind!==','&&t.kind!=='atom');
+ const hasBinary=a=>a.some(t=>binary[t.kind]||t.kind==='if'||t.kind==='group'&&hasBinary(t.children));
  const group=t=>t?.kind==='group'&&t.bracket==='(';
  // Check just the declared names, never the applications in the assertion.
  // The editor recognises P(), R(,), [] and underscore slots, including
@@ -140870,9 +140886,17 @@ function logicalNotation(text,masked,marks,env){
    const sub=b=>formula(b,depth+1,prose),head=a[0],k=head.kind;
    if(!hasLogic(a)&&!a.some(t=>t.kind===','))return atom(a);
    if(k==='have')return sub(a.slice(1));
+   function negate(arg){
+     // Consume only groups around the whole operand. Keep delimiters in
+     // calls such as R(f(x),y), where the comma separates arguments.
+     while(arg.length===1&&group(arg[0]))arg=arg[0].children;
+     const value=sub(arg);
+     const compound=hasBinary(arg)||!isBinder(arg[0].kind)&&arg.some(t=>t.kind===',');
+     return '\\neg '+(compound?parens(value):value)
+   }
    // English prefix negation extends to the end of the assertion.
    // The symbol ¬ takes only its argument, before a following binary sign.
-   if(k==='not'&&!head.symbol)return '\\neg '+parens(sub(a.slice(1)));
+   if(k==='not'&&!head.symbol)return negate(a.slice(1));
    function side(b,op){
      const value=sub(b),split=connective(b);
      if(isBinder(b[0].kind)&&!b[0].symbol)return parens(value);
@@ -140903,11 +140927,8 @@ function logicalNotation(text,masked,marks,env){
      const op=a[i].kind;
      return side(a.slice(0,i),op)+(binary[op]||binary.and)+side(a.slice(i+1),op)
    }
-   if(k==='not')return '\\neg '+(a.length===2&&group(a[1])?sub(a.slice(1)):parens(sub(a.slice(1))));
-   if(a.at(-1).kind==='negative'){
-     const arg=a.slice(0,-1);
-     return '\\neg '+(arg.length===1&&group(head)?sub(arg):parens(sub(arg)))
-   }
+   if(k==='not')return negate(a.slice(1));
+   if(a.at(-1).kind==='negative')return negate(a.slice(0,-1));
    if(a.length===1&&k==='truth')return '\\mathrm{Truth}';
    if(a.length===1&&['true','false','contradiction'].includes(k))return k==='true'?'\\top ':'\\bot ';
    // Parenthesized operands keep their exact scopes. A nested application
@@ -141049,6 +141070,10 @@ function logicalNotation(text,masked,marks,env){
      words(head.from,head.to,lead(spelling.not)+' ');
      next(a.slice(1),'operand');return
    }
+   // When the outer negation stays verbal, keep the scope of “is false”
+   // visible around a compound operand as well.
+   if(a.length===2&&group(head)&&a[1].kind==='negative'&&hasBinary(head.children))
+     return nested(head.children);
    if(head.symbol&&(k==='true'||k==='false'))words(head.from,head.to,lead(k==='true'?'True':'False'));
    const groups=a.filter(t=>group(t)&&hasLogic(t.children));
    // Retain the call around its arguments so formula() can distinguish
@@ -141402,15 +141427,11 @@ function templateSpans(text,env,matches,paint,surface=text){
      }
      return value+(at<to?displayAtom(spelling(at,to,fill)):'')||'\\square'
    });
-   // In an atomic negation the predicate application or bare letter
-   // already states its scope. Keep grouping for comparisons and compounds.
    if(builtIn(m)&&m.token==='¬[]'){
-     const arg=m.args[0],raw=text.slice(arg.from,arg.to).trim();
-     const simple=/^[\p{L}][\p{L}\p{M}\p{N}_₀-₉′']*(?:\([^()]*\))?$/u.test(raw);
-     const only=m.children.length===1?m.children[0]:null;
-     const repeated=only&&builtIn(only)&&only.token==='¬[]'&&only.from===arg.from&&only.to===arg.to;
-     if(repeated||simple&&!m.children.some(c=>env.templates.has(c.token)))
-       return displayTex('$\\neg #1$',args,runs)
+     const arg=m.args[0],raw=text.slice(arg.from,arg.to);
+     const binary=child=>rank(child)||child.children.some(binary);
+     const words=/(?<![\p{L}\p{M}\p{N}_])(?:if|iff|implies|and|or)(?![\p{L}\p{M}\p{N}_])/iu;
+     if(!m.children.some(binary)&&!words.test(raw))return displayTex('$\\neg #1$',args,runs)
    }
    return displayTex(builder?.template||template,args,runs)
  }
@@ -147521,10 +147542,12 @@ function notebookTools(){
 }
 function openNotebook(pane){
  notebook=new Notebook(pane);
+ $('#nbSentenceAda').hidden=false;
  notebook.refresh()
 }
 function closeNotebook(){
  const book=notebook;notebook=null;
+ $('#nbSentenceAda').hidden=true;
  book?.dispose()
 }
 function notebookGo(i){
@@ -147568,6 +147591,28 @@ function nbPartLine(doc,i,inverse=false){
  const edits=/#\d/.test(raw)?partNumberEdits(doc,i,inverse):[];
  if(!inverse&&(raw.includes('[')||numericStepSyntax.test(raw)))edits.push(...stepLineEdits(doc,i));
  return stepProjection(raw,edits.sort((a,b)=>a.from-b.from))
+}
+// A pasted .ada citation already counts hidden declarations. Project
+// just its selector into Notebook coordinates before the usual write
+// converts visible numbers back. At this point a printed “Assumption 1”
+// is still distinguishable from a stored address such as [1.11.1].
+function nbPastedParts(doc,first,before,pasted,after){
+ const sites=new Set();
+ for(const m of pasted.matchAll(/\[\d+(?:\.\d+)+\](?=#\d)/g))sites.add(m.index+m[0].length);
+ if(!sites.size)return pasted;
+ const line=doc.line(first+1),text=(before+pasted+after).replace(nbOpener,'');
+ const start=line.from+text.length-after.length-pasted.length;
+ const draft=editor.state.changes({from:line.from,to:line.to,insert:text}).apply(doc);
+ nbDraftStructure(doc,draft,first);
+ const edits=[];
+ for(let i=first;i<=first+draft.lines-doc.lines;i++){
+   const base=draft.line(i+1).from-start;
+   for(const {from,to,value} of partNumberEdits(draft,i)){
+     if(sites.has(base+from)&&base+to<=pasted.length)
+       edits.push({from:base+from,to:base+to,value})
+   }
+ }
+ return stepProjection(pasted,edits).text
 }
 // Keep the editable paragraph in sync with names and numbers changed by
 // the editor, so the next keystroke cannot restore stale references.
@@ -147804,7 +147849,7 @@ class Notebook{
    this.listeners=new AbortController();
    const options={signal:this.listeners.signal};
    this.suggestions=new NotebookSuggestions(this,options);
-   dialog.addEventListener('close',()=>this.refresh(),options);
+   dialog.addEventListener('close',()=>{if(!this.inspecting)this.refresh()},options);
    pane.addEventListener('keydown',event=>this.keys(event),options);
    document.addEventListener('selectionchange',()=>{
      if(this.edit&&document.activeElement===this.edit.node&&!this.moving)this.paint()
@@ -147813,6 +147858,34 @@ class Notebook{
    this.info.textContent='Preparing pages…'
  }
  get doc(){return editor.state.doc}
+ showSentence(){
+   const edit=this.edit;
+   if(!edit||edit.field){
+     blink('Place the cursor in a statement or proof step to see its [ADA] transcript.');
+     return
+   }
+   const {node,key}=edit,line=this.doc.line(key+1),reading=nbPartLine(this.doc,key);
+   const [a,b]=document.activeElement===node?nbSelection(node):edit.savedSelection||nbSelection(node);
+   // The Notebook supplies “Proof.” and hides comment markers. A heading
+   // also loses its trailing colon. Locate the caret in the visible reading
+   // before reversing the variable-length step labels and part selectors.
+   const cluster=structure(this.doc).rows[key].cluster,text=node.textContent;
+   const at=cluster?b+cluster.titleFrom-Math.max(0,text.indexOf(cluster.title)):
+     b+reading.text.length-text.length;
+   let lo=0,hi=line.length;
+   while(lo<hi){
+     const mid=(lo+hi)>>1;
+     if(reading.offset(mid)<at)lo=mid+1;else hi=mid
+   }
+   this.suggestions.close();
+   this.inspecting=true;
+   dialog.addEventListener('close',()=>{
+     this.inspecting=false;
+     if(notebook!==this||this.edit!==edit||!node.isConnected||dialog.open)return;
+     node.focus({preventScroll:true});nbSelect(node,a,b);this.paint()
+   },{once:true});
+   showExpression(line.from+lo,reading)
+ }
  // Inference recovers free names in order of first use. An exact paste
  // back into the same paragraph can also preserve the author's original
  // declaration order. Only the displayed wording goes on the clipboard.
@@ -148229,7 +148302,7 @@ class Notebook{
        const issue=check.uniformity;
        const result=outputView.steps[i]?.data;
        const failed=result?.steps?.find(s=>s.result?.status==='error');
-       const detail=failed?.result?.message||result?.message||verdict?.message;
+       const detail=proofStepMessage(rows,failed?.result?.message||result?.message||verdict?.message);
        const prefix=failed&&result.steps.length>1?'Sentence '+(result.steps.indexOf(failed)+1)+' · ':'';
        const message=/^Available provisionally\./.test(detail||'')&&problem?
          (code==='invalid'?'The proof does not establish this claim. Inspect the flagged deduction.':
@@ -148613,7 +148686,9 @@ class Notebook{
    };
    node.addEventListener('compositionend',()=>{edit.composing=false;node.oninput()});
    node.onblur=e=>{
-     if(e.relatedTarget===$('#nbMode')||$('#nbModes').contains(e.relatedTarget)){
+     if(this.inspecting)return;
+     if(e.relatedTarget===$('#nbMode')||$('#nbModes').contains(e.relatedTarget)||
+        e.relatedTarget?.closest('#viewMenu,#viewMenuPanel')){
        // The compact selector takes focus before a queued selectionchange
        // can paint the new caret. Snapshot both ends while still available.
        const sel=getSelection();
@@ -148826,6 +148901,7 @@ class Notebook{
        return replaced.startsWith(lead)?replaced.slice(lead.length):line
      }).join('\n')
    }
+   if(range&&!edit.context.explicitComment)pasted=nbPastedParts(this.doc,key,before,pasted,after);
    if(field||!pasted.includes('\n')){
      node.textContent=before+pasted+after;nbSelect(node,before.length+pasted.length);
      this.input(edit,false,paste,range);return
@@ -149911,7 +149987,8 @@ function fitchCommands(host,rows,lines,numbers,source,locations,copy){
    }
    if(r.gap||missing){
      row.classList.add('explicitGap');
-     body.append(el('div','explicitWarning',r.message||'Unfinished source'))
+     const message=place&&source?proofStepMessage(source,r.message):r.message;
+     body.append(el('div','explicitWarning',message||'Unfinished source'))
    }
    if(['assume','notation','axiom','definition'].includes(r.kind)&&
       !['assume','notation','axiom','definition'].includes(rows[k+1]?.kind))row.classList.add('explicitPremises');
@@ -151357,7 +151434,12 @@ function arrangeEditorTools(){
  refreshMiloPicker();refreshStreamEngines();
  const language=languageControls(source);
  const reference=manuscriptAids();
- group(menus,'viewMenu','View',[...language,reference.view,'displaySettings','headings',...theoryDepthControls(),axiomControl(),...badgeControls()],'settings-2');
+ const transcript=button('Show [ADA] transcript','braces',()=>notebook?.showSentence());
+ transcript.id='nbSentenceAda';transcript.type='button';transcript.hidden=true;
+ transcript.title='Show the [ADA] expression for the sentence at the Notebook cursor';
+ const viewMenu=group(menus,'viewMenu','View',[...language,transcript,reference.view,'displaySettings','headings',...theoryDepthControls(),axiomControl(),...badgeControls()],'settings-2');
+ // A mouse press normally ends the paragraph before the click is delivered.
+ viewMenu.onmousedown=transcript.onmousedown=e=>{if(notebook?.edit)e.preventDefault()};
  const manual=button('Documentation ↗','book-open',()=>window.open(document.getElementById('library-editions')?'../manual.html':'https://ada-library.pages.dev/manual','_blank','noopener'));
  manual.id='openManual';
  group(menus,'helpMenu','Help',[reference.help,manual,'guide','examples'],'circle-help');
@@ -159021,7 +159103,7 @@ function proofStep(i,r,line,action){
       }))
     }
     showFormula(r.preview);
-    if(r.message)desc.append(proofCaption(el('p','diagnostic',r.message.replace(/@(?:[A-Za-z_]\w*\.)?\d+(?:\.\d+)*/g,ref=>displayReference(docRows,ref)))));
+    if(r.message)desc.append(proofCaption(el('p','diagnostic',proofStepMessage(docRows,r.message))));
     desc.append(actions)
   }else if(issue&&r.assertionError?.example){
     const {reason,example}=r.assertionError;
@@ -159031,7 +159113,7 @@ function proofStep(i,r,line,action){
     desc.append(el('p','diagnostic',reason),sample)
   }else if(issue){
     if(r.pending&&r.targetValue)showFormula(r.targetValue);
-    desc.append(proofCaption(el('p','diagnostic',r.message.replace(/@(?:[A-Za-z_]\w*\.)?\d+(?:\.\d+)*/g,ref=>displayReference(docRows,ref)))));
+    desc.append(proofCaption(el('p','diagnostic',proofStepMessage(docRows,r.message))));
     if(r.updateExistence){
       const fix=updateExistencePhrase(line.line.text);
       if(fix!==line.line.text){
@@ -161934,8 +162016,8 @@ function previewExpression(state,i,k,waiting,render,completion=false,heading='')
  };
  task.postMessage({packed,sources})
 }
-function showExpression(){
- const state=editor.state,pos=state.selection.main.head;
+function showExpression(position,reading){
+ const state=editor.state,pos=Number.isInteger(position)?position:state.selection.main.head;
  const line=state.doc.lineAt(pos),i=line.number-1,row=structure(state.doc).rows[i];
  // Step offsets refer to the original text, before Let, labels and citations
  // are expanded. Spaces after a full stop belong to the preceding sentence.
@@ -161943,7 +162025,7 @@ function showExpression(){
  const step=row.steps?.[k];
  closeCompletion(editor);
  showDialog('[ADA] expression');libraryLabel($('#dialogTitle'));
- dialog.addEventListener('close',()=>{if(!dialog.open)editor.focus()},{once:true});
+ if(!reading)dialog.addEventListener('close',()=>{if(!dialog.open)editor.focus()},{once:true});
  const comment=isComment(line.text)||step?.comment||!step&&intuition.test(line.text);
  let heading='';
  if(row.cluster||comment){
@@ -161956,7 +162038,11 @@ function showExpression(){
      return
    }
  }
- const source=heading||step?.raw||line.text.trim();
+ let source=heading||step?.raw||line.text.trim();
+ if(reading&&!heading){
+   const start=step?step.from-line.from:0;
+   source=step?reading.text.slice(reading.offset(start),reading.offset(start+step.raw.length)):reading.text.trim()
+ }
  if(!heading&&(!source||isRoot(row.cmd)||row.cmd==='prooflink')){
    body.append(libraryLabel(el('div','muted','Place the cursor in a statement or proof step to see its full [ADA] expression.')));
    return
@@ -161966,14 +162052,16 @@ function showExpression(){
  panel.setAttribute('aria-live','polite');live.setAttribute('role','status');
  body.append(el('div','adLabel',label),el('p','expressionSource',source),panel,live);
  const waiting=(step||row).waiting;
- const checked=lastResult?.rows[i]||outputView.steps[i]?.data;
+ const checked=reading?
+   (lastResult?.meta&&sameCheck(lastResult.meta,structure(state.doc).rows)?lastResult.rows[i]:null):
+   lastResult?.rows[i]||outputView.steps[i]?.data;
  // A paragraph's own value is only its last result.
  const result=heading?null:step?checked?.steps?.[k]?.result:checked;
  function render(r){
    if(!dialog.open||!panel.isConnected)return;
    const value=r?.value||r?.targetValue||r?.preview||r?.requestedExpression;
    if(!value){
-     panel.replaceChildren(el('div','muted',r?.message||'Finish the expression to see its translation.'));
+     panel.replaceChildren(el('div','muted',proofStepMessage(structure(state.doc).rows,r?.message)||'Finish the expression to see its translation.'));
      return
    }
    dialog.classList.toggle('wide',Math.max(source.length,value.length)>52);

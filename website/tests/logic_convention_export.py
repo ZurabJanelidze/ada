@@ -24,7 +24,8 @@ const source=[
   'Theorem 1.2. For any x, if P(x) then (for any y, if Q(y) then P(y)).',
   'Theorem 1.3. ∀(x)(P(x) ⇒ P(x)).',
   '[1.3.1] Let x be such that P(x). Conclude as in [1.3.1]#2. We have shown that for any x, if P(x) then P(x). QED.',
-  'Theorem 1.4. For any x, if (for any h, b, P(h) iff (for any R(,), if (for any i, j, R(i,j)) then R(h,b))) then P(x).'
+  'Theorem 1.4. For any x, if (for any h, b, P(h) iff (for any R(,), if (for any i, j, R(i,j)) then R(h,b))) then P(x).',
+  'Theorem 1.5. If (P(x) is false or Q(y) is false) then ((P(x) and Q(y)) is false).'
 ].join('\n');
 const results=[];
 for(const convention of [0,1,2,3,0]){
@@ -72,7 +73,7 @@ def check(tmp, results):
         path.write_bytes(base64.b64decode(item['pdf']))
         pdf = QPdfDocument(app)
         assert pdf.load(str(path)) == QPdfDocument.Error.None_
-        statement, symbolic, proof, mixed = item['tex']
+        statement, symbolic, proof, mixed, negative = item['tex']
         assert 'Theorem 1.2.' in statement and 'Theorem 1.3.' in symbolic, item['tex']
         assert 'For any ' in statement and ' if ' in statement and ' then ' in statement, statement
         assert r'\adadest{5.1}' in proof and r'\adaref{5.1}{Assumption 1\#2}' in proof, proof
@@ -102,6 +103,9 @@ def check(tmp, results):
             assert r'\forall' not in symbolic and r'\Rightarrow' not in symbolic, symbolic
             assert 'Theorem1.2.Foranyx,ifP(x)then∀y(Q(y)⇒P(y)).' in text, text
             assert 'Theorem1.3.Foranyx,ifP(x)thenP(x).' in text, text
+            compact = re.sub(r'[\s{}]', '', negative)
+            assert r'\negP(x)\lor\negQ(y)' in compact and r'\neg(P(x)\landQ(y))' in compact, negative
+            assert 'Theorem1.5.If¬P(x)∨¬Q(y)then¬(P(x)∧Q(y)).' in text, text
             if item['convention'] == 1:
                 assert mixed.count(r'\forall') == 3 and 'for any ' not in mixed, mixed
                 assert re.search(r'\\forall\s*R\(,\)', mixed), mixed

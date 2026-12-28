@@ -75,6 +75,7 @@ function logicalNotation(text,masked,marks,env){
  const take=a=>text.slice(first(a),end(a));
  const isBinder=k=>k==='forall'||k==='exists'||k==='nexists';
  const hasLogic=a=>a.some(t=>t.kind==='group'?hasLogic(t.children):t.kind!==','&&t.kind!=='atom');
+ const hasBinary=a=>a.some(t=>binary[t.kind]||t.kind==='if'||t.kind==='group'&&hasBinary(t.children));
  const group=t=>t?.kind==='group'&&t.bracket==='(';
  // Check just the declared names, never the applications in the assertion.
  // The editor recognises P(), R(,), [] and underscore slots, including
@@ -197,9 +198,17 @@ function logicalNotation(text,masked,marks,env){
    const sub=b=>formula(b,depth+1,prose),head=a[0],k=head.kind;
    if(!hasLogic(a)&&!a.some(t=>t.kind===','))return atom(a);
    if(k==='have')return sub(a.slice(1));
+   function negate(arg){
+     // Consume only groups around the whole operand. Keep delimiters in
+     // calls such as R(f(x),y), where the comma separates arguments.
+     while(arg.length===1&&group(arg[0]))arg=arg[0].children;
+     const value=sub(arg);
+     const compound=hasBinary(arg)||!isBinder(arg[0].kind)&&arg.some(t=>t.kind===',');
+     return '\\neg '+(compound?parens(value):value)
+   }
    // English prefix negation extends to the end of the assertion.
    // The symbol ¬ takes only its argument, before a following binary sign.
-   if(k==='not'&&!head.symbol)return '\\neg '+parens(sub(a.slice(1)));
+   if(k==='not'&&!head.symbol)return negate(a.slice(1));
    function side(b,op){
      const value=sub(b),split=connective(b);
      if(isBinder(b[0].kind)&&!b[0].symbol)return parens(value);
@@ -230,11 +239,8 @@ function logicalNotation(text,masked,marks,env){
      const op=a[i].kind;
      return side(a.slice(0,i),op)+(binary[op]||binary.and)+side(a.slice(i+1),op)
    }
-   if(k==='not')return '\\neg '+(a.length===2&&group(a[1])?sub(a.slice(1)):parens(sub(a.slice(1))));
-   if(a.at(-1).kind==='negative'){
-     const arg=a.slice(0,-1);
-     return '\\neg '+(arg.length===1&&group(head)?sub(arg):parens(sub(arg)))
-   }
+   if(k==='not')return negate(a.slice(1));
+   if(a.at(-1).kind==='negative')return negate(a.slice(0,-1));
    if(a.length===1&&k==='truth')return '\\mathrm{Truth}';
    if(a.length===1&&['true','false','contradiction'].includes(k))return k==='true'?'\\top ':'\\bot ';
    // Parenthesized operands keep their exact scopes. A nested application
@@ -376,6 +382,10 @@ function logicalNotation(text,masked,marks,env){
      words(head.from,head.to,lead(spelling.not)+' ');
      next(a.slice(1),'operand');return
    }
+   // When the outer negation stays verbal, keep the scope of “is false”
+   // visible around a compound operand as well.
+   if(a.length===2&&group(head)&&a[1].kind==='negative'&&hasBinary(head.children))
+     return nested(head.children);
    if(head.symbol&&(k==='true'||k==='false'))words(head.from,head.to,lead(k==='true'?'True':'False'));
    const groups=a.filter(t=>group(t)&&hasLogic(t.children));
    // Retain the call around its arguments so formula() can distinguish

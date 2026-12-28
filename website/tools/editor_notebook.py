@@ -10,6 +10,27 @@ from editor_infer_with import infer_with
 def notebook_editor(html, once, online=False):
     html = paper_patch(mapping_patch(html, once), once)
     html = native_patch(html, once)
+    # Use the source inspector's scoped translation and copy controls. The
+    # Notebook owns its caret and focus, even while a preview is running.
+    html = once(html, """function showExpression(){
+ const state=editor.state,pos=state.selection.main.head;""", """function showExpression(position,reading){
+ const state=editor.state,pos=Number.isInteger(position)?position:state.selection.main.head;""")
+    anchor = "dialog.addEventListener('close',()=>{if(!dialog.open)editor.focus()},{once:true});"
+    html = once(html, anchor, "if(!reading)" + anchor)
+    # Show the same labels and part numbers the author was editing above
+    # the translated expression. The preview itself still uses the manuscript.
+    html = once(html, "const source=heading||step?.raw||line.text.trim();",
+                """let source=heading||step?.raw||line.text.trim();
+ if(reading&&!heading){
+   const start=step?step.from-line.from:0;
+   source=step?reading.text.slice(reading.offset(start),reading.offset(start+step.raw.length)):reading.text.trim()
+ }""")
+    html = once(html, "const checked=lastResult?.rows[i]||outputView.steps[i]?.data;",
+                """const checked=reading?
+   (lastResult?.meta&&sameCheck(lastResult.meta,structure(state.doc).rows)?lastResult.rows[i]:null):
+   lastResult?.rows[i]||outputView.steps[i]?.data;""")
+    html = once(html, "r?.message||'Finish the expression to see its translation.'",
+                "proofStepMessage(structure(state.doc).rows,r?.message)||'Finish the expression to see its translation.'")
     # The first double quote in a comment should open immediately, even
     # when what comes next is punctuation or the rest of a pasted ellipsis.
     html = once(html, 'if(!after&&!before)continue;', """if(!after&&!before&&hit[0]!=='"')continue;""")

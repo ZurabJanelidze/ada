@@ -32,7 +32,23 @@ function match(visible,stored){
  assert(proof()===stored,'Expected '+stored+', stored '+proof());
 }
 const select=(a,b)=>getSelection().setBaseAndExtent(buffer().firstChild,a,buffer().firstChild,b);
+function paste(text){
+ const clipboardData=new DataTransfer();
+ clipboardData.setData('text/plain',text);
+ buffer().dispatchEvent(new ClipboardEvent('paste',{clipboardData,bubbles:true,cancelable:true}))
+}
 await click(6);
+match(canonical.replace('#4','#1'),canonical);
+// Pasting the .ada manuscript should have exactly the same outcome as
+// pasting the printed line, even when only the citation is replaced.
+select(7,buffer().textContent.length);paste(canonical);
+match(canonical.replace('#4','#1'),canonical);
+select(7,buffer().textContent.length);paste(shown(canonical.replace('#4','#1')));
+match(canonical.replace('#4','#1'),canonical);
+const citation=buffer().textContent.indexOf('Assumption 1#1');
+select(citation,citation+'Assumption 1#1'.length);paste('[1.4.1]#5');
+match(canonical.replace('#4','#2'),canonical.replace('#4','#5'));
+select(citation,citation+'Assumption 1#2'.length);paste('Assumption 1#1');
 match(canonical.replace('#4','#1'),canonical);
 const value=buffer().textContent;
 select(value.indexOf('#1')+1,value.indexOf('#1')+2);
@@ -80,4 +96,4 @@ match(visible+' QED.',stored+' QED.');
 q('#run').click();await until(idle,30000);
 await until(()=>q('.nbVerdict[data-state="confirmed"]'),15000);
 assert(proof()===stored+' QED.','Checking changed the source');
-return {typing:true,secondPart:true,multipleDigits:true,autoWith:true,reopened:true,splitAndJoin:true,confirmed:true};
+return {typing:true,paste:true,secondPart:true,multipleDigits:true,autoWith:true,reopened:true,splitAndJoin:true,confirmed:true};

@@ -7,7 +7,8 @@ if(q('#autoRecheck').getAttribute('aria-checked')==='true')q('#autoRecheck').cli
 const cm=q('.cm-content'),view=cm.cmView?.view||cm.cmView?.rootView?.view||cm.cmTile?.root?.view;
 const statement='Theorem 1.1. For any P(), x, if (for any y, P(y)) then P(x).';
 const mixed='Theorem 1.2. For any x, P(), if (for any h, b, P(h) iff (for any R(,), if (for any i, j, R(i,j)) then R(h,b))) then P(x).';
-const original=['Theory 1 (Logic).',statement,mixed].join('\n');
+const negative='Theorem 1.3. If (P(x) is false or Q(y) is false) then ((P(x) and Q(y)) is false).';
+const original=['Theory 1 (Logic).',statement,mixed,negative].join('\n');
 const unchanged=()=>assert(view.state.doc.toString()===original,'Display changed the manuscript');
 const compact=text=>text.replace(/[\s\u200b]/g,'');
 const source=()=>compact(cm.textContent);
@@ -17,6 +18,7 @@ function checkNotation(text,n=2){
   assert(nested(text)&&text.includes('Forany')&&text.includes('if')&&text.includes('then'),
     'Expected words outside and symbols inside the inference. '+text);
   assert(!text.includes('(∀y')&&!text.includes('P(y))then'),'Unexpected parentheses around the premise. '+text);
+  assert(text.includes('¬P(x)∨¬Q(y)then¬(P(x)∧Q(y))'),'Incorrect grouping under negation. '+text);
   if(n===1)assert(text.includes("∀R(,)")&&!text.includes("foranyR(,)"),"Incorrect Convention 1. "+text);
   else assert(/∀h,b.*foranyR\(,\),if∀i,j.*thenR\(h,b\)/.test(text),'Expected a textual inference between two symbolic ones. '+text);
   unchanged()
