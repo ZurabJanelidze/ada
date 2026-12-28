@@ -24,7 +24,7 @@ globalThis.ADAArgumentParser = function parseArguments(body, imports=[], display
         part('  function addDeclarationRow(', '  function scanDeclarations('),
         part('const stepNumberCache=', 'function hasNamingHeaders('),
         part('const popupCitationKey=', 'function theoryHeading('),
-        part('function displayApplications(', 'function announcedGoalKey('),
+        part('function displayApplications(', 'function proofImport('),
         '  const math=MathInput;',
         part('  function manuscript(source,settings)', '    if(!settings?.definitionParagraphs'),
         '''    return doc;
@@ -36,7 +36,7 @@ globalThis.ADAArgumentParser = function parseArguments(body, imports=[], display
   }
   addParagraphRow=addProofRow;
   const {rows}=structure(manuscript(sectionHeadings(body),displays));
-  return {rows, numbers:displayNumbering(rows), citationLabels, resultKind, stepContext, stepDisplay,
+  return {rows, proofPlan, numbers:displayNumbering(rows), citationLabels, resultKind, stepContext, stepDisplay,
     citationBody, citationOptions, referenceSites, commandAt, conclusionColon, orderedProofPremise,
     renameToken, renameBinders, introductionHead, readFormulatorPatterns, spelling, isSearch};
 };'''

@@ -91,12 +91,14 @@
       try { return JSON.parse(take(prefix)); } catch { return null; }
     }
     const displays = optional('// @displays v1 '), cover = optional('// @cover v1 ');
-    take('// @proofs v1 ');
+    // Only abbreviated, written operations go to the private metric reader.
+    // It replays them through the kernel. Cached verdicts are never read.
+    const replayLines = optional('// @proofs v1 ')?.replayLines;
     const heading = source.match(/^ *(?:Theory|Argument|Extension)\b([^\n]*)/im);
     if (!heading && !/^ *(?:Axiom|Formulators?|Definition|Theorem|Lemma|Proposition|Corollary|Conjecture|Assume|Conclude)\b/im.test(source))
       throw Error('Choose an ADA theory or argument with a manuscript to map.');
     const name = heading?.[1].trim().replace(/^\d+\.?\s*/, '').replace(/^:\s*|\.$/g, '').replace(/^\((.+)\)$/, '$1');
-    return {source, boolean, imports, displays, title:text(cover?.title), heading:text(name)};
+    return {source, boolean, imports, displays, replayLines, title:text(cover?.title), heading:text(name)};
   }
 
   // A local filename or a draft's publication ID alone does not identify a
@@ -182,7 +184,7 @@
       const p = byId.get(id);
       const doc = bind({id, title:text(item.title) || p?.title || item.alias, version:p?.version,
         role:'import', source:normalize(item.source), boolean:!!item.useBoolean,
-        displays:item.displays, branch:item.branch}, item.parents || []);
+        displays:item.displays, replayLines:item.replayLines, branch:item.branch}, item.parents || []);
       // Older publications sometimes omit the nested aliases. Recover
       // hierarchy only from exact editions already bound in this file.
       // Do not change the parser's aliases or substitute a newer edition.
@@ -195,7 +197,7 @@
     }
     const root = bind({id:edition?.id || 'file:root', title:text(options.title) || edition?.title ||
       file.title || file.heading || text(options.filename).replace(/\.ada$/i, '') || 'Untitled theory', version:edition?.version,
-      source:file.source, boolean:file.boolean, displays:file.displays}, [...aliases.keys()]);
+      source:file.source, boolean:file.boolean, displays:file.displays, replayLines:file.replayLines}, [...aliases.keys()]);
     return {root, imports:list};
   }
 

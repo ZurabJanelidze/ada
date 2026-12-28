@@ -9,7 +9,8 @@
 <link rel="stylesheet" href="assets/site.css?v=16">
 <link rel="stylesheet" href="assets/wordmark.css">
 <link rel="stylesheet" href="assets/ada-theme.css?v=30">
-<link rel="stylesheet" href="assets/argument-map.css?v=3">
+<link rel="stylesheet" href="assets/argument-map.css?v=6">
+<link rel="stylesheet" href="assets/argument-chart.css?v=1">
 </head>
 <body data-page="arguments">
 <a href="#content" class="skip">Skip to content</a>
@@ -21,6 +22,7 @@
     <select id="am-book" aria-label="Choose a theory"><option value="">Paths · Example</option></select>
     <button class="btn" id="am-local" data-icon="file">Open .ada</button>
     <input id="am-file" type="file" accept=".ada,.txt" hidden>
+    <button class="btn" id="am-complexity" data-icon="chart" aria-label="Complexity chart" title="Rank by proof complexity" disabled><span>Complexity</span></button>
     <button class="am-help" id="am-guide" data-icon="info" aria-label="Mapper controls and help">Controls</button>
     <button class="am-icon" id="am-full" data-icon="expand" title="Full screen" aria-label="Full screen" aria-pressed="false"></button>
   </div>
@@ -62,13 +64,13 @@
           </select>
         </div>
         <div class="am-layer" data-proof-layer>
-          <label title="From a closed branch to the branch it depends on"><input type="checkbox" id="am-dependence" checked>Dependence<i class="am-arrow"></i></label>
+          <label title="From a closed branch to the branch that uses it"><input type="checkbox" id="am-dependence" checked>Dependence<i class="am-arrow"></i></label>
           <select id="am-dependence-direction" aria-label="Dependence direction">
             <option value="all">All</option><option value="outgoing">Outgoing</option><option value="incoming">Incoming</option>
           </select>
         </div>
         <div class="am-layer" data-proof-layer>
-          <label title="From a visible citing step to its source"><input type="checkbox" id="am-direct">Direct citations<i class="am-arrow direct"></i></label>
+          <label title="From the cited result or formulator to the step that uses it"><input type="checkbox" id="am-direct">Direct citations<i class="am-arrow direct"></i></label>
           <select id="am-direct-direction" aria-label="Direct citation direction" disabled>
             <option value="all">All</option><option value="outgoing">Outgoing</option><option value="incoming">Incoming</option>
           </select>
@@ -77,6 +79,7 @@
         <label data-proof-layer><input type="checkbox" id="am-formulators" checked>Include formulator uses</label>
         <label><input type="checkbox" id="am-labels" checked>Node labels</label>
         <p id="am-stats" aria-live="polite"></p>
+        <p id="am-measure" hidden></p>
       </div>
       <div class="am-block am-fold">
         <div class="am-row"><h2 id="am-count">Whole map</h2><button id="am-clear" hidden>Clear</button></div>
@@ -109,8 +112,11 @@
     <p>Drag the background to rotate. Scroll or pinch to zoom. Use the pan tool, two fingers or the right mouse button to pan. Drag a node to move its branch. Hold Alt to move it in depth.</p>
     <h3>Work on several branches</h3>
     <p>Shift-click to change the selection or Shift-drag to add a rectangle. On a touch screen use the box tool. Choose one level or all levels, then expand or collapse. With no selection the commands apply to the whole map. Overview restores the initial arrangement.</p>
+    <h3>Compare complexity</h3>
+    <p>Each expression node adds 0.01. A pin adds 0.01 per distinct formulator it pins. A theory counts its own argument, excluding inherited context. A declaration combines its statement and proof. Sections and subsections sum the declarations inside them.</p>
+    <p>Node area scales with complexity. Very small nodes retain a minimum marker for selection. Choose Complexity to rank declarations by proof, statement or total. Select a bar to inspect the declaration. A missing proof has no score.</p>
     <h3>Follow the arrows</h3>
-    <p>Gold hierarchy arrows point from a theory to its contents and to each theory that inherits it directly. If A inherits B and B inherits C, the arrows are C → B → A. Cyan dependence arrows point from a closed branch to a branch it relies on. Pink direct citations point from a visible step to the result or formulator it uses.</p>
+    <p>Gold hierarchy arrows point from a theory to its contents and to each theory that inherits it directly. If A inherits B and B inherits C, the arrows are C → B → A. Pink citation arrows point from the cited result or formulator to the step that uses it. If A cites B, the arrow runs B → A. Cyan dependence arrows follow the same direction between collapsed branches.</p>
     <p>Choose a direction separately for each layer. Outgoing shows arrows starting at a selected node. Incoming shows arrows ending there. With no selection, hover over a node to preview its arrows. All shows the entire layer.</p>
     <p>Dependence combines citations into one arrow per direction between closed branches. Click the count beside a dependency to list its citations. Choose one to reveal both endpoints.</p>
     <h3>Keyboard</h3>
@@ -121,9 +127,12 @@
 <noscript>Enable JavaScript to explore arguments in 3D.</noscript>
 <script src="data/catalogue.js"></script>
 <script src="assets/app.js?v=48"></script>
-<script src="assets/argument-loader.js?v=4"></script>
-<script src="assets/argument-graph.js?v=5"></script>
-<script src="assets/argument-space.js?v=5"></script>
-<script src="assets/argument-map.js?v=5"></script>
+<script src="assets/argument-loader.js?v=6"></script>
+<script src="assets/argument-graph.js?v=6"></script>
+<script src="assets/argument-space.js?v=6"></script>
+<script src="assets/argument-complexity.js?v=1"></script>
+<script src="assets/argument-measure.js?v=1"></script>
+<script src="assets/argument-chart.js?v=1"></script>
+<script src="assets/argument-map.js?v=6"></script>
 </body>
 </html>

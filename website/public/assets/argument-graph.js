@@ -124,10 +124,14 @@
       }
       this.selected=new Set(ids);
     }
-    // Recover exact witnesses only when a user opens a combined arrow.
-    trace(from,to,formulators=true){
+    // Accept the displayed arrow (source → user) and return the written
+    // citations (user cites source) when a user opens a combined arrow.
+    trace(from,to,formulators=this.formulators){
+      // Only the dependence layer can fold descendants into an arrow.
+      // An expanded endpoint always identifies an exact citation.
+      const folded=this.dependence&&!this.open.has(from)&&!this.open.has(to);
       return this.edges.filter(e=>(formulators||e.kind!=='formulator')&&
-        this.contains(from,e.from)&&this.contains(to,e.to));
+        (folded?this.contains(from,e.to)&&this.contains(to,e.from):from===e.to&&to===e.from));
     }
     // Discard nested targets so a lasso that includes ancestors never
     // expands or collapses one path multiple times in a single gesture.
@@ -208,8 +212,10 @@
       if(direct||dependence) for(const e of this.edges){
         if(!formulators&&e.kind==='formulator') continue;
         const exact=direct&&visible.has(e.from)&&visible.has(e.to);
-        const from=exact?e.from:dependence&&frontier.get(e.from);
-        const to=exact?e.to:dependence&&frontier.get(e.to);
+        // A cites B in the manuscript. Draw B → A, including when
+        // both ends stand for entire closed branches.
+        const from=exact?e.to:dependence&&frontier.get(e.to);
+        const to=exact?e.from:dependence&&frontier.get(e.from);
         if(!from||!to||from===to) continue;
         const key=this.nodes.get(from).start*this.nodes.size+this.nodes.get(to).start;
         let p=pairs.get(key);
@@ -239,6 +245,8 @@
       for(const {parent,id} of this.extraLinks)connect(parent,id);
       this.hierarchy=arrows;
       this.allTree=hierarchy?arrows:[];
+      this.dependence=dependence;
+      this.formulators=formulators;
       this.allLinks=Array.from(pairs.values());
       this.tree=this.allTree;
       this.links=this.allLinks;

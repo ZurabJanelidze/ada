@@ -39,25 +39,63 @@
     }
     if (!depth) return parts;
   }
+  function binders(p,text) {
+    const locals=p.renameBinders(text);
+    // First-order quantifiers and replacement bind their parameters only
+    // through the following parenthesised predicate.
+    function predicate(m,names){
+      let limit=m.index+m[0].length,depth=1;
+      for(;limit<text.length&&depth;limit++){
+        if(text[limit]==='(')depth++;
+        else if(text[limit]===')')depth--;
+      }
+      for(const name of names)
+        locals.push({token:p.renameToken(name.trim()),lead:m.index,limit});
+    }
+    for(const m of text.matchAll(/[∀∃]\s*\(([^()]+)\)\s*\(/gu))
+      predicate(m,m[1].split(','));
+    for(const m of text.matchAll(/\bof\s+\(([^()]+)\)\s+into\s+\(([^()]+)\)\s+satisfying\s*\(/giu))
+      predicate(m,[m[1],m[2]]);
+    for(const m of text.matchAll(/\{\s*\(?([\p{L}\p{N}_′']+)\)?\s*∈/gu)){
+      let limit=m.index+1,depth=1,bar=false;
+      for(;limit<text.length&&depth;limit++){
+        if(text[limit]==='{')depth++;
+        else if(text[limit]==='}')depth--;
+        else if(depth===1&&text[limit]==='|')bar=true;
+      }
+      if(bar)locals.push({token:m[1],lead:m.index,limit});
+    }
+    return locals;
+  }
   function assertions(text,p) {
     const raw=rawItems(text);
     if (raw) return raw.map(text=>({text}));
     const outer=surface(text);
     // "iff" at statement level contributes two selectable directions.
-    const iff=/\biff\b/i.exec(outer);
+    const quantified=/^(?:if|for (?:any|all|each|some)|there (?:is|exists|does)|we have|it is (?:not true|false) that)\b/i.test(text);
+    // A symbolic connective following an English quantifier is in its
+    // consequent. A top-level English iff instead gives two rules.
+    const iff=(quantified?/\biff\b/i:/\biff\b|⇔/i).exec(outer);
+    // Symbolic equivalences can be individual items in a list. In
+    // “P iff there is some a, b such that …” the comma binds names.
+    if(iff&&!quantified&&(iff[0]==='⇔'?outer:outer.slice(0,iff.index)).includes(','))
+      return splitAt(text,/,/g).flatMap(part=>assertions(part,p));
     if (iff&&!/\b(?:then|implies|such that)\b/i.test(outer.slice(0,iff.index))) {
-      const left=text.slice(0,iff.index).trim(),right=text.slice(iff.index+3).trim();
+      const left=text.slice(0,iff.index).trim(),right=text.slice(iff.index+iff[0].length).trim();
       const binders=p.renameBinders(text).filter(b=>b.lead===0);
       const prefix=binders.length?left.slice(0,binders.at(-1).to)+', ':'';
       const first=left.slice(binders.at(-1)?.to||0).replace(/^\s*,?\s*(?:we have\s+)?/i,'');
       return [{text:prefix+first+' implies '+right,direction:'Forward'},
         {text:prefix+right+' implies '+first,direction:'Reverse'}];
     }
-    if (/^(?:if|for (?:any|all|each|some)|there (?:is|exists|does)|we have|it is (?:not true|false) that)\b/i.test(text)
-        || /\bimplies\b|->|=>/i.test(outer)) return [{text}];
+    if (quantified||/\bimplies\b|->|=>/i.test(outer)) return [{text}];
     return splitAt(text,/,/g).flatMap(part=>{
-      if (/\bor\b/i.test(surface(part))) return [{text:part}];
-      return splitAt(part,/\band\b/gi).map(text=>({text}));
+      const shape=surface(part);
+      if (/\bor\b|∨|⇒/i.test(shape)) return [{text:part}];
+      if(!shape.trim()&&part.startsWith('(')&&part.endsWith(')')&&/\biff\b|⇔|∧/i.test(surface(part.slice(1,-1))))
+        return assertions(part.slice(1,-1).trim(),p);
+      const conjuncts=splitAt(part,/\band\b|∧/gi);
+      return conjuncts.length>1?conjuncts.flatMap(x=>assertions(x,p)):[{text:part}];
     });
   }
 
@@ -93,7 +131,7 @@
     // Exclude inputs local to an inference and explicitly listed names.
     if (given||(['axiom','definition','assume'].includes(r.cmd)&&!body.includes('['))) {
       const visible=new Set([...env.keys(),...parts.concat(facts).map(x=>x.token).filter(Boolean)]);
-      const text=given?given[2]:body,locals=p.renameBinders(text),extra=[];
+      const text=given?given[2]:body,locals=binders(p,text),extra=[];
       p.readFormulatorPatterns(text,visible,visible,{discover(token,at) {
         if (!/^[\p{L}\p{N}\p{M}_'′]+(?:\[\])*$/u.test(token)||visible.has(token)||locals.some(b=>b.token===token&&b.lead<=at&&at<b.limit)) return;
         visible.add(token);
@@ -130,10 +168,10 @@
       if (!target.has(name)) target.set(name,node);
   }
 
-  function build(documents) {
+  function build(documents,measure=true) {
     if (!Array.isArray(documents)||!documents.length) throw Error('Choose a theory to map.');
     const nodes=[],edges=[],warnings=[],seen=new Set(),components=new Map();
-    const books=new Map();
+    const books=new Map(),plans=[];
     const add=(parent,kind,label,text,metadata={})=>{
       const node={id:'d'+nodes.length,parent:parent?.id??null,kind,label,text,...metadata};
       nodes.push(node);
@@ -204,6 +242,30 @@
       const source=(doc.source||'').replace(/^( *#+[ \t]+(?:Subsection|Section))[ \t]*:[ \t]*(.+)$/gim,'$1 ($2):');
       const p=globalThis.ADAArgumentParser(source,imports,doc.displays);
       const {rows,numbers}=p;
+      // Keep the compiler's actual command numbers. Several proof sentences
+      // and nested arguments can all share one physical manuscript line.
+      if(measure)try{
+        const {lines,numbers:addresses,map,blocks}=p.proofPlan(rows);
+        for(const {g,begin} of blocks)if(g.attached&&lines[begin]==='Proof')
+          lines[begin]='Proof !checking @'+rows[g.claim].n;
+        const declarations={lines:[],numbers:[]};
+        for(const [i,r] of rows.entries()){
+          if(r.paragraph||r.depth||['proof','prooflink'].includes(r.cmd))continue;
+          declarations.lines.push(lines[map[i].at].replace(/^Introduce !claim /,'Introduce '));
+          declarations.numbers.push(r.n);
+        }
+        book.declarations=declarations;
+        const context=(doc.imports||[]).map((id,i)=>{
+          const origin=books.get(id);
+          if(!origin?.declarations)throw Error('Missing source');
+          return {...origin.declarations,alias:doc.aliases?.[i]||namedKey(origin.doc.title),
+            title:origin.doc.title,names:doc.importNames?.[i]||{},branch:origin.doc.branch};
+        });
+        plans.push({id:doc.id,lines,numbers:addresses,imports:context,replayLines:doc.replayLines,
+          boolean:doc.boolean,branch:doc.branch});
+      }catch{
+        warnings.push('Could not prepare complexity for '+doc.title+'.');
+      }
       const branch=doc.branch&&rows.findIndex(r=>r.cmd==='theory'&&r.stamp===doc.branch);
       const include=doc.branch?new Set([branch,...(rows[rows[branch]?.end]?.bases||[])]):null;
       const many=rows.filter(r=>!r.depth&&['argument','theory'].includes(r.cmd)&&(!include||include.has(r.root))).length>1;
@@ -215,7 +277,7 @@
       const completed=new Map();
       const scope=(parent,env)=>({parent,env:new Map(env)});
       let chapter=scope(root,imported),proof,unresolved=0;
-      const meta=(r,line)=>({docId:doc.id,stamp:r.stamp||'',line});
+      const meta=(r,line)=>({docId:doc.id,stamp:r.stamp||'',line,address:r.n});
       const outer=(r)=>contexts.get(r.owner)||chapter;
       function heading(r,path,fallback) {
         const marker=r.cluster;
@@ -256,7 +318,7 @@
       function uses(node,text,env,bindings=[]) {
         if (!text||!env.size) return;
         const names=new Set(env.keys());
-        const locals=bindings.concat(p.renameBinders(text));
+        const locals=bindings.concat(binders(p,text));
         for (const m of p.readFormulatorPatterns(text,names,names)) {
           if (locals.some(b=>b.token===m.token&&b.lead<=m.from&&m.from<b.limit)) continue;
           link(node,env.get(m.token),'formulator');
@@ -268,6 +330,11 @@
           role==='assume'?'assumption':r.depth||r.physical!=null||role==='conclude'||role==='conclusion'&&!r.theory?'conclusion':'theorem';
         const title=display||((p.citationLabels[role]||r.cmd)+' '+(numbers.stamp(r)||r.stamp));
         const node=add(parent,kind,title+(r.name?' · '+r.name:''),r.raw||r.line.text,meta(r,line));
+        if (!r.depth&&r.physical==null&&p.citationLabels[r.cmd]&&r.cmd!=='proof'){
+          node.declaration=true;
+          node.statementText=(r.clean||'').replace(/^[\w-]+\s*:?\s*/,'');
+          node.statementUnits=node.proofUnits=node.complexityUnits=null;
+        }
         if (r.waiting||r.malformed) return node;
         let command=p.commandAt(data,k).trim();
         // Some saved, shortened paragraphs still carry the author's former
@@ -298,7 +365,14 @@
         const inputs=colon>=0?body.slice(0,colon):application?body:at>=0?body.slice(at):'';
         if (inputs) uses(node,inputs.replace(/\b(?:taking|keeping|in order)\s+[\d, ]+/gi,',')
           .replace(/\bfor\s+(?!any\b|all\b|some\b)[^, ]+/gi,','),env);
-        if (!result) return node;
+        if(!result){
+          // An abbreviated application can export witnesses without
+          // spelling out the resulting facts. Later uses cite this line.
+          const outputs=inputs.match(/\s+as\s+([\p{L}\p{N}_′']+(?:\s*,\s*[\p{L}\p{N}_′']+)*)\s*$/iu);
+          if(outputs)for(const name of outputs[1].split(/\s*,\s*/))
+            if(!env.has(name))env.set(name,node);
+          return node;
+        }
         const parts=statement(p,r,result,env);
         const assumption=kind==='axiom'||kind==='assumption';
         let children=[node];
@@ -378,7 +452,7 @@
             let node;
             if (step.open) {
               const name=step.namedProof||'Subargument '+display.replace(/^Step /,'');
-              const child=add(part,'subargument',name,step.raw,{docId:doc.id,line});
+              const child=add(part,'subargument',name,step.raw,{docId:doc.id,line,address:step.namedProof?step.n:step.n+'.0'});
               frame=scope(child,frame.env);
               proof.scopes.set(path.at(-1),frame);
               if (step.namedProof) { node=child;node.stamp=step.stamp; }
@@ -414,7 +488,7 @@
       if (unresolved) warnings.push(doc.title+' · '+unresolved+' unresolved citation'+(unresolved===1?'':'s'));
     }
     for (const book of books.values()) read(book);
-    return {nodes,edges,warnings};
+    return {nodes,edges,warnings,plans};
   }
   globalThis.ADAArgumentModel={build};
 })();

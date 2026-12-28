@@ -2603,6 +2603,115 @@ function orderedProofPremise(command,claim){
 }
 // Compare the printed goal with an actual search request. Preserve names
 // and their case. Only ordinary spacing and an initial connective can vary.
+function announcedGoalKey(scope,goal){
+ return scope+'\n'+goal.trim().replace(/\s+/g,' ').replace(/\s*([(),])\s*/g,'$1')
+   .replace(/^(?:If|For any|For all|There exists|There is some|We have)\b/i,w=>w.toLowerCase())
+}
+function proofPlan(meta){
+ const lines=[],numbers=[],map=[],blocks=[];
+ const put=(text,n)=>{numbers.push(n);return lines.push(text)-1};
+ let context,block,announced;
+ // An announcement is a blank command. Its hint may accompany only a
+ // later, otherwise unhinted search in the same open subproof.
+ function suggestion(rows,k,text,g){
+   const step=rows[k];
+   if(!step.announcement&&(!announced||!isSearch(step.cmd)||step.choice))return '';
+   const scope=g?'p'+g.start+'.'+(step.rest?0:step.path.at(-1)||0):'a'+step.root+'.'+step.owner;
+   if(step.announcement){
+     if(step.announcement.goal&&!step.waiting&&(step.announcement.hint||announced)){
+       const goal=paragraphCommand('Prove '+math.expand(step.announcement.goal));
+       const key=announcedGoalKey(scope,goal.slice(6));
+       const hint=referenceSites(rows,k).suggestion;
+       if(hint&&goal.startsWith('Prove '))(announced??=new Map()).set(key,hint);
+       else announced?.delete(key)
+     }
+     return ''
+   }
+   const search=text.match(/^(?:Prove|Compute|Similarly)\s+(.+)$/i);
+   if(!search||/\sby\s/i.test(search[1]))return '';
+   const goal=g?.attached&&search[1]==='@'+g.targetNumber?
+     commandAt(meta,g.claim).replace(/^\w+\s*:?\s*/,''):search[1];
+   return announced.get(announcedGoalKey(scope,goal))||''
+ }
+ for(let i=0;i<meta.length;i++){
+   const r=meta[i],g=r.paragraph;
+   if(!g){
+     let command=commandAt(meta,i);
+     if(r.depth||meta[r.root]?.cmd==='argument'){
+       const hint=suggestion(meta,i,command);
+       if(hint)command+=' by using '+hint
+     }
+     if(r.cmd==='introduce'&&r.proofBadge)
+       command=command.replace(/^\s*Introduce\b\s*:?\s*/i,'Introduce !claim ');
+     map.push({at:put(command,r.n)});continue
+   }
+   if(i===g.start){
+     context=stepContext(meta,g);
+     block={g,begin:put(g.interrupted?'':'Proof',g.number),checks:[]};blocks.push(block)
+   }
+   const cell={steps:[],block};map.push(cell);
+   for(const step of r.steps){
+     const k=step.index;
+     let text=paragraphCommand(commandAt(context,k)),previous;
+     const suggested=suggestion(context,k,text,g);
+     if(suggested&&!step.rest)text+=' by using '+suggested;
+     if(g.attached&&!g.naming&&step.open&&step.path.length===1&&/\bwe\s+are\s+given\b/i.test(text))
+       text=orderedProofPremise(text,commandAt(meta,g.claim));
+     if((step.arbitrary||step.combinedLet)&&/^Assume\s+/i.test(text))
+       text=text.replace(/^Assume\s+/i,'Let ')+(step.arbitrary?' be arbitrary':'');
+     // A direction can be a whole subargument or a proved statement at
+     // the outer level. The checker selects only actual matching conclusions.
+     if(step.cmd==='qed'&&/^QED$/i.test(text)&&g.attached&&!g.naming&&g.steps.filter(s=>
+       s.open&&s.path.length===1||!s.path.length&&(isProofStep(s.cmd)||['introduce','conclude','prove','compute'].includes(s.cmd))
+     ).length>1){
+       const target=commandAt(meta,g.claim).replace(/^\w+\s*:?\s*/,'');
+       if(/\biff\b/i.test(target))text='QED !directions '+target
+     }
+     if(g.interrupted)text='';
+     if(text){
+       for(let d=0;d<step.exits;d++){
+         previous=put('QED',step.n+'.0.'+d);
+         block.checks.push(previous)
+       }
+       if(step.open&&!step.namedProof)block.checks.push(put('Proof',step.n+'.0'));
+       if(step.close&&!step.fill&&!step.completes){
+         if(text.startsWith('!citation-error '))block.checks.push(put('QED',step.n+'.0'));
+         else text='QED !shown '+text.replace(/^Conclude\s+/i,'')
+       }
+       // The final QED may finish an uninterrupted chain of subproofs.
+       for(let d=step.unwind;d>0;d--)block.checks.push(put('QED',step.n+'.'+d))
+     }
+     if(step.rest&&/^Prove @[\d.]+(?:\s|$)/i.test(text)){
+       const finish=[],hint=text.match(/\s+by\s+using\s+(.+)$/i);
+       const hints=hint?hint[1].split(/\s*,\s*(?:and\s+)?|\s+and\s+/i):[];
+       const visible=hints.filter(ref=>{
+         const key=ref.replace(applicationHintLead,'').replace(citationArticle,'').split('#')[0];
+         return !g.steps.some(s=>'@'+s.n===key)
+       });
+       const add=(command)=>{
+         const at=put(command,finish.length?step.n+'.0.'+finish.length:step.n);
+         finish.push(at);block.checks.push(at)
+       };
+       for(let depth=step.path.length;depth>=0;depth--){
+         const use=finish.length?visible:hints;
+         const tail=use.length?' by using '+use.join(' and '):!depth&&suggested?' by using '+suggested:'';
+         add('Compute !rest '+depth+' @'+g.targetNumber+tail);
+         if(depth)add('QED')
+       }
+       cell.steps.push({step,at:finish[0],finish})
+     }else{
+       const at=put(text,step.n);
+       cell.steps.push({step,at,previous});block.checks.push(at)
+     }
+   }
+   cell.at=lines.length-1;
+   if(i===g.end&&g.automatic)block.checks.push(put('QED',g.number+'.'+(g.steps.length+1)));
+   if(i===g.end&&g.closed&&g.attached){
+     block.link=put('Proof of @'+meta[g.claim].n+' by @'+g.number,g.number+'.0')
+   }
+ }
+ return {lines,numbers,map,blocks}
+}
 
   const math=MathInput;
 
@@ -2624,7 +2733,7 @@ function orderedProofPremise(command,claim){
   }
   addParagraphRow=addProofRow;
   const {rows}=structure(manuscript(sectionHeadings(body),displays));
-  return {rows, numbers:displayNumbering(rows), citationLabels, resultKind, stepContext, stepDisplay,
+  return {rows, proofPlan, numbers:displayNumbering(rows), citationLabels, resultKind, stepContext, stepDisplay,
     citationBody, citationOptions, referenceSites, commandAt, conclusionColon, orderedProofPremise,
     renameToken, renameBinders, introductionHead, readFormulatorPatterns, spelling, isSearch};
 };

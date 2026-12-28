@@ -203,14 +203,28 @@
       const focus=!!hover||selected.size>0&&!wholeBranch,neighbors=new Set();
       const size=clamp(Math.pow(this.scale,.52),.18,1.65);
       const visible=[];
-      for(const [id,p] of this.points){
-        const n=p.n;
+      let peak=0;
+      for(const p of this.points.values()){
         p.x=this.x+w/2+p.u*this.scale;
         p.y=this.y+h/2+p.v*this.scale;
         p.z=clamp(p.depth/this.depthRange,-1,1);
-        const radius=n.kind==='root'?18:n.kind==='section'||n.kind==='inheritor'||n.kind==='import'?12:n.kind==='subsection'?10:n.children.length?8.8:6.6;
-        p.r=Math.max(hot(id)?6:1.5,size*radius*(1+p.z*.17));
-        if(p.x>=-35&&p.x<=w+35&&p.y>=-35&&p.y<=h+35) visible.push(p);
+        // Rescale as large theories leave the viewport, so a zoomed-in
+        // proof can show the differences between its individual steps.
+        const outside=Math.max(-p.x,p.x-w,-p.y,p.y-h)-38;
+        if(outside<=0)visible.push(p);
+        if(p.n.complexityUnits&&outside<140){
+          const weight=outside<=0?1:(1-outside/140)**2;
+          peak=Math.max(peak,p.n.complexityUnits*weight);
+        }
+      }
+      for(const p of this.points.values()){
+        const n=p.n;
+        // Encode complexity in projected area, independent of depth and
+        // selection. A small minimum marker keeps tiny steps selectable.
+        const measured=Number.isSafeInteger(n.complexityUnits)&&peak;
+        const radius=measured?22*Math.sqrt(Math.min(1,n.complexityUnits/peak)):
+          n.kind==='root'?15:['section','inheritor','import'].includes(n.kind)?11:n.children.length?8:6;
+        p.r=Math.max(size*radius,Math.min(4,size*5),1.5);
       }
       const sparse=visible.length<900;
       if(this.tree.length)this.paintHierarchy(sparse,focus,hot,neighbors);
@@ -339,7 +353,7 @@
     paintLabels(visible,hot,neighbors,focus){
       const ctx=this.pen,w=this.w,h=this.h;
       const rank=p=>hot(p.n.id)?-2:neighbors.has(p.n.id)?-1:p.n.depth;
-      const candidates=visible.filter(p=>hot(p.n.id)||(this.labels&&(p.r>4.3||p.n.depth<=1||neighbors.has(p.n.id))));
+      const candidates=visible.filter(p=>hot(p.n.id)||(this.labels&&(visible.length<95||p.r>4.3||p.n.depth<=1||neighbors.has(p.n.id))));
       candidates.sort((a,b)=>rank(a)-rank(b)||
         Number(b.n.kind==='inheritor')-Number(a.n.kind==='inheritor')||
         (w<550&&a.n.kind==='inheritor'?a.x-b.x:b.depth-a.depth));
@@ -348,7 +362,7 @@
       // Group obstacles by screen row so a large selection does not turn
       // label placement into an all-pairs scan.
       const obstacles=new Map();
-      for(const p of visible)if(p.r>3){
+      for(const p of visible)if(visible.length<95||p.r>3){
         const box={x:p.x-p.r-3,y:p.y-p.r-3,w:2*p.r+6,h:2*p.r+6};
         for(let i=Math.floor(box.y/24);i<=Math.floor((box.y+box.h)/24);i++){
           if(!obstacles.has(i))obstacles.set(i,[]);

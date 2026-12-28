@@ -4,6 +4,7 @@
   const {ArgumentGraph}=ADAArgumentGraph,{Space,colors}=ADAArgumentSpace;
   const loader=ADAArgumentLoader;
   const symbols={
+    chart:'M3 3v18h18M8 16V6m5 10V9m5 7v-4',
     minus:'M5 12h14',expand:'M9 3H3v6m12-6h6v6M3 15v6h6m12-6v6h-6',
     shrink:'M3 9h6V3m6 0v6h6M9 21v-6H3m12 6v-6h6',
     fit:'M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5M9 9h6v6H9z',
@@ -43,6 +44,23 @@
   const layers=['hierarchy','dependence','direct'];
   const directions={};
   let graph,manuscript,books,editions=[],recursive=false,controller,current='',hovered,worker;
+  const score=ADAArgumentComplexity.format;
+  let measuring;
+  const metricText=n=>manuscript?.measuring?.has(n.docId)?'Measuring…':score(n.complexityUnits);
+  function scoreDetail(n){
+    if(!manuscript.theories.has(n.docId)){
+      detail.append(element('p','Choose Complexity to open this edition and measure its declarations.'));
+      return;
+    }
+    const line=element('div',undefined,'am-score');
+    line.append(element('span','Complexity'),element('strong',metricText(n)));
+    if(n.declaration&&n.statementUnits!=null){
+      const proof=n.proofPending?'Pending':n.proofUnits==null?'No proof':score(n.proofUnits);
+      line.append(element('small','Statement '+score(n.statementUnits)+' · Proof '+proof));
+    }
+    detail.append(line);
+    measuring?.prioritize(n.docId);
+  }
   const space=new Space(el('cloud'),{
     select,toggle,
     zoom(value){el('zoom').textContent=value+'%'},
@@ -53,7 +71,7 @@
         hovered=n?.id;
         if(graph&&!graph.selected.size&&layers.some(k=>directions[k]!=='all'))filterArrows();
         if(!n)return;
-        tip.replaceChildren(element('strong',n.label.slice(0,155)));
+        tip.replaceChildren(element('strong',n.label.slice(0,155)),element('p','Complexity · '+metricText(n)));
         if(n.text&&n.text!==n.label)tip.append(element('p',n.text.slice(0,200)+(n.text.length>200?'…':'')));
         if(n.children.length)tip.append(element('p',graph.open.has(n.id)?'Double-click to collapse':'Double-click to expand'));
       }
@@ -155,7 +173,7 @@
         const a=graph.nodes.get(e.from),b=graph.nodes.get(e.to);
         const label=e.kind==='formulator'?' uses ':' cites ';
         const item=element('button',nodename(a)+label+nodename(b));
-        item.title=a.text+' → '+b.text;
+        item.title=b.text+' → '+a.text;
         item.onclick=()=>{
           graph.reveal(a.id,b.id);
           el('direct').checked=true;
@@ -224,6 +242,7 @@
       detail.append(element('h2',root.label),element('p',graph.direction?
         'Select a theory to explore from it. Double-click to expand or collapse a branch.':
         'Select a node to see its source and citations. Shift-click to select several nodes.'));
+      scoreDetail(root);
       contents(root);
       return;
     }
@@ -231,7 +250,7 @@
       if(count===2){
         for(const p of graph.links)if(ids.has(p.from)&&ids.has(p.to)){
           const a=graph.nodes.get(p.from),b=graph.nodes.get(p.to);
-          detail.append(element('p',nodename(a)+(p.formulators&&!p.citations?' uses ':' cites ')+nodename(b)));
+          detail.append(element('p',nodename(b)+(p.formulators&&!p.citations?' uses ':' cites ')+nodename(a)));
         }
       }
       const parents=new Set();
@@ -251,6 +270,7 @@
     const tag=element('div',graph.direction&&n.id===graph.root?'Focus theory':kindNames[n.kind]||n.kind,'am-tag');
     tag.prepend(dot(n.kind));
     detail.append(tag,element('h2',n.label));
+    scoreDetail(n);
     if(n.text&&n.text!==n.label)detail.append(element('p',n.text,'am-source'));
     const row=element('div','','am-sub');
     const locate=element('button','Centre');
@@ -265,9 +285,10 @@
     detail.append(row);
     const outgoing=[],incoming=[],targetsOut=[],targetsIn=[];
     for(const e of graph.edges){
+      if(e.kind==='formulator'&&!el('formulators').checked)continue;
       const label=e.kind==='formulator'?'Formulator':'';
-      if(e.from===id&&directions.direct!=='incoming')outgoing.push([e.to,label]);
-      if(e.to===id&&directions.direct!=='outgoing')incoming.push([e.from,label]);
+      if(e.from===id&&directions.direct!=='outgoing')outgoing.push([e.to,label]);
+      if(e.to===id&&directions.direct!=='incoming')incoming.push([e.from,label]);
     }
     for(const p of graph.links){
       const note=format(p.citations+p.formulators)+' ↗';
@@ -276,8 +297,8 @@
     }
     linkList('Cites',outgoing);
     linkList('Cited by',incoming);
-    linkList('Depends on',targetsOut,other=>[id,other]);
-    linkList('Used by',targetsIn,other=>[other,id]);
+    linkList('Depends on',targetsIn,other=>[other,id]);
+    linkList('Used by',targetsOut,other=>[id,other]);
     contents(n);
   }
 
@@ -318,8 +339,37 @@
   };
   document.addEventListener('pointerdown',e=>{if(!e.target.closest('.am-search'))results.hidden=true});
   el('clear').onclick=()=>select([]);
+  function syncBranch(){
+    if(!graph?.direction)return;
+    for(const n of graph.nodes.values())n.complexityUnits=manuscript.theories.get(n.docId)?.complexityUnits;
+  }
+  function measured(id){
+    syncBranch();
+    space.draw();
+    const focus=graph.nodes.get(graph.selected.size===1?[...graph.selected][0]:graph.root);
+    if(focus.docId===id)updateControls();
+    const target=graph.nodes.get(hovered);
+    if(target?.docId===id)el('tooltip').querySelector('p').textContent='Complexity · '+metricText(target);
+    ADAArgumentChart.refresh({graph:manuscript,pending:!!manuscript.measuring.size});
+  }
+  el('complexity').onclick=async()=>{
+    const {docId}=graph.nodes.get(graph.selected.size===1?[...graph.selected][0]:graph.root);
+    // Reversing direction at a prerequisite can expose a catalogue entry
+    // outside the opened manuscript. Rank that exact edition on request.
+    if(!manuscript.theories.has(docId)){
+      await load(docId);
+      if(current!==docId)return;
+    }
+    measuring?.prioritize(docId);
+    ADAArgumentChart.open({graph:manuscript,docId,pending:!!manuscript.measuring?.size,
+      jump(id){if(graph!==manuscript)showGraph(manuscript);jump(id)}});
+  };
+  document.addEventListener('change',e=>{
+    if(e.target.id==='am-chart-book')measuring?.prioritize(e.target.value);
+  });
   function showGraph(next){
     graph=next;
+    syncBranch();
     for(const item of document.querySelectorAll('[data-proof-layer]'))item.hidden=!!graph.direction;
     results.hidden=true;
     find.value='';
@@ -442,7 +492,7 @@ Conclude by Theorem 1.10 with a: R(a,a). QED.`;
         await new Promise((resolve,reject)=>{
           const tag=document.createElement('script');
           tag.onload=resolve;tag.onerror=()=>reject(Error('The argument parser could not be loaded.'));
-          tag.src='assets/argument-'+name+'.js?v=3';document.head.append(tag);
+          tag.src='assets/argument-'+name+'.js?v=6';document.head.append(tag);
         });
       }
       signal.throwIfAborted();
@@ -450,7 +500,7 @@ Conclude by Theorem 1.10 with a: R(a,a). QED.`;
     };
     if(location.protocol==='file:'||!globalThis.Worker)return fallback();
     return new Promise((resolve,reject)=>{
-      worker=new Worker('assets/argument-worker.js?v=3');
+      worker=new Worker('assets/argument-worker.js?v=6');
       const active=worker;
       signal.addEventListener('abort',()=>{active.terminate();reject(signal.reason)},{once:true});
       active.onmessage=({data})=>data.error?reject(Error(data.error)):resolve(data.model);
@@ -487,11 +537,21 @@ Conclude by Theorem 1.10 with a: R(a,a). QED.`;
       signal.throwIfAborted();
       const model=await parse(pack.documents,signal);
       signal.throwIfAborted();
-      manuscript=new ArgumentGraph(model);
+      const next=new ArgumentGraph(model);
+      measuring?.cancel();
+      ADAArgumentChart.close();
+      manuscript=next;
+      manuscript.theories=new Map(manuscript.order.filter(n=>theoryKinds.includes(n.kind)).map(n=>[n.docId,n]));
+      manuscript.measuring=new Set(model.plans.map(p=>p.id));
+      el('complexity').disabled=false;
       editions=items;
       books=pack.documents.map(({id,title,version,directParents,imports})=>
         ({id,title,version,directParents:directParents??imports}));
       overview(!id&&!local);
+      measuring=ADAArgumentMeasure.start(manuscript,model.plans,measured,message=>{
+        const target=el('measure');
+        target.hidden=!message;target.textContent=message;
+      });
       const root=pack.documents[0];
       current=local?'@file':id;
       book.querySelector('option[value="@file"]')?.remove();

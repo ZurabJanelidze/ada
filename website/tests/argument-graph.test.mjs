@@ -22,54 +22,74 @@ function tree(){
 }
 const pairs=g=>g.links.map(e=>e.from+'>'+e.to).sort();
 
-test('frontier projects each ordered pair once, drops self-links and counts formulator uses',()=>{
+test('the frontier points from a cited branch to its users and merges each ordered pair once',()=>{
   const g=tree();
-  assert.deepEqual(pairs(g),['a>b','b>a','c>a']);
-  assert.deepEqual(g.links[0],{from:'a',to:'b',direct:false,citations:2,formulators:2});
-  assert.equal(g.trace('a','b').length,4);
-  assert.equal(g.trace('a','b',false).length,2);
+  assert.deepEqual(pairs(g),['a>b','a>c','b>a']);
+  assert.deepEqual(g.links[0],{from:'b',to:'a',direct:false,citations:2,formulators:2});
+  assert.equal(g.trace('b','a').length,4);
+  assert.deepEqual(g.trace('b','a',false),[g.edges[0],g.edges[2]]);
+  assert.deepEqual(g.trace('a','b'),[g.edges[4]]);
   g.project({formulators:false});
   assert.equal(g.links[0].formulators,0);
   g.toggle('a');g.project();
-  assert.deepEqual(pairs(g),['a1>b','a2>b','b>a1']);
+  assert.deepEqual(pairs(g),['a1>b','b>a1','b>a2']);
   assert.ok(g.links.every(p=>!g.open.has(p.from)&&!g.open.has(p.to)));
   g.toggle('a1');g.project();
-  assert.deepEqual(pairs(g),['a11>a12','a11>b','a2>b']);
+  assert.deepEqual(pairs(g),['a12>a11','b>a11','b>a2']);
   g.toggle('a');g.project();
-  assert.deepEqual(pairs(g),['a>b','b>a','c>a']);
+  assert.deepEqual(pairs(g),['a>b','a>c','b>a']);
 });
 
-test('direct layer uses exact visible endpoints and merges shared arrows when both layers are enabled',()=>{
+test('direct arrows point from the cited result or formulator to its user without changing raw citations',()=>{
   const g=tree();
   g.project({direct:true,dependence:false});
-  assert.deepEqual(pairs(g),['c>a']);
+  assert.deepEqual(pairs(g),['a>c']);
+  assert.deepEqual(g.trace('a','c'),[{from:'c',to:'a',kind:'citation'}]);
   g.reveal('a11','b111');g.project({direct:true});
-  assert.deepEqual(pairs(g),g.edges.map(e=>e.from+'>'+e.to).sort());
+  assert.deepEqual(pairs(g),g.edges.map(e=>e.to+'>'+e.from).sort());
   assert.ok(g.links.every(p=>p.direct));
+  assert.deepEqual(g.trace('b2','a11'),[{from:'a11',to:'b2',kind:'formulator'}]);
+  assert.deepEqual(g.trace('b2','a11',false),[]);
+  assert.deepEqual(g.trace('a11','b2'),[]);
   g.project({direct:false,dependence:false});
   assert.deepEqual(g.links,[]);
 });
 
+test('traces contain only the sources counted on each displayed arrow',()=>{
+  const g=tree();
+  const exact={from:'a',to:'b',kind:'citation'};
+  g.edges.push(exact);
+  g.project({direct:true,dependence:false});
+  assert.deepEqual(g.trace('b','a'),[exact]);
+  g.project({direct:true});
+  assert.equal(g.trace('b','a').length,5);
+  g.project({direct:true,formulators:false});
+  assert.deepEqual(g.trace('b','a'),[g.edges[0],g.edges[2],exact]);
+  g.toggle('a');g.project({direct:true});
+  assert.deepEqual(g.trace('b','a'),[exact]);
+  for(const p of g.allLinks)assert.equal(g.trace(p.from,p.to).length,p.citations+p.formulators);
+});
+
 test('direction filters use the projected ends, independently for each layer',()=>{
   const g=tree().project({direct:true}),shown=g.shown;
-  const directions={hierarchy:'incoming',dependence:'outgoing',direct:'incoming'};
+  const directions={hierarchy:'incoming',dependence:'incoming',direct:'outgoing'};
   g.filterArrows(directions);
   assert.deepEqual(g.tree,[]);
   assert.deepEqual(g.links,[]);
   g.filterArrows(directions,'a');
   assert.deepEqual(g.tree.map(e=>e.from+'>'+e.to),['root>a']);
-  assert.deepEqual(pairs(g),['a>b','c>a']);
+  assert.deepEqual(pairs(g),['a>c','b>a']);
   assert.equal(g.links.find(p=>!p.direct).formulators,2);
   g.selected.add('a');
-  g.filterArrows({hierarchy:'outgoing',dependence:'incoming',direct:'outgoing'},'c');
+  g.filterArrows({hierarchy:'outgoing',dependence:'outgoing',direct:'incoming'},'c');
   assert.deepEqual(g.tree,[]);
-  assert.deepEqual(pairs(g),['b>a']);
+  assert.deepEqual(pairs(g),['a>b']);
   g.selected.add('c');
-  g.filterArrows({dependence:'incoming',direct:'outgoing'});
-  assert.deepEqual(pairs(g),['b>a','c>a']);
+  g.filterArrows({dependence:'outgoing',direct:'incoming'});
+  assert.deepEqual(pairs(g),['a>b','a>c']);
   assert.equal(g.tree.length,3);
   g.filterArrows();
-  assert.deepEqual(pairs(g),['a>b','b>a','c>a']);
+  assert.deepEqual(pairs(g),['a>b','a>c','b>a']);
   assert.equal(g.shown,shown);
   g.toggle('a');g.project({direct:true}).filterArrows({hierarchy:'outgoing'});
   assert.deepEqual(g.tree.map(e=>e.to),['a1','a2']);
@@ -109,8 +129,8 @@ test('an inheriting proof cites the selected theory across every level, includin
   g.fold(false,true);g.fold(true,false);g.project();
   const [link]=g.links;
   assert.equal(g.links.length,1);
-  assert.equal(g.nodes.get(link.from).kind,'inheritor');
-  assert.equal(g.nodes.get(link.to).label,'A');
+  assert.equal(g.nodes.get(link.from).label,'A');
+  assert.equal(g.nodes.get(link.to).kind,'inheritor');
   assert.equal(link.citations,1);
   assert.ok(link.formulators>=2);
   const edge=g.trace(link.from,link.to,false)[0];
@@ -180,8 +200,8 @@ test('opening A shows B → A, expanding B adds C → B, and a proof in A still 
   assert.deepEqual(layout(g),positions);
   g.fold(true,true);g.project({direct:true,dependence:false});
   assert.deepEqual(theoryArrows(g),['B>A','C>B']);
-  assert(g.links.some(e=>e.direct&&e.citations&&g.nodes.get(e.from).stamp==='3.1.1'&&
-    g.nodes.get(e.to).stamp==='1.2'));
+  assert(g.links.some(e=>e.direct&&e.citations&&g.nodes.get(e.from).stamp==='1.2'&&
+    g.nodes.get(e.to).stamp==='3.1.1'));
   g.toggle(b);g.project();
   assert.deepEqual(theoryArrows(g),['B>A']);
 });
