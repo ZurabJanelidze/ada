@@ -36,12 +36,22 @@ if(window.adaPublicationView){
   history.replaceState(null,'','#item-2.1');
   showPublication({id:'child',raw},model);
   const entry=document.getElementById('item-2.1');
-  entry.querySelector('[data-tool="proof"]').click();
-  const links=[...entry.querySelectorAll('a.localref')];
-  for(const [key,caption] of [['1.5','Parent.Lemma '],['1.4','Observation ']]){
-    const link=links.find(a=>a.textContent.includes(caption+key));
-    assert(link?.href.endsWith('#item-'+key),'Missing inherited label or changed anchor '+entry.innerText)
+  // Both citations share a source line. Only the sentence citing the inherited lemma survives.
+  for(const kind of ['proof','fitch']){
+    entry.querySelector('[data-tool="'+kind+'"]').click();
+    const panel=entry.querySelector('.drawer'),text=panel.textContent;
+    const link=panel.querySelector('a.localref');
+    assert(link?.textContent.includes('Parent.Lemma 1.5')&&link.href.endsWith('#item-1.5'),'Lost inherited lemma in '+kind);
+    assert((text.match(/Conclude as in/g)||[]).length===1&&!text.includes('1.4'),'Inherited observation step in '+kind+' '+text);
+    if(kind==='fitch'){
+      panel.querySelector('.fitchHead button').click();
+      await until(()=>panel.querySelector('.fitchDetail'));
+      assert(!panel.textContent.includes('1.4'),'Inherited observation step in expanded Fitch source')
+    }
   }
+  entry.querySelector('[data-tool="code"]').click();
+  const code=entry.querySelector('.drawer pre').textContent;
+  assert(code.includes('1.5')&&code.includes('QED')&&!code.includes('1.4'),'Incorrectly filtered inherited wiki source '+code);
   assert(JSON.stringify(model.verification)===canonical,'Wiki changed the verification plan');
   const stale=await adaPublicationView('// @imports '+JSON.stringify([{...parent,source:original+'\n# More'}])+'\n'+child,['parent']);
   assert(!stale.importLabels?.size,'Applied stale imported labels');

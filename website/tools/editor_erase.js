@@ -24,10 +24,10 @@ function inlineProofStart(rows,i,body=citationBody(rows[i])){
  return -1
 }
 
-// Prepare one undoable source edit. Keep the surviving statements in place
-// so the editor's normal heading and reference filters can track them.
-function allProofDeletions(doc,onlyClaims=null){
- const rows=structure(doc).rows,removed=new Set(),claims=new Set(),skipped=new Set(),changes=[];
+// Both presentation and proof removal need the same ownership rules.
+// Return physical rows and inline spans without modifying the manuscript.
+function proofExtents(rows,onlyClaims){
+ const removed=new Set(),claims=new Set(),skipped=new Set(),changes=[];
  let explicit=false;
  for(const [i,r] of rows.entries()){
    if(r.hidden||r.depth||r.waiting||rows[r.root]?.cmd==='argument')continue;
@@ -97,6 +97,14 @@ function allProofDeletions(doc,onlyClaims=null){
      }
    }
  }
+ return {removed,claims,skipped,changes}
+}
+
+// Prepare one undoable source edit. Keep the surviving statements in place
+// so the editor's normal heading and reference filters can track them.
+function allProofDeletions(doc,onlyClaims=null){
+ const rows=structure(doc).rows;
+ const {removed,claims,skipped,changes}=proofExtents(rows,onlyClaims);
  // Paragraphs include their own headings, even before the first deduction.
  // The explicit proof layout lists only formal lines, so use its matched
  // QED to include local section markers without crossing into the theory.

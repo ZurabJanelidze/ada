@@ -197,9 +197,11 @@ function showMeasuredScores(reading,choice=active.displays.depthClasses){
  viewScores={...reading,labels:assigned?.labels??null};
  // Refresh only the saved presentation for an edited manuscript. Loading
  // a file or showing its scores must never affect its proof certificates.
- if(assigned&&(choice.source!==assigned.settings.source||choice.classes!==assigned.settings.classes||!choice.stamps)&&
+ const observationUses=measuredObservations(reading,assigned);
+ const changed=assigned&&(choice.source!==assigned.settings.source||choice.classes!==assigned.settings.classes||!choice.stamps);
+ if((changed||JSON.stringify(observationUses)!==JSON.stringify(active.displays.observationUses))&&
     active.source===reading.doc.toString())
-   saveDisplays({...active.displays,depthClasses:assigned.settings});
+   saveDisplays({...active.displays,depthClasses:assigned?.settings,observationUses});
  repaintTheoryScores(!!choice||displayNumbering(reading.rows).hasObservations)
 }
 function scheduleTheoryScores(delay=0){

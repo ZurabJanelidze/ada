@@ -129250,7 +129250,9 @@ function depthLabelsFromFile(rows,data){
 }
 function savedDepthLabels(rows){
  const data=active?.displays?.depthClasses;
- if(!data?.classes||!editor||structure(editor.state.doc).rows!==rows)return null;
+ // CodeMirror creates the new state before assigning it to the editor.
+ const opening=typeof initialisingDraft!=='undefined'&&initialisingDraft;
+ if(!data?.classes||!opening&&(!editor||structure(editor.state.doc).rows!==rows))return null;
  const prior=depthDisplayCache.get(rows);
  if(prior?.data===data)return prior.labels;
  const labels=depthLabelsFromFile(rows,data);
@@ -129315,6 +129317,12 @@ function displayData(data){
    const choice=depthDisplayData(data.depthClasses);
    if(choice)result.depthClasses=choice
  }
+ const uses=data.observationUses;
+ if(typeof uses?.source==='string'&&/^[a-z0-9]{1,8}\.[a-z0-9]{1,8}$/.test(uses.source)&&
+    Array.isArray(uses.steps)&&uses.steps.length<=100000&&uses.steps.every(pair=>
+      Array.isArray(pair)&&pair.length===2&&typeof pair[0]==='string'&&typeof pair[1]==='string'&&
+      /^\d+(?:\.\d+)*$/.test(pair[0])&&/^(?:[a-zA-Z_]\w*\.)?\d+(?:\.\d+)+$/.test(pair[1])))
+   result.observationUses={source:uses.source,steps:uses.steps.map(pair=>pair.slice())};
  if(data.latexUnpinned!==undefined){
    const ids=data.latexUnpinned;
    if(!Array.isArray(ids)||ids.length>5000||!ids.every(n=>typeof n==='string'&&n.length<=256&&/^(?:[A-Za-z_]\w*\.)?\d+$/.test(n)))return null;
@@ -129380,7 +129388,7 @@ function copyDisplays(data){
  }
  return copy
 }
-function hasDisplays(data){return data&&(!!data.depthClasses||data.definitionParagraphs||!!data.localGraphs||!!data.dependence||!!data.clusterDependence||!!data.subclusterDependence||!data.enabled||data.showSpecialisations===false||data.showPartNumbers===false||data.showTheoryNumbers===false||!!data.numberSections||!!data.numberSubsections||!!data.nestItemNumbers||!!data.headingLevels||!!data.textSize||!!data.renderAll||!!data.textStyles||!!data.latexUnpinned?.length||!!data.implicitPremises?.length||data.entries.length>0||!!data.explanations?.length)}
+function hasDisplays(data){return data&&(!!data.depthClasses||!!data.observationUses||data.definitionParagraphs||!!data.localGraphs||!!data.dependence||!!data.clusterDependence||!!data.subclusterDependence||!data.enabled||data.showSpecialisations===false||data.showPartNumbers===false||data.showTheoryNumbers===false||!!data.numberSections||!!data.numberSubsections||!!data.nestItemNumbers||!!data.headingLevels||!!data.textSize||!!data.renderAll||!!data.textStyles||!!data.latexUnpinned?.length||!!data.implicitPremises?.length||data.entries.length>0||!!data.explanations?.length)}
 function saveDisplays(data=active.displays){
  const next=displayData(data);
  if(!next){
@@ -134008,6 +134016,7 @@ function fitchSet(rows,folds,open,sources){
  for(let i=0;i<rows.length;i++){
    const g=rows[i].paragraph;
    if(!g||g.end!==i||!g.steps.length)continue;
+   if(g.attached&&observationOmissions(rows).proofs.has(g.claim))continue;
    const bottom=g.steps.at(-1).physical,end=rows[bottom].line.to;
    let hidden=false;
    folds.between(end,end,(a,b)=>{if(a<end&&end<=b)hidden=true});
@@ -142475,26 +142484,70 @@ function typeStepReferences(tr){
 }
 // The single widget represents the entire stored label. Arrow keys and
 // Backspace must not enter or delete individual hidden address digits.
-// Only the three editor views use these ranges. The checker, replay,
+// Only Notebook and Source use these ranges. [ADA], the checker, replay,
 // exports and the saved manuscript retain every original deduction.
 let showObservationSteps=false;
 const omissionCache=new WeakMap();
+// Retain the measured uses of observations for the wiki, which has no
+// checker. Addresses identify individual steps, even within one paragraph.
+function observedAddresses(rows,labels){
+ const addresses=new Map();
+ function collect(source,ranks,prefix){
+   if(!ranks)return;
+   for(const r of source)if(!r.depth&&!r.hidden&&ranks.get(r.stamp)==='Observation')
+     addresses.set(prefix+r.n,prefix+r.stamp)
+ }
+ collect(rows,labels,'');
+ for(const [prefix,source] of importedSource)if(importsWithObservations.has(source))
+   collect(source,inheritedDepthLabels.get(source),prefix);
+ return addresses
+}
+function measuredObservations(reading,assigned){
+ if(!reading.result.stepUses)return;
+ const addresses=observedAddresses(reading.rows,assigned?.labels);
+ if(!addresses.size)return;
+ const steps=[];
+ for(const [step,uses] of Object.entries(reading.result.stepUses)){
+   const address=uses.find(n=>addresses.has(n));
+   if(address)steps.push([step,addresses.get(address)])
+ }
+ if(steps.length)return {source:assigned?.settings.source||depthDisplaySource(reading.rows),steps}
+}
 function observationOmissions(rows){
  const nums=displayNumbering(rows),prior=omissionCache.get(rows);
  const measured=rows===viewScores?.rows&&currentReading(viewScores)?viewScores.result?.stepUses:rankPrefix(rows)?.measured;
  if(prior?.nums===nums&&prior.measured===measured&&prior.show===showObservationSteps)return prior.ranges;
- const ranges=new Map(),hidden=ranges.hidden=new Set();
+ const ranges=new Map(),hidden=ranges.hidden=new Set(),proofs=ranges.proofs=new Set();
  omissionCache.set(rows,{nums,measured,show:showObservationSteps,ranges});
  if(showObservationSteps||!nums.hasObservations)return ranges;
  // The measuring reader tracks uses even when the author did not
  // name the premise. Keep qualified addresses distinct from local ones.
- const observations=new Set();
- if(measured){
-   for(const r of rows)if(nums.kind(r)==='Observation')observations.add(String(r.n));
-   for(const [prefix,source] of importedSource){
-     const labels=inheritedDepthLabels.get(source);
-     if(labels)for(const r of source)if(!r.depth&&!r.hidden&&labels.get(r.stamp)==='Observation')
-       observations.add(prefix+r.n)
+ const observations=observedAddresses(rows,nums.depthLabels);
+ for(const [i,r] of rows.entries())if(!r.depth&&!r.hidden&&nums.kind(r)==='Observation')proofs.add(i);
+ const saved=!measured&&active.displays.observationUses;
+ let recorded;
+ if(saved&&saved.source===depthDisplaySource(rows)){
+   const stamps=new Set(observations.values());
+   recorded=new Set(saved.steps.filter(([,stamp])=>stamps.has(stamp)).map(([step])=>step))
+ }
+ // Always retain the assertion, even when its justification is inline.
+ if(proofs.size){
+   const {removed,changes}=proofExtents(rows,proofs);
+   let end=-1;
+   for(const [i,row] of rows.entries()){
+     if(!removed.has(i)&&i>end)continue;
+     if(row.cmd==='proof')end=Math.max(end,row.end);
+     ranges.set(i,[{from:0,to:row.line.length}]);
+     hidden.add(row);
+     for(const step of row.steps||[])hidden.add(step)
+   }
+   // Inline changes are in document order. Keep the original full stop.
+   let at=0;
+   for(const {from,to} of changes){
+     while(rows[at].line.to<from)at++;
+     const offset=rows[at].line.from;
+     if(!ranges.has(at))ranges.set(at,[]);
+     ranges.get(at).push({from:from-offset,to:to-offset})
    }
  }
  let scope,group;
@@ -142503,7 +142556,7 @@ function observationOmissions(rows){
  function context(){return group?(scope??=stepContext(rows,group)):rows}
  function usesObservation(r,k){
    if(r.waiting||r.comment||r.malformed||r.cmd==='qed'||!resultCommand.test(r.cmd))return false;
-   if(measured?.[r.n]?.some(address=>observations.has(address)))return true;
+   if(recorded?.has(String(r.n))||measured?.[r.n]?.some(address=>observations.has(address)))return true;
    // A search hint or a target alone does not establish actual use.
    const hits=resolvedSites.get(r)||referenceSites(context(),k);
    if(hits.hint||isSearch(r.cmd))return false;
@@ -142522,7 +142575,7 @@ function observationOmissions(rows){
    return false
  }
  for(const [i,row] of rows.entries()){
-   if(row.hidden||!row.depth&&rows[row.root]?.cmd!=='argument')continue;
+   if(hidden.has(row)||row.hidden||!row.depth&&rows[row.root]?.cmd!=='argument')continue;
    const {line,paragraph,steps}=row;
    const spans=[];
    if(group!==paragraph){group=paragraph;scope=null}
@@ -142589,7 +142642,7 @@ function observationStepControl(){
    repaintTheoryScores(true)
  });
  buttonView.type='button';buttonView.id='showObservationSteps';
- buttonView.title='Reveal proof steps citing observations for inspection or editing';
+ buttonView.title='Reveal observation proofs and steps using observations in Notebook and Source';
  buttonView.setAttribute('role','switch');buttonView.setAttribute('aria-checked',String(showObservationSteps));
  buttonView.append(el('span','switch'));
  return buttonView
@@ -146718,7 +146771,7 @@ class Notebook{
      // remain in the document and must have real caret positions while typing.
      const omissions=observationOmissions(structure(doc).rows);
      const model=pdfModel(()=>{},{references,line:single?region.key:null,
-       omissions:omissions.hidden,editing:this.edit?.key});
+       omissions,editing:this.edit?.key});
      model.nbReferences=references;
      // A lone # has a margin mark but no ink. Give it a real line for
      // hit testing and the caret, even after leaving the paragraph.
@@ -147596,6 +147649,14 @@ class Notebook{
    if(next)this.start(next);
    else if(direction===1)this.go(0)
  }
+ // Follow the printed lines when tabbing or moving the caret. Deliberate
+ // jumps and edits can still reveal an omitted deduction in full.
+ nextVisibleLine(key,direction){
+   const {rows}=structure(this.doc),{hidden}=observationOmissions(rows);
+   let i=key+direction;
+   while(hidden.has(rows[i]))i+=direction;
+   return i
+ }
  join(edit,direction){
    if(direction<0&&edit.context.explicitComment&&!edit.node.textContent){
      // Backspace removes the margin marker before joining adjacent lines.
@@ -147660,10 +147721,14 @@ class Notebook{
      e.preventDefault();
      if(!e.shiftKey&&this.complete(edit))return;
      if(!e.shiftKey&&edit.local?.close){this.setMode('auto');return}
-     if(field)this.nextField(edit,e.shiftKey?-1:1);
-     else if(e.shiftKey&&key===0)this.start('title');
-     else if(e.shiftKey||key+1<this.doc.lines)this.start(key+(e.shiftKey?-1:1));
-     else this.append();
+     const direction=e.shiftKey?-1:1;
+     if(field)this.nextField(edit,direction);
+     else{
+       const i=this.nextVisibleLine(key,direction);
+       if(i<0)this.start('title');
+       else if(i<this.doc.lines)this.start(i);
+       else this.append()
+     }
      return
    }
    if(mod||e.altKey)return;
@@ -147699,7 +147764,8 @@ class Notebook{
    if(e.shiftKey||field||a!==b)return;
    const prev=up||e.key==='ArrowLeft'&&!a,next=down||e.key==='ArrowRight'&&a===end;
    if(prev&&key>0||next&&key+1<this.doc.lines){
-     e.preventDefault();this.start(key+(prev?-1:1),up||down?a:prev?null:0)
+     const i=this.nextVisibleLine(key,prev?-1:1);
+     if(i>=0&&i<this.doc.lines){e.preventDefault();this.start(i,up||down?a:prev?null:0)}
    }
  }
 }
@@ -148441,18 +148507,15 @@ function resetLanguagePaint(){
  languageObserver=null
 }
 function fitchCommands(host,rows,lines,numbers,source,locations,copy){
- // Match commands by their checker addresses, since inherited claims may
- // follow their proofs in the replay. An omitted sentence does not hide
- // the implicit scope boundaries or the proof link emitted on its line.
- const omitted=new Set(),headings=new Map();
+ // Match headings by checker address since inherited claims may follow
+ // their proofs in the replay. [ADA] always shows the complete proof.
+ const headings=new Map();
  if(source){
    const nums=displayNumbering(source);
    for(const entry of source){
      const label=nums.kind(entry);
      if(label)headings.set(String(entry.n),label)
    }
-   for(const step of observationOmissions(source).hidden)
-     if(!step.paragraph)omitted.add(String(step.n))
  }
  const lazy=rows.length>240&&typeof IntersectionObserver==='function';
  if(lazy&&!languageObserver){
@@ -148481,7 +148544,6 @@ function fitchCommands(host,rows,lines,numbers,source,locations,copy){
    const place=locations?.[k],line=lines[k],raw=place?.text?.trim()||line;
    if(line==='!end-draft'||!raw)continue;
    const number=String(numbers[k]);
-   if(omitted.has(number)||line.startsWith('Compute !rest ')&&omitted.has(number.replace(/\.0\.\d+$/,'')))continue;
    const isHeading=r.kind==='theory'||r.kind==='argument';
    const comment=isComment(raw)||r.kind==='comment';
    const depth=r.depth||0;
@@ -151062,10 +151124,10 @@ function inlineProofStart(rows,i,body=citationBody(rows[i])){
  return -1
 }
 
-// Prepare one undoable source edit. Keep the surviving statements in place
-// so the editor's normal heading and reference filters can track them.
-function allProofDeletions(doc,onlyClaims=null){
- const rows=structure(doc).rows,removed=new Set(),claims=new Set(),skipped=new Set(),changes=[];
+// Both presentation and proof removal need the same ownership rules.
+// Return physical rows and inline spans without modifying the manuscript.
+function proofExtents(rows,onlyClaims){
+ const removed=new Set(),claims=new Set(),skipped=new Set(),changes=[];
  let explicit=false;
  for(const [i,r] of rows.entries()){
    if(r.hidden||r.depth||r.waiting||rows[r.root]?.cmd==='argument')continue;
@@ -151135,6 +151197,14 @@ function allProofDeletions(doc,onlyClaims=null){
      }
    }
  }
+ return {removed,claims,skipped,changes}
+}
+
+// Prepare one undoable source edit. Keep the surviving statements in place
+// so the editor's normal heading and reference filters can track them.
+function allProofDeletions(doc,onlyClaims=null){
+ const rows=structure(doc).rows;
+ const {removed,claims,skipped,changes}=proofExtents(rows,onlyClaims);
  // Paragraphs include their own headings, even before the first deduction.
  // The explicit proof layout lists only formal lines, so use its matched
  // QED to include local section markers without crossing into the theory.
@@ -152178,9 +152248,11 @@ function showMeasuredScores(reading,choice=active.displays.depthClasses){
  viewScores={...reading,labels:assigned?.labels??null};
  // Refresh only the saved presentation for an edited manuscript. Loading
  // a file or showing its scores must never affect its proof certificates.
- if(assigned&&(choice.source!==assigned.settings.source||choice.classes!==assigned.settings.classes||!choice.stamps)&&
+ const observationUses=measuredObservations(reading,assigned);
+ const changed=assigned&&(choice.source!==assigned.settings.source||choice.classes!==assigned.settings.classes||!choice.stamps);
+ if((changed||JSON.stringify(observationUses)!==JSON.stringify(active.displays.observationUses))&&
     active.source===reading.doc.toString())
-   saveDisplays({...active.displays,depthClasses:assigned.settings});
+   saveDisplays({...active.displays,depthClasses:assigned?.settings,observationUses});
  repaintTheoryScores(!!choice||displayNumbering(reading.rows).hasObservations)
 }
 function scheduleTheoryScores(delay=0){
@@ -152383,7 +152455,7 @@ function depthClassControls(panel,reading,chart){
    }
    const missing=reading.claims.length-known.length;
    note.textContent=(chart?'Equal scores stay together. ':'Definitions keep their labels. ')+
-     'Proof steps citing observations are hidden in the editor.'+
+     'Notebook, Source and the wiki hide observation proofs and steps that use observations. [ADA] shows the complete proofs.'+
      (missing?' '+missing+' unmeasured '+(missing===1?'result keeps its label.':'results keep their labels.'):'');
    head.textContent=known.length+' measured '+(known.length===1?'result':'results');
    update()
@@ -152441,7 +152513,8 @@ function depthClassControls(panel,reading,chart){
  function saveChoice(values){
    if(!currentReading(reading)){close();blink('The manuscript changed. Reopen Classify theorems.');return}
    const assigned=values&&assignedDepthClasses(reading,values,metric);
-   if(!saveDisplays({...active.displays,depthClasses:assigned?.settings}))return;
+   if(!saveDisplays({...active.displays,depthClasses:assigned?.settings,
+     observationUses:measuredObservations(reading,assigned)}))return;
    viewScores={...reading,labels:assigned?.labels??null};
    close();
    repaintTheoryScores(true)
@@ -160489,7 +160562,7 @@ Theorem P({(a)(b)(c)}).</pre>
  <p>Open the proof dropdown beside <b>Proof output</b>. Choose <b>No A</b> for handwritten proofs or other proofs without Ada generation credit, or <b>No S</b> for non-saturated proofs. Click the count to go to the next match. Each proof counts once per category. Gaps and inherited proofs are skipped. Unassessed proofs are excluded from the saturation count.</p>
  <p>Choose <b>Theory → Complexity</b> to see this draft’s own complexity and rank its declarations. <b>Depth</b> starts with the proof’s own complexity and adds each local theorem’s full depth once per use. An inherited theorem can justify a step, but its proof adds no depth. <b>Substantiality</b> multiplies depth by proof complexity. Select a bar or row and choose <b>Improve proof</b>. You can also put the cursor in a proof and choose <b>Proof → Improve proof</b>. Each available engine tries the goal under your current time and badge settings. Review the old and new complexities before deciding whether to replace the proof.</p>
  <p>Choose <b>View → Complexity and depth</b> to show complexity (C) and local proof depth (D) in the margin. In <b>Theory → Complexity</b>, classify results by proof complexity, depth or substantiality. Adjust the four sliders or enter the minimum scores for Lemma, Proposition and Theorem. Equal scores stay together. <b>Confirm labels</b> saves the criterion, cutoffs and labels in the .ada file for use by inheriting theories. <b>Original labels</b> restores the original wording.</p>
- <p>Source, Notebook and explicit [ADA] omit proof steps that use observations. Choose <b>View → Show omitted proof steps</b> to inspect or edit them. The saved manuscript and checker retain the full proof. Theorem-definitions appear as Definition and retain their proofs.</p>
+ <p>Notebook, Source and the wiki show observation statements but omit their proofs and steps using observations. [ADA] shows every proof and step. In the editor, choose <b>View → Show omitted proof steps</b> to inspect or edit them. The saved manuscript and checker retain the full proof. Theorem-definitions appear as Definition and retain their proofs.</p>
  <p>Choose <b>Proof → Revise all proofs…</b> or <b>Revise all proofs…</b> in the complexity chart. Select <b>Substantiality</b> (the default) or <b>Proof complexity</b>, then <b>Start revision</b>. Ada works in manuscript order, skipping shared or detached proofs, naming introductions and proofs she cannot verify or measure. Each available engine gets the current search time per local proof and follows your badge settings. In Substantiality mode, earlier improvements update the depths used for later comparisons. Review the verified improvements. Choose <b>Apply revisions</b> to check and apply them together or <b>Cancel</b> to keep the draft unchanged. One <b>Undo</b> restores all originals.</p>
  <p>Open <b>Proof</b> for automatic checking, inserting steps, proof strategies and deleting proofs. <b>Check after search</b> is on initially. Turn it off to insert generated steps as unchecked text. Choose <b>Confirm</b> beside a theorem or <b>Recheck all</b> when ready. Publication still requires verification. <b>Find</b> and <b>Check</b> show the time spent searching and checking generated text. For one theorem, Find shows elapsed search time. For parallel searches on different theorems, it adds the time spent by each worker.</p>
  <p><b>Compute all proofs</b> looks for missing proofs in manuscript order and keeps written proofs and conjectures. <b>Proof search time</b> sets a shared limit of up to 10 hours, including local checking. The slider moves in seconds up to one minute, then in progressively larger steps. <b>Find proof</b> gives one theorem the full selected time, up to 10 hours. Changing the time during an individual search restarts that search. Moving the slider during a batch changes its total allowance and keeps the time already spent. The countdown starts after inherited theories are ready. The main search works in order with no individual timeout. It moves on when the engine finds a proof or exhausts its methods.</p>
@@ -164168,7 +164241,7 @@ function latexDocument(notify=()=>{},forPDF=false,notebook=false,nativeRow=null)
    return value+gap(raw.slice(at))
  }
  function omitted(row,i){
-   return notebook?.omissions?.has(row)&&notebook.editing!==i
+   return notebook?.omissions?.hidden.has(row)&&notebook.editing!==i
  }
  function paragraph(row,i){
    const env=visualEnv(i),raw=row.line.text;
@@ -164637,7 +164710,12 @@ function latexDocument(notify=()=>{},forPDF=false,notebook=false,nativeRow=null)
      writeStep(i,Math.min(10,row.depth*1.5),words);
      return
    }
-   const source=readableProofStep(rows,i);
+
+   const hideProof=notebook?.omissions?.proofs.has(i)&&notebook.editing!==i;
+   const spans=hideProof&&notebook.omissions.get(i);
+   let source=spans?row.line.text:readableProofStep(rows,i);
+   if(spans)for(const {from,to} of spans.slice().reverse())
+     source=source.slice(0,from)+source.slice(to);
    if(/^\s*#/.test(source)){
      commentLine(notebook?nbCommentBody(source):source.replace(/^\s*#+\s*/,''),i);
      return
@@ -164687,7 +164765,7 @@ function latexDocument(notify=()=>{},forPDF=false,notebook=false,nativeRow=null)
    const result=verified?.[i];
    if(result&&showSourceReading(result,row)&&!result.provisional&&!(notebook&&nbRawRanges(body).length)){
      step+=' '+statement(row,i,result.language);
-     if(body&&!body.includes('[')){
+     if(!hideProof&&body&&!body.includes('[')){
        const citation=body.replace(/^as\s+in\s+/i,'').replace(/^that\s+/i,'');
        const reason=/^(?:by|from|with|using)\s+/i.test(citation)?citation[0].toUpperCase()+citation.slice(1):'By '+citation;
        step+='\\enspace '+statement(row,i,reason)

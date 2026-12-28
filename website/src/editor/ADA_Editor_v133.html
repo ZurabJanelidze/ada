@@ -1250,6 +1250,11 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 .dsSwitches{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));flex:none;padding:9px 24px;gap:4px 24px;border-bottom:1px solid var(--line)}
 .dsSwitches .dsToggle{justify-content:space-between}
 .dsSwitches .dsToggle:disabled{opacity:.56}
+.dsLogic{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;padding:0 3px 4px}
+.dsLogic label{font-size:13px;font-weight:650}
+.dsLogic select{font:inherit;font-size:13px;color:var(--ink);background:white;border:1px solid #cdd9df;border-radius:7px;padding:4px 8px;cursor:pointer}
+.dsLogic select:focus-visible{outline:2px solid var(--teal);outline-offset:1px}
+.dsLogic span{flex:1 1 250px;font-size:12.5px;color:var(--sub)}
 .dsNumberBar{grid-column:1/-1;display:flex;gap:5px 18px;align-items:baseline;flex-wrap:wrap;padding-inline:3px}
 .dsNumberBar strong{font-weight:650;font-size:13px}
 .dsNumberBar output{display:flex;flex-wrap:wrap;gap:2px 8px;color:var(--sub);font-size:12.5px;font-variant-numeric:tabular-nums}
@@ -1261,9 +1266,9 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
  .dsNumberBar output{font-size:11.5px;column-gap:5px}
  .dsNumberBar output span+span::before{margin-right:5px}
 }
-@media(max-height:540px){
+@media(max-height:620px){
  .dsDialog #body{overflow-y:auto}
- .dsForm{min-height:535px}
+ .dsForm{min-height:615px}
  .dsForm .dsFoot{position:sticky;bottom:0;background:white;z-index:2}
 }
 .dsToggle{padding:0 3px;height:30px;gap:10px;font-size:13px}
@@ -35708,6 +35713,17 @@ function openDisplaySettings(){
    return b
  }
  const switches=el('div','dsSwitches');
+ const logic=el('div','dsLogic'),convention=el('select'),logicLabel=el('label','','Logical notation');
+ const logicHelp=el('span','','Convention 1 uses words at the outer level and symbols in nested inferences.');
+ logicLabel.htmlFor=convention.id='dsLogicConvention';
+ logicHelp.id='dsLogicHelp';convention.setAttribute('aria-describedby',logicHelp.id);
+ convention.append(new Option('As written',''),new Option('Convention 1','1'));
+ convention.value=active.displays.logicConvention===1?'1':'';
+ convention.onchange=()=>{
+   drawPreview();notice('The wiki and PDF use the setting saved at publication.')
+ };
+ logic.append(logicLabel,convention,logicHelp);
+ switches.append(logic);
  const allText=switcher('dsAllLatex','LaTeX for all text',()=>{
    const on=!proseKeys.every(k=>styles[k]?.latex);
    for(const k of proseKeys)update(k,{latex:on});
@@ -35805,11 +35821,12 @@ function openDisplaySettings(){
  copy.prepend(icon('copy'));group.append(copy);
  const cancel=action('dsCancel','Cancel',closeDialog,'dsSecondary');
  const resetAll=action('dsResetAll','Reset all',()=>{
+   convention.value='';
    styles={};formulas=false;showSpecialisations=showPartNumbers=showTheoryNumbers=true;
    numberSections=numberSubsections=nestItemNumbers=false;refresh();notice('Defaults previewed. Cancel to keep the previous settings.')
  },'dsLink');
  resetAll.prepend(icon('rotate-ccw'));
- resetAll.title='Reset text styles, expression colour and display switches. Formulator templates are kept.';
+ resetAll.title='Reset logical notation, text styles, expression colour and display switches. Formulator templates are kept.';
  footer.append(resetAll,status,cancel,apply);
  main.append(top,intro,preview,modeSection,fontSection,colourSection,group);
  layout.append(side,main);form.append(switches,numbers,layout,footer);
@@ -35842,7 +35859,8 @@ function openDisplaySettings(){
    const samples={number:number+'.',stepNumber:step,theoremRef:'Theorem '+number,citation:'Axiom-Definition '+number};
    sample.replaceChildren(key==='expression'?mathSample(textKinds.get(key).sample):styledWord(key,samples[key]));
    const heading=el('div'),proof=el('div');
-   const premise=()=>['(',styledWord('forAny','for any'),' ',mathSample('y'),', ',mathSample('X(y)'),')'];
+   const premise=()=>convention.value==='1'?[mathSample('(∀y X(y))')]:
+     ['(',styledWord('forAny','for any'),' ',mathSample('y'),', ',mathSample('X(y)'),')'];
    heading.append(styledWord('theorem'),' ',styledWord('number',number+'.'),' ',styledWord('forAny'),' ',
      mathSample('x'),', ',mathSample('X()'),', ',styledWord('if','if'),' ',...premise(),' ',
      styledWord('then','then'),' ',mathSample('X(x)'),styledWord('stop'));
@@ -35930,6 +35948,7 @@ function openDisplaySettings(){
  function saveChanges(){
    if(!validColour()||apply.disabled)return;
    const ok=saveDisplays({...active.displays,renderAll:formulas,textStyles:styles,showSpecialisations,showPartNumbers,
+     logicConvention:convention.value==='1'?1:undefined,
      showTheoryNumbers,numberSections,numberSubsections,nestItemNumbers:!nest.disabled&&nestItemNumbers});
    syncTextStyles();syncMathMode();refreshVisuals();refreshNumbering();closeDialog();
    if(!ok)blink('Use Save to keep these display settings in the .ada file.')

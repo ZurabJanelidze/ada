@@ -152,7 +152,7 @@ function depthClassControls(panel,reading,chart){
    }
    const missing=reading.claims.length-known.length;
    note.textContent=(chart?'Equal scores stay together. ':'Definitions keep their labels. ')+
-     'Proof steps citing observations are hidden in the editor.'+
+     'Notebook, Source and the wiki hide observation proofs and steps that use observations. [ADA] shows the complete proofs.'+
      (missing?' '+missing+' unmeasured '+(missing===1?'result keeps its label.':'results keep their labels.'):'');
    head.textContent=known.length+' measured '+(known.length===1?'result':'results');
    update()
@@ -210,7 +210,8 @@ function depthClassControls(panel,reading,chart){
  function saveChoice(values){
    if(!currentReading(reading)){close();blink('The manuscript changed. Reopen Classify theorems.');return}
    const assigned=values&&assignedDepthClasses(reading,values,metric);
-   if(!saveDisplays({...active.displays,depthClasses:assigned?.settings}))return;
+   if(!saveDisplays({...active.displays,depthClasses:assigned?.settings,
+     observationUses:measuredObservations(reading,assigned)}))return;
    viewScores={...reading,labels:assigned?.labels??null};
    close();
    repaintTheoryScores(true)

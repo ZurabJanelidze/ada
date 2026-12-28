@@ -397,7 +397,7 @@ class Notebook{
      // remain in the document and must have real caret positions while typing.
      const omissions=observationOmissions(structure(doc).rows);
      const model=pdfModel(()=>{},{references,line:single?region.key:null,
-       omissions:omissions.hidden,editing:this.edit?.key});
+       omissions,editing:this.edit?.key});
      model.nbReferences=references;
      // A lone # has a margin mark but no ink. Give it a real line for
      // hit testing and the caret, even after leaving the paragraph.
@@ -1275,6 +1275,14 @@ class Notebook{
    if(next)this.start(next);
    else if(direction===1)this.go(0)
  }
+ // Follow the printed lines when tabbing or moving the caret. Deliberate
+ // jumps and edits can still reveal an omitted deduction in full.
+ nextVisibleLine(key,direction){
+   const {rows}=structure(this.doc),{hidden}=observationOmissions(rows);
+   let i=key+direction;
+   while(hidden.has(rows[i]))i+=direction;
+   return i
+ }
  join(edit,direction){
    if(direction<0&&edit.context.explicitComment&&!edit.node.textContent){
      // Backspace removes the margin marker before joining adjacent lines.
@@ -1339,10 +1347,14 @@ class Notebook{
      e.preventDefault();
      if(!e.shiftKey&&this.complete(edit))return;
      if(!e.shiftKey&&edit.local?.close){this.setMode('auto');return}
-     if(field)this.nextField(edit,e.shiftKey?-1:1);
-     else if(e.shiftKey&&key===0)this.start('title');
-     else if(e.shiftKey||key+1<this.doc.lines)this.start(key+(e.shiftKey?-1:1));
-     else this.append();
+     const direction=e.shiftKey?-1:1;
+     if(field)this.nextField(edit,direction);
+     else{
+       const i=this.nextVisibleLine(key,direction);
+       if(i<0)this.start('title');
+       else if(i<this.doc.lines)this.start(i);
+       else this.append()
+     }
      return
    }
    if(mod||e.altKey)return;
@@ -1378,7 +1390,8 @@ class Notebook{
    if(e.shiftKey||field||a!==b)return;
    const prev=up||e.key==='ArrowLeft'&&!a,next=down||e.key==='ArrowRight'&&a===end;
    if(prev&&key>0||next&&key+1<this.doc.lines){
-     e.preventDefault();this.start(key+(prev?-1:1),up||down?a:prev?null:0)
+     const i=this.nextVisibleLine(key,prev?-1:1);
+     if(i>=0&&i<this.doc.lines){e.preventDefault();this.start(i,up||down?a:prev?null:0)}
    }
  }
 }

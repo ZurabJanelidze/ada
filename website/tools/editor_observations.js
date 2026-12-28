@@ -1,23 +1,67 @@
-// Only the three editor views use these ranges. The checker, replay,
+// Only Notebook and Source use these ranges. [ADA], the checker, replay,
 // exports and the saved manuscript retain every original deduction.
 let showObservationSteps=false;
 const omissionCache=new WeakMap();
+// Retain the measured uses of observations for the wiki, which has no
+// checker. Addresses identify individual steps, even within one paragraph.
+function observedAddresses(rows,labels){
+ const addresses=new Map();
+ function collect(source,ranks,prefix){
+   if(!ranks)return;
+   for(const r of source)if(!r.depth&&!r.hidden&&ranks.get(r.stamp)==='Observation')
+     addresses.set(prefix+r.n,prefix+r.stamp)
+ }
+ collect(rows,labels,'');
+ for(const [prefix,source] of importedSource)if(importsWithObservations.has(source))
+   collect(source,inheritedDepthLabels.get(source),prefix);
+ return addresses
+}
+function measuredObservations(reading,assigned){
+ if(!reading.result.stepUses)return;
+ const addresses=observedAddresses(reading.rows,assigned?.labels);
+ if(!addresses.size)return;
+ const steps=[];
+ for(const [step,uses] of Object.entries(reading.result.stepUses)){
+   const address=uses.find(n=>addresses.has(n));
+   if(address)steps.push([step,addresses.get(address)])
+ }
+ if(steps.length)return {source:assigned?.settings.source||depthDisplaySource(reading.rows),steps}
+}
 function observationOmissions(rows){
  const nums=displayNumbering(rows),prior=omissionCache.get(rows);
  const measured=rows===viewScores?.rows&&currentReading(viewScores)?viewScores.result?.stepUses:rankPrefix(rows)?.measured;
  if(prior?.nums===nums&&prior.measured===measured&&prior.show===showObservationSteps)return prior.ranges;
- const ranges=new Map(),hidden=ranges.hidden=new Set();
+ const ranges=new Map(),hidden=ranges.hidden=new Set(),proofs=ranges.proofs=new Set();
  omissionCache.set(rows,{nums,measured,show:showObservationSteps,ranges});
  if(showObservationSteps||!nums.hasObservations)return ranges;
  // The measuring reader tracks uses even when the author did not
  // name the premise. Keep qualified addresses distinct from local ones.
- const observations=new Set();
- if(measured){
-   for(const r of rows)if(nums.kind(r)==='Observation')observations.add(String(r.n));
-   for(const [prefix,source] of importedSource){
-     const labels=inheritedDepthLabels.get(source);
-     if(labels)for(const r of source)if(!r.depth&&!r.hidden&&labels.get(r.stamp)==='Observation')
-       observations.add(prefix+r.n)
+ const observations=observedAddresses(rows,nums.depthLabels);
+ for(const [i,r] of rows.entries())if(!r.depth&&!r.hidden&&nums.kind(r)==='Observation')proofs.add(i);
+ const saved=!measured&&active.displays.observationUses;
+ let recorded;
+ if(saved&&saved.source===depthDisplaySource(rows)){
+   const stamps=new Set(observations.values());
+   recorded=new Set(saved.steps.filter(([,stamp])=>stamps.has(stamp)).map(([step])=>step))
+ }
+ // Always retain the assertion, even when its justification is inline.
+ if(proofs.size){
+   const {removed,changes}=proofExtents(rows,proofs);
+   let end=-1;
+   for(const [i,row] of rows.entries()){
+     if(!removed.has(i)&&i>end)continue;
+     if(row.cmd==='proof')end=Math.max(end,row.end);
+     ranges.set(i,[{from:0,to:row.line.length}]);
+     hidden.add(row);
+     for(const step of row.steps||[])hidden.add(step)
+   }
+   // Inline changes are in document order. Keep the original full stop.
+   let at=0;
+   for(const {from,to} of changes){
+     while(rows[at].line.to<from)at++;
+     const offset=rows[at].line.from;
+     if(!ranges.has(at))ranges.set(at,[]);
+     ranges.get(at).push({from:from-offset,to:to-offset})
    }
  }
  let scope,group;
@@ -26,7 +70,7 @@ function observationOmissions(rows){
  function context(){return group?(scope??=stepContext(rows,group)):rows}
  function usesObservation(r,k){
    if(r.waiting||r.comment||r.malformed||r.cmd==='qed'||!resultCommand.test(r.cmd))return false;
-   if(measured?.[r.n]?.some(address=>observations.has(address)))return true;
+   if(recorded?.has(String(r.n))||measured?.[r.n]?.some(address=>observations.has(address)))return true;
    // A search hint or a target alone does not establish actual use.
    const hits=resolvedSites.get(r)||referenceSites(context(),k);
    if(hits.hint||isSearch(r.cmd))return false;
@@ -45,7 +89,7 @@ function observationOmissions(rows){
    return false
  }
  for(const [i,row] of rows.entries()){
-   if(row.hidden||!row.depth&&rows[row.root]?.cmd!=='argument')continue;
+   if(hidden.has(row)||row.hidden||!row.depth&&rows[row.root]?.cmd!=='argument')continue;
    const {line,paragraph,steps}=row;
    const spans=[];
    if(group!==paragraph){group=paragraph;scope=null}
@@ -112,7 +156,7 @@ function observationStepControl(){
    repaintTheoryScores(true)
  });
  buttonView.type='button';buttonView.id='showObservationSteps';
- buttonView.title='Reveal proof steps citing observations for inspection or editing';
+ buttonView.title='Reveal observation proofs and steps using observations in Notebook and Source';
  buttonView.setAttribute('role','switch');buttonView.setAttribute('aria-checked',String(showObservationSteps));
  buttonView.append(el('span','switch'));
  return buttonView

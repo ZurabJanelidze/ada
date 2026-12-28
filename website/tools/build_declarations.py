@@ -253,7 +253,7 @@ def build(editor_path=EDITOR, output_path=SITE / "worker" / "declarations.mjs"):
     output = once(WRAPPER, "/* FINGERPRINT */", seal)
     output = once(output, "/* PARSER */", parser + CLAIMS)
     erase = Path(__file__).with_name("editor_erase.js").read_text(encoding="utf-8")
-    output = once(output, "/* INLINE_PROOF */", erase[:erase.index("// Prepare one undoable source edit.")].rstrip())
+    output = once(output, "/* INLINE_PROOF */", erase[:erase.index("// Both presentation and proof removal")].rstrip())
     output = once(output, "/* PROOF_PLAN */", plan)
     structure = Path(__file__).with_name("structure-lines.js").read_text(encoding="utf-8")
     layout = structure[structure.index("function structureLayout("):structure.index("// Incomplete evidence")]

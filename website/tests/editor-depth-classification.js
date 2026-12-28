@@ -94,19 +94,50 @@ for(const i of [2,1,0])set(id('depthCut'+i),depths[i+1]);
 assert(!id('applyDepthClassification').disabled,'Valid thresholds should be applicable');
 id('applyDepthClassification').click();await until(()=>!id('dialog').open);
 await labels(classified);
-assert(!cm.textContent.includes('Conclude as in Observation 1.4.')&&
-  cm.textContent.includes('Conclude as in Proposition 1.6.'),'Source must hide deductions using observations, preserving other citations');
+function abridgedSource(){
+  const text=cm.textContent;
+  assert(text.includes('Observation 1.4. Q(a).')&&!text.includes('Conclude by Axiom 1.3')&&
+    !text.slice(0,text.indexOf('Lemma 1.5.')).includes('QED.'),'Source should retain only the observation statement');
+  assert(!text.includes('Conclude as in Observation 1.4.')&&
+    text.includes('Conclude as in Proposition 1.6.'),'Source must hide deductions using observations, preserving other citations')
+}
+abridgedSource();
 openView('showObservationSteps');
 await frame();
-assert(cm.textContent.includes('Conclude as in Observation 1.4.')&&view.state.doc===doc,
-  'Showing omitted steps should reveal the original deduction with its display label');
+assert(cm.textContent.includes(original.split('\n')[5])&&
+  cm.textContent.includes('Conclude as in Observation 1.4.')&&view.state.doc===doc,
+  'Source should reveal the observation proof and the deduction citing it');
 openView('showObservationSteps');await frame();
+abridgedSource();
 set(id('languageMode'),'notebook');
 await until(()=>q('.nbTheoryScore'),20000);
-const paper=q('.nbTheoryScore').closest('.nbPaper').textContent.replace(/\s/g,'');
-assert(paper.includes('Observation1.4.')&&paper.includes('Definition1.8.')&&
-       !paper.includes('asinObservation1.4.')&&paper.includes('asinProposition1.6.'),'Notebook labels '+paper);
+const paper=()=>all('.nbPaper').map(p=>p.textContent).join('').replace(/\s/g,'');
+const abridged=paper();
+assert(abridged.includes('Observation1.4.Q(a).Lemma1.5.')&&!q('.nbHit[data-line="6"]'),
+  'Notebook should hide the complete observation proof including Proof and QED');
+assert(abridged.includes('Definition1.8.')&&!abridged.includes('asinObservation1.4.')&&
+  abridged.includes('asinProposition1.6.'),'Notebook labels '+abridged);
 assert(all('.nbTheoryScore').some(n=>n.title.includes('Depth 0.16')),'Missing Notebook depth');
+openView('showObservationSteps');
+await until(()=>paper().includes('Observation1.4.Q(a).Proof.ConcludebyAxiom1.3witha:Q(a).QED'));
+assert(q('.nbHit[data-line="6"]')&&paper().includes('asinObservation1.4.'),'Notebook should reveal both deductions');
+openView('showObservationSteps');await until(()=>paper()===abridged);
+set(id('languageMode'),'ada');
+await until(()=>q('.explicitLocal .explicitExpression'),45000);
+function completeReplay(){
+  const names=all('.explicitLocal [data-kind="theorem"] .explicitKind').map(node=>node.textContent);
+  assert(names.join()===classified.join(),'Wrong local [ADA] labels '+names);
+  const steps=all('.explicitLocal [data-kind="conclude"]').map(node=>node.dataset.sourceLine);
+  assert(steps.join()==='6,8,10,12','Incomplete local [ADA] proof steps '+steps);
+  for(const kind of ['proof','qed','prooflink'])
+    assert(all('.explicitLocal [data-kind="'+kind+'"]').length===5,'Missing local [ADA] '+kind)
+}
+completeReplay();
+for(const checked of ['true','false']){
+  openView('showObservationSteps');await frame();
+  assert(id('showObservationSteps').getAttribute('aria-checked')===checked,'Observation toggle did not change');
+  completeReplay()
+}
 set(id('languageMode'),'source');await frame();
 openView('showTheoryScores');
 await until(()=>!score(5));

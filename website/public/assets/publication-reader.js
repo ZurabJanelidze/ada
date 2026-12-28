@@ -129,12 +129,10 @@
   // The versioned verification reader deliberately ignores newer display
   // options. Match the editor's source signature before using a saved rank.
   const rankNames=['Observation','Lemma','Proposition','Theorem'];
-  function depthClasses(raw,rows){
+  function publicationDisplays(raw){
     const header=raw?.match(/^\uFEFF?(?:\/\/ @use ADA_Boolean\r?\n)?(?:\/\/ @imports [^\r\n]*\r?\n)?\/\/ @displays v1 ([^\r\n]*)\r?\n/);
     if(!header||header[1].length>8100000)return;
-    let data;
-    try{data=JSON.parse(header[1])?.depthClasses}catch{return}
-    return checkedClasses(data,rows.map(r=>r.line))
+    try{return JSON.parse(header[1])}catch{return}
   }
   function checkedClasses(data,lines){
     const {limits,classes,source,metric='depthUnits'}=data||{};
@@ -143,15 +141,18 @@
        !Array.isArray(limits)||limits.length!==3||
        !limits.every(n=>typeof n==='string'&&/^[1-9]\d{0,8191}$/.test(n))||
        !(BigInt(limits[0])<BigInt(limits[1])&&BigInt(limits[1])<BigInt(limits[2])))return;
+    if(source===sourceSignature(lines))return classes
+  }
+  function sourceSignature(lines){
     let sum=5381;
     for(const line of lines){
       for(let i=0;i<line.length;i++)sum=Math.imul(sum,33)^line.charCodeAt(i);
       sum=Math.imul(sum,33)^10
     }
-    if(source===lines.length.toString(36)+'.'+(sum>>>0).toString(36))return classes
+    return lines.length.toString(36)+'.'+(sum>>>0).toString(36)
   }
-  function publicationCaptions(raw,rows,claims){
-    const labels=new Map(),local=[],classes=depthClasses(raw,rows);
+  function publicationCaptions(data,rows,claims){
+    const labels=new Map(),local=[],classes=data&&checkedClasses(data,rows.map(r=>r.line));
     let theory=false;
     for(const r of rows){
       if(r.depth)continue;
@@ -168,15 +169,18 @@
   // occur locally and in several imports, each with different cutoffs.
   async function inheritedCaptions(raw,model){
     const refs=Object.entries(model.external||{}).filter(([,ref])=>ref.stamp);
-    if(!refs.length)return;
+    const recorded=publicationDisplays(raw)?.observationUses?.steps;
+    const premises=new Set();
+    if(Array.isArray(recorded))for(const pair of recorded)if(Array.isArray(pair))premises.add(pair[1]);
+    if(!refs.length&&!premises.size)return;
     const header=raw.match(/^\uFEFF?(?:\/\/ @use ADA_Boolean\r?\n)?\/\/ @imports ([^\r\n]*)\r?\n/);
     if(!header)return;
     const snapshots=await window.ADAArgumentLoader.unpack(JSON.parse(header[1]));
-    const ranks=new Map(),cited=new Set(refs.map(([,ref])=>ref.id));
+    const ranks=new Map(),inherited=new Map(),cited=new Set(refs.map(([,ref])=>ref.id));
     for(const [i,item] of snapshots.entries()){
       const verified=model.verification.imports[i],id=verified?.publicationId;
       const data=item?.displays?.depthClasses;
-      if(!data||!cited.has(id)||item.alias!==verified.alias||item.source!==verified.source)continue;
+      if(!data||!verified||!cited.has(id)&&!premises.size||item.alias!==verified.alias||item.source!==verified.source)continue;
       const lines=item.source.split(/\r?\n/),classes=checkedClasses(data,lines);
       if(!classes)continue;
       // Older files carried just the bands. Recover their addresses only
@@ -188,14 +192,17 @@
       if(!Array.isArray(stamps)||stamps.length!==classes.length)continue;
       const labels=new Map();
       for(const [j,stamp] of stamps.entries())if(classes[j]!=='-')labels.set(stamp,rankNames[classes[j]]);
+      if(premises.size)for(const [stamp,label] of labels){
+        const key=item.alias+'.'+stamp;
+        if(label==='Observation'&&premises.has(key))inherited.set(key,label)
+      }
       ranks.set(id,labels)
     }
-    const labels=new Map();
     for(const [key,{id,stamp}] of refs){
       const label=ranks.get(id)?.get(stamp);
-      if(label)labels.set(key,label)
+      if(label)inherited.set(key,label)
     }
-    return labels
+    return inherited
   }
   // Only relabel numbered headings and resolved links, leaving named
   // references, mathematical expressions and the original runs untouched.
@@ -221,7 +228,8 @@
     return copy?{...block,runs:copy}:block
   }
   function indexManuscript({rows,blocks,notes,verification,importLabels},claims,{proofs,lines,links},raw) {
-    const captions=publicationCaptions(raw,rows,claims);
+    const displays=publicationDisplays(raw);
+    const captions=publicationCaptions(displays?.depthClasses,rows,claims);
     if(importLabels)for(const [key,label] of importLabels)captions.set(key,label);
     const sections=[],entries=[],target=new Map(),byNumber=new Map(),steps=new Map(),anchors=new Map();
     // Closing markers only occur in the source rows. Keep their scope even
@@ -312,7 +320,7 @@
         const value=!proofs.has(row.stamp)?statementValue:
           window.ADAStructure.combineBadges([statementValue,proofValue]);
         const source=rows.slice(row.i,end+1).map(r=>r.line).join('\n');
-        entry={id,position:entries.length,kind:type,visible:row.visible,stamp:row.stamp,title,body,source,proof:[],cited:new Set(),notes:[],
+        entry={id,firstRow:row.i,position:entries.length,kind:type,visible:row.visible,stamp:row.stamp,title,body,source,proof:[],cited:new Set(),notes:[],
           sourceLines:lines?.slice(row.i,end+1),lastRow:row.i,value,statementValue,proofValue,
           axiom:!row.depth&&(row.cmd==='axiom'||row.cmd==='definition'||row.cmd==='assume'&&type==='Axiom'),
           search:fold([type,row.visible,title,source,plain(body),current.title,current.sub.at(-1)?.title].join(' '))};
@@ -322,6 +330,7 @@
       }
       const text=plain(runs);
       if(text){
+        if(/^Proof of\s/i.test(text)&&captions.get(runs.find(r=>r.link)?.link)==='Observation')continue;
         let value=row?.structure?.value;
         if(kind==='paragraph'&&!dest&&links.size){
           const [a,b]=runs.filter(r=>r.link).map(r=>r.link);
@@ -346,7 +355,38 @@
         e.source.split('\n')[0].replace(/\(,*\)/g,m=>'[]'.repeat(m.length-1)).includes(note.token));
       if(e)e.notes.push(note)
     }
-    return {sections,entries,target,steps,anchors}
+    // Keep the canonical proof for badges, backlinks and the theory splitter.
+    // Only the reader and its excerpts use the shortened paragraphs.
+    for(const e of entries)e.completeProof=e.proof;
+    const excerpts=new Map(),redirects=new Map();
+    if([...captions.values()].includes('Observation')){
+      const commands=new Map(verification.numbers.map((n,i)=>[n,verification.lines[i]]));
+      const implicit=observationUses(displays?.observationUses,rows,captions);
+      for(const [i,row] of rows.entries())if(row.cmd==='prooflink'){
+        const claim=/^Proof of @([\d.]+) by @/i.exec(commands.get(row.num))?.[1];
+        if(captions.get(claim)==='Observation')excerpts.set(i,null)
+      }
+      for(const e of entries){
+        const observation=captions.get(rows[e.firstRow].num)==='Observation';
+        if(observation){
+          e.proof=[];
+          const statement=observationStatement(e.body,rows[e.firstRow].line);
+          if(statement){
+            e.originalBody=e.body;e.body=statement.runs;
+            excerpts.set(e.firstRow,statement.line)
+          }
+          for(let i=e.firstRow+1;i<=e.lastRow;i++)excerpts.set(i,null)
+        }else e.proof=e.proof.flatMap(block=>visibleBlock(block,captions,commands,implicit,excerpts));
+        if(!observation&&e.proof.every((block,i)=>block===e.completeProof[i])&&e.proof.length===e.completeProof.length)continue;
+        const visible=new Set(e.proof.flatMap(b=>b.runs.map(r=>r.dest)));
+        for(const block of e.completeProof)for(const {dest} of block.runs){
+          if(!dest||visible.has(dest))continue;
+          const key='step-'+dest;
+          steps.delete(key);target.set(dest,e.id);redirects.set(key,e.id)
+        }
+      }
+    }
+    return {sections,entries,target,steps,anchors,excerpts,redirects}
   }
 
   // The published layout supplies the typeset sentences and references.
@@ -382,6 +422,68 @@
     }
     return parts
   }
+  // A one-line result may include its justification before or after
+  // the formula. Require a resolved citation and a surviving assertion.
+  function observationStatement(runs,line){
+    const link=runs.findIndex(r=>r.link);
+    if(link<1)return;
+    const lead=runs.findIndex((r,i)=>i<link&&/^\s*(?:by|from|as in)\s+/i.test(r.text));
+    if(lead<0)return;
+    if(runs.slice(0,lead).some(r=>r.formula)){
+      const head=line.replace(/,?\s+(?:by|from)\s+.+$/i,'');
+      if(head!==line)return {line:head.trimEnd()+'.',runs:[...runs.slice(0,lead),{text:'.'}]}
+    }else{
+      const colon=runs.findIndex((r,i)=>i>link&&/:\s/.test(r.tex||r.text));
+      const match=/^(.*?\.\s+)(?:by|as in)\s+.+?:\s+(.+)/i.exec(line);
+      if(colon<0||!match)return;
+      const first={...runs[colon]},field=first.tex?'tex':'text';
+      first[field]=first[field].replace(/^.*?:\s+/,'');
+      return {line:match[1]+match[2],runs:[{text:' '},first,...runs.slice(colon+1)]}
+    }
+  }
+  function proofFragments(row){
+    // Only use separated source snippets when the editor's sentence
+    // count agrees. Otherwise keep the complete original source line.
+    // A “Step: ….” prefix is part of its deduction, even after “Next,”.
+    // A citation without the colon still ends its sentence normally.
+    const text=row.line.trim(),fragments=[];
+    let start=0,marked=false;
+    for(const stop of text.matchAll(/\.\s+/g)){
+      const sentence=text.slice(start,stop.index+1);
+      if(!marked&&/^(?:Next\s*,\s*)?Step\s*:/i.test(sentence)){marked=true;continue}
+      fragments.push(sentence);
+      start=stop.index+stop[0].length;
+      marked=false
+    }
+    fragments.push(text.slice(start));
+    return fragments
+  }
+  // A measured premise need not have a written citation. Resolve the
+  // recorded stamp again, so stale ranks cannot hide an unrelated step.
+  function observationUses(data,rows,captions){
+    const result=new Set();
+    if(!Array.isArray(data?.steps)||data.source!==sourceSignature(rows.map(r=>r.line)))return result;
+    const stamps=new Set(rows.filter(r=>!r.depth&&captions.get(r.num)==='Observation').map(r=>r.stamp));
+    for(const pair of data.steps)if(Array.isArray(pair)&&
+        (stamps.has(pair[1])||captions.get(pair[1])==='Observation'))result.add(pair[0]);
+    return result
+  }
+  function visibleBlock(block,captions,commands,implicit,excerpts){
+    const {row,runs}=block;
+    if(!row||block.kind==='proofHeading')return [block];
+    const uses=part=>implicit.has(part.id||row.num)||part.runs.some(r=>captions.get(r.link)==='Observation');
+    if(!uses(block)&&!row.steps?.some(id=>implicit.has(id)))return [block];
+    const parts=proofParts(row,runs,commands),kept=parts.filter(p=>!uses(p));
+    if(kept.length===parts.length)return [block];
+    if(!kept.length){excerpts.set(row.i,null);return []}
+    const ids=new Set(kept.map(p=>p.id||row.steps.at(-1)));
+    const fragments=proofFragments(row);
+    // Never fall back to displaying an unabridged line in a Fitch detail.
+    const line=fragments.length===row.steps.length?
+      fragments.filter((_,i)=>ids.has(row.steps[i])).join(' '):'';
+    excerpts.set(row.i,line||null);
+    return [{...block,row:{...row,line,fragments},runs:kept.flatMap(p=>p.runs)}]
+  }
   function fitchLines(entry,commands){
     const lines=[],scopes=[];
     for(const block of entry.proof){
@@ -403,20 +505,7 @@
       }
       const parts=proofParts(row,runs,commands);
       const last=row.steps.at(-1);
-      // Only use separated source snippets when the editor's sentence
-      // count agrees. Otherwise keep the complete original source line.
-      // A “Step: ….” prefix is part of its deduction, even after “Next,”.
-      // A citation without the colon still ends its sentence normally.
-      const text=row.line.trim(),fragments=[];
-      let start=0,marked=false;
-      for(const stop of text.matchAll(/\.\s+/g)){
-        const sentence=text.slice(start,stop.index+1);
-        if(!marked&&/^(?:Next\s*,\s*)?Step\s*:/i.test(sentence)){marked=true;continue}
-        fragments.push(sentence);
-        start=stop.index+stop[0].length;
-        marked=false
-      }
-      fragments.push(text.slice(start));
+      const fragments=row.fragments||proofFragments(row);
       const separated=fragments.length===row.steps.length;
       for(const p of parts){
         const id=p.id||last,cmd=commands.get(id)?.trim()||'';
@@ -497,9 +586,19 @@
     const {external={},blocks}=model,cover=item.cover||model.cover;
     const claims=new Set(model.verification.claims.map(c=>c.stamp));
     const structure=structureIndex(model,item.structureLines,item.saturationVersion===60);
-    const {sections,entries,target,steps,anchors}=indexManuscript(model,claims,structure,item.raw);
+    const {sections,entries,target,steps,anchors,excerpts,redirects}=indexManuscript(model,claims,structure,item.raw);
+    function sourceExcerpt(text,lines,first){
+      if(!excerpts.size)return {text,lines};
+      const shown=[],grades=[];
+      for(const [i,original] of text.split('\n').entries()){
+        const line=excerpts.has(first+i)?excerpts.get(first+i):original;
+        if(line===null)continue;
+        shown.push(line);if(lines)grades.push(lines[i])
+      }
+      return {text:shown.join('\n'),lines:lines&&grades}
+    }
     const source=$('.pub-source');
-    if(source&&structure.lines){
+    if(source&&(structure.lines||excerpts.size)){
       const details=source.closest('details');
       const annotate=()=>{
         if(details&&!details.open)return;
@@ -507,7 +606,12 @@
         const from=model.rows.findIndex(r=>r.line.trim());
         let end=model.rows.length;
         while(end&&!model.rows[end-1].line.trim())end--;
-        if(from>=0)markSource(source,structure.lines.slice(from,end))
+        if(from<0)return;
+        const text=excerpts.size?model.rows.slice(from,end).map(r=>r.line).join('\n'):source.textContent;
+        const body=sourceExcerpt(text,structure.lines?.slice(from,end),from);
+        source.textContent=body.text;
+        if(excerpts.size&&details?.querySelector('summary'))details.querySelector('summary').textContent='View source';
+        markSource(source,body.lines)
       };
       if(details&&!details.open)details.addEventListener('toggle',annotate);
       else annotate()
@@ -563,8 +667,8 @@
       const entry=lookup.get('item-'+stamp);
       if(!entry||entry.source.split('\n',1)[0].trim()!==source?.trim())return;
       return {
-        statement:prose(entry.body,false),
-        proof:entry.proof.length?()=>entry.proof.map(({runs})=>'<p>'+prose(runs,false)+'</p>').join(''):null
+        statement:prose(entry.originalBody||entry.body,false),
+        proof:entry.completeProof.length?()=>entry.completeProof.map(({runs})=>'<p>'+prose(runs,false)+'</p>').join(''):null
       };
     });
     // Decorate just the outer close, after splitting Fitch sentences. Never
@@ -606,7 +710,7 @@
       };
       return '<article id="'+id+'" data-entry="'+esc(e.stamp)+'" class="entry '+esc(e.kind.toLowerCase().replace(/[^a-z-]/g,''))+'">'+
         '<div class="entryHeader"><span class="entryLabel"><a class="tag" href="#'+id+'">'+title+'</a>'+
-        structureBadge(credited(e,e.value),e.proof.length?e.kind+' and proof':e.kind)+'</span><div class="entryTools">'+
+        structureBadge(credited(e,e.value),e.completeProof.length?e.kind+' and proof':e.kind)+'</span><div class="entryTools">'+
         control('code','Show ADA source','code')+
         '<button data-tool="copy" class="square" title="Copy link" aria-label="Copy link to '+title+'">'+icon('link',17)+'</button>'+
         '<a class="square" target="_blank" rel="noopener" href="editor/index.html?publication='+encodeURIComponent(item.id)+'&amp;item='+encodeURIComponent(e.stamp)+'" aria-label="Open '+title+' in editor" title="Open in editor">'+icon('out',17)+'</a></div></div>'+
@@ -869,7 +973,8 @@
       if(!open)return;
       if((kind==='proof'||kind==='fitch')&&longProof(panel,e,kind,address))return;
       if(kind==='code'){
-        const pre=document.createElement('pre');pre.textContent=e.source;markSource(pre,e.sourceLines);panel.append(pre)
+        const body=sourceExcerpt(e.source,e.sourceLines,e.firstRow);
+        const pre=document.createElement('pre');pre.textContent=body.text;markSource(pre,body.lines);panel.append(pre)
       }else if(kind==='fitch'){
         showFitch(panel,e)
       }else if(kind==='proof'){
@@ -974,7 +1079,7 @@
     };
     // Only confirmed, local proof paragraphs qualify. The manuscript inventory
     // excludes imports even if their visible numbers happen to match.
-    const candidates=entries.filter(e=>e.proof.length&&claims.has(e.stamp));
+    const candidates=entries.filter(e=>e.completeProof.length&&claims.has(e.stamp));
     let localProofs=candidates.filter(e=>results.confirmed.has(e.stamp));
     let proved=new Set(localProofs.map(e=>e.stamp));
     const subsections=sections.flatMap(s=>s.sub),subLinks=outline.querySelectorAll('.subnav a');
@@ -1006,7 +1111,7 @@
     function refreshEntryBadges(){
       for(const node of article.querySelectorAll('.entry[data-entry]')){
         const e=lookup.get(node.id);
-        if(!e?.proof.length)continue;
+        if(!e?.completeProof.length)continue;
         for(const [holder,value,scope] of [
             [node.querySelector('.entryLabel'),e.value,e.kind+' and proof'],
             [node.querySelector('.proofControl'),e.proofValue,'Proof']]){
@@ -1018,7 +1123,7 @@
     }
     function updateProofCount(){
       for(const {key,label,detail,matches} of proofFilters){
-        const button=$('#next-'+key+'-proof'),targets=localProofs.filter(matches),n=targets.length;
+        const button=$('#next-'+key+'-proof'),targets=localProofs.filter(e=>e.proof.length&&matches(e)),n=targets.length;
         button.hidden=!n;
         button.querySelector('span').textContent=n;
         button.title=n+' confirmed proof'+(n===1?'':'s')+' '+detail+' in this theory.';
@@ -1060,7 +1165,7 @@
       updateSubsectionBadges();
     }
     function navigate(scroll=true){
-      const hash=location.hash.slice(1),s=anchors.get(hash)||sections[0];
+      const key=location.hash.slice(1),hash=redirects.get(key)||key,s=anchors.get(hash)||sections[0];
       if(hash==='axioms'&&axioms.length)setAxioms(true);
       input.value=kind.value='';clear.hidden=true;$('.tools kbd').hidden=false;
       render(s);

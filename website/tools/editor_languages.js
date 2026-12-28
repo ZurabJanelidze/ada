@@ -202,18 +202,15 @@ function resetLanguagePaint(){
  languageObserver=null
 }
 function fitchCommands(host,rows,lines,numbers,source,locations,copy){
- // Match commands by their checker addresses, since inherited claims may
- // follow their proofs in the replay. An omitted sentence does not hide
- // the implicit scope boundaries or the proof link emitted on its line.
- const omitted=new Set(),headings=new Map();
+ // Match headings by checker address since inherited claims may follow
+ // their proofs in the replay. [ADA] always shows the complete proof.
+ const headings=new Map();
  if(source){
    const nums=displayNumbering(source);
    for(const entry of source){
      const label=nums.kind(entry);
      if(label)headings.set(String(entry.n),label)
    }
-   for(const step of observationOmissions(source).hidden)
-     if(!step.paragraph)omitted.add(String(step.n))
  }
  const lazy=rows.length>240&&typeof IntersectionObserver==='function';
  if(lazy&&!languageObserver){
@@ -242,7 +239,6 @@ function fitchCommands(host,rows,lines,numbers,source,locations,copy){
    const place=locations?.[k],line=lines[k],raw=place?.text?.trim()||line;
    if(line==='!end-draft'||!raw)continue;
    const number=String(numbers[k]);
-   if(omitted.has(number)||line.startsWith('Compute !rest ')&&omitted.has(number.replace(/\.0\.\d+$/,'')))continue;
    const isHeading=r.kind==='theory'||r.kind==='argument';
    const comment=isComment(raw)||r.kind==='comment';
    const depth=r.depth||0;

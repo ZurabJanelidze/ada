@@ -8,19 +8,27 @@ def display_model(html, once):
     anchor = 'function displayData(data){'
     html = once(html, anchor, (TOOLS / 'depth_display.js').read_text() + '\n' + anchor)
     anchor = ' if(data.latexUnpinned!==undefined){'
-    html = once(html, anchor, ''' if(data.depthClasses){
+    html = once(html, anchor, r''' if(data.depthClasses){
    const choice=depthDisplayData(data.depthClasses);
    if(choice)result.depthClasses=choice
  }
+ const uses=data.observationUses;
+ if(typeof uses?.source==='string'&&/^[a-z0-9]{1,8}\.[a-z0-9]{1,8}$/.test(uses.source)&&
+    Array.isArray(uses.steps)&&uses.steps.length<=100000&&uses.steps.every(pair=>
+      Array.isArray(pair)&&pair.length===2&&typeof pair[0]==='string'&&typeof pair[1]==='string'&&
+      /^\d+(?:\.\d+)*$/.test(pair[0])&&/^(?:[a-zA-Z_]\w*\.)?\d+(?:\.\d+)+$/.test(pair[1])))
+   result.observationUses={source:uses.source,steps:uses.steps.map(pair=>pair.slice())};
 ''' + anchor)
     html = once(html, 'function hasDisplays(data){return data&&(',
-                'function hasDisplays(data){return data&&(!!data.depthClasses||')
+                'function hasDisplays(data){return data&&(!!data.depthClasses||!!data.observationUses||')
     return install_labels(html, once)
 
 
 def editor_metrics(html, once):
     from depth_labels import install_source_labels
     html = install_source_labels(display_model(html, once), once)
+    anchor = '   if(!g||g.end!==i||!g.steps.length)continue;'
+    html = once(html, anchor, anchor + '\n   if(g.attached&&observationOmissions(rows).proofs.has(g.claim))continue;')
     anchor = 'function stepAtomicRanges(view){'
     html = once(html, anchor, (TOOLS / 'editor_observations.js').read_text() + '\n' + anchor)
     html = once(html, 'constructor(group,pos,nums){super();Object.assign(this,{group,pos,nums,settings:active.displays})}',

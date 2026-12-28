@@ -49,9 +49,19 @@ def notebook_editor(html, once, online=False):
     # resolving references, scope, numbering, exports and the proof checker.
     anchor = ' function paragraph(row,i){'
     html = once(html, anchor, ''' function omitted(row,i){
-   return notebook?.omissions?.has(row)&&notebook.editing!==i
+   return notebook?.omissions?.hidden.has(row)&&notebook.editing!==i
  }
 ''' + anchor)
+    # Inline proofs share a physical line with their statement. The ranges
+    # refer to saved text, before expanding names and margin addresses.
+    html = once(html, '   const source=readableProofStep(rows,i);', '''
+   const hideProof=notebook?.omissions?.proofs.has(i)&&notebook.editing!==i;
+   const spans=hideProof&&notebook.omissions.get(i);
+   let source=spans?row.line.text:readableProofStep(rows,i);
+   if(spans)for(const {from,to} of spans.slice().reverse())
+     source=source.slice(0,from)+source.slice(to);''')
+    # Keep an inferred statement while suppressing its generated reason.
+    html = once(html, "if(body&&!body.includes('[')){", "if(!hideProof&&body&&!body.includes('[')){")
     anchor = '     const offset=step.from-row.line.from;'
     html = once(html, anchor, anchor + '''
      if(omitted(step,i)){at=offset+step.raw.length;continue}''')

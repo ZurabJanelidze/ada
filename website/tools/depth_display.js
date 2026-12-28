@@ -48,7 +48,9 @@ function depthLabelsFromFile(rows,data){
 }
 function savedDepthLabels(rows){
  const data=active?.displays?.depthClasses;
- if(!data?.classes||!editor||structure(editor.state.doc).rows!==rows)return null;
+ // CodeMirror creates the new state before assigning it to the editor.
+ const opening=typeof initialisingDraft!=='undefined'&&initialisingDraft;
+ if(!data?.classes||!opening&&(!editor||structure(editor.state.doc).rows!==rows))return null;
  const prior=depthDisplayCache.get(rows);
  if(prior?.data===data)return prior.labels;
  const labels=depthLabelsFromFile(rows,data);
