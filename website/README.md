@@ -1,10 +1,10 @@
 # Mathematical Theory Lab [ADA] · v25
 
-[Open the Lab](https://ada-library.pages.dev/) · [Libraries](https://ada-library.pages.dev/libraries) · [Theory map](https://ada-library.pages.dev/map) · [Editor](https://ada-library.pages.dev/editor/) · [Workspace](https://ada-library.pages.dev/workspace)
+[Open the Lab](https://ada-library.pages.dev/) · [Libraries](https://ada-library.pages.dev/libraries) · [Theory map](https://ada-library.pages.dev/map) · [Argument mapper](https://ada-library.pages.dev/arguments) · [Editor](https://ada-library.pages.dev/editor/) · [Workspace](https://ada-library.pages.dev/workspace)
 
 The Lab publishes mathematics written in the Assembler of Deductive Arguments. The website includes the interactive portrait, a searchable catalogue, a map of published dependencies, the v133 proof editor and private workspaces.
 
-Use **The Lab → Browse** to return to the start screen and **The Lab → Create** to open the editor in a new tab. **Theory map**, **Meet the team**, **Train Milo** and **About** are also under **The Lab**.
+Use **The Lab → Browse** to return to the start screen and **The Lab → Create** to open the editor in a new tab. **Theory map**, **Argument mapper**, **Meet the team**, **Train Milo** and **About** are also under **The Lab**.
 
 ## Libraries
 
@@ -236,6 +236,18 @@ Open **The Lab → Theory map → 3D**. Drag the background to rotate, drag a th
 Select a theory to expand its sections. Blue arrows show citations within that theory. Pink arrows show citations between theories. Every arrow points from a prerequisite to the result that uses it. An unexpanded theory acts as one endpoint. Select a second theory to compare its sections with the first. Dashed purple arrows trace citations through intermediate theories. Select a section to isolate its neighbours and read the lists of prerequisites and dependants. Select a legend entry to hide or restore that kind of arrow. The small outward arrow on a theory opens the publication.
 
 The 3D view reads public manuscripts on demand with the publication reader. Cross-theory routes follow explicit references between individual statements, including local steps in intermediate theories. Shared notation and implicit checker premises alone do not establish a displayed citation. Where an inherited edition differs from the latest, comparisons use the pinned edition and show its version. A plain inheritance arrow remains when no section citation is available. The map runs no proof searches or verification passes.
+
+### Mapping arguments in 3D
+
+Open **The Lab → Argument mapper**, choose **Argument mapper** in the publication outline, or choose **Theory → Argument mapper** in the hosted editor. The editor sends a one-time snapshot of the current manuscript and its imports directly to a new tab. You can also drop an .ada file on the map. The mapper reads sources locally. It never submits a draft, searches for a proof or changes the manuscript.
+
+The purple node represents the starting theory. Red theory nodes represent its prerequisites. Green nodes represent direct and transitive inheritors of that edition. The mapper uses the newest matching edition of each inheriting publication and preserves any other editions pinned by those manuscripts. A local manuscript gains these public links only when its body and ordered ancestry identify a published edition. An unrelated file with the same title stays independent.
+
+Drag the background to rotate, use the pan tool or two fingers to pan, and scroll or pinch to zoom. Drag a node to move its branch, or Alt-drag to move it in depth. Shift-click to toggle a selection, Shift-drag to add a rectangle, or use the box tool. Double-click to toggle a branch. **Expand** and **Collapse** operate on the selection, or on the whole map with no selection. **One level** opens the next closed nodes or closes the deepest open nodes of each branch. **All levels** runs through the entire subtree. Find searches inside closed branches.
+
+Arrows point from a citing statement or step to its source. **Direct citations** shows exact visible endpoints. **Dependence** projects the same references to closed branches, including individual leaves. Each ordered pair gets one arrow and internal links disappear. Click the count beside a dependency to see the individual witnesses, then select one to reveal both endpoints. **Include formulator uses** includes explicit applications in the appropriate scope. Search hints and hidden checker premises do not count as written citations.
+
+The browser worker uses the grammar extracted by `tools/build_argument_parser.py` whenever `tools/build_declarations.py` regenerates the publication parser. Run `node --test tests/argument*.test.mjs tests/editor-argument-mapper.test.mjs` to check the model, projection and loading. Use `tools/preview_test.py` with `public/arguments.html` and `tests/argument-map.js` to exercise the controls.
 
 ### Deleting a publication
 

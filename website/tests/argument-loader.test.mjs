@@ -1,0 +1,167 @@
+import assert from 'node:assert/strict';
+import {createHash, webcrypto} from 'node:crypto';
+import {readFileSync} from 'node:fs';
+import test from 'node:test';
+import {runInNewContext} from 'node:vm';
+import {gzipSync} from 'node:zlib';
+
+const loader = readFileSync(new URL('../public/assets/argument-loader.js', import.meta.url), 'utf8');
+const hash = body => createHash('sha256').update(body).digest('hex');
+const source = id => 'Theory 1 (' + id + ').\nAxiom 1.1. x = x.';
+const row = (id, parents = [], extra = {}) => ({id, title:id, version:'v1', parents,
+  manuscriptHash:hash(source(id)), ...extra});
+const item = (alias, parents = [], extra = {}) => ({alias, title:alias, parents, source:source(alias),
+  publicationId:alias, inherited:true, ...extra});
+const ada = (items, body, gzip = false) => {
+  const header = gzip ? {gzip:gzipSync(JSON.stringify(items)).toString('base64')} : items;
+  return '// @imports ' + JSON.stringify(header) + '\n' + body;
+};
+function setup(rows = [], files = {}, extra = {}) {
+  const requests = [];
+  const context = {AbortController, Blob, TextEncoder, TextDecoder, DecompressionStream, atob, crypto:webcrypto,
+    setTimeout, clearTimeout, fetch:async (path, options) => {
+      requests.push({path, options});
+      if (path === '/api/publications?history=1') return Response.json({publications:rows});
+      const id = path.split('/').at(-1);
+      const p = rows.find(p => p.id === id);
+      if (files[id] === false) return new Response('', {status:503});
+      return Response.json({publication:{...p, raw:files[id] || source(id)}});
+    }, ...extra};
+  runInNewContext(loader, context);
+  return {api:context.ADAArgumentLoader, requests};
+}
+
+test('local gzip files preserve scopes and strip proof, display, and cover headers', async () => {
+  const {api, requests} = setup();
+  const imports = [item('P', [], {names:{'1.2':'first'}}), item('Q', ['P'], {publicationId:undefined})];
+  const raw = '\uFEFF// @use ADA_Boolean\r\n' + ada(imports,
+    '// @displays v1 {"showTheoryNumbers":false}\r\n// @cover v1 {"title":"My cover"}\r\n' +
+    '// @proofs v1 {"keys":["proof-cache"]}\r\n' + source('root').replaceAll('\n','\r\n'), true);
+  const {documents:[root, p, q], warnings} = structuredClone(await api.local(raw));
+  assert.equal(warnings.length, 0);
+  assert.equal(root.title, 'My cover');
+  assert.equal(root.source, source('root'));
+  assert.equal(root.displays.showTheoryNumbers, false);
+  assert.equal(root.boolean, true);
+  assert.deepEqual(root.imports, [p.id, q.id]);
+  assert.deepEqual(root.aliases, ['P', 'Q']);
+  assert.deepEqual(q.imports, [p.id]);
+  assert.deepEqual(q.importNames, [{'1.2':'first'}]);
+  assert.equal(p.source, source('P'));
+  assert.equal(requests.length, 0);
+});
+
+test('published maps follow pinned ancestry, including transitive users and separate aliases', async () => {
+  const rows = [
+    row('old', [], {latestId:'new'}), row('new', [], {version:'v2'}),
+    row('oldChild', ['old'], {latestId:'child'}), row('child', ['old'], {version:'v2'}),
+    row('other'), row('grandchild', ['child','other'], {ancestors:['old','other','child']}),
+    row('stillPinned', ['old'], {latestId:'switched'}), row('switched', ['new'], {version:'v2'}),
+    row('rebased', ['child'], {ancestors:['new','child']}), row('extension', [], {extends:['old']}),
+    row('old'), row('../forbidden')
+  ];
+  const files = {
+    child:ada([item('old')], source('child')),
+    grandchild:ada([item('Older', [], {publicationId:undefined, source:source('old')}), item('other'),
+      item('child', ['Older'])], source('grandchild'), true),
+    stillPinned:ada([item('old')], source('stillPinned'))
+  };
+  const {api, requests} = setup(rows, files);
+  const editions = await api.catalogue();
+  assert.equal(editions.length, rows.length - 2);
+  const {documents, warnings} = structuredClone(await api.published('old', editions));
+  assert.deepEqual(documents.map(d => [d.id, d.role]), [['old','root'],['child','inheritor'],
+    ['grandchild','inheritor'],['other','import'],['stillPinned','inheritor']]);
+  const [, child, grandchild] = documents;
+  assert.deepEqual(grandchild.imports, ['old','other','child']);
+  assert.deepEqual(grandchild.aliases, ['Older','other','child']);
+  assert.deepEqual(child.aliases, ['old']);
+  assert.deepEqual(warnings, []);
+  assert.deepEqual(requests.map(r => r.path), ['?history=1','/old','/child','/grandchild','/stillPinned']
+    .map(suffix => '/api/publications' + suffix));
+  assert.ok(requests.every(r => !r.options.body && r.options.redirect === 'error'));
+});
+
+test('legacy parent-only chains and diamonds load once, tolerating one unavailable inheritor', async () => {
+  const rows = [row('a'), row('b',['a']), row('c',['a']), row('d',['b','c']), row('e',['a'])];
+  const files = {b:ada([item('a')], source('b')), c:ada([item('a')], source('c')),
+    d:ada([item('a'), item('b',['a']), item('c',['a'])], source('d')), e:false};
+  const {api, requests} = setup(rows, files);
+  const {documents, warnings} = structuredClone(await api.published('a', rows));
+  assert.deepEqual(documents.map(d => d.id), ['a','b','c','d']);
+  assert.ok(documents.slice(1).every(d => d.role === 'inheritor'));
+  assert.equal(requests.length, 5);
+  assert.ok(warnings.some(w => /load e.*503/.test(w)));
+  await assert.rejects(api.published('e', rows), /503/);
+  await assert.rejects(api.published('../outside', rows), /Invalid publication/);
+  assert.equal(requests.length, 6);
+});
+
+test('only matching bodies AND ordered context resolve private files, even with an editor hint', async () => {
+  const rows = [row('p'), row('q',['p']), row('r',['q'], {ancestors:['p','q']})];
+  const {api, requests} = setup(rows, {r:ada([item('p'),item('q',['p'])], source('r'))});
+  const options = {publicationId:'q', title:'My private filename'};
+  for (const raw of [ada([item('p')], source('q') + '\n# Local edit.'),
+    ada([item('p', [], {source:source('modified')})], source('q')), source('q')]) {
+    const {documents} = await api.local(raw, rows, options);
+    assert.equal(documents[0].title, options.title);
+    assert.ok(!documents.some(d => d.role === 'inheritor'));
+    assert.equal(requests.length, 0);
+  }
+  const raw = ada([item('p', [], {publicationId:undefined})], source('q'));
+  const {documents} = structuredClone(await api.local(raw, rows, options));
+  assert.deepEqual(documents.map(d => d.id), ['q','p','r']);
+  assert.deepEqual(requests.map(r => r.path), ['/api/publications/r']);
+  assert.equal(requests[0].options.body, undefined);
+  const offline = setup(rows, {}, {crypto:undefined});
+  const standalone = await offline.api.local(raw, rows);
+  assert.equal(standalone.documents.length, 2);
+  assert.equal(offline.requests.length, 0);
+  assert.match(standalone.warnings[0], /cannot match local/);
+});
+
+test('archived sources and rebound prerequisites keep the IDs of the actual manuscript', async () => {
+  const rows = [row('a', [], {latestId:'a2'}), row('a2'), row('other'), row('b',['a']),
+    row('c',['b'], {ancestors:['a','b'], previousSources:[{hashes:[hash(source('earlier'))], ancestors:['a2','b']}]}),
+    row('d',['c'], {ancestors:['a2','b','c']})];
+  const rebound = [item('a2'), item('b',['a2'], {boundAncestors:['a']})];
+  const {api, requests} = setup(rows, {d:ada([...rebound, item('c',['a2','b'])], source('d'))});
+  const load = async imports => structuredClone(await api.local(ada(imports, source('earlier')), rows));
+  const wrong = await load([rebound[0], {...rebound[1], boundAncestors:['other']}]);
+  assert.equal(wrong.documents[0].id, 'file:root');
+  assert.equal(requests.length, 0);
+  const {documents, warnings} = await load(rebound);
+  assert.deepEqual(warnings, []);
+  assert.deepEqual(documents.map(d => d.id), ['c','a2','b','d']);
+  assert.deepEqual(documents[0].imports, ['a2','b']);
+  assert.deepEqual(documents[2].imports, ['a2']);
+  assert.equal(documents[0].source, source('earlier'));
+  assert.equal(documents[3].role, 'inheritor');
+});
+
+test('identical published bodies require an explicit disambiguating publication link', async () => {
+  const rows = [row('one'), row('two', [], {manuscriptHash:hash(source('one'))}), row('child',['one'])];
+  const {api, requests} = setup(rows, {child:ada([item('one')], source('child'))});
+  const plain = await api.local(source('one'), rows);
+  assert.equal(requests.length, 0);
+  assert.match(plain.warnings[0], /Several published editions/);
+  const linked = await api.local(source('one'), rows, {publicationId:'one'});
+  assert.equal(linked.documents.at(-1).role, 'inheritor');
+  assert.equal(requests.length, 1);
+});
+
+test('invalid files, cancellation, and unsupported extensions produce clear outcomes', async () => {
+  const {api, requests} = setup();
+  await assert.rejects(api.local('no source'), /Choose an ADA/);
+  await assert.rejects(api.local(ada([item('dup'), item('dup')], source('root'))), /duplicate/);
+  const {documents, warnings} = await api.local(ada([item('Code', [], {python:true})], source('root')));
+  assert.equal(documents.length, 1);
+  assert.match(warnings[0], /Python extension/);
+  const controller = new AbortController();
+  controller.abort();
+  const options = {signal:controller.signal};
+  await assert.rejects(api.local(source('root'), [], options), {name:'AbortError'});
+  await assert.rejects(api.catalogue(options), {name:'AbortError'});
+  await assert.rejects(api.published('root', [], options), {name:'AbortError'});
+  assert.equal(requests.length, 0);
+});

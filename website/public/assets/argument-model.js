@@ -1,0 +1,380 @@
+// Read-only map of the written manuscript. The publication parser supplies
+// addresses and proof scopes. No proof is searched for or rechecked here.
+(() => {
+  'use strict';
+
+  // Only direct components of a statement make a cluster. The premises and
+  // conclusions of an inference, application arguments and grouped lists
+  // have their own scope and cannot be selected by the outer #n.
+  function surface(text) {
+    let depth=0;
+    return text.replace(/[\s\S]/g,c=>{
+      if ('([{⟨'.includes(c)) depth++;
+      else if (')]}⟩'.includes(c)) { depth=Math.max(0,depth-1); return ' '; }
+      return depth?' ':c;
+    });
+  }
+  function splitAt(text, pattern) {
+    const parts=[];
+    let start=0;
+    for (const m of surface(text).matchAll(pattern)) {
+      const part=text.slice(start,m.index).trim();
+      if (part) parts.push(part);
+      start=m.index+m[0].length;
+    }
+    const last=text.slice(start).trim();
+    if (last) parts.push(last);
+    return parts;
+  }
+  function rawItems(text) {
+    if (!text.startsWith('[')) return;
+    const parts=[];
+    let depth=0,start;
+    for (let i=0;i<text.length;i++) {
+      if (text[i]==='[') { if (!depth++) start=i+1; }
+      else if (text[i]===']') {
+        if (!depth) return;
+        if (!--depth) parts.push(text.slice(start,i));
+      } else if (!depth&&!/\s/.test(text[i])) return;
+    }
+    if (!depth) return parts;
+  }
+  function assertions(text,p) {
+    const raw=rawItems(text);
+    if (raw) return raw.map(text=>({text}));
+    const outer=surface(text);
+    // "iff" at statement level contributes two selectable directions.
+    const iff=/\biff\b/i.exec(outer);
+    if (iff&&!/\b(?:then|implies|such that)\b/i.test(outer.slice(0,iff.index))) {
+      const left=text.slice(0,iff.index).trim(),right=text.slice(iff.index+3).trim();
+      const binders=p.renameBinders(text).filter(b=>b.lead===0);
+      const prefix=binders.length?left.slice(0,binders.at(-1).to)+', ':'';
+      const first=left.slice(binders.at(-1)?.to||0).replace(/^\s*,?\s*(?:we have\s+)?/i,'');
+      return [{text:prefix+first+' implies '+right,direction:'Forward'},
+        {text:prefix+right+' implies '+first,direction:'Reverse'}];
+    }
+    if (/^(?:if|for (?:any|all|each|some)|there (?:is|exists|does)|we have|it is (?:not true|false) that)\b/i.test(text)
+        || /\bimplies\b|->|=>/i.test(outer)) return [{text}];
+    return splitAt(text,/,/g).flatMap(part=>{
+      if (/\bor\b/i.test(surface(part))) return [{text:part}];
+      return splitAt(part,/\band\b/gi).map(text=>({text}));
+    });
+  }
+
+  function statement(p,r,body,env) {
+    const form=text=>({text,token:p.renameToken(text)});
+    if (r.cmd==='notation') return splitAt(body,/,|\band\b/gi).map(form);
+    if (r.cmd==='introduce') {
+      const head=p.introductionHead(body,r.reserved);
+      if (head) return [{text:p.spelling(head.token),token:head.token},
+        {text:body,bindings:head.bindings}];
+    }
+    // The paragraph parser normalises “Let … be such that …” to a
+    // comma-separated assumption. Keep the original boundary so that an
+    // unparenthesised inference following it is still one statement.
+    const written=r.cmd==='assume'&&r.raw?.match(/\blet\s+(.+?)\s+be\s+such\s+that\s+(.+?)\.?$/i);
+    const letForm=written||/^(?:let\s+)?(.+?)\s+be\s+such\s+that\s+(.+)$/i.exec(body);
+    if (letForm && (r.choice||['assume','axiom','definition'].includes(r.cmd)))
+      return [...splitAt(letForm[1],/,|\band\b/gi).map(form),...assertions(letForm[2],p)];
+    const given=body.match(/^(?:(.+?)(?:,|\s+be arbitrary and assume)\s+)?we are given\s+(.+)$/i);
+    const parts=given?splitAt(given[1]||'',/,|\band\b/gi).map(form):[];
+    const facts=assertions(given?given[2]:body,p);
+    for (const fact of facts) {
+      // Bare ordinary declarations on a line are themselves components.
+      // A phrase such as "a is a set" must still be read as an application.
+      const token=p.renameToken(fact.text);
+      if (token&&!env.has(token)&&(!/[\s=]/.test(token)||token.includes('[]'))&&
+          !/^(?:true|false|contradiction|…)$/i.test(token)) {
+        const names=new Set(env.keys());
+        if (!p.readFormulatorPatterns(fact.text,names,names).length) fact.token=token;
+      }
+    }
+    // A written application can supply fresh vocabulary in assumptions.
+    // Exclude inputs local to an inference and explicitly listed names.
+    if (given||(['axiom','definition','assume'].includes(r.cmd)&&!body.includes('['))) {
+      const visible=new Set([...env.keys(),...parts.concat(facts).map(x=>x.token).filter(Boolean)]);
+      const text=given?given[2]:body,locals=p.renameBinders(text),extra=[];
+      p.readFormulatorPatterns(text,visible,visible,{discover(token,at) {
+        if (!/^[\p{L}\p{N}\p{M}_'′]+(?:\[\])*$/u.test(token)||visible.has(token)||locals.some(b=>b.token===token&&b.lead<=at&&at<b.limit)) return;
+        visible.add(token);
+        extra.push({token,at,text:p.spelling(token)});
+      }});
+      if (!r.combinedLet) extra.sort((a,b)=>a.at-b.at);
+      parts.push(...extra);
+    }
+    return parts.concat(facts);
+  }
+
+  // Keep the order of a simultaneous application and its selectors. Bracketed
+  // literal ADA syntax and search suggestions do not constitute citations.
+  function references(text) {
+    const result=[];
+    let depth=0;
+    for (const m of text.matchAll(/[\[\]]|(?<![\p{L}\p{N}_@\\])(?:@([a-z_]\w*\.)?(\d+(?:\.\d+)*)|\$([a-z_]\w*(?:\.[a-z_]\w*)?)|Step\s+(\d+(?:\.\d+)*))(?![\p{L}\p{N}_]|\.[\p{L}\p{N}_])(?:#(\d+))?/giu)) {
+      if (m[0]==='[') depth++;
+      else if (m[0]===']') depth=Math.max(0,depth-1);
+      else if (!depth) {
+        const dir=text.slice(0,m.index).match(/\b(forward|first|reverse|second|backward|\d+)(?:st|nd|rd|th)?\s+(?:part|direction)\s+of\s+$/i)?.[1];
+        const part=m[5]|| (dir&&(/^(?:forward|first)$/i.test(dir)?1:/^(?:reverse|backward|second)$/i.test(dir)?2:dir));
+        result.push({prefix:m[1],num:m[2],name:m[3],step:m[4],part:Number(part)});
+      }
+    }
+    return result;
+  }
+  function namedKey(name) { return name.trim().replace(/\s+/g,'_'); }
+  function putName(map,key,node) {
+    if (key) map.set(key,map.has(key)&&map.get(key)!==node?null:node);
+  }
+  function mergeVocabulary(target,source) {
+    for (const [name,node] of source)
+      if (!target.has(name)) target.set(name,node);
+  }
+
+  function build(documents) {
+    if (!Array.isArray(documents)||!documents.length) throw Error('Choose a theory to map.');
+    const nodes=[],edges=[],warnings=[],seen=new Set(),components=new Map();
+    const books=new Map();
+    const add=(parent,kind,label,text,metadata={})=>{
+      const node={id:'d'+nodes.length,parent:parent?.id??null,kind,label,text,...metadata};
+      nodes.push(node);
+      return node;
+    };
+    const link=(a,b,kind='citation')=>{
+      if (!a||!b||a===b) return;
+      const key=a.id+'>'+b.id+kind;
+      if (!seen.has(key)) {
+        seen.add(key);
+        edges.push({from:a.id,to:b.id,kind});
+      }
+    };
+    for (const [i,doc] of documents.entries()) {
+      if (books.has(doc.id)) throw Error('Duplicate theory in argument map.');
+      const label=(doc.title||'Untitled theory')+(doc.version?' · v'+String(doc.version).replace(/^v/i,''):'');
+      const root=add(nodes[0],i?(doc.role==='inheritor'?'inheritor':'import'):'root',label,label,{docId:doc.id});
+      books.set(doc.id,{doc,root,addresses:new Map(),names:new Map(),pins:new Map()});
+    }
+
+    function read(book) {
+      if (book.started) return;
+      book.started=true;
+      const {doc,root,addresses,names,pins}=book;
+      const imports=[],aliases=new Map(),imported=new Map(),inheritedNames=new Map();
+      for (const [i,id] of (doc.imports||[]).entries()) {
+        const parent=books.get(id);
+        if (!parent||parent===book) continue;
+        read(parent);
+        const alias=doc.aliases?.[i]||namedKey(parent.doc.title||'Theory');
+        aliases.set(alias+'.',parent);
+        imports.push({source:parent.doc.source,alias,title:parent.doc.title,displays:parent.doc.displays,
+          names:doc.importNames?.[i],branch:parent.doc.branch});
+        mergeVocabulary(imported,parent.pins);
+        const register=(name,node)=>{
+          putName(inheritedNames,alias+'.'+name,node);
+          putName(inheritedNames,name,node);
+        };
+        for (const [key,node] of parent.names) register(key,node);
+        for (const [key,n] of Object.entries(doc.importNames?.[i]||{})) register(key,parent.addresses.get(String(n)));
+      }
+      const source=(doc.source||'').replace(/^( *#+[ \t]+(?:Subsection|Section))[ \t]*:[ \t]*(.+)$/gim,'$1 ($2):');
+      const p=globalThis.ADAArgumentParser(source,imports,doc.displays);
+      const {rows,numbers}=p;
+      const branch=doc.branch&&rows.findIndex(r=>r.cmd==='theory'&&r.stamp===doc.branch);
+      const include=doc.branch?new Set([branch,...(rows[rows[branch]?.end]?.bases||[])]):null;
+      const many=rows.filter(r=>!r.depth&&['argument','theory'].includes(r.cmd)&&(!include||include.has(r.root))).length>1;
+      const heads=new Map(),contexts=new Map(),roots=new Map(),local=new Map();
+      const scope=(parent,env)=>({parent,env:new Map(env)});
+      let chapter=scope(root,imported),proof,unresolved=0;
+      const meta=(r,line)=>({docId:doc.id,stamp:r.stamp||'',line});
+      const outer=(r)=>contexts.get(r.owner)||chapter;
+      function heading(r,path,fallback) {
+        const marker=r.cluster;
+        if (marker) {
+          const parent=heads.get(path?.parent?.index)||fallback;
+          const title=marker.title;
+          const n=add(parent,marker.kind==='Subsection'?'subsection':'section',title,r.line.text,meta(r,r.line.number));
+          heads.set(r.line.number-1,n);
+        }
+        return heads.get(path?.index)||fallback;
+      }
+      function proofParent(path,frame) {
+        for (let part=path;part;part=part.parent) {
+          const head=proof.heads.get(part.index);
+          if (head?.frame===frame) return head.node;
+        }
+        return frame.parent;
+      }
+      function cite(node,command,data,k) {
+        for (const ref of references(command)) {
+          let target;
+          if (ref.step) {
+            const match=p.citationOptions(data,k).find(e=>!e.prefix&&p.stepDisplay(rows,data[e.index])==='Step '+ref.step);
+            target=local.get(data[match?.index]?.n);
+          }
+          else if (ref.name) target=names.get(ref.name)||inheritedNames.get(ref.name);
+          else if (ref.prefix) target=aliases.get(ref.prefix)?.addresses.get(ref.num);
+          else if (!data[k].clean.includes('@')||p.citationOptions(data,k,'@'+ref.num).length)
+            target=local.get(ref.num);
+          if (!target) { unresolved++;continue; }
+          link(node,components.get(target)?.[ref.part-1]||target);
+        }
+      }
+      function uses(node,text,env,bindings=[]) {
+        if (!text||!env.size) return;
+        const names=new Set(env.keys());
+        const locals=bindings.concat(p.renameBinders(text));
+        for (const m of p.readFormulatorPatterns(text,names,names)) {
+          if (locals.some(b=>b.token===m.token&&b.lead<=m.from&&m.from<b.limit)) continue;
+          link(node,env.get(m.token),'formulator');
+        }
+      }
+      function lineNode(r,data,k,parent,env,line,display) {
+        const role=p.resultKind(r);
+        const kind=role==='notation'||role==='definition'||role==='axiom'?'axiom':
+          role==='assume'?'assumption':r.depth||r.physical!=null||role==='conclude'||role==='conclusion'&&!r.theory?'conclusion':'theorem';
+        const title=display||((p.citationLabels[role]||r.cmd)+' '+(numbers.stamp(r)||r.stamp));
+        const node=add(parent,kind,title+(r.name?' · '+r.name:''),r.raw||r.line.text,meta(r,line));
+        if (r.waiting||r.malformed) return node;
+        let command=p.commandAt(data,k).trim();
+        // Some saved, shortened paragraphs still carry the author's former
+        // dotted labels. Only recover a uniquely marked, visible earlier
+        // sentence, and never change the source or its checker addresses.
+        if (command.startsWith('!citation-error [')&&r.tags?.length) {
+          const visible=p.citationOptions(data,k,'mark');
+          const tags=r.tags.map(tag=>{
+            const hits=visible.filter(e=>!e.prefix&&data[e.index].mark?.num===tag.num);
+            return hits.length===1?{...tag,num:hits[0].stamp}:tag;
+          });
+          const copy=data.slice(0,k);
+          copy.push({...r,tags});
+          command=p.commandAt(copy,k).trim();
+        }
+        if (r.open&&r.path?.length===1&&r.claim>=0&&/we are given/i.test(command))
+          command=p.orderedProofPremise(command,p.commandAt(rows,r.claim));
+        if (command.startsWith('!')) { unresolved++;command=r.clean; }
+        // Search hints are prospective. Count references in written proof
+        // applications, never a request to search for a proof of the claim.
+        if (r.easy||r.rest) return node;
+        const body=command.replace(/^[\w-]+\s*:?\s*/,'').replace(/^!choose\s+/,'').split(/\s+by\s+using\s+/i)[0];
+        cite(node,body,data,k);
+        const colon=p.conclusionColon(body);
+        const at=body.search(/\s+(?:by|from)\s+(?=[@$]|Step\s+\d)/i);
+        const application=/^(?:by|as in|from)\s+|^[@$]/i.test(body);
+        const result=colon>=0?body.slice(colon+1).trim():application?'':at>=0?body.slice(0,at):body;
+        const inputs=colon>=0?body.slice(0,colon):application?body:at>=0?body.slice(at):'';
+        if (inputs) uses(node,inputs.replace(/\b(?:taking|keeping|in order)\s+[\d, ]+/gi,',')
+          .replace(/\bfor\s+(?!any\b|all\b|some\b)[^, ]+/gi,','),env);
+        if (!result) return node;
+        const parts=statement(p,r,result,env);
+        const assumption=kind==='axiom'||kind==='assumption';
+        let children=[node];
+        if (parts.length>1) {
+          node.cluster=true;
+          children=parts.map(({token,text,direction},i)=>add(node,token?
+            (assumption?'axiomFormulator':'theoremFormulator'):(assumption?'assumption':'conclusion'),
+            '#'+(i+1)+' · '+(direction||text),text,{...meta(r,line),component:true,part:i+1}));
+          components.set(node,children);
+        }
+        // All declarations in a statement are simultaneous, including a new
+        // symbol introduced by an equation or a named witness.
+        for (const [i,part] of parts.entries()) if (part.token) {
+          const target=children[i];
+          target.token=part.token;
+          if (!env.has(part.token)) {
+            env.set(part.token,target);
+            if (!r.depth&&r.physical==null) pins.set(part.token,target);
+          } else link(target,env.get(part.token),'formulator');
+        }
+        for (const [i,part] of parts.entries()) if (!part.token)
+          uses(children[i],part.text,env,part.bindings);
+        return node;
+      }
+
+      for (const [i,r] of rows.entries()) {
+        if (r.hidden||include&&!include.has(r.root)) continue;
+        const line=i+1;
+        if (r.cmd==='argument'||r.cmd==='theory') {
+          const title=r.name||r.clean.replace(/^(?:argument|theory)\s*:?\s*/i,'').trim()||r.cmd+' '+r.stamp;
+          const node=many?add(root,'subargument',title,r.line.text,meta(r,line)):root;
+          chapter=scope(node,imported);
+          roots.set(i,chapter);
+          continue;
+        }
+        if (r.cmd==='inherit') {
+          const base=roots.get(r.inherit);
+          if (base) mergeVocabulary(chapter.env,base.env);
+          continue;
+        }
+        if (r.cmd==='prooflink') {
+          const [claim,target]=p.referenceSites(rows,i);
+          const address=e=>e?.prefix?aliases.get(e.prefix)?.addresses.get(e.ref.slice(1+e.prefix.length)):local.get(rows[e?.index]?.n);
+          link(address(claim?.target),address(target?.target));
+          continue;
+        }
+        const context=outer(r);
+        if (r.paragraph) {
+          const g=r.paragraph;
+          if (i===g.start) {
+            const base=local.get(rows[g.claim]?.n)||heads.get(r.cursor?.top?.clusters?.index)||chapter.parent;
+            const parent=g.attached?base:add(base,'subargument','Argument '+g.stamp,r.line.text,meta(r,line));
+            proof={data:p.stepContext(rows,g),scopes:new Map(),heads:new Map(),base:scope(parent,chapter.env)};
+            // Outputs are available after the proof. Its own Introduce or
+            // witness step must introduce the local name independently.
+            if (g.attached) for (const output of components.get(base)||[])
+              if (output.token&&proof.base.env.get(output.token)===output) proof.base.env.delete(output.token);
+          }
+          if (r.cluster) {
+            const frame=proof.scopes.get(r.steps[0]?.path.at(-1))||proof.base;
+            const parent=proofParent(r.proofClusters?.parent,frame);
+            const kind=r.cluster.kind==='Subsection'?'subsection':'section';
+            const node=add(parent,kind,r.cluster.title,r.line.text,meta(r,line));
+            proof.heads.set(i,{frame,node});
+          }
+          for (const step of r.steps) {
+            if (step.comment||step.cmd==='qed'||!step.cmd) continue;
+            const k=step.index;
+            const display=p.stepDisplay(rows,step);
+            const path=step.path;
+            let frame=proof.scopes.get(path.at(step.open?-2:-1))||proof.base;
+            // A proof part may start before a subargument or inside it.
+            // Respect both ranges while they coincide, and keep the proof
+            // scope authoritative if one of them ends before the other.
+            const part=proofParent(r.proofClusters,frame);
+            let node;
+            if (step.open) {
+              const name=step.namedProof||'Subargument '+display.replace(/^Step /,'');
+              const child=add(part,'subargument',name,step.raw,{docId:doc.id,line});
+              frame=scope(child,frame.env);
+              proof.scopes.set(path.at(-1),frame);
+              if (step.namedProof) { node=child;node.stamp=step.stamp; }
+            }
+            if (!node) node=lineNode(step,proof.data,k,step.open?frame.parent:part,frame.env,line,display);
+            local.set(step.n,node);
+          }
+          if (i===g.end) proof=null;
+          continue;
+        }
+        const path=r.cmd==='proof'?r.cursor?.top?.up?.clusters:r.cursor?.top?.clusters;
+        const parent=heading(r,path,context.parent);
+        if (r.cluster||!r.cmd||r.cmd==='qed'||r.comment) continue;
+        let node;
+        if (r.cmd==='proof') {
+          const claim=rows[i-1];
+          const owner=claim&&['theorem','lemma','proposition','corollary','introduce'].includes(claim.cmd)&&
+            /^\s*Proof\b/i.test(r.line.text)?local.get(claim.n):null;
+          node=add(owner||parent,'subargument',r.name||'Argument '+r.stamp,r.line.text,meta(r,line));
+          contexts.set(i,scope(node,context.env));
+        } else node=lineNode(r,rows,i,parent,context.env,line,p.stepDisplay(rows,r));
+        local.set(r.n,node);
+        if (!r.depth) {
+          addresses.set(r.n,node);
+          if (r.name) putName(names,namedKey(r.name),node);
+        }
+      }
+      mergeVocabulary(pins,imported);
+      if (unresolved) warnings.push(doc.title+' · '+unresolved+' unresolved citation'+(unresolved===1?'':'s'));
+    }
+    for (const book of books.values()) read(book);
+    return {nodes,edges,warnings};
+  }
+  globalThis.ADAArgumentModel={build};
+})();

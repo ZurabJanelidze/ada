@@ -266,6 +266,8 @@ def build(editor_path=EDITOR, output_path=SITE / "worker" / "declarations.mjs"):
     if Path(output_path).resolve() == (SITE / 'worker/declarations.mjs').resolve():
         from build_reader_origins import build as build_reader_origins
         build_reader_origins()
+        from build_argument_parser import build as build_argument_parser
+        build_argument_parser()
 
 
 if __name__ == "__main__":

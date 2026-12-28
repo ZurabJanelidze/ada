@@ -571,6 +571,7 @@
       '<div id="outline"><a class="sideIntro" href="#overview">'+icon('book',18)+' Overview</a>'+
       '<div id="theory-contents" role="navigation" aria-label="Contents"></div>'+editionHistory(item)+
       '<div class="sideLinks">'+(parents?'<div class="sideTitle">Inherits</div><div class="parent-links">'+parents+'</div>':'')+
+      '<a href="arguments.html?id='+encodeURIComponent(id)+'">'+icon('arguments',17)+'Argument mapper</a>'+
       '<a href="map.html?focus='+encodeURIComponent(id)+'">'+icon('map',17)+'Theory map</a>'+
       '<a href="index.html">'+icon('back',17)+'Back to the Lab</a></div></div></aside>'+
       '<div class="column" id="overview"><div class="articleHeader">'+

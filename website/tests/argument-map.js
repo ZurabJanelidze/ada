@@ -1,0 +1,105 @@
+// Run with tools/preview_test.py against public/arguments.html.
+const el=name=>document.getElementById('am-'+name);
+const check=(ok,why)=>{if(!ok)throw Error(why)};
+const cloud=el('cloud');
+const frame=()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+await until(()=>el('stats').textContent);
+check(document.documentElement.scrollWidth<=innerWidth,'Viewport overflow');
+const proto=ADAArgumentSpace.Space.prototype,paint=proto.paint;
+let space;
+proto.paint=function(){
+  space=this;
+  proto.paint=paint;
+  return paint.call(this);
+};
+el('fit').click();
+await frame();
+const map=space.graph;
+const count=()=>map.shown.length;
+const initial=count();
+const one=kind=>map.order.find(n=>n.kind===kind);
+const read=id=>space.points.get(id);
+const point=id=>({x:read(id).x,y:read(id).y});
+const mouse=(type,{x,y},shiftKey=false)=>{
+  const canvas=cloud.getBoundingClientRect();
+  cloud.dispatchEvent(new PointerEvent('pointer'+type,{bubbles:true,pointerId:13,shiftKey,
+    clientX:x+canvas.x,clientY:y+canvas.y}));
+};
+function drag(a,b,add=false){
+  mouse('down',a,add);mouse('move',b,add);mouse('up',b,add);
+}
+function click(id,add=false){
+  const p=point(id);
+  mouse('down',p,add);mouse('up',p,add);
+}
+check(one('root')&&one('inheritor')&&one('subargument')&&one('theoremFormulator')&&one('axiomFormulator'),
+  'Example has each category');
+const almost=(a,b)=>Math.abs(a-b)<1;
+const cycles=one('inheritor').id;
+const old=point(cycles);
+drag({x:8,y:100},{x:48,y:145});
+await frame();
+const rotated=point(cycles);
+check(Math.hypot(rotated.x-old.x,rotated.y-old.y)>1,'Rotate in 3D');
+drag(rotated,{x:rotated.x+25,y:rotated.y-28});
+await frame();
+check(almost(point(cycles).x-rotated.x,25)&&almost(point(cycles).y-rotated.y,-28),'Drag at rotated angle');
+el('reset').click();await frame();
+check(almost(point(cycles).x,old.x),'Reset moved branch');
+el('in').click();await frame();
+check(parseInt(el('zoom').textContent)>100,'Zoom in');
+el('out').click();await frame();
+check(el('zoom').textContent==='100%','Zoom out');
+const cluster=map.shown.find(n=>n.kind==='axiom'&&n.cluster).id;
+click(cycles);await frame();
+check(map.selected.has(cycles),'Direct selection');
+click(cluster,true);await frame();
+check(map.selected.size===2&&map.selected.has(cluster),'Add to selection');
+el('open').click();await frame();
+check(map.open.has(cycles)&&map.open.has(cluster)&&count()>initial,'Expand selection');
+const oneLevel=count();
+el('all').click();el('open').click();await frame();
+check(count()>oneLevel,'Expand deeper');
+el('close').click();await frame();
+check(count()===initial,'Close both branches');
+el('clear').click();el('open').click();await frame();
+check(count()===map.nodes.size,'Full expansion');
+el('direct').click();el('dependence').click();await frame();
+check(map.links.every(p=>p.direct),'Direct endpoints only');
+const all=map.links.length;
+el('formulators').click();await frame();
+check(map.links.length>0&&map.links.length<all,'Filter formulator uses independently');
+el('formulators').click();el('direct').click();el('dependence').click();
+el('close').click();await frame();
+check(count()===1&&!map.links.length,'No self-loop when closed');
+el('one').click();el('open').click();await frame();
+check(count()===1+one('root').children.length,'Open one level');
+click(cycles);await frame();
+const trace=document.querySelector('.am-trace');
+check(trace,'Inheritor has links into its base theory');
+trace.click();
+const witness=document.querySelector('.am-lines button');
+check(witness,'Underlying citations');
+witness.click();await frame();
+check(map.selected.size===2&&el('direct').checked&&map.links.some(p=>p.direct&&map.selected.has(p.from)&&map.selected.has(p.to)),'Reveal a citation');
+el('overview').click();await frame();
+check(count()===initial,'Overview');
+drag({x:5,y:4},{x:space.w-4,y:space.h-5},true);await frame();
+check(map.selected.size===initial,'Box select');
+el('clear').click();
+click(cluster);click(cluster);await frame();
+check(map.open.has(cluster)&&map.nodes.get(cluster).components.every(c=>read(c)),'Open component cluster');
+const query=el('find');
+query.value='round trip';query.dispatchEvent(new Event('input'));
+el('results').querySelector('button').click();await frame();
+check(map.open.has(cycles)&&el('detail').textContent.includes('round trip'),'Search within a closed theory');
+const raw='Theory 1 (Sample).\n# Section: Basic\nFormulators 1.1. F(), a.\nAxiom 1.2. F(a).\nTheorem 1.3. F(a).\nConclude by Axiom 1.2: F(a). QED.';
+const data=new DataTransfer();
+data.items.add(new File([raw],'Sample.ada',{type:'text/plain'}));
+el('file').files=data.files;el('file').dispatchEvent(new Event('change'));
+await until(()=>space.graph!==map);
+check(el('book').value==='@file'&&el('detail').textContent.includes('Sample'),'Local file');
+check(document.documentElement.scrollWidth<=innerWidth,'No overflow after replacement');
+el('book').value='';el('book').dispatchEvent(new Event('change'));
+await until(()=>document.title.startsWith('Paths'));
+return {initial,directArrows:all,example:map.nodes.size,width:innerWidth};

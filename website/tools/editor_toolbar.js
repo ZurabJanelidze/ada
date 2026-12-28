@@ -360,7 +360,8 @@ function arrangeEditorTools(){
  proofFilters.unbadged.button.before(picker);
  picker.append(filterMenu,...filters.map(([,filter])=>filter.button));
  selectProofFilter('unbadged');
- group(menus,'theoryMenu','Theory',['editCover','importFolder','depGraph'],'layers');
+ const mapper=typeof argumentMapperButton==='function'?argumentMapperButton():null;
+ group(menus,'theoryMenu','Theory',['editCover','importFolder',mapper,'depGraph'],'layers');
  const strategies=button('Proof strategies…','history',openProofStrategies);
  let selectedInputs;
  const inspect=button('Show inferred inputs…','braces',()=>showInferredInputs(selectedInputs?.doc===editor.state.doc?selectedInputs.request:selectedInputRequest()));

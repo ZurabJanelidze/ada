@@ -22,6 +22,7 @@ const pict={
  link:'M9.8 14.2c1.5 1.5 4 1.3 5.6-.3l4.1-4.1a4.1 4.1 0 0 0-5.8-5.8l-2.2 2.2M14.2 9.8c-1.5-1.5-4-1.3-5.6.3l-4.1 4.1a4.1 4.1 0 0 0 5.8 5.8l2.2-2.2',
  code:'m7.5 6-6 6 6 6m9-12 6 6-6 6M14 3l-4 18',
  x:'M6 6l12 12M18 6 6 18',menu:'M3 6h18M3 12h18M3 18h18',
+ arguments:'<circle cx="6" cy="6" r="3"/><circle cx="18" cy="9" r="3"/><circle cx="9" cy="19" r="3"/><path d="m9 7 6 1.3M7 9l1.4 7M11 17l5-6"/>',
  map:'M9 3h6v5H9zM3 16h6v5H3zm12 0h6v5h-6zM12 8v4m-6 4v-4h12v4',
  write:'M15 5l4 4M4 20l4.5-1 12-12a2.8 2.8 0 0 0-4-4l-12 12L4 20zM12 20h9',
  info:'<circle cx="12" cy="12" r="9"/><path d="M12 16v-5m0-3v-.2"/>',
@@ -60,7 +61,7 @@ function shell(){
  }
  const links=group('navLab','The Lab',[
   link('index','Browse','grid'),link('libraries','Libraries','libraries'),link('editor','Create','write'),
-  link('map','Theory map','map'),link('team','Meet the team','team'),
+  link('map','Theory map','map'),link('arguments','Argument mapper','arguments'),link('team','Meet the team','team'),
   link('milo','Train Milo','cap'),link('about','About','info')
  ])+group('navLearn','Learn',[
   link('manual','Documentation','book'),link('kernel','The [ADA] kernel','code'),

@@ -84,8 +84,10 @@ for(const [scope,label] of [['unsaturated','No S'],['unbadged','No A']]){
   layout(scope);
   assert(box(rows[2]).bottom===top,'Selecting '+label+' wrapped the toolbar')
 }
+const hosted=!!id('library-editions')&&/^https?:$/.test(location.protocol);
+assert(!!id('argumentMapper')===hosted,'Only the Lab editor can open the argument mapper');
 for(const [menu,items] of Object.entries({
-  theoryMenu:['editCover','importFolder','depGraph'],viewMenu:['displaySettings','headings','axiomsFirst'],
+  theoryMenu:['editCover','importFolder',...(hosted?['argumentMapper']:[]),'depGraph'],viewMenu:['displaySettings','headings','axiomsFirst'],
   helpMenu:['guide','examples'],exportMenu:['exportPDF','exportLatex'],
   proofOptions:['proofKernel','badgeSaturated','assignBadges','checkAfterSearch','autoRecheck','insertSteps','showInferredInputs','deleteProofs']
 })){

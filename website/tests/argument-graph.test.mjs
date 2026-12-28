@@ -1,0 +1,110 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import '../public/assets/argument-graph.js';
+import '../public/assets/argument-space.js';
+import '../public/assets/argument-parser.js';
+import '../public/assets/argument-model.js';
+
+const {ArgumentGraph,layout}=globalThis.ADAArgumentGraph;
+const {basis}=globalThis.ADAArgumentSpace;
+
+function tree(){
+  const nodes=[
+    ['root',null],['a','root'],['b','root'],['c','root'],['a1','a'],['a2','a'],
+    ['a11','a1'],['a12','a1'],['b1','b'],['b2','b'],['b11','b1'],['b111','b11']
+  ].map(([id,parent])=>({id,parent,label:id,kind:parent?'theorem':'root'}));
+  const edges=[
+    ['a11','b111'],['a11','b2','formulator'],['a2','b1'],
+    ['a11','a12'],['b2','a1'],['c','a'],['a1','b2','formulator']
+  ].map(([from,to,kind='citation'])=>({from,to,kind}));
+  return new ArgumentGraph({nodes,edges}).project();
+}
+const pairs=g=>g.links.map(e=>e.from+'>'+e.to).sort();
+
+test('frontier projects each ordered pair once, drops self-links and counts formulator uses',()=>{
+  const g=tree();
+  assert.deepEqual(pairs(g),['a>b','b>a','c>a']);
+  assert.deepEqual(g.links[0],{from:'a',to:'b',direct:false,citations:2,formulators:2});
+  assert.equal(g.trace('a','b').length,4);
+  assert.equal(g.trace('a','b',false).length,2);
+  g.project({formulators:false});
+  assert.equal(g.links[0].formulators,0);
+  g.toggle('a');g.project();
+  assert.deepEqual(pairs(g),['a1>b','a2>b','b>a1']);
+  assert.ok(g.links.every(p=>!g.open.has(p.from)&&!g.open.has(p.to)));
+  g.toggle('a1');g.project();
+  assert.deepEqual(pairs(g),['a11>a12','a11>b','a2>b']);
+  g.toggle('a');g.project();
+  assert.deepEqual(pairs(g),['a>b','b>a','c>a']);
+});
+
+test('direct layer uses exact visible endpoints and merges shared arrows when both layers are enabled',()=>{
+  const g=tree();
+  g.project({direct:true,dependence:false});
+  assert.deepEqual(pairs(g),['c>a']);
+  g.reveal('a11','b111');g.project({direct:true});
+  assert.deepEqual(pairs(g),g.edges.map(e=>e.from+'>'+e.to).sort());
+  assert.ok(g.links.every(p=>p.direct));
+  g.project({direct:false,dependence:false});
+  assert.deepEqual(g.links,[]);
+});
+
+test('one level operates on the frontier once, even with overlapping selections',()=>{
+  const g=tree();
+  g.selected=new Set(['a','b']);
+  g.fold(true,false);g.project();
+  assert.deepEqual([...g.open],['root','a','b']);
+  g.selected.add('a1');g.fold(true,false);g.project();
+  assert.deepEqual([...g.open],['root','a','b','a1','b1']);
+  g.fold(true,true);g.project();
+  assert.equal(g.shown.length,g.nodes.size);
+  g.fold(false,false);g.project();
+  assert.deepEqual([...g.open],['root','a','b','b1']);
+  g.fold(false,true);g.project();
+  assert.deepEqual([...g.open],['root']);
+  assert.deepEqual([...g.selected],['a','b']);
+  g.selected.clear();g.fold(false,true);g.project();
+  assert.deepEqual(g.shown.map(n=>n.id),['root']);
+  assert.equal(g.links.length,0);
+  g.fold(true,false);g.project();
+  assert.equal(g.shown.length,4);
+});
+
+test('an inheriting proof cites the selected theory across every level, including formulator declarations',()=>{
+  const source='Theory 1.\n# Section (A):\nFormulators 1.1. P(), a.\nAxiom 1.2. P(a).';
+  const child='Theory 2.\n# Section (B):\nTheorem 2.1. P(a).\nConclude by Axiom 1.2: P(a). QED.';
+  const model=globalThis.ADAArgumentModel.build([
+    {id:'main',role:'root',title:'Base',source},
+    {id:'child',role:'inheritor',title:'Consumer',source:child,imports:['main'],aliases:['Base']}
+  ]);
+  const g=new ArgumentGraph(model);
+  g.fold(false,true);g.fold(true,false);g.project();
+  const [link]=g.links;
+  assert.equal(g.links.length,1);
+  assert.equal(g.nodes.get(link.from).kind,'inheritor');
+  assert.equal(g.nodes.get(link.to).label,'A');
+  assert.equal(link.citations,1);
+  assert.ok(link.formulators>=2);
+  const edge=g.trace(link.from,link.to,false)[0];
+  assert.equal(g.nodes.get(edge.from).label,'Step 1');
+  assert.equal(g.nodes.get(edge.to).stamp,'1.2');
+});
+
+test('layout is deterministic, finite and genuinely three dimensional at both scales',()=>{
+  const g=tree();
+  for(const n of [12,2000]){
+    if(n>12){
+      const large=new ArgumentGraph({nodes:Array.from({length:n},(_,id)=>({
+        id:'n'+id,parent:id?'n0':null,kind:id?'conclusion':'root'})),edges:[]});
+      Object.assign(g,large.project());
+    }else{g.fold(true,true);g.project()}
+    const coords=layout(g);
+    assert.equal(coords.size,n);
+    assert.deepEqual(coords,layout(g));
+    assert.ok([...coords.values()].every(v=>Object.values(v).every(Number.isFinite)));
+    assert.ok(new Set([...coords.values()].map(p=>p.z)).size>5);
+  }
+  const view=basis(.79,-.4);
+  const world=view.inverse(43,-21,7),camera=view.rotate(world);
+  assert.ok(Math.hypot(camera.x-43,camera.y+21,camera.z-7)<1e-8);
+});

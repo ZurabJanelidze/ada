@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#101329">
+<title>Argument mapper · Mathematical Theory Lab [ADA]</title>
+<link rel="stylesheet" href="assets/site.css?v=16">
+<link rel="stylesheet" href="assets/wordmark.css">
+<link rel="stylesheet" href="assets/ada-theme.css?v=30">
+<link rel="stylesheet" href="assets/argument-map.css?v=1">
+</head>
+<body data-page="arguments">
+<a href="#content" class="skip">Skip to content</a>
+<header id="header"></header>
+<main id="content" tabindex="-1">
+  <div class="am-head">
+    <h1>Argument mapper</h1>
+    <label for="am-book">Theory</label>
+    <select id="am-book" aria-label="Choose a theory"><option value="">Paths · Example</option></select>
+    <button class="btn" id="am-local" data-icon="file">Open .ada</button>
+    <input id="am-file" type="file" accept=".ada,.txt" hidden>
+    <button class="am-help" id="am-guide" data-icon="info" aria-label="Mapper controls and help">Controls</button>
+    <button class="am-icon" id="am-full" data-icon="expand" title="Full screen" aria-label="Full screen" aria-pressed="false"></button>
+  </div>
+  <aside id="am-notice" role="status" hidden><span></span><button data-icon="x" aria-label="Dismiss"></button></aside>
+  <section class="am-body">
+    <div class="am-viewport">
+      <div id="am-stage">
+        <canvas id="am-cloud" aria-label="3D argument map" aria-describedby="am-tip" tabindex="0">Use Find to select a node and inspect its citations.</canvas>
+        <div class="am-search">
+          <label data-icon="search"><input type="search" placeholder="Find a node…" id="am-find" aria-label="Find a node" autocomplete="off" spellcheck="false"></label>
+          <div id="am-results" hidden></div>
+        </div>
+        <div class="am-modes am-dark" role="group" aria-label="Drag the background">
+          <button data-mode="orbit" data-icon="orbit" aria-label="Rotate" title="Rotate" aria-pressed="true"></button>
+          <button data-mode="pan" data-icon="pan" aria-label="Pan" title="Pan" aria-pressed="false"></button>
+          <button data-mode="box" data-icon="box" aria-label="Box select" title="Box select" aria-pressed="false"></button>
+        </div>
+        <div class="am-camera am-dark">
+          <button id="am-out" data-icon="minus" aria-label="Zoom out" title="Zoom out"></button>
+          <output id="am-zoom" aria-live="off">100%</output>
+          <button id="am-in" data-icon="plus" aria-label="Zoom in" title="Zoom in"></button>
+          <button id="am-fit" data-icon="fit" aria-label="Fit to view" title="Fit to view"></button>
+          <button id="am-reset" data-icon="reset" aria-label="Reset camera and positions" title="Reset camera and positions"></button>
+        </div>
+        <span id="am-tip">Drag to rotate or move a node. Shift-drag to select. Double-click to fold.</span>
+        <div id="am-tooltip" hidden></div>
+        <div id="am-loading" role="status"><span>Opening the mapper…</span><button>Cancel</button></div>
+        <span id="am-drop" hidden>Drop an .ada file to open it</span>
+      </div>
+      <div id="am-key" aria-label="Node colours"></div>
+    </div>
+    <aside id="am-tools" aria-label="Map controls">
+      <div class="am-block">
+        <div class="am-row"><h2>Layers</h2><button id="am-overview">Overview</button></div>
+        <label><input type="checkbox" id="am-hierarchy" checked>Hierarchy<i class="am-tree"></i></label>
+        <label title="One arrow between each pair of closed branches with a citation"><input type="checkbox" id="am-dependence" checked>Dependence<i class="am-arrow"></i></label>
+        <label title="Exact citations between visible endpoints"><input type="checkbox" id="am-direct">Direct citations<i class="am-arrow direct"></i></label>
+        <label><input type="checkbox" id="am-formulators" checked>Include formulator uses</label>
+        <label><input type="checkbox" id="am-labels" checked>Node labels</label>
+        <p id="am-stats" aria-live="polite"></p>
+      </div>
+      <div class="am-block am-fold">
+        <div class="am-row"><h2 id="am-count">Whole map</h2><button id="am-clear" hidden>Clear</button></div>
+        <div class="am-levels" role="group" aria-label="Depth of expansion or collapse">
+          <button id="am-one" aria-pressed="true">One level</button>
+          <button id="am-all" aria-pressed="false">All levels</button>
+        </div>
+        <div class="am-buttons">
+          <button id="am-open" class="btn dark" data-icon="plus">Expand</button>
+          <button id="am-close" class="btn" data-icon="minus">Collapse</button>
+        </div>
+      </div>
+      <div class="am-block" id="am-detail"></div>
+    </aside>
+  </section>
+  <dialog id="am-dialog" aria-labelledby="am-controls-heading">
+    <div class="am-row"><h2 id="am-controls-heading">Using the mapper</h2><button data-icon="x" aria-label="Close help"></button></div>
+    <h3>Explore a theory</h3>
+    <p>Choose a published edition or open a local .ada file. The purple node is your starting point. Green nodes are the theories that inherit it, including indirect inheritors. Red theory nodes are prerequisites.</p>
+    <p>Click a node for its source and links. A ring marks a branch. Double-click or double-tap to open or close it. Small coloured satellites show the parts of a statement. Expand it to inspect each part.</p>
+    <h3>Move through space</h3>
+    <p>Drag the background to rotate. Scroll or pinch to zoom. Use the pan tool, two fingers or the right mouse button to pan. Drag a node to move its branch. Hold Alt to move it in depth.</p>
+    <h3>Work on several branches</h3>
+    <p>Shift-click to change the selection or Shift-drag to add a rectangle. On a touch screen use the box tool. Choose one level or all levels, then expand or collapse. With no selection the commands apply to the whole map. Overview restores the initial arrangement.</p>
+    <h3>Follow the arrows</h3>
+    <p>Arrows point from the user of a result or formulator to its source. Direct citations connect visible endpoints. Dependence combines the citations inside two closed branches into one arrow per direction. Click the count beside a dependency to list its citations. Choose one to reveal both endpoints.</p>
+    <h3>Keyboard</h3>
+    <p>Focus the map. Arrow keys rotate, Shift and arrows move the selection, + and − zoom, Home fits, Enter toggles a node and Escape clears the selection. Find also searches inside closed branches.</p>
+  </dialog>
+</main>
+<footer id="footer" hidden></footer>
+<noscript>Enable JavaScript to explore arguments in 3D.</noscript>
+<script src="data/catalogue.js"></script>
+<script src="assets/app.js?v=48"></script>
+<script src="assets/argument-loader.js?v=1"></script>
+<script src="assets/argument-graph.js?v=1"></script>
+<script src="assets/argument-space.js?v=1"></script>
+<script src="assets/argument-map.js?v=1"></script>
+</body>
+</html>

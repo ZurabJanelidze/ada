@@ -870,6 +870,40 @@ async function workspaceAction(action){
 $('#workspaceSave').onclick=()=>workspaceAction('save');
 $('#workspacePublish').onclick=()=>workspaceAction('publish');
 
+// A click captures the current manuscript, including pending typing and
+// inherited sources. The mapper receives no workspace ID or save handle.
+function argumentMapperButton(){
+ if(!/^https?:$/.test(location.protocol))return null;
+ const action=button('Argument mapper ↗','dependence',()=>{
+   const mapper=window.open('/arguments.html#editor','_blank');
+   if(!mapper){blink('Allow the Lab to open a new tab for the argument mapper.');return}
+   let packet;
+   try{
+     commitInput();
+     const copy=fileCopy(active);
+     packet={type:'ada-argument-source',text:theoryFile(copy),title:copy.title.trim(),
+       publicationId:active.adaPublication||null}
+   }catch{
+     packet={type:'ada-argument-error',message:'Could not read the current manuscript. Finish editing the line and reopen the argument mapper.'}
+   }
+   // Only the tab opened by this click may request the snapshot, once.
+   function release(){
+     window.removeEventListener('message',ready);
+     clearTimeout(timer)
+   }
+   function ready(event){
+     if(event.source!==mapper||event.origin!==location.origin||event.data?.type!=='ada-argument-ready')return;
+     release();
+     mapper.postMessage(packet,location.origin)
+   }
+   const timer=setTimeout(release,60000);
+   window.addEventListener('message',ready)
+ });
+ action.id='argumentMapper';
+ action.title='Open a 3D map of this manuscript in a new tab';
+ return action
+}
+
 function jumpToLibraryItem(stamp){
  if(!stamp)return;
  const row=structure(editor.state.doc).rows.find(r=>r.stamp===stamp);
