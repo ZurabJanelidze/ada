@@ -40,7 +40,7 @@ const view=content.cmView?.view||content.cmView?.rootView?.view||content.cmTile?
 const source=()=>view.state.doc.toString();
 
 const expected='confirmed,confirmed,confirmed,missing,confirmed';
-const claims=['Lemma 1.5','Theorem-Definition 1.6','Theorem 1.7','Theorem 1.8','Theorem 1.9'];
+const claims=['Lemma 1.5','Definition 1.6','Theorem 1.7','Theorem 1.8','Theorem 1.9'];
 function detailed(){
   const steps=[...document.querySelectorAll('#steps .step.theorem,#steps .step.introduce')].filter(n=>n.id.startsWith('step-'));
   assert(steps.length===claims.length&&steps.every((s,i)=>

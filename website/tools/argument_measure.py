@@ -179,7 +179,7 @@ def _resume_scores(saved, imports, reserved, lines, numbers, replay):
                                 notebook=ada._notebook, reserved=reserved, keys=[])
     ada._Exp, ada._notebook, ada._expNo = saved.registry, saved.notebook, saved.run.expno
     recipes = deepcopy(replay)
-    keys = [(n, line, recipes.get(n)) for n, line in zip(numbers, lines)]
+    keys = [(n, line, n in recipes, recipes.get(n)) for n, line in zip(numbers, lines)]
     start = 0
     if reserved == saved.reserved:
         for old, new in zip(saved.keys, keys):

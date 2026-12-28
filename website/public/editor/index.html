@@ -3899,7 +3899,7 @@ def _resume_scores(saved, imports, reserved, lines, numbers, replay):
                                 notebook=ada._notebook, reserved=reserved, keys=[])
     ada._Exp, ada._notebook, ada._expNo = saved.registry, saved.notebook, saved.run.expno
     recipes = deepcopy(replay)
-    keys = [(n, line, recipes.get(n)) for n, line in zip(numbers, lines)]
+    keys = [(n, line, n in recipes, recipes.get(n)) for n, line in zip(numbers, lines)]
     start = 0
     if reserved == saved.reserved:
         for old, new in zip(saved.keys, keys):
@@ -152940,7 +152940,8 @@ function scorePlan(plan,replayLines,addresses){
    // The reader also scans for reserved witness spellings before parsing.
    if(/^\s*(?:$|#|\/\/)/.test(line)&&!/calling the witness /i.test(line))continue;
    const n=String(plan.numbers[k]);
-   numbers.push(n);lines.push(line);replays.push(replayLines?.[n])
+   numbers.push(n);lines.push(line);
+   if(replayLines&&Object.hasOwn(replayLines,n))replays.push([numbers.length,replayLines[n]])
  }
  return {numbers,lines,addresses:addresses.map(String),replays:JSON.stringify(replays)}
 }
@@ -157262,7 +157263,7 @@ function paragraphOutput(i,r,line,slot){
    }
    node.id='sentence-'+step.n.replaceAll('.','-');
    const num=node.querySelector('.refnum');
-   num.textContent=stepDisplay(lastResult.meta,step)||(step.comment?'Note':'QED');
+   num.textContent=stepDisplay(lastResult?.meta??structure(editor.state.doc).rows,step)||(step.comment?'Note':'QED');
    if(step.mark)proofCaption(num)
    box.append(node)
  }

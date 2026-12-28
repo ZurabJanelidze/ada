@@ -76,6 +76,22 @@ class ProofDepth(TestCase):
         self.assertIsNotNone(results[1]['theoryUnits'])
         self.assertEqual(results[-1]['stepUses'], {'9.1': ['6']})
 
+    def test_explicit_citation_requires_evidence_and_respects_existing_replay(self):
+        lines = self.chain + ['Theorem Q(a)', 'Proof !checking @7', 'Prove Q(a) by using citation',
+                              'QED', 'Proof of @7 by @8']
+        plain = self.plan(lines)
+        missing = self.plan(lines[:8] + ['Prove Q(b) by using citation'] + lines[9:])
+        unrelated = self.plan(lines[:8] + ['Prove Q(a)'] + lines[9:])
+        valid = self.plan(lines, replayLines={'9': [['restate', '[Q[a]]']]})
+        broken = self.plan(lines, replayLines={'9': [['restate', '[R[b]]']]})
+        malformed = self.plan(lines, replayLines={'9': None})
+        results = self.check_edits([plain, malformed, plain, valid, broken, missing, unrelated],
+                                   [0, 8, 8, 8, 8, 8, 8])
+        self.assertEqual(results[0], results[3])
+        self.assertEqual(results[0]['stepUses'], {'9': ['6']})
+        for i in (1, 4, 5, 6):
+            self.assertIsNone(results[i]['theoryUnits'])
+
     def test_live_scores_reuse_only_identical_imports_and_protected_names(self):
         base = self.plan(self.chain, alias='Base', title='Earlier', theorems=['6'])
         lines = ['Theory Child', 'Theorem R(a) by @Base.4 with a']

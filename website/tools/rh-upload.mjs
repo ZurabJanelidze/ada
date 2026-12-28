@@ -26,11 +26,21 @@ const backwardsII={
 };
 const backwardsIII={
   file:'RH_Backwards_III.ada',
+  id:'1ac5c59a-b2b1-4664-b590-19ceb5880028',
+  hash:'07cae032de58ec3a3e2abb92bf4fb93e134cf0c80a7e3d02b53de3542f1c05af',
   digest:'9bee948ba164ffa8556df27cbb408094210462cae926b032774f0fdef7515e19',
   preparedHash:'95c64137dc83d2531cf556ce527080151bd039e10472d01f9475d432d4926b34',
   extension:backwardsII
 };
-const volumes=new Map([['I',backwardsI],['II',backwardsII],['III',backwardsIII]]);
+const backwardsIV={
+  file:'RH_Backwards_IV.ada',
+  id:'5c422233-02a0-45a6-b48a-a8eee86cf2bc',
+  hash:'d48351ce28331fc68e8db2eae9b76314b5784c0444fd1b3fd8b41ad038d7720e',
+  digest:'709a9c68267977d598b511e186f01989f54dd612b54982be02f276d80e9203ee',
+  preparedHash:'7bdc34f45f063c6f5819cd92cfed511a1853d8e1101168927e795d9bfac09a9c',
+  extension:backwardsIII
+};
+const volumes=new Map([['I',backwardsI],['II',backwardsII],['III',backwardsIII],['IV',backwardsIV]]);
 
 function prepared(spec){
   let bytes;

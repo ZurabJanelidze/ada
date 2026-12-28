@@ -205,7 +205,8 @@ function scorePlan(plan,replayLines,addresses){
    // The reader also scans for reserved witness spellings before parsing.
    if(/^\s*(?:$|#|\/\/)/.test(line)&&!/calling the witness /i.test(line))continue;
    const n=String(plan.numbers[k]);
-   numbers.push(n);lines.push(line);replays.push(replayLines?.[n])
+   numbers.push(n);lines.push(line);
+   if(replayLines&&Object.hasOwn(replayLines,n))replays.push([numbers.length,replayLines[n]])
  }
  return {numbers,lines,addresses:addresses.map(String),replays:JSON.stringify(replays)}
 }

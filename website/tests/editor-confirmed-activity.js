@@ -80,6 +80,21 @@ async function exercise(stage){
     stage+' replaced a Notebook confirmation');
   assert(all('.nbPaper>svg').some(svg=>svg.textContent.replace(/\s/g,'').includes('Observation1.3.'))&&
     !q('.nbHit[data-line="5"]'),stage+' lost the observation or exposed its proof');
+  const at=view.state.doc.line(4).from;
+  view.dispatch({changes:{from:at,insert:'# Note above the observation.\n'},userEvent:'input.type'});
+  const trash=()=>q('.nbLeft[data-line="4"] .nbDelete');
+  await until(()=>q('.nbLeft[data-line="4"] .nbCommentMark')&&trash());
+  trash().click();
+  await until(()=>q('.nbRight[data-line="4"] .nbVerdict[data-state=confirmed]'));
+  await wait(700);
+  quiet(stage+' deleting with the margin control');
+  q('#undo').click();
+  await until(()=>q('.nbRight[data-line="5"] .nbVerdict[data-state=confirmed]'));
+  quiet(stage+' undoing the deletion');
+  q('#redo').click();
+  await until(()=>q('.nbRight[data-line="4"] .nbVerdict[data-state=confirmed]'));
+  await wait(700);
+  quiet(stage+' redoing the deletion');
   mode.value='source';mode.dispatchEvent(new Event('change'));await until(confirmed)
 }
 try{

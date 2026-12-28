@@ -47,8 +47,10 @@ def apply_step_ui(html, once):
 
     # Proof-output labels are text only. Links and the checker keep using
     # their original line ids, even after a nested proof is renumbered.
+    # Stop can keep the checked paragraphs after withdrawing lastResult.
+    # Number their sentences against the same manuscript as proofStep.
     change("num.textContent=step.mark?'['+step.stamp+']':step.n;",
-           "num.textContent=stepDisplay(lastResult.meta,step)||(step.comment?'Note':'QED');")
+           "num.textContent=stepDisplay(lastResult?.meta??structure(editor.state.doc).rows,step)||(step.comment?'Note':'QED');")
     change("const [ref,part]=raw.split('#'),r=rows.find(row=>'@'+row.n===ref);",
            """const [ref,part]=raw.split('#');
  let r=rows.find(row=>'@'+row.n===ref);

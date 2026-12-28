@@ -977,6 +977,7 @@ The script uses Node.js, npm, Wrangler and Git. It uses the existing Cloudflare 
 | Command | Purpose |
 | --- | --- |
 | `bash deploy.sh --publish-rh-ii` | Publish Backwards II as an extension of Backwards I. |
+| `bash deploy.sh --publish-rh-iv` | Publish Backwards IV as an extension of Backwards III. |
 | `bash deploy.sh --publish-rh-iii` | Publish Backwards III as an extension of Backwards II. |
 | `bash deploy.sh --publish-rh-i` | Publish the first consolidated volume on its own. |
 | `bash deploy.sh --publish-rh` | Upload outstanding editions in the older incremental series. |
@@ -1018,6 +1019,8 @@ The uploader checks each source digest, links the new editions in the order show
 Use `bash deploy.sh --check-pointed` for an optional local rehearsal. It checks the catalogue, theory map, public reader, edition history and archives. It also tests rollback on a failed final archive, a lost import receipt and duplicate protection. Neither command deploys the website or applies migrations.
 
 ### Publishing the RH extensions
+
+Run `bash deploy.sh --publish-rh-iv` to upload only *Riemann-Alpöge Theorem Backwards IV* with its prepared proof report, saturation badges and Python download. It requires Volume III v1 and extends Theorem 1.589. The command leaves earlier volumes unchanged and skips proof replay, website deployment and GitHub sync.
 
 Run `bash deploy.sh --publish-rh-iii` to upload *Riemann-Alpöge Theorem Backwards III* with its prepared proof report, saturation badges and Python download. It extends Volume II v1 at Theorem 1.588. It leaves earlier volumes unchanged and skips proof replay, website deployment and GitHub sync.
 
