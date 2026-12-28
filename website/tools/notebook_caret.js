@@ -25,6 +25,10 @@ function nbPrintedRows(regions){
          row.glyphs.push({s,x:x+dx,right:right+dx,row,base,size})
        }
      }
+     if(line.proofEnd){
+       const {x,y,w}=line.proofEnd;
+       row.glyphs.push({s:'□',x,right:x+w,row,base:y+w,size:w})
+     }
    }
    if(!region.lines?.length)rows.push({page,x:region.x,y:region.y,h:region.h||15,points:[],glyphs:[]})
  }
@@ -107,6 +111,10 @@ function nbAlign(chars,ink){
    const span=x-u,count=y-v;
    if(span>0)for(let p=0;p<count;p++)
      bind(ink[v+p],chars[u+Math.floor(p*span/count)],chars[u+Math.ceil((p+1)*span/count)-1]);
+   else if(count){
+     const at=chars[u]?.from??chars[u-1]?.to??0;
+     for(let p=0;p<count;p++)ink[v+p].from=ink[v+p].to=at
+   }
    if(x<a.length)bind(ink[y],chars[x],chars[x]);
    u=x+1;v=y+1
  }
@@ -152,21 +160,49 @@ function nbSkipMarks(marks,at,dir,anchor=null){
  }
  return at
 }
-function nbCaretMap(regions,value,source=value){
+// Account for paraphrases before aligning the math. Keep all offsets in
+// the editable manuscript, even when a phrase has more glyphs than inputs.
+function nbPrintedCharacters(value,source,runs){
+ if(!runs?.length)return nbCharacters(value);
+ const out=[];
+ let at=0;
+ for(const {from,to,words} of [...runs].sort((a,b)=>a.from-b.from||a.to-b.to)){
+   if(from<at||to<from||to>value.length||value.slice(from,to)!==source.slice(from,to))continue;
+   out.push(...nbCharacters(value.slice(at,from),at));
+   at=to;
+   if(!words)continue;
+   const raw=value.slice(from,to),printed=nbCharacters(words);
+   if(raw===words){out.push(...nbCharacters(raw,from));continue}
+   if(words.includes('[')&&raw.trim()){
+     nbAlign(nbCharacters(raw,from),printed)
+   }else{
+     const boundaries=[from];
+     for(const c of raw)boundaries.push(boundaries.at(-1)+c.length);
+     const offset=n=>boundaries[Math.round(n*(boundaries.length-1)/words.length)];
+     for(const c of printed){c.from=offset(c.from);c.to=offset(c.to)}
+   }
+   out.push(...printed)
+ }
+ return out.concat(nbCharacters(value.slice(at),at))
+}
+function nbCaretMap(regions,value,source=value,runs){
  const rows=nbPrintedRows(regions),ink=rows.flatMap(r=>r.glyphs);
- nbAlign(nbCharacters(value),ink);
- const stops=new Map();
+ nbAlign(nbPrintedCharacters(value,source,runs),ink);
+ const stops=new Map(),edges=[];
+ let lastAt=0,pinned;
  for(const row of rows){
-   function mark(x,at,g){
-     const p={row,x,at};
+   function mark(x,at,g,left=false){
+     const p={row,x,at,left,index:edges.length};
      if(g){p.mid=g.base-g.size*.31;p.h=g.size*1.15}
-     row.points.push(p);stops.set(at,p)
+     row.points.push(p);edges.push(p);
+     if(!stops.has(at)||g&&g.from!==g.to)stops.set(at,p);
+     lastAt=at
    }
    for(const g of row.glyphs){
      if(g.from==null)continue;
-     mark(g.x,g.from,g);mark(g.right,g.to,g)
+     mark(g.x,g.from,g,true);mark(g.right,g.to,g)
    }
-   if(!row.points.length)mark(row.x,0);
+   if(!row.points.length)mark(row.x,lastAt);
    row.points.sort((a,b)=>a.at-b.at);
  }
  const end=rows.at(-1),last=end.points.at(-1);
@@ -174,12 +210,13 @@ function nbCaretMap(regions,value,source=value){
  if(space){
    for(let i=1;i<=space;i++){
      const p={row:end,x:last.x+end.h*.23*i,at:value.length-space+i};
-     end.points.push(p);stops.set(p.at,p)
+     p.index=edges.length;end.points.push(p);edges.push(p);stops.set(p.at,p)
    }
  }
  const marks=nbExpressionMarks(value,stops);
  const offsets=[...stops.keys()].sort((a,b)=>a-b);
  function point(at){
+   if(pinned?.at===at)return pinned;
    if(stops.has(at))return stops.get(at);
    const right=offsets.findIndex(x=>x>at);
    if(right<=0)return stops.get(offsets[right===0?0:offsets.length-1]);
@@ -187,11 +224,22 @@ function nbCaretMap(regions,value,source=value){
    if(a.row!==b.row)return a;
    return {row:a.row,x:a.x+(b.x-a.x)*(at-a.at)/(b.at-a.at),at}
  }
- function onRow(row,x,y=null){
-   const score=p=>Math.abs(p.x-x)+(p.mid==null||y==null?0:Math.abs(p.mid-y));
-   return row.points.reduce((a,b)=>score(a)<=score(b)?a:b).at
+ // Remember the chosen side of a wrap, hidden delimiter or generated
+ // letter. Several visible edges may share one source offset.
+ function onRow(row,x,y=null,pin=false){
+   const score=p=>Math.abs(p.x-x)+(p.mid==null||y==null?0:Math.max(0,Math.abs(p.mid-y)-p.h*.36));
+   const p=row.points.reduce((a,b)=>{
+     const delta=score(b)-score(a);
+     return delta<0||delta===0&&b.left===(x>=b.x)?b:a
+   });
+   let at=p.at;
+   const opening=marks?.get(at-1),closing=marks?.get(at);
+   if(x<p.x&&opening&&at===opening.from+(opening.rawAda?3:2))at=opening.from;
+   if(x>=p.x&&closing&&at===closing.to-(closing.rawAda?3:2))at=closing.to;
+   if(pin)pinned={...p,at};
+   return at
  }
- function hit(clientX,clientY){
+ function hit(clientX,clientY,pin=false){
    let best,score=Infinity;
    const boxes=new Map();
    for(const row of rows){
@@ -199,15 +247,24 @@ function nbCaretMap(regions,value,source=value){
      if(!boxes.has(page))boxes.set(page,page.element.getBoundingClientRect());
      const rect=boxes.get(page),scale=rect.width/595.28;
      const y=(clientY-rect.top)/scale;
-     const dist=Math.abs(y-row.y-row.h/2);
+     const dist=Math.max(0,row.y-y,y-row.y-row.h);
      if(dist<score){
-       best=onRow(row,(clientX-rect.left)/scale,y);
+       best={row,x:(clientX-rect.left)/scale,y};
        score=dist
      }
    }
-   return best
+   return onRow(best.row,best.x,best.y,pin)
  }
- return {rows,point,onRow,hit,offsets,source,marks}
+ function restore(anchor){
+   if(!anchor)return;
+   const edge=edges[anchor.index];
+   if(edge&&edge.at===anchor.original)pinned={...edge,at:anchor.at}
+ }
+ const anchor=()=>pinned&&{index:pinned.index,at:pinned.at,original:edges[pinned.index].at};
+ function releaseUnless(at,text){
+   if(pinned&&(at!==pinned.at||text!==source))pinned=null
+ }
+ return {rows,point,onRow,hit,offsets,source,marks,anchor,restore,releaseUnless}
 }
 function nbPaintSelection(edit,a,b,scale){
  for(const n of edit.marks||[])n.remove();

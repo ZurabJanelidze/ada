@@ -35,7 +35,20 @@ def mapping_patch(html, once):
         html = once(html, original,
                     'notebook?nbRawSpans(text,' + original + ',true):' + original)
     html = once(html, '   for(const part of publicationSpans(raw,parts.concat(spans)',
-                '''   if(notebook)spans=nbRawSpans(raw,spans);
+                '''   if(notebook){
+     spans=nbRawSpans(raw,spans);
+     // Source-relative word substitutions are kept on the notebook block
+     // only. They never enter the PDF, saved source or proof checker.
+     const row=rows[unit.i],base=unit.base-row?.line.from;
+     if(notebook.caretRuns&&row&&base>=0&&row.line.text.slice(base,base+raw.length)===raw){
+       for(const s of spans){
+         if(s.words===undefined||s.from<from||s.to<s.from)continue;
+         let list=notebook.caretRuns.get(unit.i);
+         if(!list)notebook.caretRuns.set(unit.i,list=[]);
+         list.push({from:base+s.from,to:base+s.to,words:s.words})
+       }
+     }
+   }
    for(const part of publicationSpans(raw,parts.concat(spans)''')
     html = once(html, '   if(!env&&unit){',
                 '   if(!env&&unit&&!(notebook&&nbRawRanges(text).length)){')
@@ -99,7 +112,10 @@ def mapping_patch(html, once):
                 '''   function add(kind,runs,extra={}){
      const block={kind,runs,indent:0,...extra};
      const source=nbRows?.get(at);
-     if(source!=null&&!extra.plate)block.nbFrom=block.nbTo=source;
+     if(source!=null&&!extra.plate){
+       block.nbFrom=block.nbTo=source;
+       block.nbWords=notebook?.caretRuns?.get(source)
+     }
      blocks.push(block)
    }''')
     # Typing in a long book first composes only the changed paragraph.

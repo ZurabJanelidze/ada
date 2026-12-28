@@ -22,13 +22,19 @@ def install(html, once):
     code = Path(__file__).with_suffix('.js').read_text(encoding='utf-8')
     offset = code.index(' function colonLayout(')
     shared = 'function readerSpans(text,marks,env,declaration=false){'
-    change(shared, code[:offset] + shared)
+    # The wiki and the edition downloader extract only the reading code.
+    # Put the same bracket scanner there for all three builds.
+    raw = Path(__file__).with_name('notebook_raw.js').read_text(encoding='utf-8')
+    scanner = raw[raw.index('function nbRawRanges('):raw.index('// Raw text owns')]
+    if scanner in html:
+        change(scanner, '')
+    change(shared, scanner + code[:offset] + shared)
     anchor = ' function visible(unit,env,declaration=false,from=0,parts=[]){'
     change(anchor, code[offset:] + anchor)
     change('   for(const part of publicationSpans(raw,parts.concat(spans).sort((a,b)=>a.from-b.from))){',
            '''   const ordered=publicationSpans(raw,parts.concat(spans).sort((a,b)=>a.from-b.from));
-   if(!declaration&&env?.convention===3){
-     const layout=colonLayout(raw,from,ordered,gap,marks,env);
+   if(!declaration&&(env?.convention===3||unit.equivalences?.length)){
+     const layout=colonLayout(raw,from,ordered,gap,marks,env,unit.equivalences);
      if(layout)return layout
    }
    for(const part of ordered){''')
@@ -68,6 +74,11 @@ def install(html, once):
      else if(word.w||last<=first)return false;''')
     change('       if(r.formula&&!r.block&&r.img!=null){',
            '       if((r.formula||colon)&&!r.block&&r.img!=null){')
+    if 'function nbRawAdvance(size)' in html:
+        # Match the width and face of an inline native expression when
+        # measuring and centering its standalone counterpart.
+        change("         const font='R'+(r.bold||r.heading||style.bold?",
+               "         const font=paper&&r.nbRaw?'NbRaw':'R'+(r.bold||r.heading||style.bold?")
     change('         parts.push({img:r.img,formula:r.tex,link,w});total+=w',
            '''         parts.push({img:r.img,formula:r.tex,link,w,a:size*im.above,d:size*im.below});total+=w''')
     change('     if(line.w+(line.w?space:0)+total<=maxWidth+.01)return false;',

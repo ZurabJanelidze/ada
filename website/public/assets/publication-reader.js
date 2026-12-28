@@ -7,7 +7,7 @@
   const authorLink = (id,stamp='') => 'publication.html?id='+encodeURIComponent(id)+(stamp?'#item-'+encodeURIComponent(stamp):'');
   const label = r => r.kind+(r.visible?' '+r.visible:'');
   const originsURL=new URL('reader-origins.js?v=10',document.currentScript.src);
-  const displayURL=new URL('reader-display.js?v=6',document.currentScript.src);
+  const displayURL=new URL('reader-display.js?v=7',document.currentScript.src);
   // The checker pins the original reader. All wiki editions share one
   // display reader for proof labels, with notation chosen per edition.
   const hasWriterSettings=displays=>!!displays?.writer||[1,2,3].includes(displays?.logicConvention);
@@ -356,7 +356,7 @@
           if(/^Proof of\s/i.test(text))value=links.get('proof of @'+a+' by @'+b);
           if(/^Inherit\s/i.test(text))value=links.get('inherit @'+a)
         }
-        current.parts.push({kind,runs,value,proofOf})
+        current.parts.push({kind,runs,value,proofOf,firstIndent:kind==='comment'||block.firstIndent})
       }
     }
     const byId=new Map(entries.map(e=>[e.id,e]));
@@ -422,7 +422,7 @@
         }
       }
     }
-    return {sections,entries,target,steps,anchors,excerpts,redirects}
+    return {sections,entries,target,steps,anchors,excerpts,redirects,leo:displays?.writer==='leo'}
   }
 
   // The published layout supplies the typeset sentences and references.
@@ -635,7 +635,7 @@
     const {external={},blocks}=model,cover=item.cover||model.cover;
     const claims=new Set(model.verification.claims.map(c=>c.stamp));
     const structure=structureIndex(model,item.structureLines,item.saturationVersion===60);
-    const {sections,entries,target,steps,anchors,excerpts,redirects}=indexManuscript(model,claims,structure,item.raw);
+    const {sections,entries,target,steps,anchors,excerpts,redirects,leo}=indexManuscript(model,claims,structure,item.raw);
     function sourceExcerpt(text,lines,first){
       if(!excerpts.size)return {text,lines};
       const shown=[],grades=[];
@@ -682,6 +682,7 @@
       if(other?.id)return authorLink(other.id,other.stamp);
       return ''
     }
+    const paragraphTag=b=>b.firstIndent?'<p class="firstIndent">':'<p>';
     function prose(runs,interactive=true){
       if(interactive&&item.extends?.length&&runs[0]?.text?.startsWith('Extends [')){
         const tag=/^Extends \[([\w-]{1,128})\] (all|\d+\.\d+) · (.+)$/.exec(plain(runs));
@@ -723,30 +724,38 @@
       if(!entry||entry.source.split('\n',1)[0].trim()!==source?.trim())return;
       return {
         statement:prose(entry.originalBody||entry.body,false),
-        proof:entry.completeProof.length?()=>entry.completeProof.map(({runs})=>'<p>'+prose(runs,false)+'</p>').join(''):null
+        proof:entry.completeProof.length?()=>entry.completeProof.map((b,i,all)=>paragraphTag(b)+
+          proofProse(entry,b.runs,i===all.length-1,false)+'</p>').join(''):null
       };
     });
     // Decorate just the outer close, after splitting Fitch sentences. Never
     // edit the shared typesetting runs or the downloadable manuscript.
-    function proofProse(e,runs,last){
-      if(!last||!generated.has(e.stamp))return prose(runs);
+    function proofProse(e,runs,last,interactive=true){
+      const badge=interactive&&last&&generated.has(e.stamp);
+      if(!badge&&(!leo||!last))return prose(runs,interactive);
       const tail=runs.at(-1),qed=tail?.text?.match(/\bQED\.?\s*$/i);
       let body,mark;
       if(qed){
-        body=prose([...runs.slice(0,-1),{...tail,text:tail.text.slice(0,qed.index)}]);
+        body=prose([...runs.slice(0,-1),{...tail,text:tail.text.slice(0,qed.index)}],interactive);
         mark=esc(qed[0].trim())
       }else if(tail?.qed||tail?.tex==='\\square'){
-        body=prose(runs.slice(0,-1));
-        mark=prose([tail])
+        body=prose(runs.slice(0,-1),interactive);
+        mark=prose([tail],interactive)
       }else{
         // A compact automatic proof can have an implicit closing step.
+        if(!badge)return prose(runs,interactive);
         body=prose(runs)+' ';
         mark='QED'
       }
-      const seal=window.ADAStructure.badge(credited(e,e.proofValue),'Proof');
-      return body+'<span class="adaProofEnd">'+mark+
-        '<button type="button" class="structureBadge adaQedBadge" data-structure="'+seal.dataset.structure+
-          '" data-saturation-badge="'+seal.dataset.saturationBadge+'"></button></span>'
+      let certificate='';
+      if(badge){
+        const seal=window.ADAStructure.badge(credited(e,e.proofValue),'Proof');
+        certificate='<button type="button" class="structureBadge adaQedBadge" data-structure="'+seal.dataset.structure+
+          '" data-saturation-badge="'+seal.dataset.saturationBadge+'"></button>'
+      }
+      if(leo)return body+'<span class="adaProofEnd leoProofEnd">'+certificate+
+        '<span class="leoSquare" role="img" aria-label="End of proof">□</span></span>';
+      return body+'<span class="adaProofEnd">'+mark+certificate+'</span>'
     }
     const subhead = runs => prose(runs).replace(/:\s*$/,'');
     const citation = e => '<a class="citation" href="#'+esc(e.id)+'"><span>'+esc(label(e))+'</span> '+esc(e.title)+'</a>';
@@ -1006,7 +1015,7 @@
               previous=block;
               if(last)html+='</'+last+'>';
               last=block.kind==='proofHeading'?'h5':'p';
-              html+='<'+last+'>'
+              html+=last==='h5'?'<h5>':paragraphTag(block)
             }
             html+=structureBadge(value,'Step')+proofProse(e,runs,i===lines.length-1)
           }
@@ -1039,7 +1048,7 @@
           const body=runs.filter(r=>!r.italic||r.text!=='Proof.');
           if(kind==='proofHeading')return '<h5>'+prose(body)+'</h5>';
           const parts=row?.structure?proofParts(row,body,proofCommands()):[{runs:body}];
-          return '<p>'+parts.map(({runs,value},j)=>structureBadge(value,'Step')+
+          return paragraphTag(e.proof[i])+parts.map(({runs,value},j)=>structureBadge(value,'Step')+
             proofProse(e,runs,i===e.proof.length-1&&j===parts.length-1)).join('')+'</p>'
         }).join('')+'</div>';
       }else if(kind==='cites')panel.innerHTML=Array.from(e.cited,citation).join('');
@@ -1216,7 +1225,7 @@
       article.innerHTML=(axiomsFirst&&s===sections[0]?axiomOverview():'')+
         '<div id="'+s.id+'" class="secHead">'+(s.title!=='Overview'?'<h2>'+(s.runs.length?subhead(s.runs):esc(s.title))+'</h2>':'')+'</div>'+
         s.parts.map(p=>p.entry?statement(p.entry):p.kind==='subsection'?'<div class="subsection" id="'+p.id+'"><h3>'+subsectionLabel(subhead(p.runs),p)+'</h3></div>':
-          '<div class="math commentary"><p>'+structureBadge(p.value,'Line')+prose(p.runs)+'</p></div>').join('')+
+          '<div class="math commentary">'+paragraphTag(p)+structureBadge(p.value,'Line')+prose(p.runs)+'</p></div>').join('')+
         (sections.length>1?'<div class="turns">'+turn(-1)+turn(1)+'</div>':'')+
         '<a href="#overview" class="returnTop">'+icon('up',16)+' Back to overview</a>';
       updateSubsectionBadges();

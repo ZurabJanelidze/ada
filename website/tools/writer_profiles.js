@@ -7,10 +7,14 @@
 // Formula notation is inherited by profile. The numeric field survives
 // only as a compatibility hint for older editions of the Lab.
 const manuscriptWriters=Object.freeze({
- leo:{name:'Leo',lang:'en',notation:3,help:'English mathematical prose, explicit witnesses and symbolic subformulas.',sample:'Suppose that P. By Lemma 2, we obtain Q.',
+ leo:{name:'Leo',proofEnd:'square',lang:'en',notation:3,help:'Leo omits repeated inputs, specialisations and part numbers. He numbers sections and items within each section.',sample:'Suppose that P. By Lemma 2, we obtain Q.',
+   implicit:{enabled:true,exceptTokens:[]},
+   reading:{showSpecialisations:false,showPartNumbers:false,showTheoryNumbers:false,
+     numberSections:true,numberSubsections:false,nestItemNumbers:true},
    phrases:{
-     lawStatement:vars=>'Assuming the Law of Excluded Middle, for any '+vars+', we have ',
-     lawAssumption:vars=>'Assume the Law of Excluded Middle and let '+vars+' be arbitrary.',
+     universal:'The following always holds: ',universalConclusion:'Hence the following always holds: ',
+     lawStatement:['Assuming the Law of Excluded Middle, for any ', ', we have '],
+     lawAssumption:['Assume the Law of Excluded Middle and let ', ' be arbitrary.'],
      equivalence:'Applying the two equivalences in ',respectively:', respectively, we obtain ',
      supposition:'Suppose that ',deduction:'Thus ',citation:'By ',consequence:', we obtain ',
      contradiction:'This gives a contradiction',reverse:'Conversely, ',choice:', we may choose ',
@@ -20,7 +24,7 @@ const manuscriptWriters=Object.freeze({
      twice:'Applying ',double:' twice, we obtain ',
      either:'Separating the two conclusions of ',
      first:'the first implication in ',second:'the second implication in ',chain:', and hence by ',
-     recap:'This shows that ',case:'For the next case, ',
+     recap:'This shows that ',conclusion:'Hence ',case:'For the next case, ',
      consequenceClause:', it follows that ',consequenceAbsurd:', we obtain a contradiction.',
      usingParts:'Using the two parts of '}},
  ada:{name:'[ADA]',lang:'ada',notation:3,help:'Native expressions from the [ADA] transcript with every proof step. Commentary stays as written.',sample:'[[P]:[Q]]'},
@@ -36,6 +40,28 @@ const manuscriptWriters=Object.freeze({
 function manuscriptWriter(data){
  if(typeof data?.writer==='string'&&Object.hasOwn(manuscriptWriters,data.writer))return data.writer;
  return [1,2,3].includes(data?.logicConvention)?['','anna','cole','lisa'][data.logicConvention]:''
+}
+// Persist effective numbering for inherited citations and readers
+// using the original display flags. Keep manual choices separately
+// so changing writers is reversible across saves.
+function applyWriterReading(result,data){
+ const reading=manuscriptWriters[result.writer]?.reading;
+ if(!reading)return result;
+ const personal=data.manualReading??result;
+ result.manualReading={};
+ for(const [key,value] of Object.entries(reading)){
+   if(typeof personal[key]==='boolean')result.manualReading[key]=personal[key];
+   result[key]=value
+ }
+ return result
+}
+function writerInputs(theory){
+ const d=active.displays;
+ return manuscriptWriters[d.writer]?.implicit||d.implicitPremises?.find(r=>r.theory===theory)
+}
+function usesInputRules(){
+ const d=active.displays;
+ return !!(manuscriptWriters[d.writer]?.implicit||d.implicitPremises?.length)
 }
 function readWriterSettings(result,data){
  const id=manuscriptWriter(data);

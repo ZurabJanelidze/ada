@@ -212,16 +212,19 @@ for(const renderAll of [false,true])test('Leo preserves scopes and joins outer p
     ['¬(¬(P(x) ∨ Q(x))) ⇒ ¬(R(x))','If ¬¬(P(x) ∨ Q(x)), then ¬R(x)'],
     ['If ¬(∀(x)(P(x) ⇒ Q(x))) then Q(a)','If ¬(∀x(P(x) ⇒ Q(x))), then Q(a)'],
     ['For any x, y, if F(x,y), R(x), S(y) then T(x,y)',
-      'For any x, y, if F(x,y), R(x), and S(y), then T(x,y)'],
+      'If F(x,y), R(x), and S(y), then T(x,y)'],
     ['If P(x), then Q(x)','If P(x), then Q(x)'],
     ['If P(x) is false, Q(x) then R(x)','If ¬P(x) and Q(x), then R(x)']
   ];
   const raw=file(cases.map(([body],i)=>'Theorem 1.'+(i+1)+'. '+body+'.').join('\n'),{writer:'leo',renderAll});
   const book=await display(raw),statements=content(book),original=await verify(raw);
   for(const [i,[input,expected]] of cases.entries())
-    assert.equal(statements[i],strip('Theorem 1.'+(i+1)+'. '+expected+'.'),input);
+    assert.equal(statements[i],strip('Theorem '+(i+1)+'. '+expected+'.'),input);
   assert.equal(JSON.stringify(book.verification),JSON.stringify(original.verification));
-  assert.equal(JSON.stringify(book.rows),JSON.stringify(original.rows))
+  // Leo suppresses the theory prefix, while addresses and statements
+  // used for verification stay identical to the full reading.
+  const projected=original.rows.map((row,i)=>({...row,visible:i?String(i):''}));
+  assert.equal(JSON.stringify(book.rows),JSON.stringify(projected))
 });
 
 test('Leo abbreviates only the exact optional unique witness pattern',async()=>{
@@ -235,8 +238,8 @@ test('Leo abbreviates only the exact optional unique witness pattern',async()=>{
   ].map((body,i)=>'Theorem 1.'+(i+1)+'. '+body+'.').join('\n');
   const written=async options=>content(await display(file(source,{writer:'leo',...options})));
   const [pair,english,...others]=await written({uniqueExistence:true});
-  assert.equal(pair,strip('Theorem 1.1. If ∃x R(x) and ∀x∀y((R(x)∧R(y))⇒(x=y)), then ∃!x R(x).'));
-  assert.equal(english,strip('Theorem 1.2. If ∃!x R(x), then A(a).'));
+  assert.equal(pair,strip('Theorem 1. If ∃x R(x) and ∀x∀y((R(x)∧R(y))⇒(x=y)), then ∃!x R(x).'));
+  assert.equal(english,strip('Theorem 2. If ∃!x R(x), then A(a).'));
   assert.ok(others.every(s=>!s.includes('∃!')));
   assert.ok((await written({uniqueExistence:false})).every(s=>!s.includes('∃!')))
 });
@@ -321,9 +324,134 @@ test('Leo names directions only when each cited implication can be matched in or
     return writerText(await display(file(source,{writer:'leo',showSpecialisations:false,showPartNumbers:false,
       writerProofs:proofHint(source,['1.3'])})))
   }
-  assert.match(await read(ab,ba),/forward implication follows from Theorem 1.1 and the reverse implication from Theorem 1.2/);
+  assert.match(await read(ab,ba),/forward implication follows from Theorem 1 and the reverse implication from Theorem 2/);
   const reverse=await read(ba,ab);
   assert.doesNotMatch(reverse,/forward implication follows/);
-  assert.match(reverse,/Theorem 1.2 and Theorem 1.1/);
+  assert.match(reverse,/Theorem 2 and Theorem 1/);
   assert.doesNotMatch(reverse,/keeping 5/);
+});
+
+test('a generated equivalence introduction fits both formulas, iff and the stop',async()=>{
+  const source='Theorem 1.1. For any x, y, z, X(), Y(), Z(), ((X(x) or Y(y)) or Z(z)) iff (X(x) or (Y(y) or Z(z))).';
+  for(const writer of ['leo','lisa']){
+    const model=await display(file(source,{writer,renderAll:true,implicitPremises:[{theory:'1',enabled:true}]}));
+    const runs=model.blocks.flatMap(b=>b.runs).filter(r=>r.colon);
+    assert.equal(new Set(runs.map(r=>r.colon)).size,1);
+    assert.equal(strip(runs.map(r=>r.tex??r.text).join('')),'(X(x)∨Y(y))∨Z(z)iffX(x)∨(Y(y)∨Z(z)).')
+  }
+});
+
+test('Leo keeps variables in math mode when reordering a law statement and assumption',async()=>{
+  for(const names of ['x, X()', 'p, q, P(), Q()']){
+    const source=['Theorem 1.1. For any '+names+', if Law of Excluded Middle then Truth.',
+      'Let '+names+' be such that Law of Excluded Middle. Conclude Truth. QED.'].join('\n');
+    const model=await display(file(source,{writer:'leo',renderAll:true,implicitPremises:[{theory:'1',enabled:true}],
+      writerProofs:proofHint(source,['1.1'])}));
+    const paragraphs=model.blocks.filter(b=>b.runs.some(p=>p.text?.includes('Law of Excluded Middle')));
+    assert.equal(paragraphs.length,2);
+    for(const b of paragraphs){
+      for(const name of names.split(', '))assert.ok(b.runs.some(p=>p.tex===name),JSON.stringify(b.runs));
+      assert.ok(!b.runs.some(p=>p.text?.includes(names)))
+    }
+  }
+});
+
+test('Leo keeps cases in one paragraph and only elides recaps of matching visible deductions',async()=>{
+  const source=['# We have shown that if P(a) then R(a).',
+    'Theorem 1.1. If P(a) or Q(a) then R(a).',
+    'Assume P(a). Conclude R(a). We have shown that if P(a) then R(a). '+
+    'Assume Q(a). Conclude R(a). We have shown that if Q(a) then R(a). Conclude R(a). QED.'].join('\n');
+  const read=async text=>writerText(await display(file(text,{writer:'leo',writerProofs:proofHint(text,['1.1'])})));
+  const prose=await read(source);
+  assert.match(prose,/We have shown that if P\(a\) then R\(a\)\./);
+  assert.match(prose,/Thus R\(a\)\. For the next case, suppose that Q\(a\)\./);
+  assert.doesNotMatch(prose,/This shows that/);
+  assert.match(await read(source.replace('Conclude R(a)','Conclude S(a)')),/This shows that if P\(a\)/);
+  assert.match(await read(source.replace('R(a). We have shown','R(a). [1.1.3] We have shown')),/This shows that if P\(a\)/)
+});
+
+test('Leo retains the first conclusion of a nested proof and drops its exact restatement',async()=>{
+  const source=['Theorem 1.1. If P(a) then (Q(a) is false).',
+    'Assume P(a). Assume Q(a). Conclude contradiction. We have shown Q(a) is false. '+
+    'We have shown that if P(a) then Q(a) is false. QED.'].join('\n');
+  const prose=writerText(await display(file(source,{writer:'leo',writerProofs:proofHint(source,['1.1'])})));
+  assert.doesNotMatch(prose,/This shows that|Hence if P/);
+  assert.match(prose,/contradiction\. Hence .+\. QED/)
+});
+
+test('Leo numbers results within sections and carries those numbers into citations',async()=>{
+  const source=[
+    '# Section (One):','## Subsection (First):','Theorem 1.1. Truth.',
+    '## Subsection (Second):','Theorem 1.2. Truth.',
+    '# Section (Two):','## Subsection (Next):','Theorem 1.3. Truth.',
+    'Conclude by Theorem 1.2: Truth. QED.'
+  ].join('\n');
+  const raw=file(source,{writer:'leo',showTheoryNumbers:true,numberSections:false,numberSubsections:true,nestItemNumbers:false});
+  const model=await display(raw);
+  const rows=Array.from(model.rows).filter(row=>row.cmd==='theorem');
+  assert.deepEqual(rows.map(row=>row.visible),['1.1','1.2','2.1']);
+  assert.deepEqual(rows.map(row=>row.stamp),['1.1','1.2','1.3']);
+  assert.match(writerText(model),/By Theorem 1\.2, we obtain Truth/);
+  assert.equal(JSON.stringify(model.verification),JSON.stringify((await verify(raw)).verification))
+});
+
+test('Leo marks universal scope even for premise-free results and symbolic implications',async()=>{
+  const source=[
+    'Theorem 1.1. For any p, q, r, P(), Q(), R(), we have ((P(p) ∧ Q(q)) ⇒ R(r)) ⇔ (P(p) ⇒ (Q(q) ⇒ R(r))).',
+    'Theorem 1.2. For any p, q, r, s, P(), Q(), R(), S(), we have ((P(p) ∨ Q(q)) ∧ ((P(p) ⇒ R(r)) ∧ (Q(q) ⇒ S(s)))) ⇒ (R(r) ∨ S(s)).',
+    'Theorem 1.3. For any x, X(), we have X(x).',
+    'Theorem 1.4. For any x, y, X(), we have X(x).',
+    'Theorem 1.5. For any x, X(), we have ∀(x)(X(x)).',
+    'Theorem 1.6. For any x, if P(x) then Q(x).',
+    '# For any x, X(), we have X(x).'
+  ].join('\n');
+  const raw=file(source,{writer:'leo',renderAll:true});
+  const model=await display(raw),statements=content(model);
+  for(const s of statements.slice(0,3))assert.match(s,/Thefollowingalwaysholds:/);
+  assert.match(statements[0],/holds:\(P\(p\)∧Q\(q\)\)⇒R\(r\)iffP\(p\)⇒\(Q\(q\)⇒R\(r\)\)\./);
+  assert.match(statements[1],/holds:if.*thenR\(r\)∨S\(s\)\./);
+  for(const s of statements.slice(3,5))assert.match(s,/Forany/);
+  assert.match(statements[5],/IfP\(x\),thenQ\(x\)/);
+  assert.ok(content(model,'comment').some(s=>s.includes('Foranyx,X(),wehaveX(x).')));
+  assert.equal(JSON.stringify(model.verification),JSON.stringify((await verify(raw)).verification))
+});
+
+test('the two symbolic operands of iff share one layout group without a colon',async()=>{
+  const source=['Theorem 1.1. (P(p) and Q(q)) iff (R(r) or S(s)).',
+    'Theorem 1.2. A(a) iff B(b).','# A(a) iff B(b).'].join('\n');
+  const model=await display(file(source,{writer:'leo',renderAll:true}));
+  for(const b of model.blocks.filter(b=>b.kind==='paragraph')){
+    const runs=b.runs.filter(r=>r.colon);
+    assert.equal(new Set(runs.map(r=>r.colon)).size,1);
+    assert.equal(runs.filter(r=>r.tex).length,2);
+    assert.ok(runs.some(r=>r.text?.trim()==='iff'));
+    assert.equal(runs.at(-1).text,'.')
+  }
+  assert.ok(model.blocks.filter(b=>b.kind==='comment').every(b=>!b.runs.some(r=>r.colon)))
+});
+
+test('Leo inherits implicit inputs from the statement at both ends of a proof',async()=>{
+  const names='a, b, F(), G()';
+  const claim='Theorem 1.1. For any '+names+', we have (F(a) ⇔ G(b)) ⇒ (G(b) ⇔ F(a)).';
+  const opening='Let '+names+' be arbitrary.';
+  const argument='[1.1.2] Assume (F(a) implies G(b)) and (G(b) implies F(a)). Conclude G(b) iff F(a).';
+  const recap='We have shown that for any '+names+', we have (((F(a) implies G(b)) and (G(b) implies F(a))) implies (G(b) iff F(a))). QED.';
+  const read=async(source,writer='leo')=>{
+    const raw=file(source,{writer}),book=await display(raw);
+    assert.equal(JSON.stringify(book.verification),JSON.stringify((await verify(raw)).verification));
+    return content(book,'proof')
+  };
+  for(const separator of [' ','\n']){
+    const source=claim+'\n'+[opening,argument,recap].join(separator);
+    const proof=(await read(source)).join('');
+    assert.match(proof,/^Proof\.\(Assumption1\)Supposethat/);
+    assert.match(proof,/Hencethefollowingalwaysholds:/);
+    assert.doesNotMatch(proof,/bearbitrary|forany|F\(\)|G\(\)/i);
+    assert.match((await read(source,'anna')).join(''),/bearbitrary/);
+    for(const altered of [source.replace(opening,'[1.1.1] '+opening),
+        source.replace('Let a,','Let u,'),source.replaceAll('a, b,','a, b, u,'),
+        source.replaceAll('a, b,','a, a, b,'),source.replace('F(a) ⇔ G(b)','∀(a)(F(a)) ⇔ G(b)')]){
+      assert.match((await read(altered)).join(''),/bearbitrary/,altered)
+    }
+  }
 });

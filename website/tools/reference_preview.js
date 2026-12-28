@@ -107,7 +107,7 @@ function referenceReading({target,part=''}){
  const row=prefix?importedSource.get(prefix)?.[target.index]:target;
  const label=(!prefix&&stepDisplay(rows,target))||nums.citation(target,target.qualified||resultLabel(target));
  const name=target.name?' ('+target.name+')':'';
- const suffix=displayedPart(row,part,doc,prefix,target.index);
+ const suffix=active.displays.showPartNumbers===false?'':displayedPart(row,part,doc,prefix,target.index);
  let text=target.text||'';
  if(row?.line){
    if(row.physical!=null||!prefix&&stepDisplay(rows,row)){

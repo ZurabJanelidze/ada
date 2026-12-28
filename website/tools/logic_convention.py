@@ -64,7 +64,7 @@ def install(html, once, *, editor=False):
            ' let edits=declaration?[]:premiseEdits(text,marks,env).filter')
     change(' let masked=expressionMask(text,marks);\n if(edits.length){', ''' let masked=expressionMask(text,marks);
  if(!declaration&&[1,2,3].includes(env.convention)){
-   const logic=logicalNotation(text,masked,marks,env);
+   const logic=logicalNotation(text,masked,marks,env,unit);
    if(logic.length){
      // In a symbolic subformula retain its binders. Elsewhere the existing
      // proof abbreviations and their source positions still take priority.
@@ -82,6 +82,8 @@ def install(html, once, *, editor=False):
            'if(p.logicProseEnd||p.ref||p.from<at||p.stop||p.tex&&hasLayout(p.tex))break;')
     from colon_layout import install as colon_layout
     html = colon_layout(html, once)
+    from paragraph_indent import install as paragraph_indent
+    html = paragraph_indent(html, once, editor=editor)
     from manuscript_writer import install as writers
     if not editor:
         return writers(html, once)
@@ -94,7 +96,7 @@ def install(html, once, *, editor=False):
 // Include replacement widgets touching either end of a math-only range.
 const sourceTail=Decoration.mark({tagName:'ada-colon',inclusive:true});
 function sourceColonDecorations(view){
- if(active.displays.logicConvention!==3)return Decoration.none;
+ if(!active.displays.logicConvention)return Decoration.none;
  const {doc,selection}=view.state,index=visualCatalogue(doc),ranges=[];
  const busy=new Set(view.hasFocus?selection.ranges.map(s=>doc.lineAt(s.head).number):[]);
  for(const visible of view.visibleRanges){
@@ -112,9 +114,9 @@ function sourceColonDecorations(view){
     change('EditorView.decorations.of(visualDecorations),',
            'EditorView.decorations.of(visualDecorations),EditorView.outerDecorations.of(sourceColonDecorations),')
     anchor = '         for(const {from,to,tex,stop,words} of parts){'
-    change(anchor, r"""         if(env?.convention===3&&!row.cluster&&row.cmd!=='notation'){
+    change(anchor, r"""         if((env?.convention===3||u.equivalences?.length)&&!row.cluster&&row.cmd!=='notation'){
            const start=!note&&row.heading&&!step?row.heading.end:0;
-           for(const [mark,end] of outerColonTails(u.raw,start,parts,u.marks,env)){
+           for(const [mark,end] of outerColonTails(u.raw,start,parts,u.marks,env,u.equivalences)){
              const begin=mark+1+u.raw.slice(mark+1,end).match(/^\s*/)[0].length;
              if(begin<end)(items.tails??=[]).push(sourceTail.range(u.base+begin,u.base+end))
            }
@@ -155,10 +157,33 @@ function sourceColonDecorations(view){
  }
  const selectedWriter=()=>convention.selectedOptions[0]?.dataset.writer||'';
  unique.onchange=convention.onchange=()=>{
-   drawPreview();notice('Apply to this manuscript. Save the .ada file to keep the writer.')
+   refresh();notice('Apply to this manuscript. Save the .ada file to keep the writer.')
  };
  logic.append(logicLabel,convention,logicHelp,uniqueLabel);
  switches.append(logic);""")
+    # Preview presets without overwriting edits to the manual choices.
+    change(' let showSpecialisations=active.displays.showSpecialisations!==false;',
+           """ const personal=active.displays.manualReading||active.displays;
+ let showSpecialisations=personal.showSpecialisations!==false;""")
+    for name in ('showPartNumbers','showTheoryNumbers','numberSections','numberSubsections','nestItemNumbers'):
+        prefix = ' let '+name+'='+('' if name.startswith('show') else '!!')
+        change(prefix+'active.displays.'+name, prefix+'personal.'+name)
+    fields = 'showTheoryNumbers,numberSections,numberSubsections,nestItemNumbers'
+    change(' function previewItemNumber(){', """ const preset=()=>manuscriptWriters[selectedWriter()]?.reading;
+ const numbering=()=>preset()||{"""+fields+"""};
+ function previewItemNumber(){
+   const {"""+fields+"""}=numbering();""")
+    change(' function refreshNumbers(){', """ function refreshNumbers(){
+   const {"""+fields+"""}=numbering();
+   theories.disabled=sections.disabled=subsections.disabled=!!preset();""")
+    change('   nest.disabled=!numberSections&&!numberSubsections;', '   nest.disabled=!!preset()||!numberSections&&!numberSubsections;')
+    change('String(!nest.disabled&&nestItemNumbers)', 'String((numberSections||numberSubsections)&&nestItemNumbers)')
+    change("nest.title=nest.disabled?", "nest.title=!(numberSections||numberSubsections)?")
+    change("   specialisations.setAttribute('aria-checked',String(showSpecialisations));",
+           """   specialisations.disabled=partNumbers.disabled=!!preset();
+   specialisations.setAttribute('aria-checked',String(preset()?.showSpecialisations??showSpecialisations));""")
+    change("   partNumbers.setAttribute('aria-checked',String(showPartNumbers));",
+           "   partNumbers.setAttribute('aria-checked',String(preset()?.showPartNumbers??showPartNumbers));")
     anchor = "   styles={};formulas=false;showSpecialisations="
     change(anchor, "   convention.value='';unique.checked=false;\n" + anchor)
     change('Reset text styles, expression colour', 'Reset the writer, text styles, expression colour')
@@ -187,9 +212,10 @@ function sourceColonDecorations(view){
    equality.append(styledWord('stop'));
    example.replaceChildren(heading,proof,equality);\n   if(reading)example.append(reading)""")
     anchor = "     showTheoryNumbers,numberSections,numberSubsections,nestItemNumbers:!nest.disabled"
-    change(anchor,"""     writer:selectedWriter()||undefined,logicConvention:manuscriptWriters[selectedWriter()]?.notation,
+    change(anchor,"""     manualReading:undefined,writer:selectedWriter()||undefined,logicConvention:manuscriptWriters[selectedWriter()]?.notation,
      uniqueExistence:selectedWriter()==='leo'&&unique.checked||undefined,
 """ + anchor)
+    change('nestItemNumbers:!nest.disabled&&nestItemNumbers', 'nestItemNumbers:(numberSections||numberSubsections)&&nestItemNumbers')
     css = Path(__file__).with_suffix('.css').read_text(encoding='utf-8')
     css += '\n' + (assets / 'colon-fit.css').read_text(encoding='utf-8')
     change('</head>', '<style data-editor-only>\n' + css + '</style>\n</head>')

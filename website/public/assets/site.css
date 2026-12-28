@@ -246,6 +246,13 @@ summary::-webkit-details-marker{display:none}
 .drawer h5{font:600 14px/1.45 var(--ui);margin:20px 0 6px}
 .drawer h5:first-child{margin:0 0 6px}
 .drawer p+p{margin-top:10px}
+.math p.firstIndent{text-indent:1.5em}
+.math p.firstIndent :is(.display,.katex,ada-colon){text-indent:0}
+/* Keep a right-aligned proof end and its optional certificate on the
+   last line, with room for them to wrap together in a narrow column. */
+p:has(>.leoProofEnd){display:flow-root}
+.leoProofEnd{float:inline-end;display:inline-flex;align-items:center;text-indent:0;min-height:1lh;margin-inline-start:.6em}
+.leoProofEnd .leoSquare{font:1.1em/1 "Times New Roman",serif}
 .drawer pre{font:13px/1.7 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;margin:11px 0 0;user-select:text}
 .drawer dl{margin:0}
 .drawer dt{font:14px/1.45 var(--mono);color:var(--blue)}

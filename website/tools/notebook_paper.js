@@ -35,7 +35,7 @@ async function notebookPaper(model,tick=async()=>{}){
    paper.block=block;paper.field=field;
    drawing=activeLine=null
  }
- function line(pg,x,y,w,h,size,baseline){
+ function line(pg,x,y,w,h,size,baseline,inset=0){
    const {field,block}=paper;
    if(!field&&!block)return;
    const {root,regions}=sheets.get(pg);
@@ -46,7 +46,8 @@ async function notebookPaper(model,tick=async()=>{}){
      regions.push(part)
    }
    part.h=y+h-part.y;
-   activeLine={x,y,w,h,baseline,ink:[]};
+   // Keep the full paragraph clickable while placing an empty caret at the text start.
+   activeLine={x:x+inset,y,w:w-inset,h,baseline,ink:[]};
    part.lines.push(activeLine);
    drawing=part.element
  }
@@ -155,6 +156,21 @@ async function notebookPaper(model,tick=async()=>{}){
      return sheet
    })
  }
- const paper={begin,scope,line,text,rule,art,formula,graph,label,measure,finish};
+ function square(pg,x,y,w,stroke){
+   const end=paper.block?.proofEndSource,sheet=sheets.get(pg);
+   const separate=Number.isInteger(end)&&activeLine&&drawing;
+   const host=separate?svg('g',sheet.root):layer(pg);
+   svg('rect',host,{class:'nbProofSquare',x,y,width:w,height:w,'stroke-width':stroke,
+     stroke:'black',fill:'none','aria-label':'End of proof'});
+   if(!activeLine||!drawing)return;
+   if(!separate){activeLine.proofEnd={x,y,w};return}
+   // A closing command on a separate source line borrows the preceding
+   // baseline. Only the square belongs to that command's caret map.
+   const box={x:x-2,y:activeLine.y,w:w+4,h:activeLine.h};
+   const line={...box,baseline:activeLine.baseline,ink:[],proofEnd:{x,y,w}};
+   sheet.regions.push({...box,element:host,lines:[line],size:sheet.regions.at(-1).size,
+     block:{kind:'proofEnd',nbFrom:end,nbTo:end}})
+ }
+ const paper={begin,scope,line,text,rule,square,art,formula,graph,label,measure,finish};
  return pdfBook(model,tick,paper)
 }

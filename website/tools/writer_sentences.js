@@ -71,6 +71,16 @@ function writerGiven(step){
  const value=step?.raw?.match(/^(?:\[[\d.]+\]\s*)?(?:Now )?(?:Let .+? be such that |(?:Assume|Suppose) (?:that )?(?:we are given )?)(.+)\.$/i);
  return value?writerProposition(value[1]):''
 }
+// Split a single outer implication only. An extra top-level connective
+// makes the grouping ambiguous, so keep the original wording in that case.
+function writerConditional(text){
+ const value=writerUnwrap(text.replace(/\.$/,''));
+ const pair=writerSplit(value,/[()[\]]|\bthen\b/gi);
+ if(pair.length===2&&/^if /i.test(pair[0]))return [pair[0].slice(3),pair[1]];
+ if(/^if /i.test(value))return;
+ const arrow=writerSplit(value,/[()[\]]|\b(?:iff|implies)\b|[⇒⇔]/gi);
+ if(arrow.length===2&&/^(?:implies|⇒)/i.test(value.slice(arrow[0].length).trimStart()))return arrow
+}
 function writerBranch(steps,index,claim){
  const current=steps[index],previous=steps[index-1];
  if(current?.cmd!=='assume'||!previous?.close||!claim)return '';
@@ -85,29 +95,42 @@ function writerBranch(steps,index,claim){
  function consequence(step){
    const at=steps.indexOf(step);
    const end=steps.slice(at+1).find(t=>t.close&&String(t.path)===String(step.path));
-   const closed=end?.raw.match(/^We have shown (?:that )?if (.+?) then (.+)\.$/i);
-   return closed&&writerProposition(closed[1])===writerGiven(step)?writerProposition(closed[2]):''
+   const closed=end?.raw.match(/^We have shown (?:that )?(.+)\.$/i);
+   const pair=closed&&writerConditional(closed[1]);
+   return pair&&writerProposition(pair[0])===writerGiven(step)?writerProposition(pair[1]):''
  }
  const goal=consequence(prior);
  return goal&&first!==given&&goal===consequence(current)?'case':''
 }
-function writerParagraphBreak(rows,i,step){
- const g=rows[i].paragraph;
- return step.cmd==='assume'&&g.closed&&g.attached&&writerConfirmed(rows,rows[g.claim])&&
-   !!writerBranch(g.steps,g.steps.indexOf(step),rows[g.claim])
+function writerConditions(value){
+ const items=writerSplit(value,/[()[\]]|,|\band\b/gi);
+ return items.length?items.map(writerUnwrap):[value]
 }
 function writerSameClaim(a,b){
  function key(text){
    const clean=text.trim().replace(/\.$/,'').replace(/,\s*(?=if |we have )/i,' ');
    const match=clean.match(/^(.*?\bif )(.+?)(?:,?\s+then )(.+)$/i);
    if(!match)return clean.replace(/^For /,'for ');
-   const conditions=writerSplit(match[2],/[()[\]]|,|\band\b/gi);
-   return conditions.length?JSON.stringify([match[1].replace(/^For /,'for ').replace(/^If /,'if '),conditions,match[3]]):text
+   return JSON.stringify([match[1].replace(/^For /,'for ').replace(/^If /,'if '),
+     writerConditions(match[2]),writerConditions(match[3])])
  }
  return key(a)===key(b)
 }
-// Implicit declarations are already resolved by premiseEdits. Retain its
-// choice of visible binders and its component numbering.
+// The omitted binders must all have free uses. When a local binder
+// repeats an outer name, prefer explicit scopes to a shorter sentence.
+function writerUniversalFormula(formula,declared){
+ if(!formula||/[$\\{}\x60"]/.test(formula)||!writerSplit(formula,/[()[\]]/g).length)return false;
+ if(renameBinders(formula).some(b=>declared.has(b.token)))return false;
+ for(const match of formula.matchAll(/[∀∃]\s*\(([^()]*)\)/gu))
+   if(declared.has(renameToken(match[1].trim())))return false;
+ return true
+}
+// Keep the original variable list as a mathematical span. It has its
+// own source positions even when the surrounding prose changes order.
+function writerFrame(edits,from,to,start,names,frame){
+ writerReplace(edits,from,start,frame[0]);
+ writerReplace(edits,start+names.length,to,frame[1])
+}
 function writerPrefix(s,env,edits,phrase){
  const {raw,body,from,step,claim,confirmed,steps,index}=s;
  const leo=env.writer==='leo',branch=leo&&confirmed&&writerBranch(steps,index,claim);
@@ -121,7 +144,7 @@ function writerPrefix(s,env,edits,phrase){
    if(!leo||!['theorem','lemma','proposition','corollary'].includes(s.rows[s.i].cmd))return;
    const law=/^For any (.+?),? if Law of Excluded Middle then\s+/u.exec(body);
    if(law&&/^[\p{L}\p{N}_′]+(?:\([, ]*\))?(?:,\s*[\p{L}\p{N}_′]+(?:\([, ]*\))?)*$/u.test(law[1])&&body.slice(law[0].length).trim()){
-     writerReplace(edits,from,from+law[0].length,phrase.lawStatement(law[1]))
+     writerFrame(edits,from,from+law[0].length,from+'For any '.length,law[1],phrase.lawStatement)
    }
    const given=/^If we are given\s+/i.exec(body);
    if(given)writerReplace(edits,from,from+given[0].length,'If ');
@@ -132,7 +155,7 @@ function writerPrefix(s,env,edits,phrase){
  const word=raw.slice(lead).match(/^(?:Assume|Suppose) (?:that |we are given )?/i);
  const law=leo&&body.match(/^Let ([\p{L}\p{N}_′]+(?:\([, ]*\))?(?:,\s*[\p{L}\p{N}_′]+(?:\([, ]*\))?)*) be such that Law of Excluded Middle\.$/u);
  if(law&&confirmed&&claim&&citationBody(claim).s.includes('if Law of Excluded Middle then ')){
-   writerReplace(edits,from,raw.length,phrase.lawAssumption(law[1]));return
+   writerFrame(edits,from,raw.length,from+'Let '.length,law[1],phrase.lawAssumption);return
  }
  const lower=w=>w[0].toLowerCase()+w.slice(1);
  if(opening||word){
@@ -144,6 +167,32 @@ function writerPrefix(s,env,edits,phrase){
    if(branch)words=phrase[branch]+words;
    writerReplace(edits,branch?from:lead,opening?.to??lead+word[0].length,words)
  }else if(branch&&/^let /i.test(raw.slice(lead)))writerReplace(edits,from,lead+4,phrase[branch]+'let ')
+}
+// An arbitrary declaration is implicit only when it repeats the entire
+// outer list the reader already inferred in the attached statement.
+// Use the same free-occurrence and pin checks on the closing assertion,
+// which can spell out equivalences as pairs of implications.
+function writerProofInputs(claim,steps,env){
+ const first=steps[0];
+ if(!claim||!env?.implicit||env.writer!=='leo'||first?.cmd!=='assume'||
+    first.mark||first.name||first.tags?.length||first.hidden||first.waiting)return;
+ const list=first.raw.match(/^Let (.+?) be arbitrary\.$/i)?.[1];
+ if(!list)return;
+ const statement=citationBody(claim).s+'.';
+ const head=statement.match(/^For (?:any|all) (.+?),\s*(?:we have|if)\s+/i);
+ if(!head||head[1]!==list)return;
+ const implicit=premiseEdits(statement,[],{...env,universalFrom:0}).find(e=>e.from===0);
+ if(implicit&&implicit.to>=head[0].trimEnd().length&&
+    steps.some(t=>t.cmd==='conclude'&&!t.close&&!t.hidden&&!t.waiting&&!t.comment))return list
+}
+function writerClosingInputs(s,env){
+ if(s?.kind!=='recap'||env.writer!=='leo'||!s.step.close||s.next?.cmd!=='qed'||
+    s.step.mark||s.step.name||s.step.tags?.length||!s.claim)return;
+ const head=s.raw.match(/^We have shown (?:that )?(?=for (?:any|all) )/i);
+ if(!head)return;
+ const start=head[0].length,tail=s.raw.slice(start);
+ const list=tail.match(/^for (?:any|all) (.+?),\s*we have\s+/i)?.[1];
+ if(list&&list===writerProofInputs(s.claim,s.steps,env))return start
 }
 function writerArbitrary(s,edits){
  const {raw,confirmed,claim,step,prev,next}=s;
@@ -316,21 +365,66 @@ function writerCitations(s,env,edits,phrase){
    if(/^(?: (?:keeping|taking) \d+(?:, *\d+)*)+$/.test(raw.slice(t.to,end)))replace(t.to,end,'')
  }
 }
+// A case ending "if P then Q" merely recaps the case when it opened
+// with P and the preceding deduction explicitly produced Q in that
+// scope. Only suppress it for matched, adjacent branches with one goal.
+function writerCaseRecap(s,value,visible){
+ const {steps,index,step,prev,claim}=s;
+ if(prev.close||String(prev.path)!==String(step.path))return false;
+ const pair=writerConditional(value);
+ if(!pair||step.physical!==prev.physical)return false;
+ const start=steps.findIndex(t=>t.cmd==='assume'&&String(t.path)===String(step.path));
+ if(start<0||start>=index||!visible(steps[start])||writerGiven(steps[start])!==writerProposition(pair[0]))return false;
+ if(writerBranch(steps,index+1,claim)!=='case'&&writerBranch(steps,start,claim)!=='case')return false;
+ const result=prev.raw.replace(/^(?:\[[\d.]+\]\s*)?Conclude (?:by .*?:\s+)?/i,'');
+ return result!==prev.raw&&writerProposition(result)===writerProposition(pair[1])
+}
+// Consecutive closings of nested arguments can repeat exactly the
+// expression just established. Retain it once, at its first occurrence.
+// Never move a closing across a paragraph, a citation or a changed result.
+function writerRepeatedClosing(s,value,visible){
+ const {steps,index,step,prev,next,claim}=s;
+ if(!prev.close||prev.physical!==step.physical||
+    String(prev.path?.slice(0,-1))!==String(step.path))return false;
+ if(!next?.close&&next?.cmd!=='qed'&&!writerBranch(steps,index+1,claim))return false;
+ const opening=steps.find(t=>t.cmd==='assume'&&String(t.path)===String(step.path));
+ if(!opening||!visible(opening))return false;
+ const earlier=prev.raw.match(/^(?:\[[\d.]+\]\s*)?We have shown (?:that )?(.+)\.$/i);
+ if(!earlier)return false;
+ const normalized=value.slice(0,-1).replace(/^(for any \p{L}[₀-₉′]*) we have /iu,'$1, we have ');
+ let matrix=writerUnwrap(writerMatrix(normalized));
+ const conditional=writerConditional(matrix);
+ if(!opening.arbitrary){
+   if(!conditional)return false;
+   const assumption=writerGiven(opening);
+   if(!assumption||JSON.stringify(writerConditions(conditional[0]))!==JSON.stringify(writerConditions(assumption)))return false;
+   matrix=conditional[1]
+ }else if(!/^for any /i.test(value))return false;
+ const a=writerProposition(matrix),b=writerProposition(earlier[1]);
+ if(a===b)return true;
+ const left=writerConditional(a),right=writerConditional(b);
+ return !!left&&!!right&&left.every((x,i)=>writerProposition(x)===writerProposition(right[i]))
+}
 function writerRecap(s,env,edits,phrase){
  const {raw,from,body,step,next,prev,claim,confirmed,marks}=s;
  const prefix=body.match(/^We have shown (?:that )?/i)?.[0];
  if(!prefix)return;
- if(env.writer==='leo'&&confirmed&&next?.cmd==='qed'&&step.close&&!step.mark&&!step.name&&!step.tags?.length&&
-    !step.hidden&&prev?.cmd==='conclude'&&!prev.hidden&&!prev.comment&&
-    !marks.some(m=>/^citation|^ref/.test(m.cls))&&writerSameClaim(body.slice(prefix.length),citationBody(claim).s)){
-   const uses=active.displays.observationUses?.steps;
-   if(!uses?.some(([address])=>address===prev.n)&&
-     (typeof observationOmissions!=='function'||!observationOmissions(s.rows).hidden.has(prev))){
+ if(env.writer==='leo'&&confirmed&&step.close&&!step.mark&&!step.name&&!step.tags?.length&&
+    !step.hidden&&prev?.cmd==='conclude'&&!marks.some(m=>/^citation|^ref/.test(m.cls))){
+   const uses=active.displays.observationUses?.steps,value=body.slice(prefix.length);
+   const visible=t=>!t.hidden&&!t.comment&&!uses?.some(([address])=>address===t.n)&&
+     (typeof observationOmissions!=='function'||!observationOmissions(s.rows).hidden.has(t));
+   if(visible(prev)&&(next?.cmd==='qed'&&writerSameClaim(value,citationBody(claim).s)||
+      writerCaseRecap(s,value,visible)||writerRepeatedClosing(s,value,visible))){
      writerReplace(edits,0,raw.length,'');return
    }
  }
  if(env.writer==='leo'&&body.slice(prefix.length)==='contradiction.'){
    writerReplace(edits,from,raw.length,phrase.contradiction+'.');return
+ }
+ if(env.writer==='leo'&&confirmed&&prev&&step.close&&
+    (prev.close||/\bcontradiction\.$/.test(prev.raw))){
+   writerReplace(edits,from,from+prefix.length,phrase.conclusion);return
  }
  if(phrase.recap)writerReplace(edits,from,from+prefix.length,phrase.recap)
 }
@@ -354,7 +448,17 @@ function writeSituation(s,env,edits){
  if(!phrase||!kind)return;
  writerPrefix(s,env,edits,phrase);
  if(!step)return;
- if(kind==='recap')writerRecap(s,env,edits,phrase);
+ if(kind==='supposition'&&s.index===0&&s.rows[s.i].paragraph.closed&&writerProofInputs(s.claim,s.steps,env)){
+   writerReplace(edits,0,raw.length,'');return
+ }
+ if(kind==='recap'){
+   writerRecap(s,env,edits,phrase);
+   const intro=env.universalFrom!=null&&edits.find(e=>e.from===env.universalFrom&&e.words===phrase.universal);
+   if(intro){
+     writerReplace(edits,0,intro.to,phrase.universalConclusion);
+     edits.at(-1).assertionEnd=intro.assertionEnd
+   }
+ }
  if(kind==='citation')writerCitations(s,env,edits,phrase);
  if(kind==='deduction'){
    if(/^Conclude contradiction\.$/i.test(body))writerReplace(edits,from,raw.length,phrase.contradiction+'.');

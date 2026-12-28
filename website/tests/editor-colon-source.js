@@ -5,10 +5,10 @@ const idle=()=>q('#stopCompute')?.disabled;
 await until(()=>q('.cm-content')&&idle()&&!q('#editorSplash'),30000);
 if(q('#autoRecheck').getAttribute('aria-checked')==='true')q('#autoRecheck').click();
 const text=['Theory 1 (Layout).',
-  '# Note: $P(x)$, where x is fixed.',
+  '# Note: $P(x)$, where x is fixed. Native: [P[x]]:[Q[x]], then text. Forced: {{` Z `}} here.',
   '# Before this long sentence comes to its end: words that should occupy a separate line.',
   '# Long: these words are much too long to fit the space and need to stay left aligned while wrapping over several lines.',
-  '# Here (inside: parentheses) and $f: A$ are ignored.',
+  '# Here (inside: parentheses) and $f: A$ are ignored. [P[x]]:[Q[x]]. Label: [1.2.1]. Name: [ADA].',
   'Theorem 1.1. If one then two: P(a) and Q(a).',
   'Conclude by Theorem 1.1: P(a) and Q(a). QED.',
   'Axiom 1.2. Short: f(x,y), where x is fixed.',
@@ -22,14 +22,15 @@ upload.files=dt.files;await upload.onchange({target:upload});await until(idle);
 const cm=q('.cm-content'),view=cm.cmView?.view||cm.cmView?.rootView?.view||cm.cmTile?.root?.view;
 const style=document.createElement('style');style.textContent='#editor .cm-line{width:530px!important;max-width:530px!important}';document.head.append(style);
 const tails=()=>all('#editor .cm-line ada-colon');
-await until(()=>tails().length>=6&&tails().every(t=>t.layout));
+await until(()=>tails().length>=8&&tails().every(t=>t.layout));
 const comments=all('#editor .cm-line').filter(l=>/^(?:#|\/\/|\t)/.test(l.textContent));
 assert(comments.length===7&&comments.slice(1).every(l=>!l.querySelector('ada-colon')),'Wrapped a comment in Source');
-const inNote=comments[0].querySelector('ada-colon');
-assert(tails().length===6&&inNote?.textContent.includes('P(x)')&&!inNote.textContent.includes('where'),
+const [inNote,native,forced]=comments[0].querySelectorAll('ada-colon');
+assert(tails().length===8&&inNote?.textContent.includes('P(x)')&&!inNote.textContent.includes('where'),
   'Comment formula crossed into prose');
 const [short,medium,long]=tails().slice(-3);
-assert(short.textContent==='f(x,y),'&&tails()[1].textContent==='P(a)'&&tails()[2].textContent==='P(a)',
+assert(native.textContent==='[P[x]]:[Q[x]],'&&forced.textContent==='Z','Source lost a native expression boundary');
+assert(short.textContent==='f(x,y),'&&tails()[3].textContent==='P(a)'&&tails()[4].textContent==='P(a)',
  'Fitting crossed a prose or expression boundary '+tails().map(t=>t.textContent));
 assert([short,medium,long].map(n=>n.layout).join()==='inline,display,wrap','Incorrect colon layout '+tails().map(n=>n.layout));
 assert(getComputedStyle(medium).display==='block'&&long.clientHeight>short.clientHeight*2,'Missing separate or wrapped line');

@@ -16,6 +16,11 @@ def install(html, once, *, editor=False):
     change(anchor, fingerprint + source('writer_profiles') + anchor)
     change(' if([1,2,3].includes(data.logicConvention))result.logicConvention=data.logicConvention;',
            ' readWriterSettings(result,data);')
+    change(" return result\n}\nfunction copyDisplays(data){",
+           " return applyWriterReading(result,data)\n}\nfunction copyDisplays(data){")
+    change("   g.implicit=active.displays.implicitPremises?.find(r=>r.theory===g.id);",
+           "   g.implicit=writerInputs(g.id);")
+    html = html.replace('active.displays.implicitPremises?.length','usesInputRules()')
     change('const all=!!active.displays.renderAll,convention=active.displays.logicConvention;',
            'const all=!!active.displays.renderAll,{logicConvention:convention,writer,uniqueExistence}=active.displays;')
     for start in ['if(!g)return all||convention?{convention,tokens:',
@@ -25,17 +30,44 @@ def install(html, once, *, editor=False):
            'return {raw,marks,base:step?.from??row.line.from,rows,i,step,ctx}')
     change('const defining=/^(?:definition|axiom|assume|assumption|suppose)$/.test(role);',
            """if(/^(?:assume|assumption|suppose)$/.test(role))return;
-       const defining=/^(?:definition|introduce)$/.test(role);""")
+       const defining=/^(?:definition|introduce)$/.test(role)||role==='axiom'&&env.writer!=='leo';""")
     change("if(bare){\n         if(bare[3])", """if(bare){
          if(/^(?:Assume|Suppose)/i.test(bare[2]))return;
          if(bare[3])""")
     change("/^(?:Assume|Suppose)/i.test(bare[2])?'We define: ':'We always have: '", "'We always have: '")
+    # A universally quantified result can have no explicit hypothesis.
+    # Reuse the premise parser's name, scope and free-occurrence analysis.
+    anchor = '   function equivalence(body){'
+    change(anchor,anchor+r"""
+     if(lead===env.universalFrom&&names.length===declared.size&&candidates.size===declared.size){
+       const start=body+text.slice(body).match(/^\s*/)[0].length;
+       const formula=clean.slice(start).trim(),seen=conclusionUses(start);
+       if(text.trimEnd().endsWith('.')&&names.every(n=>seen.has(n.token))&&
+          writerUniversalFormula(formula,declared)){
+         add(lead,start,manuscriptWriters[env.writer].phrases.universal);
+         edits.at(-1).assertionEnd=text.trimEnd().length;
+         return
+       }
+     }""")
+    # The premise parser has already recognised both sides. Tell the
+    # colon fitter where this equivalence ends, before prose formatting.
+    change("     // A pair surrounding the whole equivalence preserves shared inputs.",
+           """     const assertionEnd=stop+(text[stop]==='.'?1:0);
+     // A pair surrounding the whole equivalence preserves shared inputs.""")
+    for intro in ("add(lead,body,standalone?intro:'')", "add(bare[3]?lead:bare[1].length,body,'We always have: ')"):
+        change(intro, intro + """;
+         if(edits.at(-1).words)edits.at(-1).assertionEnd=assertionEnd""")
     change('   for(const [at,to] of separators){', "   if(env.writer!=='leo')for(const [at,to] of separators){")
     anchor = 'function readerSpans(text,marks,env,declaration=false){'
     change(anchor, source('writer_implications') + source('writer_sentences') +
            """function readerSpans(text,marks,env,declaration=false,unit){
  const situation=unit&&env?.writer?writerSituation(unit,marks,env):null;
  if(env?.writer==='ada'&&unit)return situation?.native?[situation.native]:[];
+ if(situation?.kind==='statement'&&manuscriptWriters[env.writer]?.phrases?.universal&&
+    ['theorem','lemma','proposition','corollary','conjecture','axiom'].includes(situation.rows[situation.i].cmd))
+   env={...env,universalFrom:situation.from};
+ const recap=writerClosingInputs(situation,env);
+ if(recap!=null)env={...env,universalFrom:recap};
  text=writerClosing(situation,env)||text;""")
     anchor = ' if(edits.length){\n   // Keep an operand boundary'
     change(anchor, ' if(situation&&!declaration)writeSituation(situation,env,edits);\n'+anchor)
@@ -44,12 +76,27 @@ def install(html, once, *, editor=False):
            '''spans=readerSpans(raw,marks,env,!!declaration,unit);
      if(parts.length)parts=parts.filter(p=>!spans.some(s=>s.writer&&s.from<=p.from&&s.to>=p.to));''')
     anchor = '     const unit=readerUnit(rows,i,step,ctx,text);'
-    change(anchor, anchor + r"""
-     if(env?.writer==='leo'&&unit&&writerParagraphBreak(rows,i,step))value+='\\par ';""")
+    change(anchor, anchor + '\n     const beforeStep=value.length;')
+    # Omit the separator belonging to an elided closing sentence, while
+    # retaining its destination and the following sentence's own separator.
+    anchor = '     // Render the legacy spelling after resolving references at their source offsets.'
+    change(anchor, """     if(!rendered&&step.cmd==='assume'&&env?.writer==='leo')value=value.slice(0,beforeStep);
+     if(!rendered&&step.close&&env?.writer==='leo')
+       value=value.slice(0,beforeStep)+value.slice(beforeStep).trimStart();
+""" + anchor)
     if editor:
         change("readerSpans(u.raw,u.marks,env,row.cmd==='notation')",
                "readerSpans(u.raw,u.marks,env,row.cmd==='notation',u)")
         change("(!active.displays.renderAll&&row.cmd==='notation')","(!active.displays.renderAll&&active.displays.writer!=='ada'&&row.cmd==='notation')")
+        change(" const currentRule=()=>active.displays.implicitPremises?.find(r=>r.theory===g.id);",
+               """ const inputPreset=manuscriptWriters[active.displays.writer]?.implicit;
+ const currentRule=()=>writerInputs(g.id);""")
+        change("box.id='fcOmitInput';box.checked=", "box.id='fcOmitInput';box.disabled=!!inputPreset;box.checked=")
+        change("   omit.title='Set this for all unpinned formulators in '",
+               """   omit.disabled=!!inputPreset;
+   omit.title=inputPreset?'Leo omits repeated inputs. Choose a different writer to customise this.':'Set this for all unpinned formulators in '""")
+        change("In the <b>Formulator catalogue</b>, select a theory and switch on <b>Omit repeated inputs</b>.",
+               "Leo omits repeated inputs automatically. For other writers, select a theory in the <b>Formulator catalogue</b> and switch on <b>Omit repeated inputs</b>.")
         anchor = 'function languageControls(toolbar){'
         change(anchor, """function writerLiveVerdicts(rows){
  if(!editor?.state||structure(editor.state.doc).rows!==rows)return null;
@@ -62,5 +109,19 @@ def install(html, once, *, editor=False):
    const rows=structure(editor.state.doc).rows;
    displays.writerProofs={source:depthDisplaySource(rows),confirmed:[...writerConfirmations(rows)]}
  }""")
+    # A declaration alone on a physical line must not receive its own
+    # empty Proof paragraph. Put the heading on the next visible step.
+    if not editor:
+        change('find(s=>s.announcement||!s.comment||rows[s.physical].cluster);',
+               'find(s=>(s.announcement||!s.comment||rows[s.physical].cluster));')
+    anchor = 'const first=row.proofGroup.steps.find(s=>'
+    change(anchor, anchor + '''!(s===row.proofGroup.steps[0]&&s.cmd==='assume'&&
+       rows[s.physical].steps?.length===1&&row.proofGroup.closed&&active.displays.writer==='leo'&&
+       writerProofInputs(row,row.proofGroup.steps,visualEnv(s.physical)))&&''')
+    anchor = '   const first=proofRanges.has(i),row=rows[i];'
+    change(anchor, anchor + '''
+   if(!words.trim()&&row.steps?.length===1&&row.steps[0].cmd==='assume'&&active.displays.writer==='leo')return;''')
+    from writer_square import install as square
+    html = square(html, once, editor=editor)
     from native_writer import install as native_writer
     return native_writer(html, once, editor=editor)

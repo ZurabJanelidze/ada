@@ -67,7 +67,7 @@ async function preview(x,y,words){
  document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));
  await until(()=>!popup(),1500);
 }
-const rule=['Theorem1.3','P(a)','Q(a)'],step=['Step1#1','R(a)'];
+const rule=['Theorem1.3','P(a)','Q(a)'],step=['Assumption1#1','R(a)'];
 for(const [citation,expected] of [['1.3:',rule],['#1',step]]){
  const pos=view.coordsAtPos(doc.lastIndexOf(citation)+1);
  await preview(pos.left,(pos.top+pos.bottom)/2,expected)
@@ -87,6 +87,6 @@ for(const [glyph,expected] of [['1.3',rule],['#',step]]){
  assert(ink,'Missing printed reference '+glyph);
  const box=ink.getBoundingClientRect();
  await preview((box.left+box.right)/2,(box.top+box.bottom)/2,expected);
- assert(mode.value==='notebook'&&!q('.nbType'),'Preview switched views or started editing the paragraph')
+ assert(mode.value==='notebook'&&q('.nbType')?.dataset.line==='7'&&q('.nbCaret'),'Preview did not retain an editable caret on the citation')
 }
 return {source:true,notebook:true,theorem:true,stepPart:true,notebookMath:true,escape:true};

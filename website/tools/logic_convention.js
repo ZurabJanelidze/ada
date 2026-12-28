@@ -72,7 +72,7 @@ function writerBoundSpelling(earlier,closing,protectedNames=new Set()){
  return result
 }
 
-function logicalNotation(text,masked,marks,env){
+function logicalNotation(text,masked,marks,env,unit){
  const leo=env.writer==='leo',iris=env.writer==='iris';
  if(!(leo&&masked.includes(','))&&!/[∀∃¬∧∨⇒⇔⊤⊥]|\b(?:for|if|iff|implies|and|or|there|false|truth|true|contradiction|we)\b/i.test(masked))return [];
  const edits=[],groups=[],clauses=[];
@@ -504,6 +504,10 @@ function logicalNotation(text,masked,marks,env){
        else between(t,'then');
        next(left,'premise');next(right,'conclusion');return
      }
+     // Retain the exact outer operands for layout. Only the renderer
+     // knows whether each will end up as one symbolic expression.
+     if(op==='iff'&&unit&&left.length&&right.length)
+       (unit.equivalences??=[]).push([first(left),end(left),first(right),end(right)]);
      if(t.symbol)between(t,op);
      next(left,'operand');next(right,'operand');return
    }

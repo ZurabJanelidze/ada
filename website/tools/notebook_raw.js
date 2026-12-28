@@ -56,7 +56,18 @@ function nbRawSpans(text,spans,prose=false){
    if(i===raw.length)break;
    if(raw[i].from>=piece.to)continue;
    if(prose&&piece.ada!==undefined){
-     literal.push({from:piece.from,to:piece.to,nbRaw:piece.ada});
+     // A space typed just after choosing Raw [ADA] can be inside its
+     // delimiters. Let the surrounding prose set the boundary spaces.
+     // A Courier blank is more than twice as wide as a prose blank.
+     const {from,to,ada}=piece;
+     const left=ada.length-ada.trimStart().length,right=ada.trimEnd().length;
+     if(!right)literal.push({from,to,words:ada});
+     else{
+       const start=left?raw[i].from+left:from,end=right<ada.length?raw[i].from+right:to;
+       if(left)literal.push({from,to:start,words:ada.slice(0,left)});
+       literal.push({from:start,to:end,nbRaw:ada.slice(left,right)});
+       if(end<to)literal.push({from:end,to,words:ada.slice(right)})
+     }
      while(i<raw.length&&raw[i].from<piece.to)i++
    }else while(i<raw.length&&raw[i].from<piece.to){
      const {from,to}=raw[i++];

@@ -441,7 +441,9 @@ class Notebook{
    };
    try{
      const region=paragraph&&this.edit?.region;
-     const single=region&&Number.isInteger(region.key)&&region.hit&&
+     // A separately written QED shares the last line's baseline. Compose
+     // both together when the preceding paragraph grows or shrinks.
+     const single=region&&Number.isInteger(region.key)&&region.hit&&region.block?.proofEndSource==null&&
        this.places.get(region.key)?.length===1&&this.mapped?.lines===doc.lines&&
        ['comment','proof','paragraph'].includes(region.block?.kind);
      const references=new Map();
@@ -452,7 +454,7 @@ class Notebook{
      if(this.edit?.navigating&&omissions.hidden.has(rows[i])){
        this.start(i,null,'navigate');return this.refresh()
      }
-     const model=pdfModel(()=>{},{references,line:single?region.key:null,
+     const model=pdfModel(()=>{},{references,caretRuns:new Map(),line:single?region.key:null,
        omissions,editing:this.edit?.navigating?undefined:i});
      model.nbReferences=references;
      // A lone # has a margin mark but no ink. Give it a real line for
@@ -468,7 +470,7 @@ class Notebook{
        if(i==='author')model.author='·';
        else model[i]=[{text:'·'}]
      }
-     if(Number.isInteger(i)&&!model.blocks.some(b=>b.nbFrom===i)){
+     if(Number.isInteger(i)&&!model.blocks.some(b=>b.nbFrom===i||b.proofEndSource===i)){
        const after=model.blocks.findIndex(b=>b.nbFrom>i);
        let at=after;
        if(at<0)at=model.blocks.findLastIndex(b=>b.nbFrom!=null)+1;
@@ -558,12 +560,18 @@ class Notebook{
        // A citation is editable like the surrounding text. Keep navigation
        // on a modified click, leaving the contents and index as normal links.
        const owner=page.regions.find(r=>r.hit&&link.y>=r.y-.5&&link.y<r.y+r.h-.5);
+       // A result's own heading is linked in the printed book. On the
+       // editable page it belongs to the text, like the rest of its line.
+       const self=owner&&link.reference&&!link.reference.target.prefix&&
+         String(link.reference.target.n)===String(owner.key+1);
+       if(self)continue;
        if(link.reference){
          a.dataset.reference=link.reference.target.n;
          a.title='Preview reference'+(link.page!=null?' · Ctrl or ⌘ + click to follow':'');
          a.setAttribute('aria-label',a.title);
+         if(owner)a.style.cursor='text';
          a.onpointerdown=e=>{
-           if(owner&&this.mapped!==this.doc&&!e.ctrlKey&&!e.metaKey)owner.hit.onpointerdown(e);
+           if(owner&&!e.ctrlKey&&!e.metaKey)owner.hit.onpointerdown(e);
            else if(plainReferenceClick(e))e.preventDefault()
          }
        }else if(owner){
@@ -571,7 +579,10 @@ class Notebook{
          a.onpointerdown=e=>{if(!e.ctrlKey&&!e.metaKey)owner.hit.onpointerdown(e)}
        }
        a.onclick=e=>{
-         if(link.reference&&plainReferenceClick(e)&&this.mapped===this.doc)showReferencePreview(e,link.reference);
+         if(link.reference&&plainReferenceClick(e)&&this.mapped===this.doc){
+           if(owner&&e.pointerType==='touch')this.point(owner,e);
+           if(!owner||this.edit?.key!==owner.key||getSelection().isCollapsed)showReferencePreview(e,link.reference)
+         }
          else if(owner&&e.detail&&!e.ctrlKey&&!e.metaKey)owner.hit.onclick(e);
          else this.scroll(pages[link.page],link.top)
        };
@@ -583,7 +594,13 @@ class Notebook{
        const entries=page.regions.filter(r=>typeof r.key==='number');
        const y=(e.clientY-page.element.getBoundingClientRect().top)/this.scale;
        if(entries.length&&y>entries.at(-1).y+entries.at(-1).h&&y<795)this.insertAfter(entries.at(-1).key);
-       else if(page.kind==='normal'&&!page.regions.length&&!this.doc.toString().trim())this.start(0)
+       else if(entries.length&&y>=entries[0].y){
+         // The space between paragraphs has no glyph overlay. Continue
+         // editing at the closer printed line without creating a new one.
+         const distance=r=>Math.max(0,r.y-y,y-r.y-r.h);
+         const nearest=entries.reduce((a,b)=>distance(a)<=distance(b)?a:b);
+         if(distance(nearest)<=12)this.point(nearest,e)
+       }else if(page.kind==='normal'&&!page.regions.length&&!this.doc.toString().trim())this.start(0)
      }
    }
    this.bodyPage=pages.find(p=>p.regions.some(r=>Number.isInteger(r.key)))||pages.find(p=>p.kind==='normal')||pages.at(-1);
@@ -630,7 +647,7 @@ class Notebook{
      const drag=ev=>{
        if(!ev.buttons||this.edit!==edit)return release();
        if(Math.abs(ev.clientX-e.clientX)+Math.abs(ev.clientY-e.clientY)<3)return;
-       const pos=edit.map.hit(ev.clientX,ev.clientY);
+       const pos=edit.map.hit(ev.clientX,ev.clientY,true);
        nbSelect(edit.node,anchor,pos);this.paint(true)
      };
      const release=()=>{
@@ -1081,7 +1098,7 @@ class Notebook{
    this.start(r.key,null,'point');
    const edit=this.edit;
    if(!edit||edit.field==='title'&&/^Untitled (document|theory)$/i.test(edit.original))return;
-   const at=edit.map.hit(event.clientX,event.clientY);
+   const at=edit.map.hit(event.clientX,event.clientY,true);
    const text=edit.node.textContent;
    if(event.detail>=3)nbSelect(edit.node,0,text.length);
    else if(event.detail===2){
@@ -1113,7 +1130,20 @@ class Notebook{
      }
      value=value.trimEnd()
    }
-   edit.map=nbCaretMap(this.places.get(edit.key)||[r],value,edit.node.textContent);
+   // The paper can contain a longer paraphrase, a shorter citation or
+   // a complete native transcript in place of an editable instruction.
+   // Translate its recorded boundaries through the same step labels.
+   let replacements;
+   if(r.block?.nbWords?.length&&!edit.field){
+     projection??=nbPartLine(this.doc,edit.key);
+     const prefix=edit.node.textContent.lastIndexOf(projection.text);
+     if(prefix>=0)replacements=r.block.nbWords.map(({from,to,words})=>({
+       from:prefix+projection.offset(from),to:prefix+projection.offset(to),words
+     }))
+   }
+   const previous=edit.map;
+   edit.map=nbCaretMap(this.places.get(edit.key)||[r],value,edit.node.textContent,replacements);
+   if(previous?.source===edit.map.source)edit.map.restore(previous.anchor());
    this.paint(true)
  }
  paint(scroll=false){
@@ -1121,6 +1151,7 @@ class Notebook{
    if(!edit?.map||document.activeElement!==edit.node)return;
    const [a,b]=nbSelection(edit.node);
    edit.savedSelection=[a,b];
+   edit.map.releaseUnless(b,edit.node.textContent);
    this.writingPlace(edit,a,b);
    const mark=nbPaintSelection(edit,a,b,this.scale);
    if(!mark)return;
@@ -1642,7 +1673,7 @@ class Notebook{
      const row=map.rows[map.rows.indexOf(p.row)+(up?-1:down?1:0)];
      if(row){
        e.preventDefault();
-       const at=up||down?map.onRow(row,p.x):row.points.at(e.key==='Home'?0:-1).at;
+       const at=map.onRow(row,up||down?p.x:e.key==='Home'?-1:596,null,true);
        nbSelect(node,e.shiftKey?a:at,at);this.paint(true);return
      }
    }
