@@ -78,7 +78,11 @@ test('prepared RH upload preserves existing editions and installs the next exten
   reads.length=0;writes.length=0;
   await run();
   assert.equal(reads.length,1);assert.equal(writes.length,1);
-  assert(writes[0]<2_000_000);
+  // Source blocks use hex literals. The archive is already base64. Cap
+  // transaction overhead separately from the per-statement size limit.
+  const packet=JSON.parse(readFileSync(prepared));
+  const payload=packet.archive.parts.join('').length+2*packet.source.parts.join('').length;
+  assert(writes[0]>payload && writes[0]<payload+96_000);
   assert.deepEqual(snapshot().filter(row=>row.id!==last.id),before);
   for(const {file,id} of specs.slice(3)){
     const item=JSON.parse(readFileSync(new URL('prepared/'+file+'.json',programme)));

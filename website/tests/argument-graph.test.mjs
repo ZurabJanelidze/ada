@@ -4,6 +4,7 @@ import '../public/assets/argument-graph.js';
 import '../public/assets/argument-space.js';
 import '../public/assets/argument-parser.js';
 import '../public/assets/argument-model.js';
+import '../public/assets/argument-loader.js';
 
 const {ArgumentGraph,layout}=globalThis.ADAArgumentGraph;
 const {basis}=globalThis.ADAArgumentSpace;
@@ -56,7 +57,7 @@ test('direction filters use the projected ends, independently for each layer',()
   assert.deepEqual(g.tree,[]);
   assert.deepEqual(g.links,[]);
   g.filterArrows(directions,'a');
-  assert.deepEqual(g.tree.map(n=>n.parent+'>'+n.id),['root>a']);
+  assert.deepEqual(g.tree.map(e=>e.from+'>'+e.to),['root>a']);
   assert.deepEqual(pairs(g),['a>b','c>a']);
   assert.equal(g.links.find(p=>!p.direct).formulators,2);
   g.selected.add('a');
@@ -71,7 +72,7 @@ test('direction filters use the projected ends, independently for each layer',()
   assert.deepEqual(pairs(g),['a>b','b>a','c>a']);
   assert.equal(g.shown,shown);
   g.toggle('a');g.project({direct:true}).filterArrows({hierarchy:'outgoing'});
-  assert.deepEqual(g.tree.map(n=>n.id),['a1','a2']);
+  assert.deepEqual(g.tree.map(e=>e.to),['a1','a2']);
   g.project({hierarchy:false}).filterArrows({hierarchy:'incoming'});
   assert.deepEqual(g.tree,[]);
 });
@@ -117,6 +118,68 @@ test('an inheriting proof cites the selected theory across every level, includin
   assert.equal(g.nodes.get(edge.to).stamp,'1.2');
 });
 
+const theoryArrows=g=>g.tree.flatMap(({from,to})=>{
+  const a=g.nodes.get(from),b=g.nodes.get(to);
+  const theory=n=>['root','import','inheritor'].includes(n.kind);
+  return theory(a)&&theory(b)?[a.label+'>'+b.label]:[];
+}).sort();
+
+test('opening A shows B → A, expanding B adds C → B, and a proof in A still cites C',async()=>{
+  const items=[
+    {alias:'C',parents:[],source:'Theory 1 (C).\nFormulators 1.1. P(), a.\nAxiom 1.2 (identity). P(a).'},
+    {alias:'B',parents:['C'],source:'Theory 2 (B).\nAxiom 2.1. P(a).'}
+  ];
+  const raw='// @imports '+JSON.stringify(items)+'\nTheory 3 (A).\nTheorem 3.1. P(a).\nConclude by C.identity: P(a). QED.';
+  const {documents}=await globalThis.ADAArgumentLoader.local(raw);
+  const model=globalThis.ADAArgumentModel.build(documents);
+  const g=new ArgumentGraph(model).project();
+  const b=g.order.find(n=>n.label==='B').id;
+  assert.deepEqual(theoryArrows(g),['B>A']);
+  g.toggle(b);g.project();
+  assert.deepEqual(theoryArrows(g),['B>A','C>B']);
+  const positions=layout(g);
+  for(const {from,to} of g.tree)assert(positions.get(from).y>positions.get(to).y);
+  g.filterArrows({hierarchy:'incoming'},b);
+  assert.deepEqual(theoryArrows(g),['C>B']);
+  g.filterArrows({hierarchy:'outgoing'},b);
+  assert.deepEqual(theoryArrows(g),['B>A']);
+  g.project({hierarchy:false});
+  assert.deepEqual(layout(g),positions);
+  g.fold(true,true);g.project({direct:true,dependence:false});
+  assert.deepEqual(theoryArrows(g),['B>A','C>B']);
+  assert(g.links.some(e=>e.direct&&e.citations&&g.nodes.get(e.from).stamp==='3.1.1'&&
+    g.nodes.get(e.to).stamp==='1.2'));
+  g.toggle(b);g.project();
+  assert.deepEqual(theoryArrows(g),['B>A']);
+});
+
+test('opening any point of an inheritance chain keeps the same arrows, including with redundant parents',()=>{
+  for(const [focus,...rest] of [['A','D','B','C'],['B','C','A','D'],['D','A','B','C']]){
+    const imports={A:['D','B'],B:['C'],C:['D'],D:[]};
+    const docs=[focus,...rest].map(id=>({id,title:id,source:'Theory 1.\nAxiom 1.1. P.',
+      role:id===focus?'root':id<focus?'inheritor':'import',imports:imports[id],directParents:imports[id]}));
+    const g=new ArgumentGraph(globalThis.ADAArgumentModel.build(docs));
+    g.fold(true,true);g.project();
+    assert.deepEqual(theoryArrows(g),['B>A','C>B','D>C']);
+  }
+});
+
+test('a shared prerequisite is linked to both direct users including after one is folded',()=>{
+  const docs=[['A','D','B','C'],['B','D'],['C','D'],['D']].map(([id,...imports],i)=>({
+    id,title:id,role:i?'import':'root',imports,source:'Theory 1.\nAxiom 1.1. P.'
+  }));
+  const g=new ArgumentGraph(globalThis.ADAArgumentModel.build(docs)).project();
+  assert.deepEqual(theoryArrows(g),['B>A','C>A']);
+  g.fold(true,true);g.project();
+  const id=label=>g.order.find(n=>n.label===label).id;
+  assert.deepEqual(theoryArrows(g),['B>A','C>A','D>B','D>C']);
+  g.filterArrows({hierarchy:'outgoing'},id('D'));
+  assert.deepEqual(theoryArrows(g),['D>B','D>C']);
+  g.toggle(id('B'));g.project();
+  assert.deepEqual(theoryArrows(g),['B>A','C>A','D>C']);
+  assert.equal(g.shown.filter(n=>n.label==='D').length,1);
+});
+
 function inheritance(){
   // As in a published manuscript, the ordered imports include indirect
   // prerequisites. The catalogue need not put parents before children.
@@ -160,9 +223,9 @@ test('a shared theory has one subtree and an upward link from each open direct p
   toggle('Ordinals');
   assert.deepEqual(g.extraLinks,[{id:join,parent:id('Ordinals')}]);
   g.filterArrows({hierarchy:'incoming'},join);
-  assert.deepEqual(g.tree.map(n=>n.parent).sort(),[id('Functions'),id('Ordinals')].sort());
+  assert.deepEqual(g.tree.map(e=>e.from).sort(),[id('Functions'),id('Ordinals')].sort());
   g.filterArrows({hierarchy:'outgoing'},id('Ordinals'));
-  assert.ok(g.tree.every(n=>n.parent===id('Ordinals'))&&g.tree.some(n=>n.id===join));
+  assert.ok(g.tree.every(e=>e.from===id('Ordinals'))&&g.tree.some(e=>e.to===join));
   g.filterArrows();
   assert.equal(green().filter(t=>t==='Cardinals').length,1);
   const positions=layout(g);

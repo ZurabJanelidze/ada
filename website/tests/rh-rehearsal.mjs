@@ -74,14 +74,14 @@ export async function checkRH(tmp,verify){
     };
     const list=(await read('?map=1')).publications;
     let parent=prime;
-    for(const {n,id,target,file} of editions){
+    for(const {n,id,target,file,linkedDigest} of editions){
       const entry=list.find(p=>p.extends?.[0]===parent);
       assert(entry,'Missing extension on map.');
       assert.equal(entry.id,id);
       const {publication:p}=await read('/'+entry.id);
       assert.deepEqual(p.extends,[parent]);assert.deepEqual(p.parents,[]);
       assert(p.raw.includes('# Extends ['+parent+'] '+target+' · '));
-      if(['RH_Theorem_C.ada','RH_Good_Twists.ada','RH_Few_Congruences.ada'].includes(file)){
+      if(!linkedDigest){
         assert.equal(hash(p.raw),hash(readFileSync(new URL('../../RH_Programme/'+file,import.meta.url))));
         assert.equal(p.proofStats.axioms,0);
         assert.match(p.saturationBadge,/^S\d+I0$/);

@@ -9,12 +9,12 @@ import {structureShape} from '../worker/declarations.mjs';
 
 const theories=new URL('../../Theories/',import.meta.url);
 const packet=new URL('Normal_Projections_Rebased/Pointed_Publications.json.gz',theories);
-const fingerprint='cb0902ebb3f9f5efbdb7b9e77ff5f5c668cf803ef13611fd0d8deb32f4b79448';
+const fingerprint='fbd76cebeaf1e28ffa96fccbfaaccbdcba8e32e2307f3ee46dc49294e33e0a95';
 const prior=[
   {id:'03e1c3c3-1066-477c-93e6-27113ebab5a0',edition:1,
     hash:'f92838dbafa4fc5eef2b243eca8a7e7bb580f1136f46605ecb4f1471c36277f2'},
-  {id:'df223fd6-9bc5-4c65-a3c7-19b45f89f5c1',edition:1,
-    hash:'6e104cad7367038b17bf47ac68206e25be5f940d468ce52e16a44dc933e323d4'},
+  {id:'4685ea7c-00a0-4ee9-8cb6-229b05638a3c',edition:4,
+    hash:'70c534493bc6ac7b6e2ca16ffe24c888887a9e6126142e2f86dca01b2ef33b6e'},
   {id:'6047460d-0598-4b94-817d-e95e04d6962e',edition:1,
     hash:'5bcc65a44d9dda4b4e3aa342b354327d7ff069f80a3de113ec761cbbaf3f86c2'}
 ];
@@ -73,10 +73,20 @@ export async function pointedSources(tmp,log=console.log){
     // The checked import bodies have distinct name bindings.
     const python={kernel:'60',bodies:[...bundle.imports.slice(0,7+k),report.main]};
     const scan=structure(m.body,report);
-    const edition=prior[k]?2:1;
+    const edition=(prior[k]?.edition??0)+1;
     sources.push({id,title,n,grade,worker,raw,m,sourceHash,hash:sha(m.body),summary:m.cover.abstract.trim(),
       prior:prior[k],edition,certified:{stats,python,scan,archiveDigest}});
     log('Ready · '+title+' v'+edition+' · '+n+' confirmed proofs · '+grade);
   }
   return sources;
+}
+
+// A successful D1 import and visibility on the public map are separate
+// observations. Check current IDs and direct inheritance, not title matches.
+export function pointedMapComplete({publications},sources){
+  return sources.every(({id,edition,m})=>{
+    const p=publications.find(row=>row.id===id);
+    return p?.latestId===id&&p.version==='v'+edition&&p.parents?.length===1&&
+      p.parents[0]===m.imports.at(-1).publicationId;
+  });
 }

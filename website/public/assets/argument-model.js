@@ -154,30 +154,28 @@
       books.set(doc.id,{doc,root,addresses:new Map(),names:new Map(),pins:new Map()});
     }
 
-    // Inheritance is a DAG over editions. Keep the complete import lists
-    // below for resolving aliases, but nest green nodes one step at a time.
-    // Standalone callers can supply just the ordered import snapshots.
-    const focus=documents[0],base=new Set(focus.imports||[]);
-    const displayParent=id=>id===focus.id||books.get(id)?.doc.role==='inheritor';
-    function direct(doc){
-      if(doc.directParents)return doc.directParents;
-      const imports=doc.imports||[];
-      const indirect=new Set(imports.flatMap(id=>books.get(id)?.doc.imports||[]));
-      return imports.filter(id=>!indirect.has(id));
+    // Reduce inheritance before orienting the display outwards from the
+    // chosen theory. Keep the complete import order for proof references.
+    const focus=documents[0],hierarchy=new Map(documents.map(d=>[d.id,new Set()]));
+    const prerequisites=doc=>doc?.directParents??doc?.imports??[];
+    for(const {doc,root} of books.values()){
+      const ids=prerequisites(doc);
+      const indirect=new Set();
+      if(ids.length>1){
+        // Legacy snapshots can mix direct and flattened lists.
+        for(const id of ids)for(const p of prerequisites(books.get(id)?.doc))indirect.add(p);
+        for(const id of indirect)for(const p of prerequisites(books.get(id)?.doc))indirect.add(p);
+      }
+      for(const id of ids){
+        const base=books.get(id);
+        if(!base||indirect.has(id))continue;
+        if(base.root.kind==='import')hierarchy.get(id).add(root.id);
+        else if(doc.role==='inheritor')hierarchy.get(doc.id).add(base.root.id);
+      }
     }
     for(const {doc,root} of books.values()){
       if(doc===focus)continue;
-      let parentIds;
-      if(doc.role==='inheritor'){
-        parentIds=direct(doc).filter(displayParent);
-      }else if(!base.has(doc.id)){
-        // A prerequisite brought in only by a descendant belongs with
-        // that descendant. Do not expose it alongside the starting book.
-        const consumers=documents.filter(d=>d.role==='inheritor'&&d.imports?.includes(doc.id));
-        const ids=new Set(consumers.map(d=>d.id));
-        parentIds=consumers.filter(d=>!d.imports.some(id=>ids.has(id))).map(d=>d.id);
-      }
-      const parents=[...new Set(parentIds||[])].map(id=>books.get(id)?.root.id).filter(Boolean);
+      const parents=[...hierarchy.get(doc.id)];
       if(parents.length)root.parent=parents[0];
       if(parents.length>1)root.parents=parents;
     }

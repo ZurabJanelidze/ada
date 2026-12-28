@@ -191,24 +191,27 @@ async function planEdition(source,owner,query,pending,tmp,log){
   assert(['General Category Theory','Universal Algebra','Abelian Categories','Pointed Varieties with Normal Projections'].includes(title));
   const ids=source.m.imports.map(i=>key(i.publicationId)).join(',');
   log('Looking for an existing edition of '+title+'…');
-  const existing=query(
+  let existing=query(
     "SELECT p.id,p.title,p.author,p.manuscript_hash,p.use_boolean,p.edition,coalesce(p.series_id,p.draft_id) AS family,"+
     "coalesce(p.next_edition,p.edition+1) AS next,coalesce(json_extract(c.cover,'$.title'),p.title) AS display "+
     "FROM publications p JOIN drafts d ON d.id=p.draft_id JOIN accounts a ON d.owner=a.id "+
     "LEFT JOIN publication_covers c ON c.publication_id=p.id WHERE a.username='"+author+"' AND ("+
     "lower(trim(p.title))=lower('"+title+"') OR lower(trim(json_extract(c.cover,'$.title')))=lower('"+title+"') "+
-    "OR p.manuscript_hash='"+source.hash+"')",'looking for an existing edition');
+    "OR p.manuscript_hash='"+source.hash+"'"+(source.id?" OR p.id="+key(source.id):"")+")",
+    'looking for an existing edition');
   if(source.prior){
     // Continue only the pinned history. Other titles and similar editions
     // cannot supply a family ID, even if they belong to the same account.
-    const k=existing.findIndex(p=>p.id===source.prior.id);
-    const prev=existing[k];
+    const prev=existing.find(p=>p.id===source.prior.id);
     assert(prev&&prev.title===title&&prev.display===title&&prev.author===author&&prev.use_boolean===0&&
       prev.edition===source.prior.edition&&prev.manuscript_hash===source.prior.hash,
       'The reviewed predecessor of '+title+' is missing or has changed. No new editions were submitted.');
     assert(prev.next===source.edition,'The next edition number has changed for '+title+'. Check its publication history.');
     source={...source,prior:{...source.prior,series:prev.family}};
-    existing.splice(k,1);
+    // The verified predecessor may have several earlier editions, even
+    // on other drafts. Only skip older rows in this exact series.
+    existing=existing.filter(p=>p.id===source.id||p.manuscript_hash===source.hash||
+      p.family!==prev.family||p.edition>prev.edition);
   }
   if(existing.length){
     assert.equal(existing.length,1,'Several editions already exist. No edition was changed.');

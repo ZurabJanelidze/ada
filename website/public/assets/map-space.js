@@ -278,19 +278,20 @@
       }
       pinned=pins;
       const visible=new Set(books.map(t=>t.slug));
-      display=books.map(t=>{
+      display=window.adaMapHierarchy(books.map(t=>{
         const slug=pin(t.slug),index=indexes.get(slug);
         const edition=slug===t.slug?{}:{id:slug,v:index?.version||'Earlier edition',title:index?.title||t.title,
           proofStats:index?.proofStats,adaGenerated:index?.adaGenerated,structure:index?.structure,saturationVersion:index?.saturationVersion,saturationBadge:index?.saturationBadge};
-        const parents=Array.isArray(index?.parents)?index.parents.map(latest):t.parentIds;
+        const parents=slug!==t.slug&&Array.isArray(index?.parents)?index.parents.map(latest):t.parentIds;
         // An extension never asks for an edition or changes any pins.
         // If a different edition is on display, use its own metadata.
         const earlier=slug===t.slug?t.extends:index?.extends;
         // A pinned edition can carry additional links. Keep its own
         // metadata but do not reintroduce nodes outside the current view.
         const links=Array.isArray(earlier)?earlier.map(latest).filter(id=>visible.has(id)).map(pin):[];
-        return {...t,...edition,slug,parentIds:parents.filter(id=>visible.has(id)).map(pin),extends:links};
-      });
+        const parentIds=[...new Set(parents.filter(id=>visible.has(id)&&id!==t.slug).map(pin))];
+        return {...t,...edition,slug,parentIds,extends:links};
+      }));
       wanted=new Set(Array.from(needed,pin));
       for(const [id,controller] of loading)if(!wanted.has(id))controller.abort();
       pump();

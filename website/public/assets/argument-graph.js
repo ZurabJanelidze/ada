@@ -207,7 +207,18 @@
           this.extraLinks.push({id:n.id,parent});
       }
       this.shown=shown;
-      this.allTree=hierarchy?shown.filter(n=>n.parent!=null).concat(this.extraLinks):[];
+      // The fold tree grows out from the opened book in both directions.
+      // An imported theory is reached from its user, but the hierarchy
+      // arrow always points from the prerequisite to that user.
+      const arrows=[];
+      const connect=(parent,id)=>{
+        if(this.nodes.get(id).kind==='import')arrows.push({from:id,to:parent});
+        else arrows.push({from:parent,to:id});
+      };
+      for(const n of shown)if(n.parent!=null)connect(n.parent,n.id);
+      for(const {parent,id} of this.extraLinks)connect(parent,id);
+      this.hierarchy=arrows;
+      this.allTree=hierarchy?arrows:[];
       this.allLinks=Array.from(pairs.values());
       this.tree=this.allTree;
       this.links=this.allLinks;
@@ -219,19 +230,30 @@
       const involved=id=>this.selected.size?this.selected.has(id):hover===id;
       const matches=(direction,from,to)=>direction==='all'||involved(direction==='outgoing'?from:to);
       this.tree=hierarchy==='all'?this.allTree:
-        this.allTree.filter(n=>matches(hierarchy,n.parent,n.id));
+        this.allTree.filter(e=>matches(hierarchy,e.from,e.to));
       this.links=direct==='all'&&dependence==='all'?this.allLinks:
         this.allLinks.filter(e=>matches(e.direct?direct:dependence,e.from,e.to));
       return this;
     }
   }
 
-  // Grow upwards from the selected theory. Pack each depth in its own
-  // horizontal band, wrapping wide bands into staggered rows. Consecutive
-  // nodes in preorder sit together, even when the full book is expanded.
+  // Rank by all visible hierarchy links, independent of the layer filters.
+  // An inherited book sits below its users even when opened from above.
   function layout(graph,aspect=1.5){
     const {shown}=graph,levels=[],positions=new Map();
-    for(const n of shown)(levels[n.depth]??=[]).push(n);
+    const below=new Map(),ranks=new Map();
+    for(const {from,to} of graph.hierarchy){
+      if(!below.has(to))below.set(to,[]);
+      below.get(to).push(from);
+    }
+    function rank(id){
+      if(ranks.has(id))return ranks.get(id);
+      let level=0;
+      for(const parent of below.get(id)||[])level=Math.max(level,rank(parent)+1);
+      ranks.set(id,level);
+      return level;
+    }
+    for(const n of shown)(levels[rank(n.id)]??=[]).push(n);
     const width=Math.max(4,Math.ceil(Math.sqrt(shown.length*Math.max(.55,Math.min(2.2,aspect)))));
     const columns=levels.map(level=>Math.min(level.length,width));
     const maxCols=Math.max(...columns);
@@ -243,12 +265,15 @@
       // complete level uses the full width, with space on both sides.
       let center=0;
       if(depth){
-        for(const n of level)center+=positions.get(n.parent).x;
+        for(const n of level){
+          const parents=below.get(n.id);
+          for(const id of parents)center+=positions.get(id).x/parents.length;
+        }
         const slack=(maxCols-cols)*pitch/2;
         center=Math.max(-slack,Math.min(slack,center/level.length));
       }
       for(const [i,n] of level.entries()){
-        if(!depth){positions.set(n.id,{x:0,y:0,z:0});continue}
+        if(!depth&&level.length===1){positions.set(n.id,{x:0,y:0,z:0});continue}
         const column=Math.floor(i/rows),row=i%rows;
         const stagger=rows>1?((row%2)-.5)*.42:0;
         const x=center+(column-(cols-1)/2+stagger)*pitch;

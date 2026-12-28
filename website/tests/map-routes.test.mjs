@@ -7,6 +7,20 @@ const browser = {};
 runInNewContext(readFileSync(new URL('../public/assets/map-routes.js', import.meta.url), 'utf8'), {window:browser});
 const book = (slug,...parentIds) => ({slug,parentIds});
 const books = [book('a'),book('b','a'),book('c','b')];
+test('only immediate inheritance survives alias resolution and library filtering',()=>{
+  const aliases=new Map([['prior','b']]);
+  const all=[book('a'),book('b','a'),book('c','b'),book('side'),
+    {...book('d','a','prior','c','side'),ancestorIds:['a','prior','c','side'],extends:['a']}];
+  const project=(members=null,include=false)=>structuredClone(browser.adaMapProjection(all,aliases,members,include));
+  const top=project().books.at(-1);
+  assert.deepEqual(top.parentIds,['c','side']);
+  assert.deepEqual(top.ancestorIds,['a','prior','c','side']);
+  assert.deepEqual(top.extends,['a']);
+  assert.deepEqual(project(['a','d']).books.at(-1).parentIds,[]);
+  assert.deepEqual(project(['a','d'],true).books.at(-1).parentIds,['c','side']);
+  assert.deepEqual(all.at(-1).parentIds,['a','prior','c','side']);
+});
+
 test('library maps project current editions and preserve the exact editions for section expansion', () => {
   const aliases=new Map([['old-b','b']]);
   const all=[book('a'), book('b','a'), {...book('c','old-b','b'),ancestorIds:['a','old-b']},

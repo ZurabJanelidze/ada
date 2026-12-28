@@ -296,11 +296,11 @@
     paintHierarchy(sparse,focus,hot,neighbors){
       const ctx=this.pen,lines=new Path2D(),heads=new Path2D();
       const activeLines=new Path2D(),activeHeads=new Path2D();
-      for(const {parent,id} of this.tree){
-        const a=this.points.get(parent),b=this.points.get(id);
+      for(const {from,to} of this.tree){
+        const a=this.points.get(from),b=this.points.get(to);
         if(!this.inBounds(a,b))continue;
-        if(hot(parent)||hot(id)){
-          neighbors.add(parent);neighbors.add(id);
+        if(hot(from)||hot(to)){
+          neighbors.add(from);neighbors.add(to);
           hierarchyArrow(activeLines,activeHeads,a,b,11);
         }else hierarchyArrow(lines,heads,a,b,sparse?8:4);
       }

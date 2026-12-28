@@ -3,14 +3,14 @@ import {createHash} from 'node:crypto';
 import {sourceInfo} from '../worker/workspace-source.mjs';
 import {archiveFormat} from '../worker/python.mjs';
 import {checkerVersion} from '../worker/checker-versions.mjs';
-import {primeId} from './rh-editions.mjs';
+import {primeId,reviewedRH} from './rh-editions.mjs';
 import {rhSQL} from './rh-sql.mjs';
 const sha=s=>createHash('sha256').update(s).digest('hex');
 function check(ok,message){if(!ok)throw Error(message)}
 
 export function insertion({prime,existing,items}){
   const all=[prime,...existing,...items];
-  check(prime.id===primeId && items.length && existing.length<=5 && all.length<=7 &&
+  check(prime.id===primeId && items.length && all.length===reviewedRH().length+1 &&
     new Set(all.map(b=>b.id)).size===all.length,'Unexpected RH publication chain.');
   for(const b of all)check(/^[a-z0-9_-]{1,64}$/.test(b.id) && b.version==='v1' &&
     /^[0-9a-f]{64}$/.test(b.hash) && b.sourceHash===sha(b.raw),'Invalid RH source or edition.');

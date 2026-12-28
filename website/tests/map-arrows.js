@@ -11,7 +11,7 @@ const books=[
   book('functions','Functions','relations'),
   book('equivalence','Equivalence Relations','relations','functions'),
   book('posets','Posets','functions'),
-  book('categories','Categories','functions','sets'),
+  book('categories','Categories','functions','sets','reals'),
   book('ordinals','Ordinals','posets','logic','relations'),
   book('cardinals','Cardinals','ordinals','posets')
 ];
@@ -19,7 +19,13 @@ window.liveCatalogue=render=>render(catalogue(books),new Map());
 mapPage();
 await wait(100);
 const cards=books.map(b=>({...b,rect:document.querySelector('.mapnode[href$="id='+b.id+'"]').getBoundingClientRect()}));
-const missing=new Set(books.flatMap(b=>b.parents.map(p=>p+'>'+b.id)));
+// Some incoming lists include ancestors. Keep both independent parents of
+// Categories but omit every shortcut, even across more than two levels.
+const missing=new Set([
+  'logic>sets','sets>relations','logic>arithmetic','arithmetic>reals',
+  'relations>functions','functions>equivalence','functions>posets',
+  'functions>categories','reals>categories','posets>ordinals','ordinals>cardinals'
+]);
 const ports=[];
 for(const line of document.querySelectorAll('.mapEdge')){
   const length=line.getTotalLength(),matrix=line.getScreenCTM();

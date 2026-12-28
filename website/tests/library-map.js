@@ -14,7 +14,7 @@ const publications=[
   book('logic','Logic'),
   book('sets','Sets',['logic']),
   book('relations','Relations',['logic','sets']),
-  book('functions','Functions',['logic','sets','old']),
+  {...book('functions','Functions',['logic','sets','old']),parents:['old','logic']},
   book('algebra','Algebra',[],['old']),
   book('analysis','Analysis',['logic','sets','old','functions']),
   book('independent','Independent work')
@@ -86,6 +86,7 @@ focus('');
 find('#includePrerequisites').click();
 assert(nodeIds()==='algebra,functions,independent,logic,relations,sets'&&edge('logic','sets')&&edge('sets','relations'),
   'Include the whole prerequisite chain without importing outside descendants');
+assert(edge('relations','functions')&&!edge('logic','functions'),'Including prerequisites added a shortcut');
 assert(membership(panel+' .mapOutside')==='logic,sets','Outside prerequisites must be marked');
 fits();
 focus('sets');
@@ -151,5 +152,13 @@ assert(nodeIds()==='functions'&&!find('#editLibrary')&&visible('#copyLibrary'),
   'A guest should see a single-theory map without owner actions');
 assert(!find('#mapDescription').textContent.includes('has no dependencies'),
   'Hidden prerequisites do not make the sole member independent');
+state.libraries[0]={...state.libraries[0],revision:2,name:'Chain endpoints',publicationIds:['logic','functions']};
+refresh();
+await until(()=>find('#libraryTitle')?.textContent==='Chain endpoints');
+if(!visible(panel))find('#libraryMap').click();
+await until(()=>visible('#diagramView'));
+find('#diagramView').click();
+assert(nodeIds()==='functions,logic'&&!edge('logic','functions'),
+  'Hiding the intermediate theories should not create a direct inheritance link');
 fits();
 return {width:innerWidth,library:4,withPrerequisites:6};

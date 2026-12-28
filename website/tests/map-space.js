@@ -16,6 +16,8 @@ const books=[
   book('sets','Sets',['old']),
   book('functions','Functions',['old','sets'])
 ];
+// Both the catalogue and the section response name the indirect parent.
+books[2].parents.push('old');
 books[0].structure='U';
 books[1].structure='S';
 books[1].standard=true;
@@ -56,6 +58,8 @@ const position=id=>node(id).style.transform;
 await until(()=>position('sets'));
 assert(!requests.length,'Opening 3D must not download all the manuscripts');
 assert(count('.spTheory')===3&&count('[data-kind="inherit"]')===2,'Incorrect overview');
+assert(edge('logic','sets')&&edge('sets','functions')&&!edge('logic','functions'),
+  'Only immediate parents should be linked after resolving edition aliases');
 assert(find('.spTheory .mapCounts').textContent==='4+6 formulators 0 axioms 2 theorems','Missing counts');
 assert(node('sets').querySelector('a').href.endsWith('id=sets'),'Missing edition link');
 assert(count('.spTheory .structureBadge')===2&&!node('logic').querySelector('.structureBadge'),
@@ -121,6 +125,7 @@ click('logic');
 await until(()=>edge('old:s2','functions:s1')?.getAttribute('d'));
 const route=edge('old:s2','functions:s1');
 assert(route.dataset.kind==='route'&&route.getAttribute('marker-end'),'Missing route arrow');
+assert(!edge('old','functions'),'Expansion restored an indirect inheritance arrow');
 assert(!edge('old:s1','functions:s1'),'Unrelated section included in the comparison');
 assert(node('old').querySelector('a').href.endsWith('id=old'),'Must open the exact inherited edition');
 assert(!node('old').querySelector('.standardBadge')&&!find('.spSection .structureBadge'),'Incorrect inherited badges');
@@ -144,6 +149,9 @@ control('collapse').click();
 assert(!count('.spSection')&&count('[data-kind="inherit"]')===2,'Collapse did not restore inheritance');
 find('#tableView').click();
 assert(!find('.spaceRoot')&&count('.mapTitle')===3,'List not restored');
+const row=find('.mapTitle[href$="id=functions"]').closest('.mapRow');
+assert(row.querySelector('a[href$="id=sets"]')&&!row.querySelector('a[href$="id=logic"]'),
+  'The list should show only the immediate parent of Functions');
 find('#diagramView').click();
 assert(count('.mapEdge')===2,'2D not restored');
 return {width:innerWidth,requests};

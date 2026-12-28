@@ -582,7 +582,7 @@ async function algebra(){
 }
 
 async function pointedVarieties(){
-  const {pointedSources}=await import('./pointed-source.mjs');
+  const {pointedSources,pointedMapComplete}=await import('./pointed-source.mjs');
   const {installCategory}=await import('./category-deploy.mjs');
   const sources=await pointedSources(tmp);
   if(mode==='--check-pointed'){
@@ -593,6 +593,17 @@ async function pointedVarieties(){
   writePagesConfig();
   configureCloudflare();
   await installCategory({sources,tmp,...maintenanceDB('pointed'),retryMode:mode});
+  console.log('All four editions verified in D1.');
+  const site='https://ada-library.pages.dev';
+  try{
+    const result=await fetch(site+'/api/publications?map=1',{cache:'no-store',signal:AbortSignal.timeout(15000)});
+    if(result.ok&&pointedMapComplete(await result.json(),sources))
+      console.log('The public theory map shows all four editions in dependency order.');
+    else console.warn('The public theory map has not confirmed all four editions. Refresh the map to check.');
+  }catch{
+    console.warn('Could not reach the public theory map to verify visibility. The editions are saved.');
+  }
+  console.log('Theory map · '+site+'/map?focus='+encodeURIComponent(sources.at(-1).id));
 }
 
 async function main() {

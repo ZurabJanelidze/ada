@@ -65,5 +65,16 @@ export function reviewedRH(){
       target:'1.127',name:'The reduction through single lifts at good twists with arbitrary formulators'
     });
   }
+  if(existsSync(pathOf('RH_Selmer_Twisting.ada'))){
+    assert(editions.length===6,'RH_Selmer_Twisting.ada needs its reviewed predecessor RH_Few_Congruences.ada.');
+    editions.push({
+      file:'RH_Selmer_Twisting.ada',id:'eeb5d835-1f99-41a5-b2bd-711d95a96fd0',n:174,
+      release:'29970125212aed828d9720b30f28abb4f2f6e9fbc6258489874cb293584afe30',
+      bodyHash:'d767c439a5c9551c18a836448c49d531e460af2bb6d8a7dd8fa6b040970ed9e8',
+      preparedHash:'131ac64dffa48a75c43c64e6260e4fbe5ebca29ec8d7aefdf0670afa69c018a5',
+      digest:'e00b9a27dff9cc3dd34c4e4410ec2a8e6b15ed51ff4f811a53f3e80ddc868537',
+      target:'1.172',name:'The reduction through twists with few congruences with arbitrary formulators'
+    });
+  }
   return editions;
 }

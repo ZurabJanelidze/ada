@@ -72,7 +72,7 @@ export async function categoryInsert(item){
   const draftId=hex(draft?.id??item.newDraftId??randomUUID()),stamp=hex(new Date().toISOString());
   const prior=item.prior,edition=item.edition??1;
   assert(positive(edition)&&(prior ? !draft&&identifier(prior.id)&&identifier(prior.series)&&
-    digest(prior.hash)&&prior.edition===1&&edition===2 : edition===1),'Unexpected edition history.');
+    digest(prior.hash)&&positive(prior.edition)&&edition===prior.edition+1 : edition===1),'Unexpected edition history.');
   const family=prior?hex(prior.series):draftId;
   requireRow('EXISTS(SELECT 1 FROM accounts a JOIN workspace_unlimited w ON w.owner=a.id WHERE a.id='+
     owner+' AND a.username='+author+')');
@@ -89,12 +89,17 @@ export async function categoryInsert(item){
       'SELECT 1 FROM publications q WHERE coalesce(q.series_id,q.draft_id)='+family+
       ' AND q.edition>p.edition))');
   }
-  requireRow('NOT EXISTS(SELECT 1 FROM publications p JOIN drafts d ON d.id=p.draft_id '+
-    'LEFT JOIN publication_covers c ON c.publication_id=p.id WHERE p.id='+id+
-    ' OR p.draft_id='+draftId+' OR p.series_id='+draftId+' OR ((p.author='+author+' OR d.owner='+owner+')'+
-    (prior?' AND p.id<>'+hex(prior.id):'')+' AND ('+
-    'p.manuscript_hash='+hex(hash)+' OR lower(trim(p.title))=lower('+title+') OR '+
-    "lower(trim(json_extract(c.cover,'$.title')))=lower("+title+'))))');
+  // Earlier editions in this same series may share the title. A duplicate
+  // manuscript or an identically named independent series is a conflict.
+  const otherSeries=prior?'coalesce(p.series_id,p.draft_id)<>'+family:'1';
+  requireRow(`NOT EXISTS(SELECT 1 FROM publications p JOIN drafts d ON d.id=p.draft_id
+    LEFT JOIN publication_covers c ON c.publication_id=p.id
+    WHERE p.id=${id} OR p.draft_id=${draftId} OR p.series_id=${draftId}
+      OR ((p.author=${author} OR d.owner=${owner}) AND (
+        p.manuscript_hash=${hex(hash)} OR (${otherSeries} AND (
+          lower(trim(p.title))=lower(${title}) OR lower(trim(json_extract(c.cover,'$.title')))=lower(${title})
+        ))
+      )))`);
   for(const d of dependencies){
     assert(identifier(d.id)&&positive(d.edition)&&digest(d.manuscript_hash),'Invalid dependency metadata.');
     requireRow('EXISTS(SELECT 1 FROM publications WHERE id='+hex(d.id)+' AND title='+value(d.title)+

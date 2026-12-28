@@ -3,13 +3,37 @@
 (() => {
   'use strict';
 
+  // Remove shortcuts in inheritance only. Edition aliases can introduce
+  // cycles, so keep the links in a cycle for the existing list fallback.
+  window.adaMapHierarchy = books => {
+    const parents=new Map(books.map(t=>[t.slug,t.parentIds]));
+    const cache=new Map();
+    function ancestors(id) {
+      if (!cache.has(id)) {
+        const reached=new Set(parents.get(id));
+        for (const p of reached) for (const next of parents.get(p)||[]) reached.add(next);
+        cache.set(id,reached);
+      }
+      return cache.get(id);
+    }
+    return books.map(t=>{
+      const ids=t.parentIds;
+      if (ids.length<2 || ancestors(t.slug).has(t.slug)) return t;
+      const direct=ids.filter(id=>!ids.some(other=>other!==id &&
+        ancestors(other).has(id) && !ancestors(id).has(other)));
+      return direct.length===ids.length?t:{...t,parentIds:direct};
+    });
+  };
+
   // Project the catalogue onto the editions in view. Keep ancestorIds as
   // published so the section reader can still identify the exact citation.
   window.adaMapProjection = (all, aliases, members=null, includePrerequisites=false) => {
     const latest = id => aliases.get(id) || id;
     const links = (ids,slug) => [...new Set(ids.map(latest))].filter(id=>id!==slug);
-    const projected = all.map(t=>({...t, parentIds:links(t.parentIds,t.slug),
-      extends:links(t.extends||[],t.slug)}));
+    // Reduce before filtering. Omitting an intermediate from a library
+    // must not turn an indirect relationship into a direct arrow.
+    const projected = window.adaMapHierarchy(all.map(t=>({...t, parentIds:links(t.parentIds,t.slug),
+      extends:links(t.extends||[],t.slug)})));
     let books=projected, outside=0;
     if (members) {
       const selected=new Set(members.map(latest)), closure=new Set(selected);

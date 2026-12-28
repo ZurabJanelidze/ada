@@ -56,7 +56,7 @@
       <div class="am-block">
         <div class="am-row"><h2>Layers</h2><button id="am-overview">Overview</button></div>
         <div class="am-layer">
-          <label title="From each parent to its visible children"><input type="checkbox" id="am-hierarchy" checked>Hierarchy<i class="am-arrow am-tree"></i></label>
+          <label title="From a theory to its contents and to theories that inherit it directly"><input type="checkbox" id="am-hierarchy" checked>Hierarchy<i class="am-arrow am-tree"></i></label>
           <select id="am-hierarchy-direction" aria-label="Hierarchy direction">
             <option value="all">All</option><option value="outgoing">Outgoing</option><option value="incoming">Incoming</option>
           </select>
@@ -95,14 +95,14 @@
   <dialog id="am-dialog" aria-labelledby="am-controls-heading">
     <div class="am-row"><h2 id="am-controls-heading">Using the mapper</h2><button data-icon="x" aria-label="Close help"></button></div>
     <h3>Explore a theory</h3>
-    <p>Choose a published edition or open a local .ada file. The purple node is your starting point. Each green node inherits its parent directly. Expand it to see the next generation above it. A theory with several parents appears once, linked to each open parent. Red theory nodes are prerequisites.</p>
+    <p>Choose a published edition or open a local .ada file. The purple node is your starting point. Red theory nodes are immediate prerequisites. Green nodes inherit their parent directly. Expand either kind to follow inheritance one step at a time. A shared theory appears once, linked to each open parent.</p>
     <p>Click a node for its source and links. A ring marks a branch. Double-click or double-tap to open or close it. Small coloured satellites show the parts of a statement. Expand it to inspect each part.</p>
     <h3>Move through space</h3>
     <p>Drag the background to rotate. Scroll or pinch to zoom. Use the pan tool, two fingers or the right mouse button to pan. Drag a node to move its branch. Hold Alt to move it in depth.</p>
     <h3>Work on several branches</h3>
     <p>Shift-click to change the selection or Shift-drag to add a rectangle. On a touch screen use the box tool. Choose one level or all levels, then expand or collapse. With no selection the commands apply to the whole map. Overview restores the initial arrangement.</p>
     <h3>Follow the arrows</h3>
-    <p>Gold hierarchy arrows point from each parent to its children. Cyan dependence arrows point from a closed branch to a branch it relies on. Pink direct citations point from a visible step to the result or formulator it uses.</p>
+    <p>Gold hierarchy arrows point from a theory to its contents and to each theory that inherits it directly. If A inherits B and B inherits C, the arrows are C → B → A. Cyan dependence arrows point from a closed branch to a branch it relies on. Pink direct citations point from a visible step to the result or formulator it uses.</p>
     <p>Choose a direction separately for each layer. Outgoing shows arrows starting at a selected node. Incoming shows arrows ending there. With no selection, hover over a node to preview its arrows. All shows the entire layer.</p>
     <p>Dependence combines citations into one arrow per direction between closed branches. Click the count beside a dependency to list its citations. Choose one to reveal both endpoints.</p>
     <h3>Keyboard</h3>
@@ -113,9 +113,9 @@
 <noscript>Enable JavaScript to explore arguments in 3D.</noscript>
 <script src="data/catalogue.js"></script>
 <script src="assets/app.js?v=48"></script>
-<script src="assets/argument-loader.js?v=2"></script>
-<script src="assets/argument-graph.js?v=3"></script>
-<script src="assets/argument-space.js?v=3"></script>
-<script src="assets/argument-map.js?v=3"></script>
+<script src="assets/argument-loader.js?v=3"></script>
+<script src="assets/argument-graph.js?v=4"></script>
+<script src="assets/argument-space.js?v=4"></script>
+<script src="assets/argument-map.js?v=4"></script>
 </body>
 </html>

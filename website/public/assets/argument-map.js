@@ -167,20 +167,24 @@
     more.onclick=fill;fill();
   }
   function contents(node){
-    let hidden=0;
-    const children=node.children.filter(id=>{
-      if(graph.open.has(node.id)||graph.nodes.get(id).kind!=='inheritor')return true;
-      hidden++;
-      return false;
-    });
-    if(hidden){
-      const label=hidden===1?'1 inheriting theory':format(hidden)+' inheriting theories';
+    const imports=[],inheritors=[],children=[];
+    if(node.kind==='inheritor')for(const id of node.parents||[node.parent])imports.push([id]);
+    if(node.kind==='import')for(const id of node.parents||[node.parent])inheritors.push([id]);
+    for(const id of node.children){
+      const kind=graph.nodes.get(id).kind;
+      if(kind==='import')imports.push([id]);
+      else if(kind==='inheritor')inheritors.push([id]);
+      else children.push([id]);
+    }
+    linkList('Inherits',imports);
+    if(node.kind!=='import'&&inheritors.length&&!graph.open.has(node.id)){
+      const label=inheritors.length===1?'1 inheriting theory':format(inheritors.length)+' inheriting theories';
       const expand=element('button','Expand to see '+label,'am-jump');
       expand.prepend(dot('inheritor'));
       expand.onclick=()=>toggle(node.id);
       detail.append(expand);
-    }
-    linkList('Contents',children.map(id=>[id]));
+    }else linkList('Inherited by',inheritors);
+    linkList('Contents',children);
   }
   function updateControls(){
     const ids=graph.selected,count=ids.size;
@@ -216,7 +220,7 @@
         if(parent)parents.add(parent);
       }
       if(parents.size){
-        const up=element('button','Select parent branches ('+format(parents.size)+')','am-jump');
+        const up=element('button','Select enclosing branches ('+format(parents.size)+')','am-jump');
         up.onclick=()=>select(parents);
         detail.append(up);
       }
@@ -232,7 +236,7 @@
     const locate=element('button','Centre');
     locate.onclick=()=>space.focus(id);
     row.append(locate);
-    if(n.parent!=null){
+    if(n.parent!=null&&n.kind!=='import'&&n.kind!=='inheritor'){
       const up=element('button','Go to parent');
       up.onclick=()=>jump(n.parent);
       row.append(' · ',up);
@@ -250,7 +254,6 @@
       if(p.from===id&&(!p.direct||p.citations+p.formulators>1))targetsOut.push([p.to,note]);
       if(p.to===id&&(!p.direct||p.citations+p.formulators>1))targetsIn.push([p.from,note]);
     }
-    if(n.parents)linkList('Parent branches',n.parents.map(p=>[p]));
     linkList('Cites',outgoing);
     linkList('Cited by',incoming);
     linkList('Depends on',targetsOut,other=>[id,other]);
@@ -394,7 +397,7 @@ Conclude by Theorem 1.10 with a: R(a,a). QED.`;
         await new Promise((resolve,reject)=>{
           const tag=document.createElement('script');
           tag.onload=resolve;tag.onerror=()=>reject(Error('The argument parser could not be loaded.'));
-          tag.src='assets/argument-'+name+'.js?v=2';document.head.append(tag);
+          tag.src='assets/argument-'+name+'.js?v=3';document.head.append(tag);
         });
       }
       signal.throwIfAborted();
@@ -402,7 +405,7 @@ Conclude by Theorem 1.10 with a: R(a,a). QED.`;
     };
     if(location.protocol==='file:'||!globalThis.Worker)return fallback();
     return new Promise((resolve,reject)=>{
-      worker=new Worker('assets/argument-worker.js?v=2');
+      worker=new Worker('assets/argument-worker.js?v=3');
       const active=worker;
       signal.addEventListener('abort',()=>{active.terminate();reject(signal.reason)},{once:true});
       active.onmessage=({data})=>data.error?reject(Error(data.error)):resolve(data.model);

@@ -181,6 +181,9 @@ test('the API identifies immediate parents in older publications with incomplete
   const {documents} = structuredClone(await api.published('a',rows));
   assert.deepEqual(documents[2].imports,['a','b']);
   assert.deepEqual(documents[2].directParents,['b']);
+  const top = structuredClone(await api.published('c',rows));
+  assert.deepEqual(top.documents.map(d => [d.id,d.directParents]),[['c',['b']],['a',[]],['b',['a']]]);
+  assert.deepEqual(top.documents[2].imports,[],'Recover hierarchy without inventing parser bindings');
 });
 
 test('a missing intermediate is recovered from an embedded copy or its disconnected branch is omitted', async () => {

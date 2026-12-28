@@ -183,6 +183,13 @@
       const doc = bind({id, title:text(item.title) || p?.title || item.alias, version:p?.version,
         role:'import', source:normalize(item.source), boolean:!!item.useBoolean,
         displays:item.displays, branch:item.branch}, item.parents || []);
+      // Older publications sometimes omit the nested aliases. Recover
+      // hierarchy only from exact editions already bound in this file.
+      // Do not change the parser's aliases or substitute a newer edition.
+      if (edition && !item.parents?.length && !item.boundAncestors && Array.isArray(p?.parents)) {
+        doc.directParents = p.parents.filter(parent => ancestry.has(parent) && parent !== id);
+        ancestry.set(id, [...new Set(doc.directParents.flatMap(parent => [parent, ...ancestry.get(parent)]))]);
+      }
       aliases.set(item.alias, {id, alias:item.alias, names:item.names || {}});
       list.push(doc);
     }
