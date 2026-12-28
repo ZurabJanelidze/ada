@@ -119,6 +119,7 @@ test('depth follows repeated uses and shared premises across alias namespaces as
   assert.deepEqual([...depths.needed],['base']);
   assert.equal(a.depthUnits,3n);
   assert.equal(d.depthUnits,null);
+  assert.equal(d.substantialityUnits,null);
   assert.equal(d.depthPending,true);
   depths.receive(base,scores(base,{values:{2:proof(6),3:proof(10)},citations:{2:['P.2'],3:['P.3']}}));
   assert.deepEqual([...depths.needed],['older']);
@@ -126,6 +127,7 @@ test('depth follows repeated uses and shared premises across alias namespaces as
   const changed=depths.receive(old,scores(old,{values:{2:proof(4)},citations:{2:[]}}));
   assert.deepEqual([...changed],['m']);
   assert.deepEqual([a,b,c,d].map(n=>n.depthUnits),[3n,24n,18n,66n]);
+  assert.deepEqual([a,b,c,d].map(n=>n.substantialityUnits),[9n,96n,90n,396n]);
   assert.equal(d.depthPending,false);
   assert.equal(depths.needed.size,0);
 });
@@ -137,6 +139,7 @@ test('missing and cyclic dependencies prevent partial scores without affecting i
   depths.receive(plan,scores(plan,{values:Object.fromEntries(order.map(n=>[n.address,proof(n.address==='4'?null:7)])),
     citations:{1:['2'],2:['1'],3:['1','5'],4:[],5:[],6:['4'],7:['Typo.5'],8:['Missing.5'],9:['91']}}));
   assert.deepEqual(order.map(n=>n.depthUnits),[null,null,null,null,7n,null,null,null,null]);
+  assert.deepEqual(order.map(n=>n.substantialityUnits),[null,null,null,null,49n,null,null,null,null]);
   assert.ok(!order.some(n=>n.depthPending));
 });
 
@@ -149,4 +152,20 @@ test('deep chains use exact hundredths without recursion or expanding the citati
   const last=claim('x','12000');
   proofDepths({order:[last]},['x']).receive(plan,scores(plan,{values,citations}));
   assert.equal(last.depthUnits,2n**12000n-1n);
+  assert.equal(last.substantialityUnits,2n**12000n-1n);
+});
+
+test('substantiality multiplies proof complexity by depth, preserving all four decimal places',()=>{
+  const plan={id:'x'},order=[claim('x','1'),claim('x','2')];
+  const depths=proofDepths({order},['x']);
+  const score=(a,b)=>scores(plan,{values:{1:proof(a),2:proof(b)},citations:{1:[],2:['1','1']}});
+  depths.receive(plan,score(20,30));
+  assert.equal(order[0].substantialityUnits,400n);  // 0.20 × 0.20
+  assert.equal(order[1].depthUnits,70n);
+  assert.equal(order[1].substantialityUnits,2100n); // 0.70 × 0.30
+  depths.receive(plan,score(21,28));
+  assert.equal(order[1].depthUnits,70n);
+  assert.equal(order[1].substantialityUnits,1960n);
+  depths.receive(plan,score(1,1));
+  assert.equal(order[1].substantialityUnits,3n);    // 0.03 × 0.01
 });

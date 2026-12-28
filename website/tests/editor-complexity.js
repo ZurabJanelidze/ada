@@ -24,6 +24,7 @@ for(const event of ['input','change'])limit.dispatchEvent(new Event(event,{bubbl
 view.dispatch({changes:{from:0,to:view.state.doc.length,insert:original},selection:{anchor:original.length}});
 await until(()=>idle()&&source()===original);
 const bar=i=>document.querySelectorAll('#am-chart .ac-bar')[i];
+const substantiality=()=>q('#am-chart [data-metric=substantialityUnits]').click();
 const total=()=>id('am-chart-total')?.textContent;
 async function chart(){
  id('theoryMenu').click();
@@ -46,6 +47,9 @@ id('am-chart-fit').click();
 assert(!q('#am-chart [data-metric=complexityUnits],#am-chart [data-column=complexityUnits]'),'No combined ranking');
 q('#am-chart [data-metric=depthUnits]').click();
 assert(bar(0).title.includes('Depth 0.08')&&id('am-chart-fit').getAttribute('aria-pressed')==='true','Depth keeps zoom');
+substantiality();
+assert(bar(0).title.includes('Substantiality 0.0064')&&bar(1).title.includes('Substantiality 0.0016'),
+ 'Square proof complexity when no other theorem is used');
 bar(0).click();
 assert(!id('am-chart-improve').disabled,'Eligible proof');
 id('am-chart-improve').click();
@@ -56,10 +60,15 @@ id('applyShorter').click();
 await until(()=>idle()&&source()!==original,30000);
 await chart();
 assert(total().includes('0.31')&&bar(0).title.includes('0.04'),'Chart stale after improvement '+total());
+substantiality();
+assert(bar(0).title.includes('Substantiality 0.0016'),'Recompute product after proof improvement');
 id('am-chart-close').click();
 view.dispatch({changes:{from:view.state.doc.length,insert:'\nTheorem 1.7. For any x, Q(x).'}});
 await chart();
 assert(total().includes('incomplete')&&bar(0).title.includes('0.04'),'An unfinished claim must leave known scores available');
+substantiality();
+assert([...document.querySelectorAll('#am-chart .ac-bar')].some(b=>b.title.includes('1.7')&&b.title.includes('Pending')),
+ 'Unfinished proof has no product');
 id('am-chart-close').click();
 const repeated=source().split('Theorem 1.7.')[0]+[
  'Theorem 1.7. Q(a).',
@@ -74,5 +83,10 @@ q('[data-metric=depthUnits]').click();await frame();
 assert(bar(0).title.includes('1.8')&&bar(0).title.includes('Depth 0.18')&&bar(1).title.includes('Depth 0.14'),
  'Repeated and transitive uses '+[bar(0).title,bar(1).title,total()]);
 assert(bar(2).title.includes('Depth 0.04')&&bar(4).title.includes('No proof'),'Axioms carry no independent proof cost');
+substantiality();await frame();
+assert(bar(0).title.includes('1.7')&&bar(0).title.includes('Substantiality 0.0084')&&
+ bar(1).title.includes('1.8')&&bar(1).title.includes('Substantiality 0.0072'),
+ 'Products reverse the depth order even though both round to 0.01');
+assert(bar(4).title.includes('No proof')&&q('#am-chart tbody tr').cells[4].title==='0.0084','Table and chart agree');
 assert(id('am-chart-fit').getAttribute('aria-pressed')==='true'&&source()===repeated,'Keep zoom and draft');
-return {width:innerWidth,local:0.35,improved:0.31,incomplete:true,depth:0.18};
+return {width:innerWidth,local:0.35,improved:0.31,incomplete:true,depth:0.18,substantiality:0.0084};

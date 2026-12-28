@@ -22,28 +22,31 @@ await input.onchange({target:input});
 await until(idle);
 const cm=q('.cm-content'),view=cm.cmView?.view||cm.cmView?.rootView?.view||cm.cmTile?.root?.view;
 const seen=[],post=Worker.prototype.postMessage;
+let measuringProduct=false;
 Worker.prototype.postMessage=function(message,...rest){
   if(message.plan?.lines)seen.push(message.plan.id);
+  if(message.plan?.id==='Middle')measuringProduct=q('#am-chart .ac-bar').title.includes('Measuring');
   return post.call(this,message,...rest)
 };
 async function rank(){
   const before=view.state.doc;
   id('theoryMenu').click();id('theoryComplexity').click();
-  q('[data-metric=depthUnits]').click();
+  q('[data-metric=substantialityUnits]').click();
   id('am-chart-fit').click();
-  await until(()=>!id('am-chart-total').textContent.includes('Measuring')&&!q('.ac-depth').textContent.includes('Measuring'),45000);
-  const rows=[...q('#am-chart tbody').rows].map(r=>[...r.cells].slice(2,4).map(c=>c.textContent).join('/'));
+  await until(()=>!id('am-chart-total').textContent.includes('Measuring')&&!q('#am-chart .ac-bar').title.includes('Measuring'),45000);
+  const rows=[...q('#am-chart tbody').rows].map(r=>[...r.cells].slice(2,5).map(c=>c.title||c.textContent).join('/'));
+  assert(q('#am-chart .ac-bar').title.includes('Substantiality '+rows[0].split('/')[2]),'Bar updated after inherited measurement');
   assert(view.state.doc===before,'Measuring edited the draft');
   assert(id('am-chart-fit').getAttribute('aria-pressed')==='true','Lost zoom while measuring parents');
   return rows.join(',');
 }
 const first=await rank();
-assert(first==='0.04/0.18','Inherited proof twice via Middle, then once via Draft. Got '+first);
+assert(measuringProduct&&first==='0.04/0.18/0.0072','Inherited proof twice via Middle, then once via Draft. Got '+first);
 assert(seen.join()==='editor:draft,Middle,Base','Unrelated inherited proofs '+seen.join());
 id('am-chart-close').click();
 assert(await rank()===first&&seen.length===3,'Chart cache');
 id('am-chart-close').click();
 view.dispatch({changes:{from:view.state.doc.length,insert:'\nTheorem 4.2. Q(a).\nConclude as in Theorem 4.1. QED.'}});
 const after=await rank();
-assert(after==='0.04/0.22,0.04/0.18'&&seen.length===4,'Edited draft '+after+' '+seen.join());
+assert(after==='0.04/0.22/0.0088,0.04/0.18/0.0072'&&seen.length===4,'Edited draft '+after+' '+seen.join());
 return {first,after,seen};

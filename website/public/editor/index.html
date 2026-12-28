@@ -3351,7 +3351,7 @@ body:has(#am-chart[open]){overflow:hidden}
   color:var(--ink);background:white;font:14px/1.45 var(--ui);font-variant-numeric:tabular-nums;
   overscroll-behavior:contain;overflow:auto;
 }
-#am-chart[open]{display:flex;flex-direction:column}
+#am-chart[open]{display:flex;flex-direction:column;container-type:inline-size}
 #am-chart::backdrop{background:#090c29a8}
 #am-chart>*{flex:none}
 #am-chart :focus-visible{outline-offset:1px;outline-width:2px}
@@ -3458,7 +3458,9 @@ body:has(#am-chart[open]){overflow:hidden}
 .ac-list th{position:sticky;top:0;z-index:1;background:white;font-weight:600;color:var(--muted);font-size:12px}
 .ac-list th:first-child{width:68px}
 .ac-list th:nth-child(n+3){width:13%}
-.ac-list th:nth-child(4){width:17%}
+.ac-list th[data-column="depthUnits"]{width:16%}
+.ac-list th[data-column="substantialityUnits"]{width:max(17%,128px)}
+.ac-list th[data-column="statementUnits"]{width:max(13%,116px)}
 .ac-list td:nth-child(n+3){overflow-wrap:anywhere}
 .ac-list .ac-short{display:none}
 .ac-list :is(th,td):first-child{text-align:left;padding-left:var(--ac-pad);color:var(--muted)}
@@ -3472,6 +3474,7 @@ body:has(#am-chart[open]){overflow:hidden}
 .ac-list tbody tr:hover{background:var(--blush)}
 .ac-list button{display:block;text-align:left;width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media(max-width:950px){
+  .ac-metrics button{padding-inline:10px}
   .ac-list .ac-short{display:inline}
   .ac-list .ac-full{display:none}
 }
@@ -3484,7 +3487,7 @@ body:has(#am-chart[open]){overflow:hidden}
   #am-chart-book{flex:1}
   .ac-controls{flex-direction:column;gap:8px;align-items:stretch;padding-block:10px}
   .ac-metrics div{flex:1}
-  .ac-metrics button{flex:1;padding:5px 7px}
+  .ac-metrics button{flex:1 1 auto;padding:5px 7px}
   .ac-search{width:100%;height:34px}
   .ac-plot{padding:10px 10px 0;border-radius:9px}
   .ac-legend{gap:10px;font-size:11px}
@@ -3496,8 +3499,9 @@ body:has(#am-chart[open]){overflow:hidden}
   .ac-list table{font-size:12px}
   .ac-list th,.ac-list td{padding:9px 6px}
   .ac-list th:first-child{width:42px}
-  .ac-list th:nth-child(n+3){width:15%}
-  .ac-list th:last-child{width:max(17%,100px)}
+  .ac-list th:nth-child(n+3){width:14%}
+  .ac-list th[data-column="substantialityUnits"]{width:max(19%,105px)}
+  .ac-list th[data-column="statementUnits"]{width:max(17%,94px)}
   .ac-list th{font-size:11px}
 }
 @media(max-width:590px){
@@ -3516,16 +3520,31 @@ body:has(#am-chart[open]){overflow:hidden}
   .ac-list :is(th,td):first-child{padding-left:8px}
   .ac-list :is(th,td):last-child{padding-right:8px}
   .ac-list button{white-space:normal;overflow-wrap:anywhere}
-  .ac-list th:last-child{width:max(19%,82px)}
-  .ac-list th:nth-child(4){width:16%}
+  .ac-list th[data-column="substantialityUnits"]{width:94px}
+  .ac-list th[data-column="statementUnits"]{width:80px}
 }
-@media(max-width:370px){
+@media(max-width:400px){
   .ac-metrics>span{display:none}
-  .ac-list th:first-child{width:33px}
+  .ac-depth-view .ac-detail{align-items:stretch;flex-direction:column;gap:6px}
+  .ac-depth-view #am-chart-show{align-self:flex-end}
+  .ac-depth-view .ac-source strong{max-height:4.5em}
+}
+@media(max-width:389px){
+  .ac-metrics button{font-size:12px}
+  .ac-list th:first-child{width:30px}
   .ac-list th,.ac-list td{font-size:10px;padding-inline:2px}
   .ac-list :is(th,td):first-child{padding-left:5px}
   .ac-list :is(th,td):last-child{padding-right:5px}
-  .ac-list th:last-child{width:74px}
+  .ac-list th:nth-child(n+3){width:12%}
+  .ac-list th[data-column="substantialityUnits"]{width:86px}
+  .ac-list th[data-column="statementUnits"]{width:68px}
+}
+
+@container (max-width:315px){
+  .ac-metrics div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+  .ac-list table{min-width:320px}
+  .ac-tools button{width:25px}
+  #am-chart-fit{margin-left:2px;padding-inline:6px}
 }
 
 /* Keep the ranking independent of the editor's header and CodeMirror buttons. */
@@ -4175,11 +4194,15 @@ self.onmessage=async ({data})=>{
       const changed=new Set();
       for(const n of declarations){
         if(waiting.has(n.docId))continue;
-        const cost=costs.get(entry(n));
+        const proof=entry(n),cost=costs.get(proof);
         // A cycle or missing proof has no finite known depth.
         const value=cost&&!cost.left?cost.sum:null,pending=!!cost?.pending;
-        if(value!==n.depthUnits||pending!==n.depthPending)changed.add(n.docId);
+        // Both factors are integer hundredths. Preserve the full product
+        // in ten-thousandths, including when inherited proofs arrive later.
+        const product=value===null?null:value*proof.own;
+        if(value!==n.depthUnits||product!==n.substantialityUnits||pending!==n.depthPending)changed.add(n.docId);
         n.depthUnits=value;
+        n.substantialityUnits=product;
         n.depthPending=pending;
       }
       return changed;
@@ -4190,14 +4213,21 @@ self.onmessage=async ({data})=>{
 })();
 </script>
 <script>
-// Rank only the chosen edition's own declarations. The map and chart share
-// integer hundredths, including for ordering ties and computing tick marks.
+// Rank only the chosen edition's own declarations. Keep exact integer
+// scores through sorting and scaling, including products of two scores.
 (() => {
   'use strict';
   const numbers=new Intl.NumberFormat('en');
-  const format=n=>numbers.format(BigInt(n)/100n)+'.'+String(BigInt(n)%100n).padStart(2,'0');
-  const metrics={proofUnits:'Proof',depthUnits:'Depth',statementUnits:'Statement'};
-  const depthHelp='Depth adds the proof’s complexity and each cited theorem’s depth, once per use.';
+  const metrics={proofUnits:'Proof',depthUnits:'Depth',substantialityUnits:'Substantiality',statementUnits:'Statement'};
+  const depthMetrics={
+    depthUnits:'Depth adds the proof’s complexity and each cited theorem’s depth, once per use.',
+    substantialityUnits:'Substantiality = depth × proof complexity.'
+  };
+  const decimals=key=>key==='substantialityUnits'?4:2;
+  function format(n,key){
+    const places=decimals(key),unit=places===4?10000n:100n,value=BigInt(n);
+    return numbers.format(value/unit)+'.'+String(value%unit).padStart(places,'0');
+  }
   const columnWidth=58;
   const measured=n=>(typeof n==='bigint'||Number.isSafeInteger(n))&&n>=0;
   const element=(tag,text='',css='')=>{
@@ -4207,7 +4237,7 @@ self.onmessage=async ({data})=>{
     return el;
   };
   // A chain of repeated citations can outgrow even the floating-point
-  // exponent range. Keep the scale and ordering in integer hundredths.
+  // exponent range. Compute tick intervals in the active metric's units.
   function scale(value){
     const max=value>0?BigInt(value):0n,span=(max+3n)/4n;
     const base=10n**BigInt(String(span).length-1);
@@ -4215,13 +4245,18 @@ self.onmessage=async ({data})=>{
     return {step,count:Math.max(2,Number((max+step-1n)/step))};
   }
   // Only shorten display labels. Titles and the selected declaration
-  // retain every digit, including both decimals.
-  function compact(value,text,limit=7){
+  // retain every digit of the exact result.
+  function compact(value,text,key,limit=7){
     if(text.length<=limit)return text;
     const plain=text.replaceAll(',','');
     if(plain.length<=limit)return plain;
+    // Use ordinary decimal notation while a rounded label still fits.
+    if(key==='substantialityUnits'&&plain.length<=limit+2){
+      const shorter=format((BigInt(value)+50n)/100n).replaceAll(',','');
+      if(shorter.length<=limit)return shorter;
+    }
     const digits=String(value);
-    let exponent=digits.length-3,leading=Math.round(Number(digits.slice(0,4))/10);
+    let exponent=digits.length-1-decimals(key),leading=Math.round(Number(digits.slice(0,4))/10);
     if(leading===1000){leading=100;exponent++}
     return leading/100+'e'+exponent;
   }
@@ -4245,7 +4280,7 @@ self.onmessage=async ({data})=>{
         </div>
         <label class="ac-search">${glyph('search',16)}<input type="search" id="am-chart-find" placeholder="Find a declaration…" aria-label="Find a declaration"></label>
       </div>
-      <p id="am-chart-depth-help" hidden>${depthHelp}</p>
+      <p id="am-chart-depth-help" hidden></p>
       <section class="ac-plot" aria-labelledby="am-chart-axis">
         <div class="ac-legend">
           <h3 id="am-chart-axis"></h3>
@@ -4283,7 +4318,9 @@ self.onmessage=async ({data})=>{
         </table>
       </div>`;
     const get=s=>dialog.querySelector(s);
-    get('[data-metric="depthUnits"]').title=get('[data-column="depthUnits"]').title=depthHelp;
+    const help=get('#am-chart-depth-help');
+    for(const [key,description] of Object.entries(depthMetrics))
+      get('[data-metric="'+key+'"]').title=get('[data-column="'+key+'"]').title=description;
     const book=get('#am-chart-book'),search=get('#am-chart-find'),plot=get('.ac-plot'),
       grid=get('.ac-grid'),bars=get('.ac-bars'),scroller=get('.ac-scroll'),
       list=get('.ac-list'),rows=get('tbody'),nav=get('#am-chart-nav'),
@@ -4328,11 +4365,11 @@ self.onmessage=async ({data})=>{
       book.value=books.has(preferred)?preferred:graph.nodes.get(graph.root).docId;
     }
     function score(n,key){
-      if(measured(n[key]))return format(n[key]);
+      if(measured(n[key]))return format(n[key],key);
       if(waiting)return '…';
-      if(key==='proofUnits'||key==='depthUnits'){
+      if(key==='proofUnits'||depthMetrics[key]){
         if(n.proofPending)return 'Pending';
-        if(key==='depthUnits'&&measured(n.proofUnits))
+        if(depthMetrics[key]&&measured(n.proofUnits))
           return n.depthPending?'Measuring…':'Missing dependency';
         if(measured(n.complexityUnits))return 'No proof';
       }
@@ -4341,14 +4378,15 @@ self.onmessage=async ({data})=>{
     function scoreCell(n,key){
       const exact=score(n,key),cell=element('td',exact);
       if(measured(n[key])){
-        cell.textContent=compact(n[key],exact,14);
-        const narrow=compact(n[key],exact);
+        cell.textContent=compact(n[key],exact,key,14);
+        const narrow=compact(n[key],exact,key);
         if(narrow!==cell.textContent){
           cell.replaceChildren(element('span',cell.textContent,'ac-full'),element('span',narrow,'ac-short'));
         }
         cell.title=exact;
         cell.setAttribute('aria-label',exact);
       }
+      if(depthMetrics[key])cell.dataset.score=key;
       if(key==='depthUnits')cell.className='ac-depth';
       return cell;
     }
@@ -4440,7 +4478,9 @@ self.onmessage=async ({data})=>{
       bar.setAttribute('aria-pressed','true');
       row.setAttribute('aria-selected','true');
       const heading=get('.ac-source strong');
-      heading.textContent=heading.title=caption(n);
+      const factors=metric==='substantialityUnits'&&measured(n[metric])
+        ?' = '+score(n,'depthUnits')+' × '+score(n,'proofUnits'):'';
+      heading.textContent=heading.title=caption(n)+factors;
       heading.scrollTop=0;
       get('.ac-source p').textContent=n.statementText||n.text||'';
       get('.ac-source p').scrollTop=0;
@@ -4481,10 +4521,11 @@ self.onmessage=async ({data})=>{
         if(th.dataset.column===metric)th.setAttribute('aria-sort','descending');
         else th.removeAttribute('aria-sort');
       }
-      const depth=metric==='depthUnits';
-      get('#am-chart-depth-help').hidden=!depth;
-      get('#am-chart-axis').textContent=depth?'Proof depth':metrics[metric]+' complexity';
-      dialog.classList.toggle('ac-depth-view',depth);
+      help.textContent=depthMetrics[metric]||'';
+      help.hidden=!depthMetrics[metric];
+      get('#am-chart-axis').textContent=metric==='depthUnits'?'Proof depth':
+        metric==='substantialityUnits'?'Substantiality':metrics[metric]+' complexity';
+      dialog.classList.toggle('ac-depth-view',!!depthMetrics[metric]);
       get('.ac-area').hidden=get('.ac-list').hidden=get('.ac-detail').hidden=!items.length;
       get('.ac-empty').hidden=!!items.length;
       get('.ac-empty').textContent=all.length?'No matching declarations.':'This theory has no declarations.';
@@ -4493,9 +4534,13 @@ self.onmessage=async ({data})=>{
       const max=BigInt(count)*step;
       let gutter=5;
       for(let j=count;j>=0;j--){
-        const tick=BigInt(j)*step,exact=format(tick);
-        const label=compact(tick,step%100n===0n?exact.slice(0,-3):exact);
-        grid.append(element('span',label));
+        const tick=BigInt(j)*step,exact=format(tick,metric);
+        const short=metric==='substantialityUnits'?exact.replace(/\.?0+$/,''):
+          step%100n===0n?exact.slice(0,-3):exact;
+        const label=compact(tick,short,metric);
+        const mark=element('span',label);
+        mark.title=exact;
+        grid.append(mark);
         gutter=Math.max(gutter,label.length+1);
       }
       plot.style.setProperty('--ac-gutter',gutter+'ch');
@@ -4524,7 +4569,7 @@ self.onmessage=async ({data})=>{
         }else{
           fill.style.height=(Number(BigInt(v)*100000000n/max)/1000000)+'%';
           if(v>0)fill.style.minHeight='1px';
-          fill.append(element('span',compact(v,name)));
+          fill.append(element('span',compact(v,name,metric)));
         }
         bar.append(fill,element('span',stamp,'ac-label'));
         columns.append(bar);
@@ -4603,8 +4648,11 @@ self.onmessage=async ({data})=>{
         if(!update.depthChanged)return;
         // Another edition has supplied dependency depths. Avoid shifting
         // the proof chart or losing a user's place in the list.
-        if(metric!=='depthUnits'){
-          items.forEach((n,i)=>rows.children[i].querySelector('.ac-depth').replaceWith(scoreCell(n,'depthUnits')));
+        if(!depthMetrics[metric]){
+          items.forEach((n,i)=>{
+            for(const cell of rows.children[i].querySelectorAll('[data-score]'))
+              cell.replaceWith(scoreCell(n,cell.dataset.score));
+          });
           return;
         }
       }
@@ -151162,7 +151210,7 @@ function editorDepthPlans(declarations){
 function theoryComplexityControl(){
  const control=button('Complexity…',null,openTheoryComplexity);
  control.id='theoryComplexity';
- control.title='Rank the statements and proofs of this theory by complexity or proof depth';
+ control.title='Rank the statements and proofs of this theory by complexity, depth or substantiality';
  control.insertAdjacentHTML('afterbegin',complexityIcon('chart',18));
  return control
 }
@@ -159172,7 +159220,7 @@ Theorem P({(a)(b)(c)}).</pre>
  <p>Choose the default engine beside <b>Proof search time</b>. All engines use the same proof checker. <b>Leo</b> uses the v22 search order. <b>Anna v4</b> combines local rules, follows equations and can strengthen an induction predicate when an induction principle is available. <b>Cole</b> tries short proofs across several methods before searching deeper. <b>Lisa v1</b> uses Anna’s approach and tries Scoped rule chaining (Strategy 23) earlier. <b>Jake v1</b> searches for saturated proofs. He uses the structure of the goal and the number of places in each formulator to select relevant rules. Every use of a formulator must fill all its places. Declarations and substitution templates can still have open places. <b>Iris v2</b> recognises equality and disjunction by the structure of their inferences. She uses compressed expressions throughout automatic search and translates each solution into ordinary [ADA] steps for checking. Jake and Iris require saturated proofs. <b>Tess v1</b> uses kernel v60 to combine independent rewrites in one deduction. She can also derive several premises together on the way to one conclusion. To try another engine on the gaps, change engines after the current run and choose <b>Compute all proofs</b> again.</p>
  <p>Click the [ADA] portrait beside QED to open a proof certificate. It shows the engine, search time for that proof, deduction count, Fitch depth sum and recorded strategy tree. Milo’s suggestions appear separately. The proof check reflects the current verdict, including when you have deferred confirmation.</p>
  <p>Open the proof dropdown beside <b>Proof output</b>. Choose <b>No A</b> for handwritten proofs or other proofs without Ada generation credit, or <b>No S</b> for non-saturated proofs. Click the count to go to the next match. Each proof counts once per category. Gaps and inherited proofs are skipped. Unassessed proofs are excluded from the saturation count.</p>
- <p>Choose <b>Theory → Complexity</b> to see this draft’s own complexity and rank its declarations. Choose <b>Depth</b> to add the full depth of each theorem used, once per use, to the proof’s own complexity. Select a bar or row and choose <b>Improve proof</b>. You can also put the cursor in a proof and choose <b>Proof → Improve proof</b>. Each available engine tries the goal under your current time and badge settings. Review the old and new complexities before deciding whether to replace the proof.</p>
+ <p>Choose <b>Theory → Complexity</b> to see this draft’s own complexity and rank its declarations. Choose <b>Depth</b> to add the full depth of each theorem used, once per use, to the proof’s own complexity. <b>Substantiality</b> multiplies depth by proof complexity. Select a bar or row and choose <b>Improve proof</b>. You can also put the cursor in a proof and choose <b>Proof → Improve proof</b>. Each available engine tries the goal under your current time and badge settings. Review the old and new complexities before deciding whether to replace the proof.</p>
  <p>Open <b>Proof</b> for automatic checking, inserting steps, proof strategies and deleting proofs. <b>Check after search</b> is on initially. Turn it off to insert generated steps as unchecked text. Choose <b>Confirm</b> beside a theorem or <b>Recheck all</b> when ready. Publication still requires verification. <b>Find</b> and <b>Check</b> show the time spent searching and checking generated text. For one theorem, Find shows elapsed search time. For parallel searches on different theorems, it adds the time spent by each worker.</p>
  <p><b>Compute all proofs</b> looks for missing proofs in manuscript order and keeps written proofs and conjectures. <b>Proof search time</b> sets a shared limit of up to 10 hours, including local checking. The slider moves in seconds up to one minute, then in progressively larger steps. <b>Find proof</b> gives one theorem the full selected time, up to 10 hours. Changing the time during an individual search restarts that search. Moving the slider during a batch changes its total allowance and keeps the time already spent. The countdown starts after inherited theories are ready. The main search works in order with no individual timeout. It moves on when the engine finds a proof or exhausts its methods.</p>
  <p>In <b>Proof</b>, set <b>Parallel searches</b> from 1 to 8. Under <b>Engines by stream</b>, choose a different engine for each stream or leave it on <b>Default</b>. <b>Find proof</b> uses every stream on the selected theorem. With different engines, each first tries the entire theorem briefly. Iris and Tess each continue to search the complete goal independently. The other streams can tackle subgoals and exchange deductions. The editor checks the combined result. If several searches contributed, the certificate shows how many. Raising the slider from one restarts a solo search with the remaining time. For <b>Compute all proofs</b>, use <b>On the same proof</b> to choose how many slots work together on the current theorem, including the lead. For example, with four slots and two on the same proof, two can search ahead.</p>

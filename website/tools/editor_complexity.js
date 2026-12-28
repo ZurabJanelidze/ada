@@ -3,7 +3,7 @@
 function theoryComplexityControl(){
  const control=button('Complexity…',null,openTheoryComplexity);
  control.id='theoryComplexity';
- control.title='Rank the statements and proofs of this theory by complexity or proof depth';
+ control.title='Rank the statements and proofs of this theory by complexity, depth or substantiality';
  control.insertAdjacentHTML('afterbegin',complexityIcon('chart',18));
  return control
 }

@@ -1,11 +1,18 @@
-// Rank only the chosen edition's own declarations. The map and chart share
-// integer hundredths, including for ordering ties and computing tick marks.
+// Rank only the chosen edition's own declarations. Keep exact integer
+// scores through sorting and scaling, including products of two scores.
 (() => {
   'use strict';
   const numbers=new Intl.NumberFormat('en');
-  const format=n=>numbers.format(BigInt(n)/100n)+'.'+String(BigInt(n)%100n).padStart(2,'0');
-  const metrics={proofUnits:'Proof',depthUnits:'Depth',statementUnits:'Statement'};
-  const depthHelp='Depth adds the proof’s complexity and each cited theorem’s depth, once per use.';
+  const metrics={proofUnits:'Proof',depthUnits:'Depth',substantialityUnits:'Substantiality',statementUnits:'Statement'};
+  const depthMetrics={
+    depthUnits:'Depth adds the proof’s complexity and each cited theorem’s depth, once per use.',
+    substantialityUnits:'Substantiality = depth × proof complexity.'
+  };
+  const decimals=key=>key==='substantialityUnits'?4:2;
+  function format(n,key){
+    const places=decimals(key),unit=places===4?10000n:100n,value=BigInt(n);
+    return numbers.format(value/unit)+'.'+String(value%unit).padStart(places,'0');
+  }
   const columnWidth=58;
   const measured=n=>(typeof n==='bigint'||Number.isSafeInteger(n))&&n>=0;
   const element=(tag,text='',css='')=>{
@@ -15,7 +22,7 @@
     return el;
   };
   // A chain of repeated citations can outgrow even the floating-point
-  // exponent range. Keep the scale and ordering in integer hundredths.
+  // exponent range. Compute tick intervals in the active metric's units.
   function scale(value){
     const max=value>0?BigInt(value):0n,span=(max+3n)/4n;
     const base=10n**BigInt(String(span).length-1);
@@ -23,13 +30,18 @@
     return {step,count:Math.max(2,Number((max+step-1n)/step))};
   }
   // Only shorten display labels. Titles and the selected declaration
-  // retain every digit, including both decimals.
-  function compact(value,text,limit=7){
+  // retain every digit of the exact result.
+  function compact(value,text,key,limit=7){
     if(text.length<=limit)return text;
     const plain=text.replaceAll(',','');
     if(plain.length<=limit)return plain;
+    // Use ordinary decimal notation while a rounded label still fits.
+    if(key==='substantialityUnits'&&plain.length<=limit+2){
+      const shorter=format((BigInt(value)+50n)/100n).replaceAll(',','');
+      if(shorter.length<=limit)return shorter;
+    }
     const digits=String(value);
-    let exponent=digits.length-3,leading=Math.round(Number(digits.slice(0,4))/10);
+    let exponent=digits.length-1-decimals(key),leading=Math.round(Number(digits.slice(0,4))/10);
     if(leading===1000){leading=100;exponent++}
     return leading/100+'e'+exponent;
   }
@@ -53,7 +65,7 @@
         </div>
         <label class="ac-search">${glyph('search',16)}<input type="search" id="am-chart-find" placeholder="Find a declaration…" aria-label="Find a declaration"></label>
       </div>
-      <p id="am-chart-depth-help" hidden>${depthHelp}</p>
+      <p id="am-chart-depth-help" hidden></p>
       <section class="ac-plot" aria-labelledby="am-chart-axis">
         <div class="ac-legend">
           <h3 id="am-chart-axis"></h3>
@@ -91,7 +103,9 @@
         </table>
       </div>`;
     const get=s=>dialog.querySelector(s);
-    get('[data-metric="depthUnits"]').title=get('[data-column="depthUnits"]').title=depthHelp;
+    const help=get('#am-chart-depth-help');
+    for(const [key,description] of Object.entries(depthMetrics))
+      get('[data-metric="'+key+'"]').title=get('[data-column="'+key+'"]').title=description;
     const book=get('#am-chart-book'),search=get('#am-chart-find'),plot=get('.ac-plot'),
       grid=get('.ac-grid'),bars=get('.ac-bars'),scroller=get('.ac-scroll'),
       list=get('.ac-list'),rows=get('tbody'),nav=get('#am-chart-nav'),
@@ -136,11 +150,11 @@
       book.value=books.has(preferred)?preferred:graph.nodes.get(graph.root).docId;
     }
     function score(n,key){
-      if(measured(n[key]))return format(n[key]);
+      if(measured(n[key]))return format(n[key],key);
       if(waiting)return '…';
-      if(key==='proofUnits'||key==='depthUnits'){
+      if(key==='proofUnits'||depthMetrics[key]){
         if(n.proofPending)return 'Pending';
-        if(key==='depthUnits'&&measured(n.proofUnits))
+        if(depthMetrics[key]&&measured(n.proofUnits))
           return n.depthPending?'Measuring…':'Missing dependency';
         if(measured(n.complexityUnits))return 'No proof';
       }
@@ -149,14 +163,15 @@
     function scoreCell(n,key){
       const exact=score(n,key),cell=element('td',exact);
       if(measured(n[key])){
-        cell.textContent=compact(n[key],exact,14);
-        const narrow=compact(n[key],exact);
+        cell.textContent=compact(n[key],exact,key,14);
+        const narrow=compact(n[key],exact,key);
         if(narrow!==cell.textContent){
           cell.replaceChildren(element('span',cell.textContent,'ac-full'),element('span',narrow,'ac-short'));
         }
         cell.title=exact;
         cell.setAttribute('aria-label',exact);
       }
+      if(depthMetrics[key])cell.dataset.score=key;
       if(key==='depthUnits')cell.className='ac-depth';
       return cell;
     }
@@ -248,7 +263,9 @@
       bar.setAttribute('aria-pressed','true');
       row.setAttribute('aria-selected','true');
       const heading=get('.ac-source strong');
-      heading.textContent=heading.title=caption(n);
+      const factors=metric==='substantialityUnits'&&measured(n[metric])
+        ?' = '+score(n,'depthUnits')+' × '+score(n,'proofUnits'):'';
+      heading.textContent=heading.title=caption(n)+factors;
       heading.scrollTop=0;
       get('.ac-source p').textContent=n.statementText||n.text||'';
       get('.ac-source p').scrollTop=0;
@@ -289,10 +306,11 @@
         if(th.dataset.column===metric)th.setAttribute('aria-sort','descending');
         else th.removeAttribute('aria-sort');
       }
-      const depth=metric==='depthUnits';
-      get('#am-chart-depth-help').hidden=!depth;
-      get('#am-chart-axis').textContent=depth?'Proof depth':metrics[metric]+' complexity';
-      dialog.classList.toggle('ac-depth-view',depth);
+      help.textContent=depthMetrics[metric]||'';
+      help.hidden=!depthMetrics[metric];
+      get('#am-chart-axis').textContent=metric==='depthUnits'?'Proof depth':
+        metric==='substantialityUnits'?'Substantiality':metrics[metric]+' complexity';
+      dialog.classList.toggle('ac-depth-view',!!depthMetrics[metric]);
       get('.ac-area').hidden=get('.ac-list').hidden=get('.ac-detail').hidden=!items.length;
       get('.ac-empty').hidden=!!items.length;
       get('.ac-empty').textContent=all.length?'No matching declarations.':'This theory has no declarations.';
@@ -301,9 +319,13 @@
       const max=BigInt(count)*step;
       let gutter=5;
       for(let j=count;j>=0;j--){
-        const tick=BigInt(j)*step,exact=format(tick);
-        const label=compact(tick,step%100n===0n?exact.slice(0,-3):exact);
-        grid.append(element('span',label));
+        const tick=BigInt(j)*step,exact=format(tick,metric);
+        const short=metric==='substantialityUnits'?exact.replace(/\.?0+$/,''):
+          step%100n===0n?exact.slice(0,-3):exact;
+        const label=compact(tick,short,metric);
+        const mark=element('span',label);
+        mark.title=exact;
+        grid.append(mark);
         gutter=Math.max(gutter,label.length+1);
       }
       plot.style.setProperty('--ac-gutter',gutter+'ch');
@@ -332,7 +354,7 @@
         }else{
           fill.style.height=(Number(BigInt(v)*100000000n/max)/1000000)+'%';
           if(v>0)fill.style.minHeight='1px';
-          fill.append(element('span',compact(v,name)));
+          fill.append(element('span',compact(v,name,metric)));
         }
         bar.append(fill,element('span',stamp,'ac-label'));
         columns.append(bar);
@@ -411,8 +433,11 @@
         if(!update.depthChanged)return;
         // Another edition has supplied dependency depths. Avoid shifting
         // the proof chart or losing a user's place in the list.
-        if(metric!=='depthUnits'){
-          items.forEach((n,i)=>rows.children[i].querySelector('.ac-depth').replaceWith(scoreCell(n,'depthUnits')));
+        if(!depthMetrics[metric]){
+          items.forEach((n,i)=>{
+            for(const cell of rows.children[i].querySelectorAll('[data-score]'))
+              cell.replaceWith(scoreCell(n,cell.dataset.score));
+          });
           return;
         }
       }

@@ -135,11 +135,15 @@
       const changed=new Set();
       for(const n of declarations){
         if(waiting.has(n.docId))continue;
-        const cost=costs.get(entry(n));
+        const proof=entry(n),cost=costs.get(proof);
         // A cycle or missing proof has no finite known depth.
         const value=cost&&!cost.left?cost.sum:null,pending=!!cost?.pending;
-        if(value!==n.depthUnits||pending!==n.depthPending)changed.add(n.docId);
+        // Both factors are integer hundredths. Preserve the full product
+        // in ten-thousandths, including when inherited proofs arrive later.
+        const product=value===null?null:value*proof.own;
+        if(value!==n.depthUnits||product!==n.substantialityUnits||pending!==n.depthPending)changed.add(n.docId);
         n.depthUnits=value;
+        n.substantialityUnits=product;
         n.depthPending=pending;
       }
       return changed;

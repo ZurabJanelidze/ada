@@ -32,17 +32,28 @@ document.querySelector('[data-metric="depthUnits"]').click();
 assert(a.depthUnits===34n&&bar(0).title.includes('Depth 0.34'),'Continuation needs 1.9, which needs 1.7');
 assert(b.depthUnits===22n&&byLabel('Axiom 1.2 · identity').depthUnits===null,'Theorem-definition and axiom');
 assert(el('chart-axis').textContent==='Proof depth'&&document.querySelector('[data-column="depthUnits"]').getAttribute('aria-sort')==='descending','Rank by depth');
+const substantiality=()=>document.querySelector('[data-metric="substantialityUnits"]').click();
+substantiality();
+assert(el('chart').querySelector('.ac-source strong').textContent.includes('0.0748 = 0.34 × 0.22'),'Show both factors');
+assert(el('chart-axis').textContent==='Substantiality','Product axis');
+assert(a.substantialityUnits===748n&&b.substantialityUnits===484n,'Proof complexity times depth in ten-thousandths');
+assert(bar(0).title.includes('Substantiality 0.0748')&&bar(1).title.includes('Substantiality 0.0484'),'Rank tied proof complexities by their products');
+assert(document.querySelector('[data-column="substantialityUnits"]').getAttribute('aria-sort')==='descending','Rank by substantiality');
+assert(byLabel('Axiom 1.2 · identity').substantialityUnits===null&&bar(6).title.includes('No proof'),'No substantiality without a proof');
 document.querySelector('[data-metric="statementUnits"]').click();
 assert(bar(0).title.includes('0.21'),'Expression ranking');
 for(const selector of ['[data-metric]','[data-column]']){
   const names=Array.from(el('chart').querySelectorAll(selector),cell=>cell.textContent);
-  assert(names.join()==='Proof,Depth,Statement','Ranking controls and columns match '+names);
+  assert(names.join()==='Proof,Depth,Substantiality,Statement','Ranking controls and columns match '+names);
 }
-assert(el('chart').querySelector('tbody tr').cells.length===5,'Rank, declaration and three scores');
+assert(el('chart').querySelector('tbody tr').cells.length===6,'Rank, declaration and four scores');
 book.value='cycles';book.dispatchEvent(new Event('change',{bubbles:true}));
 assert(document.querySelectorAll('.ac-bar').length===2,'Switch theory');
 document.querySelector('[data-metric="depthUnits"]').click();
 assert(bar(0).title.includes('0.39')&&bar(1).title.includes('No proof'),'Inherited dependency 0.05 + 0.34');
+substantiality();
+assert(bar(0).title.includes('Substantiality 0.0195')&&el('chart').querySelector('tbody tr').cells[4].title==='0.0195',
+  'Inherited depth times local proof complexity');
 const search=el('chart-find');
 search.value='round trip';search.dispatchEvent(new Event('input'));
 assert(bar(0)&&!bar(1),'Search the ranking');
@@ -57,8 +68,12 @@ assert(el('chart-book').value==='cycles','Rank the selected inheritor');
 // A long ranking exercises subpixel columns on a phone without having
 // to load a published theory. The two metrics reverse the order.
 const nodes=new Map([['long',{kind:'root',docId:'long',label:'Long ranking'}]]);
-for(let j=0;j<364;j++)nodes.set(j,{id:j,docId:'long',declaration:true,kind:'theorem',
-  label:'Theorem 1.'+(j+1),text:j%2?'odd':'even',proofUnits:364-j,depthUnits:10n**400n+BigInt(j),statementUnits:j+1,complexityUnits:365});
+for(let j=0;j<364;j++){
+  const proofUnits=364-j,depthUnits=10n**400n+BigInt(j);
+  nodes.set(j,{id:j,docId:'long',declaration:true,kind:'theorem',
+    label:'Theorem 1.'+(j+1),text:j%2?'odd':'even',proofUnits,depthUnits,
+    substantialityUnits:BigInt(proofUnits)*depthUnits,statementUnits:j+1,complexityUnits:365});
+}
 ADAArgumentChart.open({graph:{root:'long',nodes},docId:'long',jump(){}});
 await frame();
 const pane=document.querySelector('.ac-scroll'),fit=el('chart-fit');
@@ -95,7 +110,11 @@ filter.value='';filter.dispatchEvent(new Event('input'));await frame();fitted(36
 document.querySelector('[data-metric="depthUnits"]').click();await frame();fitted(364);
 assert(bar(0).title.startsWith('Theorem 1.364')&&bar(0).title.endsWith('.63'),'Order and display exact large values');
 assert(!bar(0).firstChild.style.height.includes('NaN')&&parseFloat(bar(0).firstChild.style.height)>0,'Scale large depths');
+substantiality();await frame();fitted(364);
+assert(bar(0).title.startsWith('Theorem 1.1 ·')&&bar(363).title.endsWith('.0363'),'Exact large substantiality values');
+assert(parseFloat(bar(0).firstChild.style.height)>parseFloat(bar(363).firstChild.style.height),'Scale large products');
 el('chart-close').click();el('overview').click();el('complexity').click();await frame();
+substantiality();await frame();
 assert(document.documentElement.scrollWidth<=innerWidth,'No viewport overflow');
 assert(el('chart').getBoundingClientRect().width<=innerWidth,'Chart fits on screen');
 return {width:innerWidth,paths:g.nodes.get(g.root).complexityUnits,ranked:document.querySelectorAll('.ac-bar').length};
