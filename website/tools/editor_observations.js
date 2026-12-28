@@ -31,23 +31,13 @@ function observationOmissions(rows,show=showObservationSteps){
  const nums=displayNumbering(rows),prior=omissionCache.get(rows);
  const writer=active.displays.writer;
  if(writer==='ada')show=true;
- const confirmations=!show&&nums.hasObservations&&writer==='leo'?writerConfirmations(rows):null;
  // Publication downloads have only the recorded uses in the .ada file.
- const measured=typeof measuredStepUses==='function'?measuredStepUses(rows):undefined;
- if(prior?.nums===nums&&prior.measured===measured&&prior.show===show&&prior.confirmations===confirmations)return prior.ranges;
+ const measured=!show&&writer!=='leo'&&typeof measuredStepUses==='function'?measuredStepUses(rows):undefined;
+ if(prior?.nums===nums&&prior.measured===measured&&prior.show===show&&prior.writer===writer)return prior.ranges;
  const ranges=new Map(),hidden=ranges.hidden=new Set(),proofs=ranges.proofs=new Set();
- omissionCache.set(rows,{nums,measured,show,confirmations,ranges});
+ omissionCache.set(rows,{nums,measured,show,writer,ranges});
  if(show||!nums.hasObservations)return ranges;
- // The measuring reader tracks uses even when the author did not
- // name the premise. Keep qualified addresses distinct from local ones.
- const observations=observedAddresses(rows,nums.depthLabels);
  for(const [i,r] of rows.entries())if(!r.depth&&!r.hidden&&nums.kind(r)==='Observation')proofs.add(i);
- const saved=!measured&&active.displays.observationUses;
- let recorded;
- if(saved&&saved.source===depthDisplaySource(rows)){
-   const stamps=new Set(observations.values());
-   recorded=new Set(saved.steps.filter(([,stamp])=>stamps.has(stamp)).map(([step])=>step))
- }
  function hideRow(i){
    const row=rows[i];
    ranges.set(i,[{from:0,to:row.line.length}]);
@@ -71,6 +61,18 @@ function observationOmissions(rows,show=showObservationSteps){
      if(!ranges.has(at))ranges.set(at,[]);
      ranges.get(at).push({from:from-offset,to:to-offset})
    }
+ }
+ // Leo omits the proofs belonging to observations. Deductions using
+ // those observations remain visible, including measured or inherited uses.
+ if(writer==='leo')return ranges;
+ // The measuring reader tracks uses even when the author did not
+ // name the premise. Keep qualified addresses distinct from local ones.
+ const observations=observedAddresses(rows,nums.depthLabels);
+ const saved=!measured&&active.displays.observationUses;
+ let recorded;
+ if(saved&&saved.source===depthDisplaySource(rows)){
+   const stamps=new Set(observations.values());
+   recorded=new Set(saved.steps.filter(([,stamp])=>stamps.has(stamp)).map(([step])=>step))
  }
  let scope,group;
  // Most sentences already have a resolved citation list from the proof
@@ -121,34 +123,24 @@ function observationOmissions(rows,show=showObservationSteps){
  }
  // Suppress the proof frame only when a completed proof actually lost
  // every deduction. An empty draft or an unfinished step must stay editable.
- // Leo may also drop the introductory assumptions of a confirmed proof
- // whose deductions all disappeared. Resolve detached numbered arguments
- // through the same proof-of links used for checking, never by proximity.
- let layout;
- function entirelyOmitted(steps,claim,argument){
-   let omitted=false,setup=false;
+ function entirelyOmitted(steps){
+   let omitted=false;
    for(const s of steps){
      if(s.comment||s.cmd==='qed'||s.cmd==='proof'||!s.line.text.trim()||isComment(s.line.text))continue;
-     if(hidden.has(s))omitted=true;
-     else if(confirmations?.size&&s.cmd==='assume'&&!s.waiting&&!s.malformed)setup=true;
-     else return false
+     if(!hidden.has(s))return false;
+     omitted=true
    }
-   if(!omitted||!setup)return omitted;
-   if(argument!=null){
-     layout??=localLayout(rows,proofPlan(rows));
-     claim=layout.units[layout.owner[layout.plan.map[argument].at]]?.claim
-   }
-   return claim!=null&&proofClaim(rows[claim])&&writerConfirmed(rows,rows[claim])
+   return omitted
  }
  const emptyArguments=new Set();
  for(const [i,row] of rows.entries()){
    const g=row.paragraph;
-   if(g?.attached&&i===g.start&&g.closed&&!proofs.has(g.claim)&&entirelyOmitted(g.steps,g.claim)){
+   if(g?.attached&&i===g.start&&g.closed&&!proofs.has(g.claim)&&entirelyOmitted(g.steps)){
      proofs.add(g.claim);
      for(let j=g.start;j<=g.end;j++)hideRow(j)
    }
    if(!row.depth&&row.cmd==='proof'&&!hidden.has(row)&&rows[row.end]?.cmd==='qed'&&
-      entirelyOmitted(rows.slice(i+1,row.end),null,i)){
+      entirelyOmitted(rows.slice(i+1,row.end))){
      emptyArguments.add(i);
      for(let j=i;j<=row.end;j++)hideRow(j)
    }
@@ -177,8 +169,7 @@ function observationDecorations(state){
 const observationSteps=StateField.define({
  create:observationDecorations,
  update(previous,tr){
-   if(!tr.docChanged&&!tr.effects.some(e=>e.is(visualRefresh)||e.is(scoreRedraw)||
-      active.displays.writer==='leo'&&e.is(proofVerdicts)))return previous;
+   if(!tr.docChanged&&!tr.effects.some(e=>e.is(visualRefresh)||e.is(scoreRedraw)))return previous;
    retainRanks(tr);
    return observationDecorations(tr.state)
  },
@@ -203,7 +194,7 @@ function observationStepControl(){
    repaintTheoryScores(true)
  });
  buttonView.type='button';buttonView.id='showObservationSteps';
- buttonView.title='Reveal observation proofs and steps using observations in Notebook and Source';
+ buttonView.title='Reveal hidden proofs and deductions in Notebook and Source';
  buttonView.setAttribute('role','switch');buttonView.setAttribute('aria-checked',String(showObservationSteps));
  buttonView.append(el('span','switch'));
  return buttonView

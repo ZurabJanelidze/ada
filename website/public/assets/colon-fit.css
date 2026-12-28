@@ -3,3 +3,6 @@
 ada-colon{display:inline-block;width:max-content;max-width:100%;vertical-align:baseline;text-align:start}
 ada-colon:is([data-layout="display"],:state(display)){display:block;margin:.35em auto;text-align:center}
 ada-colon:is([data-layout="wrap"],:state(wrap)){display:block;overflow-wrap:anywhere}
+
+/* Variable prose spacing must never alter math or diagram geometry. */
+:is(.readingText,p):has(>ada-leo-fit)>:is(.formula,.display,ada-colon,.structureBadge,.leoProofEnd){word-spacing:normal;text-align-last:auto}

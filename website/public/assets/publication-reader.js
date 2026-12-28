@@ -2,12 +2,101 @@
    Links use source addresses. Numbering and names only affect captions. */
 (() => {
   'use strict';
+  // This hidden marker measures only its own column (including an open
+  // proof drawer). Nothing is inserted in a formula or a citation.
+  if(!customElements.get('ada-leo-fit'))customElements.define('ada-leo-fit',class extends HTMLElement{
+    connectedCallback(){
+      const parent=this.parentElement;
+      let width;
+      const update=()=>{
+        cancelAnimationFrame(this.frame);
+        this.frame=requestAnimationFrame(()=>{if(this.isConnected)this.fit(parent)})
+      };
+      this.resize=new ResizeObserver(([box])=>{
+        if(width!==box.contentRect.width){width=box.contentRect.width;update()}
+      });
+      this.resize.observe(parent);
+      document.fonts.ready.then(update)
+    }
+    disconnectedCallback(){cancelAnimationFrame(this.frame);this.resize?.disconnect()}
+    fit(parent){
+      if(!parent.clientWidth)return;
+      parent.style.wordSpacing=parent.style.textAlignLast='';
+      const style=getComputedStyle(parent),em=parseFloat(style.fontSize);
+      const rect=parent.getBoundingClientRect();
+      const col=parent.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight);
+      const right=rect.left+parent.clientLeft+parent.clientWidth-parseFloat(style.paddingRight);
+      const range=document.createRange();
+      function edge(node){
+        for(;node;node=node.previousSibling){
+          if(node.nodeType===Node.TEXT_NODE){
+            const n=node.data.trimEnd().length;
+            if(!n)continue;
+            range.setStart(node,0);range.setEnd(node,n);
+            return [...range.getClientRects()].at(-1)
+          }
+          if(node.getClientRects?.().length)return [...node.getClientRects()].at(-1)
+        }
+      }
+      // Count actual, visible word gaps on the target baseline. KaTeX
+      // also contains a hidden MathML copy, which must not affect this.
+      function gaps(end){
+        let count=0;
+        const walk=document.createTreeWalker(parent,NodeFilter.SHOW_TEXT);
+        while(walk.nextNode()){
+          const node=walk.currentNode;
+          if(node.parentElement.closest('.formula,.display,ada-colon,button,.structureBadge'))continue;
+          for(const m of node.data.matchAll(/\s+/g)){
+            range.setStart(node,m.index);range.setEnd(node,m.index+m[0].length);
+            const box=range.getBoundingClientRect();
+            if(box.width>0&&Math.abs(box.bottom-end.bottom)<em*.48)count++
+          }
+        }
+        return count
+      }
+      let reduce=0;
+      for(const item of parent.querySelectorAll(':scope>ada-colon,:scope>.formula')){
+        const colon=item.localName==='ada-colon',box=item.getBoundingClientRect();
+        if(colon&&box.width>=col-.5){item.dataset.layout='wrap';continue}
+        if(!colon&&box.left>rect.left+em*2)continue;
+        const before=()=>edge(item.previousSibling);
+        if(!before())continue;
+        const tail=item.nextSibling;
+        const stop=tail?.nodeType===Node.TEXT_NODE&&tail.data.match(/^[.,;:!?]+/);
+        let punctuation=0;
+        if(stop){
+          range.setStart(tail,0);range.setEnd(tail,stop[0].length);
+          punctuation=range.getBoundingClientRect().width
+        }
+        const spill=()=>before().right+em*.25-reduce+box.width+punctuation-right;
+        const over=spill();
+        if(!reduce&&over>0&&over<=Math.min(em*.7,col*.02)&&box.width<=Math.min(em*14,col*.38)){
+          const n=gaps(before());
+          if(n>=2&&(over+.25)/n<=em*.05){
+            reduce=(over+.25)/n;parent.style.wordSpacing=-reduce+'px';
+            if(spill()>.2){parent.style.wordSpacing='';reduce=0}
+          }
+        }
+        if(colon)item.dataset.layout=spill()>.2?'display':'inline'
+      }
+      // Only justify a near-full last line. Proof ends have their own
+      // floated marker at the right edge, and displays remain centered.
+      const last=parent.lastChild;
+      if(reduce||last?.matches?.('.leoProofEnd,.display,ada-colon:not([data-layout="inline"])'))return;
+      const end=edge(last),leftover=right-end?.right;
+      if(leftover>.2&&leftover<=em){
+        const count=gaps(end);
+        if(count>=2&&leftover/count<=em*.075)parent.style.textAlignLast='justify'
+      }
+    }
+  });
+
   const plain = runs => runs.map(r=>r.text ?? r.tex ?? (r.quad?' ':'')).join('').trim();
   const fold = text => text.normalize('NFKC').toLocaleLowerCase().replace(/\s+/g,' ');
   const authorLink = (id,stamp='') => 'publication.html?id='+encodeURIComponent(id)+(stamp?'#item-'+encodeURIComponent(stamp):'');
   const label = r => r.kind+(r.visible?' '+r.visible:'');
   const originsURL=new URL('reader-origins.js?v=10',document.currentScript.src);
-  const displayURL=new URL('reader-display.js?v=8',document.currentScript.src);
+  const displayURL=new URL('reader-display.js?v=9',document.currentScript.src);
   // The checker pins the original reader. All wiki editions share one
   // display reader for proof labels, with notation chosen per edition.
   const hasWriterSettings=displays=>!!displays?.writer||[1,2,3].includes(displays?.logicConvention);
@@ -384,12 +473,10 @@
     const excerpts=new Map(),redirects=new Map();
     if(displays?.writer!=='ada'&&[...captions.values()].includes('Observation')){
       const commands=new Map(verification.numbers.map((n,i)=>[n,verification.lines[i]]));
-      const implicit=observationUses(displays?.observationUses,rows,captions);
-      // A saved display choice can shorten only a matching edition. Proof
-      // badges and the splitter always take their data from the full text.
-      const saved=displays?.writer==='leo'&&displays.writerProofs;
-      const confirmed=Array.isArray(saved?.confirmed)&&saved.source===sourceSignature(rows.map(r=>r.line))?
-        new Set(saved.confirmed):null;
+      // Keep Leo's full proofs for all other results, regardless of
+      // whether a citation is explicit, inherited or recorded by the checker.
+      const retainUses=displays?.writer==='leo';
+      const implicit=retainUses?null:observationUses(displays?.observationUses,rows,captions);
       const omittedProofs=new Set();
       for(const e of entries){
         const observation=captions.get(rows[e.firstRow].num)==='Observation';
@@ -400,12 +487,13 @@
             excerpts.set(e.firstRow,statement.line)
           }
         }else{
+          if(retainUses)continue;
           e.proof=e.proof.flatMap(block=>visibleBlock(block,captions,commands,implicit,excerpts));
           if(e.proof.length===e.completeProof.length&&e.proof.every((block,i)=>block===e.completeProof[i]))continue
         }
         // Only shorten changed proofs. A remaining heading, argument opener
         // or closing QED alone does not warrant a Proof or Fitch drawer.
-        if(observation||!e.proof.some(block=>hasProofStep(block,commands,confirmed?.has(e.stamp)))){
+        if(observation||!e.proof.some(block=>hasProofStep(block,commands))){
           omittedProofs.add(rows[e.firstRow].num);
           e.proof=[];
           for(let i=e.firstRow+1;i<=e.lastRow;i++)excerpts.set(i,null)
@@ -508,15 +596,15 @@
         (stamps.has(pair[1])||captions.get(pair[1])==='Observation'))result.add(pair[0]);
     return result
   }
-  function hasProofStep({kind,row,runs},commands,omitSetup){
+  function hasProofStep({kind,row,runs},commands){
     if(!row||kind==='proofHeading')return false;
-    if(!row.steps)return row.cmd&&row.cmd!=='proof'&&row.cmd!=='qed'&&!(omitSetup&&row.cmd==='assume');
+    if(!row.steps)return row.cmd&&row.cmd!=='proof'&&row.cmd!=='qed';
     // Sentence destinations survive filtering. The original row.steps also
     // contains omitted sentences, and the physical row anchor is not a step.
     return runs.some(({dest})=>{
       if(!dest||dest===row.num)return false;
       const command=commands.get(dest)?.trim();
-      return !/^(Proof|QED)$/.test(command)&&!(omitSetup&&/^(Assume|Let)\b/i.test(command))
+      return !/^(Proof|QED)$/.test(command)
     })
   }
   function visibleBlock(block,captions,commands,implicit,excerpts){
@@ -686,7 +774,8 @@
       if(other?.id)return authorLink(other.id,other.stamp);
       return ''
     }
-    const paragraphTag=b=>b.firstIndent?'<p class="firstIndent">':'<p>';
+    const fit=leo?'<ada-leo-fit hidden></ada-leo-fit>':'';
+    const paragraphTag=b=>(b.firstIndent?'<p class="firstIndent">':'<p>')+fit;
     function prose(runs,interactive=true){
       if(interactive&&item.extends?.length&&runs[0]?.text?.startsWith('Extends [')){
         const tag=/^Extends \[([\w-]{1,128})\] (all|\d+\.\d+) · (.+)$/.exec(plain(runs));
@@ -783,7 +872,7 @@
         '<button data-tool="copy" class="square" title="Copy link" aria-label="Copy link to '+title+'">'+icon('link',17)+'</button>'+
         '<a class="square" target="_blank" rel="noopener" href="editor/index.html?publication='+encodeURIComponent(item.id)+'&amp;item='+encodeURIComponent(e.stamp)+'" aria-label="Open '+title+' in editor" title="Open in editor">'+icon('out',17)+'</a></div></div>'+
         (e.title?'<h4>'+esc(e.title[0].toUpperCase()+e.title.slice(1))+'</h4>':'')+
-        '<div class="math readingText">'+(e.statementValue!==e.value?structureBadge(e.statementValue,'Statement'):'')+
+        '<div class="math readingText">'+fit+(e.statementValue!==e.value?structureBadge(e.statementValue,'Statement'):'')+
         prose(e.body)+'</div><div class="entryFoot">'+
         (e.proof.length?'<span class="proofControl">'+control('proof','Proof')+structureBadge(credited(e,e.proofValue),'Proof')+
           '</span>'+control('fitch','Fitch'):'')+(e.notes.length?control('notes','Notation guide'):'')+
@@ -1122,7 +1211,7 @@
         axioms.map(e=>'<div data-axiom="'+esc(e.stamp)+'">'+
           '<a class="axiomRef" href="#'+esc(e.id)+'" title="View in context">'+
           '<span class="tag">'+esc(label(e))+'</span>'+(e.title?'<span>'+esc(e.title)+'</span>':'')+
-          icon('arrow',15)+'</a>'+structureBadge(e.value,e.kind)+'<div class="math readingText">'+prose(e.body)+'</div></div>').join('')+
+          icon('arrow',15)+'</a>'+structureBadge(e.value,e.kind)+'<div class="math readingText">'+fit+prose(e.body)+'</div></div>').join('')+
         '</section>'
     }
     function setAxioms(on){

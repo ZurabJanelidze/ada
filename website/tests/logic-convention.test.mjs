@@ -214,6 +214,9 @@ for(const renderAll of [false,true])test('Leo preserves scopes and joins outer p
     ['For any x, y, if F(x,y), R(x), S(y) then T(x,y)',
       'If F(x,y), R(x), and S(y), then T(x,y)'],
     ['If P(x), then Q(x)','If P(x), then Q(x)'],
+    ['If (for any P(), if P(a) then P(b)) then A(b)', 'If ∀P()(P(a) ⇒ P(b)), then A(b)'],
+    ['If (there is some R(,) such that R(x,y) and R(y,x)) then B(x)', 'If ∃R(,)(R(x,y) ∧ R(y,x)), then B(x)'],
+    ['If (for any x, P(), if P(x) then P(a)) then A(a)', 'If ∀x,P()(P(x) ⇒ P(a)), then A(a)'],
     ['If P(x) is false, Q(x) then R(x)','If ¬P(x) and Q(x), then R(x)']
   ];
   const raw=file(cases.map(([body],i)=>'Theorem 1.'+(i+1)+'. '+body+'.').join('\n'),{writer:'leo',renderAll});

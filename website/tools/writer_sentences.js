@@ -157,6 +157,7 @@ function writerPrefix(s,env,edits,phrase){
  if(step&&s.kind!=='supposition')return;
  if(!step){
    if(!leo||!['theorem','lemma','proposition','corollary'].includes(s.rows[s.i].cmd))return;
+   if(edits.some(e=>e.from===from&&e.words===phrase.lawUniversal))return;
    const law=/^For any (.+?),? if Law of Excluded Middle then\s+/u.exec(body);
    if(law&&/^[\p{L}\p{N}_′]+(?:\([, ]*\))?(?:,\s*[\p{L}\p{N}_′]+(?:\([, ]*\))?)*$/u.test(law[1])&&body.slice(law[0].length).trim()){
      writerFrame(edits,from,from+law[0].length,from+'For any '.length,law[1],phrase.lawStatement)
@@ -427,8 +428,8 @@ function writerRecap(s,env,edits,phrase){
  if(!prefix)return;
  if(env.writer==='leo'&&confirmed&&step.close&&!step.mark&&!step.name&&!step.tags?.length&&
     !step.hidden&&prev?.cmd==='conclude'&&!marks.some(m=>/^citation|^ref/.test(m.cls))){
-   const uses=active.displays.observationUses?.steps,value=body.slice(prefix.length);
-   const visible=t=>!t.hidden&&!t.comment&&!uses?.some(([address])=>address===t.n)&&
+   const value=body.slice(prefix.length);
+   const visible=t=>!t.hidden&&!t.comment&&
      (typeof observationOmissions!=='function'||!observationOmissions(s.rows).hidden.has(t));
    if(visible(prev)&&(next?.cmd==='qed'&&writerSameClaim(value,citationBody(claim).s)||
       writerCaseRecap(s,value,visible)||writerRepeatedClosing(s,value,visible))){

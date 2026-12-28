@@ -1,4 +1,5 @@
 // Run tools/preview_test.py on 'public/publication.html?id=observations'.
+// Append &writer=leo to also check retained steps in Proof and Fitch.
 // Supply one offline edition, then use the wiki's actual Download buttons.
 const assert=(ok,message)=>{if(!ok)throw Error(message)};
 function displays(source,classes,stamps){
@@ -29,6 +30,8 @@ const source=['Theory 2 (Next).',
   'Step: Lastomitted. Conclude as in Parent.Theorem 1.3.',
   'QED.'].join('\n');
 const options=displays(source,'02301',['2.1','2.2','2.3','2.4','2.5']);
+const leo=new URLSearchParams(location.search).get('writer')==='leo';
+if(leo)options.writer='leo';
 options.observationUses={source:options.depthClasses.source,steps:[['6.4','2.1']]};
 const snapshots=new Blob([JSON.stringify([parent])]).stream().pipeThrough(new CompressionStream('gzip'));
 const gzip=btoa(String.fromCharCode(...new Uint8Array(await new Response(snapshots).arrayBuffer())));
@@ -79,6 +82,26 @@ async function pdfWords(file){
 }
 const tex=await files.tex.text(),pdf=await pdfWords(files.pdf);
 const failures=[];
+if(leo){
+  const entry=n=>document.getElementById('item-2.'+n);
+  const retained=['Privatelocal','Privateparent','Privatemeasured','Visibleparent'];
+  const allUses=['Firstomitted','Lastomitted'];
+  for(const n of [1,4])assert(!entry(n).querySelector('[data-tool="proof"],[data-tool="fitch"]'),
+    'An observation still has a proof drawer');
+  for(const [n,expected] of [[2,retained],[5,allUses]])for(const mode of ['proof','fitch']){
+    entry(n).querySelector('[data-tool="'+mode+'"]').click();
+    const panel=entry(n).querySelector('.drawer');
+    for(const phrase of expected)assert(panel.textContent.includes(phrase),mode+' dropped '+phrase+' '+panel.textContent);
+    assert(panel.querySelector('.leoSquare'),mode+' lost the end of the proof')
+  }
+  for(const text of [tex.slice(tex.indexOf('\\mainmatter'),tex.indexOf('\\backmatter')),pdf]){
+    for(const label of ['Observation 1 (Small)','Observation 4 (Compact)','Parent.Observation 3',...retained,...allUses])
+      assert(text.includes(label),'Export dropped '+label);
+    assert(!/Privateheading|Privateproof/.test(text),'Export displayed an observation proof');
+    assert((text.match(/\bProof\./g)||[]).length===3,'Expected exactly three proofs')
+  }
+  return {pdf:true,latex:true,proof:true,fitch:true,writer:'leo'}
+}
 for(const [format,text] of [['LaTeX',tex.slice(tex.indexOf('\\mainmatter'),tex.indexOf('\\backmatter'))],['PDF',pdf]]){
   for(const expected of ['Observation 2.1 (Small)','Proposition 2.2','Visibleparent','Theorem 2.3','Visiblelocal','Observation 2.4 (Compact)','Lemma 2.5 (Immediate)'])
     if(!text.includes(expected))failures.push(format+' lost '+expected);

@@ -276,7 +276,35 @@ function logicalNotation(text,masked,marks,env,unit){
    return out+readerTex(raw.slice(at))
  }
  function parens(value){return '('+value+')'}
- function spoken(a){
+ // A qualifying inference nested inside a larger expression needs its
+ // own scope. Keep both operands in math, with the outer connective spoken.
+ function scopedUniversal(a,b){
+   if(!leo||!env.implicit||a[0]?.kind!=='forall'||a[0].symbol)return false;
+   if(b.body[0]?.kind!=='have')return false;
+   const matrix=b.body.slice(1),content=unwrap(matrix);
+   if(!content.length||matrix.length!==1||!group(matrix[0]))return false;
+   const split=connective(content);
+   if(split<1||!['iff','and','or'].includes(content[split].kind))return false;
+   // Reuse the normal free-use and shadowing checks on this local binder.
+   const from=first(a),start=first(matrix),stop=end(a);
+   const universal=premiseEdits(take(a)+'.',[],{...env,universalFrom:0})
+     .some(e=>e.from===0&&e.to===start-from&&e.words===manuscriptWriters.leo.phrases.universal);
+   if(!universal)return false;
+   const op=content[split],left=content.slice(0,split),right=content.slice(split+1);
+   if(!left.length||!right.length||embeddedBinder(content))return false;
+   const lhs=formula(left),rhs=formula(right);
+   if(!lhs||!rhs||lhs.length+rhs.length>16000)return false;
+   return [{from,to:start,words:'',logicProseEnd:stop,writer:true},
+     {from:start,to:end(left),tex:'('+lhs},
+     {from:end(left),to:first(right),words:' '+op.kind+' ',writer:true},
+     {from:first(right),to:stop,tex:rhs+')'},
+     {from:stop,to:stop,words:manuscriptWriters.leo.phrases.nestedUniversal,writer:true}]
+ }
+ function embeddedBinder(a){
+   return a.some(t=>isBinder(t.kind)||t.kind==='if'||group(t)&&embeddedBinder(t.children))
+ }
+ function spoken({clause:a,changes}){
+   if(changes)return edits.push(...changes);
    // Keep the introductory words separate even with "LaTeX for
    // expressions" on. The print model may otherwise join them back
    // into a single unbreakable formula with their symbolic parent.
@@ -336,9 +364,14 @@ function logicalNotation(text,masked,marks,env,unit){
      const predicate=k==='exists'&&uniquePredicate(b);
      if(predicate)return '\\exists! '+atom(b.names)+'\\,'+sub(predicate);
      if(bindsSlots(b)){
-       if(!prose)return embeddedProse(a);
-       prose.push(a);
-       return '\0'
+       // Leo quantifies formulators just like variables. Only an
+       // independently eligible "always holds" replaces a written binder.
+       const changes=leo&&prose&&scopedUniversal(a,b);
+       if(!leo||changes){
+         if(!prose)return embeddedProse(a);
+         prose.push({clause:a,changes});
+         return '\0'
+       }
      }
      const op=k==='forall'?'\\forall ':k==='exists'?'\\exists ':'\\neg\\exists ';
      const matrix=sub(b.body);
@@ -383,7 +416,7 @@ function logicalNotation(text,masked,marks,env,unit){
      else if(body[0].kind==='have')body=body.slice(1);
      else break
    }
-   // Give each non-nullary inference its own text span. The enclosing
+   // Give each spoken inference its own text span. The enclosing
    // formula stays symbolic on both sides and child inferences start fresh.
    const prose=[];
    let tex=formula(body,0,prose);
@@ -393,7 +426,7 @@ function logicalNotation(text,masked,marks,env,unit){
      const pieces=tex.split('\0');
      if(pieces.length!==prose.length+1)throw Error('Unsupported display');
      const spans=pieces.map((part,i)=>({
-       from:i?end(prose[i-1]):first(a),to:i<prose.length?first(prose[i]):end(a),tex:part
+       from:i?end(prose[i-1].clause):first(a),to:i<prose.length?first(prose[i].clause):end(a),tex:part
      }));
      // A generated delimiter might have no corresponding source character.
      // In that case keep the whole formula in one typeset span.
@@ -468,7 +501,7 @@ function logicalNotation(text,masked,marks,env,unit){
        words(end(b.body),end(a),'')
      }
      let matrix=b.body;
-     const verbal=bindsSlots(b);
+     const verbal=!leo&&bindsSlots(b);
      if(verbal){
        // Grouping around the whole matrix does not introduce another
        // binder. "For any P(), we have (P(x) ⇔ P(y))" uses a verbal iff.

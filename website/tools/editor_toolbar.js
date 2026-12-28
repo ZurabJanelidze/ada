@@ -373,6 +373,9 @@ function arrangeEditorTools(){
  refreshMiloPicker();refreshStreamEngines();
  const language=languageControls(source);
  const reference=manuscriptAids();
+ const tree=button('Expression tree…',null,()=>etOpen());
+ tree.prepend(etIcon('tree'));tree.id='expressionTree';tree.type='button';
+ tree.title='Edit the expression at the cursor as a tree';tree.setAttribute('aria-haspopup','dialog');
  const transcript=button('Show [ADA] transcript','braces',()=>notebook?.showSentence());
  transcript.id='nbSentenceAda';transcript.type='button';transcript.hidden=true;
  transcript.title='Show the [ADA] expression for the sentence at the Notebook cursor';
@@ -383,9 +386,9 @@ function arrangeEditorTools(){
    picker.scrollIntoView({block:'nearest'})
  });
  writer.id='chooseWriter';writer.type='button';writer.setAttribute('aria-haspopup','dialog');
- const viewMenu=group(menus,'viewMenu','View',[...language,transcript,reference.view,writer,'displaySettings','headings',...theoryDepthControls(),axiomControl(),...badgeControls()],'settings-2');
+ const viewMenu=group(menus,'viewMenu','View',[...language,tree,transcript,reference.view,writer,'displaySettings','headings',...theoryDepthControls(),axiomControl(),...badgeControls()],'settings-2');
  // A mouse press normally ends the paragraph before the click is delivered.
- viewMenu.onmousedown=transcript.onmousedown=e=>{if(notebook?.edit)e.preventDefault()};
+ viewMenu.onmousedown=tree.onmousedown=transcript.onmousedown=e=>{if(notebook?.edit)e.preventDefault()};
  const manual=button('Documentation ↗','book-open',()=>window.open(document.getElementById('library-editions')?'../manual.html':'https://ada-library.pages.dev/manual','_blank','noopener'));
  manual.id='openManual';
  group(menus,'helpMenu','Help',[reference.help,manual,'guide','examples'],'circle-help');

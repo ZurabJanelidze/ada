@@ -219,4 +219,5 @@ function sourceColonDecorations(view){
     css = Path(__file__).with_suffix('.css').read_text(encoding='utf-8')
     css += '\n' + (assets / 'colon-fit.css').read_text(encoding='utf-8')
     change('</head>', '<style data-editor-only>\n' + css + '</style>\n</head>')
-    return writers(html, once, editor=True)
+    from leo_spacing import install as leo_spacing
+    return leo_spacing(writers(html, once, editor=True), once)

@@ -134,6 +134,9 @@ def notebook_editor(html, once, online=False):
      lines.push('\\adastep{0}{'+text.trim()+'}');
      return
    }""")
+    for module in ('expression_model', 'expression_target', 'expression_graph', 'expression_tree'):
+        js += '\n' + path.with_name(module + '.js').read_text(encoding='utf-8')
+    css += '\n' + path.with_name('expression_tree.css').read_text(encoding='utf-8')
     js += '\n' + path.with_name('reference_preview.js').read_text(encoding='utf-8')
     css += '\n' + path.with_name('reference_preview.css').read_text(encoding='utf-8')
     if online:

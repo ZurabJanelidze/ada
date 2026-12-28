@@ -8,6 +8,8 @@ if(!customElements.get('ada-colon'))customElements.define('ada-colon',class exte
     if(line)this.internals??=this.attachInternals();
     const parent=line||this.parentElement,preceding=this.previousSibling;
     if(!parent||!preceding)return;
+    // Leo measures word spacing together with the following expression.
+    if(!line&&parent.firstElementChild?.localName==='ada-leo-fit')return;
     const range=document.createRange();
     range.selectNodeContents(preceding);
     if(preceding.nodeType===Node.TEXT_NODE)range.setEnd(preceding,preceding.length-preceding.data.match(/\s*$/)[0].length);

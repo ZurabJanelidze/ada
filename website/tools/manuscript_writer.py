@@ -38,17 +38,24 @@ def install(html, once, *, editor=False):
     # A universally quantified result can have no explicit hypothesis.
     # Reuse the premise parser's name, scope and free-occurrence analysis.
     anchor = '   function equivalence(body){'
-    change(anchor,anchor+r"""
+    change(anchor,r"""   function universal(body,role){
      if(lead===env.universalFrom&&names.length===declared.size&&candidates.size===declared.size){
        const start=body+text.slice(body).match(/^\s*/)[0].length;
        const formula=clean.slice(start).trim(),seen=conclusionUses(start);
        if(text.trimEnd().endsWith('.')&&names.every(n=>seen.has(n.token))&&
           writerUniversalFormula(formula,declared)){
-         add(lead,start,manuscriptWriters[env.writer].phrases.universal);
+         add(lead,start,manuscriptWriters[env.writer].phrases[role]);
          edits.at(-1).assertionEnd=text.trimEnd().length;
-         return
+         return true
        }
-     }""")
+     }
+   }
+""" + anchor + """
+     if(universal(body,'universal'))return;""")
+    anchor = '   if(!proof&&!then){equivalence(after);return}'
+    change(anchor, anchor + """
+   if(!proof&&then&&env.writer==='leo'&&clean.slice(after,end).trim()==='Law of Excluded Middle'&&
+      universal(claim,'lawUniversal'))return;""")
     # The premise parser has already recognised both sides. Tell the
     # colon fitter where this equivalence ends, before prose formatting.
     change("     // A pair surrounding the whole equivalence preserves shared inputs.",

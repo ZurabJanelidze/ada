@@ -13,6 +13,8 @@ const manuscriptWriters=Object.freeze({
      numberSections:true,numberSubsections:false,nestItemNumbers:true},
    phrases:{
      universal:'The following always holds: ',universalConclusion:'Hence the following always holds: ',
+     nestedUniversal:' always holds',
+     lawUniversal:'Assuming the Law of Excluded Middle, the following always holds: ',
      lawStatement:['Assuming the Law of Excluded Middle, for any ', ', we have '],
      lawAssumption:['Assume the Law of Excluded Middle and let ', ' be arbitrary.'],
      equivalence:'Applying the two equivalences in ',respectively:', respectively, we obtain ',

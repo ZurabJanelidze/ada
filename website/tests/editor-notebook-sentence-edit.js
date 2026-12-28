@@ -12,7 +12,9 @@ const source=[
  'Let p, q, P(), Q() be arbitrary. Assume P(p) and Q(q). Conclude P(p). We have shown that if P(p) and Q(q) then P(p). QED.',
  '# Following paragraph.',
  '# Final paragraph.',
- 'Theorem 1.2. Law of Excluded Middle iff Truth.'
+ 'Theorem 1.2. Law of Excluded Middle iff Truth.',
+ 'Theorem 1.3. For any p, q, P(), Q(), if Law of Excluded Middle then (P(p) ⇔ Q(q)) ⇔ ((P(p) ∧ Q(q)) ∨ (¬P(p) ∧ ¬Q(q))).',
+ 'Assume P(p). Conclude P(p). QED.'
 ].join('\n');
 const displays={enabled:true,templateSyntax:'latex',entries:[],writer:'leo',renderAll:true};
 const input=q('#upload'),files=new DataTransfer();
@@ -68,39 +70,67 @@ async function point(line,start,index,end,offset){
 
 const styled=s=>s.includes('Thefollowingalwaysholds:')&&s.includes('Supposethat')&&s.includes('Thus');
 assert(styled(ink())&&!ink().includes('bearbitrary'),'Expected Leo with implicit inputs');
-// Clicking a generated sentence exposes its authored wording, including
-// the input list. Moving out of it must restore the original presentation.
+const original=ink();
+let reverted;
+const monitor=new MutationObserver(()=>{
+ const text=ink();
+ if(/Foranyp,q,P\(\),Q\(\)|bearbitrary|AssumeP\(p\)|ConcludeP\(|LawofExcludedMiddleiffTruth/.test(text))reverted=text
+});
+monitor.observe(q('.nbPaper').parentElement.parentElement,{subtree:true,childList:true,characterData:true});
 await point(3,'always',2);
-await state(s=>s.includes('Foranyp,q,P(),Q()')&&!s.includes('always'),'Missing original quantifiers');
+assert(ink()===original,'Click revealed the input list');
+assert(document.execCommand('insertText',false,'z'),'Cannot type into a generated introduction');
+await state(s=>s.includes('Thefollowingalzwaysholds:')&&!s.includes('Thefollowingalwaysholds:'),'Generated introduction duplicated');
+assert(read().includes('For any p, q, P(), Q(), '),'Editing discarded the hidden inputs');
+assert(document.execCommand('delete',false),'Could not undo a letter');
+await state(s=>s===original,'Typing and deleting did not restore the original layout');
+assert(read()===source,'Typing and deleting failed to restore the authored declaration');
+assert(original.includes('AssumingtheLawofExcludedMiddle,thefollowingalwaysholds:'),'Missing conditional universal reading');
+await point(8,'always',3);
+assert(document.execCommand('insertText',false,'z'),'Cannot edit a conditional universal introduction');
+await state(s=>s.includes('AssumingtheLawofExcludedMiddle,thefollowingalwzaysholds:'),'Conditional universal did not stay in place');
+assert(read().includes('For any p, q, P(), Q(), if Law of Excluded Middle then '),'Editing changed the hidden premise');
+assert(document.execCommand('delete',false),'Could not erase the letter');
+await state(s=>s===original,'Conditional universal did not recover');
+assert(read()===source,'Conditional universal lost the original inputs');
+// With no preceding declaration, even a partially typed proof verb
+// must not turn the entire paragraph into prose or duplicate “Proof.”.
+await point(9,'Suppose',3);
+assert(document.execCommand('insertText',false,'z'),'Cannot type at the proof opening');
+await state(s=>s.includes('Proof.SupzposethatP(p).ThusP(p).'),'Lost the proof opening');
+assert(view.state.doc.line(9).text==='Supzpose that P(p). Conclude P(p). QED.','Saved the generated Proof heading');
+assert(document.execCommand('delete',false),'Cannot undo opening-word insertion');
+await state(s=>s===original,'Opening word did not recover');
+assert(read()===source,'Typing and erasing changed the first proof verb');
 await point(4,'Suppose',3);
-await state(s=>s.includes('always')&&s.includes('Assume')&&s.includes('Thus'),'Wrong active sentence');
+assert(ink()===original,'Click changed the wording of a step');
 assert(read()===source,'Clicking rewrote the manuscript');
-// Drag from inside one formula to inside another, then extend across
-// sentences on a single physical line. The endpoints are source offsets.
-assert(await point(4,'Assume',3,'Assume',4)==='u','Cannot select one letter of the edited wording');
+// Drag within a generated word, between two formulas, then across
+// sentences on the same physical line. Check the visible reading.
+assert(await point(4,'Suppose',1,'Suppose',2)==='u','Cannot select one letter of a generated word');
 const phrase=await point(4,'P(p)',2,'Q(q)',3);
 assert(phrase==='p) and Q(q','Wrong partial selection '+phrase);
 const across=await point(4,'Q(q)',2,'ThusP(p)',7);
-assert(across==='q). Conclude P(p','Wrong cross-sentence selection '+across);
+assert(across==='q). Thus P(p','Wrong cross-sentence selection '+across);
 assert(read()===source,'Selecting text changed the manuscript');
-// Start from a fully styled proof and type inside its second P(p).
-await point(5,'Following',0);
-await state(styled,'Unfocused proof remained expanded');
+assert(ink()===original,'Selection changed the wording');
 await point(4,'ThusP(p)',6);
-await state(s=>s.includes('Supposethat')&&s.includes('ConcludeP(p)')&&!s.includes('Thus'),'Wrong proof step expanded');
 assert(document.execCommand('insertText',false,'z'),'Typing blocked');
 const changed=source.replace('Conclude P(p)','Conclude P(zp)');
 assert(read()===changed,'Text inserted in the wrong step '+view.state.doc.line(4).text);
-await state(s=>s.includes('ConcludeP(zp)'),'Writer interrupted typing');
-// Leave the conclusion without leaving its paragraph.
+await state(s=>s.includes('ThusP(zp)')&&styled(s),'Writer interrupted typing');
 await point(4,'Suppose',3);
-await state(s=>s.includes('Assume')&&s.includes('ThusP(zp)'),'Writer did not resume in the preceding step');
 await point(5,'Following',2);
-await state(styled,'Leo did not resume on the complete proof');
 assert(read()===changed,'Changing sentences altered the stored text');
 assert(await point(7,'Excluded',1,'Excluded',7)==='xclude','Extra words moved selection inside the Law');
-await state(s=>s.includes('LawofExcludedMiddleiffTruth.'),'Missing authored law');
+assert(ink().includes('TheLawofExcludedMiddleholdsiffTruth.'),'Missing Leo wording');
 await point(5,'Following',0);
-await state(s=>s.includes('TheLawofExcludedMiddleholdsiffTruth.'),'Missing Leo wording');
 assert(read()===changed,'Showing the law altered the manuscript');
-return {leo:true,selection:true,acrossSentences:true,insertion:true,restore:true}
+await point(4,'Suppose',3);
+assert(document.execCommand('insertText',false,'z'),'Typing in generated phrase blocked');
+await state(s=>s.includes('SupzposethatP(p)')&&s.includes('ThusP(zp)'),'Could not type in a generated word');
+await wait(150);
+assert(read()===changed.replace('Assume P(p)','Supzpose that P(p)'),'Generated phrase edit changed adjacent source '+read());
+monitor.disconnect();
+assert(!reverted,'A raw sentence was briefly exposed '+reverted);
+return {leo:true,selection:true,acrossSentences:true,insertion:true,generated:true}

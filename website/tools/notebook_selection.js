@@ -143,7 +143,7 @@ class NotebookSelection{
      }
    }
    const left=this.part(lo.key),right=this.part(hi.key);
-   const before=left.node.textContent.slice(0,lo.at),after=right.node.textContent.slice(hi.at);
+   const before=nbLeoSlice(left,0,lo.at),after=nbLeoSlice(right,hi.at,right.node.textContent.length);
    const text=before+value.replace(/\r\n?/g,'\n')+after;
    const base=before||!after?left:right;
    const edit={key:lo.key,original:base.original,context:{...base.context},paragraphMode:'auto'};
@@ -170,7 +170,7 @@ class NotebookSelection{
      const {key,at}=this.bounds()[prev?0:1];
      this.clear();
      if(key===edit.key){nbSelect(edit.node,at);book.paint(true)}
-     else book.start(key,at,'navigate');
+     else book.start(key,this.part(key)?.leo?.offset(at)??at,'navigate');
      return handled()
    }
    const [a,b]=nbSelection(edit.node);

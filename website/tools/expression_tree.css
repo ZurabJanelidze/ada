@@ -1,0 +1,152 @@
+#expressionTreeDialog{
+ --et-logic:#6af3d2;--et-call:#ffc786;--et-atom:#c6b6ff;--et-list:#85d9ff;--et-slot:#ddeaff;
+ --et-accent:#086c63;--et-line:#dce4e8;--et-dim:#657589;
+ width:min(1380px,95vw);height:min(930px,92dvh);max-width:100vw;max-height:100dvh;
+ box-sizing:border-box;overflow:hidden;border:none;border-radius:19px;padding:0;
+ box-shadow:0 28px 100px #05152966,0 4px 20px #08162a36;background:white;color:#1e3046;
+ font:14px/1.42 -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif
+}
+#expressionTreeDialog[open]{display:grid;grid-template-rows:auto minmax(0,1fr) auto}
+#expressionTreeDialog::backdrop{background:#0a182a92;backdrop-filter:blur(4px)}
+#expressionTreeDialog :is(button,input){font-size:13px}
+#expressionTreeDialog button{font-weight:560;gap:6px;padding:0 9px;transition:background-color .14s,color .14s}
+#expressionTreeDialog button:focus-visible:not(.etNode){outline:2px solid #149d8c;outline-offset:2px}
+.etHeader,.etRow,.etFooter,.etEdit,.etActions,.etZoom,.etSegment,.etEntry,.etFilter{display:flex;align-items:center}
+.etHeader{height:65px;padding:0 17px 0 20px;gap:5px;border-bottom:1px solid var(--et-line)}
+.etLogo{background:#102943;color:var(--et-logic);display:grid;place-items:center;width:34px;height:34px;border-radius:11px;margin-right:7px}
+.etLogo svg{height:22px;width:22px}
+.etHeader h2{font-size:18px;letter-spacing:-.45px;white-space:nowrap}
+.etContext{font-size:12px;color:var(--et-dim);margin-left:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.etSep{width:1px;height:20px;background:var(--et-line);margin:0 5px;flex:none}
+#expressionTreeDialog #etNew{border:1px solid #d4dee5;color:#203953;padding:0 13px}
+#expressionTreeDialog #etNew:hover{background:#eef6f7}
+#etClose{margin-left:6px}
+.etMain{display:grid;grid-template-columns:clamp(248px,22vw,306px) minmax(0,1fr);min-height:0;position:relative}
+.etLibrary{background:#f6f8fa;border-right:1px solid var(--et-line);display:flex;flex-direction:column;padding:19px 16px 0;overflow:auto;min-height:0}
+.etLibrary h3{font-size:16px;letter-spacing:-.2px}
+#expressionTreeDialog #etCustom{color:var(--et-accent);font-size:12px;height:27px;padding:0 5px;gap:3px}
+#etCustom svg{width:15px}
+.etFilter,.etEntry,.etCustomPanel input{border:1px solid #d3dee6;border-radius:9px;background:white}
+.etFilter{margin:12px 0 10px;gap:8px;height:37px;flex:none;padding:0 10px;color:#708192}
+#expressionTreeDialog input{width:100%;box-sizing:border-box;padding:0;color:#1d3046}
+#expressionTreeDialog input::placeholder{color:#748497}
+#expressionTreeDialog :is(.etFilter,.etEntry) input{outline:none}
+.etFilter:focus-within,.etEntry:focus-within{border-color:#26a794;box-shadow:0 0 0 3px #42a89624}
+.etCustomPanel{margin:3px 0 11px}
+#expressionTreeDialog .etCustomPanel input{height:34px;padding:0 10px}
+.etHint{font-size:12px;color:var(--et-dim);margin:6px 0}
+#etCreate{color:white;background:#126b62;width:100%}
+.etSegment{padding:3px;background:#e7ecf1;border-radius:9px;gap:2px;flex:none}
+#expressionTreeDialog .etSegment button{flex:1;color:#637388;font-size:12px;height:28px;border-radius:7px}
+#expressionTreeDialog .etSegment [aria-pressed=true]{background:#fff;color:#126b62;box-shadow:0 1px 4px #19254c18}
+.etList{margin:0 -10px;overflow-y:auto;padding:1px 10px 12px;scrollbar-width:thin;min-height:92px}
+#expressionTreeDialog .etType{display:block;font:650 10.5px/1.3 -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;letter-spacing:1.16px;text-transform:uppercase;color:#5e7085;margin:0}
+#expressionTreeDialog h4.etType{margin:21px 0 8px}
+#expressionTreeDialog .etForm{width:100%;display:flex;justify-content:flex-start;border:1px solid transparent;color:#213753;cursor:grab;gap:10px;min-height:35px;height:auto;padding:6px 8px}
+#expressionTreeDialog .etForm::before{content:'';width:8px;height:8px;border-radius:50%;background:#9387df;flex:none}
+#expressionTreeDialog .etForm[data-tint=call]::before{background:#e99a44}
+#expressionTreeDialog .etForm[data-tint=logic]::before{background:#2fb899}
+.etName{overflow:hidden;text-overflow:ellipsis;font:17px/1.22 KaTeX_Main,var(--math)}
+.etArity{font:11.6px/1.3 -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;color:#6c7a8f;margin-left:auto}
+.etLogic{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+#expressionTreeDialog .etLogic .etForm{justify-content:center;background:white;border-color:#d9e3e9;color:#115951;padding:3px;box-shadow:0 1px 2px #19344008}
+#expressionTreeDialog .etLogic .etForm::before{display:none}
+.etLogic .etName{font-size:21px}
+#expressionTreeDialog .etForm:hover,#expressionTreeDialog .etForm.etMatch{background:#e2f4ef;color:#095b54;border-color:#b3e5da}
+.etSide{display:grid;grid-template-rows:minmax(0,1fr) auto;min-width:0;min-height:0}
+.etBoard{overflow:hidden;position:relative;isolation:isolate;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none;
+ background-color:#0e1830;background-image:radial-gradient(circle,#a9ceff28 1px,transparent 1.35px),radial-gradient(ellipse at 49% 36%,#1c3552 0%,#14213e 49%,#10182e 100%);
+ background-size:23px 23px,100% 100%}
+.etBoard.etPanning{cursor:grabbing}
+.etStage{position:absolute;transform-origin:0 0;top:0;left:0;width:1px;height:1px}
+.etWires{position:absolute;left:0;top:0;overflow:visible;pointer-events:none}
+.etEdge{opacity:.79;transition:opacity .2s}
+.etStem{stroke-width:2.25}
+.etGlow{stroke-width:9;opacity:.09}
+.etLit{opacity:1}
+.etLit .etStem{stroke-width:3.6}
+.etLit .etGlow{opacity:.19;stroke-width:11}
+#expressionTreeDialog [data-tint=logic]{--et-c:var(--et-logic)}
+#expressionTreeDialog [data-tint=call]{--et-c:var(--et-call)}
+#expressionTreeDialog [data-tint=atom]{--et-c:var(--et-atom)}
+#expressionTreeDialog [data-tint=list]{--et-c:var(--et-list)}
+#expressionTreeDialog [data-tint=slot]{--et-c:var(--et-slot)}
+#expressionTreeDialog .etNode{
+ position:absolute;transform:translate(-50%,-50%);border-radius:999px;padding:0 8px;
+ border:1.6px solid var(--et-c);background:radial-gradient(ellipse at 45% 12%,color-mix(in srgb,var(--et-c) 29%,#16213a),#14213a 95%);
+ color:var(--et-c);box-shadow:0 4px 9px #04102166,inset 0 0 12px color-mix(in srgb,var(--et-c) 12%,transparent),0 0 19px color-mix(in srgb,var(--et-c) 12%,transparent);
+ transition:box-shadow .18s,transform .18s;cursor:pointer
+}
+#expressionTreeDialog .etNode:is(:hover,.etOver){transform:translate(-50%,-50%) scale(1.07);z-index:4}
+#expressionTreeDialog .etNode:is([aria-pressed=true],.etOver){
+ background:linear-gradient(160deg,color-mix(in srgb,var(--et-c) 65%,white),var(--et-c));color:#111d35;
+ box-shadow:0 0 0 4px #13223e,0 0 0 5.5px var(--et-c),0 0 28px color-mix(in srgb,var(--et-c) 46%,transparent)
+}
+#expressionTreeDialog .etNode:focus-visible{outline:1.5px solid #ffffff9c;outline-offset:4px}
+#expressionTreeDialog .etNode[data-tint=slot]{border-style:dashed;background:#304564;color:white}
+.etLabel{font:24px/1.2 KaTeX_Main,var(--math);overflow:hidden;text-overflow:ellipsis;pointer-events:none}
+.etNode[data-tint=logic] .etLabel{font-size:31px}
+.etNode.etRoot .etLabel{font-size:32px}
+.etNode .etLabel.etLong{font-size:18px}
+.etNode[data-tint=atom] .etLabel:not(.etLong){font-style:italic}
+.etMore{position:absolute;bottom:-20px;font-size:10px;background:#edf4ff;color:#162545;padding:1px 5px;border-radius:6px}
+.etFloat{position:absolute;z-index:6;cursor:default}
+.etLegend,.etStats{top:19px;color:#c8d5ea;font-size:12px;line-height:1.3}
+.etLegend{left:21px;display:flex;gap:16px}
+.etLegend span{display:flex;align-items:center;gap:6px}
+.etLegend span::before{content:'';width:7px;height:7px;border-radius:100%;background:var(--et-c)}
+.etStats{right:20px;color:#bbcbe1;font-variant-numeric:tabular-nums}
+.etZoom,#etExpand,#etLibrary{bottom:15px;right:17px;background:#172745eb;border:1px solid #c1d9ff30;color:#d9e7ff;border-radius:11px;padding:3px}
+#expressionTreeDialog .etZoom button{height:29px;padding:0 7px;color:inherit;font-size:12px}
+#expressionTreeDialog .etBoard .etFloat button:hover,#expressionTreeDialog .etBoard button.etFloat:hover{background:#2a405d;color:white}
+.etZoom .etSep{background:#91a8c84d;margin:0 2px;height:15px}
+#etScale{min-width:54px}
+#expressionTreeDialog #etExpand,#expressionTreeDialog #etLibrary{left:16px;right:auto;padding:0 12px;cursor:pointer}
+#expressionTreeDialog #etLibrary{top:12px;bottom:auto;display:none}
+
+.etEdit{padding:13px 20px 15px;gap:16px;align-items:flex-end}
+.etNodeInfo{flex:1;min-width:0}
+.etEntry{height:38px;margin-top:6px;padding:0 3px 0 10px;gap:6px}
+#expressionTreeDialog #etValue{font:17px/1.35 KaTeX_Main,var(--math)}
+#expressionTreeDialog #etSet{height:29px;width:29px;background:#e2f2ee;color:#06685e}
+#expressionTreeDialog .etActions{height:38px;color:#476079;gap:2px}
+#expressionTreeDialog .etActions button{height:34px;width:33px;padding:0}
+#expressionTreeDialog #etClear:hover{color:#a73245;background:#ffedef}
+.etFooter{padding:16px 22px;gap:10px;border-top:1px solid var(--et-line)}
+.etSummary{flex:1;min-width:0}
+#etPreview{font:18px/1.42 KaTeX_Main,var(--math);color:#192d47;white-space:pre-wrap;overflow:auto;overflow-wrap:anywhere;max-height:10vh;margin-top:5px}
+#etPreview mark{background:#dbf4ed;color:#116359;border-radius:3px}
+.etStatus{margin-left:12px;font-size:12px;color:#866118;flex:1;min-width:0;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
+.etStatus.etError{color:#ab3540}
+#expressionTreeDialog #etApply{background:#086d60;color:white;height:39px;padding:0 16px;border-radius:9px}
+#expressionTreeDialog #etApply:enabled:hover{background:#045549}
+#expressionTreeDialog #etCancel{padding:0 13px}
+@media(max-width:920px){
+ .etMain{grid-template-columns:224px minmax(0,1fr)}
+ .etLibrary{padding:14px 12px 0}.etHeader{height:55px;padding:0 10px}.etContext{margin-left:6px}
+ .etFooter{padding:12px}.etEdit{padding:10px 12px;gap:5px}
+ #expressionTreeDialog .etActions button{width:27px}
+ .etLegend{gap:9px;left:12px}.etStats{right:12px}
+}
+@media(max-width:740px){
+ #expressionTreeDialog{width:100vw;height:100dvh;border-radius:0}
+ .etMain{display:block}.etSide{height:100%}.etLegend,.etContext{display:none}
+ #expressionTreeDialog #etLibrary{display:flex}
+ .etLibrary{position:absolute;z-index:10;inset:0 auto 0 0;width:min(81vw,300px);box-shadow:8px 0 35px #030d2444;display:none}
+ #expressionTreeDialog.etDrawer .etLibrary{display:flex}
+ .etFooter{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+ .etSummary{grid-column:1/-1}
+ .etHeader{gap:1px}.etHeader h2{font-size:16px}.etLogo{width:28px;height:28px}
+ #expressionTreeDialog .etHeader button{padding:0 6px}
+ .etHeader .etSep{display:none}
+}
+@media(max-width:490px){
+ .etEdit{flex-wrap:wrap;gap:3px;padding-bottom:4px}
+ .etNodeInfo{min-width:100%}
+ #expressionTreeDialog .etActions{width:100%;justify-content:space-between}
+ #expressionTreeDialog .etActions button{width:42px}
+ .etLogo{display:none}
+ #expressionTreeDialog #etNew{padding:0 6px}
+}
+@media(prefers-reduced-motion:reduce){#expressionTreeDialog *{transition:none!important}}
+

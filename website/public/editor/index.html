@@ -3298,6 +3298,159 @@ body:has(#source[data-language=notebook])>#toast{position:fixed;bottom:0;max-wid
 @container(max-width:620px){#source #nbTools>button:is(:first-child,:nth-child(2)){display:none}}
 @container(max-width:370px){#source #nbSuggest svg{display:none}#source #nbMode{max-width:calc(100cqi - 194px)}}
 
+#expressionTreeDialog{
+ --et-logic:#6af3d2;--et-call:#ffc786;--et-atom:#c6b6ff;--et-list:#85d9ff;--et-slot:#ddeaff;
+ --et-accent:#086c63;--et-line:#dce4e8;--et-dim:#657589;
+ width:min(1380px,95vw);height:min(930px,92dvh);max-width:100vw;max-height:100dvh;
+ box-sizing:border-box;overflow:hidden;border:none;border-radius:19px;padding:0;
+ box-shadow:0 28px 100px #05152966,0 4px 20px #08162a36;background:white;color:#1e3046;
+ font:14px/1.42 -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif
+}
+#expressionTreeDialog[open]{display:grid;grid-template-rows:auto minmax(0,1fr) auto}
+#expressionTreeDialog::backdrop{background:#0a182a92;backdrop-filter:blur(4px)}
+#expressionTreeDialog :is(button,input){font-size:13px}
+#expressionTreeDialog button{font-weight:560;gap:6px;padding:0 9px;transition:background-color .14s,color .14s}
+#expressionTreeDialog button:focus-visible:not(.etNode){outline:2px solid #149d8c;outline-offset:2px}
+.etHeader,.etRow,.etFooter,.etEdit,.etActions,.etZoom,.etSegment,.etEntry,.etFilter{display:flex;align-items:center}
+.etHeader{height:65px;padding:0 17px 0 20px;gap:5px;border-bottom:1px solid var(--et-line)}
+.etLogo{background:#102943;color:var(--et-logic);display:grid;place-items:center;width:34px;height:34px;border-radius:11px;margin-right:7px}
+.etLogo svg{height:22px;width:22px}
+.etHeader h2{font-size:18px;letter-spacing:-.45px;white-space:nowrap}
+.etContext{font-size:12px;color:var(--et-dim);margin-left:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.etSep{width:1px;height:20px;background:var(--et-line);margin:0 5px;flex:none}
+#expressionTreeDialog #etNew{border:1px solid #d4dee5;color:#203953;padding:0 13px}
+#expressionTreeDialog #etNew:hover{background:#eef6f7}
+#etClose{margin-left:6px}
+.etMain{display:grid;grid-template-columns:clamp(248px,22vw,306px) minmax(0,1fr);min-height:0;position:relative}
+.etLibrary{background:#f6f8fa;border-right:1px solid var(--et-line);display:flex;flex-direction:column;padding:19px 16px 0;overflow:auto;min-height:0}
+.etLibrary h3{font-size:16px;letter-spacing:-.2px}
+#expressionTreeDialog #etCustom{color:var(--et-accent);font-size:12px;height:27px;padding:0 5px;gap:3px}
+#etCustom svg{width:15px}
+.etFilter,.etEntry,.etCustomPanel input{border:1px solid #d3dee6;border-radius:9px;background:white}
+.etFilter{margin:12px 0 10px;gap:8px;height:37px;flex:none;padding:0 10px;color:#708192}
+#expressionTreeDialog input{width:100%;box-sizing:border-box;padding:0;color:#1d3046}
+#expressionTreeDialog input::placeholder{color:#748497}
+#expressionTreeDialog :is(.etFilter,.etEntry) input{outline:none}
+.etFilter:focus-within,.etEntry:focus-within{border-color:#26a794;box-shadow:0 0 0 3px #42a89624}
+.etCustomPanel{margin:3px 0 11px}
+#expressionTreeDialog .etCustomPanel input{height:34px;padding:0 10px}
+.etHint{font-size:12px;color:var(--et-dim);margin:6px 0}
+#etCreate{color:white;background:#126b62;width:100%}
+.etSegment{padding:3px;background:#e7ecf1;border-radius:9px;gap:2px;flex:none}
+#expressionTreeDialog .etSegment button{flex:1;color:#637388;font-size:12px;height:28px;border-radius:7px}
+#expressionTreeDialog .etSegment [aria-pressed=true]{background:#fff;color:#126b62;box-shadow:0 1px 4px #19254c18}
+.etList{margin:0 -10px;overflow-y:auto;padding:1px 10px 12px;scrollbar-width:thin;min-height:92px}
+#expressionTreeDialog .etType{display:block;font:650 10.5px/1.3 -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;letter-spacing:1.16px;text-transform:uppercase;color:#5e7085;margin:0}
+#expressionTreeDialog h4.etType{margin:21px 0 8px}
+#expressionTreeDialog .etForm{width:100%;display:flex;justify-content:flex-start;border:1px solid transparent;color:#213753;cursor:grab;gap:10px;min-height:35px;height:auto;padding:6px 8px}
+#expressionTreeDialog .etForm::before{content:'';width:8px;height:8px;border-radius:50%;background:#9387df;flex:none}
+#expressionTreeDialog .etForm[data-tint=call]::before{background:#e99a44}
+#expressionTreeDialog .etForm[data-tint=logic]::before{background:#2fb899}
+.etName{overflow:hidden;text-overflow:ellipsis;font:17px/1.22 KaTeX_Main,var(--math)}
+.etArity{font:11.6px/1.3 -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;color:#6c7a8f;margin-left:auto}
+.etLogic{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+#expressionTreeDialog .etLogic .etForm{justify-content:center;background:white;border-color:#d9e3e9;color:#115951;padding:3px;box-shadow:0 1px 2px #19344008}
+#expressionTreeDialog .etLogic .etForm::before{display:none}
+.etLogic .etName{font-size:21px}
+#expressionTreeDialog .etForm:hover,#expressionTreeDialog .etForm.etMatch{background:#e2f4ef;color:#095b54;border-color:#b3e5da}
+.etSide{display:grid;grid-template-rows:minmax(0,1fr) auto;min-width:0;min-height:0}
+.etBoard{overflow:hidden;position:relative;isolation:isolate;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none;
+ background-color:#0e1830;background-image:radial-gradient(circle,#a9ceff28 1px,transparent 1.35px),radial-gradient(ellipse at 49% 36%,#1c3552 0%,#14213e 49%,#10182e 100%);
+ background-size:23px 23px,100% 100%}
+.etBoard.etPanning{cursor:grabbing}
+.etStage{position:absolute;transform-origin:0 0;top:0;left:0;width:1px;height:1px}
+.etWires{position:absolute;left:0;top:0;overflow:visible;pointer-events:none}
+.etEdge{opacity:.79;transition:opacity .2s}
+.etStem{stroke-width:2.25}
+.etGlow{stroke-width:9;opacity:.09}
+.etLit{opacity:1}
+.etLit .etStem{stroke-width:3.6}
+.etLit .etGlow{opacity:.19;stroke-width:11}
+#expressionTreeDialog [data-tint=logic]{--et-c:var(--et-logic)}
+#expressionTreeDialog [data-tint=call]{--et-c:var(--et-call)}
+#expressionTreeDialog [data-tint=atom]{--et-c:var(--et-atom)}
+#expressionTreeDialog [data-tint=list]{--et-c:var(--et-list)}
+#expressionTreeDialog [data-tint=slot]{--et-c:var(--et-slot)}
+#expressionTreeDialog .etNode{
+ position:absolute;transform:translate(-50%,-50%);border-radius:999px;padding:0 8px;
+ border:1.6px solid var(--et-c);background:radial-gradient(ellipse at 45% 12%,color-mix(in srgb,var(--et-c) 29%,#16213a),#14213a 95%);
+ color:var(--et-c);box-shadow:0 4px 9px #04102166,inset 0 0 12px color-mix(in srgb,var(--et-c) 12%,transparent),0 0 19px color-mix(in srgb,var(--et-c) 12%,transparent);
+ transition:box-shadow .18s,transform .18s;cursor:pointer
+}
+#expressionTreeDialog .etNode:is(:hover,.etOver){transform:translate(-50%,-50%) scale(1.07);z-index:4}
+#expressionTreeDialog .etNode:is([aria-pressed=true],.etOver){
+ background:linear-gradient(160deg,color-mix(in srgb,var(--et-c) 65%,white),var(--et-c));color:#111d35;
+ box-shadow:0 0 0 4px #13223e,0 0 0 5.5px var(--et-c),0 0 28px color-mix(in srgb,var(--et-c) 46%,transparent)
+}
+#expressionTreeDialog .etNode:focus-visible{outline:1.5px solid #ffffff9c;outline-offset:4px}
+#expressionTreeDialog .etNode[data-tint=slot]{border-style:dashed;background:#304564;color:white}
+.etLabel{font:24px/1.2 KaTeX_Main,var(--math);overflow:hidden;text-overflow:ellipsis;pointer-events:none}
+.etNode[data-tint=logic] .etLabel{font-size:31px}
+.etNode.etRoot .etLabel{font-size:32px}
+.etNode .etLabel.etLong{font-size:18px}
+.etNode[data-tint=atom] .etLabel:not(.etLong){font-style:italic}
+.etMore{position:absolute;bottom:-20px;font-size:10px;background:#edf4ff;color:#162545;padding:1px 5px;border-radius:6px}
+.etFloat{position:absolute;z-index:6;cursor:default}
+.etLegend,.etStats{top:19px;color:#c8d5ea;font-size:12px;line-height:1.3}
+.etLegend{left:21px;display:flex;gap:16px}
+.etLegend span{display:flex;align-items:center;gap:6px}
+.etLegend span::before{content:'';width:7px;height:7px;border-radius:100%;background:var(--et-c)}
+.etStats{right:20px;color:#bbcbe1;font-variant-numeric:tabular-nums}
+.etZoom,#etExpand,#etLibrary{bottom:15px;right:17px;background:#172745eb;border:1px solid #c1d9ff30;color:#d9e7ff;border-radius:11px;padding:3px}
+#expressionTreeDialog .etZoom button{height:29px;padding:0 7px;color:inherit;font-size:12px}
+#expressionTreeDialog .etBoard .etFloat button:hover,#expressionTreeDialog .etBoard button.etFloat:hover{background:#2a405d;color:white}
+.etZoom .etSep{background:#91a8c84d;margin:0 2px;height:15px}
+#etScale{min-width:54px}
+#expressionTreeDialog #etExpand,#expressionTreeDialog #etLibrary{left:16px;right:auto;padding:0 12px;cursor:pointer}
+#expressionTreeDialog #etLibrary{top:12px;bottom:auto;display:none}
+
+.etEdit{padding:13px 20px 15px;gap:16px;align-items:flex-end}
+.etNodeInfo{flex:1;min-width:0}
+.etEntry{height:38px;margin-top:6px;padding:0 3px 0 10px;gap:6px}
+#expressionTreeDialog #etValue{font:17px/1.35 KaTeX_Main,var(--math)}
+#expressionTreeDialog #etSet{height:29px;width:29px;background:#e2f2ee;color:#06685e}
+#expressionTreeDialog .etActions{height:38px;color:#476079;gap:2px}
+#expressionTreeDialog .etActions button{height:34px;width:33px;padding:0}
+#expressionTreeDialog #etClear:hover{color:#a73245;background:#ffedef}
+.etFooter{padding:16px 22px;gap:10px;border-top:1px solid var(--et-line)}
+.etSummary{flex:1;min-width:0}
+#etPreview{font:18px/1.42 KaTeX_Main,var(--math);color:#192d47;white-space:pre-wrap;overflow:auto;overflow-wrap:anywhere;max-height:10vh;margin-top:5px}
+#etPreview mark{background:#dbf4ed;color:#116359;border-radius:3px}
+.etStatus{margin-left:12px;font-size:12px;color:#866118;flex:1;min-width:0;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
+.etStatus.etError{color:#ab3540}
+#expressionTreeDialog #etApply{background:#086d60;color:white;height:39px;padding:0 16px;border-radius:9px}
+#expressionTreeDialog #etApply:enabled:hover{background:#045549}
+#expressionTreeDialog #etCancel{padding:0 13px}
+@media(max-width:920px){
+ .etMain{grid-template-columns:224px minmax(0,1fr)}
+ .etLibrary{padding:14px 12px 0}.etHeader{height:55px;padding:0 10px}.etContext{margin-left:6px}
+ .etFooter{padding:12px}.etEdit{padding:10px 12px;gap:5px}
+ #expressionTreeDialog .etActions button{width:27px}
+ .etLegend{gap:9px;left:12px}.etStats{right:12px}
+}
+@media(max-width:740px){
+ #expressionTreeDialog{width:100vw;height:100dvh;border-radius:0}
+ .etMain{display:block}.etSide{height:100%}.etLegend,.etContext{display:none}
+ #expressionTreeDialog #etLibrary{display:flex}
+ .etLibrary{position:absolute;z-index:10;inset:0 auto 0 0;width:min(81vw,300px);box-shadow:8px 0 35px #030d2444;display:none}
+ #expressionTreeDialog.etDrawer .etLibrary{display:flex}
+ .etFooter{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+ .etSummary{grid-column:1/-1}
+ .etHeader{gap:1px}.etHeader h2{font-size:16px}.etLogo{width:28px;height:28px}
+ #expressionTreeDialog .etHeader button{padding:0 6px}
+ .etHeader .etSep{display:none}
+}
+@media(max-width:490px){
+ .etEdit{flex-wrap:wrap;gap:3px;padding-bottom:4px}
+ .etNodeInfo{min-width:100%}
+ #expressionTreeDialog .etActions{width:100%;justify-content:space-between}
+ #expressionTreeDialog .etActions button{width:42px}
+ .etLogo{display:none}
+ #expressionTreeDialog #etNew{padding:0 6px}
+}
+@media(prefers-reduced-motion:reduce){#expressionTreeDialog *{transition:none!important}}
+
+
 #referencePreview{position:fixed;z-index:10000;box-sizing:border-box;width:max-content;max-width:min(32rem,100vw - 20px);max-height:min(60vh,28rem);overflow:auto;overscroll-behavior:contain;padding:12px 16px 15px;border:1px solid var(--line);border-radius:11px;background:#fff;color:#222236;box-shadow:0 4px 12px #211a3612,0 14px 38px #211a3624;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text}
 #referencePreview .referenceHeading{display:flex;gap:16px;align-items:center;justify-content:space-between;color:var(--green);font:600 13px/1.35 system-ui}
 #referencePreview .referenceHeading button{flex-shrink:0;margin:-5px -8px -5px 0;color:var(--sub)}
@@ -3365,6 +3518,9 @@ body:has(#source[data-language=notebook])>#toast{position:fixed;bottom:0;max-wid
 ada-colon{display:inline-block;width:max-content;max-width:100%;vertical-align:baseline;text-align:start}
 ada-colon:is([data-layout="display"],:state(display)){display:block;margin:.35em auto;text-align:center}
 ada-colon:is([data-layout="wrap"],:state(wrap)){display:block;overflow-wrap:anywhere}
+
+/* Variable prose spacing must never alter math or diagram geometry. */
+:is(.readingText,p):has(>ada-leo-fit)>:is(.formula,.display,ada-colon,.structureBadge,.leoProofEnd){word-spacing:normal;text-align-last:auto}
 </style>
 <style data-editor-only>
 #editor .cm-line:has(.leoSourceSquare){position:relative;padding-right:calc(var(--pad) + 1.5em)}
@@ -129419,6 +129575,8 @@ const manuscriptWriters=Object.freeze({
      numberSections:true,numberSubsections:false,nestItemNumbers:true},
    phrases:{
      universal:'The following always holds: ',universalConclusion:'Hence the following always holds: ',
+     nestedUniversal:' always holds',
+     lawUniversal:'Assuming the Law of Excluded Middle, the following always holds: ',
      lawStatement:['Assuming the Law of Excluded Middle, for any ', ', we have '],
      lawAssumption:['Assume the Law of Excluded Middle and let ', ' be arbitrary.'],
      equivalence:'Applying the two equivalences in ',respectively:', respectively, we obtain ',
@@ -140537,17 +140695,20 @@ function premiseEdits(text,marks,env,onAssumption){
    }
    // “For any x, P(x) iff Q(x)” has two sets of premises. Omit x
    // only if each direction can recover it from its own assertions.
-   function equivalence(body){
+   function universal(body,role){
      if(lead===env.universalFrom&&names.length===declared.size&&candidates.size===declared.size){
        const start=body+text.slice(body).match(/^\s*/)[0].length;
        const formula=clean.slice(start).trim(),seen=conclusionUses(start);
        if(text.trimEnd().endsWith('.')&&names.every(n=>seen.has(n.token))&&
           writerUniversalFormula(formula,declared)){
-         add(lead,start,manuscriptWriters[env.writer].phrases.universal);
+         add(lead,start,manuscriptWriters[env.writer].phrases[role]);
          edits.at(-1).assertionEnd=text.trimEnd().length;
-         return
+         return true
        }
      }
+   }
+   function equivalence(body){
+     if(universal(body,'universal'))return;
      if(/\(\s*$/.test(text.slice(0,lead)))return;
      if(!/\biff\b/i.test(clean.slice(body))){
        const stop=outer(body,text.length,word=>word==='.');
@@ -140622,6 +140783,8 @@ function premiseEdits(text,marks,env,onAssumption){
      }
    });
    if(!proof&&!then){equivalence(after);return}
+   if(!proof&&then&&env.writer==='leo'&&clean.slice(after,end).trim()==='Law of Excluded Middle'&&
+      universal(claim,'lawUniversal'))return;
    facts.push([fact,end]);
    if(!clean.slice(after,end).trim())return;
    const used=occurrences(facts);
@@ -141157,7 +141320,35 @@ function logicalNotation(text,masked,marks,env,unit){
    return out+readerTex(raw.slice(at))
  }
  function parens(value){return '('+value+')'}
- function spoken(a){
+ // A qualifying inference nested inside a larger expression needs its
+ // own scope. Keep both operands in math, with the outer connective spoken.
+ function scopedUniversal(a,b){
+   if(!leo||!env.implicit||a[0]?.kind!=='forall'||a[0].symbol)return false;
+   if(b.body[0]?.kind!=='have')return false;
+   const matrix=b.body.slice(1),content=unwrap(matrix);
+   if(!content.length||matrix.length!==1||!group(matrix[0]))return false;
+   const split=connective(content);
+   if(split<1||!['iff','and','or'].includes(content[split].kind))return false;
+   // Reuse the normal free-use and shadowing checks on this local binder.
+   const from=first(a),start=first(matrix),stop=end(a);
+   const universal=premiseEdits(take(a)+'.',[],{...env,universalFrom:0})
+     .some(e=>e.from===0&&e.to===start-from&&e.words===manuscriptWriters.leo.phrases.universal);
+   if(!universal)return false;
+   const op=content[split],left=content.slice(0,split),right=content.slice(split+1);
+   if(!left.length||!right.length||embeddedBinder(content))return false;
+   const lhs=formula(left),rhs=formula(right);
+   if(!lhs||!rhs||lhs.length+rhs.length>16000)return false;
+   return [{from,to:start,words:'',logicProseEnd:stop,writer:true},
+     {from:start,to:end(left),tex:'('+lhs},
+     {from:end(left),to:first(right),words:' '+op.kind+' ',writer:true},
+     {from:first(right),to:stop,tex:rhs+')'},
+     {from:stop,to:stop,words:manuscriptWriters.leo.phrases.nestedUniversal,writer:true}]
+ }
+ function embeddedBinder(a){
+   return a.some(t=>isBinder(t.kind)||t.kind==='if'||group(t)&&embeddedBinder(t.children))
+ }
+ function spoken({clause:a,changes}){
+   if(changes)return edits.push(...changes);
    // Keep the introductory words separate even with "LaTeX for
    // expressions" on. The print model may otherwise join them back
    // into a single unbreakable formula with their symbolic parent.
@@ -141217,9 +141408,14 @@ function logicalNotation(text,masked,marks,env,unit){
      const predicate=k==='exists'&&uniquePredicate(b);
      if(predicate)return '\\exists! '+atom(b.names)+'\\,'+sub(predicate);
      if(bindsSlots(b)){
-       if(!prose)return embeddedProse(a);
-       prose.push(a);
-       return '\0'
+       // Leo quantifies formulators just like variables. Only an
+       // independently eligible "always holds" replaces a written binder.
+       const changes=leo&&prose&&scopedUniversal(a,b);
+       if(!leo||changes){
+         if(!prose)return embeddedProse(a);
+         prose.push({clause:a,changes});
+         return '\0'
+       }
      }
      const op=k==='forall'?'\\forall ':k==='exists'?'\\exists ':'\\neg\\exists ';
      const matrix=sub(b.body);
@@ -141264,7 +141460,7 @@ function logicalNotation(text,masked,marks,env,unit){
      else if(body[0].kind==='have')body=body.slice(1);
      else break
    }
-   // Give each non-nullary inference its own text span. The enclosing
+   // Give each spoken inference its own text span. The enclosing
    // formula stays symbolic on both sides and child inferences start fresh.
    const prose=[];
    let tex=formula(body,0,prose);
@@ -141274,7 +141470,7 @@ function logicalNotation(text,masked,marks,env,unit){
      const pieces=tex.split('\0');
      if(pieces.length!==prose.length+1)throw Error('Unsupported display');
      const spans=pieces.map((part,i)=>({
-       from:i?end(prose[i-1]):first(a),to:i<prose.length?first(prose[i]):end(a),tex:part
+       from:i?end(prose[i-1].clause):first(a),to:i<prose.length?first(prose[i].clause):end(a),tex:part
      }));
      // A generated delimiter might have no corresponding source character.
      // In that case keep the whole formula in one typeset span.
@@ -141349,7 +141545,7 @@ function logicalNotation(text,masked,marks,env,unit){
        words(end(b.body),end(a),'')
      }
      let matrix=b.body;
-     const verbal=bindsSlots(b);
+     const verbal=!leo&&bindsSlots(b);
      if(verbal){
        // Grouping around the whole matrix does not introduce another
        // binder. "For any P(), we have (P(x) ⇔ P(y))" uses a verbal iff.
@@ -141874,6 +142070,7 @@ function writerPrefix(s,env,edits,phrase){
  if(step&&s.kind!=='supposition')return;
  if(!step){
    if(!leo||!['theorem','lemma','proposition','corollary'].includes(s.rows[s.i].cmd))return;
+   if(edits.some(e=>e.from===from&&e.words===phrase.lawUniversal))return;
    const law=/^For any (.+?),? if Law of Excluded Middle then\s+/u.exec(body);
    if(law&&/^[\p{L}\p{N}_′]+(?:\([, ]*\))?(?:,\s*[\p{L}\p{N}_′]+(?:\([, ]*\))?)*$/u.test(law[1])&&body.slice(law[0].length).trim()){
      writerFrame(edits,from,from+law[0].length,from+'For any '.length,law[1],phrase.lawStatement)
@@ -142144,8 +142341,8 @@ function writerRecap(s,env,edits,phrase){
  if(!prefix)return;
  if(env.writer==='leo'&&confirmed&&step.close&&!step.mark&&!step.name&&!step.tags?.length&&
     !step.hidden&&prev?.cmd==='conclude'&&!marks.some(m=>/^citation|^ref/.test(m.cls))){
-   const uses=active.displays.observationUses?.steps,value=body.slice(prefix.length);
-   const visible=t=>!t.hidden&&!t.comment&&!uses?.some(([address])=>address===t.n)&&
+   const value=body.slice(prefix.length);
+   const visible=t=>!t.hidden&&!t.comment&&
      (typeof observationOmissions!=='function'||!observationOmissions(s.rows).hidden.has(t));
    if(visible(prev)&&(next?.cmd==='qed'&&writerSameClaim(value,citationBody(claim).s)||
       writerCaseRecap(s,value,visible)||writerRepeatedClosing(s,value,visible))){
@@ -142236,6 +142433,7 @@ function readerSpans(text,marks,env,declaration=false,unit){
    }
  }
  if(situation&&!declaration)writeSituation(situation,env,edits);
+ if(unit?.nbPending&&!declaration)nbLeoKeepWords(unit,unit.nbPending,edits);
  if(edits.length){
    // Keep an operand boundary between a surviving input and the first
    // assertion. Otherwise a template could absorb the two into one slot.
@@ -142821,6 +143019,8 @@ if(!customElements.get('ada-colon'))customElements.define('ada-colon',class exte
     if(line)this.internals??=this.attachInternals();
     const parent=line||this.parentElement,preceding=this.previousSibling;
     if(!parent||!preceding)return;
+    // Leo measures word spacing together with the following expression.
+    if(!line&&parent.firstElementChild?.localName==='ada-leo-fit')return;
     const range=document.createRange();
     range.selectNodeContents(preceding);
     if(preceding.nodeType===Node.TEXT_NODE)range.setEnd(preceding,preceding.length-preceding.data.match(/\s*$/)[0].length);
@@ -144591,23 +144791,13 @@ function observationOmissions(rows,show=showObservationSteps){
  const nums=displayNumbering(rows),prior=omissionCache.get(rows);
  const writer=active.displays.writer;
  if(writer==='ada')show=true;
- const confirmations=!show&&nums.hasObservations&&writer==='leo'?writerConfirmations(rows):null;
  // Publication downloads have only the recorded uses in the .ada file.
- const measured=typeof measuredStepUses==='function'?measuredStepUses(rows):undefined;
- if(prior?.nums===nums&&prior.measured===measured&&prior.show===show&&prior.confirmations===confirmations)return prior.ranges;
+ const measured=!show&&writer!=='leo'&&typeof measuredStepUses==='function'?measuredStepUses(rows):undefined;
+ if(prior?.nums===nums&&prior.measured===measured&&prior.show===show&&prior.writer===writer)return prior.ranges;
  const ranges=new Map(),hidden=ranges.hidden=new Set(),proofs=ranges.proofs=new Set();
- omissionCache.set(rows,{nums,measured,show,confirmations,ranges});
+ omissionCache.set(rows,{nums,measured,show,writer,ranges});
  if(show||!nums.hasObservations)return ranges;
- // The measuring reader tracks uses even when the author did not
- // name the premise. Keep qualified addresses distinct from local ones.
- const observations=observedAddresses(rows,nums.depthLabels);
  for(const [i,r] of rows.entries())if(!r.depth&&!r.hidden&&nums.kind(r)==='Observation')proofs.add(i);
- const saved=!measured&&active.displays.observationUses;
- let recorded;
- if(saved&&saved.source===depthDisplaySource(rows)){
-   const stamps=new Set(observations.values());
-   recorded=new Set(saved.steps.filter(([,stamp])=>stamps.has(stamp)).map(([step])=>step))
- }
  function hideRow(i){
    const row=rows[i];
    ranges.set(i,[{from:0,to:row.line.length}]);
@@ -144631,6 +144821,18 @@ function observationOmissions(rows,show=showObservationSteps){
      if(!ranges.has(at))ranges.set(at,[]);
      ranges.get(at).push({from:from-offset,to:to-offset})
    }
+ }
+ // Leo omits the proofs belonging to observations. Deductions using
+ // those observations remain visible, including measured or inherited uses.
+ if(writer==='leo')return ranges;
+ // The measuring reader tracks uses even when the author did not
+ // name the premise. Keep qualified addresses distinct from local ones.
+ const observations=observedAddresses(rows,nums.depthLabels);
+ const saved=!measured&&active.displays.observationUses;
+ let recorded;
+ if(saved&&saved.source===depthDisplaySource(rows)){
+   const stamps=new Set(observations.values());
+   recorded=new Set(saved.steps.filter(([,stamp])=>stamps.has(stamp)).map(([step])=>step))
  }
  let scope,group;
  // Most sentences already have a resolved citation list from the proof
@@ -144681,34 +144883,24 @@ function observationOmissions(rows,show=showObservationSteps){
  }
  // Suppress the proof frame only when a completed proof actually lost
  // every deduction. An empty draft or an unfinished step must stay editable.
- // Leo may also drop the introductory assumptions of a confirmed proof
- // whose deductions all disappeared. Resolve detached numbered arguments
- // through the same proof-of links used for checking, never by proximity.
- let layout;
- function entirelyOmitted(steps,claim,argument){
-   let omitted=false,setup=false;
+ function entirelyOmitted(steps){
+   let omitted=false;
    for(const s of steps){
      if(s.comment||s.cmd==='qed'||s.cmd==='proof'||!s.line.text.trim()||isComment(s.line.text))continue;
-     if(hidden.has(s))omitted=true;
-     else if(confirmations?.size&&s.cmd==='assume'&&!s.waiting&&!s.malformed)setup=true;
-     else return false
+     if(!hidden.has(s))return false;
+     omitted=true
    }
-   if(!omitted||!setup)return omitted;
-   if(argument!=null){
-     layout??=localLayout(rows,proofPlan(rows));
-     claim=layout.units[layout.owner[layout.plan.map[argument].at]]?.claim
-   }
-   return claim!=null&&proofClaim(rows[claim])&&writerConfirmed(rows,rows[claim])
+   return omitted
  }
  const emptyArguments=new Set();
  for(const [i,row] of rows.entries()){
    const g=row.paragraph;
-   if(g?.attached&&i===g.start&&g.closed&&!proofs.has(g.claim)&&entirelyOmitted(g.steps,g.claim)){
+   if(g?.attached&&i===g.start&&g.closed&&!proofs.has(g.claim)&&entirelyOmitted(g.steps)){
      proofs.add(g.claim);
      for(let j=g.start;j<=g.end;j++)hideRow(j)
    }
    if(!row.depth&&row.cmd==='proof'&&!hidden.has(row)&&rows[row.end]?.cmd==='qed'&&
-      entirelyOmitted(rows.slice(i+1,row.end),null,i)){
+      entirelyOmitted(rows.slice(i+1,row.end))){
      emptyArguments.add(i);
      for(let j=i;j<=row.end;j++)hideRow(j)
    }
@@ -144737,8 +144929,7 @@ function observationDecorations(state){
 const observationSteps=StateField.define({
  create:observationDecorations,
  update(previous,tr){
-   if(!tr.docChanged&&!tr.effects.some(e=>e.is(visualRefresh)||e.is(scoreRedraw)||
-      active.displays.writer==='leo'&&e.is(proofVerdicts)))return previous;
+   if(!tr.docChanged&&!tr.effects.some(e=>e.is(visualRefresh)||e.is(scoreRedraw)))return previous;
    retainRanks(tr);
    return observationDecorations(tr.state)
  },
@@ -144763,7 +144954,7 @@ function observationStepControl(){
    repaintTheoryScores(true)
  });
  buttonView.type='button';buttonView.id='showObservationSteps';
- buttonView.title='Reveal observation proofs and steps using observations in Notebook and Source';
+ buttonView.title='Reveal hidden proofs and deductions in Notebook and Source';
  buttonView.setAttribute('role','switch');buttonView.setAttribute('aria-checked',String(showObservationSteps));
  buttonView.append(el('span','switch'));
  return buttonView
@@ -147910,41 +148101,139 @@ function nbLatex(text,final=false,prose=false,line=-1,original=''){
 // The manuscript, including implicit headings and TeX, is the input model.
 // The SVG printed by pdfBook stays in place. Only the caret and selection
 // are painted over the paper, using the compositor's actual glyph positions.
-// A single editable paragraph can contain many sentences. Use its existing
-// local labels and visible part numbers to map the selection to proof steps.
-function nbLeoSentence(doc,edit,a,b){
- if(!edit||edit.field||active.displays.writer!=='leo'||edit.context.explicitComment||
-    edit.key>=doc.lines)return;
- const value=edit.node.textContent;
- let index=edit.sentenceIndex;
- if(!index||index.doc!==doc||index.value!==value){
-   const row=structure(doc).rows[edit.key];
-   if(!row||row.cluster||isRoot(row.cmd)||row.reservation||nbTeXSource(row.line.text)!==null)return;
-   const parts=nbPartLine(doc,edit.key),prefix=value.lastIndexOf(parts.text);
-   if(prefix<0||!value.trim()||isComment(row.line.text))return;
-   const steps=[];
-   if(row.paragraph)for(const step of row.steps){
-     const offset=step.from-row.line.from,from=prefix+parts.offset(offset);
-     steps.push({offset,from,to:prefix+parts.offset(offset+step.raw.length),step})
+// The input surface uses Leo's words, including every letter of a generated
+// phrase. Keep simple, reversible ranges back to the normal Notebook text.
+// This is a second projection after local step labels and part numbers. It
+// never attempts to infer manuscript source from the rendered math glyphs.
+function nbLeoReading(source,runs){
+ if(!runs?.length)return;
+ const edits=[];
+ let end=0,delta=0,text='';
+ function add(a,b,words){
+   const value=source.slice(a,b);
+   if(words===value)return;
+   const from=a+delta,to=from+words.length;
+   edits.push({from,to,value});
+   delta+=words.length-value.length
+ }
+ const ordered=[...runs].sort((a,b)=>a.from-b.from||a.to-b.to);
+ for(const {from,to,words} of ordered){
+   if(from<end||to<from||to>source.length)continue;
+   text+=source.slice(end,from)+words;end=to;
+   const raw=source.slice(from,to);
+   if(raw===words)continue;
+   // In “The Law ... holds”, the name is still the author's own text.
+   // Treat only the article and verb as generated, leaving the name's
+   // caret and edit positions in one-to-one correspondence with source.
+   const at=raw.trim()?words.indexOf(raw):-1;
+   if(at>=0){
+     add(from,from,words.slice(0,at));
+     add(to,to,words.slice(at+raw.length))
+   }else add(from,to,words)
+ }
+ if(!edits.length)return;
+ return nbLeoRanges(text+source.slice(end),edits)
+}
+function nbLeoRanges(text,edits){
+ const {text:source,offset}=stepProjection(text,edits);
+ let delta=0;
+ const reverse=[];
+ for(const {from,to,value} of edits){
+   reverse.push({from:from+delta,to:from+delta+value.length,value:text.slice(from,to)});
+   delta+=value.length-(to-from)
+ }
+ const project=stepProjection(source,reverse).offset;
+ return {text,source,edits,offset,project}
+}
+// Native insertion, replacement, deletion and composition can all change
+// the DOM directly. Restore only untouched substitutions. If the same
+// letters occur at either side of the edit, prefer the actual caret.
+function nbLeoChanged(leo,text,caret,edit){
+ // Typing then erasing a letter in a generated word restores the original
+ // command. A subsequent user edit outside it has a different reading.
+ if(edit?.beforePhrase?.text===text){
+   const saved=edit.beforePhrase;
+   edit.beforePhrase=null;
+   return saved
+ }
+ if(!leo||text===leo.text)return leo;
+ const prev=leo.text,delta=text.length-prev.length;
+ let a=0,b=prev.length;
+ while(a<b&&a<caret&&prev[a]===text[a])a++;
+ while(b>a&&b+delta>a&&prev[b-1]===text[b+delta-1])b--;
+ const kept=[];
+ for(const span of leo.edits){
+   const {from,to,value}=span;
+   if(to<=a)kept.push(span);
+   else if(from>=b)kept.push({...span,from:from+delta,to:to+delta});
+   else{
+     if(edit)edit.beforePhrase=leo;
+     // An introduction can stand for a binding clause. Keep the names
+     // when editing its prose, with a separator before the new words.
+     if(from<=a&&b<=to&&/^(?:For (?:any|all) |Let .+ be (?:such that|arbitrary))/i.test(value))
+       kept.push({from,to:from,value:value.trimEnd()+' '})
    }
-   index=edit.sentenceIndex={doc,value,row,steps}
  }
- const {row,steps}=index,key=edit.key;
- if(!steps.length){
-   if(!row.cmd||['qed','proof','inherit','prooflink'].includes(row.cmd))return;
-   return {key,whole:value,id:'statement'}
+ return nbLeoRanges(text,kept)
+}
+// Use this for selections spanning paragraph boundaries, where the
+// retained prefix and suffix come from different manuscript lines.
+function nbLeoSlice(edit,from,to){
+ const {node,leo}=edit;
+ if(!leo)return node.textContent.slice(from,to);
+ const edits=leo.edits.filter(e=>e.from>=from&&e.to<=to&&
+   (e.from!==e.to||e.to<to||to===leo.text.length))
+   .map(e=>({...e,from:e.from-from,to:e.to-from}));
+ return stepProjection(leo.text.slice(from,to),edits).text
+}
+// While an expression is incomplete the writer may no longer recognise
+// its premise. Pin the already visible substitutions in this paragraph
+// during editing. Revalidate each one against the actual document before
+// passing it to the Notebook-only compositor, never to an export.
+function nbLeoPending(edit,doc){
+ const leo=edit?.leo;
+ if(!leo||!edit.dirty||!leo.edits.length||active.displays.writer!=='leo')return;
+ const {key}=edit,line=doc.line(key+1),reading=nbPartLine(doc,key);
+ if(!leo.source.endsWith(reading.text))return;
+ const shift=leo.source.length-reading.text.length;
+ function position(at){
+   let lo=0,hi=line.length;
+   while(lo<hi){
+     const mid=(lo+hi)>>1;
+     if(reading.offset(mid)<at)lo=mid+1;else hi=mid
+   }
+   return lo
  }
- const start=Math.min(a,b),end=Math.max(a,b);
- const selected=new Map();
- const at=pos=>steps.findLast(t=>t.from<=pos)||steps[0];
- const left=at(start),right=at(end>start?end-1:end);
- for(const t of steps){
-   if(t.from<left.from||t.from>right.from||t.step.comment||
-      t.step.cmd==='qed'&&steps.length===1)continue;
-   const text=value.slice(t.from,t.to);
-   if(text)selected.set(t.offset,text)
+ let delta=-shift;
+ const spans=[];
+ for(const {from,to,value} of leo.edits){
+   const start=from+delta,end=start+value.length;
+   delta+=value.length-(to-from);
+   if(start<0||reading.text.slice(start,end)!==value)continue;
+   const a=position(start),b=position(end);
+   if(reading.offset(a)!==start||reading.offset(b)!==end)continue;
+   spans.push({from:a,to:b,words:leo.text.slice(from,to)})
  }
- if(selected.size)return {key,steps:selected,id:[...selected.keys()].join(',')}
+ return {key,spans}
+}
+function nbLeoKeepWords(unit,pending,edits){
+ const row=unit.rows[pending.key],offset=unit.base-row.line.from;
+ const local=pending.spans.filter(s=>s.from>=offset&&s.from<offset+unit.raw.length&&s.to<=offset+unit.raw.length);
+ // A changed introductory phrase can temporarily turn a symbolic
+ // equivalence into a verbal one. Preserve the words that were actually
+ // on screen while the user types or erases within this introduction.
+ if(local.some(s=>!s.words&&/^For (?:any|all) /i.test(row.line.text.slice(s.from,s.to)))){
+   for(let i=edits.length-1;i>=0;i--){
+     const e=edits[i];
+     if(e.words!==undefined&&!local.some(s=>s.from===offset+e.from&&s.to===offset+e.to))edits.splice(i,1)
+   }
+ }
+ for(const span of local){
+   const from=span.from-offset,to=span.to-offset;
+   if(edits.some(e=>e.from===from&&e.to===to&&e.words===span.words))continue;
+   if(from===to&&edits.some(e=>e.from<=from&&from<=e.to&&e.words?.includes(span.words)))continue;
+   writerReplace(edits,from,to,span.words)
+ }
 }
 
 function nbPrintedRows(regions){
@@ -148384,7 +148673,7 @@ class NotebookSelection{
      }
    }
    const left=this.part(lo.key),right=this.part(hi.key);
-   const before=left.node.textContent.slice(0,lo.at),after=right.node.textContent.slice(hi.at);
+   const before=nbLeoSlice(left,0,lo.at),after=nbLeoSlice(right,hi.at,right.node.textContent.length);
    const text=before+value.replace(/\r\n?/g,'\n')+after;
    const base=before||!after?left:right;
    const edit={key:lo.key,original:base.original,context:{...base.context},paragraphMode:'auto'};
@@ -148411,7 +148700,7 @@ class NotebookSelection{
      const {key,at}=this.bounds()[prev?0:1];
      this.clear();
      if(key===edit.key){nbSelect(edit.node,at);book.paint(true)}
-     else book.start(key,at,'navigate');
+     else book.start(key,this.part(key)?.leo?.offset(at)??at,'navigate');
      return handled()
    }
    const [a,b]=nbSelection(edit.node);
@@ -149030,7 +149319,7 @@ function nbSyncCustomLabels(doc,edit,input,renamed){
 function nbCopySelection(doc,edit,from,to){
  const text=edit.node.textContent;
  let selected=text.slice(from,to);
- if(edit.field||!usesInputRules()||!/\b(?:Let|Assume|For\s+(?:any|all))\s/i.test(selected))return selected;
+ if(edit.leo||edit.field||!usesInputRules()||!/\b(?:Let|Assume|For\s+(?:any|all))\s/i.test(selected))return selected;
  const i=edit.key,{rows}=structure(doc),row=rows[i];
  if(row.cluster||row.cmd==='notation'||isComment(row.line.text))return selected;
  const reading=nbPartLine(doc,i),prefix=text.lastIndexOf(reading.text);
@@ -149261,9 +149550,9 @@ class Notebook{
    // The Notebook supplies “Proof.” and hides comment markers. A heading
    // also loses its trailing colon. Locate the caret in the visible reading
    // before reversing the variable-length step labels and part selectors.
-   const cluster=structure(this.doc).rows[key].cluster,text=node.textContent;
+   const cluster=structure(this.doc).rows[key].cluster,text=edit.leo?.source??node.textContent;
    const at=cluster?b+cluster.titleFrom-Math.max(0,text.indexOf(cluster.title)):
-     b+reading.text.length-text.length;
+     (edit.leo?.offset(b)??b)+reading.text.length-text.length;
    let lo=0,hi=line.length;
    while(lo<hi){
      const mid=(lo+hi)>>1;
@@ -149338,7 +149627,7 @@ class Notebook{
      const region=paragraph&&this.edit?.region;
      // A separately written QED shares the last line's baseline. Compose
      // both together when the preceding paragraph grows or shrinks.
-     const single=region&&(this.printedSentence==null||this.printedSentence===region.key)&&
+     const single=region&&
        Number.isInteger(region.key)&&region.hit&&region.block?.proofEndSource==null&&
        this.places.get(region.key)?.length===1&&this.mapped?.lines===doc.lines&&
        ['comment','proof','paragraph'].includes(region.block?.kind);
@@ -149350,12 +149639,8 @@ class Notebook{
      if(this.edit?.navigating&&omissions.hidden.has(rows[i])){
        this.start(i,null,'navigate');return this.refresh()
      }
-     const edit=this.edit;
-     if(edit&&!this.dragging&&!this.selection.head&&!edit.composing&&document.activeElement===edit.node)
-       edit.sentence=nbLeoSentence(doc,edit,...nbSelection(edit.node));
-     const sentence=edit?.sentence;
      const model=pdfModel(()=>{},{references,caretRuns:new Map(),line:single?region.key:null,
-       omissions,editing:edit?.navigating?undefined:i,sentence});
+       omissions,pending:nbLeoPending(this.edit,doc),editing:this.edit?.navigating?undefined:i});
      model.nbReferences=references;
      // A lone # has a margin mark but no ink. Give it a real line for
      // hit testing and the caret, even after leaving the paragraph.
@@ -149390,7 +149675,6 @@ class Notebook{
      if(single){
        if(pages.length!==1||!pages[0].regions.length||this.edit?.region!==region)return this.refresh();
      }
-     this.printedSentence=sentence?.key;
      this.omissions=omissions;
      if(single){
        this.updateLine(region,pages[0].regions[0]);
@@ -149546,9 +149830,8 @@ class Notebook{
    hit.onpointerdown=e=>{
      if(e.button!==0||e.pointerType==='touch')return;
      e.preventDefault();
-     this.dragging=true;
      if(!this.selection.extendClick(r,e))this.point(r,e);
-     const edit=this.edit;if(!edit){this.dragging=false;return}
+     const edit=this.edit;if(!edit)return;
      const anchor=nbSelection(edit.node)[0];
      const drag=ev=>{
        if(!ev.buttons||this.edit!==edit)return release();
@@ -149561,7 +149844,6 @@ class Notebook{
        document.removeEventListener('pointermove',drag);
        document.removeEventListener('pointerup',release);
        document.removeEventListener('pointercancel',release);
-       this.dragging=false;
        if(this.edit===edit)this.paint()
      };
      for(const name of ['pointerup','pointercancel'])document.addEventListener(name,release);
@@ -150050,13 +150332,44 @@ class Notebook{
    // The paper can contain a longer paraphrase, a shorter citation or
    // a complete native transcript in place of an editable instruction.
    // Translate its recorded boundaries through the same step labels.
-   let replacements;
-   if(r.block?.nbWords?.length&&!edit.field){
+   let replacements,cursor,source=edit.leo?.source??edit.node.textContent;
+   if((r.block?.nbWords?.length||edit.leo)&&!edit.field){
      projection??=nbPartLine(this.doc,edit.key);
-     const prefix=edit.node.textContent.lastIndexOf(projection.text);
-     if(prefix>=0)replacements=r.block.nbWords.map(({from,to,words})=>({
+     if(edit.leo&&edit.dirty&&!source.endsWith(projection.text)&&!edit.composing){
+       // Numbering or a renamed step can change the manuscript as part
+       // of the edit. Follow its actual selection and updated labels.
+       source=nbEditingText(projection.text,edit.context);
+       const line=this.doc.line(edit.key+1),pos=editor.state.selection.main.head-line.from;
+       if(pos>=0&&pos<=line.length)cursor=source.length-projection.text.length+projection.offset(pos);
+       edit.beforePhrase=null
+     }
+     const prefix=source.lastIndexOf(projection.text);
+     if(prefix>=0)replacements=r.block?.nbWords?.map(({from,to,words})=>({
        from:prefix+projection.offset(from),to:prefix+projection.offset(to),words
      }))
+   }
+   if(!spans&&active.displays.writer==='leo'&&!edit.field&&(replacements||edit.leo)){
+     // Repeated navigation must never recompose a sentence. The input
+     // owns the printed reading, and the SVG stays exactly where it was.
+     const prior=edit.leo;
+     const next=nbLeoReading(source,replacements);
+     if(!edit.composing){
+       edit.leo=next;
+       const text=next?.text??source;
+       if(value!==text){
+         const focused=document.activeElement===edit.node;
+         const sel=focused?nbSelection(edit.node):edit.savedSelection;
+         value=edit.previous=edit.node.textContent=text;
+         if(sel){
+           edit.savedSelection=sel.map(p=>{
+             const at=cursor??prior?.offset(p)??p;
+             return next?.project(at)??at
+           });
+           if(focused)nbSelect(edit.node,...edit.savedSelection)
+         }
+       }
+     }
+     replacements=null
    }
    return nbCaretMap(this.places.get(edit.key)||[r],value,edit.node.textContent,replacements)
  }
@@ -150066,15 +150379,6 @@ class Notebook{
    const [a,b]=nbSelection(edit.node);
    edit.savedSelection=[a,b];
    edit.map.releaseUnless(b,edit.node.textContent);
-   // Keep the printed positions stable during a drag. Only lay out again
-   // when the active sentence changes, not for every caret movement.
-   if(!this.dragging&&!this.selection.head&&!edit.composing&&active.displays.writer==='leo'){
-     const sentence=nbLeoSentence(this.doc,edit,a,b);
-     if(edit.sentence?.id!==sentence?.id){
-       edit.sentence=sentence;
-       this.refresh(0,true)
-     }
-   }
    this.writingPlace(edit,a,b);
    if(this.selection.head)return this.selection.paint(scroll);
    const mark=nbPaintSelection(edit,a,b,this.scale);
@@ -150186,7 +150490,7 @@ class Notebook{
    node.focus({preventScroll:true});
    if(field==='title'&&/^Untitled (document|theory)$/i.test(value))nbSelect(node,0,value.length);
    else{
-     const at=offset??value.length;
+     const at=offset==null?node.textContent.length:edit.leo?.project(offset)??offset;
      nbSelect(node,edit.folds.find(s=>s.from<at&&at<s.to)?.from??at)
    }
    if(local){
@@ -150220,7 +150524,7 @@ class Notebook{
    edit.region?.left?.removeAttribute('data-current');
    if(edit.field)for(const b of this.pages[0].element.querySelectorAll('.nbCoverTools [data-current]'))
      b.removeAttribute('data-current');
-   if(print&&(edit.sentence||edit.dirty||edit.region.temporary||!this.places.has(edit.key)||!edit.navigating&&this.omissions?.has(edit.key)))this.refresh()
+   if(print&&(edit.dirty||edit.region.temporary||!this.places.has(edit.key)||!edit.navigating&&this.omissions?.has(edit.key)))this.refresh()
  }
  convert(edit,text,final){
    const {field,context,original,mode,key}=edit;
@@ -150304,6 +150608,13 @@ class Notebook{
    }else{
      const line=this.doc.line(edit.key+1);
      if(line.text!==edit.raw){this.finish(false);this.refresh();return}
+     if(edit.leo||edit.beforePhrase){
+       edit.leo=nbLeoChanged(edit.leo,text,nbSelection(node)[1],edit);
+       // While the opening verb is only partly written, this remains
+       // a proof. Never save the implicit “Proof.” heading as new text.
+       const mode=edit.context.opening&&edit.paragraphMode==='auto'?'deductions':edit.paragraphMode;
+       if(edit.leo)entry=nbEntry(edit.leo.source,edit.context,edit.original,mode)
+     }
      const entered=entry.line,storage=nbStoredSteps(this.doc,edit,entered);
      let visible=storage.text;
      if(range&&text.endsWith(entered)){
@@ -150315,13 +150626,15 @@ class Notebook{
        }
      }
      const input=visible===storage.text?entered:visible;
-     let pos=nbSelection(node)[1]+(edit.context.explicitComment?input.length-text.length:
-       Math.max(0,input.indexOf(text))-Math.max(0,text.indexOf(input)));
+     const source=edit.leo?.source??text,at=nbSelection(node)[1];
+     let pos=(edit.leo?.offset(at)??at)+(edit.context.explicitComment?input.length-source.length:
+       Math.max(0,input.indexOf(source))-Math.max(0,source.indexOf(input)));
      if(visible===storage.text)pos=storage.offset(pos);
      const renamed=this.writeParagraph(line,visible,pos,paste);
      edit.raw=this.doc.line(edit.key+1).text;
      nbSyncSteps(this.doc,edit,input);
      nbSyncCustomLabels(this.doc,edit,input,renamed);
+     if(edit.leo&&edit.leo.text!==node.textContent)edit.leo=null;
    }
    edit.previous=node.textContent;
    edit.dirty=true;
@@ -150365,13 +150678,16 @@ class Notebook{
    }
    const splitProof=!paste&&pasted==='\n'&&edit.node.dataset.kind==='proof'&&
      (edit.context.inside||nbOpener.test(before));
-   const parts=nbPaste(before+pasted+after,edit,splitProof);
+   const combined=before+pasted+after;
+   const boundary=before.length+pasted.length,reading=nbLeoChanged(edit.leo,combined,boundary);
+   const manuscript=reading?.source??combined,tail=manuscript.length-(reading?.offset(boundary)??boundary);
+   const parts=nbPaste(manuscript,edit,splitProof);
    const stored=nbStoredSteps(this.doc,edit,parts.join('\n'));
    const line=this.doc.line(key+1),insert=nbPastedSource(this.doc,key,stored.text,range);
    const at=key+parts.length-1;
    this.finish(false);
    this.writeParagraph(line,insert,insert.length,paste);
-   this.start(at,Math.max(0,nbEditingText(nbPartLine(this.doc,at).text,nbContext(this.doc,at)).length-after.length));
+   this.start(at,Math.max(0,nbEditingText(nbPartLine(this.doc,at).text,nbContext(this.doc,at)).length-tail));
    // The first deduction may follow several comments. There is no
    // parsed proof yet to restore this writing context from on Enter.
    if(this.edit?.key===at&&edit.context.inside&&parts.slice(0,-1).every(s=>!s.trim()||isComment(s)))
@@ -150615,6 +150931,1108 @@ class Notebook{
    }
  }
 }
+
+// Expression trees are a reversible view of the manuscript. A node owns the
+// exact pieces between its children; a local edit cannot respell a sibling.
+function etText(node){
+ let text=node.gaps[0];
+ node.children.forEach((child,i)=>{text+=etText(child)+node.gaps[i+1]});
+ return text
+}
+function etSlot(){
+ return {kind:'slot',label:'?',children:[],gaps:['□'],from:0,to:1}
+}
+function etPosition(node,from=0){
+ let to=from+node.gaps[0].length;
+ const children=node.children.map((child,i)=>{
+   const part=etPosition(child,to);
+   to=part.to+node.gaps[i+1].length;
+   return part
+ });
+ return {...node,from,to,children}
+}
+function etForm(token){
+ token=token.replace(/\(\s*(?:,\s*)*\)/g,m=>'[]'.repeat(m.split(',').length));
+ const words=token.split(/((?:\[\])+)/),gaps=[words[0]],children=[];
+ const name=token.replaceAll('[]','').trim().replace(/\s+/g,' '),logic=/^[¬∀∃∧∨⇒⇔]$/.test(name);
+ for(let i=1;i<words.length;i+=2){
+   const count=words[i].length/2,left=words[i-1],right=words[i+1];
+   // F(,) and ⟨(,)⟩ have consecutive places, but the angle brackets
+   // already delimit the latter. Symbolic binders use two separate groups.
+   const call=i===1&&!!left&&!right&&!/\s$/.test(left)||count>1&&!(left&&right);
+   if(call)gaps[gaps.length-1]+='(';
+   for(let j=0;j<count;j++){
+     children.push(etSlot());
+     gaps.push(j<count-1?(/^[∀∃]$/.test(name)?')(':','):(call?')':'')+right)
+   }
+ }
+ const label=!logic&&words.length===3&&words[0]&&!words[2]?
+   name+'('+','.repeat(children.length-1)+')':name;
+ return etPosition({token,label,kind:children.length?logic?'logic':'call':'atom',gaps,children})
+}
+function etInsert(root,path,node){
+ // Only explicit ADA uses square brackets for every position, including
+ // those in infix declarations. Leave already native expressions alone.
+ function native(value){
+   if(value.native||!value.token||!value.children.length)return value;
+   const gaps=value.token.split('[]');
+   if(gaps.length!==value.children.length+1)return value;
+   return {...value,native:true,children:value.children.map(native),
+     gaps:gaps.map((s,i)=>(i?']':'')+s+(i<gaps.length-1?'[':''))}
+ }
+ function replace(n,depth){
+   if(depth===path.length){
+     const part=n.native?native(node):node;
+     // A list owns the brackets around each of its members. When
+     // replacing it by a single member, that member needs a pair too.
+     const shell=n.shell||(n.native&&n.kind==='list'&&part.kind!=='list'?['[',']']:null);
+     if(!shell||part.shell)return part;
+     const gaps=part.gaps.slice();
+     gaps[0]=shell[0]+gaps[0];
+     gaps[gaps.length-1]+=shell[1];
+     return {...part,gaps,shell,native:true}
+   }
+   const i=path[depth],children=n.children.slice(),gaps=n.gaps.slice();
+   if(!Number.isInteger(i)||!children[i])throw RangeError('Choose an existing position in the tree.');
+   let part=replace(children[i],depth+1);
+   if(depth+1===path.length){
+     if(n.native)part=native(part);
+     else if(!children[i].native){
+       // Isolate compound operands without adding visible grouping nodes.
+       const enclosed=/[(⟨{[]\s*$/u.test(gaps[i])&&/^\s*[)⟩}\]]/u.test(gaps[i+1]);
+       const declaration=i===0&&['∀','∃','∄','Let'].includes(n.label);
+       const compound=part.kind==='logic'||part.kind==='list'||part.kind==='call'&&
+         part.children.length&&!/[(⟨{[]\s*$/u.test(part.gaps[0]);
+       if(compound&&!enclosed&&!declaration&&n.kind!=='group'&&n.kind!=='list'){
+         gaps[i]+='(';gaps[i+1]=')'+gaps[i+1]
+       }
+     }
+   }
+   children[i]=part;
+   return {...n,gaps,children}
+ }
+ return etPosition(replace(root,0))
+}
+
+function etParse(text,tokens=[],mode='ada'){
+ const pairs=new Map(),stack=[],close={'(':')','[':']','{':'}','⟨':'⟩'};
+ function make(from,to,kind,label,children=[],token){
+   let start=from;
+   const gaps=children.map(child=>{
+     const gap=text.slice(start,child.from);
+     start=child.to;
+     return gap
+   });
+   gaps.push(text.slice(start,to));
+   const node={from,to,kind,label,children,gaps};
+   if(token)node.token=token;
+   return node
+ }
+ const atom=(a,b)=>make(a,b,'atom',text.slice(a,b));
+ // Literal ADA uses only square brackets for nesting. Its other symbols
+ // are allowed in names and must not open a parenthesis in the prose.
+ let raw=0;
+ for(let i=0;i<text.length;i++){
+   const c=text[i];
+   if((raw||mode==='raw')&&c!=='['&&c!==']')continue;
+   if(close[c]){
+     if(stack.length>=80)return atom(0,text.length);
+     stack.push(i);
+     if(c==='[')raw++
+   }else if(')]}⟩'.includes(c)){
+     const left=stack.pop();
+     if(close[text[left]]!==c)return atom(0,text.length);
+     pairs.set(left,i);
+     if(c===']')raw--
+   }
+ }
+ if(stack.length)return atom(0,text.length);
+ // Use the same ordered, overload-aware argument ranges as the writer,
+ // including inherited infixes and multiword postfix forms.
+ const applications=new Map();
+ const names=new Set(tokens);
+ if(names.size&&mode==='ada'){
+   for(const hit of displayApplications(text,[...names],names)){
+     if(hit.args.length)applications.set(hit.from+':'+hit.to,hit)
+   }
+ }
+ const lex=mode==='raw'?/[\[:]/g:/(?:->|=>|↦)|[([⟨{,:∀∃¬∧∨⇒⇔=≠∈∉⊂⊆⊃⊇≤≥<>+×⋅÷]|\\[a-z]+|(?<![\p{L}\p{M}\p{N}_])(?:for\s+(?:any|all|some)|there\s+(?:exists|is\s+some|does\s+not\s+exist)|it\s+is\s+(?:false|not\s+true)\s+that|(?:be\s+)?such\s+that|be\s+arbitrary|we\s+have|if(?:\s+we\s+are\s+given)?|is\s+false|let|then|iff|implies|and|or|holds)(?![\p{L}\p{M}\p{N}_])/giu;
+ const tex={land:'∧',wedge:'∧',lor:'∨',vee:'∨',neg:'¬',to:'⇒',rightarrow:'⇒',implies:'⇒',
+   leftrightarrow:'⇔',iff:'⇔',in:'∈',notin:'∉',neq:'≠',ne:'≠',subset:'⊂',subseteq:'⊆',
+   le:'≤',leq:'≤',ge:'≥',geq:'≥',times:'×',cdot:'⋅',div:'÷'};
+ const rank=['iff','⇔','implies','⇒','->','=>','↦',',','or','∨','and','∧','=',
+   '≠','∈','∉','⊂','⊆','⊃','⊇','≤','≥','<','>','+','×','⋅','÷'];
+ const symbolic={iff:'⇔',implies:'⇒','->':'⇒','=>':'⇒',and:'∧',or:'∨'};
+ const quantifier={'for any':'∀','for all':'∀','for some':'∃','there exists':'∃',
+   'there is some':'∃','there does not exist':'∄'};
+ const verbalNot=k=>k==='it is false that'||k==='it is not true that';
+ function parts(a,b){
+   const out=[];
+   lex.lastIndex=a;
+   for(let m;(m=lex.exec(text))&&m.index<b;){
+     const from=m.index,word=m[0].toLowerCase().replace(/\s+/g,' ');
+     const key=mode==='latex'&&word[0]==='\\'&&Object.hasOwn(tex,word.slice(1))?tex[word.slice(1)]:word;
+     if(pairs.has(from))lex.lastIndex=pairs.get(from)+1;
+     if(lex.lastIndex<=b)out.push({from,to:lex.lastIndex,key})
+   }
+   return out
+ }
+ function read(a,b,depth=0,native=false){
+   while(a<b&&/\s/.test(text[a]))a++;
+   while(a<b&&/\s/.test(text[b-1]))b--;
+   const value=text.slice(a,b);
+   if(value==='□')return {...etSlot(),from:a,to:b};
+   if(!value||depth>72)return atom(a,b);
+   const next=(start,end)=>read(start,end,depth+1,native);
+   function split(start,end,cuts){
+     const children=[];
+     for(const cut of cuts){children.push(next(start,cut.from));start=cut.to}
+     children.push(next(start,end));
+     return children
+   }
+   function list(start,end,cuts){
+     if(!cuts.length)return next(start,end);
+     const children=split(start,end,cuts);
+     return make(children[0].from,children.at(-1).to,'list',',',children)
+   }
+   if(pairs.get(a)===b-1&&b>a+2){
+     if(text[a]==='('&&!native)return next(a+1,b-1);
+     if(text[a]==='[')return {...read(a+1,b-1,depth+1,true),native:true}
+   }
+   const top=parts(a,b),head=top[0],tail=top.at(-1);
+   const k=head?.from===a?head.key:'';
+   const group=top.filter(t=>t.key==='[');
+   if(native||group.length){
+     const colon=top.find(t=>t.key===':');
+     if(colon&&(native||text.slice(a,colon.from).trimEnd().endsWith(']'))){
+       return {...make(a,b,'raw',':',[read(a,colon.from,depth+1,true),read(colon.to,b,depth+1,true)]),native:true}
+     }
+     if(group.length&&(native||top.length===group.length)){
+       let at=a,token='';
+       const children=[];
+       for(const g of group){
+         token+=text.slice(at,g.from)+'[]';at=g.to;
+         children.push(read(g.from+1,g.to-1,depth+1,true))
+       }
+       token+=text.slice(at,b);
+       const name=token.replaceAll('[]','').trim();
+       const label=name?etForm(token).label:',';
+       if(children.some(c=>c.to>c.from))
+         return {...make(a,b,name?'call':'list',label,children,token),native:true}
+     }
+     if(native)return {...atom(a,b),native:true}
+   }
+   const first=top[0]?.from===a,match=applications.get(a+':'+b);
+   if(mode==='latex'&&k.startsWith('\\')&&top.length>1&&top.at(-1).to===b&&
+      top.slice(1).every((t,i)=>t.key==='{'&&t.from===top[i].to)){
+     return make(a,b,'call',text.slice(a,head.to),top.slice(1).map(t=>next(t.from+1,t.to-1)))
+   }
+   // Empty argument places in a declaration are the formulator itself,
+   // not a request for a new argument in an otherwise complete sentence.
+   if(match&&match.args.every(t=>t.from===t.to))return atom(a,b);
+   if(match&&!/^(?:[∀∃¬]|\[\]\s*[∧∨⇒⇔])/.test(match.token)){
+     const shape=etForm(match.token);
+     return make(a,b,'call',shape.label,match.args.map(t=>next(t.from,t.to)),match.token)
+   }
+   const names=(start,end)=>list(start,end,top.filter(t=>t.from>start&&t.to<end&&
+     (t.key===','||t.key==='and')));
+   function bind(label,start,end,matrix){
+     while(end>start&&/\s/.test(text[end-1]))end--;
+     if(text[end-1]===',')end--;
+     if(end<=start||matrix>=b)return atom(a,b);
+     return make(a,b,'logic',label,[names(start,end),next(matrix,b)])
+   }
+   if(quantifier[k]){
+     // An explicit matrix takes priority over comma shorthand. Otherwise
+     // only declaration-shaped elements can extend the name list.
+     let cut=null,at=head.to;
+     for(const t of top.slice(1)){
+       if(t.key.startsWith('if')&&t.key!=='iff'||quantifier[t.key]||verbalNot(t.key))
+         return bind(quantifier[k],head.to,t.from,t.from);
+       if(['we have','such that','then'].includes(t.key))
+         return bind(quantifier[k],head.to,t.from,t.to);
+       if(t.key===','){
+         if(cut&&!text.slice(at,t.from).trim().split(/\s+and\s+/i)
+            .every(v=>/^[\p{L}\p{N}′'_]+(?:\([,\s]*\))?$/u.test(v)))break;
+         at=t.to;cut=t
+       }
+       if(t.key==='('&&!/^[\s,]*$/.test(text.slice(t.from+1,t.to-1))||
+          rank.includes(t.key)&&t.key!==','&&t.key!=='and')break
+     }
+     if(cut&&quantifier[k]==='∀')return bind(quantifier[k],head.to,cut.from,cut.to);
+     return make(a,b,'logic',quantifier[k],[names(head.to,b)])
+   }
+   if(k==='if'||k==='if we are given'){
+     let level=0;
+     for(const t of top){
+       if(t.key==='if'||t.key==='if we are given')level++;
+       if(t.key==='then'&&!--level){
+         let end=t.from;
+         while(end>head.to&&/\s/.test(text[end-1]))end--;
+         if(text[end-1]===',')end--;
+         return make(a,b,'logic','⇒',[next(head.to,end),next(t.to,b)])
+       }
+     }
+   }
+   if(verbalNot(k))return make(a,b,'logic','¬',[next(head.to,b)]);
+   if(k==='we have')return next(head.to,b);
+   const letAt=k==='let'?head.to:a;
+   const such=top.find(t=>t.key==='be such that'||k==='let'&&t.key==='such that');
+   if(such&&such.from>letAt)return bind('Let',letAt,such.from,such.to);
+   if(tail?.key==='be arbitrary'&&tail.to===b)return make(a,b,'logic','Let',[names(letAt,tail.from)]);
+   let op,score=Infinity;
+   const commas=[];
+   if(k===':'&&head.to<b)return next(head.to,b);
+   for(const t of top){
+     if(t.from<=a||t.to>=b)continue;
+     if(t.key===':'||quantifier[t.key]||t.key==='if'||t.key==='if we are given'||verbalNot(t.key))break;
+     if(t.key===',')commas.push(t);
+     const value=rank.indexOf(t.key);
+     if(value>=0&&value<score){score=value;op=t}
+   }
+   if(op){
+     if(op.key===',')return list(a,b,commas);
+     const label=symbolic[op.key]||op.key,kind='∧∨⇒⇔'.includes(label)?'logic':'call';
+     return make(a,b,kind,label,[next(a,op.from),next(op.to,b)],'[]'+text.slice(op.from,op.to)+'[]')
+   }
+   if(tail?.to===b&&tail.key==='is false')return make(a,b,'logic','¬',[next(a,tail.from)]);
+   if(tail?.to===b&&tail.key==='holds'&&tail.from>a)return next(a,tail.from);
+   if(k==='¬'&&head.to<b)return make(a,b,'logic','¬',[next(head.to,b)],'¬[]');
+   const groups=top.filter(t=>t.key==='(');
+   if((k==='∀'||k==='∃')&&groups.length===2&&groups[0].from===head.to&&groups[0].to===groups[1].from&&groups[1].to===b)
+     return make(a,b,'logic',k,groups.map(g=>next(g.from+1,g.to-1)),k+'[][]');
+   if(!first&&groups.length&&groups.at(-1).to===b&&groups.every((g,i)=>!i||groups[i-1].to===g.from)){
+     const name=text.slice(a,groups[0].from);
+     if(/^[^\s()[\],:]+$/u.test(name)){
+       const children=groups.flatMap(g=>split(g.from+1,g.to-1,parts(g.from+1,g.to-1).filter(t=>t.key===',')));
+       if(children.some(c=>c.from<c.to))
+         return make(a,b,'call',name+'('+','.repeat(children.length-1)+')',children,name+'[]'.repeat(children.length))
+     }
+   }
+   return atom(a,b)
+ }
+ // A bare pair of parentheses and any surrounding white space belong to
+ // the selected expression, even though neither needs a separate node.
+ const result=read(0,text.length,0,mode==='raw'),gaps=result.gaps.slice();
+ if(result.native&&text.slice(0,result.from).includes('['))
+   result.shell=[text.slice(0,result.from),text.slice(result.to)];
+ gaps[0]=text.slice(0,result.from)+gaps[0];
+ gaps[gaps.length-1]+=text.slice(result.to);
+ return {...result,from:0,to:text.length,gaps}
+}
+
+// Tree editing uses source ranges. The page may omit inputs, abbreviate a
+// reference or show two sentences with completely different wording.
+function etNotebookMap(doc,i,value){
+ const line=doc.line(i+1),reading=nbPartLine(doc,i),cluster=structure(doc).rows[i].cluster;
+ let shift=value.length-reading.text.length;
+ if(cluster)shift=Math.max(0,value.indexOf(cluster.title))-cluster.titleFrom;
+ else if(tabComment.test(reading.text)){
+   // A standalone displayed formula hides its wrappers as well as the tab.
+   const note=reading.text.replace(tabComment,'');
+   if(nbDisplayBody(note)!=null){
+     const piece=headingPieces(note.trimStart()).next().value;
+     shift=note.length-reading.text.length-(piece.rawAda?3:2)
+   }
+ }
+ return at=>reading.offset(at-line.from)+shift
+}
+function etNotebookPosition(book){
+ const edit=book?.edit;
+ if(!edit||edit.field||edit.key>=book.doc.lines)return null;
+ const {key,node}=edit,line=book.doc.line(key+1);
+ const [,at]=document.activeElement===node?nbSelection(node):edit.savedSelection||nbSelection(node);
+ const offset=etNotebookMap(book.doc,key,edit.leo?.source??node.textContent);
+ const cursor=edit.leo?.offset(at)??at;
+ let lo=line.from,hi=line.to;
+ while(lo<hi){
+   const mid=(lo+hi)>>1;
+   if(offset(mid)<cursor)lo=mid+1;else hi=mid
+ }
+ return lo
+}
+
+// Prefer the marked formula under the caret, including its hidden edges.
+// Preserve delimiters, punctuation and even the original internal padding.
+function etProseRange(doc,i,at,bounds){
+ const {from,to,comment}=bounds,raw=doc.sliceString(from,to),pos=at-from;
+ for(const p of headingPieces(raw)){
+   if(p.from>pos||p.to<pos||p.ada===undefined&&p.latex===undefined)continue;
+   const width=p.rawAda?3:raw[p.from]==='$'&&raw[p.from+1]!=='$'?1:2;
+   return {from:from+p.from+width,to:from+p.to-width,mode:p.rawAda?'raw':p.latex!=null?'latex':'ada'}
+ }
+ const parts=(comment?commentSpans:headingSpans)(raw,visualEnv(i));
+ const part=parts.find(p=>p.from<=pos&&pos<=p.to);
+ if(part)return {from:from+part.from,to:from+part.to-(part.stop?1:0)};
+ const insert=Math.max(from,Math.min(at,to));
+ return {from:insert,to:insert,wrap:true}
+}
+
+// The declaration, the proof verb, the step label and the justification
+// belong to the enclosing sentence, not to its editable expression.
+function etSentenceRange(rows,i,step){
+ const row=rows[i],s=step||row,base=step?.from??row.line.from;
+ let raw=step?.raw??row.line.text;
+ if(s.mark)raw=raw.slice(0,s.mark.from)+' '.repeat(s.mark.to-s.mark.from)+raw.slice(s.mark.to);
+ let end=raw.trimEnd().replace(/\.$/,'').trimEnd().length;
+ let start=s.next||0;
+ start+=raw.slice(start).match(/^\s*/)[0].length;
+ const words=raw.slice(start),lead=notebookLead(words);
+ start+=lead?.prefix.length||0;
+ start+=raw.slice(start).match(/^\s*(?:[:,]\s*)?/)[0].length;
+ if(/^(?:assume|conclude|conclusion)$/i.test(s.cmd))
+   start+=raw.slice(start).match(/^(?:that\s+)?(?:we\s+are\s+given\s+)?/i)[0].length;
+ if(s.arbitrary)end=raw.slice(0,end).replace(/\s+be\s+arbitrary$/i,'').length;
+ const body=raw.slice(start,end);
+ if(/^(?:by|as\s+in|from)\s+/i.test(body)){
+   // conclusionColon knows how to ignore substitutions, grouping and
+   // the internal colon in a native inference.
+   const colon=conclusionColon('by '+body);
+   if(colon>=3)start+=colon-2;
+   else if(/^by\s+/i.test(body)&&s.cmd==='conclude')
+     return {from:base+end,to:base+end,prefix:': '};
+   else return {from:base+start,to:base+end,readOnly:true}
+ }else if(/\s+(?:from|by)\s+/i.test(body)){
+   // “X from A by B” shares its citation grammar with the proof reader.
+   // Do not split a formulator containing the preposition “from”.
+   const scope=step?stepContext(rows,row.paragraph):rows,k=step?.index??i;
+   const suffix=inlineProofStart(scope,k,{s:body,start:start+(step?.offset||0)});
+   if(suffix>=0)end=start+suffix;
+   else{
+     const hint=referenceSites(scope,k).hint;
+     if(hint)end=hint.from-(step?.offset||0)
+   }
+ }
+ const easy=raw.slice(start,end).match(/\.\s+The\s+proof\s+is\s+easy\b/i);
+ if(easy)end=start+easy.index;
+ return {from:base+start,to:base+Math.max(start,end)}
+}
+
+function etTarget(position){
+ const {doc,selection}=editor.state;
+ const at=Number.isInteger(position)?Math.min(doc.length,Math.max(0,position)):selection.main.head;
+ const line=doc.lineAt(at),i=line.number-1,{rows}=structure(doc),row=rows[i];
+ let step=row.steps?.findLast(s=>s.from<=at)??row.steps?.[0];
+ // A hollow end mark is part of the last printed deduction.
+ if(step?.cmd==='qed'&&row.steps.length>1)step=row.steps.at(-2);
+ const s=step||row,prose=proseBounds(line,at);
+ let range,caption;
+ if(prose){
+   range=etProseRange(doc,i,at,prose);
+   caption=row.cluster?.kind||'Comment'
+ }else if(!line.text.trim()){
+   range={from:at,to:at};
+   if(notebook){
+     if(nbContext(doc,i).inside){range.prefix='Conclude ';range.suffix='.'}
+     else{range.prefix='\t';range.wrap=true}
+   }
+ }else if(isComment(line.text)||isRoot(s.cmd)||s.hidden||s.reservation||s.namedProof||s.completes||s.easy||
+     ['proof','prooflink','inherit','qed'].includes(s.cmd)){
+   range={from:at,to:at,readOnly:true}
+ }else{
+   range=etSentenceRange(rows,i,step);
+   if(step||row.depth){
+     caption=stepSourceLabel(rows,s)||({assume:'Assumption',conclude:'Conclusion'})[s.cmd]||'Proof step'
+   }else if(row.cmd&&row.stamp){
+     const numbers=displayNumbering(rows),name=numbers.kind(row)||citationLabels[resultKind(row)];
+     if(name)caption=(name+' '+numbers.stamp(row)).trim()
+   }
+ }
+ let {from,to}=range;
+ const raw=doc.sliceString(from,to);
+ from+=raw.length-raw.trimStart().length;
+ to=Math.max(from,from+raw.trim().length);
+ const text=doc.sliceString(from,to);
+ if(!text&&!range.prefix&&!range.wrap&&from>line.from&&!/[\s([{]/.test(doc.sliceString(from-1,from)))
+   range.prefix=' ';
+ return {...range,from,to,text,position:Math.max(0,Math.min(text.length,at-from)),
+   line:i,doc,owner:active,mode:range.mode||'ada',fresh:!text,
+   readOnly:!!(range.readOnly||editor.state.readOnly||editor.editable===false),
+   caption:(caption||(!text?'New expression':'Expression'))+' · line '+line.number}
+}
+
+function etApply(target,text){
+ if(target.owner!==active||target.doc!==editor.state.doc)
+   return 'The manuscript changed. Reopen the tree to edit the current sentence.';
+ if(target.readOnly||editor.state.readOnly||editor.editable===false)
+   return 'Place the cursor in an editable expression first.';
+ if(typeof text!=='string'||!text.trim()||/[\r\n]/.test(text))
+   return 'Enter one expression on a single line.';
+ if(target.text===text)return '';
+ const {from,to}=target,book=notebook;
+ const value=target.wrap?'{{'+text+'}}':text;
+ const insert=(target.prefix||'')+value+(target.suffix||'');
+ const anchor=from+insert.length-(target.suffix?.length||0);
+ const tr=editor.state.update({changes:{from,to,insert},selection:{anchor},
+   userEvent:'input.expressionTree',scrollIntoView:!book,annotations:isolateHistory.of('full')});
+ if(!tr.docChanged)return 'The expression could not be changed here.';
+ // Discard the old editable projection while the popup still owns focus.
+ // Normal editor transactions handle local certificates and undo history.
+ if(book?.edit)book.finish(false);
+ editor.dispatch(tr);
+ const doc=editor.state.doc,pos=editor.state.selection.main.head;
+ requestAnimationFrame(()=>{
+   if(dialog.open||editor.state.doc!==doc||active!==target.owner||notebook!==book)return;
+   if(!book){editor.focus();return}
+   const line=doc.lineAt(pos),i=line.number-1;
+   const value=nbEditingText(nbPartLine(doc,i).text,nbContext(doc,i));
+   const offset=etNotebookMap(doc,i,value)(pos);
+   book.restoring=true;
+   try{book.start(i,Math.max(0,Math.min(value.length,offset)),'navigate')}
+   finally{book.restoring=false}
+   book.refresh()
+ });
+ return ''
+}
+
+
+// Paths, rather than the value of a symbol, identify repeated occurrences.
+function etAt(root,path){return path.reduce((n,i)=>n.children[i],root)}
+function etAncestor(parent,path){return parent.every((n,i)=>path[i]===n)}
+function etWalk(root,visit,path=[]){
+ visit(root,path);
+ root.children.forEach((n,i)=>etWalk(n,visit,path.concat(i)))
+}
+function etTint(node){
+ return {logic:'logic',list:'list',call:'call',group:'list',raw:'logic',slot:'slot'}[node.kind]||'atom'
+}
+// Tidy layout. Compare the left and right contours at each shared level
+// so a large subtree can use the empty space below a smaller neighbour.
+function etLayout(root,folded){
+ const measure=document.createElement('canvas').getContext('2d');
+
+ function pack(node,path){
+   const key=path.join('.'),closed=folded.has(key)&&node.children.length>0;
+   const h=!path.length?74:node.children.length?59:51;
+   const size=node.label.length>3?18:!path.length?32:node.kind==='logic'?31:24;
+   measure.font=size+'px KaTeX_Main, Georgia, serif';
+   const w=Math.max(h,Math.min(245,Math.ceil(measure.measureText(node.label).width*1.06)+28));
+   const children=[],left=[],right=[];
+   if(!closed)node.children.forEach((n,i)=>{
+     const c=pack(n,path.concat(i));
+     let x=0;
+     for(let j=0;j<Math.min(c.left.length,right.length);j++)
+       x=Math.max(x,right[j]+(j?30:33)-c.left[j]);
+     c.x=x;
+     for(let j=0;j<c.left.length;j++){
+       left[j]??=c.left[j]+x;
+       right[j]=c.right[j]+x
+     }
+     children.push(c)
+   });
+   const mid=(children.at(-1)?.x||0)/2;
+   for(const child of children)child.x-=mid;
+   return {node,path,key,h,w,closed,children,x:0,y:path.length*112,
+     left:[-w/2,...left.map(x=>x-mid)],right:[w/2,...right.map(x=>x-mid)]}
+ }
+ const tree=pack(root,[]),nodes=new Map();
+ function place(t,parent){
+   t.x+=parent?.x||0;t.parent=parent;nodes.set(t.key,t);
+   t.children.forEach(c=>place(c,t))
+ }
+ place(tree);
+ return {nodes,min:Math.min(...tree.left),max:Math.max(...tree.right),height:(tree.left.length-1)*112}
+}
+function etSvg(tag,attrs){
+ const node=document.createElementNS('http://www.w3.org/2000/svg',tag);
+ for(const [k,v] of Object.entries(attrs))node.setAttribute(k,v);
+ return node
+}
+class ExpressionGraph{
+ constructor(host,actions){
+   this.host=host;this.actions=actions;this.folded=new Set();
+   this.stage=el('div','etStage');
+   this.wires=etSvg('svg',{class:'etWires',width:1,height:1,'aria-hidden':true});
+   host.append(this.stage);
+   this.scale=1;this.tx=this.ty=0;
+   this.resize=new ResizeObserver(()=>{if(this.layout&&this.auto)this.fit()});
+   this.resize.observe(host);
+   host.addEventListener('wheel',e=>{
+     if(e.target.closest('.etFloat'))return;
+     e.preventDefault();
+     const r=host.getBoundingClientRect();
+     this.zoom(Math.exp(-Math.max(-240,Math.min(240,e.deltaY))*.002),e.clientX-r.left,e.clientY-r.top)
+   },{passive:false});
+   const pointers=new Map();
+   host.onpointerdown=e=>{
+     if(e.button||e.target.closest('button,input,.etFloat'))return;
+     pointers.set(e.pointerId,e);host.setPointerCapture(e.pointerId);
+     host.classList.add('etPanning')
+   };
+   host.onpointermove=e=>{
+     const old=pointers.get(e.pointerId);if(!old)return;
+     this.auto=false;
+     const other=[...pointers.values()].find(p=>p!==old);
+     pointers.set(e.pointerId,e);
+     if(other){
+       const r=host.getBoundingClientRect(),dist=p=>Math.hypot(p.clientX-other.clientX,p.clientY-other.clientY);
+       this.zoom(dist(e)/Math.max(1,dist(old)),other.clientX-r.left,other.clientY-r.top)
+     }else{
+       this.tx+=e.clientX-old.clientX;this.ty+=e.clientY-old.clientY;this.move()
+     }
+   };
+   host.onlostpointercapture=e=>{
+     pointers.delete(e.pointerId);
+     if(!pointers.size)host.classList.remove('etPanning')
+   }
+ }
+ move(){
+   const {host,scale:s,layout:l}=this;
+   if(!l)return;
+   // Always keep at least one edge of the tree within reach.
+   this.tx=Math.min(host.clientWidth-48-l.min*s,Math.max(48-l.max*s,this.tx));
+   this.ty=Math.min(host.clientHeight-56,Math.max(52-l.height*s,this.ty));
+   this.stage.style.transform='translate('+this.tx+'px,'+this.ty+'px) scale('+s+')';
+   host.style.backgroundPosition=this.tx+'px '+this.ty+'px, center';
+   this.actions.scale(Math.round(s*100))
+ }
+ zoom(f,x=this.host.clientWidth/2,y=this.host.clientHeight/2){
+   const next=Math.max(.08,Math.min(2.6,this.scale*f));
+   this.tx=x+(this.tx-x)*next/this.scale;this.ty=y+(this.ty-y)*next/this.scale;
+   this.auto=false;this.scale=next;this.move()
+ }
+ fit(){
+   const l=this.layout,w=this.host.clientWidth,h=this.host.clientHeight;
+   if(!l||!w||!h)return;
+   this.auto=true;
+   this.scale=Math.max(.04,Math.min(1.22,(w-60)/(l.max-l.min+28),(h-98)/(l.height+94)));
+   this.tx=w/2-(l.min+l.max)*this.scale/2;
+   this.ty=h/2-l.height*this.scale/2+3;
+   this.move()
+ }
+ focus(path){
+   const item=this.layout.nodes.get(path.join('.'));
+   if(!item)return;
+   if(this.scale<.53)this.zoom(1/this.scale);
+   const x=this.tx+item.x*this.scale,y=this.ty+item.y*this.scale;
+   const delta=(v,pad,space)=>Math.min(space-pad,Math.max(pad,v))-v;
+   this.tx+=delta(x,item.w*this.scale/2+18,this.host.clientWidth);
+   this.ty+=delta(y,item.h*this.scale/2+46,this.host.clientHeight);
+   this.move()
+ }
+ select(path){
+   this.selected=path;
+   for(const item of this.layout.nodes.values()){
+     const chosen=item.key===path.join('.'),along=etAncestor(item.path,path);
+     item.el.setAttribute('aria-pressed',String(chosen));
+     item.el.tabIndex=chosen?0:-1;
+     item.el.classList.toggle('etTrail',along);
+     item.edge?.classList.toggle('etLit',along)
+   }
+ }
+ draw(root,path,reset=false){
+   if(reset){
+     this.auto=true;this.folded.clear();
+     // Bound the initial drawing of unusually broad or deep expressions.
+     let count=0;
+     etWalk(root,(node,p)=>{
+       count++;
+       if(node.children.length&&(p.length>=7||count>140)&&!etAncestor(p,path))this.folded.add(p.join('.'))
+     })
+   }
+   for(let i=0;i<path.length;i++)this.folded.delete(path.slice(0,i).join('.'));
+   this.layout=etLayout(root,this.folded);
+   const group=document.createDocumentFragment(),defs=etSvg('defs',{});
+   this.wires.replaceChildren(defs);group.append(this.wires);
+   let seq=0;
+   for(const t of this.layout.nodes.values()){
+     const {node:n,parent:p,x,y,w,h,key,path:where}=t;
+     const tint=etTint(n);
+     if(p){
+       const id='etCable'+seq++;
+       const grad=etSvg('linearGradient',{id,gradientUnits:'userSpaceOnUse',x1:p.x,y1:p.y,x2:x,y2:y});
+       for(const [offset,color] of [[0,etTint(p.node)],[1,tint]]){
+         const stop=etSvg('stop',{offset,'stop-color':'var(--et-'+color+')'});
+         grad.append(stop)
+       }
+       defs.append(grad);
+       const a=p.y+p.h*.37,b=y-h*.38,mid=(a+b)/2;
+       const d='M '+p.x+' '+a+' C '+p.x+' '+(mid+10)+' '+x+' '+(mid-10)+' '+x+' '+b;
+       const edge=etSvg('g',{class:'etEdge',stroke:'url(#'+id+')',fill:'none'});
+       edge.append(etSvg('path',{d,class:'etGlow'}),etSvg('path',{d,class:'etStem'}));
+       this.wires.append(edge);t.edge=edge
+     }
+     const b=t.el=el('button','etNode');b.type='button';b.dataset.path=key;b.dataset.tint=tint;
+     b.style.cssText='left:'+x+'px;top:'+y+'px;width:'+w+'px;height:'+h+'px';
+     if(!p)b.classList.add('etRoot');
+     const label=el('span','etLabel',n.kind==='slot'?'+':n.label||'…');
+     if(n.label.length>3)label.classList.add('etLong');
+     b.append(label);
+     b.title=n.kind==='slot'?'Fill this position':etText(n).slice(0,350);
+     b.setAttribute('aria-label',(p?'Input '+(where.at(-1)+1):'Root')+' · '+b.title);
+     if(t.closed){
+       b.append(el('span','etMore','+'+n.children.length));
+       b.classList.add('etFolded')
+     }
+     b.onclick=()=>this.actions.pick(where,t.closed);
+     b.ondblclick=()=>this.actions.edit(where);
+     b.onkeydown=e=>{
+       const {key:k}=e;
+       let next;
+       if(k==='ArrowUp')next=p;
+       else if(k==='ArrowDown')next=t.children[0];
+       else if(k==='ArrowLeft'||k==='ArrowRight')next=p?.children[where.at(-1)+(k==='ArrowLeft'?-1:1)];
+       else if(k==='Home')next=this.layout.nodes.get('');
+       else if(k==='Enter'||k==='F2'){e.preventDefault();this.actions.edit(where);return}
+       else if(k==='Delete'||k==='Backspace'){e.preventDefault();this.actions.clear(where);return}
+       else return;
+       e.preventDefault();
+       if(next){this.actions.pick(next.path,false);this.focus(next.path);next.el.focus({preventScroll:true})}
+     };
+     b.draggable=n.kind!=='slot';
+     b.ondragstart=e=>this.actions.drag(e,where);
+     b.ondragover=e=>{e.preventDefault();b.classList.add('etOver')};
+     b.ondragleave=()=>b.classList.remove('etOver');
+     b.ondrop=e=>{e.preventDefault();b.classList.remove('etOver');this.actions.drop(e,where)};
+     group.append(b)
+   }
+   this.stage.replaceChildren(group);
+   this.select(path);
+   if(this.auto)this.fit();else this.focus(path)
+ }
+}
+
+// Drafts are private to the window. Only Apply writes to the manuscript.
+const etShelves=new WeakMap();
+function etIcon(name){
+ const strokes={
+   tree:'M9 5a3 3 0 1 0 6 0a3 3 0 1 0-6 0 M2 18a3 3 0 1 0 6 0a3 3 0 1 0-6 0 M16 18a3 3 0 1 0 6 0a3 3 0 1 0-6 0 M12 8c0 4-7 2-7 7 M12 8c0 4 7 2 7 7',
+   fit:'M3 9V4h5m8 0h5v5M3 15v5h5m8 0h5v-5M8 12h8m-4-4v8',
+   undo:'M8 5 3 10l5 5M3 10h11a6 6 0 0 1 6 6v2',redo:'M16 5l5 5-5 5m5-5H10a6 6 0 0 0-6 6v2',
+   swap:'M3 7h17m-4-4 4 4-4 4M21 17H4m4-4-4 4 4 4',fold:'M4 4h16v16H4z M8 12h8',
+   lift:'M9 4H4v16h5m6-16h5v16h-5M12 16V8m-3 3 3-3 3 3',
+   clear:'M9 4h12v16H9L2 12z M12 9l6 6m0-6-6 6',save:'M5 3h14v18l-7-5-7 5z',
+   minus:'M5 12h14'
+ };
+ if(!strokes[name])return icon(name);
+ const svg=etSvg('svg',{width:18,height:18,viewBox:'0 0 24 24',fill:'none',stroke:'currentColor','stroke-width':1.75,
+   'stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true'});
+ svg.append(etSvg('path',{d:strokes[name]}));return svg
+}
+function etLibrary(target){
+ const index=visualCatalogue(target.doc),g=index.at(target.line),entries=new Map();
+ if(g){
+   for(const [token,d] of g.all)if(d.group!==g||d.i<=target.line)
+     entries.set(token,{token,category:d.group===g?'In this theory':'Inherited',
+       description:[d.group.label,d.location,explanationFor(d)?.text].filter(Boolean).join(' · ')});
+   for(const [token,d] of index.unpinned(g))if(d.i<=target.line&&!entries.has(token))
+     entries.set(token,{token,category:'Local names',description:d.location})
+ }
+ return entries
+}
+function etNearest(root,at){
+ const path=[];
+ let n=root;
+ for(;;){
+   const i=n.children.findIndex(c=>c.from<=at&&at<c.to);
+   if(i===-1)break;
+   path.push(i);n=n.children[i]
+ }
+ return path
+}
+function etProblem(text,mode){
+ if(!text.trim())return 'Choose a formulator or enter an expression.';
+ if(text.includes('□'))return 'Fill the empty positions before applying.';
+ if(/[\r\n]/.test(text))return 'Enter a single expression.';
+ const stack=[],pairs={'[':']','(':')','{':'}','⟨':'⟩'};
+ for(let i=0;i<text.length;i++){
+   const c=text[i];
+   if(mode==='latex'&&c==='\\'){i++;continue}
+   if((mode==='raw'||stack.at(-1)===']')&&!/[[\]]/.test(c))continue;
+   if(pairs[c])stack.push(pairs[c]);
+   else if(')]}⟩'.includes(c)&&stack.pop()!==c)return 'Check the closing brackets.'
+ }
+ return stack.length?'Close the open brackets.':''
+}
+function etOpen(position){
+ if(!editor||document.querySelector('#expressionTreeDialog[open]'))return;
+ const book=notebook,edit=book?.edit;
+ const point=Number.isInteger(position)?position:etNotebookPosition(book);
+ if(book&&point==null){blink('Place the cursor in a sentence or a blank paragraph first.');return}
+ if(!book&&languageMode!=='source'){blink('Choose a sentence in Notebook or Source.');return}
+ const target=etTarget(point);
+ if(target.readOnly&&!target.text){blink('Choose a statement, proof step or inline expression.');return}
+ const saved=edit&&(document.activeElement===edit.node?nbSelection(edit.node):edit.savedSelection||nbSelection(edit.node));
+ const entries=etLibrary(target),tokens=[...entries.keys()];
+ const shelf=etShelves.get(active)||new Map();etShelves.set(active,shelf);
+ const parse=text=>etParse(text,tokens,target.mode);
+ let root=target.fresh?etSlot():parse(target.text);
+ let selected=target.fresh?[]:etNearest(root,target.position);
+ const undo=[],redo=[];
+ let changed=false,dirty=false,drag=null,wrap=false;
+ const dlg=el('dialog');dlg.id='expressionTreeDialog';dlg.setAttribute('aria-labelledby','etTitle');
+ // Static controls only. All manuscript text is assigned through textContent.
+ dlg.innerHTML=`
+ <div class="etHeader">
+  <span class="etLogo" data-icon="tree"></span><h2 id="etTitle">Expression tree</h2><span class="etContext"></span><div class="grow"></div>
+  <button id="etUndo" title="Undo tree edit" data-icon="undo" disabled></button>
+  <button id="etRedo" title="Redo tree edit" data-icon="redo" disabled></button><span class="etSep"></span>
+  <button id="etNew" title="Start a new tree" data-icon="plus">New tree</button>
+  <button id="etClose" title="Close without applying" data-icon="x"></button>
+ </div>
+ <div class="etMain">
+  <aside class="etLibrary" aria-label="Formulator library">
+   <div class="etRow"><h3>Formulators</h3><span class="grow"></span><button id="etCustom" title="Create a custom formulator" data-icon="plus">Custom</button></div>
+   <label class="etFilter" data-icon="search"><input id="etSearch" type="search" aria-label="Search formulators" placeholder="Search formulators"></label>
+   <div class="etCustomPanel" hidden>
+    <input id="etPattern" aria-label="Formulator pattern" placeholder="Pair(,)  or  () ≤ ()">
+    <div class="etHint">Use () for one input, (,) for two.</div>
+    <button id="etCreate" data-icon="check">Add formulator</button>
+   </div>
+   <div class="etSegment"><button id="etReplace" title="Replace the selected branch">Replace</button><button id="etWrap" title="Wrap the selection in a formulator">Wrap</button></div>
+   <div class="etList"></div>
+  </aside>
+  <div class="etSide">
+   <div class="etBoard" aria-label="Expression graph">
+    <div class="etLegend etFloat"><span data-tint="logic">Logic</span><span data-tint="call">Formulator</span><span data-tint="atom">Name</span></div>
+    <span class="etStats etFloat"></span>
+    <div class="etZoom etFloat">
+     <button id="etMinus" title="Zoom out" data-icon="minus"></button>
+     <button id="etScale" title="Actual size">100%</button>
+     <button id="etPlus" title="Zoom in" data-icon="plus"></button><span class="etSep"></span>
+     <button id="etFit" title="Fit tree to window" data-icon="fit"></button>
+    </div>
+    <button id="etExpand" class="etFloat" data-icon="tree" hidden>Expand all</button>
+    <button id="etLibrary" class="etFloat" data-icon="book-open">Formulators</button>
+   </div>
+   <div class="etEdit">
+    <label class="etNodeInfo" for="etValue"><span class="etType" id="etType">Selected node</span>
+      <span class="etEntry"><input id="etValue" aria-label="Edit selected expression" placeholder="Enter a name or expression">
+      <button id="etSet" data-icon="check" title="Update the selected branch"></button></span>
+    </label>
+    <div class="etActions">
+     <button id="etSwap" title="Swap the two inputs" data-icon="swap"></button>
+     <button id="etLift" title="Replace the parent with this branch" data-icon="lift"></button>
+     <button id="etFold" title="Collapse this branch" data-icon="fold"></button>
+     <button id="etSave" title="Keep this branch in the library for this session" data-icon="save"></button>
+     <button id="etClear" title="Clear this position" data-icon="clear"></button>
+    </div>
+   </div>
+  </div>
+ </div>
+ <div class="etFooter">
+  <div class="etSummary"><div class="etRow"><span class="etType">Expression preview</span><span class="etStatus" role="status"></span></div>
+   <div id="etPreview" aria-label="Expression preview"></div></div>
+  <button id="etCancel">Cancel</button><button id="etApply" data-icon="check">Apply changes</button>
+ </div>`;
+ const q=s=>dlg.querySelector(s);
+ for(const b of dlg.querySelectorAll('[data-icon]')){
+   b.prepend(etIcon(b.dataset.icon));if(b.title)b.setAttribute('aria-label',b.title)
+ }
+ for(const input of dlg.querySelectorAll('input')){input.spellcheck=false;input.autocomplete='off'}
+ q('.etContext').textContent=target.caption;
+ const board=q('.etBoard'),value=q('#etValue'),list=q('.etList'),preview=q('#etPreview'),search=q('#etSearch');
+ const status=q('.etStatus'),apply=q('#etApply'),custom=q('.etCustomPanel'),pattern=q('#etPattern');
+ const has=path=>{
+   let n=root;
+   for(const k of path){if(!n.children[k])return false;n=n.children[k]}
+   return true
+ };
+ const graph=new ExpressionGraph(board,{
+   scale:number=>q('#etScale').textContent=number+'%',
+   pick:(path,closed)=>{
+     if(!commit()||!has(path))return;
+     if(closed){graph.folded.delete(path.join('.'));draw()}
+     pick(path)
+   },
+   edit:path=>{if(has(path)){pick(path);value.focus();value.select()}},
+   clear:path=>replace(etSlot(),path,false),
+   drag:(e,path)=>{drag={path};e.dataTransfer.setData('text/plain',etText(etAt(root,path)));e.dataTransfer.effectAllowed='copy'},
+   drop:(e,path)=>{
+     if(drag?.path&&has(drag.path))insert(etAt(root,drag.path),path,e.shiftKey);
+     else if(drag?.node)insert(drag.node,path,e.shiftKey);
+     else{
+       const s=e.dataTransfer.getData('text/plain').trim();
+       if(s&&!etProblem(s,target.mode))insert(parse(s),path,false)
+     }
+     drag=null
+   }
+ });
+ dlg.ondragend=()=>{drag=null};
+ function notice(message,error=false){
+   status.textContent=message;status.title=message;status.classList.toggle('etError',error)
+ }
+ function showPreview(n,updated){
+   const text=etText(root),part=updated??text.slice(n.from,n.to);
+   const projected=text.slice(0,n.from)+part+text.slice(n.to);
+   preview.replaceChildren(document.createTextNode(text.slice(0,n.from)),el('mark','',part),document.createTextNode(text.slice(n.to)));
+   const count=(projected.match(/□/g)||[]).length;
+   const error=etProblem(projected,target.mode);
+   notice(target.readOnly?'Read only':count?count+(count===1?' empty position':' empty positions'):error,!!error&&!count);
+   apply.disabled=!!error||target.readOnly||!dirty&&projected===target.text;
+ }
+ function pick(path){
+   selected=path;graph.select(path);
+   const n=etAt(root,path),empty=n.kind==='slot';
+   const kind=empty?'Empty position':({logic:'Connective',atom:'Name',call:'Formulator',list:'List',raw:'[ADA] expression'})[n.kind]||'Expression';
+   q('#etType').textContent=kind+(path.length?' · input '+(path.at(-1)+1):' · root');
+   value.value=empty?'':etText(n);dirty=false;q('#etSet').disabled=true;
+   q('#etSwap').disabled=n.children.length!==2||['∀','∃','Let','∄'].includes(n.label);
+   q('#etLift').disabled=!path.length;q('#etClear').disabled=q('#etSave').disabled=empty;
+   const fold=q('#etFold');fold.disabled=!n.children.length;
+   fold.title=graph.folded.has(path.join('.'))?'Expand this branch':'Collapse this branch';
+   fold.setAttribute('aria-label',fold.title);
+   showPreview(n);
+   for(const b of list.querySelectorAll('[data-token]'))
+     b.classList.toggle('etMatch',b.dataset.token===(n.token||n.label))
+ }
+ function draw(reset=false){
+   graph.draw(root,selected,reset);
+   let count=0,levels=0;
+   etWalk(root,(n,path)=>{count++;levels=Math.max(levels,path.length+1)});
+   q('.etStats').textContent=count+(count===1?' node':' nodes')+' · '+levels+(levels===1?' level':' levels');
+   q('#etExpand').hidden=graph.layout.nodes.size===count;
+   q('#etUndo').disabled=!undo.length;q('#etRedo').disabled=!redo.length;
+   pick(selected)
+ }
+ function state(){return {root,selected}}
+ function change(tree,path,reset=false){
+   let count=0,depth=0;
+   etWalk(tree,(n,p)=>{count++;depth=Math.max(depth,p.length)});
+   if(count>5000||depth>80){notice('This tree is too large to edit here.',true);return}
+   undo.push(state());if(undo.length>80)undo.shift();redo.length=0;
+   root=tree;selected=path;
+   draw(reset)
+ }
+ function history(stack,other){
+   if(!stack.length)return;
+   other.push(state());({root,selected}=stack.pop());draw(true)
+ }
+ function replace(node,path,advance=true){
+   const next=etInsert(root,path,node),offset=etAt(next,path).from;
+   let first,following;
+   etWalk(next,(n,p)=>{
+     if(n.kind!=='slot')return;
+     first??=p;
+     if(n.from>=offset)following??=p
+   });
+   const cursor=advance?(following||first||path):path;
+   change(next,cursor)
+ }
+ function commit(){
+   if(!dirty)return true;
+   const input=value.value.trim();
+   if(input===etText(etAt(root,selected))){pick(selected);return true}
+   const issue=input&&etProblem(input.replaceAll('□','x'),target.mode);
+   if(issue){notice(issue,true);value.focus();return false}
+   replace(input?parse(input):etSlot(),selected,false);
+   return !dirty
+ }
+ function insert(node,path,shift){
+   if(!commit()||!has(path))return;
+   const old=etAt(root,path);
+   if((wrap||shift)&&old.kind!=='slot'){
+     let first;
+     etWalk(node,(n,p)=>{if(n.kind==='slot')first??=p});
+     if(!first){notice('Choose a formulator with an empty position to wrap this branch.',true);return}
+     node=etInsert(node,first,old)
+   }
+   replace(node,path);dlg.classList.remove('etDrawer');
+   if(etAt(root,selected).kind==='slot')setMode(false)
+ }
+ function setMode(v){
+   wrap=v;q('#etReplace').setAttribute('aria-pressed',String(!v));q('#etWrap').setAttribute('aria-pressed',String(v))
+ }
+ function addShelf(name,node){
+   shelf.set(name,etPosition(node));search.value='';renderShelf();list.scrollTop=0
+ }
+ function toggleCustom(show){
+   custom.hidden=!show;q('#etCustom').setAttribute('aria-expanded',String(show));
+   if(show)pattern.focus()
+ }
+ function createForm(){
+   const name=pattern.value.trim(),token=renameToken(name);
+   if(!token||displayArgs(token)>48||name.length>180){pattern.setCustomValidity('Enter a formulator such as Pair(,) or () ≤ ().');pattern.reportValidity();return}
+   if(!tokens.includes(token))tokens.push(token);
+   addShelf(spelling(token),etForm(token));pattern.value='';toggleCustom(false);
+   notice('Added to this session. Select it to insert.')
+ }
+ const logic=[
+   ['∧','and','[] ∧ []'],['∨','or','[] ∨ []'],['¬','not','¬[]'],['⇒','implies','[] ⇒ []'],
+   ['⇔','iff','[] ⇔ []'],['∀','for any','∀[][]'],['∃','there exists','∃[][]'],[',','list',null]
+ ];
+ const vocab=new Map();
+ etWalk(root,n=>{
+   if(!['call','atom'].includes(n.kind))return;
+   const token=n.token||renameToken(n.label);
+   if(token&&token!=='□')vocab.set(token,{...entries.get(token),token,category:'In this expression'})
+ });
+ const items=[...vocab.values(),...[...entries.values()].filter(d=>!vocab.has(d.token)&&
+   !(d.category==='Local names'&&/^(?:citation|assume|conclude|that|arbitrary|keeping|taking)$/i.test(d.token)))];
+ function renderShelf(){
+   list.replaceChildren();
+   const query=search.value.trim().toLowerCase(),matches=s=>s.toLowerCase().includes(query);
+   function add(group,label,node,tip,token){
+     const b=el('button','etForm');b.type='button';b.draggable=true;
+     b.title=tip||label;b.setAttribute('aria-label','Insert '+label);
+     if(token)b.dataset.token=token;
+     b.dataset.tint=etTint(node);
+     b.append(el('span','etName',label));
+     if(!group.classList.contains('etLogic')){
+       const count=node.children.length;
+       b.append(el('span','etArity',count?count+(count===1?' input':' inputs'):'name'))
+     }
+     b.onclick=e=>insert(node,selected,e.shiftKey);
+     b.ondragstart=e=>{drag={node};e.dataTransfer.effectAllowed='copy';e.dataTransfer.setData('text/plain',etText(node))};
+     group.append(b)
+   }
+   function section(name,fill,cls=''){
+     const group=el('div','etGroup '+cls);fill(group);
+     if(group.childElementCount)list.append(el('h4','etType',name),group)
+   }
+   section('My branches',g=>{for(const [name,n] of shelf)if(matches(name))add(g,name,n,'Saved for this session')});
+   section('Logic',g=>{
+     for(const [glyph,name,token] of logic)if(matches(glyph+' '+name))
+       add(g,glyph,token?etForm(token):parse('□, □'),name,glyph)
+   },'etLogic');
+   for(const category of ['In this expression','In this theory','Inherited','Local names']){
+     const found=items.filter(d=>d.category===category&&matches(spelling(d.token)+' '+(d.description||'')));
+     section(category,g=>{
+       let at=0;
+       function more(){
+         for(const {token,description} of found.slice(at,at+75))add(g,spelling(token),etForm(token),description,token);
+         at+=75;
+         if(at<found.length){
+           const next=el('button','etMoreForms','Show more');next.onclick=()=>{next.remove();more()};g.append(next)
+         }
+       }
+       more()
+     })
+   }
+   if(!list.childElementCount)list.append(el('div','etHint','No matches. Use Custom to add a formulator.'))
+ }
+ q('#etUndo').onclick=()=>history(undo,redo);
+ q('#etRedo').onclick=()=>history(redo,undo);
+ q('#etNew').onclick=()=>{setMode(false);change(etSlot(),[],true);value.focus()};
+ q('#etCancel').onclick=q('#etClose').onclick=()=>dlg.close();
+ q('#etLibrary').onclick=()=>dlg.classList.toggle('etDrawer');
+ q('#etMinus').onclick=()=>graph.zoom(.8);q('#etPlus').onclick=()=>graph.zoom(1.25);
+ q('#etFit').onclick=()=>graph.fit();q('#etScale').onclick=()=>graph.zoom(1/graph.scale);
+ q('#etExpand').onclick=()=>{graph.folded.clear();draw();graph.fit()};
+ q('#etSet').onclick=commit;
+ q('#etCustom').onclick=()=>toggleCustom(custom.hidden);
+ q('#etCreate').onclick=createForm;
+ pattern.oninput=()=>pattern.setCustomValidity('');
+ pattern.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();createForm()}};
+ q('#etWrap').onclick=()=>setMode(true);q('#etReplace').onclick=()=>setMode(false);
+ search.oninput=renderShelf;
+ search.onkeydown=e=>{if(e.key==='Enter')q('.etForm')?.click()};
+ value.oninput=()=>{
+   dirty=true;q('#etSet').disabled=false;showPreview(etAt(root,selected),value.value.trim()||'□')
+ };
+ value.onkeydown=e=>{
+   if(e.key==='Enter'&&!e.isComposing){
+     e.preventDefault();
+     if(commit()){value.focus();value.select()}
+   }
+ };
+ q('#etSwap').onclick=()=>{
+   if(!commit())return;
+   const n=etAt(root,selected);
+   if(n.children.length===2)replace({...n,children:[n.children[1],n.children[0]]},selected,false)
+ };
+ q('#etLift').onclick=()=>{
+   if(commit()&&selected.length)replace(etAt(root,selected),selected.slice(0,-1),false)
+ };
+ q('#etFold').onclick=()=>{
+   if(!commit())return;
+   const key=selected.join('.');
+   if(graph.folded.has(key))graph.folded.delete(key);else graph.folded.add(key);
+   draw()
+ };
+ q('#etSave').onclick=()=>{
+   if(!commit())return;
+   const n=etAt(root,selected);
+   if(n.kind==='slot')return;
+   addShelf(etText(n),n);notice('Branch saved for this session.')
+ };
+ q('#etClear').onclick=()=>{replace(etSlot(),selected,false);value.focus()};
+ apply.onclick=()=>{
+   if(!commit())return;
+   const text=etText(root),problem=etProblem(text,target.mode)||etApply(target,text);
+   if(problem){notice(problem,true);return}
+   changed=text!==target.text;dlg.close()
+ };
+ dlg.onkeydown=e=>{
+   e.stopPropagation();
+   if(e.key==='Escape'&&dlg.classList.contains('etDrawer')){e.preventDefault();dlg.classList.remove('etDrawer');return}
+   if(!(e.metaKey||e.ctrlKey))return;
+   if(e.key==='Enter'){e.preventDefault();apply.click()}
+   if(e.key.toLowerCase()==='z'&&(!e.target.matches('input')||e.target===value&&!dirty)){
+     e.preventDefault();q(e.shiftKey?'#etRedo':'#etUndo').click()
+   }
+ };
+ dlg.onclose=()=>{
+   graph.resize.disconnect();dlg.remove();
+   if(book)book.inspecting=false;
+   if(changed||target.owner!==active||notebook!==book||editor.state.doc!==target.doc)return;
+   if(!book){editor.focus();return}
+   if(book.edit!==edit||!edit.node.isConnected)return;
+   edit.node.focus({preventScroll:true});nbSelect(edit.node,...saved);book.paint()
+ };
+ if(book){book.suggestions.close();book.inspecting=true}
+ setMode(false);renderShelf();
+ document.body.append(dlg);dlg.showModal();draw(true);
+ if(target.fresh)value.focus();else graph.layout.nodes.get(selected.join('.'))?.el.focus({preventScroll:true})
+}
+
+// The first press can reflow rendered mathematics and replace the hit
+// element. Keep its physical position until the second press is released.
+function etGestures(){
+ let first;
+ function place(e){
+   if(!editor||dialog.open||e.button||e.shiftKey||e.metaKey||e.ctrlKey||e.altKey||document.querySelector('#expressionTreeDialog[open]'))return;
+   if(notebook){
+     const hit=e.target.closest('.nbHit[data-line]');
+     if(!hit)return;
+     const key=Number(hit.dataset.line)-1;
+     if(notebook.edit?.key!==key||e.type==='dblclick'){
+       const r=notebook.places.get(key)?.find(region=>region.hit===hit)||notebook.places.get(key)?.[0];
+       if(!r)return;
+       notebook.point(r,{clientX:e.clientX,clientY:e.clientY,detail:1})
+     }
+     return etNotebookPosition(notebook)
+   }
+   if(languageMode==='source'&&e.target.closest('#editor .cm-content')){
+     const point=displayPoint(e);
+     if(point?.pos!=null){
+       const added=point.glyph?.at??0;
+       return point.pos+Math.min(point.length,Math.max(0,added))
+     }
+     return editor.posAtCoords({x:e.clientX,y:e.clientY})
+   }
+ }
+ window.addEventListener('pointerdown',e=>{
+   const last=first;first=null;
+   if(e.button||e.altKey||e.shiftKey||e.ctrlKey||e.metaKey||!editor||e.target.closest('dialog,input,textarea')||!e.target.closest('.nbHit[data-line],#editor .cm-content'))return;
+   if(last&&last.doc===editor.state.doc&&last.book===notebook&&performance.now()-last.time<440&&
+      Math.hypot(last.x-e.clientX,last.y-e.clientY)<5){
+     e.preventDefault();e.stopImmediatePropagation();
+     const release=ev=>{
+       window.removeEventListener('pointerup',release,true);window.removeEventListener('pointercancel',release,true);
+       if(ev.type==='pointerup'&&editor.state.doc===last.doc&&Math.hypot(last.x-ev.clientX,last.y-ev.clientY)<8)
+         setTimeout(()=>{if(editor.state.doc===last.doc&&notebook===last.book)etOpen(last.pos)},0)
+     };
+     window.addEventListener('pointerup',release,true);window.addEventListener('pointercancel',release,true);
+     return
+   }
+   const init={time:performance.now(),doc:editor.state.doc,book:notebook,x:e.clientX,y:e.clientY};
+   // Notebook.point sets the exact selection on pointerdown.
+   if(notebook)window.addEventListener('pointerdown',event=>{
+     if(event===e&&notebook===init.book&&notebook.edit&&!notebook.edit.field)
+       first={...init,pos:etNotebookPosition(notebook)}
+   },{once:true});
+   else{
+     const pos=place(e);
+     if(Number.isInteger(pos))first={...init,pos}
+   }
+ },true);
+ window.addEventListener('dblclick',e=>{
+   const pos=place(e);if(!Number.isInteger(pos))return;
+   e.preventDefault();e.stopImmediatePropagation();first=null;etOpen(pos)
+ },true)
+}
+etGestures();
 
 // A visible unmarked step is also a valid preview destination. A
 // bracketed address still requires a mark when the checker verifies it.
@@ -152973,6 +154391,9 @@ function arrangeEditorTools(){
  refreshMiloPicker();refreshStreamEngines();
  const language=languageControls(source);
  const reference=manuscriptAids();
+ const tree=button('Expression tree…',null,()=>etOpen());
+ tree.prepend(etIcon('tree'));tree.id='expressionTree';tree.type='button';
+ tree.title='Edit the expression at the cursor as a tree';tree.setAttribute('aria-haspopup','dialog');
  const transcript=button('Show [ADA] transcript','braces',()=>notebook?.showSentence());
  transcript.id='nbSentenceAda';transcript.type='button';transcript.hidden=true;
  transcript.title='Show the [ADA] expression for the sentence at the Notebook cursor';
@@ -152983,9 +154404,9 @@ function arrangeEditorTools(){
    picker.scrollIntoView({block:'nearest'})
  });
  writer.id='chooseWriter';writer.type='button';writer.setAttribute('aria-haspopup','dialog');
- const viewMenu=group(menus,'viewMenu','View',[...language,transcript,reference.view,writer,'displaySettings','headings',...theoryDepthControls(),axiomControl(),...badgeControls()],'settings-2');
+ const viewMenu=group(menus,'viewMenu','View',[...language,tree,transcript,reference.view,writer,'displaySettings','headings',...theoryDepthControls(),axiomControl(),...badgeControls()],'settings-2');
  // A mouse press normally ends the paragraph before the click is delivered.
- viewMenu.onmousedown=transcript.onmousedown=e=>{if(notebook?.edit)e.preventDefault()};
+ viewMenu.onmousedown=tree.onmousedown=transcript.onmousedown=e=>{if(notebook?.edit)e.preventDefault()};
  const manual=button('Documentation ↗','book-open',()=>window.open(document.getElementById('library-editions')?'../manual.html':'https://ada-library.pages.dev/manual','_blank','noopener'));
  manual.id='openManual';
  group(menus,'helpMenu','Help',[reference.help,manual,'guide','examples'],'circle-help');
@@ -155576,7 +156997,9 @@ function depthClassControls(panel,reading,chart){
    }
    const missing=reading.claims.length-known.length;
    note.textContent=(chart?'Equal scores stay together. ':'Definitions keep their labels. ')+
-     'Notebook, Source, the wiki, PDF and LaTeX omit observation proofs and steps using observations. [ADA] shows every step.'+
+     (active.displays.writer==='leo'?
+       'Leo hides the proofs of observations and shows every step that uses them. [ADA] shows every step.':
+       'Notebook, Source, the wiki, PDF and LaTeX omit observation proofs and steps using observations. [ADA] shows every step.')+
      (missing?' '+missing+' unmeasured '+(missing===1?'result keeps its label.':'results keep their labels.'):'');
    head.textContent=known.length+' measured '+(known.length===1?'result':'results');
    update()
@@ -163829,7 +165252,7 @@ Theorem P({(a)(b)(c)}).</pre>
  <p>Open the proof dropdown beside <b>Proof output</b>. Choose <b>No A</b> for handwritten proofs or other proofs without Ada generation credit, or <b>No S</b> for non-saturated proofs. Click the count to go to the next match. Each proof counts once per category. Gaps and inherited proofs are skipped. Unassessed proofs are excluded from the saturation count.</p>
  <p>Choose <b>Theory → Complexity</b> to see this draft’s own complexity and rank its declarations. <b>Depth</b> starts with the proof’s own complexity and adds each local theorem’s full depth once per use. An inherited theorem can justify a step, but its proof adds no depth. <b>Substantiality</b> multiplies depth by proof complexity. Select a bar or row and choose <b>Improve proof</b>. You can also put the cursor in a proof and choose <b>Proof → Improve proof</b>. Each available engine tries the goal under your current time and badge settings. Review the old and new complexities before deciding whether to replace the proof.</p>
  <p>Choose <b>View → Complexity and depth</b> to show complexity (C) and local proof depth (D) in the margin. In <b>Theory → Complexity</b>, classify results by proof complexity, depth or substantiality. Adjust the four sliders or enter the minimum scores for Lemma, Proposition and Theorem. Equal scores stay together. <b>Confirm labels</b> saves the criterion, cutoffs and labels in the .ada file for use by inheriting theories. <b>Original labels</b> restores the original wording.</p>
- <p>Notebook, Source, the wiki, PDF and LaTeX show observation statements and omit their proofs and deductions that use observations. If every deduction in a completed proof uses an observation, only the statement remains. The <b>Proof</b> heading and <b>QED</b> disappear too.</p>
+ <p>In Notebook, Source, the wiki, PDF and LaTeX, Leo shows observations and hides their proofs. All steps that use an observation remain visible. Other prose writers also omit those steps, hiding the proof heading and closing mark when every deduction is omitted.</p>
  <p>Choose <b>View → Show omitted proof steps</b> to inspect or edit the full proof in Notebook or Source. This switch leaves PDF and LaTeX unchanged. [ADA], the saved manuscript and the checker retain every step. Theorem-definitions appear as Definition and retain their proofs.</p>
  <p>Choose <b>Proof → Revise all proofs…</b> or <b>Revise all proofs…</b> in the complexity chart. Select <b>Substantiality</b> (the default) or <b>Proof complexity</b>, then <b>Start revision</b>. Ada works in manuscript order, skipping shared or detached proofs, naming introductions and proofs she cannot verify or measure. Each available engine gets the current search time per local proof and follows your badge settings. In Substantiality mode, earlier improvements update the depths used for later comparisons. Review the verified improvements. Choose <b>Apply revisions</b> to check and apply them together or <b>Cancel</b> to keep the draft unchanged. One <b>Undo</b> restores all originals.</p>
  <p>Open <b>Proof</b> for automatic checking, inserting steps, proof strategies and deleting proofs. <b>Check after search</b> is on initially. Turn it off to insert generated steps as unchecked text. Choose <b>Confirm</b> beside a theorem or <b>Recheck all</b> when ready. Publication still requires verification. <b>Find</b> and <b>Check</b> show the time spent searching and checking generated text. For one theorem, Find shows elapsed search time. For parallel searches on different theorems, it adds the time spent by each worker.</p>
@@ -167539,6 +168962,7 @@ function latexDocument(notify=()=>{},forPDF=false,notebook=false,nativeRow=null)
      spans=env.all?typesetVisible(raw,expressionMask(raw,marks),selected,marks):selected;
      for(const s of spans)if(displayBlock(s.tex,true)&&/[.,;:]/.test(raw[s.to]||''))s.stop=raw[s.to++]
    }else{
+     if(notebook?.pending&&notebook.pending.key===unit.i)unit.nbPending=notebook.pending;
      spans=readerSpans(raw,marks,env,!!declaration,unit);
      if(parts.length)parts=parts.filter(p=>!spans.some(s=>s.writer&&s.from<=p.from&&s.to>=p.to));
      // An unnumbered command can be part of an edit, while its heading
@@ -167581,8 +169005,6 @@ function latexDocument(notify=()=>{},forPDF=false,notebook=false,nativeRow=null)
    if(!squareProofs)return false;
    if(!row.paragraph)return row.cmd==='qed'&&!row.waiting&&(rows[row.owner]?.cmd==='proof'||rows[row.root]?.cmd==='argument');
    const end=row.steps?.at(-1);
-   if(end?.cmd==='qed'&&notebook?.sentence?.key===end.physical&&
-      notebook.sentence.steps?.has(end.from-row.line.from))return false;
    return row.paragraph.closed&&end&&!end.waiting&&!end.malformed&&!end.comment&&
      (end.cmd==='qed'||row.paragraph.automatic&&end.easy)
  }
@@ -167601,11 +169023,6 @@ function latexDocument(notify=()=>{},forPDF=false,notebook=false,nativeRow=null)
      if(step.stamp){
        value+=dest(step);
        if(step.name)named.push(step)
-     }
-     if(notebook?.sentence?.key===i&&notebook.sentence.steps?.has(offset)){
-       value+=draftText(notebook.sentence.steps.get(offset),i);
-       at=offset+step.raw.length;
-       continue
      }
      let rendered=unit?visible(unit,env,false,0,links(ctx,step.index,text)):step.comment?commentText(notebook?nbCommentBody(text):text.replace(/^\s*#+\s*/,''),i):plainLinked(text,links(ctx,step.index,text));
      if(!rendered&&step.cmd==='assume'&&env?.writer==='leo')value=value.slice(0,beforeStep);
@@ -167776,6 +169193,20 @@ function latexDocument(notify=()=>{},forPDF=false,notebook=false,nativeRow=null)
 \DeclareRobustCommand{\adaexpr}[2]{{\mdseries\upshape\unboldmath\(#1\)#2}}
 \makeatletter
 \newif\ifada@trial
+\newif\ifada@leo
+\newif\ifada@filllast
+\newbox\ada@natural
+\def\ada@lastline{%
+  \let\ada@checkline\relax
+  \ifada@leo
+    \setbox\ada@natural=\hbox{\unhcopy\ada@line\unskip\unskip}%
+    \ifdim\wd\ada@natural<\hsize
+      \ifdim\wd\ada@natural>\dimexpr\hsize-1em\relax
+        \setbox\ada@natural=\hbox to \hsize{\unhbox\ada@natural}%
+        \ifnum\badness<101 \global\ada@filllasttrue\fi
+      \fi
+    \fi
+  \fi}
 \newcount\ada@id
 \newcount\ada@lastdisplay
 \newcommand{\adaproofsquare}{\hbox{\(\square\)}}
@@ -167797,9 +169228,10 @@ function latexDocument(notify=()=>{},forPDF=false,notebook=false,nativeRow=null)
   \ifdim\lastskip>\z@
     \ada@space=\lastskip\unskip
     \ifnum\lastpenalty<\@M
-      \vadjust{\penalty\numexpr100000+\ada@id\relax}%
+      \ifada@trial\vadjust{\penalty\numexpr100000+\ada@id\relax}\fi
+      \ifada@leo\ifdim\wd\ada@mathbox<14em \penalty300\fi\fi
       \hskip\ada@space
-      \vadjust{\penalty\numexpr200000+\ada@id\relax}%
+      \ifada@trial\vadjust{\penalty\numexpr200000+\ada@id\relax}\fi
     \else\hskip\ada@space\fi
   \fi}
 % Examine the lines from the bottom up. Only the earliest new break is
@@ -167817,7 +169249,7 @@ function latexDocument(notify=()=>{},forPDF=false,notebook=false,nativeRow=null)
     \unpenalty
   \else\ifnum\lastnodetype=11 \unskip
   \else\ifnum\lastnodetype=12 \unkern
-  \else\ifnum\lastnodetype=1 \setbox\ada@line=\lastbox\ada@pair=\z@
+  \else\ifnum\lastnodetype=1 \setbox\ada@line=\lastbox\ada@checkline\ada@pair=\z@
   \else\ifnum\lastnodetype=2 \setbox\ada@line=\lastbox\ada@pair=\z@
   \else\let\ada@next\relax
   \fi\fi\fi\fi\fi
@@ -167829,7 +169261,7 @@ function latexDocument(notify=()=>{},forPDF=false,notebook=false,nativeRow=null)
     \ada@trialtrue\let\adadest\@gobble\let\adaref\@secondoftwo
     \hbadness=\@M\hfuzz=\maxdimen\ada@pair=\z@
     \noindent\ignorespaces\ada@body\par
-    \ada@scan}%
+    \global\ada@filllastfalse\let\ada@checkline\ada@lastline\ada@scan}%
   \ifnum\ada@first>\z@
     \expandafter\let\csname ada@show@\the\ada@first\endcsname\@empty
     \expandafter\ada@measure
@@ -167926,7 +169358,7 @@ function latexDocument(notify=()=>{},forPDF=false,notebook=false,nativeRow=null)
   \ifdim\wd\ada@mathbox>\dimexpr\hsize-\leftskip\relax\let\ada@mode\ada@show\fi
   \ifx\ada@mode\relax
     \leavevmode
-    \ifada@trial\ifinner\else\ada@mark\fi\fi
+    \ifinner\else\ifada@trial\ada@mark\else\ifada@leo\ada@mark\fi\fi\fi
     \box\ada@mathbox
   \else
     \ada@show{#1}{#2}%
@@ -167937,6 +169369,7 @@ function latexDocument(notify=()=>{},forPDF=false,notebook=false,nativeRow=null)
   \long\def\ada@body{#1}%
   \ada@measure
   \global\ada@id=\z@
+  \ifada@filllast\parfillskip=\z@ plus -1fil\relax\fi
   \noindent\ignorespaces\ada@body\par}
 \newcommand{\adaprinttitle}[1]{\begingroup\ada@typeset{#1}\endgroup}
 \makeatother
@@ -167947,6 +169380,13 @@ function latexDocument(notify=()=>{},forPDF=false,notebook=false,nativeRow=null)
 \newcommand{\adapar}[2]{\par\begingroup\normalfont\normalsize
   \leftskip=#1em\relax\rightskip=0pt plus 1fil\relax
   \tolerance=1400\relax\emergencystretch=5em\relax
+  ${active.displays.writer==='leo'?'\\ada@leotrue':''}%
+  \ifada@leo
+    % Prefer one line with a modest adjustment over two ragged lines.
+    \linepenalty=260\relax
+    \spaceskip=\fontdimen2\font plus .075em minus .05em\relax
+    \xspaceskip=\spaceskip
+  \fi
   \ada@typeset{#2}\endgroup}
 \makeatother
 \let\adastep\adapar
@@ -168050,15 +169490,7 @@ function latexDocument(notify=()=>{},forPDF=false,notebook=false,nativeRow=null)
  const manuscript=s=>notebook?s:s.replace(/(?<![\p{L}\p{N}_@\\])@(?:[A-Za-z_]\w*\.)?\d+(?:\.\d+)*(?![\p{L}\p{N}_]|\.[\p{L}\p{N}_])/gu,'[unresolved reference]');
  const nbRows=notebook?new Map():null;
  let nbMacros;
- function draftText(value,i){
-   return value.includes('{{')?commentText(value,i):plain(value)
- }
  function writeManuscriptRow(row,i){
-   const sentence=notebook?.sentence;
-   if(sentence?.key===i&&sentence.whole!=null){
-     lines.push('\\adastep{'+Math.min(10,row.depth*1.5)+'}{'+draftText(sentence.whole,i)+'}');
-     return
-   }
    if(notebook?.previewRows){
      const step=notebook.previewStep;
      let text;
@@ -168493,7 +169925,7 @@ function pdfModel(notify=()=>{},notebook=false){
    return runs
  }
  const name=active.title.trim()||'Untitled document';
- const model={blocks,generated,title:name,theoryTitle:lines[0].includes('\\renewcommand{\\adacoverfont}'),titleRuns:rich(title),author:cover.author||'',address:[],abstract:[],msc:[]};
+ const model={blocks,leoSpacing:active.displays.writer==='leo',generated,title:name,theoryTitle:lines[0].includes('\\renewcommand{\\adacoverfont}'),titleRuns:rich(title),author:cover.author||'',address:[],abstract:[],msc:[]};
  for(const line of (cover.address||'').split('\n')){
    if(!line.trim())continue;
    if(model.address.length)model.address.push({break:true});
@@ -168944,6 +170376,7 @@ async function pdfBook(model,tick,paper=null){
    const style={justify:b.kind!=='bib'&&b.kind!=='proofHeading',autoDisplay:['paragraph','proof','comment','proofHeading'].includes(b.kind)};
    style.firstIndent=b.firstIndent?1.5*bodySize:0;
    style.proofEnd=!!b.runs.at(-1)?.leoEnd;
+   style.leo=model.leoSpacing&&style.autoDisplay&&style.justify;
    return {pad,style}
  }
  function sectionStyle(b,inTheory){
@@ -169016,7 +170449,9 @@ async function pdfBook(model,tick,paper=null){
      line.ht=Math.max(size*leading,line.a+line.d+size*.19);
      line.base=line.a+(line.ht-line.a-line.d)/2;
      const spread=line.spaces?(maxWidth-line.inset-line.w)/line.spaces:0;
-     line.extra=style.justify&&justify&&spread>0&&spread<=size*.34?spread:0;
+     const near=style.leo&&line.spaces>=2&&spread*line.spaces<=size;
+     const limit=justify ? .34 : .075;
+     line.extra=style.justify&&(justify||near)&&spread>0&&spread<=size*limit?spread:0;
      rows.push(line);reset();space=0
    }
    function insert(p){
@@ -169040,9 +170475,58 @@ async function pdfBook(model,tick,paper=null){
      }
      space=0;word={w:0,parts:[]}
    }
+   function tighten(width,over){
+     if(!style.leo||line.tight||!line.w||width>Math.min(size*14,maxWidth*.38)||
+        over<=0||over>Math.min(size*.7,maxWidth*.02))return false;
+     const ordinary=w=>w>=.2*size&&w<.5*size;
+     const gaps=line.parts.filter(p=>p.gap&&ordinary(p.w));
+     const pending=ordinary(space),count=gaps.length+Number(pending);
+     if(count<2||over>size*.05*count)return false;
+     const amount=over/count;
+     for(const p of gaps)p.w-=amount;
+     line.w-=gaps.length*amount;
+     if(pending)space-=amount;
+     line.tight=true;
+     return true
+   }
+   // If a short expression still overflows, move its short verbal lead
+   // with it. A colon, a complete list or an equivalence keeps its own
+   // display rules. Move destination anchors along with their words.
+   function wrapLead(){
+     if(!space||word.w>Math.min(size*12,maxWidth*.32)||
+        !word.parts.some(p=>p.formula)||word.parts.some(p=>p.block||p.series||
+          p.formula&&/(?:Leftrightarrow|iff|⇔)/.test(p.formula)))return false;
+     const parts=line.parts;
+     let cut=-1,width=space+word.w,lead='';
+     for(let j=parts.length-1;j>0;j--){
+       const p=parts[j];
+       if(p.img!=null||p.gap&&p.w>size*.55)break;
+       if(p.gap){
+         if(!lead||width>maxWidth*.6||lead.length>34)break;
+         if(/[.!?;]$/.test(parts[j-1].text||'')){cut=j;break}
+         if(/^(?:(?:hence|thus|so|conversely,?) )?(?:if|then|let|suppose|assume|we have|we obtain|it follows that|suppose that|this shows that)$/i.test(lead))cut=j;
+         lead=' '+lead
+       }else if(p.text)lead=p.text+lead;
+       width+=p.w
+     }
+     if(cut<1)return false;
+     const pending=space;
+     line.parts=parts.slice(0,cut);
+     line.w=line.parts.reduce((sum,p)=>sum+p.w,0);
+     line.spaces=line.parts.filter(p=>p.gap).length;
+     end(true);
+     for(const part of parts.slice(cut+1)){
+       insert(part);
+       if(part.gap)line.spaces++
+     }
+     space=pending;
+     return true
+   }
    function commit(){
      if(!word.parts.length)return;
-     const overflow=line.inset+line.w+(line.w?space:0)+word.w>maxWidth+.01;
+     const over=line.inset+line.w+(line.w?space:0)+word.w-maxWidth;
+     const overflow=over>.01&&(word.parts.some(p=>p.block)||!tighten(word.w,over))&&
+       !(style.leo&&wrapLead());
      if(style.autoDisplay){
        const p=word.parts.reduce((prev,item)=>item.formula&&(!prev||item.w>prev.w)?item:prev,null);
        if(p&&(p.block||overflow)&&word.w-p.w<maxWidth-size){
@@ -169102,7 +170586,8 @@ async function pdfBook(model,tick,paper=null){
        }else return false
      }
      // Leave the natural inter-word spacing in lists that already fit.
-     if(line.inset+line.w+(line.w?space:0)+total+closing<=maxWidth+.01)return false;
+     const over=line.inset+line.w+(line.w?space:0)+total+closing-maxWidth;
+     if(over<=.01||tighten(total,over))return false;
      if(colon&&total>maxWidth+.01){end();return false}
      let wide=0,waiting=false;
      for(const p of parts){
@@ -169201,7 +170686,9 @@ async function pdfBook(model,tick,paper=null){
      }
    }
    if(reserve&&word.parts.length)word.w+=reserve;
-   commit();end();
+   commit();
+   if(style.leo&&line.parts.length)line.w+=reserve;
+   end();
    if(reserve&&rows.length)rows.at(-1).proofEnd=reserve;
    return rows
  }
