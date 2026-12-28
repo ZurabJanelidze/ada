@@ -99,6 +99,47 @@ for(const renderAll of [false,true])test('Convention '+logicConvention+' with La
   assert.equal(JSON.stringify(book.rows),JSON.stringify(original.rows))
 });
 
+for(const renderAll of [false,true])test('Convention 3 fits only the expression immediately after an outer colon, renderAll='+renderAll,async()=>{
+  const cases=[
+    ['# Note: $P(x)$, where x is fixed.',['P(x)']],
+    ['# Note: {{P(x)}} and {{Q(y)}}.',['P(x)']],
+    ['# No formula: this is a note.',[]],
+    ['# Parenthesis (inside: $P(x)$) in prose.',[]],
+    ['# Display: $$P(x)$$ then $Q(y)$.',[]],
+    ['# Later: the expression $P(x)$ follows prose.',[]],
+    ['# Now: $P(x)$ and $Q(y)$.',['P(x)']],
+    ['# First: $P(x)$. Next: $Q(y)$.',['P(x)','Q(y)']],
+    ['Axiom 1.1. Hence: P(x,y) and Q(y).',['P(x,y)']],
+    ['Axiom 1.2. Hence: [x]:[x].',['[x]:[x]']],
+    ['Theorem 1.3. If P(x) then P(x).',[]],
+    ['[1.3.1] Assume P(x).',[]],
+    ['# Proof note: $P(x)$ while $Q(x)$ is unknown.',['P(x)']],
+    ['Conclude by [1.3.1]: P(x). QED.',['P(x). QED']]
+  ];
+  const source=cases.map(([line])=>line).join('\n');
+  const baseline=await display(file(source,{logicConvention:2,renderAll}));
+  const book=await display(file(source,{logicConvention:3,renderAll}));
+  const text=run=>run.tex??run.text??'';
+  const visible=model=>Array.from(model.blocks,b=>b.runs.map(text).join(''));
+  assert.deepEqual(visible(book),visible(baseline));
+  assert.deepEqual(book.verification,baseline.verification);
+  assert.deepEqual(book.rows,baseline.rows);
+  assert.ok(!baseline.blocks.some(b=>b.runs.some(r=>r.colon)));
+  const blocks=book.blocks.filter(b=>b.kind!=='chapter');
+  assert.equal(blocks.length,cases.length);
+  for(const [i,[sourceLine,expected]] of cases.entries()){
+    const {runs}=blocks[i],groups=[];
+    for(const [j,run] of runs.entries()){
+      if(!run.colon)continue;
+      if(run.colon!==runs[j-1]?.colon)groups.push('');
+      groups[groups.length-1]+=text(run)
+    }
+    // Adjacent punctuation may travel with an expression.
+    assert.deepEqual(groups.map(s=>s.trim().replace(/[.,]$/,'')),expected,sourceLine);
+    if(sourceLine.includes('$$'))assert.ok(runs.some(r=>r.block&&r.tex==='P(x)'),sourceLine)
+  }
+});
+
 test('the local list of declarations survives implicit premise display',async()=>{
   const source='Theorem 1.1. If (for any P(), x, if P(a) and P(b) then P(x)) then A(a).';
   const options={logicConvention:2,implicitPremises:[{theory:'1',enabled:true,exceptTokens:[]}]};

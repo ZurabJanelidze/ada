@@ -27,7 +27,9 @@ function label(role,n,partial='',suffix=''){
 }
 // Each shortcut follows a sentence that already has its own full stop.
 // While the next command is incomplete, its role and number must stay put.
-type('Proof. Assume P(a). ');
+// The first assumption and first conclusion have no labels. Neither
+// contributes to the visible numbers, but both keep a proof address.
+type('Proof. Assume P(a). Conclude P(a). ');
 function marked(role,n,body,enter=false){
  type(role+'.');label(role,n);
  if(enter){key('Enter');label(role,n)}
@@ -39,18 +41,18 @@ function marked(role,n,body,enter=false){
 }
 marked('Conclusion',1,'conclude P(a).');
 marked('Conclusion',2,'we have shown that if P(a) then P(a).');
-type(' ');marked('Assumption',2,'assume P(a).',true);
-type(' ');marked('Conclusion',3,'conclude P(a).',true);
+type(' ');marked('Assumption',1,'assume P(a).',true);
+type(' ');marked('Conclusion',3,'conclude as in Assumption 1.',true);
 key('Enter');marked('Conclusion',4,'we have shown that if P(a) then P(a).',true);
 type(' Conclude as in Conclusion 4. QED.');
-const expected='Assume P(a). [1.2.2] Conclude P(a). [1.2.3] We have shown that if P(a) then P(a). '+
- '[1.2.4] Assume P(a). [1.2.5] Conclude P(a). [1.2.6] We have shown that if P(a) then P(a). Conclude as in [1.2.6]. QED.';
+const expected='Assume P(a). Conclude P(a). [1.2.3] Conclude P(a). [1.2.4] We have shown that if P(a) then P(a). '+
+ '[1.2.5] Assume P(a). [1.2.6] Conclude as in [1.2.5]. [1.2.7] We have shown that if P(a) then P(a). Conclude as in [1.2.7]. QED.';
 assert(normalized(run())===expected,'Labels must belong to the next command: '+run());
-assert(run().split('\n').slice(-3).every((line,i)=>line.startsWith('[1.2.'+(i+4)+'] ')),
+assert(run().split('\n').slice(-3).every((line,i)=>line.startsWith('[1.2.'+(i+5)+'] ')),
        'Enter should keep each label at the start of its own line: '+run());
 assert(!/\[\d+\.\d+\.\d+\]\s*\n/.test(run()),'Enter left a label behind: '+run());
 key('Escape');
 const saved=source();q('#run').click();await until(idle,30000);
 await until(()=>q('.nbVerdict[data-state="confirmed"]'),15000);
 assert(source()===saved,'Checking changed the proof: '+run());
-return {notebook:true,partial:true,enter:true,labels:true,citations:true,confirmed:true};
+return {notebook:true,partial:true,enter:true,labels:true,selective:true,citations:true,confirmed:true};

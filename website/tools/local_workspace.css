@@ -1,0 +1,28 @@
+#editorHeader .localMode{font-size:14px;font-weight:550;letter-spacing:0;color:var(--green);margin-inline:1px 3px}
+#editorHeader .documentActions{gap:6px}
+#editorHeader .documentActions button{flex:none}
+#editorHeader .documentActions #localDrafts{color:var(--sub)}
+#editorHeader .documentActions #localOpen{border:1px solid var(--line)}
+#editorHeader .documentActions #saveTheory{background:var(--green);color:white;border:1px solid var(--green);font-weight:600}
+#editorHeader .documentActions #saveTheory:hover{background:var(--ink);border-color:var(--ink)}
+#editorHeader .documentActions #saveTheory.needsSave{background:#854210;border-color:#854210}
+#editorHeader #docname{min-width:0}
+#body .inheritDraft{color:var(--green);font-weight:600}
+@media(max-width:1240px){
+ #editorHeader .documentActions #localNew span,#editorHeader .documentActions #localOpen span,#editorHeader .documentActions #localDrafts span{display:none}
+}
+@media(max-width:970px){
+ #editorHeader .localMode{display:none}
+ #editorHeader .documentActions{gap:1px}
+ #editorHeader .documentActions button{padding-inline:6px}
+}
+@media(max-width:820px){
+ #editorHeader .documentActions #localNew,#editorHeader .documentActions #localOpen{display:none}
+}
+@media(max-width:680px){
+ #editorHeader .documentActions #localDrafts{display:none}
+ #body .draftCard .inheritDraft{font-size:12px;padding-inline:5px}
+}
+#body .localDraftTools{display:flex;align-items:center;gap:8px;margin:8px 0 12px;flex-wrap:wrap}
+#body .localDraftTools .search{margin:0;flex:1 1 200px}
+#body #backupDrafts{font-weight:600;color:var(--green);border:1px solid var(--line);font-size:13px}

@@ -62,7 +62,7 @@ for(const notebook of [false,true]){
  select(caret()-5,5);
  type('Conclude by Conclusion ');
  await until(()=>labels().includes('Conclusion 1'),5000);
- assert(!labels().includes('Assumption 1')&&!labels().includes('Conclusion 3'),'Incorrect step scope '+labels());
+ assert(!labels().includes('Assumption 1')&&!labels().includes('Conclusion 2'),'Incorrect step scope '+labels());
  await choose('Conclusion 1');
  assert(raw()===cited,mode.value+' inserted the wrong citation. Got '+raw());
  const chosen=notebook?'Conclusion 1':'[1.3.2]';
@@ -72,7 +72,7 @@ for(const notebook of [false,true]){
  await choose('(Conclusion)');
  assert(raw()===finished,mode.value+' did not insert the end label. Got '+raw());
  const shown=notebook?text():cm.innerText;
- assert(shown.replace(/\s+/g,'').includes('thenQ(a)(Conclusion4).QED.'),'Incorrect closing conclusion '+shown)
+ assert(shown.replace(/\s+/g,'').includes('thenQ(a)(Conclusion3).QED.'),'Incorrect closing conclusion '+shown)
 }
 q('#run').click();await until(idle,30000);
 await until(()=>q('.nbVerdict[data-state="confirmed"]'),10000);

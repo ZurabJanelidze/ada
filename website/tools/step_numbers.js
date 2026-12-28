@@ -1,5 +1,4 @@
-// Private stamps and proof scopes stay unchanged. Each kind of sentence
-// has its own running count throughout the enclosing proof.
+// Private stamps and proof scopes still include every sentence.
 const stepNumberCache=new WeakMap();
 function stepRole(step){
  const prefix=step.mark?.role;
@@ -14,15 +13,23 @@ function stepRole(step){
 // counters. Read both in that system, but always show the merged sequence.
 // Dotted public references such as “by Argument 1.2” are unrelated.
 const oldArgumentLabel=/(?:\(|\b(?:in|by|from|using|of|and)\s+)Argument\s+[1-9]\d*(?![\p{L}\p{N}_]|\.\d)/iu;
+function numberedStep(step){
+ return step.mark&&!step.mark.custom&&!step.mark.title
+}
 function stepNumbers(group){
  const previous=stepNumberCache.get(group);
  if(previous&&previous.size===group.steps.length)return previous;
- const byStamp=new Map(),byNumber=new Map(),counts=new Map();
+ const byStamp=new Map(),byNumber=new Map(),counts=new Map(),marked=new Map();
+ // Fitch and the reference menus can show completely unlabelled proofs.
+ // Once a role has markers, reserve its numbers for those alone.
+ for(const step of group.steps){
+   if(step.stamp&&!step.comment&&step.cmd!=='qed'&&step.mark)marked.set(stepRole(step),0)
+ }
  const splitRoles=group.steps.some(s=>(!s.comment||s.announcement?.hint)&&
    (s.mark?.role==='Argument'||oldArgumentLabel.test(s.raw??s.line?.text??'')));
- const sourceLabels=splitRoles?new Map():byStamp;
+ const sourceLabels=new Map(),oldLabels=new Map();
  let oldArguments=0;
- // Keep old "Step 1.2" imports addressable without displaying their paths.
+ // Keep old "Step 1.2" paths for imports and for unmarked targets.
  const legacy=new Map(),siblings=new Map(),paths=[];
  for(const [i,step] of group.steps.entries()){
    if(!step.stamp||step.comment||step.cmd==='qed')continue;
@@ -35,18 +42,38 @@ function stepNumbers(group){
    paths[i+1]=(paths[parent]?paths[parent]+'.':'')+ordinal;
    const number=group.prefix?step.stamp.slice(group.prefix.length):paths[i+1];
    const custom=step.mark?.custom?'('+step.mark.custom+')':step.mark?.title;
-   const display=custom?'Step '+custom:role+' '+count;
+   const pathLabel='Step '+(custom||number);
+   legacy.set(step.stamp,pathLabel);
+   byNumber.set(custom||number,step);
+   const dense=role+' '+count;
+   let display=dense;
+   if(role!=='Step'&&numberedStep(step)){
+     const next=marked.get(role)+1;
+     marked.set(role,next);
+     display=role+' '+next
+   }else if(custom||role!=='Step'&&marked.has(role))display=pathLabel;
    byStamp.set(step.stamp,display);
    let source=display;
-   if(splitRoles&&role==='Conclusion'){
-     const argument=step.cmd==='proof'||step.close;
+   if(splitRoles){
+     const argument=role==='Conclusion'&&(step.cmd==='proof'||step.close);
      if(argument)oldArguments++;
-     if(!custom)source=argument?'Argument '+oldArguments:'Conclusion '+(count-oldArguments)
+     if(!custom)source=argument?'Argument '+oldArguments:
+       role==='Conclusion'?'Conclusion '+(count-oldArguments):dense
+   }else if(!custom&&display!==dense){
+     // A literal old marker may have the same number as a later compact
+     // label. Resolve the manuscript's own citations before relabelling.
+     const original=step.mark?.role&&step.raw?.slice(step.mark.from+1,step.mark.to-1);
+     if(original&&original.replace(/\s+/g,' ').toLowerCase()===dense.toLowerCase())source=dense;
+     else if(!step.mark)oldLabels.set(dense,step)
    }
-   if(splitRoles)sourceLabels.set(step.stamp,source);
-   legacy.set(step.stamp,'Step '+(custom||number));
-   byNumber.set(custom||number,step);
+   sourceLabels.set(step.stamp,source);
    byNumber.set(source,step)
+ }
+ // Read skipped ordinals in older manuscripts only when the spelling
+ // isn't already taken by a compact label.
+ for(const [label,step] of oldLabels)if(!byNumber.has(label)){
+   byNumber.set(label,step);
+   sourceLabels.set(step.stamp,label)
  }
  const result={byStamp,byNumber,sourceLabels,legacy,size:group.steps.length};
  stepNumberCache.set(group,result);

@@ -7,6 +7,31 @@ def install(html, once, *, editor=False):
         nonlocal html
         html = once(html, old, new)
 
+    # A forced literal inside {{…}} must bypass display templates even when
+    # its contents are a single letter. Preserve ordinary ADA spans as-is.
+    change('   let end=scan.lastIndex,depth=0;\n   for(;end<text.length;end++){',
+           '''   if(text[scan.lastIndex]==='`'){
+     const stop=text.indexOf('`}}',scan.lastIndex+1);
+     if(stop>=0){
+       const ada=text.slice(scan.lastIndex+1,stop);
+       at=scan.lastIndex=stop+3;
+       yield {from,to:at,ada,rawAda:true};
+       continue
+     }
+   }
+   let end=scan.lastIndex,depth=0;
+   for(;end<text.length;end++){''')
+    change('   if(piece.literal)continue;\n   if(ada!==undefined){',
+           '''   if(piece.literal)continue;
+   if(piece.rawAda){parts.push({from,to,words:ada,tex:''});continue}
+   if(ada!==undefined){''')
+    change('label+=p.ada?math.expand(p.ada):p.latex||text.slice(p.from,p.to);',
+           'label+=p.rawAda?p.ada:p.ada?math.expand(p.ada):p.latex||text.slice(p.from,p.to);')
+
+    change('for(const {from,to,tex:source,ada=text.slice(from,to)} of commentSpans(text,env,true)){',
+           '''for(const {from,to,tex:source,words,ada=text.slice(from,to)} of commentSpans(text,env,true)){
+   if(words!==undefined){spans.push({from,to,words,tex:''});continue}''')
+
     # Older files, and unknown future choices, retain their authored spelling.
     change(' if(data.renderAll)result.renderAll=true;',
            ' if(data.renderAll)result.renderAll=true;\n if([1,2,3].includes(data.logicConvention))result.logicConvention=data.logicConvention;')
@@ -54,7 +79,8 @@ def install(html, once, *, editor=False):
     assets = Path(__file__).resolve().parents[1] / 'public' / 'assets'
     anchor = 'function visualDecorations(view){'
     change(anchor, (assets / 'colon-fit.js').read_text(encoding='utf-8') + """
-const sourceTail=Decoration.mark({tagName:'ada-colon'});
+// Include replacement widgets touching either end of a math-only range.
+const sourceTail=Decoration.mark({tagName:'ada-colon',inclusive:true});
 function sourceColonDecorations(view){
  if(active.displays.logicConvention!==3)return Decoration.none;
  const {doc,selection}=view.state,index=visualCatalogue(doc),ranges=[];
@@ -75,8 +101,8 @@ function sourceColonDecorations(view){
            'EditorView.decorations.of(visualDecorations),EditorView.outerDecorations.of(sourceColonDecorations),')
     anchor = '         for(const {from,to,tex,stop,words} of parts){'
     change(anchor, r"""         if(env?.convention===3&&!row.cluster&&row.cmd!=='notation'){
-           const start=row.heading&&!step?row.heading.end:0;
-           for(const [mark,end] of outerColonTails(u.raw,start,parts,note)){
+           const start=!note&&row.heading&&!step?row.heading.end:0;
+           for(const [mark,end] of outerColonTails(u.raw,start,parts,u.marks,env)){
              const begin=mark+1+u.raw.slice(mark+1,end).match(/^\s*/)[0].length;
              if(begin<end)(items.tails??=[]).push(sourceTail.range(u.base+begin,u.base+end))
            }
@@ -115,7 +141,7 @@ function sourceColonDecorations(view){
     change('Reset text styles, expression colour', 'Reset logical notation, text styles, expression colour')
     anchor = "   const premise=()=>['(',styledWord('forAny','for any')"
     change(anchor, """   logicHelp.textContent=convention.value==='3'?
-     'Use Convention 2 and keep the text after an outer colon together. If it needs its own line, center it. Longer text wraps normally.':
+     'Use Convention 2. Keep the expression immediately after an outer colon together, including in comments. Center it if it needs its own line. Longer expressions and surrounding prose wrap normally.':
      convention.value==='2'?
      'Nested inferences use symbols unless they bind a formulator with argument slots, such as P().':
      convention.value==='1'?'Use words at the outer level and symbols in nested inferences.':

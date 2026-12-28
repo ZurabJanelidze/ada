@@ -20,9 +20,9 @@ dt.items.add(new File(['// @displays v1 '+JSON.stringify(settings)+'\n'+initial]
 input.files=dt.files;await input.onchange({target:input});await until(idle);
 q('#run').click();await until(idle,30000);
 const expected=['Assumption 1','Conclusion 1','Conclusion 2','Assumption 1','Assumption 2',
- 'Conclusion 1','Conclusion 2','Conclusion 3','Conclusion 4'].join('|');
+ 'Conclusion 1','Step 1.1.2','Step 1.2','Step 2'].join('|');
 function checkLabels(selector){
- const labels=qa(selector).map(e=>e.textContent).filter(s=>/^(Assumption|Conclusion|Argument) \d+$/.test(s)).join('|');
+ const labels=qa(selector).map(e=>e.textContent).filter(s=>/^(Assumption|Conclusion|Argument|Step) \d+(?:\.\d+)*$/.test(s)).join('|');
  assert(labels===expected,selector+' numbering was '+labels);
 }
 await until(()=>qa('#steps .paragraphOutput .refnum').length===11);
@@ -36,7 +36,7 @@ await until(()=>qa('.fitchExplanation').length===11);
 const prose=qa('.fitchSentence').map(e=>e.textContent).join(' ');
 assert(prose.includes('Conclude as in Assumption 1#2. Conclude by Assumption 1#1 with F()')&&
  prose.includes('Conclude as in Conclusion 1.'),'Wrong visible citations. '+prose);
-assert(qa('.fitchExplanation').some(e=>e.textContent.includes('from Assumption 2 through Conclusion 2')),
+assert(qa('.fitchExplanation').some(e=>e.textContent.includes('from Assumption 2 through Step 1.1.2')),
  'The subproof summary lost its local range');
 const mode=q('#languageMode');
 mode.value='ada';mode.dispatchEvent(new Event('change'));

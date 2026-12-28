@@ -35,6 +35,28 @@ await open(4);
 await at('Compare','comment');await at('R(a','expressions');await at('x^','latex');
 await at('R[a','raw');await at('here','comment');
 assert(view.state.doc.toString()===manuscript,'Moving the caret rewrote the manuscript');
+// A single letter has no brackets to tell Auto it was deliberately typed
+// as raw ADA. Check the rendered glyph as well as the active mode.
+const rawLetter=()=>[...document.querySelectorAll('.nbPaper > svg > g text')]
+ .some(n=>n.textContent==='z'&&/Courier|monospace/.test(getComputedStyle(n).fontFamily));
+select(text().lastIndexOf('.'));write(' ');mode('raw');write('z');
+assert(box().dataset.atCaret==='raw','A single letter left raw mode during input');
+await until(rawLetter);
+mode('auto');write(' now');
+const saved=raw(4);
+assert(saved.startsWith('# Compare ')&&saved.endsWith(' now.'),'A raw letter changed the surrounding comment '+saved);
+key('Escape');await until(()=>!box()&&[...document.querySelectorAll('.nbPaper > svg')].some(svg=>svg.textContent.includes('now')));
+assert(rawLetter(),'Committing the comment typeset the raw letter as an expression');
+await open(4);await at('z','raw');await at('now','comment');
+assert(rawLetter()&&raw(4)===saved,'Reopening the comment changed the raw letter');
+// Switch a rendered expression without changing its neighbours.
+let letter=text().indexOf('z');
+select(letter,letter+1);mode('expressions');
+assert(raw(4)===saved.replace('{{`z`}}','{{z}}')&&raw(4).includes('{{z}}'),'Could not switch a raw glyph to math '+raw(4));
+letter=text().indexOf('z');
+select(letter,letter+1);mode('raw');
+assert(raw(4)===saved,'Changing the existing formula lost its raw setting '+raw(4));
+await until(rawLetter);
 await open(5);select(7);mode('expressions');
 assert(raw(5)==='# Before  after.','Choosing an insertion mode changed existing prose');
 for(const c of 'R(a,b)')write(c);
@@ -86,4 +108,16 @@ select(0,text().length);write('Section Examples');
 assert(raw(5)==='# Section Examples','Converted prose to a heading in Auto');
 select(0,text().length);mode('sections');
 assert(raw(5)==='# Section (Examples):','Explicit Sections choice did not convert prose '+raw(5));
-return {caret:true,selection:true,inline:true,raw:true,latex:true,deductions:true,reopen:true,prose:true,confirmed:2};
+// Round-trip a forced single-letter line, including a literal with an
+// existing display template. Its editable body should be just the letter.
+key('Escape');q('#nbWrite').click();mode('raw');write('z');
+const singleLine=Number(box().dataset.line),lineText=raw(singleLine);
+assert(box().dataset.atCaret==='raw'&&text()==='z'&&lineText.includes('z'),'Raw line changed to an expression '+lineText);
+await until(rawLetter);
+key('Escape');await until(()=>!box());await open(singleLine);
+assert(box().dataset.atCaret==='raw'&&text()==='z'&&raw(singleLine)===lineText,'Lost standalone raw mode on reopen '+text()+' '+raw(singleLine));
+select(0,1);mode('expressions');
+assert(raw(singleLine)==='\t{{z}}','Cannot change a standalone literal to math '+raw(singleLine));
+select(0,1);mode('raw');
+assert(raw(singleLine)===lineText,'Cannot restore the standalone literal '+raw(singleLine));
+return {standalone:true,caret:true,selection:true,inline:true,raw:true,rawLetter:true,latex:true,deductions:true,reopen:true,prose:true,confirmed:2};

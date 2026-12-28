@@ -49,7 +49,7 @@ def _inherited_support(run, imported):
 '''
 
 
-def install(html):
+def install(html, *, standalone=False):
     marker = "def _public_support(run, numbers, rows):"
     html = once(html, marker, _SUPPORT + marker.replace('rows):', 'rows, imported):'))
     html = once(html, "            _public_support(run, numbers, rows)",
@@ -110,6 +110,7 @@ def install(html):
     html = once(html, ' if(data&&view.replayLines)data.replayLines=view.replayLines;',
                 ''' if(data&&view.replayLines&&headerJSON({...data,replayLines:view.replayLines}).length<=2000000)
    data.replayLines=view.replayLines;''')
-    marker = ' if(!stats.prerequisites)for(let i=1;i<layout.units.length;i++)view.children[i-1].add(i);'
-    html = once(html, marker, marker + '\n preservePublicationStatus(view,stats);')
+    if not standalone:
+        marker = ' if(!stats.prerequisites)for(let i=1;i<layout.units.length;i++)view.children[i-1].add(i);'
+        html = once(html, marker, marker + '\n preservePublicationStatus(view,stats);')
     return html

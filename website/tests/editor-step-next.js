@@ -21,8 +21,8 @@ async function open(name){
 // The preceding sentence ends an assumption, a conclusion or a subargument.
 // None of the new labels may move back across its full stop.
 const steps=[
- ['Assumption',2,'assume Q(a).','Assume Q(a).'],
- ['Conclusion',1,'conclude as in Assumption 2.','Conclude as in [1.2.2].'],
+ ['Assumption',1,'assume Q(a).','Assume Q(a).'],
+ ['Conclusion',1,'conclude as in Assumption 1.','Conclude as in [1.2.2].'],
  ['Conclusion',2,'we have shown that if Q(a) then Q(a).','We have shown that if Q(a) then Q(a).'],
  ['Conclusion',3,'conclude as in Conclusion 2.','Conclude as in [1.2.4].']
 ];
@@ -59,14 +59,17 @@ for(const mode of ['inline','no-space','enter']){
  check(source()===stored,mode+' citation targeted the wrong step')
 }
 
-// Insert a conclusion before the first labelled sentence on the next row.
+// An unmarked insertion shifts the stored addresses. Neither counter
+// moves, and the marked assumption is still the inner one.
 const at=source().indexOf('[1.2.2]');
 const shifted=source().replace(/\[1\.2\.(\d+)\]/g,(_,n)=>'[1.2.'+(Number(n)+1)+']')
  .replace('Assume P(a).','Assume P(a). Conclude P(a).');
 view.dispatch({changes:{from:at-1,insert:' Conclude P(a).'},userEvent:'input.paste'});
 check(source()===shifted,'Renumbering failed to preserve the labels and their references');
-check(cm.innerText.includes('(Conclusion 3) We have shown that if Q(a) then Q(a).')&&
-      cm.innerText.includes('(Conclusion 4) Conclude as in Conclusion 3. Conclude as in Conclusion 4.'),
+check(cm.innerText.includes('(Assumption 1) Assume Q(a).')&&
+      cm.innerText.includes('(Conclusion 1) Conclude as in Assumption 1.')&&
+      cm.innerText.includes('(Conclusion 2) We have shown that if Q(a) then Q(a).')&&
+      cm.innerText.includes('(Conclusion 3) Conclude as in Conclusion 2. Conclude as in Conclusion 3.'),
       'Renumbering changed the roles or the citation');
 q('#run').click();await until(idle,30000);
 await until(()=>q('#editor .proofBadge[data-state="confirmed"]'),10000);
@@ -75,8 +78,10 @@ check(source()===shifted,'Checking rewrote the proof');
 const old='(Argument 1) We prove Identity. (Assumption 1) Assume P(a). Conclude as in Assumption 1 (Conclusion 1). '+
  'Next, Conclude as in Argument 1. Conclude as in Conclusion 2. QED.';
 view.dispatch({changes:{from:claim.length,to:source().length,insert:old},userEvent:'input.paste'});
-check(cm.innerText.includes('Next, Conclude as in Conclusion 1. Conclude as in Conclusion 3. QED.'),
+check(source().endsWith('Next, Conclude as in [1.2.1]. Conclude as in Conclusion 1.2.4. QED.'),
+      'Old Argument and Conclusion counters lost their original targets');
+check(cm.innerText.includes('Next, Conclude as in Conclusion 1. Conclude as in Step 2. QED.'),
       'Pasting old role numbers redirected a citation into a closed subproof');
 q('#run').click();await until(idle,30000);
 await until(()=>q('#editor .proofBadge[data-state="confirmed"]'),10000);
-return {source:true,inline:true,noSpace:true,enter:true,citations:true,renumbered:true,legacy:true,confirmed:true};
+return {source:true,inline:true,noSpace:true,enter:true,citations:true,renumbered:true,selective:true,legacy:true,confirmed:true};

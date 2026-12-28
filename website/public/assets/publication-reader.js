@@ -7,7 +7,7 @@
   const authorLink = (id,stamp='') => 'publication.html?id='+encodeURIComponent(id)+(stamp?'#item-'+encodeURIComponent(stamp):'');
   const label = r => r.kind+(r.visible?' '+r.visible:'');
   const originsURL=new URL('reader-origins.js?v=10',document.currentScript.src);
-  const displayURL=new URL('reader-display.js?v=4',document.currentScript.src);
+  const displayURL=new URL('reader-display.js?v=5',document.currentScript.src);
   // The checker pins the original reader. All wiki editions share one
   // display reader for proof labels, with notation chosen per edition.
   const usesLogicalNotation=displays=>[1,2,3].includes(displays?.logicConvention);

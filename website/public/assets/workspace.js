@@ -241,7 +241,7 @@
   function loadRenderer() {
     if (!publicationRenderer) publicationRenderer = new Promise((resolve,reject) => {
       const script = document.createElement('script');
-      script.src = 'assets/publication-export.js?v=40';
+      script.src = 'assets/publication-export.js?v=41';
       script.onload = () => typeof window.adaExportEdition==='function' ? resolve(window.adaExportEdition) : reject();
       script.onerror = () => reject();
       document.head.append(script);
@@ -481,7 +481,7 @@
     signal.throwIfAborted();
     let worker;
     try{
-      worker=new Worker('assets/split-graph-worker.js?v=1');
+      worker=new Worker('assets/split-graph-worker.js?v=2');
       const graph=await new Promise((resolve,reject)=>{
         const abort=()=>reject(signal.reason);
         signal.addEventListener('abort',abort,{once:true});

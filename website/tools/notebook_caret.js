@@ -120,13 +120,16 @@ function nbExpressionMarks(value,stops,edit){
  for(const piece of headingPieces(value)){
    const {from,to,ada}=piece;
    if(!ada||(!stops&&!nbInProse(edit,from)))continue;
-   for(const [outer,inner] of [[from,from+2],[to,to-2]]){
-     const middle=(outer+inner)/2;
+   const width=piece.rawAda?3:2;
+   for(const [outer,inner] of [[from,from+width],[to,to-width]]){
+     const lo=Math.min(outer,inner),hi=Math.max(outer,inner);
      // Visible braces have their own printed positions.
-     if(stops?.has(middle))continue;
-     marks.set(middle-1,piece);marks.set(middle,piece);
+     if(stops?.has(lo+1))continue;
      const edge=stops?.get(inner)??stops?.get(outer);
-     if(edge)for(const at of [outer,middle,inner])stops.set(at,{...edge,at})
+     for(let at=lo;at<=hi;at++){
+       if(at<hi)marks.set(at,piece);
+       if(edge)stops.set(at,{...edge,at})
+     }
    }
  }
  return marks
@@ -139,7 +142,7 @@ function nbSkipMarks(marks,at,dir,anchor=null){
    // out when selecting just the surrounding prose or the contents.
    if(anchor!=null){
      const outward=(at-anchor)*dir>0;
-     const opening=at<=piece.from+2;
+     const opening=at<=piece.from+(piece.rawAda?3:2);
      if(opening===(dir>0)||outward&&anchor>piece.from&&anchor<piece.to){
        // Reversing a selection can return to the other side of a pair.
        return !outward&&nbSkipMarks(marks,at,dir)*dir>=anchor*dir?anchor:at

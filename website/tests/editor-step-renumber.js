@@ -42,12 +42,26 @@ function removeInserted(n){
 }
 write('Then a. ');
 check(head+first+'Then a. '+rest(3)+tail);
-checkVisible('2');
+checkVisible('1');
 removeInserted(3);
 write('Step 1.1. Assume a. Then a. We have shown that if a then a. ');
 check(head+first+'[1.1.2] Assume a. Then a. We have shown that if a then a. '+rest(5)+tail);
-checkVisible('3');
+checkVisible('1');
 removeInserted(5);
+// The unmarked assumption has private address 2. Typing Assumption 2
+// must pick address 3. Neither unmarked closing line advances Conclusion.
+const closes='We have shown that if a then a. We have shown that if a then (if a then a). ';
+const nested='Assume a. [1.1.3] Assume a. [1.1.4] Then a. ';
+replace(start,start,nested+closes,'input.paste');
+check(head+first+nested+closes+rest(7)+tail);
+write('Conclude as in Assumption 2. ',start+nested.length);
+check(head+first+nested+'Conclude as in [1.1.3]. '+closes+rest(8)+tail);
+const visible=node.innerText.replace(/\s+/g,'');
+assert(visible.includes('Assumea.(Assumption2)Assumea.(Conclusion1)Thena.ConcludeasinAssumption2.'),
+ 'The inserted unmarked assumption changed the visible reference '+visible);
+checkVisible('2');
+removeInserted(8);
+checkVisible('1');
 const qed=source().indexOf('QED.');
 write('Conclude as in Conclusion 1. ',qed);
 check(initial.slice(0,qed)+'Conclude as in [1.1.2]. '+initial.slice(qed));
@@ -56,9 +70,9 @@ check(initial);
 const copied='[1.2.2] Then a. Conclude as in [1.2.2].\n';
 const after=head+first+copied.replaceAll('[1.2.2]','[1.1.2]')+rest(4)+tail;
 replace(start,start,copied,'input.paste');
-check(after);checkVisible('3');
+check(after);checkVisible('2');
 q('#undo').click();check(initial);checkVisible('1');
-q('#redo').click();check(after);checkVisible('3');
+q('#redo').click();check(after);checkVisible('2');
 q('#undo').click();check(initial);
 replace(start,start+'[1.1.2] Then a. '.length,'','delete.forward');
 assert(source().includes('Conclude as in [?1.1.2].')&&source().endsWith(tail),
@@ -69,4 +83,4 @@ replace(start,source().indexOf(tail),'\n'+shared,'input.paste');
 replace(start+1,start+1,'# ','input.type');
 assert(source().includes('Conclude as in [?1.1.2]. Conclude as in [1.1.2].'),
  'Commenting out a target reassigned its citation to the next step '+source());
-return {typed:true,subproof:true,copied:true,undo:true,deleted:true,commented:true,secondProof:true};
+return {typed:true,subproof:true,mixedRoles:true,copied:true,undo:true,deleted:true,commented:true,secondProof:true};

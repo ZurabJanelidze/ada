@@ -16,63 +16,63 @@ await open(initial);await wait(200);
 assert(source()===initial,'Opening a proof changed the stored numbers');
 change('notebook');await hit(5);
 const text=type().textContent;
-assert(text.includes('(Conclusion 6) Conclude as in Assumption 1. Conclude as in Conclusion 6.')&&
- text.includes('(Conclusion 9) Conclude a.')&&!text.includes('['),'Nested step projection '+text);
-const at=text.indexOf('(Conclusion 6)'),add='Conclude a. ';
+assert(text.includes('(Conclusion 1) Conclude as in Assumption 1. Conclude as in Conclusion 1.')&&
+ text.includes('(Conclusion 2) Conclude a.')&&!text.includes('['),'Nested step projection '+text);
+const at=text.indexOf('(Conclusion 1)'),add='Conclude a. ';
 sel(at);
 for(const c of add)write(c);
-const moved=text.slice(0,at)+add+text.slice(at).replaceAll('Conclusion 6','Conclusion 7').replace('(Conclusion 9)','(Conclusion 10)');
+const moved=text.slice(0,at)+add+text.slice(at);
 assert(type().textContent===moved,'Inserting before a nested step '+type().textContent);
 assert(getSelection().focusOffset===at+add.length,'The caret left the inserted text');
 assert(read(5).includes('[1.3.8] Conclude as in [1.3.3]. Conclude as in [1.3.8].')&&
  read(5).includes('[1.3.11] Conclude a.'),'Wrong stored targets '+read(5));
-await until(()=>ink().includes('ConcludeasinConclusion7.'));
+await until(()=>ink().includes('ConcludeasinConclusion1.'));
 sel(at,at+add.length);assert(document.execCommand('delete'),'Deletion failed');
 assert(source()===initial&&type().textContent===text,'Deletion left stale references '+read(5));
-const refer=text.lastIndexOf('Conclusion 6');
-sel(refer,refer+'Conclusion 6'.length);
-for(const c of 'Conclusion 6')write(c);
+const refer=text.lastIndexOf('Conclusion 1');
+sel(refer,refer+'Conclusion 1'.length);
+for(const c of 'Conclusion 1')write(c);
 assert(source()===initial&&type().textContent===text,'Typing a nested reference '+read(5));
 if(id('nbSuggest').getAttribute('aria-checked')!=='true')id('nbSuggest').click();
-sel(refer,refer+'Conclusion 6'.length);write('St');
+sel(refer,refer+'Conclusion 1'.length);write('St');
 const items=()=>[...document.querySelectorAll('#nbOptions [role=option]')];
-await until(()=>items().some(n=>n.firstChild.textContent==='Conclusion 6'));
-assert(!items().some(n=>n.firstChild.textContent==='Conclusion 8'),'Offered a later step');
-items().find(n=>n.firstChild.textContent==='Conclusion 6').click();
+await until(()=>items().some(n=>n.firstChild.textContent==='Conclusion 1'));
+assert(!items().some(n=>n.firstChild.textContent==='Conclusion 2'),'Offered a later step');
+items().find(n=>n.firstChild.textContent==='Conclusion 1').click();
 assert(source()===initial,'Selected the wrong suggestion '+read(5));
 const opener=text.indexOf('(Assumption 1)');
 sel(opener);write(add);
-assert(type().textContent.includes('(Conclusion 7) Conclude as in Assumption 1. Conclude as in Conclusion 7.')&&
- type().textContent.includes('(Conclusion 10) Conclude a.'),'Insertion above opener '+type().textContent);
+assert(type().textContent===text.slice(0,opener)+add+text.slice(opener),'Insertion above opener '+type().textContent);
 sel(opener,opener+add.length);document.execCommand('delete');
 assert(source()===initial,'Removing an outer step changed a nested reference '+read(5));
 const clipboardData=new DataTransfer();
 clipboardData.setData('text/plain',text.slice(at,text.indexOf('We have shown')));
 sel(text.indexOf('We have shown'));
 type().dispatchEvent(new ClipboardEvent('paste',{clipboardData,bubbles:true,cancelable:true}));
-assert(type().textContent.includes('(Conclusion 8) Conclude as in Assumption 1. Conclude as in Conclusion 8.')&&
+assert(type().textContent.includes('(Conclusion 2) Conclude as in Assumption 1. Conclude as in Conclusion 2.')&&
+ type().textContent.includes('(Conclusion 3) Conclude a.')&&
  read(5).includes('[1.3.9] Conclude as in [1.3.3]. Conclude as in [1.3.9].'),'Notebook copied the old target '+read(5));
 sel(text.indexOf('We have shown'),type().textContent.indexOf('We have shown'));
 document.execCommand('delete');
 assert(source()===initial,'Removing a copied block changed the original '+read(5));
 sel(at);key('Enter');
 await until(()=>view.state.doc.lines===6);
-assert(type().textContent.startsWith('(Conclusion 6)'),'Split reset the subproof '+type().textContent);
+assert(type().textContent.startsWith('(Conclusion 1)'),'Split reset the subproof '+type().textContent);
 sel(0);write(add);
 assert(read(6).includes('[1.3.8] Conclude as in [1.3.3]. Conclude as in [1.3.8].')&&
- type().textContent.includes('Conclude as in Conclusion 7.'),'Separate line '+read(6));
+ type().textContent.includes('Conclude as in Conclusion 1.'),'Separate line '+read(6));
 change('source');await open(initial);await wait(150);
 const pos=source().lastIndexOf('[1.3.7]');
 view.dispatch({selection:{anchor:pos,head:pos+7}});
-for(const c of 'Conclusion 6')view.dispatch({...view.state.replaceSelection(c),userEvent:'input.type'});
+for(const c of 'Conclusion 1')view.dispatch({...view.state.replaceSelection(c),userEvent:'input.type'});
 assert(source()===initial,'Typing in Source targeted the opener '+read(5));
 const paste=(from,to,insert)=>view.dispatch({changes:{from,to,insert},userEvent:'input.paste'});
 paste(head.length,source().length,text.slice('Proof. '.length));
 assert(source()===initial,'Pasting into Source changed the proof '+read(5));
-// Relocate a pair of steps with an internal link. The old Conclusion 6
+// Relocate a pair of steps with an internal link. The old Conclusion 1
 // still exists, so matching just the first occurrence would look valid.
 const dest=initial.indexOf('We have shown');
-paste(dest,dest,'(Conclusion 6) Conclude as in Assumption 1. Conclude as in Conclusion 6. ');
+paste(dest,dest,'(Conclusion 1) Conclude as in Assumption 1. Conclude as in Conclusion 1. ');
 assert(read(5).includes('[1.3.9] Conclude as in [1.3.3]. Conclude as in [1.3.9].')&&
  read(5).includes('[1.3.7] Conclude as in [1.3.3]. Conclude as in [1.3.7].'),'Pasted step refers to the original '+read(5));
 const settings={enabled:true,templateSyntax:'latex',entries:[],implicitPremises:[{theory:'1',enabled:true}]};

@@ -1,17 +1,24 @@
 // Run tools/preview_test.py on either editor or public/publication.html.
 // Check actual line positions, including after a reader column resize.
+// A comment must wrap naturally while a formal expression can center.
 const source=['Theory 1 (Lines).',
  '# Inline: red orange yellow.',
  '# This explanatory sentence is long enough to leave very little room for what follows: red orange yellow green blue.',
  '# Overflow: '+('red orange yellow green blue '.repeat(6)).trim()+'.',
  '# A parenthetical phrase (like this: yellow) by itself.',
- '# Inline: {{1}}. Next: {{2}}.',
+ '# Inline: {{1}}. Next: {{2}}. Note: $P(x)$, where x is fixed.',
  'Formulators 1.1. P(), a.',
  'Theorem 1.2. If P(a) then P(a).',
  '[1.2.1] Assume P(a). Conclude by [1.2.1]: P(a). QED.',
  'Theorem 1.3. For any x, F(), F(x) iff F(x).',
- 'Axiom 1.4. For any x, F(), F(x) iff F(x).'].join('\n');
-const manuscript=n=>'// @displays v1 '+JSON.stringify({enabled:true,entries:[],logicConvention:n,renderAll:true,implicitPremises:[{theory:'1',enabled:true}]})+'\n'+source;
+ 'Axiom 1.4. For any x, F(), F(x) iff F(x).',
+ 'Axiom 1.5. Short: P(a).',
+ 'Axiom 1.6. This explanatory sentence is long enough to leave very little room for what follows: P(red orange yellow green blue).',
+ 'Axiom 1.7. Overflow: P('+('red orange yellow green blue '.repeat(6)).trim()+').',
+ 'Axiom 1.8. Here (inside: parentheses) and no more.',
+ '// Slash: this is a comment.', '\tTabbed: this is a note.',
+ 'Theorem 1.9. If P(a) then P(a).','Assume P(a).','# Explanation: within proof.','Conclude P(a). QED.'].join('\n');
+const manuscript=n=>'// @displays v1 '+JSON.stringify({enabled:true,entries:[],logicConvention:n,renderAll:false,implicitPremises:[{theory:'1',enabled:true}]})+'\n'+source;
 const raw=manuscript(3);
 const q=s=>document.querySelector(s),all=s=>[...document.querySelectorAll(s)];
 const assert=(ok,msg)=>{if(!ok)throw Error(msg)};
@@ -23,20 +30,27 @@ if(location.pathname.endsWith('/publication.html')){
  showPublication({id:'test',raw},model);
  q('[data-tool="proof"]').click();
  const tails=all('ada-colon');
- assert(tails.length===8,'Incorrect outer colons '+tails.map(t=>t.textContent));
+ for(const index of [1,2,3,4]){
+   assert(JSON.stringify(model.blocks[index].runs)===JSON.stringify(old.blocks[index].runs),
+     'Convention 3 changed a wiki comment '+index);
+ }
+ const inline=model.blocks[5].runs.filter(r=>r.colon).map(r=>r.tex||r.text).join('');
+ assert(inline.includes('P(x)')&&!inline.includes('where')&&inline.includes('1')&&inline.includes('2'),
+   'Incorrect inline comment fit '+inline);
+ assert(tails.length===9,'Incorrect outer colons '+tails.map(t=>t.textContent));
  for(const t of tails)t.parentElement.style.width='380px';
  assert(q('#item-1\\.3 .readingText').textContent.includes('We always have: ')&&
    q('#item-1\\.4 .readingText').textContent.includes('We define: '),'Lost generated colon');
- const [short,mid,wide]=tails;
+ const [short,mid,wide]=tails.slice(-3);
  await document.fonts.ready;
  await until(()=>short.dataset.layout==='inline'&&mid.dataset.layout==='display'&&wide.dataset.layout==='wrap');
  const box=mid.getBoundingClientRect(),parent=mid.parentElement.getBoundingClientRect();
  assert(Math.abs(box.left+box.right-parent.left-parent.right)<2,'Display not centered');
  assert(wide.clientHeight>short.clientHeight*2,'Long sentence was forced onto one line');
- mid.parentElement.style.width='1100px';
+ mid.parentElement.style.width='1450px';
  await until(()=>mid.dataset.layout==='inline');
  assert(q('a[href="#step-9.1"]')?.textContent==='Assumption 1','Lost the proof reference');
- return {wiki:true,resize:true,nested:true,convention2:true}
+ return {wiki:true,comments:true,resize:true,nested:true,convention2:true}
 }
 const idle=()=>q('#stopCompute')?.disabled;
 await until(()=>q('.cm-content')&&idle()&&!q('#editorSplash'),30000);
@@ -56,24 +70,31 @@ async function download(id){
  }finally{HTMLAnchorElement.prototype.click=click}
 }
 const tex=await (await download('#exportLatex')).text();
-assert(tex.includes('\\adacolon{red orange yellow.}')&&tex.includes('\\adacolon{red orange yellow green blue.}'),'Missing TeX groups');
+const comments=tex.split('\n').filter(line=>line.startsWith('\\adacomment{'));
+const fitted=comments.filter(line=>line.includes('\\adacolon{'));
+assert(comments.length>=6&&fitted.length===1&&fitted[0].includes('Note: \\adacolon{')&&
+  fitted[0].includes('} where x is fixed.')&&fitted[0].split('\\adacolon{').length===4,
+  'TeX did not isolate inline comment expressions '+fitted);
+assert(tex.includes('Explanation: within proof.')&&tex.includes('Tabbed: this is a note.'),'Changed proof or tab comments');
+assert(/Short: \\adacolon\{[^\n]+P\(a\)/.test(tex)&&/what follows: \\adacolon\{[^\n]+red orange yellow green blue/.test(tex),'Missing TeX groups');
 assert(!tex.includes('this: \\adacolon')&&tex.includes('\\adaref{9.1}{Assumption 1}: \\adacolon{'),'Nested colon or link changed');
 assert(tex.includes('We always have: \\adacolon{')&&tex.includes('We define: \\adacolon{'),'Lost generated colon');
-assert(tex.includes('{.~QED}}'),'QED detached from colon group');
+assert(tex.includes('{~QED}}'),'QED detached from colon group');
 const pdf=await window.PDFLib.PDFDocument.load(await (await download('#exportPDF')).arrayBuffer());
-const hex=[...'red orange yellow green blue.'].map(c=>c.charCodeAt(0).toString(16)).join('');
-let printed;
+const hex=[...'(red orange yellow green blue).'].map(c=>c.charCodeAt(0).toString(16)).join('');
+let printed=[];
 for(const page of pdf.getPages()){
  const streams=page.node.Contents();
  if(!streams)continue;
  for(const stream of streams.asArray?.()||[streams]){
    const data=new Blob([pdf.context.lookup(stream).getContents()]);
    const ops=await new Response(data.stream().pipeThrough(new DecompressionStream('deflate'))).text();
-   const match=ops.match(new RegExp('([.0-9]+) [.0-9]+ T[dm] <'+hex+'> Tj','i'));
-   if(match)printed=Number(match[1])
+   for(const m of ops.matchAll(new RegExp('([.0-9]+) [.0-9]+ T[dm] <'+hex+'> Tj','ig')))printed.push(Number(m[1]))
  }
 }
-assert(printed>215&&printed<240,'PDF tail was not centered '+printed);
+
+const centered=printed.filter(x=>x>215&&x<240);
+assert(centered.length===1,'Only the formal PDF tail should be centered '+printed);
 const mode=q('#languageMode');
 mode.value='notebook';mode.dispatchEvent(new Event('change'));
 await until(()=>q('.nbHit[data-line="6"]')||q('.nbNotice'),30000);
@@ -87,8 +108,11 @@ function lines(prefix){
  }
  return [...starts.values()]
 }
-assert(lines('Inline:').length===1,'Short tail wrapped');
-const display=lines('Thisexplanatory'),flow=lines('Overflow:');
-assert(display.length===2&&Math.abs(display[1]-printed)<.03,'Notebook and PDF line positions disagree '+display);
+const comment=lines('Thisexplanatory');
+assert(comment.length===2&&Math.abs(comment[1]-comment[0])<.03,'Centered the Notebook comment '+comment);
+assert(lines('Axiom1.5.').length===1,'Short tail wrapped');
+const display=lines('Axiom1.6.'),flow=lines('Axiom1.7.');
+const operand=all('.nbPaper>svg>g text').find(t=>t.textContent==='(red orange yellow green blue).');
+assert(display.length===2&&Math.abs(parseFloat(operand?.getAttribute('x'))-centered[0])<.03,'Notebook and PDF line positions disagree '+display);
 assert(flow.length>=3&&flow.every(x=>Math.abs(x-flow[0])<.03),'Oversized tail did not wrap normally '+flow);
-return {inline:true,display:true,wrap:true,tex:true,pdf:true,notebook:true}
+return {comments:true,inline:true,display:true,wrap:true,tex:true,pdf:true,notebook:true}

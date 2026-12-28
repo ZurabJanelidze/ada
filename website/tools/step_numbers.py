@@ -46,6 +46,16 @@ function stepMarkerChoice(left,after){
  const label='('+role+')',space=lead&&!/^\)?\s/.test(after);
  return {token,label,insert:label+(space?' ':'')}
 }
+function prospectiveStepLabel(rows,step){
+ const group=stepGroup(rows,step),role=stepRole(step);
+ if(!group)return stepDisplay(rows,step)||role;
+ let number=1;
+ for(const prior of group.steps){
+   if(prior===step)break;
+   if(numberedStep(prior)&&stepRole(prior)===role)number++
+ }
+ return role+' '+number
+}
 function stepMenuText(scope,row){
  return proofStepText(scope,row).replace(/^\((?:Assumption|Conclusion|Argument|Step) \d+\)\s*|\s+\((?:Assumption|Conclusion|Argument|Step) \d+\)(?=\.?$)/,'').trim()
 }
@@ -171,7 +181,7 @@ function stepMenuText(scope,row){
     change(r"detail:nums.text((row.raw||row.line.text).replace(/\s*\[[\d.]+\]/,'').trim())",
            "detail:nums.text(stepMenuText(scope,row))")
     change("options.push({label:'[]',detail:'Show this step’s number so you can cite it later.',input:'[]',apply:replace});",
-           """options.push({label:'('+(stepDisplay(scope,scope[k])||stepRole(scope[k]))+')',
+           """options.push({label:'('+prospectiveStepLabel(rows,scope[k])+')',
      detail:'Label this line so you can cite it later.',input:'[]',apply:replace});""")
     change("give the name of an open subproof or a Step inside it.",
            "give the name of an open subproof or cite a line inside it.")

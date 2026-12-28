@@ -236,13 +236,17 @@ function nbDisplayBody(text){
  const {start,body,stop}=nbFormulaParts(text);
  const piece=headingPieces(body).next().value;
  if(!piece?.ada||piece.to!==body.length)return null;
- return start+body.slice(2,-2)+stop
+ return start+(piece.rawAda?piece.ada:body.slice(2,-2))+stop
 }
-function nbDisplayLine(text){
+function nbDisplayLine(text,raw=false){
+ // A punctuation mark can be the entire literal.
+ if(raw&&Array.from(text.trim()).length===1&&!nbRawRanges(text).length)
+   return '\t{{`'+text.trim()+'`}}';
  const {start,body,stop}=nbFormulaParts(text);
  // Explicit typesetting and mixed prose already carry their own markup.
  if(!body||/[$]|\{\{|\\[([]/.test(body))return '\t'+text;
- return '\t'+start+'{{'+body+'}}'+stop
+ const [left,right]=nbAdaDelimiters(body,raw);
+ return '\t'+start+left+body+right+stop
 }
 function nbPins(doc,i,parent){
  const index=visualCatalogue(doc),scope=index.at(i),pins=new Set();
@@ -307,7 +311,10 @@ function nbEntry(text,context={},original='',mode='auto'){
  const first=notebookLead(plain);
  const prior=notebookRead(original),previous=notebookLead(prior);
  const display=tabComment.test(original)&&nbDisplayBody(original.replace(tabComment,''))!=null;
- const unchanged=text===(context.opening?'Proof. ':'')+prior;
+ const literal=display&&original.trimStart().startsWith('{{`');
+ if(mode==='auto'&&literal)mode='raw';
+ const switching=display&&(mode==='raw'&&!literal||mode==='expressions'&&literal);
+ const unchanged=!switching&&text===(context.opening?'Proof. ':'')+prior;
  function result(line,kind,category,prefix=''){
    return {line:unchanged?original:line,kind,category,prefix}
  }
@@ -345,7 +352,7 @@ function nbEntry(text,context={},original='',mode='auto'){
  // isolated expression cannot start a paragraph proof on its own.
  if(raw){
    const step=inside&&!isComment(original);
-   return result(step?text:nbDisplayLine(text),step?'proof':'expression','raw')
+   return result(step?text:nbDisplayLine(text,true),step?'proof':'expression','raw')
  }
  if(preference==='expressions'||preference==='auto'&&(display||
     /^\s*(?:\$|\\[([])/.test(text)&&nbIsExpression(text,context)))

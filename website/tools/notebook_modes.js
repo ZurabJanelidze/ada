@@ -6,6 +6,7 @@ function nbWritingPlace(edit,text,at){
  if(edit.fragments?.text!==text){
    const parts=[];
    for(const p of headingPieces(text)){
+     if(p.rawAda)continue;
      if(p.latex!==undefined||p.ada!==undefined||p.literal){
        const latex=p.latex!==undefined;
        const edge=latex&&text[p.from]==='$'&&!p.block?1:2;
@@ -61,7 +62,7 @@ function nbWrapFragment(edit,from,to){
  if(first?.to===value.length&&(first.ada!==undefined||first.latex!==undefined)){
    local.wrap=false;return
  }
- const [left,right]=latex?['\\(','\\)']:['{{','}}'];
+ const [left,right]=latex?['\\(','\\)']:nbAdaDelimiters(value,local.mode==='raw');
  const [a,b]=nbSelection(node);
  node.textContent=text.slice(0,from)+left+value+right+text.slice(to);
  local.from=from+left.length;local.to=to+left.length;local.wrap=false;local.close=right;
@@ -94,8 +95,36 @@ function nbTrackFragment(edit){
  local.to=end;
  if(local.wrap&&!edit.composing)nbWrapFragment(edit,local.from,end);
  if(local.close&&local.from===local.to&&node.textContent.startsWith(local.close,local.to)){
-   const at=local.from-2;
+   const at=local.from-local.close.length;
    node.textContent=node.textContent.slice(0,at)+node.textContent.slice(local.to+local.close.length);
    nbSelect(node,at);Object.assign(local,{from:at,to:at,wrap:true,close:''})
  }
+}
+
+// Use the previous, complete markup to recognize a deleted expression.
+// An empty pair typed as literal text, TeX or an unfinished formula is
+// never a reason to rewrite the rest of the paragraph.
+function nbRemoveEmptyExpression(edit){
+ const {node,previous:old}=edit,text=node.textContent;
+ if(edit.composing||edit.field||node.dataset.category==='latex'||text.length>=old.length)return;
+ if(!text&&node.dataset.kind==='expression'){
+   edit.local=null;edit.paragraphMode='auto';edit.original='';
+   return
+ }
+ if(!old.includes('{{'))return;
+ const [a,b]=nbSelection(node),end=a+old.length-text.length;
+ if(a!==b||old.slice(0,a)+old.slice(end)!==text)return;
+ let from=a,to=end;
+ for(const piece of headingPieces(old)){
+   if(piece.from>=end)break;
+   if(!piece.ada||piece.to<=a||!nbInProse(edit,piece.from))continue;
+   const width=piece.rawAda?3:2,start=piece.from+width,stop=piece.to-width;
+   if(a>=stop||end<=start)continue;
+   if(a>start&&old.slice(start,a).trim()||end<stop&&old.slice(end,stop).trim())continue;
+   from=Math.min(from,piece.from);to=Math.max(to,piece.to);
+   edit.local=null
+ }
+ if(from===a&&to===end)return;
+ node.textContent=old.slice(0,from)+old.slice(to);
+ nbSelect(node,from)
 }

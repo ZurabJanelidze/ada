@@ -965,9 +965,26 @@ class Notebook{
    }
    if(edit.local&&edit.local.mode!==mode)nbLeaveFragment(edit);
    const text=node.textContent,[a,b]=nbSelection(node),from=Math.min(a,b),to=Math.max(a,b);
+   // A selection may include a formula's hidden delimiters, or just
+   // the visible characters. Change only that fragment in either case.
+   if(from<to&&(mode==='raw'||mode==='expressions')&&nbInProse(edit,from)){
+     for(const part of headingPieces(text)){
+       if(part.ada===undefined)continue;
+       const width=part.rawAda?3:2;
+       if(!(part.from===from&&part.to===to||part.from+width===from&&part.to-width===to))continue;
+       const [left,right]=nbAdaDelimiters(part.ada,mode==='raw');
+       const start=part.from+left.length,end=start+part.ada.length;
+       node.textContent=text.slice(0,part.from)+left+part.ada+right+text.slice(part.to);
+       nbSelect(node,start,end);
+       edit.local={mode,from:start,to:end,close:right};
+       edit.previous=node.textContent;
+       this.input(edit,true);
+       this.paint();return
+     }
+   }
    const all=from===0&&to===text.length;
    const standalone=!edit.original&&edit.dirty&&a===b&&b===text.length&&
-     (mode==='expressions'||mode==='sections')&&nbIsExpression(text,edit.context);
+     (mode==='expressions'||mode==='sections'||mode==='raw')&&nbIsExpression(text,edit.context);
    if(mode==='auto'||mode==='sections'||!text.trim()||all||standalone){
      edit.local=null;
      edit.paragraphMode=mode;
@@ -1145,6 +1162,9 @@ class Notebook{
        e.preventDefault();this.history(e.inputType==='historyRedo')
      }else if(e.inputType==='insertParagraph'||e.inputType==='insertLineBreak'){
        e.preventDefault();this.enter(edit)
+     }else if(!field&&/^deleteContent(Backward|Forward)$/.test(e.inputType)&&
+         this.deleteAcrossMarks(edit,e.inputType==='deleteContentBackward'?-1:1)){
+       e.preventDefault()
      }else if(e.inputType==='deleteContentBackward'&&nbSelection(node).every(n=>n===0)&&!field){
        e.preventDefault();this.join(edit,-1)
      }
@@ -1233,6 +1253,7 @@ class Notebook{
      }
    }
    edit.navigating=false;edit.folds=[];
+   nbRemoveEmptyExpression(edit);
    nbTrackFragment(edit);
    nbCommentInput(edit);
    let text=node.textContent;
@@ -1456,6 +1477,28 @@ class Notebook{
    finally{this.restoring=false}
    this.refresh()
  }
+ // A caret outside the closing (or opening) braces is visually next to
+ // the expression. Cross the hidden delimiters before deleting one glyph.
+ deleteAcrossMarks(edit,dir){
+   const {node,map}=edit,text=node.textContent;
+   if(!text.includes('{{')||node.dataset.category==='latex')return false;
+   const [a,b]=nbSelection(node);
+   if(a!==b)return false;
+   const marks=map?.source===text?map.marks:nbExpressionMarks(text,null,edit);
+   const at=nbSkipMarks(marks,b,dir);
+   if(at===b)return false;
+   if(at===0&&dir<0||at===text.length&&dir>0){
+     this.join(edit,dir);return true
+   }
+   const glyph=map?.source===text&&map.point(at).row.glyphs.find(g=>(dir<0?g.to:g.from)===at&&g.to-g.from>1);
+   if(glyph&&/^\\[A-Za-z]+$/.test(text.slice(glyph.from,glyph.to)))nbSelect(node,glyph.from,glyph.to);
+   else{
+     nbSelect(node,at);
+     getSelection().modify('extend',dir<0?'backward':'forward','character')
+   }
+   this.insertText(edit,'');
+   return true
+ }
  keys(e){
    if(e.defaultPrevented||e.isComposing||this.edit?.composing)return;
    if(this.suggestions.keys(e))return;
@@ -1496,6 +1539,10 @@ class Notebook{
    const [a,b]=nbSelection(node),text=node.textContent,end=text.length;
    if(!field&&a===b&&((e.key==='Backspace'&&a===0)||(e.key==='Delete'&&a===end))){
      e.preventDefault();this.join(edit,e.key==='Delete'?1:-1);return
+   }
+   if(!field&&a===b&&(e.key==='Backspace'||e.key==='Delete')&&
+       this.deleteAcrossMarks(edit,e.key==='Backspace'?-1:1)){
+     e.preventDefault();return
    }
    const up=e.key==='ArrowUp',down=e.key==='ArrowDown';
    const {map}=edit;

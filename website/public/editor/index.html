@@ -130205,8 +130205,7 @@ const displayRefPattern=new RegExp('\\b(?:([A-Za-z_]\\w*\\.)?)'+
 function currentNums(prefix=''){
  return displayNumbering((prefix&&importedSource.get(prefix))||(editor&&structure(editor.state.doc).rows)||[])
 }
-// Private stamps and proof scopes stay unchanged. Each kind of sentence
-// has its own running count throughout the enclosing proof.
+// Private stamps and proof scopes still include every sentence.
 const stepNumberCache=new WeakMap();
 function stepRole(step){
  const prefix=step.mark?.role;
@@ -130221,15 +130220,23 @@ function stepRole(step){
 // counters. Read both in that system, but always show the merged sequence.
 // Dotted public references such as “by Argument 1.2” are unrelated.
 const oldArgumentLabel=/(?:\(|\b(?:in|by|from|using|of|and)\s+)Argument\s+[1-9]\d*(?![\p{L}\p{N}_]|\.\d)/iu;
+function numberedStep(step){
+ return step.mark&&!step.mark.custom&&!step.mark.title
+}
 function stepNumbers(group){
  const previous=stepNumberCache.get(group);
  if(previous&&previous.size===group.steps.length)return previous;
- const byStamp=new Map(),byNumber=new Map(),counts=new Map();
+ const byStamp=new Map(),byNumber=new Map(),counts=new Map(),marked=new Map();
+ // Fitch and the reference menus can show completely unlabelled proofs.
+ // Once a role has markers, reserve its numbers for those alone.
+ for(const step of group.steps){
+   if(step.stamp&&!step.comment&&step.cmd!=='qed'&&step.mark)marked.set(stepRole(step),0)
+ }
  const splitRoles=group.steps.some(s=>(!s.comment||s.announcement?.hint)&&
    (s.mark?.role==='Argument'||oldArgumentLabel.test(s.raw??s.line?.text??'')));
- const sourceLabels=splitRoles?new Map():byStamp;
+ const sourceLabels=new Map(),oldLabels=new Map();
  let oldArguments=0;
- // Keep old "Step 1.2" imports addressable without displaying their paths.
+ // Keep old "Step 1.2" paths for imports and for unmarked targets.
  const legacy=new Map(),siblings=new Map(),paths=[];
  for(const [i,step] of group.steps.entries()){
    if(!step.stamp||step.comment||step.cmd==='qed')continue;
@@ -130242,18 +130249,38 @@ function stepNumbers(group){
    paths[i+1]=(paths[parent]?paths[parent]+'.':'')+ordinal;
    const number=group.prefix?step.stamp.slice(group.prefix.length):paths[i+1];
    const custom=step.mark?.custom?'('+step.mark.custom+')':step.mark?.title;
-   const display=custom?'Step '+custom:role+' '+count;
+   const pathLabel='Step '+(custom||number);
+   legacy.set(step.stamp,pathLabel);
+   byNumber.set(custom||number,step);
+   const dense=role+' '+count;
+   let display=dense;
+   if(role!=='Step'&&numberedStep(step)){
+     const next=marked.get(role)+1;
+     marked.set(role,next);
+     display=role+' '+next
+   }else if(custom||role!=='Step'&&marked.has(role))display=pathLabel;
    byStamp.set(step.stamp,display);
    let source=display;
-   if(splitRoles&&role==='Conclusion'){
-     const argument=step.cmd==='proof'||step.close;
+   if(splitRoles){
+     const argument=role==='Conclusion'&&(step.cmd==='proof'||step.close);
      if(argument)oldArguments++;
-     if(!custom)source=argument?'Argument '+oldArguments:'Conclusion '+(count-oldArguments)
+     if(!custom)source=argument?'Argument '+oldArguments:
+       role==='Conclusion'?'Conclusion '+(count-oldArguments):dense
+   }else if(!custom&&display!==dense){
+     // A literal old marker may have the same number as a later compact
+     // label. Resolve the manuscript's own citations before relabelling.
+     const original=step.mark?.role&&step.raw?.slice(step.mark.from+1,step.mark.to-1);
+     if(original&&original.replace(/\s+/g,' ').toLowerCase()===dense.toLowerCase())source=dense;
+     else if(!step.mark)oldLabels.set(dense,step)
    }
-   if(splitRoles)sourceLabels.set(step.stamp,source);
-   legacy.set(step.stamp,'Step '+(custom||number));
-   byNumber.set(custom||number,step);
+   sourceLabels.set(step.stamp,source);
    byNumber.set(source,step)
+ }
+ // Read skipped ordinals in older manuscripts only when the spelling
+ // isn't already taken by a compact label.
+ for(const [label,step] of oldLabels)if(!byNumber.has(label)){
+   byNumber.set(label,step);
+   sourceLabels.set(step.stamp,label)
  }
  const result={byStamp,byNumber,sourceLabels,legacy,size:group.steps.length};
  stepNumberCache.set(group,result);
@@ -132193,7 +132220,7 @@ function bracketMenu(ctx,rows,i){
    return {label,detail:nums.text(stepMenuText(scope,row)),input:'['+c.stamp+']',apply:replace}
  });
  if(!match[1]&&scope[k].cmd!=='qed'&&scope[k].stamp&&!scope[k].mark&&!/\b(?:by|as\s+in|using|from|with|and|of)\s+\[$/i.test(head))
-   options.push({label:'('+(stepDisplay(scope,scope[k])||stepRole(scope[k]))+')',
+   options.push({label:'('+prospectiveStepLabel(rows,scope[k])+')',
      detail:'Label this line so you can cite it later.',input:'[]',apply:replace});
  return options.length?{from,options,filter:false}:null
 }
@@ -140064,6 +140091,7 @@ function commentSpans(text,env,heading=false){
  for(const piece of headingPieces(text)){
    const {from,to,ada,latex:body}=piece;
    if(piece.literal)continue;
+   if(piece.rawAda){parts.push({from,to,words:ada,tex:''});continue}
    if(ada!==undefined){
      if(ada&&ada.length<=4096)parts.push({from,to,ada,tex:headingExpression(ada,env)});
      continue
@@ -140098,6 +140126,15 @@ function* headingPieces(text){
      yield {from,to:at,block:hit[1]!=null||hit[2]!=null,latex:(hit[1]??hit[2]??hit[3]??hit[4]).trim()};
      continue
    }
+   if(text[scan.lastIndex]==='`'){
+     const stop=text.indexOf('`}}',scan.lastIndex+1);
+     if(stop>=0){
+       const ada=text.slice(scan.lastIndex+1,stop);
+       at=scan.lastIndex=stop+3;
+       yield {from,to:at,ada,rawAda:true};
+       continue
+     }
+   }
    let end=scan.lastIndex,depth=0;
    for(;end<text.length;end++){
      if(text[end]==='\\'){end++;continue}
@@ -140117,7 +140154,7 @@ function* headingPieces(text){
 // must never change a graph's persistent identity.
 function headingLabel(text){
  let label='';
- for(const p of headingPieces(text))label+=p.ada?math.expand(p.ada):p.latex||text.slice(p.from,p.to);
+ for(const p of headingPieces(text))label+=p.rawAda?p.ada:p.ada?math.expand(p.ada):p.latex||text.slice(p.from,p.to);
  return label
 }
 function headingExpression(raw,env){
@@ -140170,7 +140207,8 @@ function headingAtoms(s,env,matches){
 }
 function headingSpans(text,env){
  const spans=[];
- for(const {from,to,tex:source,ada=text.slice(from,to)} of commentSpans(text,env,true)){
+ for(const {from,to,tex:source,words,ada=text.slice(from,to)} of commentSpans(text,env,true)){
+   if(words!==undefined){spans.push({from,to,words,tex:''});continue}
    // A heading can recur in the contents and page headers. Never put
    // a display environment or diagram in a moving argument.
    let tex=source;
@@ -141035,40 +141073,59 @@ function logicalNotation(text,masked,marks,env){
  return edits
 }
 
- // Convention 3 keeps the contents after an outer colon as a single
- // candidate for line fitting. Work at manuscript offsets, before plain
- // text is converted into math or escaped for LaTeX. An existing formula,
- // reference or diagram is indivisible and retains its original rendering.
-function outerColonTails(raw,from,spans,prose=false){
+// Measure only the continuous expression directly after an outer colon.
+// Keep source offsets so displays, references and editable text stay intact.
+function outerColonTails(raw,from,spans,marks,env){
    const endsWithColon=p=>p.words?.trimEnd().endsWith(':');
    if(!raw.includes(':')&&!spans.some(endsWithColon))return [];
-   const ranges=[];
+   const ranges=[],boundaries=new Set();
+   for(const m of marks||[])if(/^(?:proofWord|inferenceWord|citation|ref|label|stepNumber)\b/.test(m.cls))
+     boundaries.add(m.from);
    let depth=0,colon=-1,j=0;
    function finish(end){
-     if(colon>=0&&raw.slice(colon+1,end).trim())ranges.push([colon,end]);
-     colon=-1
+     while(end>colon+1&&/\s/.test(raw[end-1]))end--;
+     return end>colon+1&&/[^\s.,;]/.test(raw.slice(colon+1,end))?[[colon,end]]:[]
    }
    for(let i=from;i<raw.length;i++){
      while(spans[j]?.to<=i)j++;
      const part=spans[j];
      if(part?.from<=i){
-       // An implicit premise can turn “For any …” into “We always
-       // have:” or “We define:”. The replacement already owns that colon.
+       // An implicit premise can supply “We always have:” or “We define:”.
        if(!depth&&colon<0&&endsWithColon(part))colon=part.to-1;
-       if(part.block||part.tex&&hasLayout(part.tex))colon=-1;
+       else if(colon>=0){
+         if(part.block||part.tex&&hasLayout(part.tex))return [];
+         if(!depth&&(part.ref||part.words?.trim()||/^\\textrm\{[^{}]+\}$/.test(part.tex)))return finish(i)
+       }
        i=part.to-1;continue
      }
      const c=raw[i];
      if(c==='\\'){i++;continue}
+     if(!depth&&colon>=0){
+       if(c===','||c===';'||c==='.'&&!/\d/.test(raw[i+1]))return finish(i+1);
+       if(boundaries.has(i)||c===':'&&!(raw[i-1]===']'&&raw[i+1]==='['))return finish(i);
+       // Plain manuscripts may have no TeX spans. Preserve applications
+       // and declared word-form formulators, but stop at intervening prose.
+       if(/\p{L}/u.test(c)&&/\p{L}/u.test(raw[i+1]||'')){
+         const name=raw.slice(i).match(/^[\p{L}\p{M}\p{N}_'′]+/u)[0];
+         if(name!=='Truth'&&raw[i+name.length]!=='('&&!env.tokens.some(t=>t.includes(name)))return finish(i);
+         i+=name.length-1;continue
+       }
+     }
      if('([{⟨'.includes(c)){depth++;continue}
      if(')]}⟩'.includes(c)){depth=Math.max(0,depth-1);continue}
      if(depth)continue;
-     if(prose&&'.?!'.includes(c)&&/\s/.test(raw[i+1]))finish(i+1);
-     else if(c===':'&&colon<0&&raw[i-1]!==':'&&!/[:=/]/.test(raw[i+1])&&
-       !(raw[i-1]===']'&&raw[i+1]==='[')&&!(/\d/.test(raw[i-1])&&/\d/.test(raw[i+1])))colon=i
+     if(c===':'&&colon<0&&raw[i-1]!==':'&&!/[:=/]/.test(raw[i+1])&&
+       !(raw[i-1]===']'&&raw[i+1]==='[')&&!(/\d/.test(raw[i-1])&&/\d/.test(raw[i+1]))){
+       if(marks)colon=i;
+       // In a comment only a recognised inline expression can start a
+       // group. Never search ahead through intervening commentary.
+       else if(part?.tex&&!part.block&&!hasLayout(part.tex)&&!raw.slice(i+1,part.from).trim()){
+         const stop=/[.,;]/.test(raw[part.to]||'')?1:0;
+         ranges.push([i,part.to+stop])
+       }
+     }
    }
-   finish(raw.length);
-   return ranges
+   return colon<0||depth?ranges:finish(raw.length)
 }
 function readerSpans(text,marks,env,declaration=false){
  const details=declaration?[]:proofDetailEdits(text,marks);
@@ -141707,7 +141764,8 @@ if(!customElements.get('ada-colon'))customElements.define('ada-colon',class exte
 });
 
 
-const sourceTail=Decoration.mark({tagName:'ada-colon'});
+// Include replacement widgets touching either end of a math-only range.
+const sourceTail=Decoration.mark({tagName:'ada-colon',inclusive:true});
 function sourceColonDecorations(view){
  if(active.displays.logicConvention!==3)return Decoration.none;
  const {doc,selection}=view.state,index=visualCatalogue(doc),ranges=[];
@@ -141765,8 +141823,8 @@ function visualDecorations(view){
          if(!u)continue;
          const parts=row.cluster?headingSpans(u.raw,env):note?commentSpans(u.raw,env):readerSpans(u.raw,u.marks,env,row.cmd==='notation');
          if(env?.convention===3&&!row.cluster&&row.cmd!=='notation'){
-           const start=row.heading&&!step?row.heading.end:0;
-           for(const [mark,end] of outerColonTails(u.raw,start,parts,note)){
+           const start=!note&&row.heading&&!step?row.heading.end:0;
+           for(const [mark,end] of outerColonTails(u.raw,start,parts,u.marks,env)){
              const begin=mark+1+u.raw.slice(mark+1,end).match(/^\s*/)[0].length;
              if(begin<end)(items.tails??=[]).push(sourceTail.range(u.base+begin,u.base+end))
            }
@@ -143646,6 +143704,16 @@ function stepMarkerChoice(left,after){
  if(!lead&&(beforeStepNumber.test(head)||!/^\)?\s*(?:\.(?:\s|$)|$)/.test(after)))return;
  const label='('+role+')',space=lead&&!/^\)?\s/.test(after);
  return {token,label,insert:label+(space?' ':'')}
+}
+function prospectiveStepLabel(rows,step){
+ const group=stepGroup(rows,step),role=stepRole(step);
+ if(!group)return stepDisplay(rows,step)||role;
+ let number=1;
+ for(const prior of group.steps){
+   if(prior===step)break;
+   if(numberedStep(prior)&&stepRole(prior)===role)number++
+ }
+ return role+' '+number
 }
 function stepMenuText(scope,row){
  return proofStepText(scope,row).replace(/^\((?:Assumption|Conclusion|Argument|Step) \d+\)\s*|\s+\((?:Assumption|Conclusion|Argument|Step) \d+\)(?=\.?$)/,'').trim()
@@ -145861,15 +145929,24 @@ function nbShiftAfterEdit(rows,old,doc,delta){
  }
 }
 
+// Native bracket syntax already identifies itself. Backticks distinguish
+// deliberately literal text from {{expressions}} in the saved manuscript.
+function nbAdaDelimiters(value,raw){
+ return raw&&!nbRawRanges(value).length?['{{`','`}}']:['{{','}}']
+}
 // Offsets are in the editable text, including any TeX and {{…}} delimiters.
 // Keep arrays of slots and the two halves of a raw implication together.
 // A printed reference, an empty proof label, and the [ADA] wordmark are
 // different uses of square brackets. None changes the writing mode.
 function nbRawRanges(text){
  const ranges=[];
- if(!text.includes('['))return ranges;
+ if(!text.includes('[')&&!text.includes('{{`'))return ranges;
  for(const piece of headingPieces(text)){
    if(piece.latex!==undefined)continue;
+   if(piece.rawAda){
+     ranges.push({from:piece.from+3,to:piece.to-3});
+     continue
+   }
    const marked=piece.ada!==undefined||piece.literal;
    const start=piece.from+(marked?2:0),end=piece.to-(piece.ada!==undefined?2:0);
    const scan=/\\[\[(]|(?<!\\)\$|\[/g;
@@ -146159,13 +146236,17 @@ function nbDisplayBody(text){
  const {start,body,stop}=nbFormulaParts(text);
  const piece=headingPieces(body).next().value;
  if(!piece?.ada||piece.to!==body.length)return null;
- return start+body.slice(2,-2)+stop
+ return start+(piece.rawAda?piece.ada:body.slice(2,-2))+stop
 }
-function nbDisplayLine(text){
+function nbDisplayLine(text,raw=false){
+ // A punctuation mark can be the entire literal.
+ if(raw&&Array.from(text.trim()).length===1&&!nbRawRanges(text).length)
+   return '\t{{`'+text.trim()+'`}}';
  const {start,body,stop}=nbFormulaParts(text);
  // Explicit typesetting and mixed prose already carry their own markup.
  if(!body||/[$]|\{\{|\\[([]/.test(body))return '\t'+text;
- return '\t'+start+'{{'+body+'}}'+stop
+ const [left,right]=nbAdaDelimiters(body,raw);
+ return '\t'+start+left+body+right+stop
 }
 function nbPins(doc,i,parent){
  const index=visualCatalogue(doc),scope=index.at(i),pins=new Set();
@@ -146230,7 +146311,10 @@ function nbEntry(text,context={},original='',mode='auto'){
  const first=notebookLead(plain);
  const prior=notebookRead(original),previous=notebookLead(prior);
  const display=tabComment.test(original)&&nbDisplayBody(original.replace(tabComment,''))!=null;
- const unchanged=text===(context.opening?'Proof. ':'')+prior;
+ const literal=display&&original.trimStart().startsWith('{{`');
+ if(mode==='auto'&&literal)mode='raw';
+ const switching=display&&(mode==='raw'&&!literal||mode==='expressions'&&literal);
+ const unchanged=!switching&&text===(context.opening?'Proof. ':'')+prior;
  function result(line,kind,category,prefix=''){
    return {line:unchanged?original:line,kind,category,prefix}
  }
@@ -146268,7 +146352,7 @@ function nbEntry(text,context={},original='',mode='auto'){
  // isolated expression cannot start a paragraph proof on its own.
  if(raw){
    const step=inside&&!isComment(original);
-   return result(step?text:nbDisplayLine(text),step?'proof':'expression','raw')
+   return result(step?text:nbDisplayLine(text,true),step?'proof':'expression','raw')
  }
  if(preference==='expressions'||preference==='auto'&&(display||
     /^\s*(?:\$|\\[([])/.test(text)&&nbIsExpression(text,context)))
@@ -146364,6 +146448,7 @@ function nbWritingPlace(edit,text,at){
  if(edit.fragments?.text!==text){
    const parts=[];
    for(const p of headingPieces(text)){
+     if(p.rawAda)continue;
      if(p.latex!==undefined||p.ada!==undefined||p.literal){
        const latex=p.latex!==undefined;
        const edge=latex&&text[p.from]==='$'&&!p.block?1:2;
@@ -146419,7 +146504,7 @@ function nbWrapFragment(edit,from,to){
  if(first?.to===value.length&&(first.ada!==undefined||first.latex!==undefined)){
    local.wrap=false;return
  }
- const [left,right]=latex?['\\(','\\)']:['{{','}}'];
+ const [left,right]=latex?['\\(','\\)']:nbAdaDelimiters(value,local.mode==='raw');
  const [a,b]=nbSelection(node);
  node.textContent=text.slice(0,from)+left+value+right+text.slice(to);
  local.from=from+left.length;local.to=to+left.length;local.wrap=false;local.close=right;
@@ -146452,10 +146537,38 @@ function nbTrackFragment(edit){
  local.to=end;
  if(local.wrap&&!edit.composing)nbWrapFragment(edit,local.from,end);
  if(local.close&&local.from===local.to&&node.textContent.startsWith(local.close,local.to)){
-   const at=local.from-2;
+   const at=local.from-local.close.length;
    node.textContent=node.textContent.slice(0,at)+node.textContent.slice(local.to+local.close.length);
    nbSelect(node,at);Object.assign(local,{from:at,to:at,wrap:true,close:''})
  }
+}
+
+// Use the previous, complete markup to recognize a deleted expression.
+// An empty pair typed as literal text, TeX or an unfinished formula is
+// never a reason to rewrite the rest of the paragraph.
+function nbRemoveEmptyExpression(edit){
+ const {node,previous:old}=edit,text=node.textContent;
+ if(edit.composing||edit.field||node.dataset.category==='latex'||text.length>=old.length)return;
+ if(!text&&node.dataset.kind==='expression'){
+   edit.local=null;edit.paragraphMode='auto';edit.original='';
+   return
+ }
+ if(!old.includes('{{'))return;
+ const [a,b]=nbSelection(node),end=a+old.length-text.length;
+ if(a!==b||old.slice(0,a)+old.slice(end)!==text)return;
+ let from=a,to=end;
+ for(const piece of headingPieces(old)){
+   if(piece.from>=end)break;
+   if(!piece.ada||piece.to<=a||!nbInProse(edit,piece.from))continue;
+   const width=piece.rawAda?3:2,start=piece.from+width,stop=piece.to-width;
+   if(a>=stop||end<=start)continue;
+   if(a>start&&old.slice(start,a).trim()||end<stop&&old.slice(end,stop).trim())continue;
+   from=Math.min(from,piece.from);to=Math.max(to,piece.to);
+   edit.local=null
+ }
+ if(from===a&&to===end)return;
+ node.textContent=old.slice(0,from)+old.slice(to);
+ nbSelect(node,from)
 }
 
 // LaTeX as an input method. Prose keeps real TeX for the PDF renderer.
@@ -146803,13 +146916,16 @@ function nbExpressionMarks(value,stops,edit){
  for(const piece of headingPieces(value)){
    const {from,to,ada}=piece;
    if(!ada||(!stops&&!nbInProse(edit,from)))continue;
-   for(const [outer,inner] of [[from,from+2],[to,to-2]]){
-     const middle=(outer+inner)/2;
+   const width=piece.rawAda?3:2;
+   for(const [outer,inner] of [[from,from+width],[to,to-width]]){
+     const lo=Math.min(outer,inner),hi=Math.max(outer,inner);
      // Visible braces have their own printed positions.
-     if(stops?.has(middle))continue;
-     marks.set(middle-1,piece);marks.set(middle,piece);
+     if(stops?.has(lo+1))continue;
      const edge=stops?.get(inner)??stops?.get(outer);
-     if(edge)for(const at of [outer,middle,inner])stops.set(at,{...edge,at})
+     for(let at=lo;at<=hi;at++){
+       if(at<hi)marks.set(at,piece);
+       if(edge)stops.set(at,{...edge,at})
+     }
    }
  }
  return marks
@@ -146822,7 +146938,7 @@ function nbSkipMarks(marks,at,dir,anchor=null){
    // out when selecting just the surrounding prose or the contents.
    if(anchor!=null){
      const outward=(at-anchor)*dir>0;
-     const opening=at<=piece.from+2;
+     const opening=at<=piece.from+(piece.rawAda?3:2);
      if(opening===(dir>0)||outward&&anchor>piece.from&&anchor<piece.to){
        // Reversing a selection can return to the other side of a pair.
        return !outward&&nbSkipMarks(marks,at,dir)*dir>=anchor*dir?anchor:at
@@ -148331,9 +148447,26 @@ class Notebook{
    }
    if(edit.local&&edit.local.mode!==mode)nbLeaveFragment(edit);
    const text=node.textContent,[a,b]=nbSelection(node),from=Math.min(a,b),to=Math.max(a,b);
+   // A selection may include a formula's hidden delimiters, or just
+   // the visible characters. Change only that fragment in either case.
+   if(from<to&&(mode==='raw'||mode==='expressions')&&nbInProse(edit,from)){
+     for(const part of headingPieces(text)){
+       if(part.ada===undefined)continue;
+       const width=part.rawAda?3:2;
+       if(!(part.from===from&&part.to===to||part.from+width===from&&part.to-width===to))continue;
+       const [left,right]=nbAdaDelimiters(part.ada,mode==='raw');
+       const start=part.from+left.length,end=start+part.ada.length;
+       node.textContent=text.slice(0,part.from)+left+part.ada+right+text.slice(part.to);
+       nbSelect(node,start,end);
+       edit.local={mode,from:start,to:end,close:right};
+       edit.previous=node.textContent;
+       this.input(edit,true);
+       this.paint();return
+     }
+   }
    const all=from===0&&to===text.length;
    const standalone=!edit.original&&edit.dirty&&a===b&&b===text.length&&
-     (mode==='expressions'||mode==='sections')&&nbIsExpression(text,edit.context);
+     (mode==='expressions'||mode==='sections'||mode==='raw')&&nbIsExpression(text,edit.context);
    if(mode==='auto'||mode==='sections'||!text.trim()||all||standalone){
      edit.local=null;
      edit.paragraphMode=mode;
@@ -148511,6 +148644,9 @@ class Notebook{
        e.preventDefault();this.history(e.inputType==='historyRedo')
      }else if(e.inputType==='insertParagraph'||e.inputType==='insertLineBreak'){
        e.preventDefault();this.enter(edit)
+     }else if(!field&&/^deleteContent(Backward|Forward)$/.test(e.inputType)&&
+         this.deleteAcrossMarks(edit,e.inputType==='deleteContentBackward'?-1:1)){
+       e.preventDefault()
      }else if(e.inputType==='deleteContentBackward'&&nbSelection(node).every(n=>n===0)&&!field){
        e.preventDefault();this.join(edit,-1)
      }
@@ -148599,6 +148735,7 @@ class Notebook{
      }
    }
    edit.navigating=false;edit.folds=[];
+   nbRemoveEmptyExpression(edit);
    nbTrackFragment(edit);
    nbCommentInput(edit);
    let text=node.textContent;
@@ -148822,6 +148959,28 @@ class Notebook{
    finally{this.restoring=false}
    this.refresh()
  }
+ // A caret outside the closing (or opening) braces is visually next to
+ // the expression. Cross the hidden delimiters before deleting one glyph.
+ deleteAcrossMarks(edit,dir){
+   const {node,map}=edit,text=node.textContent;
+   if(!text.includes('{{')||node.dataset.category==='latex')return false;
+   const [a,b]=nbSelection(node);
+   if(a!==b)return false;
+   const marks=map?.source===text?map.marks:nbExpressionMarks(text,null,edit);
+   const at=nbSkipMarks(marks,b,dir);
+   if(at===b)return false;
+   if(at===0&&dir<0||at===text.length&&dir>0){
+     this.join(edit,dir);return true
+   }
+   const glyph=map?.source===text&&map.point(at).row.glyphs.find(g=>(dir<0?g.to:g.from)===at&&g.to-g.from>1);
+   if(glyph&&/^\\[A-Za-z]+$/.test(text.slice(glyph.from,glyph.to)))nbSelect(node,glyph.from,glyph.to);
+   else{
+     nbSelect(node,at);
+     getSelection().modify('extend',dir<0?'backward':'forward','character')
+   }
+   this.insertText(edit,'');
+   return true
+ }
  keys(e){
    if(e.defaultPrevented||e.isComposing||this.edit?.composing)return;
    if(this.suggestions.keys(e))return;
@@ -148862,6 +149021,10 @@ class Notebook{
    const [a,b]=nbSelection(node),text=node.textContent,end=text.length;
    if(!field&&a===b&&((e.key==='Backspace'&&a===0)||(e.key==='Delete'&&a===end))){
      e.preventDefault();this.join(edit,e.key==='Delete'?1:-1);return
+   }
+   if(!field&&a===b&&(e.key==='Backspace'||e.key==='Delete')&&
+       this.deleteAcrossMarks(edit,e.key==='Backspace'?-1:1)){
+     e.preventDefault();return
    }
    const up=e.key==='ArrowUp',down=e.key==='ArrowDown';
    const {map}=edit;
@@ -159325,7 +159488,7 @@ function openDisplaySettings(){
    sample.replaceChildren(key==='expression'?mathSample(textKinds.get(key).sample):styledWord(key,samples[key]));
    const heading=el('div'),proof=el('div');
    logicHelp.textContent=convention.value==='3'?
-     'Use Convention 2 and keep the text after an outer colon together. If it needs its own line, center it. Longer text wraps normally.':
+     'Use Convention 2. Keep the expression immediately after an outer colon together, including in comments. Center it if it needs its own line. Longer expressions and surrounding prose wrap normally.':
      convention.value==='2'?
      'Nested inferences use symbols unless they bind a formulator with argument slots, such as P().':
      convention.value==='1'?'Use words at the outer level and symbols in nested inferences.':
@@ -165593,39 +165756,14 @@ function latexDocument(notify=()=>{},forPDF=false,notebook=false,nativeRow=null)
    }
    return result
  }
- function colonLayout(raw,from,spans,gap,prose=false){
-   const ranges=outerColonTails(raw,from,spans,prose);
-   if(!ranges.length)return;
-   let at=from,k=0;
-   function take(stop){
-     let result='';
-     while(k<spans.length&&spans[k].from<stop){
-       const part=spans[k++];
-       if(part.from<at)continue;
-       result+=gap(raw.slice(at,part.from))+(part.ref||renderPart(part,raw));
-       at=part.to
-     }
-     result+=gap(raw.slice(at,stop));at=stop;
-     return result
-   }
-   let value='';
-   for(const [mark,end] of ranges){
-     value+=raw[mark]===':'?take(mark)+':':take(mark+1).trimEnd();
-     at=mark+1;
-     while(at<end&&/\s/.test(raw[at]))at++;
-     const tail=take(end);
-     if(tail)value+=' '+(tail.includes('\\[')?tail:'\\adacolon{'+tail+'}')
-   }
-   return value+take(raw.length)
- }
  function commentText(text,i){
    let value='',at=0;
-   const spans=notebook?nbRawSpans(text,publicationProseSpans(text,commentSpans(text,visualEnv(i))),true):publicationProseSpans(text,commentSpans(text,visualEnv(i)));
-   if(active.displays.logicConvention===3&&text.includes(':')){
-     const layout=colonLayout(text,0,spans,prose,true);
+   const env=visualEnv(i),ordered=notebook?nbRawSpans(text,publicationProseSpans(text,commentSpans(text,env)),true):publicationProseSpans(text,commentSpans(text,env));
+   if(env?.convention===3){
+     const layout=colonLayout(text,0,ordered,prose,null,env);
      if(layout)return layout
    }
-   for(const part of spans){
+   for(const part of ordered){
      value+=prose(text.slice(at,part.from))+renderPart(part,text);
      at=part.to
    }
@@ -165684,6 +165822,31 @@ function latexDocument(notify=()=>{},forPDF=false,notebook=false,nativeRow=null)
    }
    return out
  }
+ function colonLayout(raw,from,spans,gap,marks,env){
+   const ranges=outerColonTails(raw,from,spans,marks,env);
+   if(!ranges.length)return;
+   let at=from,k=0;
+   function take(stop){
+     let result='';
+     while(k<spans.length&&spans[k].from<stop){
+       const part=spans[k++];
+       if(part.from<at)continue;
+       result+=gap(raw.slice(at,part.from))+(part.ref||renderPart(part,raw));
+       at=part.to
+     }
+     result+=gap(raw.slice(at,stop));at=stop;
+     return result
+   }
+   let value='';
+   for(const [mark,end] of ranges){
+     value+=raw[mark]===':'?take(mark)+':':take(mark+1).trimEnd();
+     at=mark+1;
+     while(at<end&&/\s/.test(raw[at]))at++;
+     const tail=take(end);
+     if(tail)value+=' '+(tail.includes('\\[')?tail:'\\adacolon{'+tail+'}')
+   }
+   return value+take(raw.length)
+ }
  function visible(unit,env,declaration=false,from=0,parts=[]){
    const gap=s=>env?.all?plain(manuscript(s)):expression(manuscript(s));
    const raw=unit.raw;
@@ -165717,7 +165880,7 @@ function latexDocument(notify=()=>{},forPDF=false,notebook=false,nativeRow=null)
    if(notebook)spans=nbRawSpans(raw,spans);
    const ordered=publicationSpans(raw,parts.concat(spans).sort((a,b)=>a.from-b.from));
    if(!declaration&&env?.convention===3){
-     const layout=colonLayout(raw,from,ordered,gap);
+     const layout=colonLayout(raw,from,ordered,gap,marks,env);
      if(layout)return layout
    }
    for(const part of ordered){

@@ -153,7 +153,7 @@ test('the graph resolves role citations across a named subargument without reset
     assert.deepEqual(model.warnings,[]);
     const g=new ArgumentGraph(model);
     assert.deepEqual(g.edges.filter(e=>e.kind==='citation').map(e=>[g.nodes.get(e.from).label,g.nodes.get(e.to).label]),
-      [['Conclusion 2','Assumption 1'],['Conclusion 3','Identity'],['Conclusion 4','Conclusion 3']]);
+      [['Conclusion 2','Assumption 1'],['Step 2','Identity'],['Step 3','Step 2']]);
   }
 });
 
@@ -331,4 +331,23 @@ test('layout is deterministic, bottom-up, finite and three dimensional at both s
   const view=basis(.79,-.4);
   const world=view.inverse(43,-21,7),camera=view.rotate(world);
   assert.ok(Math.hypot(camera.x-43,camera.y+21,camera.z-7)<1e-8);
+});
+
+test('only numbered assumptions and conclusions advance their respective counters',()=>{
+  for(const [second,third] of [[2,3],[3,4]]){
+    const source=[
+      'Theory 1.', 'Theorem 1.1. x.',
+      '(Assumption 1) Assume a. Assume b. (Assumption '+second+') Assume c. (Assumption '+third+') Assume d.',
+      '(Conclusion 1) Conclude a. Conclude b. (Conclusion '+second+') Conclude as in Assumption '+second+'.',
+      '(Conclusion '+third+') Conclude as in Conclusion '+second+'. QED.'
+    ].join('\n');
+    const p=globalThis.ADAArgumentParser(source),group=p.rows.at(-1).paragraph;
+    const scope=p.stepContext(p.rows,group),steps=group.steps;
+    assert.deepEqual(steps.filter(s=>s.mark).map(s=>p.stepDisplay(p.rows,s)),
+      ['Assumption 1','Assumption 2','Assumption 3','Conclusion 1','Conclusion 2','Conclusion 3']);
+    for(const [line,target] of [[6,2],[7,6]]){
+      const sites=p.referenceSites(scope,steps[line].index);
+      assert.equal(sites[0]?.target?.stamp,steps[target].stamp);
+    }
+  }
 });

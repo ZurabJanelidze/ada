@@ -1,4 +1,4 @@
-"""Fit the part of a Convention 3 sentence following its outermost colon."""
+"""Fit a continuous expression immediately following an outer colon."""
 from pathlib import Path
 
 
@@ -7,26 +7,28 @@ def install(html, once):
         nonlocal html
         html = once(html, old, new)
 
-    # The editor additionally supplies Notebook's literal ADA spans.
-    anchor = ' function commentText(text,i){'
-    start = html.index('   for(const part of ', html.index(anchor))
-    end = html.index('){\n', start)
-    spans = html[start+len('   for(const part of '):end]
-    change(html[start:end+2], '''   const spans=''' + spans + ''';
-   if(active.displays.logicConvention===3&&text.includes(':')){
-     const layout=colonLayout(text,0,spans,prose,true);
+    # Comments already identify inline formulas, explicit displays and prose.
+    # Use the exact same spans as the regular comment renderer.
+    parts = 'publicationProseSpans(text,commentSpans(text,visualEnv(i)))'
+    if 'notebook?nbRawSpans(text,' + parts in html:
+        parts = 'notebook?nbRawSpans(text,' + parts + ',true):' + parts
+    change('   for(const part of ' + parts + '){',
+           '   const env=visualEnv(i),ordered=' + parts.replace('visualEnv(i)', 'env') + ''';
+   if(env?.convention===3){
+     const layout=colonLayout(text,0,ordered,prose,null,env);
      if(layout)return layout
    }
-   for(const part of spans){''')
+   for(const part of ordered){''')
     code = Path(__file__).with_suffix('.js').read_text(encoding='utf-8')
     offset = code.index(' function colonLayout(')
     shared = 'function readerSpans(text,marks,env,declaration=false){'
     change(shared, code[:offset] + shared)
+    anchor = ' function visible(unit,env,declaration=false,from=0,parts=[]){'
     change(anchor, code[offset:] + anchor)
     change('   for(const part of publicationSpans(raw,parts.concat(spans).sort((a,b)=>a.from-b.from))){',
            '''   const ordered=publicationSpans(raw,parts.concat(spans).sort((a,b)=>a.from-b.from));
    if(!declaration&&env?.convention===3){
-     const layout=colonLayout(raw,from,ordered,gap);
+     const layout=colonLayout(raw,from,ordered,gap,marks,env);
      if(layout)return layout
    }
    for(const part of ordered){''')

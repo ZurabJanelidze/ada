@@ -7,7 +7,7 @@ from build_python_export import REPORT
 HERE = Path(__file__).parent
 
 
-def install(html):
+def install(html, *, standalone=False):
     # A closed subargument with only assumptions and a selected conclusion
     # can have no display notes. Resolve it by its exact parent and boundary,
     # just as _python_steps does, so abbreviated searches remain replayable.
@@ -103,14 +103,28 @@ def install(html):
 """ + marker)
     marker = 'import json,gc\nimport ada'
     html = once(html, marker, marker + '\n' + (HERE/'python_archive.py').read_text().replace('\\', '\\\\') + '\nfrom ada_editor_engine import _resume_confirmations')
-    # Derive the verdict, progress and dependency logic from the same source
-    # as the public checker. The interactive path never sees document badges.
-    verdict = VERIFY[VERIFY.index('    const owners='):VERIFY.index('    const publicInput=')]
-    verdict += VERIFY[VERIFY.index('    const raw=response?.rows;'):]
-    verdict += REPORT[:REPORT.index('    report.python=null;')]
-    js = (HERE/'editor_confirmations.js').read_text().replace('/* PUBLICATION_VERDICTS */', verdict)
-    js += '\n' + (HERE/'editor_workspace_confirmations.js').read_text()
-    html = once(html, 'function workspaceAPI(resolvedParents){', js + '\nfunction workspaceAPI(resolvedParents){')
+    js = (HERE/'editor_confirmations.js').read_text()
+    workspace = (HERE/'editor_workspace_confirmations.js').read_text()
+    if standalone:
+        # Retain the same receipt matching and dependency checks. Do not
+        # include a workspace client or a publication path in the local UI.
+        matching = workspace[workspace.index('function matchedConfirmation('):
+                             workspace.index('// An unchanged saved draft')]
+        js = js[:js.index('function confirmedPublicationReport(')] + matching + js[js.index('async function sendOpeningEdit('):]
+        js = once(js, '   if(entries.length)queueWorkspaceConfirmations(owner)', '')
+        js = once(js, '''   const [remote]=await Promise.all([workspaceRecordsFor(owner,kernel),...confirmationWrites]);
+   const matches=await workspaceMatches(snapshot,remote);''', '''   await Promise.all(confirmationWrites);
+   const matches=await workspaceMatches(snapshot);''')
+        marker = 'function packProofs(view,version=kernelVersion){'
+    else:
+        # Derive the verdict, progress and dependency logic from the same source
+        # as the public checker. The interactive path never sees document badges.
+        verdict = VERIFY[VERIFY.index('    const owners='):VERIFY.index('    const publicInput=')]
+        verdict += VERIFY[VERIFY.index('    const raw=response?.rows;'):]
+        verdict += REPORT[:REPORT.index('    report.python=null;')]
+        js = js.replace('/* PUBLICATION_VERDICTS */', verdict) + '\n' + workspace
+        marker = 'function workspaceAPI(resolvedParents){'
+    html = once(html, marker, js + '\n' + marker)
     html = once(html, ' busy(true);worker.postMessage(checkPayload(running,false,prefix,prefix===plan?key:null))',
                 ''' busy(true);
  if(running.prefixEdits&&!running.boolean)sendOpeningEdit(running,prefix);

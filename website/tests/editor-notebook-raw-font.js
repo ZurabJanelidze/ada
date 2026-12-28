@@ -32,7 +32,7 @@ const actual=code().map(n=>n.textContent);
 assert(JSON.stringify(actual)===JSON.stringify(expected),'Unexpected literal runs '+JSON.stringify(actual));
 const printed=glyphs().map(n=>n.textContent).join('').replace(/\s+/g,'');
 assert(printed.split(label).length===2&&printed.includes(label+'#1'),'Literal prose label was altered');
-assert(printed.includes('Step1.Let')&&printed.includes('ConcludeasinStep1#2.'),'Missing local proof labels '+printed);
+assert(printed.includes('(Assumption1)Let')&&printed.includes('ConcludeasinAssumption1#2.'),'Missing local proof labels '+printed);
 assert(glyphs().some(n=>n.textContent==='[0,1]'&&n.getAttribute('font-family')==='KaTeX_Main'),'TeX brackets were restyled');
 for(const node of code()){
  const size=Number(node.getAttribute('font-size'));

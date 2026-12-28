@@ -1,12 +1,21 @@
+// Native bracket syntax already identifies itself. Backticks distinguish
+// deliberately literal text from {{expressions}} in the saved manuscript.
+function nbAdaDelimiters(value,raw){
+ return raw&&!nbRawRanges(value).length?['{{`','`}}']:['{{','}}']
+}
 // Offsets are in the editable text, including any TeX and {{…}} delimiters.
 // Keep arrays of slots and the two halves of a raw implication together.
 // A printed reference, an empty proof label, and the [ADA] wordmark are
 // different uses of square brackets. None changes the writing mode.
 function nbRawRanges(text){
  const ranges=[];
- if(!text.includes('['))return ranges;
+ if(!text.includes('[')&&!text.includes('{{`'))return ranges;
  for(const piece of headingPieces(text)){
    if(piece.latex!==undefined)continue;
+   if(piece.rawAda){
+     ranges.push({from:piece.from+3,to:piece.to-3});
+     continue
+   }
    const marked=piece.ada!==undefined||piece.literal;
    const start=piece.from+(marked?2:0),end=piece.to-(piece.ada!==undefined?2:0);
    const scan=/\\[\[(]|(?<!\\)\$|\[/g;

@@ -58,7 +58,7 @@ def offline_chat(html):
     return once(html, start_editor, '<script>\n' + js + '</script>\n' + start_editor)
 
 
-def build(output):
+def render(*, local=False):
     source = (SITE / 'src/editor/ADA_Editor_v133.html').read_text(encoding='utf-8')
     html = edit_cover(source, standalone=True)
     html = style_pdf(style_latex(html, once), once, standalone=True)
@@ -108,12 +108,20 @@ def build(output):
     html = install_inheritance_cache(html)
     from editor_shorter import install as shorter_proofs
     html = shorter_proofs(html)
+    if local:
+        from local_confirmations import install as local_confirmations
+        html = local_confirmations(html)
     from logic_convention import install as logic_display
     html = logic_display(html, once, editor=True)
     from editor_complexity import install as complexity_view
     html = complexity_view(html, standalone=True)
+    return opening_screen(html)
+
+
+def build(output):
+    html = render()
     with output.open('x', encoding='utf-8') as f:
-        f.write(opening_screen(html))
+        f.write(html)
 
 
 if __name__ == '__main__':
