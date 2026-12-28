@@ -208,10 +208,18 @@ function conventionOne(text,masked,marks,env){
    }
    return atom(a,slots)
  }
- function nested(a,wrap=false){
-   const tex=formula(a);
+ function nested(a){
+   // Prose delimits the whole assertion. Consume its grouping in the
+   // source range, but leave groups *inside* the formula to formula().
+   let body=a;
+   while(body.length){
+     if(body.length===1&&group(body[0]))body=body[0].children;
+     else if(body[0].kind==='have')body=body.slice(1);
+     else break
+   }
+   const tex=formula(body);
    if(!tex||tex.length>16384)throw Error('Unsupported display');
-   edits.push({from:first(a),to:end(a),tex:wrap?parens(tex):tex})
+   edits.push({from:first(a),to:end(a),tex})
  }
  function words(from,to,value){
    if(text.slice(from,to)!==value)edits.push({from,to,words:value})
@@ -235,7 +243,7 @@ function conventionOne(text,masked,marks,env){
    }
    if(k==='not'&&!head.symbol){
      const body=a.slice(1);
-     if(hasLogic(body))nested(body,!(body.length===1&&group(body[0])));
+     if(hasLogic(body))nested(body);
      return
    }
    if(k==='if'&&['root','matrix'].includes(role)){
@@ -245,7 +253,7 @@ function conventionOne(text,masked,marks,env){
    }
    if(isBinder(k)&&(!head.symbol||a.length===3)){
      const eligible=role==='root'||k==='exists'&&!head.symbol&&['matrix','conclusion'].includes(role);
-     if(!eligible)return nested(a,!head.symbol);
+     if(!eligible)return nested(a);
      const b=binder(a);
      if(!b)return;
      if(head.symbol){
@@ -255,7 +263,7 @@ function conventionOne(text,masked,marks,env){
      }
      next(b.body,k==='forall'?'matrix':'witness');return
    }
-   if(k==='if')return nested(a,true);
+   if(k==='if')return nested(a);
    // A long list of hypotheses is one clause, regardless of its length.
    // Keep commas in the outer list and visit each assertion independently.
    if(role==='premise'||role==='conclusion'){
@@ -270,7 +278,7 @@ function conventionOne(text,masked,marks,env){
    if(i>0){
      const t=a[i],op=t.kind,left=a.slice(0,i),right=a.slice(i+1);
      if((op==='implies'||op==='iff')&&!['root','matrix'].includes(role)){
-       return nested(a,true)
+       return nested(a)
      }
      if(op==='implies'){
        words(first(a),first(a),lead('If')+' ');between(t,'then');
@@ -289,6 +297,8 @@ function conventionOne(text,masked,marks,env){
    // Retain the call around its arguments so formula() can distinguish
    // an argument separator from a comma between hypotheses.
    if(groups.some(t=>t.from>first(a)&&/[\p{L}\p{N}_′')]/u.test(text[t.from-1])))return nested(a);
+   // A relation between formulas still needs its operands grouped.
+   if(groups.length&&a.some(t=>t.kind==='atom'&&/^[\p{Sm}]+$/u.test(text.slice(t.from,t.to))))return nested(a);
    if(groups.length&&a.length>1&&env.chosen.size){
      const matches=displayApplications(take(a),env.tokens,env.chosen);
      if(matches.some(m=>groups.some(t=>m.from+first(a)<t.from&&m.to+first(a)>=t.to)))

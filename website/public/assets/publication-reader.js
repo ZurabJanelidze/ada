@@ -7,7 +7,7 @@
   const authorLink = (id,stamp='') => 'publication.html?id='+encodeURIComponent(id)+(stamp?'#item-'+encodeURIComponent(stamp):'');
   const label = r => r.kind+(r.visible?' '+r.visible:'');
   const originsURL=new URL('reader-origins.js?v=9',document.currentScript.src);
-  const displayURL=new URL('reader-display.js?v=1',document.currentScript.src);
+  const displayURL=new URL('reader-display.js?v=2',document.currentScript.src);
   // The proof checker pins the original reader. Load the additional
   // typesetter once, and select a reader afresh for each saved edition.
   let displayReader;
@@ -349,14 +349,14 @@
       }
       const text=plain(runs);
       if(text){
-        if(/^Proof of\s/i.test(text)&&captions.get(runs.find(r=>r.link)?.link)==='Observation')continue;
+        const proofOf=/^Proof of\s/i.test(text)?runs.find(r=>r.link)?.link:null;
         let value=row?.structure?.value;
         if(kind==='paragraph'&&!dest&&links.size){
           const [a,b]=runs.filter(r=>r.link).map(r=>r.link);
           if(/^Proof of\s/i.test(text))value=links.get('proof of @'+a+' by @'+b);
           if(/^Inherit\s/i.test(text))value=links.get('inherit @'+a)
         }
-        current.parts.push({kind,runs,value})
+        current.parts.push({kind,runs,value,proofOf})
       }
     }
     const byId=new Map(entries.map(e=>[e.id,e]));
@@ -381,27 +381,39 @@
     if([...captions.values()].includes('Observation')){
       const commands=new Map(verification.numbers.map((n,i)=>[n,verification.lines[i]]));
       const implicit=observationUses(displays?.observationUses,rows,captions);
-      for(const [i,row] of rows.entries())if(row.cmd==='prooflink'){
-        const claim=/^Proof of @([\d.]+) by @/i.exec(commands.get(row.num))?.[1];
-        if(captions.get(claim)==='Observation')excerpts.set(i,null)
-      }
+      const omittedProofs=new Set();
       for(const e of entries){
         const observation=captions.get(rows[e.firstRow].num)==='Observation';
         if(observation){
-          e.proof=[];
           const statement=observationStatement(e.body,rows[e.firstRow].line);
           if(statement){
             e.originalBody=e.body;e.body=statement.runs;
             excerpts.set(e.firstRow,statement.line)
           }
+        }else{
+          e.proof=e.proof.flatMap(block=>visibleBlock(block,captions,commands,implicit,excerpts));
+          if(e.proof.length===e.completeProof.length&&e.proof.every((block,i)=>block===e.completeProof[i]))continue
+        }
+        // Only shorten changed proofs. A remaining heading, argument opener
+        // or closing QED alone does not warrant a Proof or Fitch drawer.
+        if(observation||!e.proof.some(block=>hasProofStep(block,commands))){
+          omittedProofs.add(rows[e.firstRow].num);
+          e.proof=[];
           for(let i=e.firstRow+1;i<=e.lastRow;i++)excerpts.set(i,null)
-        }else e.proof=e.proof.flatMap(block=>visibleBlock(block,captions,commands,implicit,excerpts));
-        if(!observation&&e.proof.every((block,i)=>block===e.completeProof[i])&&e.proof.length===e.completeProof.length)continue;
+        }
         const visible=new Set(e.proof.flatMap(b=>b.runs.map(r=>r.dest)));
         for(const block of e.completeProof)for(const {dest} of block.runs){
           if(!dest||visible.has(dest))continue;
           const key='step-'+dest;
           steps.delete(key);target.set(dest,e.id);redirects.set(key,e.id)
+        }
+      }
+      // Legacy numbered arguments also have a separate proof attribution.
+      if(omittedProofs.size){
+        for(const section of sections)section.parts=section.parts.filter(p=>!omittedProofs.has(p.proofOf));
+        for(const [i,row] of rows.entries())if(row.cmd==='prooflink'){
+          const claim=/^Proof of @([\d.]+) by @/i.exec(commands.get(row.num))?.[1];
+          if(omittedProofs.has(claim))excerpts.set(i,null)
         }
       }
     }
@@ -486,6 +498,13 @@
     for(const pair of data.steps)if(Array.isArray(pair)&&
         (stamps.has(pair[1])||captions.get(pair[1])==='Observation'))result.add(pair[0]);
     return result
+  }
+  function hasProofStep({kind,row,runs},commands){
+    if(!row||kind==='proofHeading')return false;
+    if(!row.steps)return row.cmd&&row.cmd!=='proof'&&row.cmd!=='qed';
+    // Sentence destinations survive filtering. The original row.steps also
+    // contains omitted sentences, and the physical row anchor is not a step.
+    return runs.some(({dest})=>dest&&dest!==row.num&&!/^(Proof|QED)$/.test(commands.get(dest)?.trim()))
   }
   function visibleBlock(block,captions,commands,implicit,excerpts){
     const {row,runs}=block;

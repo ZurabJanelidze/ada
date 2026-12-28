@@ -28,20 +28,26 @@ const examples=[
   ['∀(x)(P(x) ⇒ Q(x))','For any x, if P(x) then Q(x)'],
   ['∃(x)(P(x) ∧ Q(x))','There is some x such that P(x) and Q(x)'],
   ['For any x, we have P(x) ⇒ Q(x)','For any x, if P(x) then Q(x)'],
-  ['For any x, if P(x) then (for any y, if Q(y) then P(y))','For any x, if P(x) then (∀y(Q(y) ⇒ P(y)))'],
-  ['For any x, P(x) iff for any y, if Q(y) then P(y)','For any x, P(x) iff (∀y(Q(y) ⇒ P(y)))'],
-  ['If P(a) then if Q(a) then P(a)','If P(a) then (Q(a) ⇒ P(a))'],
-  ['If (if if Q(t) then P(t) then P(a)) then P(a)','If ((Q(t) ⇒ P(t)) ⇒ P(a)) then P(a)'],
-  ['If (it is false that P(a) and Q(a)) then Q(t)','If (¬(P(a) ∧ Q(a))) then Q(t)'],
-  ['If (P(a) implies Q(a)) then (Q(a) is false implies P(a) is false)','If (P(a) ⇒ Q(a)) then (¬(Q(a)) ⇒ ¬(P(a)))'],
-  ['If (for any x, y, if R(x,y), P(x) then Q(y)) then P(a)','If (∀x,y(R(x,y) ∧ P(x) ⇒ Q(y))) then P(a)'],
-  ['P(a) ⇔ (there exists x such that Q(x) or P(x))','P(a) iff (∃x(Q(x) ∨ P(x)))'],
+  // Only the groups enclosing the complete symbolic span disappear.
+  ['For any x, if P(x) then (for any y, if Q(y) then P(y))','For any x, if P(x) then ∀y(Q(y) ⇒ P(y))'],
+  ['For any x, P(x) iff for any y, if Q(y) then P(y)','For any x, P(x) iff ∀y(Q(y) ⇒ P(y))'],
+  ['If (((for any y, if P(y) then Q(y)))) then Q(a)','If ∀y(P(y) ⇒ Q(y)) then Q(a)'],
+  ['If P(a) then if Q(a) then P(a)','If P(a) then Q(a) ⇒ P(a)'],
+  ['If P(a) then Q(a) implies P(a)','If P(a) then Q(a) ⇒ P(a)'],
+  ['If (if if Q(t) then P(t) then P(a)) then P(a)','If (Q(t) ⇒ P(t)) ⇒ P(a) then P(a)'],
+  ['If ((P(x) or Q(x)) and (R(x) or S(x))) then P(a)','If (P(x) ∨ Q(x)) ∧ (R(x) ∨ S(x)) then P(a)'],
+  ['It is false that P(x) and Q(x)','It is false that P(x) ∧ Q(x)'],
+  ['It is false that (P(x) or Q(x))','It is false that P(x) ∨ Q(x)'],
+  ['If (it is false that P(a) and Q(a)) then Q(t)','If ¬(P(a) ∧ Q(a)) then Q(t)'],
+  ['If (P(a) implies Q(a)) then (Q(a) is false implies P(a) is false)','If P(a) ⇒ Q(a) then ¬(Q(a)) ⇒ ¬(P(a))'],
+  ['If (for any x, y, if R(x,y), P(x) then Q(y)) then P(a)','If ∀x,y(R(x,y) ∧ P(x) ⇒ Q(y)) then P(a)'],
+  ['P(a) ⇔ (there exists x such that Q(x) or P(x))','P(a) iff ∃x(Q(x) ∨ P(x))'],
   ['P(a) ∨ Q(a)','P(a) or Q(a)'],
   ['H(x, (if P(a) then Q(b)))','H(x, (P(a) ⇒ Q(b)))'],
-  ['If P(a) then for some x we have P(x) and (for any y, Q(y))','If P(a) then for some x we have P(x) and (∀y Q(y))'],
-  ['For any x, if (for any t, P(t) iff Q(t)), Q(x) then P(x)','For any x, if (∀t(P(t) ⇔ Q(t))), Q(x) then P(x)'],
+  ['If P(a) then for some x we have P(x) and (for any y, Q(y))','If P(a) then for some x we have P(x) and ∀y Q(y)'],
+  ['For any x, if (for any t, P(t) iff Q(t)), Q(x) then P(x)','For any x, if ∀t(P(t) ⇔ Q(t)), Q(x) then P(x)'],
   ['If ∀(x)(P(x) ⇒ Q(x)) then ∃(y)(P(y) ∧ Q(y))','If ∀x(P(x) ⇒ Q(x)) then ∃y(P(y) ∧ Q(y))'],
-  ['If (there does not exist y such that P(y)) then Q(x)','If (¬∃y P(y)) then Q(x)'],
+  ['If (there does not exist y such that P(y)) then Q(x)','If ¬∃y P(y) then Q(x)'],
   ['∀(x)(∃(z)(R(x,z) ∧ Q(x)))','For any x, ∃z(R(x,z) ∧ Q(x))']
 ];
 
@@ -64,8 +70,8 @@ test('proof commands and local references keep their source addresses',async()=>
   const book=await display(file(source));
   const proof=content(book,'proof')[0];
   assert.ok(content(book)[0].includes('(ifandonlyif)'));
-  assert.match(proof,/∀yP\(y\)/);
-  assert.match(proof,/Wehaveshownthatif\(∀xP\(x\)\)thenP\(a\)/);
+  assert.match(proof,/given∀yP\(y\)\./);
+  assert.match(proof,/Wehaveshownthatif∀xP\(x\)thenP\(a\)/);
   assert.match(proof,/ConcludebyStep1witha:P\(a\)/);
   assert.equal(content(book,'comment').at(-1),'Foranyy,ifP(y)thenQ(y).');
   assert.deepEqual(content(await display(file(source,{logicConvention:9}))),content(await verify(file(source))))
@@ -83,6 +89,6 @@ test('an explicitly declared lattice operator and formulator templates stay inta
   ]});
   const [,lattice,applied,quantified]=content(await display(raw));
   assert.equal(lattice,'Theorem1.2.A\\capB.');
-  assert.equal(applied,'Theorem1.3.\\Phi((\\rho(A)⇒S(B)))iff(∀y(\\rho(y)⇒S(y))).');
+  assert.equal(applied,'Theorem1.3.\\Phi((\\rho(A)⇒S(B)))iff∀y(\\rho(y)⇒S(y)).');
   assert.equal(quantified,'Theorem1.4.\\Phi(∀y(\\rho(y)⇒S(y))).')
 });

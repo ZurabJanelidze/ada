@@ -75,7 +75,7 @@ def install(html, once, *, editor=False):
     change(anchor, "   convention.value='';\n" + anchor)
     change('Reset text styles, expression colour', 'Reset logical notation, text styles, expression colour')
     anchor = "   const premise=()=>['(',styledWord('forAny','for any')"
-    change(anchor, """   const premise=()=>convention.value==='1'?[mathSample('(∀y X(y))',true)]:
+    change(anchor, """   const premise=()=>convention.value==='1'?[mathSample('∀y X(y)',true)]:
      ['(',styledWord('forAny','for any')""")
     change(" function mathSample(value){\n   const n=formulas?",
            " function mathSample(value,logical=false){\n   const n=formulas||logical?")

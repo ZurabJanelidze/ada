@@ -110,7 +110,9 @@ assert(!q('.nbHit[data-line="6"],.nbHit[data-line="7"]'),'Hidden proof still has
 const keypress=key=>q('.nbType').dispatchEvent(new KeyboardEvent('keydown',{key,bubbles:true,cancelable:true}));
 q('.nbHit[data-line="5"]').click();
 keypress('ArrowDown');
-await until(()=>q('.nbType[data-line="8"]')&&paper().includes('Observation1.5.Q(a)byAxiom1.3'));
+await until(()=>q('.nbType[data-line="8"]')&&paper().includes('Observation1.5.Q(a).'));
+q('.nbHit[data-line="8"]').click();
+await until(()=>paper().includes('Observation1.5.Q(a)byAxiom1.3'));
 keypress('Escape');
 await until(()=>paper().includes(statements));
 toggle();await until(()=>q('.nbHit[data-line="7"]')&&paper().includes('Observation1.5.Q(a)byAxiom1.3'));

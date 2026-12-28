@@ -15,6 +15,7 @@ const nested=text=>text.includes('∀')&&!text.includes('foranyy');
 function checkNotation(text){
   assert(nested(text)&&text.includes('Forany')&&text.includes('if')&&text.includes('then'),
     'Expected words outside and symbols inside the inference. '+text);
+  assert(!text.includes('(∀')&&!text.includes('))then'),'Unexpected parentheses around the premise. '+text);
   unchanged()
 }
 async function upload(raw,name){
@@ -55,7 +56,8 @@ function chooseFirst(){
   const select=settings('');
   assert(!q('.dsExample').textContent.includes('∀'),'Preview enabled by default');
   select.value='1';select.dispatchEvent(new Event('change',{bubbles:true}));
-  assert(q('.dsExample').textContent.includes('∀'),'Preview did not update')
+  const preview=compact(q('.dsExample').textContent);
+  assert(preview.includes('∀')&&!preview.includes('(∀'),'Unexpected Convention 1 preview. '+preview)
 }
 function mode(value){
   const select=q('#languageMode');

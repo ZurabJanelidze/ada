@@ -45,6 +45,12 @@ function observationOmissions(rows,show=showObservationSteps){
    const stamps=new Set(observations.values());
    recorded=new Set(saved.steps.filter(([,stamp])=>stamps.has(stamp)).map(([step])=>step))
  }
+ function hideRow(i){
+   const row=rows[i];
+   ranges.set(i,[{from:0,to:row.line.length}]);
+   hidden.add(row);
+   for(const step of row.steps||[])hidden.add(step)
+ }
  // Always retain the assertion, even when its justification is inline.
  if(proofs.size){
    const {removed,changes}=proofExtents(rows,proofs);
@@ -52,9 +58,7 @@ function observationOmissions(rows,show=showObservationSteps){
    for(const [i,row] of rows.entries()){
      if(!removed.has(i)&&i>end)continue;
      if(row.cmd==='proof')end=Math.max(end,row.end);
-     ranges.set(i,[{from:0,to:row.line.length}]);
-     hidden.add(row);
-     for(const step of row.steps||[])hidden.add(step)
+     hideRow(i)
    }
    // Inline changes are in document order. Keep the original full stop.
    let at=0;
@@ -112,6 +116,34 @@ function observationOmissions(rows,show=showObservationSteps){
    ranges.set(i,spans);
    if(spans.length===1&&!spans[0].from&&spans[0].to===line.length)hidden.add(row)
  }
+ // Suppress the proof frame only when a completed proof actually lost
+ // every deduction. An empty draft or an unfinished step must stay editable.
+ function entirelyOmitted(steps){
+   let omitted=false;
+   for(const s of steps){
+     if(s.comment||s.cmd==='qed'||s.cmd==='proof'||!s.line.text.trim()||isComment(s.line.text))continue;
+     if(!hidden.has(s))return false;
+     omitted=true
+   }
+   return omitted
+ }
+ const emptyArguments=new Set();
+ for(const [i,row] of rows.entries()){
+   const g=row.paragraph;
+   if(g?.attached&&i===g.start&&g.closed&&!proofs.has(g.claim)&&entirelyOmitted(g.steps)){
+     proofs.add(g.claim);
+     for(let j=g.start;j<=g.end;j++)hideRow(j)
+   }
+   if(!row.depth&&row.cmd==='proof'&&!hidden.has(row)&&rows[row.end]?.cmd==='qed'&&
+      entirelyOmitted(rows.slice(i+1,row.end))){
+     emptyArguments.add(i);
+     for(let j=i;j<=row.end;j++)hideRow(j)
+   }
+ }
+ if(emptyArguments.size)for(const [i,row] of rows.entries())if(row.cmd==='prooflink'){
+   const target=referenceSites(rows,i)[1]?.target;
+   if(target&&!target.prefix&&emptyArguments.has(target.index))hideRow(i)
+ }
  return ranges
 }
 // A state field can replace complete physical lines as well as individual
@@ -133,7 +165,7 @@ const observationSteps=StateField.define({
  create:observationDecorations,
  update(previous,tr){
    if(!tr.docChanged&&!tr.effects.some(e=>e.is(visualRefresh)||e.is(scoreRedraw)))return previous;
-   retainRankPrefix(tr);
+   retainRanks(tr);
    return observationDecorations(tr.state)
  },
  provide:field=>[EditorView.decorations.from(field),EditorView.atomicRanges.of(view=>view.state.field(field)),

@@ -97,7 +97,7 @@ await labels(classified);
 function abridgedSource(){
   const text=cm.textContent;
   assert(text.includes('Observation 1.4. Q(a).')&&!text.includes('Conclude by Axiom 1.3')&&
-    !text.slice(0,text.indexOf('Lemma 1.5.')).includes('QED.'),'Source should retain only the observation statement');
+    !text.slice(0,text.indexOf('Proposition 1.6.')).includes('QED.'),'Source should retain only the observation statement');
   assert(!text.includes('Conclude as in Observation 1.4.')&&
     text.includes('Conclude as in Proposition 1.6.'),'Source must hide deductions using observations, preserving other citations')
 }
@@ -113,7 +113,7 @@ set(id('languageMode'),'notebook');
 await until(()=>q('.nbTheoryScore'),20000);
 const paper=()=>all('.nbPaper').map(p=>p.textContent).join('').replace(/\s/g,'');
 const abridged=paper();
-assert(abridged.includes('Observation1.4.Q(a).Lemma1.5.')&&!q('.nbHit[data-line="6"]'),
+assert(abridged.includes('Observation1.4.Q(a).Lemma1.5.Q(a).Proposition1.6.')&&!q('.nbHit[data-line="6"],.nbHit[data-line="8"]'),
   'Notebook should hide the complete observation proof including Proof and QED');
 assert(abridged.includes('Definition1.8.')&&!abridged.includes('asinObservation1.4.')&&
   abridged.includes('asinProposition1.6.'),'Notebook labels '+abridged);

@@ -393,11 +393,15 @@ class Notebook{
        this.places.get(region.key)?.length===1&&this.mapped?.lines===doc.lines&&
        ['comment','proof','paragraph'].includes(region.block?.kind);
      const references=new Map();
-     // An active paragraph is always edited in full. The hidden sentences
-     // remain in the document and must have real caret positions while typing.
-     const omissions=observationOmissions(structure(doc).rows);
+     // Crossing a paragraph with the keyboard keeps the printed reading.
+     // Only an intentional edit needs the complete underlying paragraph.
+     const {rows}=structure(doc),omissions=observationOmissions(rows);
+     const i=this.edit?.key;
+     if(this.edit?.navigating&&omissions.hidden.has(rows[i])){
+       this.start(i,null,'navigate');return this.refresh()
+     }
      const model=pdfModel(()=>{},{references,line:single?region.key:null,
-       omissions,editing:this.edit?.key});
+       omissions,editing:this.edit?.navigating?undefined:i});
      model.nbReferences=references;
      // A lone # has a margin mark but no ink. Give it a real line for
      // hit testing and the caret, even after leaving the paragraph.
@@ -407,7 +411,6 @@ class Notebook{
      }
      // Reserve a writing line for the caret. All other blank lines keep
      // their usual PDF treatment and do not shift the contents or index.
-     const i=this.edit?.key;
      // Reserve the proper space when an empty cover field is first opened.
      if(typeof i==='string'&&!active.cover?.[i]&&i!=='title'){
        if(i==='author')model.author='·';
@@ -608,7 +611,7 @@ class Notebook{
    if(!this.pages.length){this.pending=()=>this.go(i);return}
    const r=this.places.get(i)?.[0];
    if(r)this.scroll(r.page,Math.max(0,r.y-55));
-   this.start(i)
+   this.start(i,null,'navigate')
  }
  append(){
    if(!this.pages.length){this.pending=()=>this.append();return}
@@ -619,6 +622,8 @@ class Notebook{
  insertAfter(i){
    if(i>=this.doc.lines)return;
    this.finish(false);
+   // A hidden proof still belongs immediately after its assertion.
+   i=this.nextVisibleLine(i,1)-1;
    const line=this.doc.line(i+1);
    this.change(line.to,line.to,'\n',line.to+1);
    this.start(i+1,0);
@@ -939,7 +944,7 @@ class Notebook{
  point(r,event){
    const old=this.edit?.key===r.key?this.edit:null;
    const anchor=old&&nbSelection(old.node)[0];
-   this.start(r.key,null,true);
+   this.start(r.key,null,'point');
    const edit=this.edit;
    if(!edit||edit.field==='title'&&/^Untitled (document|theory)$/i.test(edit.original))return;
    const at=edit.map.hit(event.clientX,event.clientY);
@@ -961,10 +966,15 @@ class Notebook{
    // The first click still lands on the abridged page. Mask omitted text
    // at its true offsets so repeated words hit the visible sentence. Once
    // the edited paragraph is laid out in full, use its normal caret map.
-   if(projection&&this.mapped===this.doc&&this.omissions?.has(edit.key)){
+   const spans=edit.navigating?observationOmissions(structure(this.doc).rows).get(edit.key):
+     projection&&this.mapped===this.doc&&this.omissions?.get(edit.key);
+   edit.folds=[];
+   if(spans){
+     projection=projection||nbPartLine(this.doc,edit.key);
      const prefix=value.length-projection.text.length;
-     for(const range of this.omissions.get(edit.key)){
+     for(const range of spans){
        const a=prefix+projection.offset(range.from),b=prefix+projection.offset(range.to);
+       if(edit.navigating)edit.folds.push({from:a,to:b});
        value=value.slice(0,a)+' '.repeat(b-a)+value.slice(b)
      }
      value=value.trimEnd()
@@ -987,9 +997,25 @@ class Notebook{
    edit.node.style.top=Math.max(0,Math.min(innerHeight-2,box.top))+'px';
    this.suggestions.position()
  }
- start(key,offset=null,fromPoint=false){
-   if(!this.pages.length){this.pending=()=>this.start(key,offset);return}
-   if(this.edit?.key===key){this.edit.node.focus({preventScroll:true});if(!fromPoint)this.paint(true);return}
+ start(key,offset=null,action='edit'){
+   if(!this.pages.length){this.pending=()=>this.start(key,offset,action);return}
+   // Undo, search and a late classification update can all supply a
+   // physical position inside an elided proof. Land on its visible edge.
+   if(Number.isInteger(key)&&this.nextVisibleLine(key-1,1)!==key){
+     const prior=this.nextVisibleLine(key,-1);
+     key=prior>=0?prior:this.nextVisibleLine(key,1);
+     offset=prior>=0?null:0;
+     action='navigate'
+   }
+   const fromPoint=action==='point',navigating=action==='navigate';
+   if(this.edit?.key===key){
+     const edit=this.edit;
+     if(edit.navigating&&!navigating){
+       edit.navigating=false;edit.folds=[];
+       if(this.omissions?.has(key))this.refresh()
+     }
+     edit.node.focus({preventScroll:true});if(!fromPoint)this.paint(true);return
+   }
    this.finish();
    const field=typeof key==='string'?key:null;
    if(!field&&(key<0||key>=this.doc.lines))return;
@@ -1010,7 +1036,7 @@ class Notebook{
    const local=line&&value.trim()&&pending!=='sections'&&pending!=='auto';
    const paragraphMode=local?'auto':pending;
    const edit=this.edit={key,field,original,context,raw:line?.text??original,node,mode:paragraphMode,
-     paragraphMode,previous:value,initial:value};
+     paragraphMode,previous:value,initial:value,navigating};
    this.pane.append(node);
    if(line&&!this.restoring)editor.dispatch({selection:{anchor:line.to}});
    node.addEventListener('compositionstart',()=>{edit.composing=true;this.suggestions.close()});
@@ -1059,17 +1085,20 @@ class Notebook{
      }
    };
    this.describe(edit);
-   this.attach(edit,fromPoint&&projection);
+   this.attach(edit,(fromPoint||navigating)&&projection);
    node.focus({preventScroll:true});
    if(field==='title'&&/^Untitled (document|theory)$/i.test(value))nbSelect(node,0,value.length);
-   else nbSelect(node,offset??value.length);
+   else{
+     const at=offset??value.length;
+     nbSelect(node,edit.folds.find(s=>s.from<at&&at<s.to)?.from??at)
+   }
    if(local){
      if(fromPoint)edit.pendingMode=pending;
      else this.setMode(pending)
    }
    this.paint(!fromPoint);
    this.updateMargins();
-   if(!this.places.has(key)||edit.region.temporary||this.omissions?.has(key))this.refresh()
+   if(!this.places.has(key)||edit.region.temporary||!navigating&&this.omissions?.has(key))this.refresh()
  }
  finish(print=true){
    const edit=this.edit;if(!edit)return;
@@ -1093,7 +1122,7 @@ class Notebook{
    edit.region?.left?.removeAttribute('data-current');
    if(edit.field)for(const b of this.pages[0].element.querySelectorAll('.nbCoverTools [data-current]'))
      b.removeAttribute('data-current');
-   if(print&&(edit.dirty||edit.region.temporary||!this.places.has(edit.key)||this.omissions?.has(edit.key)))this.refresh()
+   if(print&&(edit.dirty||edit.region.temporary||!this.places.has(edit.key)||!edit.navigating&&this.omissions?.has(edit.key)))this.refresh()
  }
  convert(edit,text,final){
    const {field,context,original,mode,key}=edit;
@@ -1119,9 +1148,26 @@ class Notebook{
    nbSelect(edit.node,converted.length);
    this.input(edit,true);return true
  }
+ touchesFold(edit,from,to){
+   if(!edit.folds.some(s=>from<s.to&&to>s.from))return false;
+   blink('Click the paragraph to edit its omitted proof text.');
+   return true
+ }
  input(edit,converted=false,paste=false,range=null){
    if(this.edit!==edit||active!==this.owner)return;
    const {node,field}=edit;
+   // Native word deletion, IME and replacement can span a gap even when
+   // both ends of the selection are visible. Keep unseen text intact.
+   if(edit.folds.length){
+     const old=edit.previous,next=node.textContent;
+     let from=0,to=old.length,end=next.length;
+     while(from<to&&from<end&&old[from]===next[from])from++;
+     while(to>from&&end>from&&old[to-1]===next[end-1]){to--;end--}
+     if(this.touchesFold(edit,from,to)){
+       node.textContent=old;nbSelect(node,from);this.paint();return
+     }
+   }
+   edit.navigating=false;edit.folds=[];
    nbTrackFragment(edit);
    nbCommentInput(edit);
    let text=node.textContent;
@@ -1186,6 +1232,7 @@ class Notebook{
  insertText(edit,s,paste=false){
    if(this.edit!==edit)return;
    const {node,field,key}=edit,caret=nbSelection(node);
+   if(this.touchesFold(edit,Math.min(...caret),Math.max(...caret)))return;
    const before=node.textContent.slice(0,Math.min(...caret)),after=node.textContent.slice(Math.max(...caret));
    let pasted=s.replace(/\r\n?/g,'\n');
    const copy=this.lastCopy,original=pasted;
@@ -1243,7 +1290,8 @@ class Notebook{
      else this.nextField(edit,1);
      return
    }
-   if(nbTeXSource(edit.raw)!==null&&nbSelection(edit.node).every(at=>at===value.length)){
+   if((nbTeXSource(edit.raw)!==null||this.nextVisibleLine(edit.key,1)!==edit.key+1)&&
+       nbSelection(edit.node).every(at=>at===value.length)){
      this.insertAfter(edit.key);return
    }
    if(!edit.context.explicitComment&&/^\s*Proof\.\s*$/i.test(edit.node.textContent)){
@@ -1275,12 +1323,12 @@ class Notebook{
    if(next)this.start(next);
    else if(direction===1)this.go(0)
  }
- // Follow the printed lines when tabbing or moving the caret. Deliberate
- // jumps and edits can still reveal an omitted deduction in full.
+ // Always use the current document. A recent edit can move the hidden
+ // proof before the next page layout has replaced the old hit targets.
  nextVisibleLine(key,direction){
    const {rows}=structure(this.doc),{hidden}=observationOmissions(rows);
    let i=key+direction;
-   while(hidden.has(rows[i]))i+=direction;
+   while(rows[i]&&hidden.has(rows[i]))i+=direction;
    return i
  }
  join(edit,direction){
@@ -1293,10 +1341,24 @@ class Notebook{
    }
    const first=edit.key+(direction<0?-1:0);
    if(first<0||first+1>=this.doc.lines)return;
-   // Reveal a neighbouring elided line before joining it to the current one.
-   const adjacent=edit.key+direction;
-   if(this.omissions?.has(adjacent)){
-     this.start(adjacent,direction<0?null:0);return
+   const target=this.nextVisibleLine(edit.key,direction);
+   if(target<0||target>=this.doc.lines)return;
+   const omitted=observationOmissions(structure(this.doc).rows);
+   if(target!==edit.key+direction||omitted.has(target)||omitted.has(edit.key)||
+      omitted.proofs.has(target)||omitted.proofs.has(edit.key)){
+     // Never combine visible text across an invisible proof. Remove only
+     // a blank line, keeping the proof's attachment and both claims intact.
+     const current=this.doc.line(edit.key+1),other=this.doc.line(target+1);
+     const blank=!current.text.trim()?current:!other.text.trim()?other:null;
+     let at=target,offset=direction<0?null:0;
+     if(blank){
+       if(blank===other){at=edit.key;offset=direction<0?0:null}
+       const from=blank.from?blank.from-1:0,to=blank.from?blank.to:blank.to+1;
+       this.finish(false);this.change(from,to,'',from);
+       if(at>=blank.number)at--;
+       this.refresh()
+     }
+     this.start(at,offset,'navigate');return
    }
    const a=this.doc.line(first+1),b=this.doc.line(first+2);
    const context=nbContext(this.doc,first);
@@ -1317,7 +1379,7 @@ class Notebook{
    const i=line.number-1,part=nbPartLine(this.doc,i);
    const prefix=nbEditingText(part.text,nbContext(this.doc,i)).length-part.text.length;
    this.restoring=true;
-   try{this.start(i,Math.max(0,part.offset(pos-line.from)+prefix))}
+   try{this.start(i,Math.max(0,part.offset(pos-line.from)+prefix),'navigate')}
    finally{this.restoring=false}
    this.refresh()
  }
@@ -1352,7 +1414,7 @@ class Notebook{
      else{
        const i=this.nextVisibleLine(key,direction);
        if(i<0)this.start('title');
-       else if(i<this.doc.lines)this.start(i);
+       else if(i<this.doc.lines)this.start(i,null,'navigate');
        else this.append()
      }
      return
@@ -1370,6 +1432,12 @@ class Notebook{
    const p=map.point(b);
    const left=e.key==='ArrowLeft'||e.key==='Backspace',right=e.key==='ArrowRight'||e.key==='Delete';
    if((left||right)&&(a===b||e.shiftKey)){
+     const fold=edit.folds.find(s=>left?s.from<b&&b<=s.to:s.from<=b&&b<s.to);
+     if(fold){
+       e.preventDefault();
+       const at=left?fold.from:fold.to;
+       nbSelect(node,e.shiftKey?a:at,at);this.paint(true);return
+     }
      const glyph=p.row.glyphs.find(g=>(left?g.to:g.from)===b&&g.to-g.from>1);
      if(glyph&&/^\\[A-Za-z]+$/.test(node.textContent.slice(glyph.from,glyph.to))){
        e.preventDefault();
@@ -1391,7 +1459,7 @@ class Notebook{
    const prev=up||e.key==='ArrowLeft'&&!a,next=down||e.key==='ArrowRight'&&a===end;
    if(prev&&key>0||next&&key+1<this.doc.lines){
      const i=this.nextVisibleLine(key,prev?-1:1);
-     if(i>=0&&i<this.doc.lines){e.preventDefault();this.start(i,up||down?a:prev?null:0)}
+     if(i>=0&&i<this.doc.lines){e.preventDefault();this.start(i,up||down?a:prev?null:0,'navigate')}
    }
  }
 }

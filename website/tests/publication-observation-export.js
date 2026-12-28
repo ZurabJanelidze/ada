@@ -21,8 +21,14 @@ const source=['Theory 2 (Next).',
   'Step: Privatelocal. Conclude as in Theorem 2.1. Step: Visibleparent. Conclude as in Parent.Theorem 1.4. Step: Privateparent. Conclude as in Parent.Theorem 1.3. Step: Privatemeasured. Conclude P(a). QED.',
   'Theorem 2.3. P(a).',
   'Step: Visiblelocal. Conclude as in Theorem 2.2. QED.',
-  'Theorem 2.4 (Compact). P(a) by Parent.Theorem 1.4.'].join('\n');
-const options=displays(source,'0230',['2.1','2.2','2.3','2.4']);
+  'Theorem 2.4 (Compact). P(a) by Parent.Theorem 1.4.',
+  // The lemma stays visible even though its entire proof is omitted.
+  'Theorem 2.5 (Immediate). P(a).',
+  '# Part: Omittedheading',
+  'Step: Firstomitted. Conclude as in Theorem 2.1.',
+  'Step: Lastomitted. Conclude as in Parent.Theorem 1.3.',
+  'QED.'].join('\n');
+const options=displays(source,'02301',['2.1','2.2','2.3','2.4','2.5']);
 options.observationUses={source:options.depthClasses.source,steps:[['6.4','2.1']]};
 const snapshots=new Blob([JSON.stringify([parent])]).stream().pipeThrough(new CompressionStream('gzip'));
 const gzip=btoa(String.fromCharCode(...new Uint8Array(await new Response(snapshots).arrayBuffer())));
@@ -74,13 +80,15 @@ async function pdfWords(file){
 const tex=await files.tex.text(),pdf=await pdfWords(files.pdf);
 const failures=[];
 for(const [format,text] of [['LaTeX',tex.slice(tex.indexOf('\\mainmatter'),tex.indexOf('\\backmatter'))],['PDF',pdf]]){
-  for(const expected of ['Observation 2.1 (Small)','Proposition 2.2','Visibleparent','Theorem 2.3','Visiblelocal','Observation 2.4 (Compact)'])
+  for(const expected of ['Observation 2.1 (Small)','Proposition 2.2','Visibleparent','Theorem 2.3','Visiblelocal','Observation 2.4 (Compact)','Lemma 2.5 (Immediate)'])
     if(!text.includes(expected))failures.push(format+' lost '+expected);
-  for(const hidden of ['Privateheading','Privateproof','Privatelocal','Privateparent','Privatemeasured','Parent.Observation 1.3'])
+  for(const hidden of ['Privateheading','Privateproof','Privatelocal','Privateparent','Privatemeasured','Parent.Observation 1.3',
+    'Omittedheading','Firstomitted','Lastomitted'])
     if(text.includes(hidden))failures.push(format+' included '+hidden);
   if((text.match(/Parent\.Lemma 1\.4/g)||[]).length!==1)failures.push(format+' should retain only the visible lemma citation');
   if((text.match(/Conclude as in/g)||[]).length!==2)failures.push(format+' has an incorrect number of visible deductions');
+  if((text.match(/\bProof\./g)||[]).length!==2)failures.push(format+' should open only the two surviving proofs');
   if((text.match(/\bQED\b/g)||[]).length!==2)failures.push(format+' should close both surviving proofs')
 }
 assert(!failures.length,failures.join(', '));
-return {pdf:files.pdf.size,tex:files.tex.size,local:true,inherited:true,implicit:true,inline:true,sourceIntact:true};
+return {pdf:files.pdf.size,tex:files.tex.size,local:true,inherited:true,implicit:true,inline:true,fullyOmitted:true,sourceIntact:true};

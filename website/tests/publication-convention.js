@@ -22,6 +22,9 @@ const legacy=await adaPublicationView(source,[]);
 assert(JSON.stringify(book.verification)===JSON.stringify(legacy.verification),'Display changed the proof plan.');
 const theorem=model=>model.blocks.find(b=>b.runs?.some(r=>r.heading&&r.text?.includes('Theorem')));
 const shown=JSON.stringify(theorem(book));
+const formula=theorem(book).runs.find(r=>r.tex?.includes('\\forall'))?.tex;
+assert(formula?.startsWith('\\forall')&&formula.includes('(Q(y)\\Rightarrow P(y))'),
+  'Only the inner scope should be parenthesized. '+formula);
 assert(shown&&shown!==JSON.stringify(theorem(legacy)),'The legacy edition picked up Convention 1.');
 assert(shown===JSON.stringify(theorem(withTeX)),'LaTeX comment preview lost Convention 1.');
 
@@ -29,9 +32,13 @@ document.getElementById('content').innerHTML='<div class="wrap reading published
  '<div id="chapter-label"></div><div id="theory-contents"></div>'+
  '<div id="reading-status"></div><div id="reading-tools"></div><section id="article"></section></div>';
 history.replaceState(null,'','#item-2.1');
+document.documentElement.style.scrollBehavior='auto';
 showPublication({id:'child',raw},child);
 const entry=document.getElementById('item-2.1');
 entry.querySelector('[data-tool="proof"]').click();
+// Let initial anchor navigation finish. Scrolling dismisses an open preview.
+await document.fonts.ready;
+await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
 entry.querySelector('a.localref[href^="publication.html"]').click();
 await until(()=>document.querySelector('#referencePreview')?.innerText.includes('Parent result'));
 const popup=document.querySelector('#referencePreview .math');

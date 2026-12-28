@@ -120,10 +120,11 @@ assert(view.state.doc.toString()===lines.join('\n'),'Backspace deleted an invisi
 const panel=()=>q('.fitchPage');
 const fitch=n=>q('.fitchButton[data-proof="'+view.state.doc.line(n).from+'"]');
 assert(!fitch(6)&&!cm.textContent.includes('Conclude by Axiom 1.3'),'Observation proof still visible');
-fitch(8).click();
-await until(panel);
-assert(!panel().textContent.includes('Axiom 1.4'),'Hidden step still in Fitch proof');
+assert(!fitch(8)&&!cm.textContent.slice(0,cm.textContent.indexOf('1.7.')).includes('QED'),
+  'An entirely omitted proof still has a Fitch button or QED');
 id('showObservationSteps').click();
+await until(()=>fitch(8));
+fitch(8).click();
 await until(()=>panel()?.textContent.includes('Axiom 1.4'));
 assert(uses()>=2,'Revealing the full proof failed');
 return {roundTrip:data,proofClasses:equal.classes,cleared:true,implicit:true,protected:true};

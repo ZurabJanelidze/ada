@@ -97,7 +97,7 @@ def check(tmp, results):
             assert r'\forall' in statement and r'\Rightarrow' in statement and 'for any' not in statement, statement
             assert 'For any ' in symbolic and ' if ' in symbolic and ' then ' in symbolic, symbolic
             assert r'\forall' not in symbolic and r'\Rightarrow' not in symbolic, symbolic
-            assert 'Theorem1.2.Foranyx,ifP(x)then(∀y(Q(y)⇒P(y))).' in text, text
+            assert 'Theorem1.2.Foranyx,ifP(x)then∀y(Q(y)⇒P(y)).' in text, text
             assert 'Theorem1.3.Foranyx,ifP(x)thenP(x).' in text, text
         else:
             assert 'for any ' in statement and r'\forall' not in statement and r'\Rightarrow' not in statement, statement

@@ -7,35 +7,63 @@ function currentReading(reading,doc=editor?.state.doc){
  return !!reading&&reading.doc===doc&&reading.owner===active&&reading.context===importSet&&
    reading.selected===sources&&reading.boolean===active.boolean
 }
-// While a new proof is being written, earlier references must still
-// accept their displayed names. Carry only the unchanged source prefix
-// across edits, never across a file load or an inheritance change.
-const pendingRankPrefixes=new WeakMap();
-function rankPrefix(rows){
- const prefix=pendingRankPrefixes.get(rows);
- if(prefix?.choice===active?.displays?.depthClasses&&prefix?.context===importSet&&prefix?.owner===active)
-   return prefix
+// Moving a paragraph must not discard the presentation of later results.
+// Match by the surviving source positions, never by a reused statement number.
+// These pending labels are only for display until scores arrive.
+const pendingRanks=new WeakMap();
+function pendingRankData(rows){
+ const data=pendingRanks.get(rows);
+ if(data&&data.owner===active&&data.context===importSet&&data.choice===active.displays.depthClasses)return data
 }
-function retainRankPrefix(tr){
+function retainRanks(tr){
+ if(!tr.docChanged)return;
  const choice=active?.displays?.depthClasses;
- if(!choice||!tr.docChanged||!(tr.isUserEvent('input')||tr.isUserEvent('delete')||nbInput(tr)))return;
- const prior=structure(tr.startState.doc).rows,labels=displayNumbering(prior).depthLabels;
- if(!labels?.size)return;
- const rows=changedStructure(tr).rows,kept=new Map(),measured=Object.create(null);
- const uses=viewScores?.rows===prior&&currentReading(viewScores,tr.startState.doc)?
-   viewScores.result?.stepUses:rankPrefix(prior)?.measured;
- for(let i=0;i<rows.length&&i<prior.length;i++){
-   const r=rows[i],old=prior[i];
-   if(r.line.text!==old.line.text||r.stamp!==old.stamp||r.n!==old.n)break;
-   if(labels.has(r.stamp)&&depthClassifiable(r))kept.set(r.stamp,labels.get(r.stamp));
-   if(uses)for(const step of r.steps||[r])if(uses[step.n])measured[step.n]=uses[step.n]
+ if(!choice&&![...importedSource.values()].some(s=>importsWithObservations.has(s)))return;
+ const doc=tr.startState.doc,prior=structure(doc).rows,oldLabels=displayNumbering(prior).depthLabels;
+ const rows=changedStructure(tr).rows,labels=new Map();
+ const uses=measuredStepUses(prior),saved=!uses&&active.displays.observationUses;
+ const recorded=saved&&saved.source===depthDisplaySource(prior)?new Map(saved.steps):null;
+ const positions=[];
+ tr.changes.iterGaps((a,b,size)=>{
+   if(size)positions.push({from:a,to:a+size,delta:tr.newDoc.lineAt(b).number-doc.lineAt(a).number})
+ });
+ const moved=new Map(),steps=[];
+ let j=0;
+ for(const [i,old] of prior.entries()){
+   const label=oldLabels?.get(old.stamp);
+   if(!label&&(!uses&&!recorded||!old.depth))continue;
+   const pos=old.line.from+old.line.text.search(/\S|$/);
+   while(j<positions.length&&positions[j].to<=pos)j++;
+   if(j===positions.length)break;
+   const span=positions[j],row=rows[i+span.delta];
+   if(pos<span.from||!row||row.cmd!==old.cmd)continue;
+   const same=row.line.text===old.line.text;
+   if(label&&depthClassifiable(row)&&depthClassifiable(old)&&
+      (same||row.stamp!==old.stamp&&row.name===old.name&&citationBody(row).s===citationBody(old).s)){
+     labels.set(row.stamp,label);
+     if(label==='Observation')moved.set(String(old.n),String(row.n))
+   }
+   if(!same||!old.depth||!uses&&!recorded)continue;
+   const before=old.steps||[old],after=row.steps||[row];
+   if(before.length!==after.length)continue;
+   for(let k=0;k<before.length;k++){
+     const n=before[k].n;
+     if(uses?.[n]||recorded?.has(n))steps.push([n,after[k].n])
+   }
  }
- if(kept.size)pendingRankPrefixes.set(rows,{context:importSet,owner:active,choice,labels:kept,measured})
+ const measured=Object.create(null);
+ const addresses=recorded&&new Map([...observedAddresses(prior,oldLabels)].map(([n,stamp])=>[stamp,n]));
+ for(const [n,next] of steps){
+   const refs=uses?.[n]||[addresses.get(recorded.get(n))];
+   const shifted=refs.map(id=>moved.get(id)||(/^[A-Za-z_]/.test(id)?id:null)).filter(Boolean);
+   if(shifted.length)measured[next]=shifted
+ }
+ pendingRanks.set(rows,{context:importSet,owner:active,choice,labels,measured})
 }
 function theoryDepthLabels(rows){
  if(!active?.displays?.depthClasses)return null;
  if(rows===viewScores?.rows&&currentReading(viewScores))return viewScores.labels;
- return rankPrefix(rows)?.labels||savedDepthLabels(rows)
+ return pendingRankData(rows)?.labels||savedDepthLabels(rows)
 }
 function theoryMarginScore(doc,i){
  if(!scoresVisible)return;
@@ -166,7 +194,7 @@ function requestCurrentScores(){
 }
 const {depthBand}=ADAArgumentComplexity;
 function measuredStepUses(rows){
- return rows===viewScores?.rows&&currentReading(viewScores)?viewScores.result?.stepUses:rankPrefix(rows)?.measured
+ return rows===viewScores?.rows&&currentReading(viewScores)?viewScores.result?.stepUses:pendingRankData(rows)?.measured
 }
 function measuredObservations(reading,assigned){
  if(!reading.result.stepUses)return;
