@@ -45,6 +45,44 @@ assert(space.graph.direction==='inheritors'&&space.graph.nodes.get(space.graph.r
 space.actions.select(['cycles']);
 el('complexity').click();await frame();
 assert(el('chart-book').value==='cycles','Rank the selected inheritor');
+// A long ranking exercises subpixel columns on a phone without having
+// to load a published theory. The two metrics reverse the order.
+const nodes=new Map([['long',{kind:'root',docId:'long',label:'Long ranking'}]]);
+for(let j=0;j<364;j++)nodes.set(j,{id:j,docId:'long',declaration:true,kind:'theorem',
+  label:'Theorem 1.'+(j+1),text:j%2?'odd':'even',proofUnits:364-j,statementUnits:j+1,complexityUnits:365});
+ADAArgumentChart.open({graph:{root:'long',nodes},docId:'long',jump(){}});
+await frame();
+const pane=document.querySelector('.ac-scroll'),fit=el('chart-fit');
+const visible=i=>{
+  const b=bar(i).getBoundingClientRect(),p=pane.getBoundingClientRect();
+  return b.width>0&&b.left>=p.left-1&&b.right<=p.right+1;
+};
+function fitted(count){
+  assert(fit.getAttribute('aria-pressed')==='true','Fit all stays active');
+  assert(visible(0)&&visible(count-1)&&!bar(count),'Show every column including both endpoints');
+  assert(pane.scrollWidth<=pane.clientWidth&&el('chart').scrollWidth<=el('chart').clientWidth,'No horizontal overflow');
+}
+const width=pane.scrollWidth,height=bar(290).firstChild.getBoundingClientRect().height;
+el('chart-zoom-out').click();await frame();
+assert(pane.scrollWidth<width,'Zoom out narrows the ranking');
+fit.click();await frame();fitted(364);
+bar(0).dispatchEvent(new KeyboardEvent('keydown',{key:'End',bubbles:true}));await frame();
+const score=bar(363).querySelector('.ac-fill span').getBoundingClientRect();
+assert(score.width>0&&score.right<=pane.getBoundingClientRect().right+1,'Last score is visible in the compact view');
+const dialog=el('chart');
+dialog.style.width='80vw';await frame();fitted(364);
+dialog.style.removeProperty('width');await frame();fitted(364);
+bar(290).click();el('chart-zoom-in').click();await frame();
+assert(pane.scrollWidth>pane.clientWidth&&visible(290)&&bar(290).getAttribute('aria-pressed')==='true',
+  'Zoom in keeps the selected bar in view');
+assert(bar(290).firstChild.getBoundingClientRect().height===height,'Horizontal zoom preserves bar height');
+el('chart-reset').click();await frame();
+assert(pane.scrollWidth===width&&visible(290),'Restore the original width at the selection');
+fit.click();await frame();fitted(364);
+const filter=el('chart-find');
+filter.value='even';filter.dispatchEvent(new Event('input'));await frame();fitted(182);
+document.querySelector('[data-metric="statementUnits"]').click();await frame();fitted(182);
+filter.value='';filter.dispatchEvent(new Event('input'));await frame();fitted(364);
 el('chart-close').click();el('overview').click();el('complexity').click();await frame();
 assert(document.documentElement.scrollWidth<=innerWidth,'No viewport overflow');
 assert(el('chart').getBoundingClientRect().width<=innerWidth,'Chart fits on screen');

@@ -5,6 +5,7 @@
   const numbers=new Intl.NumberFormat('en',{minimumFractionDigits:2,maximumFractionDigits:2});
   const format=n=>numbers.format(n/100);
   const metrics={proofUnits:'Proof',statementUnits:'Statement',complexityUnits:'Total'};
+  const columnWidth=58;
   const measured=n=>Number.isSafeInteger(n)&&n>=0;
   const element=(tag,text='',css='')=>{
     const el=document.createElement(tag);
@@ -42,9 +43,17 @@
         <div class="ac-legend">
           <h3 id="am-chart-axis"></h3>
           <span><i></i>Theorems</span><span><i class="ac-axiom"></i>Axioms</span>
-          <div id="am-chart-nav">
-            <button aria-label="Previous bars">${icon('back',16)}</button>
-            <button aria-label="Next bars">${icon('arrow',16)}</button>
+          <div class="ac-tools">
+            <div class="ac-zoom" role="group" aria-label="Horizontal zoom">
+              <button id="am-chart-zoom-out" title="Zoom out horizontally" aria-label="Zoom out horizontally">${icon('minus',17)}</button>
+              <button id="am-chart-reset" title="Reset horizontal zoom" aria-label="Reset horizontal zoom">100%</button>
+              <button id="am-chart-zoom-in" title="Zoom in horizontally" aria-label="Zoom in horizontally">${icon('plus',17)}</button>
+              <button id="am-chart-fit" title="Fit all bars to the chart" aria-pressed="false">Fit all</button>
+            </div>
+            <div id="am-chart-nav">
+              <button aria-label="Previous bars">${icon('back',16)}</button>
+              <button aria-label="Next bars">${icon('arrow',16)}</button>
+            </div>
           </div>
         </div>
         <div class="ac-area">
@@ -70,8 +79,11 @@
     const book=get('#am-chart-book'),search=get('#am-chart-find'),plot=get('.ac-plot'),
       grid=get('.ac-grid'),bars=get('.ac-bars'),scroller=get('.ac-scroll'),
       list=get('.ac-list'),rows=get('tbody'),nav=get('#am-chart-nav'),
-      prev=nav.firstElementChild,next=nav.lastElementChild;
+      prev=nav.firstElementChild,next=nav.lastElementChild,
+      zoomOut=get('#am-chart-zoom-out'),zoomIn=get('#am-chart-zoom-in'),
+      reset=get('#am-chart-reset'),fit=get('#am-chart-fit');
     let metric='proofUnits',items=[],index=-1,waiting=false,manual=false;
+    let zoom=1; // null keeps the entire ranking fitted as the viewport or data changes.
     const books=new Map();
     function collect(preferred){
       const groups=new Map();
@@ -101,10 +113,68 @@
     }
     function navigation(){
       const end=scroller.scrollWidth-scroller.clientWidth;
-      nav.hidden=end<=1;
       prev.disabled=scroller.scrollLeft<=1;
       next.disabled=scroller.scrollLeft>=end-1;
+      if(index>=0&&bars.classList.contains('ac-compact')){
+        // The selected score extends beyond a narrow column. Keep it
+        // inside the plot even for the first or last declaration.
+        const bar=bars.children[index],label=bar.querySelector('.ac-fill span');
+        const pane=scroller.getBoundingClientRect(),column=bar.getBoundingClientRect();
+        const x=column.left+column.width/2,half=label.getBoundingClientRect().width/2+1;
+        const offset=Math.max(pane.left+half,Math.min(pane.right-half,x))-x;
+        label.style.setProperty('--ac-offset',x>=pane.left&&x<=pane.right?offset+'px':'0px');
+      }
     }
+    function fitZoom(){
+      return scroller.clientWidth/(columnWidth*items.length);
+    }
+    function layout(){
+      const count=items.length;
+      fit.setAttribute('aria-pressed',String(zoom===null));
+      fit.disabled=reset.disabled=zoomOut.disabled=zoomIn.disabled=!count;
+      if(!count){navigation();return}
+      const full=fitZoom(),ratio=zoom??Math.min(full,1);
+      bars.style.minWidth=zoom===null?'0':count*columnWidth*zoom+'px';
+      reset.textContent=(ratio<.01?'<1':Math.round(100*ratio))+'%';
+      zoomOut.disabled=zoom===null||zoom<=full;
+      zoomIn.disabled=Math.max(ratio,full)>=2;
+      // Thin the labels, never the data. Every declaration still has its
+      // own button, keyboard position, title and exact score in the list.
+      const width=bars.getBoundingClientRect().width/count;
+      bars.classList.toggle('ac-compact',width<48);
+      bars.classList.toggle('ac-dense',width<12);
+      bars.classList.toggle('ac-continuous',width<3);
+      for(const bar of bars.querySelectorAll('.ac-tick'))bar.classList.remove('ac-tick');
+      if(width<48){
+        const stride=Math.ceil(columnWidth/width);
+        for(let j=Math.floor(stride/2);(j+.5)*width<=count*width-27;j+=stride)
+          bars.children[j]?.classList.add('ac-tick');
+      }
+      navigation();
+    }
+    function setZoom(value){
+      if(!items.length)return;
+      // Keep the selected bar in view. If the user paged away from the
+      // selection, zoom the part of the ranking they are looking at.
+      const center=scroller.scrollLeft+scroller.clientWidth/2;
+      const selected=(index+.5)/items.length;
+      const anchor=Math.abs(selected*bars.offsetWidth-center)<=scroller.clientWidth/2
+        ?selected:center/bars.offsetWidth;
+      zoom=value;
+      layout();
+      scroller.scrollLeft=anchor*bars.offsetWidth-scroller.clientWidth/2;
+      navigation();
+    }
+    zoomOut.onclick=()=>{
+      const target=zoom>1?Math.max(1,zoom/1.5):zoom/1.5;
+      setZoom(target<=fitZoom()?null:target);
+    };
+    zoomIn.onclick=()=>{
+      const current=Math.max(zoom??0,fitZoom());
+      setZoom(Math.min(current<1?1:2,current*1.5));
+    };
+    fit.onclick=()=>setZoom(zoom===null?1:null);
+    reset.onclick=()=>setZoom(1);
     function caption(n){
       const result=score(n,metric);
       return n.label+' · '+(result==='No proof'?result:metrics[metric]+' '+result);
@@ -138,6 +208,7 @@
         else if(bottom>list.scrollTop+list.clientHeight)list.scrollTop=bottom-list.clientHeight;
       }
       if(origin==='keys')bar.focus({preventScroll:true});
+      navigation();
     }
     function render(keep){
       // Opening during measurement should still lead with the highest
@@ -210,8 +281,8 @@
       }
       get('.ac-count').textContent=summary.join('  ·  ').replaceAll(' (','\u00a0(');
       scroller.scrollLeft=list.scrollTop=0;
+      layout();
       select(Math.max(0,items.findIndex(n=>n.id===selected)),'initial');
-      navigation();
     }
     book.onchange=()=>render(false);
     search.oninput=()=>render(false);
@@ -236,7 +307,7 @@
     prev.onclick=()=>scroller.scrollLeft-=scroller.clientWidth*.85;
     next.onclick=()=>scroller.scrollLeft+=scroller.clientWidth*.85;
     scroller.onscroll=navigation;
-    const observer=new ResizeObserver(navigation);
+    const observer=new ResizeObserver(layout);
     observer.observe(scroller);
     // The mapper has its own Escape shortcut for leaving full screen.
     dialog.onkeydown=e=>{if(e.key==='Escape')e.stopPropagation()};

@@ -37,10 +37,14 @@ body:has(#am-chart[open]){overflow:hidden}
 .ac-legend span{gap:6px}
 .ac-legend i{width:9px;height:9px;background:var(--ac-color);border-radius:2px}
 .ac-axiom{--ac-color:var(--ac-red)}
-#am-chart-nav{gap:2px}
-#am-chart-nav button{display:grid;place-items:center;width:30px;height:28px;border-radius:6px;background:#2b3451}
-#am-chart-nav button:disabled{opacity:.36;cursor:default}
-#am-chart-nav button:enabled:hover{background:#434d6a}
+.ac-tools,.ac-zoom,#am-chart-nav{display:flex;align-items:center;gap:2px}
+.ac-tools{gap:12px;color:#f2f4ff}
+.ac-tools button{display:grid;place-items:center;width:30px;height:28px;border-radius:6px;background:#2b3451;font-size:12px}
+.ac-tools button:disabled{opacity:.36;cursor:default}
+.ac-tools button:enabled:hover{background:#434d6a}
+#am-chart-reset{width:48px;font-variant-numeric:tabular-nums}
+#am-chart-fit{width:auto;padding:0 11px;margin-left:6px;font-weight:600;white-space:nowrap}
+#am-chart-fit[aria-pressed=true]{background:#e3eaff;color:#121a34}
 .ac-area{position:relative;min-width:0}
 .ac-grid{
   position:absolute;inset:24px 0 auto 0;height:var(--ac-height);pointer-events:none;
@@ -54,11 +58,12 @@ body:has(#am-chart[open]){overflow:hidden}
   padding-bottom:4px;overscroll-behavior-x:contain
 }
 .ac-bars{
-  display:flex;position:relative;width:100%;height:calc(var(--ac-height) + 60px);
-  align-items:flex-start;padding-top:24px
+  display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);
+  position:relative;width:100%;height:calc(var(--ac-height) + 60px);
+  align-items:start;padding-top:24px;overflow:clip
 }
 .ac-bar{
-  position:relative;display:flex;flex:1 0 58px;justify-content:center;align-items:flex-end;
+  position:relative;display:flex;min-width:0;justify-content:center;align-items:flex-end;
   height:var(--ac-height);color:#d8deef;isolation:isolate
 }
 .ac-bar:before{content:"";position:absolute;inset:-20px 2px -29px;z-index:-1;border-radius:6px}
@@ -75,6 +80,24 @@ body:has(#am-chart[open]){overflow:hidden}
 .ac-bar[aria-pressed=true]{color:white;font-weight:650}
 .ac-bar[aria-pressed=true] .ac-label{color:var(--ac-color)}
 .ac-bar[aria-pressed=true] .ac-fill:not(.ac-missing){box-shadow:0 0 0 2px #fff}
+.ac-compact .ac-fill span,.ac-compact .ac-bar:not(.ac-tick) .ac-label{display:none}
+.ac-compact .ac-bar[aria-pressed=true]{z-index:2}
+.ac-compact .ac-bar[aria-pressed=true] .ac-fill span{
+  display:block;transform:translateX(var(--ac-offset,0));background:#252f4c;color:white;
+  padding:1px 5px;border-radius:4px;font-size:11px;pointer-events:none
+}
+.ac-compact .ac-label{max-width:54px;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
+.ac-compact .ac-fill{width:76%;border-radius:2px 2px 0 0}
+.ac-compact .ac-missing{height:0;border-bottom:2px dotted var(--ac-color)}
+.ac-dense .ac-fill{width:86%;border-radius:0}
+.ac-continuous .ac-fill{width:100%}
+.ac-dense .ac-bar:before{inset:-15px 0 0;border-radius:0}
+.ac-dense .ac-bar[aria-pressed=true] .ac-fill:not(.ac-missing){box-shadow:none}
+.ac-dense .ac-bar:is(:hover,[aria-pressed=true]) .ac-fill{background:white}
+.ac-dense .ac-bar:is(:hover,[aria-pressed=true]):after{
+  content:"";position:absolute;top:calc(100% + 2px);border:4px solid transparent;
+  border-top:0;border-bottom:5px solid white;pointer-events:none
+}
 .ac-empty{display:grid;place-items:center;height:calc(var(--ac-height) + 60px);font-size:14px}
 .ac-detail{padding:14px var(--ac-pad);justify-content:space-between;gap:16px}
 .ac-source{min-width:0;overflow-wrap:anywhere}
@@ -122,10 +145,13 @@ body:has(#am-chart[open]){overflow:hidden}
   .ac-list th:nth-child(n+3){width:18%}
   .ac-list th{font-size:11px}
 }
+@media(max-width:590px){
+  .ac-legend{height:auto;display:flex;flex-wrap:wrap;gap:8px 10px}
+  .ac-legend h3{font-size:13px}
+  .ac-tools{width:100%;justify-content:space-between;gap:4px}
+  .ac-tools button{height:32px}
+}
 @media(max-width:520px){
-  .ac-legend{height:auto;display:grid;grid-template-columns:auto 1fr auto;gap:4px 12px}
-  .ac-legend h3{grid-column:1/3;font-size:13px}
-  #am-chart-nav{grid-column:3;grid-row:1/3}
   .ac-list table{min-width:0}
   .ac-list th,.ac-list td{padding-inline:4px}
   .ac-list th:first-child{width:46px}
