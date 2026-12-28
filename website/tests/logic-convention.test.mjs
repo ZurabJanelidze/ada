@@ -458,3 +458,45 @@ test('Leo inherits implicit inputs from the statement at both ends of a proof',a
     }
   }
 });
+
+test('Leo closes nested arguments without repeating the visible derivation',async()=>{
+  const source=[
+    'Theorem 1.1 (transport). For any a, b, X(), if a = b then (X(a) iff X(b)).',
+    'Theorem 1.2. For any p, q, we have ((p = q) iff (for any P(), we have (P(p) ⇔ P(q)))).',
+    'Let p, q be arbitrary. Assume p = q. Let P() be arbitrary. '+
+    'Conclude by transport with p, q, P(): P(p) iff P(q). '+
+    'We have shown that for any P(), we have (P(p) iff P(q)). '+
+    'We have shown that if p = q then (for any Q(), we have (Q(p) iff Q(q))). '+
+    '[1.2.7] Assume for any P(), we have (P(p) iff P(q)). '+
+    'Let F() be such that F(p). Conclude by [1.2.7] with F(): F(q). '+
+    'We have shown p = q. We have shown that if (for any T(), we have (T(p) iff T(q))) then p = q. '+
+    'Conclude p = q iff for any P(), we have (P(p) iff P(q)). '+
+    'We have shown that for any p, q, we have (p = q iff for any P(), we have (P(p) iff P(q))). QED.'
+  ].join('\n');
+  const read=async(text,writer='leo',confirmed=true)=>{
+    const raw=file(text,{writer,renderAll:true,writerProofs:proofHint(text,confirmed?['1.2']:[])});
+    const book=await display(raw);
+    assert.equal(JSON.stringify(book.verification),JSON.stringify((await verify(raw)).verification));
+    return content(book,'proof').join('')
+  };
+  const prose=await read(source);
+  assert.match(prose,/LetP\(\)bearbitrary\.Bytransport,weobtainP\(p\)iffP\(q\)\.\(Assumption1\)Conversely,supposethat/);
+  assert.match(prose,/ByAssumption1,weobtainF\(q\)\.Thisshowsthatp=q\.Thusp=qiff/);
+  assert.doesNotMatch(prose,/Henceif|Hencethefollowing|ThisshowsthatP/);
+  assert.match(await read(source,'anna'),/Wehaveshown/);
+  assert.match(await read(source,'leo',false),/ThisshowsthatP/);
+  for(const altered of [
+    source.replace('Let P() be','Let W() be'),
+    source.replace(': P(p) iff P(q)',': P(q) iff P(p)'),
+    source.replace('We have shown that for any P()', '[1.2.5] We have shown that for any P()'),
+    source.replace('. We have shown that for any P()', '.\nWe have shown that for any P()')
+  ])assert.match(await read(altered),/ThisshowsthatP/,altered);
+  // A different free variable, antecedent or arity really changes the result.
+  for(const altered of [
+    source.replace('Q(p) iff Q(q)','Q(p) iff Q(r)'),
+    source.replace('if p = q then','if p = r then'),
+    source.replace('for any Q()','for any Q(,)'),
+    source.replace('Conclude p = q iff','Conclude by @4.6: p = q iff')
+  ])assert.match(await read(altered),/Henceif/,altered)
+});
+

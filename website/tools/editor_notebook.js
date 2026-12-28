@@ -477,8 +477,19 @@ class Notebook{
        let at=after;
        if(at<0)at=model.blocks.findLastIndex(b=>b.nbFrom!=null)+1;
        const text=this.edit.node.textContent;
-       const firstIndent=active.displays.writer!=='leo'||model.blocks[at-1]?.kind==='comment';
-       model.blocks.splice(at,0,{kind:'comment',temporary:!text,nbFrom:i,nbTo:i,indent:0,firstIndent,runs:[{text:text||'·'}]})
+       const leo=active.displays.writer==='leo',context=this.edit.context;
+       const proof=leo&&context.inside&&!context.explicitComment;
+       let firstIndent=!leo||model.blocks[at-1]?.kind==='comment';
+       if(proof){
+         // Enter creates an empty line before it has a printable step.
+         // Preserve the proof margin and count paragraphs across part titles.
+         let j=at-1;
+         while(model.blocks[j]?.kind==='proofHeading')j--;
+         const prior=model.blocks[j];
+         firstIndent=prior?.kind==='proof'&&rows[prior.nbFrom]?.cmd!=='proof'
+       }
+       const indent=proof?Math.min(10,1.5*(rows[i]?.depth||1)):0;
+       model.blocks.splice(at,0,{kind:proof?'proof':'comment',temporary:!text,nbFrom:i,nbTo:i,indent,firstIndent,runs:[{text:text||'·'}]})
      }
      if(single){
        const block=model.blocks.find(b=>b.nbFrom===region.key);

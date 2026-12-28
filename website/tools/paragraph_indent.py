@@ -19,16 +19,49 @@ def install(html, once, *, editor=False):
        add('comment',rich(firstIndent?words.slice(prefix.length):words),{firstIndent});
        break
      }""")
-    anchor = '   if(row.stamp||row.paragraph)words=dest(row)+words;'
-    change(anchor, anchor + r"""
-   if(!first&&row.paragraph&&(active.displays.writer!=='leo'||lines.at(-1)?.startsWith('\\adaproofstep{'))&&row.steps?.some(s=>s.cmd!=='qed'))
-     words='\\adaindent{}'+words;""")
+    # Part headings can start a proof or interrupt it. Count the actual
+    # paragraphs in the proof, independently of those intervening headings.
+    change(' let proofEnd=-1;', ' let proofEnd=-1,proofBody=false;')
+    change('       if(first)proofEnd=proofRanges.get(i);',
+           '       if(first){proofEnd=proofRanges.get(i);proofBody=false}')
+    anchor = '   if(first)proofEnd=Math.max(i,proofRanges.get(i));'
+    change(anchor, r"""   if(first){proofEnd=Math.max(i,proofRanges.get(i));proofBody=false}
+   const paragraph=row.paragraph?row.steps?.some(s=>s.cmd!=='qed'):row.cmd!=='proof'&&row.cmd!=='qed';
+   if(active.displays.writer==='leo'){
+     if(i<=proofEnd&&paragraph){
+       if(proofBody)words='\\adaindent{}'+words;
+       proofBody=true
+     }
+   }else if(!first&&row.paragraph&&paragraph)words='\\adaindent{}'+words;""")
     change("       add(m[1]==='adastep'?'paragraph':'proof',rich(group()),{indent});",
            r"""       const words=group(),prefix='\\adaindent{}',firstIndent=words.startsWith(prefix);
        const runs=rich(firstIndent?words.slice(prefix.length):words);
        add(m[1]==='adastep'?'paragraph':'proof',runs,firstIndent?{indent,firstIndent}:{indent});""")
     if not editor:
         return html
+
+    # Source uses one CodeMirror line per paragraph. A first-line indent
+    # leaves soft wraps and the original source offsets unchanged.
+    anchor = 'function visualDecorations(view){'
+    change(anchor, r"""function leoSourceParagraph(rows,i,doc){
+ const row=rows[i],group=row.paragraph;
+ if(!row.depth||row.cluster||!row.line.text.trim())return false;
+ if(!group){
+   if(row.cmd==='proof'||row.cmd==='qed'||rows[row.owner]?.cmd!=='proof')return false;
+   for(let j=i-1;j>row.owner;j--)if(rows[j].cmd&&rows[j].cmd!=='proof')return true;
+   return false
+ }
+ if(!row.steps.some(s=>s.cmd!=='qed'&&!s.sectionMarker))return false;
+ const first=group.steps.find(s=>!s.sectionMarker&&(!s.comment||s.announcement)&&
+   !(s===group.steps[0]&&s.cmd==='assume'&&rows[s.physical].steps.length===1&&group.closed&&
+     writerProofInputs(rows[group.claim],group.steps,visualEnv(s.physical,'',doc))));
+ return first&&first.physical<i
+}
+""" + anchor)
+    anchor = '     // A citation often shares a paragraph with the assumption it uses.'
+    change(anchor, """     if(active.displays.writer==='leo'&&row.line.from>=visible.from&&leoSourceParagraph(rows,i,doc))
+       ranges.push(Decoration.line({attributes:{style:'text-indent:1.5em'}}).range(row.line.from));
+""" + anchor)
 
     # The first line alone has less room. A display still has the entire
     # measure, and a continuation on the next page never restarts the indent.

@@ -45,7 +45,16 @@ def mapping_patch(html, once):
          if(s.words===undefined||s.from<from||s.to<s.from)continue;
          let list=notebook.caretRuns.get(unit.i);
          if(!list)notebook.caretRuns.set(unit.i,list=[]);
-         list.push({from:base+s.from,to:base+s.to,words:s.words})
+         list.push({from:base+s.from,to:base+s.to,words:s.words});
+         // Elided sentences should not leave extra caret positions in
+         // the single space between two visible sentences. Keep their
+         // original separators as independent reversible source ranges.
+         if(unit.step&&env?.writer==='leo'&&s.words===''&&s.from===0&&s.to===raw.length){
+           const after=base+s.to;
+           let end=after;
+           while(row.line.text[end]===' '||row.line.text[end]==='\\t')end++;
+           if(end>after)list.push({from:after,to:end,words:''})
+         }
        }
      }
    }

@@ -81,7 +81,23 @@ function writerConditional(text){
  const arrow=writerSplit(value,/[()[\]]|\b(?:iff|implies)\b|[⇒⇔]/gi);
  if(arrow.length===2&&/^(?:implies|⇒)/i.test(value.slice(arrow[0].length).trimStart()))return arrow
 }
-function writerBranch(steps,index,claim){
+// A closing line often changes only the spelling of a connective or the
+// name of a bound variable. Never equate different free names or treat a
+// user-defined ⇔ as the logical connective.
+function writerSameAssertion(left,right,env){
+ const key=text=>{
+   const s=writerProposition(text);
+   return env?.firstOrder?.has('[] ⇔ []')&&!/[\[\]{}$\x60"\\]/.test(s)?
+     s.replace(/\s*⇔\s*/g,' iff '):s
+ };
+ const a=key(left),b=key(right);
+ if(!a||!b)return false;
+ if(a===b)return true;
+ return /^for (?:any|all) /i.test(a)&&/^for (?:any|all) /i.test(b)&&
+   writerBoundSpelling(a,b,new Set(env?.pins))===a
+}
+
+function writerBranch(steps,index,claim,env){
  const current=steps[index],previous=steps[index-1];
  if(current?.cmd!=='assume'||!previous?.close||!claim)return '';
  const given=writerGiven(current);
@@ -91,7 +107,7 @@ function writerBranch(steps,index,claim){
  const first=writerGiven(prior);
  if(!first)return '';
  const pair=writerEquivalence(citationBody(claim).s);
- if(pair.length===2&&first===writerProposition(pair[0])&&given===writerProposition(pair[1]))return 'reverse';
+ if(pair.length===2&&writerSameAssertion(first,pair[0],env)&&writerSameAssertion(given,pair[1],env))return 'reverse';
  function consequence(step){
    const at=steps.indexOf(step);
    const end=steps.slice(at+1).find(t=>t.close&&String(t.path)===String(step.path));
@@ -148,7 +164,7 @@ function writerLawClause(unit,{from,to},role,edits){
 }
 function writerPrefix(s,env,edits,phrase){
  const {raw,body,from,step,claim,confirmed,steps,index}=s;
- const leo=env.writer==='leo',branch=leo&&confirmed&&writerBranch(steps,index,claim);
+ const leo=env.writer==='leo',branch=leo&&confirmed&&writerBranch(steps,index,claim,env);
  for(const edit of edits){
    if(!edit.words||!edit.words.includes('we are given'))continue;
    edit.words=edit.words.replace(/ we are given/,'');
@@ -382,46 +398,85 @@ function writerCitations(s,env,edits,phrase){
    if(/^(?: (?:keeping|taking) \d+(?:, *\d+)*)+$/.test(raw.slice(t.to,end)))replace(t.to,end,'')
  }
 }
-// A case ending "if P then Q" merely recaps the case when it opened
-// with P and the preceding deduction explicitly produced Q in that
-// scope. Only suppress it for matched, adjacent branches with one goal.
-function writerCaseRecap(s,value,visible){
- const {steps,index,step,prev,claim}=s;
- if(prev.close||String(prev.path)!==String(step.path))return false;
- const pair=writerConditional(value);
- if(!pair||step.physical!==prev.physical)return false;
- const start=steps.findIndex(t=>t.cmd==='assume'&&String(t.path)===String(step.path));
- if(start<0||start>=index||!visible(steps[start])||writerGiven(steps[start])!==writerProposition(pair[0]))return false;
- if(writerBranch(steps,index+1,claim)!=='case'&&writerBranch(steps,start,claim)!=='case')return false;
- const result=prev.raw.replace(/^(?:\[[\d.]+\]\s*)?Conclude (?:by .*?:\s+)?/i,'');
- return result!==prev.raw&&writerProposition(result)===writerProposition(pair[1])
+// Keep the destination of a cited closing step even if it has no label.
+// Cache only within the parsed paragraph, whose step identities change
+// with the manuscript. A bare @address may bypass the citation parser.
+const writerCitedSteps=new WeakMap();
+function writerCitedClosing(s){
+ if(s.next?.cmd==='qed')return false;
+ const {steps,step,rows,i}=s;
+ let cited=writerCitedSteps.get(steps);
+ if(!cited){
+   cited=new Set();
+   let scope;
+   for(const t of steps){
+     for(const tag of t.tags||[])cited.add(tag.num);
+     for(const [ref] of t.raw.matchAll(/@\d+(?:\.\d+)*/g))cited.add(ref);
+     if(t.comment||t.waiting||t.malformed)continue;
+     const hits=resolvedSites.get(t)||referenceSites(scope??=stepContext(rows,rows[i].paragraph),t.index);
+     for(const h of hits)if(h.target)cited.add(h.target.ref)
+   }
+   writerCitedSteps.set(steps,cited)
+ }
+ return cited.has(step.stamp)||cited.has('@'+step.n)
 }
-// Consecutive closings of nested arguments can repeat exactly the
-// expression just established. Retain it once, at its first occurrence.
-// Never move a closing across a paragraph, a citation or a changed result.
-function writerRepeatedClosing(s,value,visible){
+// Compare the explicit conclusion, never a citation title, search hint
+// or implicit "as in" result. Use the parser's top-level colon.
+function writerStatedResult(step){
+ if(step?.cmd!=='conclude'||step.malformed||step.waiting||step.hidden||step.comment)return;
+ const text=step.raw.replace(/^\[[\d.]+\]\s*/,'');
+ if(step.close)return text.match(/^We have shown (?:that )?(.+)\.$/i)?.[1];
+ const body=text.match(/^Conclude (.+)\.$/i)?.[1];
+ if(!body||/^(?:as in|from) /i.test(body))return;
+ if(!/^by /i.test(body))return body;
+ const colon=conclusionColon(body);
+ if(colon>=0)return body.slice(colon+1).trim()
+}
+// The reader has already seen the introduction and the deduction. Suppress
+// only the one scope being discharged. A previous closing can supply the
+// result of that scope, so nested discharges are checked one at a time.
+function writerRepeatedClosing(s,value,visible,env){
  const {steps,index,step,prev,next,claim}=s;
- if(!prev.close||prev.physical!==step.physical||
-    String(prev.path?.slice(0,-1))!==String(step.path))return false;
- if(!next?.close&&next?.cmd!=='qed'&&!writerBranch(steps,index+1,claim))return false;
- const opening=steps.find(t=>t.cmd==='assume'&&String(t.path)===String(step.path));
- if(!opening||!visible(opening))return false;
- const earlier=prev.raw.match(/^(?:\[[\d.]+\]\s*)?We have shown (?:that )?(.+)\.$/i);
- if(!earlier)return false;
- const normalized=value.slice(0,-1).replace(/^(for any \p{L}[₀-₉′]*) we have /iu,'$1, we have ');
- let matrix=writerUnwrap(writerMatrix(normalized));
- const conditional=writerConditional(matrix);
+ if(!step.path?.length||prev.physical!==step.physical||step.exits||
+    String(prev.visibleIn)!==String(step.path)||
+    String(step.visibleIn)!==String(step.path.slice(0,-1)))return false;
+ const start=step.path.at(-1)-1,opening=steps[start],earlier=writerStatedResult(prev);
+ if(!earlier||opening?.cmd!=='assume'||!visible(opening)||opening.malformed||opening.waiting)return false;
+ const same=(a,b)=>writerSameAssertion(a,b,env);
+ let closing=writerProposition(value);
+ const declared=opening.raw.match(/^(?:\[[\d.]+\]\s*)?Let (.+?) be (?:arbitrary\.|such that )/i)?.[1];
+ if(declared){
+   // Match the full list, including arities and order. Do not strip a
+   // universal that was never introduced in this precise scope.
+   const names=closing.match(/^for (?:any|all) /i);
+   if(!names||!closing.slice(names[0].length).startsWith(declared))return false;
+   const tail=closing.slice(names[0].length+declared.length);
+   const lead=tail.match(/^(?:,\s*(?:we have\s+)?|\s+we have\s+)/i);
+   if(!lead)return false;
+   closing=writerUnwrap(tail.slice(lead[0].length))
+ }else if(opening.arbitrary)return false;
+ const pair=writerConditional(closing);
+ // At a transition the reader must still be able to see where the
+ // assumption stops. A synthesis can join the two directions of an iff.
+ if(!next?.close&&next?.cmd!=='qed'&&!writerBranch(steps,index+1,claim,env)&&
+    writerBranch(steps,start,claim,env)!=='case'){
+   const result=writerStatedResult(next);
+   if(!pair||!result||result.includes('⇔')&&!env.firstOrder?.has('[] ⇔ []'))return false;
+   const sides=writerSplit(writerUnwrap(result),/[()[\]]|\biff\b|⇔/gi);
+   if(sides.length!==2||!same(sides[0],pair[1])||!same(sides[1],pair[0]))return false
+ }
  if(!opening.arbitrary){
-   if(!conditional)return false;
+   if(!pair)return false;
    const assumption=writerGiven(opening);
-   if(!assumption||JSON.stringify(writerConditions(conditional[0]))!==JSON.stringify(writerConditions(assumption)))return false;
-   matrix=conditional[1]
- }else if(!/^for any /i.test(value))return false;
- const a=writerProposition(matrix),b=writerProposition(earlier[1]);
- if(a===b)return true;
- const left=writerConditional(a),right=writerConditional(b);
- return !!left&&!!right&&left.every((x,i)=>writerProposition(x)===writerProposition(right[i]))
+   if(!assumption||!same(assumption,pair[0])&&
+      JSON.stringify(writerConditions(pair[0]))!==JSON.stringify(writerConditions(assumption)))return false;
+   closing=pair[1]
+ }
+ if(same(earlier,closing))return true;
+ const left=writerConditional(earlier),right=writerConditional(closing);
+ return !!left&&!!right&&left.every((x,i)=>same(x,right[i]))
 }
+
 function writerRecap(s,env,edits,phrase){
  const {raw,from,body,step,next,prev,claim,confirmed,marks}=s;
  const prefix=body.match(/^We have shown (?:that )?/i)?.[0];
@@ -432,7 +487,7 @@ function writerRecap(s,env,edits,phrase){
    const visible=t=>!t.hidden&&!t.comment&&
      (typeof observationOmissions!=='function'||!observationOmissions(s.rows).hidden.has(t));
    if(visible(prev)&&(next?.cmd==='qed'&&writerSameClaim(value,citationBody(claim).s)||
-      writerCaseRecap(s,value,visible)||writerRepeatedClosing(s,value,visible))){
+      writerRepeatedClosing(s,value,visible,env))&&!writerCitedClosing(s)){
      writerReplace(edits,0,raw.length,'');return
    }
  }

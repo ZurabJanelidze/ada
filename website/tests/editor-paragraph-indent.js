@@ -17,6 +17,12 @@ const lines=['Theory 1 (Paragraphs).',
  'Theorem 1.2. If P(a) then P(a).',
  'Assume P(a).',
  'Conclude P(a). QED.',
+ 'Theorem 1.3. If P(a) then P(a).',
+ '# Part: First direction',
+ 'Assume P(a).',
+ '# Part: Second direction',
+ 'Conclude P(a).',
+ 'Conclude P(a). QED.',
  '# Closing paragraph.'];
 const source=lines.join('\n'),last=lines.length;
 const edition=writer=>'// @displays v1 '+JSON.stringify({writer,enabled:true,entries:[]})+'\n'+source;
@@ -28,6 +34,8 @@ if(location.pathname.endsWith('/publication.html')){
    const comments=blocks.filter(b=>b.kind==='comment');
    assert(comments.length===flush.length+indented.length&&comments.every(b=>b.firstIndent),
      'First-paragraph exception leaked to '+writer)
+   assert(blocks.filter(b=>b.kind==='proof').map(b=>Number(!!b.firstIndent)).join()==='0,1,1,1,1',
+     'Changed proof paragraphs for '+writer)
  }
  const model=await adaPublicationView(raw,[]);
  q('#content').innerHTML='<div class="wrap reading published-work"><div id="chapter-label"></div><div id="theory-contents"></div><div id="reading-status"></div><div id="reading-tools"></div><section id="article"></section></div>';
@@ -48,6 +56,9 @@ if(location.pathname.endsWith('/publication.html')){
  q('[data-tool="proof"]').click();
  const proof=all('.drawer[data-kind="proof"] p');
  assert(proof.length===2&&!inset(proof[0])&&inset(proof[1])===1.5,'Wrong wiki proof paragraph indent');
+ all('[data-tool="proof"]')[1].click();
+ const parts=all('.drawer[data-kind="proof"]')[1].querySelectorAll('p');
+ assert([...parts].map(inset).join()==='0,1.5,1.5','Wrong wiki indents after part headings');
  return {wiki:true}
 }
 const idle=()=>q('#stopCompute')?.disabled;
@@ -74,6 +85,12 @@ await openWriter('anna');
 const other=await (await download('#exportLatex')).text();
 for(const word of flush)assert(other.includes('\\adacomment{\\adaindent{}'+word),'Anna lost the first indent for '+word);
 await openWriter('leo');
+const proofStart=lines.indexOf('Assume P(a).')+1;
+view.dispatch({selection:{anchor:view.state.doc.line(proofStart).from},scrollIntoView:true});
+const sourceIndent=()=>all('#editor .cm-line').filter(n=>parseFloat(getComputedStyle(n).textIndent)>0)
+  .map(n=>view.state.doc.lineAt(view.posAtDOM(n)).number);
+await until(()=>sourceIndent().length===3);
+assert(sourceIndent().join()===[proofStart+1,last-2,last-1].join(),'Wrong Source proof indents '+sourceIndent());
 const tex=await (await download('#exportLatex')).text();
 const proof=tex.split('\n').filter(s=>s.startsWith('\\adaproofstep{'));
 assert(tex.includes('\\newcommand{\\adaindent}{\\hspace*{1.5em}}')&&!tex.includes('\\adapar{0}{\\adaindent{}#1}'),'Unconditional LaTeX comment indent');
@@ -82,7 +99,7 @@ for(const word of [...flush,...indented]){
  const line=comments.find(s=>s.includes(word));
  assert(line&&line.includes('\\adaindent{}')===indented.includes(word),'Wrong LaTeX indent for '+word+' '+line)
 }
-assert(proof.length===2&&!proof[0].includes('\\adaindent{}')&&proof[1].includes('\\adaindent{}'),'Wrong proof indents '+proof);
+assert(proof.map(p=>Number(p.includes('\\adaindent{}'))).join()==='0,1,0,1,1','Wrong proof indents '+proof);
 const pdf=await PDFLib.PDFDocument.load(await (await download('#exportPDF')).arrayBuffer());
 let ops='';
 for(const page of pdf.getPages()){
@@ -143,4 +160,15 @@ assert(document.execCommand('insertText',false,'New paragraph.'),'Could not type
 await until(()=>all('.nbPaper>svg>g').some(g=>g.textContent.startsWith('Newparagraph.')));
 assert(same(starts('Newparagraph.')[0],indent),'Typing lost indent');
 assert(!/^\s/.test(view.state.doc.line(last+1).text),'Indent leaked to source');
+const start=await editEnd(proofStart);
+start.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));
+await until(()=>hit(proofStart+1)&&q('.nbType')?.dataset.line===String(proofStart+1)&&q('.nbCaret'));
+const proofX=()=>{
+ const marker=q('.nbCaret'),box=marker.closest('.nbPaper').getBoundingClientRect();
+ return (marker.getBoundingClientRect().left-box.left)*595.28/box.width
+};
+await until(()=>Math.abs(proofX()-(indent+16.5))<1);
+assert(document.execCommand('insertText',false,'Conclude P(a).'),'Could not type in a proof');
+await until(()=>starts('Thus').length&&view.state.doc.line(proofStart+1).text==='Conclude P(a).');
+assert(same(starts('Thus')[0],indent+16.5),'Typing lost the proof indent');
 return {notebook:true,headings:true,editing:true,enter:true,wrap:true,latex:true,pdf:true}

@@ -103,6 +103,7 @@ assert(document.execCommand('delete',false),'Cannot undo opening-word insertion'
 await state(s=>s===original,'Opening word did not recover');
 assert(read()===source,'Typing and erasing changed the first proof verb');
 await point(4,'Suppose',3);
+assert(q('.nbType').textContent.startsWith('Proof. Suppose that '),'An omitted declaration left a second caret space');
 assert(ink()===original,'Click changed the wording of a step');
 assert(read()===source,'Clicking rewrote the manuscript');
 // Drag within a generated word, between two formulas, then across
@@ -120,6 +121,7 @@ const changed=source.replace('Conclude P(p)','Conclude P(zp)');
 assert(read()===changed,'Text inserted in the wrong step '+view.state.doc.line(4).text);
 await state(s=>s.includes('ThusP(zp)')&&styled(s),'Writer interrupted typing');
 await point(4,'Suppose',3);
+assert(q('.nbType').textContent.startsWith('Proof. Suppose that '),'An omitted declaration left a second caret space');
 await point(5,'Following',2);
 assert(read()===changed,'Changing sentences altered the stored text');
 assert(await point(7,'Excluded',1,'Excluded',7)==='xclude','Extra words moved selection inside the Law');
@@ -127,6 +129,7 @@ assert(ink().includes('TheLawofExcludedMiddleholdsiffTruth.'),'Missing Leo wordi
 await point(5,'Following',0);
 assert(read()===changed,'Showing the law altered the manuscript');
 await point(4,'Suppose',3);
+assert(q('.nbType').textContent.startsWith('Proof. Suppose that '),'An omitted declaration left a second caret space');
 assert(document.execCommand('insertText',false,'z'),'Typing in generated phrase blocked');
 await state(s=>s.includes('SupzposethatP(p)')&&s.includes('ThusP(zp)'),'Could not type in a generated word');
 await wait(150);
