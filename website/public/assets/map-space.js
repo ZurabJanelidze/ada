@@ -2,7 +2,7 @@
    positions and the SVG connections share the same perspective camera. */
 (() => {
   'use strict';
-  const readerURL=new URL('reader-model.js?v=20',document.currentScript.src);
+  const readerURL=new URL('reader-model.js?v=23',document.currentScript.src);
   let reader;
   function loadReader(){
     if(window.adaReadingModel)return Promise.resolve();

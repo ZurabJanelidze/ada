@@ -639,6 +639,8 @@ def build(editor, theories, output):
     html = proof_steps(html, replace_once)
     from grouped_conjunction import apply as grouped_parser
     html = kernel_picker(grouped_parser(editor_fresh_names.apply(html, kernel=KERNELS[-1])))
+    from argument_expressions import install as argument_expressions
+    html = argument_expressions(html, replace_once)
     from build_checker import install_verified_replays
     html = install_verified_replays(html)
     from editor_search_rewrite import install as install_search_rewrites
@@ -660,6 +662,12 @@ def build(editor, theories, output):
     html = logic_display(html, replace_once, editor=True)
     from editor_complexity import install as complexity_view
     html = complexity_view(html)
+    from argument_regulations import install as argument_regulations
+    from argument_display import install as argument_display
+    from argument_ui import install as argument_ui
+    html = argument_regulations(html, replace_once)
+    html = argument_display(html, replace_once, editor=True)
+    html = argument_ui(html, replace_once)
     output.write_text(opening_screen(html), encoding="utf-8")
     if output.resolve() == (SITE / "public/editor/index.html").resolve():
         from build_publication_export import build as build_export

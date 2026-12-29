@@ -28,7 +28,9 @@ function nbReparse(prior,doc,i,last){
    if(claim.proofGroup!==g||claim.depth||top.up||g.start!==g.claim+1)return;
    let first=g.start;
    while(first<=g.end&&(!doc.line(first+1).text.trim()||isComment(doc.line(first+1).text)&&!clusterMarker(doc.line(first+1).text,true)))first++;
-   if(first>g.end||explicitProof.test(doc.line(first+1).text.trim()))return;
+   if(first>g.end)return;
+   const start=doc.line(first+1).text.trim();
+   if(explicitProof.test(start)&&!(g.leo&&leoProofHeading(start)))return;
    const next=paragraphAt(doc,g.start,g.claim,top.ops);
    if(!next||next.end!==g.end||next.closed!==g.closed||next.automatic!==g.automatic)return;
    if(g.naming)next.naming=true;
@@ -60,6 +62,8 @@ function nbShiftAfterEdit(rows,old,doc,delta){
    const r=old[i];
    if(!delta){rows.push(r);continue}
    const row={...r,line:doc.line(i+1)};
+   if(r.argumentMarkers)row.argumentMarkers=r.argumentMarkers.map(marker=>
+     ({...marker,from:marker.from+delta,to:marker.to+delta}));
    if(r.proofGroup||r.paragraph){
      const source=r.proofGroup||r.paragraph;
      if(!group||source.start!==group.start){

@@ -8,6 +8,21 @@
   const previous = controls.querySelector('.teamPrev');
   const next = controls.querySelector('.teamNext');
   const status = root.querySelector('.teamAnnouncement');
+  const writing = root.querySelector('#leo-writing');
+  const topics = Array.from(writing.querySelectorAll('details'));
+  const toggleAll = writing.querySelector('button[aria-controls="leo-topics"]');
+  const expanded = () => topics.every(topic => topic.open);
+  function updateTopics() {
+    toggleAll.textContent = expanded() ? 'Collapse all' : 'Expand all';
+  }
+  toggleAll.addEventListener('click', () => {
+    const open = !expanded();
+    for (const topic of topics) topic.open = open;
+    updateTopics();
+  });
+  for (const topic of topics) topic.addEventListener('toggle', updateTopics);
+  updateTopics();
+  toggleAll.hidden = false;
   const name = profile => profile.querySelector('h2 b').textContent;
   const pageTitle = document.title;
   const thumbnail = key => 'assets/portraits/' + key + '-sm.webp?v=2';
@@ -27,7 +42,9 @@
     profile.tabIndex = 0;
     profile.setAttribute('role', 'tabpanel');
     profile.setAttribute('aria-labelledby', tab.id);
-    profile.querySelector('.teamStory a').insertAdjacentHTML('beforeend', icon('arrow', 17));
+    for (const link of profile.querySelectorAll('.teamStory a')) {
+      link.insertAdjacentHTML('beforeend', icon('arrow', 17));
+    }
     return tab;
   });
   previous.innerHTML = icon('back',21);
@@ -39,6 +56,7 @@
     if (index === selected) return;
     selected = index;
     const active = profiles[index];
+    writing.hidden = active.dataset.member !== 'leo';
     profiles.forEach((profile,i) => {
       profile.toggleAttribute('inert', i !== index);
       tabs[i].setAttribute('aria-selected', String(i === index));
@@ -61,6 +79,12 @@
   function restore() {
     const key = location.hash.slice(1).toLowerCase();
     if (key === 'content' && selected !== -1) return;
+    if (key === writing.id) {
+      show(profiles.findIndex(p => p.dataset.member === 'leo'));
+      writing.focus({preventScroll:true});
+      writing.scrollIntoView({block:'start'});
+      return;
+    }
     const focusTab = picker.contains(document.activeElement);
     show(Math.max(0, profiles.findIndex(p => p.dataset.member === key)), !focusTab);
     if (focusTab) tabs[selected].focus({preventScroll:true});

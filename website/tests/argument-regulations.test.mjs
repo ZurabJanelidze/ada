@@ -1,0 +1,101 @@
+import {readFileSync} from 'node:fs';
+import {runInNewContext} from 'node:vm';
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import '../public/assets/argument-parser.js';
+
+const root='Theory 1 (Reading).\nFormulators 1.1. P(), Q(), p, q.\nTheorem 1.2. If P(p) then P(p).\n';
+function read(proof,writer='leo',heading=root){
+ const model=globalThis.ADAArgumentParser(heading+proof,[],{writer});
+ return {...model,...model.proofPlan(model.rows)}
+}
+function commands(s){
+ return read(s).lines.slice(3,-1).map(s=>s.trim().replace(/\uFE01$/,''))
+}
+function wording(source,style){
+ const js=readFileSync(new URL('../tools/leo_rewrite.js',import.meta.url),'utf8');
+ const p=read(source);
+ const write=runInNewContext(js+'\nleoWriteStep',{isProofStep:p.isSearch});
+ let raw=root+source;
+ for(const s of p.rows[3].paragraph.steps.slice().reverse())
+   raw=raw.slice(0,s.from)+write(s,style)+raw.slice(s.to);
+ return raw.slice(root.length)
+}
+const reader=asset=>{
+ const js=readFileSync(new URL('../public/assets/'+asset+'.js',import.meta.url),'utf8');
+ const template=JSON.parse(js.match(/^  const template=(.*);$/m)[1]);
+ const ctx={addEventListener(){},Blob,Response,TextDecoder,TextEncoder,DecompressionStream,atob,btoa,URL};
+ ctx.window=ctx;
+ for(const [,attrs,body] of template.matchAll(/<script([^>]*)>([\s\S]*?)<\/script>/g))
+   if(!attrs.includes('text/plain'))runInNewContext(body,ctx);
+ return (proof,writer='leo')=>ctx.readPublication({
+   raw:'// @displays v1 '+JSON.stringify({writer,enabled:true,entries:[]})+'\n'+root+proof,
+   ancestors:[]},ctx.ADAEditorModules);
+};
+
+test('Leo keeps an entry until the role changes, including across full stops',()=>{
+ for(const start of ['Assume','Suppose','Consider','Case','Let']){
+   const p=commands(start+' P(p). Q(q). Conclude P(p). Q(q). QED.');
+   assert.deepEqual(p.filter(s=>/^(?:Assume|Conclude)\b/.test(s)),
+     ['Assume P(p)','Assume Q(q)','Conclude P(p)','Conclude Q(q)'],start)
+ }
+ for(const start of ['Then','Notice','Therefore','Hence','This','We','It','So','Conclude']){
+   const result=commands('Assume P(p). '+start+' P(p). QED.');
+   assert.ok(result.includes((start==='Conclude'?'Conclude':'Prove')+' P(p)'),result.join(' / '))
+ }
+ assert.ok(commands('assume P(p). Then P(p). QED.').some(s=>s.includes('capital letter')));
+ assert.ok(commands('Assume P(p). then Q(q). QED.').includes('Assume Q(q)'));
+ assert.equal(commands('Assume P(p). Assume Q(q). Thus P(p). QED.').filter(s=>s==='Proof').length,2)
+});
+
+test('Leo keeps separate levels on the same line, never inside text or mathematics',()=>{
+ const proof=['Proof. Assume P(p). \\+ Case 1: Q(q). \\+ Assume P(p). Thus P(p).',
+   '# A literal \\+ and \\- in the comment.',
+   '\\- Conclude Q(q). ∴ Therefore P(p). QED.'].join('\n');
+ const p=read(proof);
+ assert.deepEqual(p.rows[3].argumentDepths,[1,2,3]);
+ assert.equal(p.rows[4].argumentDepths,undefined);
+ assert.deepEqual(p.rows[5].argumentDepths,[2,1]);
+ assert.ok(p.rows.slice(0,3).every(r=>!r.argumentDepths));
+ assert.deepEqual(p.lines.slice(3,-1),['Proof','Assume P(p)','Proof','Assume Q(q)','Proof','Assume P(p)',
+   'Conclude P(p)','','QED','Conclude Q(q)','QED','Prove P(p)','QED']);
+ assert.ok(commands('\\- Conclude P(p). QED.').some(s=>/depth 1/.test(s)));
+ for(const writer of ['ada','anna','jake','tess','cole','lisa','iris','']){
+   assert.ok(read(proof,writer).rows.every(r=>!r.argumentDepths&&!r.argumentMarkers))
+ }
+ assert.ok(!read('Assume P(\\+). Conclude [P[∴]]. QED.').rows[3].argumentMarkers)
+});
+
+test('physical lists share one checker address and preserve the nested statement',()=>{
+ const p=read('Assume:\n- P(p)\n- Q(q)\n-- P(q)\n--- Q(p)\n- P(p).\nConclude P(p). QED.');
+ assert.equal(p.lines[5],'Assume P(p); (Q(q); (P(q); Q(p))); P(p)\uFE01');
+ assert.equal(p.rows[8].steps[0].n,p.rows[3].steps[0].n);
+ assert.deepEqual(p.numbers.slice(5,7),['4.1','4.2']);
+ assert.ok(!p.rows[3].paragraph.steps.some(s=>s.waiting));
+ assert.ok(commands('Assume:\n-- P(p).\nThen P(p). QED.').some(s=>/hyphen/.test(s)));
+ const list=read('Assume P(p),\nQ(q).\nConclude P(p). QED.'),inline=read('Assume P(p), Q(q). Conclude P(p). QED.');
+ assert.deepEqual(list.lines,inline.lines);assert.deepEqual(list.numbers,inline.numbers)
+});
+test('re-reading every offered phrasing recovers exact checker inputs, numbers and references',()=>{
+ const display=reader('reader-display'),verify=reader('reader-model');
+ return (async()=>{
+   for(const proof of ['Assume P(p). Conclude P(p). QED.',
+      'Assume P(p). \\+ Consider Q(q). Then Q(q). \\- Hence P(p). QED.',
+      '[1.2.1] Assume P(p). Conclude by [1.2.1]: P(p). QED.',
+      'Assume P(p). Notice P(p) by citation. QED.',
+      '(Assumption 1) Assume P(p). (Conclusion 1) Conclude by Assumption 1: P(p). QED.',
+      'Proof. Assume:\n- P(p)\n- Q(q).\nWe conclude that P(p). QED.']){
+     const before=read(proof),expected=await verify(proof);
+     for(const style of ['leo','concise','explicit']){
+       const written=wording(proof,style),after=read(written);
+       assert.deepEqual(after.lines,before.lines,written);
+       assert.deepEqual(after.numbers,before.numbers,written);
+       for(const readBack of [verify,display]){
+         const actual=await readBack(written);
+         for(const key of ['lines','numbers'])assert.deepEqual(Array.from(actual.verification[key]),Array.from(expected.verification[key]),written);
+         assert.equal(actual.verification.unfinished,false)
+       }
+     }
+   }
+ })()
+});

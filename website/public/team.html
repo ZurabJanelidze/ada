@@ -11,7 +11,7 @@
 <link rel="stylesheet" href="assets/site.css?v=15">
 <link rel="stylesheet" href="assets/wordmark.css">
 <link rel="stylesheet" href="assets/ada-theme.css?v=30">
-<link rel="stylesheet" href="assets/team.css?v=4">
+<link rel="stylesheet" href="assets/team.css?v=5">
 <link rel="stylesheet" href="assets/ada-help/chat.css?v=3">
 <script defer src="assets/ada-help/voice.js?v=1"></script>
 <script defer src="assets/ada-help/chat.js?v=11"></script>
@@ -56,7 +56,10 @@
       <blockquote>“What can we prove with just the assumptions?”</blockquote>
       <p>Leo is the one who takes a moment at the blackboard before picking up the chalk. Patient and methodical, he likes an argument that stands on its own.</p>
       <p>As the default engine, Leo follows the Lab’s usual order of strategies. When he can compare a direct proof with one that uses earlier results, he favours fewer deductions, then less nesting. On a tie, he chooses the direct proof.</p>
-      <a href="strategies/index.html">Explore the proof strategies</a>
+      <div class="teamLinks">
+       <a href="#leo-writing">Read Leo’s writing guide</a>
+       <a href="strategies/index.html">Explore the proof strategies</a>
+      </div>
      </div>
     </article>
     <article id="profile-anna" class="teamProfile" data-member="anna">
@@ -133,6 +136,133 @@
    <span class="teamAnnouncement" role="status"></span>
   </div>
 
+  <section class="leoWriting" id="leo-writing" tabindex="-1" aria-labelledby="leo-writing-title">
+   <h2 id="leo-writing-title">Leo’s writing style</h2>
+   <p>Leo reads your proof without rewording it. Ask him to write it and he chooses where words help and where symbols say it better. He can also write up a proof found by any of the seven engines.</p>
+
+   <figure class="leoSample" aria-label="One statement in symbols and in Leo’s words">
+    <div>
+     <p class="leoCaption">In symbols</p>
+     <p class="leoFormula">∀<var>x</var> ¬∃<var>y</var> (<var>P</var>(<var>x</var>, <var>y</var>) ⇒ <var>Q</var>(<var>y</var>))</p>
+    </div>
+    <div>
+     <p class="leoCaption">In Leo’s words</p>
+     <p>For every <var>x</var>, there does not exist <var>y</var> such that if <var>P</var>(<var>x</var>, <var>y</var>), then <var>Q</var>(<var>y</var>).</p>
+    </div>
+   </figure>
+
+   <div class="leoOptions">
+    <p>In the <a href="editor/index.html" target="_blank" rel="noopener">editor</a>, open <strong>View → Writer…</strong>, choose <strong>Leo</strong> and click <strong>Apply</strong>. Save your <code>.ada</code> file to keep the choice. Select <strong>As written</strong> to restore your own display settings.</p>
+    <button type="button" aria-controls="leo-topics" hidden>Expand all</button>
+   </div>
+
+   <div id="leo-topics">
+    <details open>
+     <summary><h3>Argument regulations</h3></summary>
+     <div>
+      <p>In Notebook or Source, place the cursor in a proof or its theorem and choose <strong>View → Rewrite with Leo</strong>. Compare the available wordings before clicking <strong>Apply</strong>. Leo offers a rewrite only if he can read it back as the same formal argument, preserving references, labels and proof search hints.</p>
+      <p><strong>Start an assumption</strong> with “Assume”, “Suppose”, “Consider”, “Let” or “Case”. Continue stating assumptions until a conclusion or subargument begins. <strong>Start a conclusion</strong> with “Then”, “Notice”, “Therefore”, “Hence”, “This”, “We”, “It”, “So”, “Conclude”, “Thus”, “Deduce”, “Similarly” or “By”. The initial capital matters.</p>
+      <p>In “Suppose that <var>P</var>(<var>x</var>)”, Leo can infer <var>x</var> and the one-place formulator <var>P</var>() from their use. Names already in scope keep their meanings. Declare any ambiguous names explicitly.</p>
+      <p><strong>Separate components</strong> with commas or semicolons. The comma inside <var>R</var>(<var>x</var>, <var>y</var>) belongs to that expression. A full stop advances the checker’s step number even when two assumptions or conclusions share a line.</p>
+      <p><strong>Open a subargument</strong> with <code>\+</code> (∵) and return to the enclosing argument with <code>\-</code> (∴). A proof starts at depth 1. Boxed numbers in the margin track the depth, including several changes on one line.</p>
+      <p><strong>List the components</strong> by pressing <kbd>Enter</kbd> and typing <code>-</code> followed by a space. Use <code>--</code> and a space for a sublist. Each bullet supplies one component. Press <kbd>Backspace</kbd> just after the bullet to reveal the hyphens, then delete them to leave the list.</p>
+     </div>
+    </details>
+
+    <details>
+     <summary><h3>Where words give way to symbols</h3></summary>
+     <div>
+      <p>Leo puts the main logical connection into words. He writes “If …, then …”, “and”, “or” and “iff” (if and only if). He drops “we are given” after “if”. Two premises read “<var>A</var> and <var>B</var>”, three read “<var>A</var>, <var>B</var>, and <var>C</var>”.</p>
+      <p>Inside a premise or conclusion, Leo can express a whole inference in symbols. The surrounding words already tell you where that expression begins and ends, so he removes its outer brackets. In Proposition 4.87 of <cite>Principles</cite>, the second assertion begins immediately after “and”.</p>
+      <blockquote>Thus <var>a</var> = <var>a</var> and ∀<var>w</var> (<var>w</var> = <var>a</var> ⇒ <var>w</var> = <var>a</var>).</blockquote>
+      <p>The brackets after ∀<var>w</var> show what the quantifier governs. Leo also keeps brackets inside a formula when they distinguish <span class="leoFormula">(<var>P</var> ∧ <var>Q</var>) ∧ <var>R</var></span> from <span class="leoFormula"><var>P</var> ∧ (<var>Q</var> ∧ <var>R</var>)</span>. Function arguments and tuples keep their brackets.</p>
+      <p>In newer [ADA] theories, “and” lists separate components. The symbol ∧ joins two or more components into one assertion. Leo respects that distinction and the earlier conventions in older files.</p>
+      <p>He places ¬ directly before a simple expression, as in <span class="leoFormula">¬<var>P</var>(<var>x</var>)</span> or <span class="leoFormula">¬¬<var>P</var>(<var>x</var>)</span>. When he negates a whole conjunction, disjunction, implication or equivalence, he shows the scope, as in <span class="leoFormula">¬(<var>P</var> ∨ <var>Q</var>)</span>.</p>
+     </div>
+    </details>
+
+    <details>
+     <summary><h3>How Leo reads a string of quantifiers</h3></summary>
+     <div>
+      <p>A single quantifier can introduce “For any …” or “There is some … such that …”. When a sentence opens with alternating universal and existential quantifiers, Leo reads the whole sequence in order. Each new choice can depend on the ones before it.</p>
+      <blockquote>For every <var>x</var>, there exists <var>y</var> such that for every <var>z</var>, there exists <var>t</var> such that if <var>P</var>(<var>x</var>, <var>z</var>), then <var>Q</var>(<var>y</var>, <var>t</var>).</blockquote>
+      <p>Negation can occur anywhere in that opening. Leo reads ¬∃ as “there does not exist” and ¬∀ as “it is false that for every”. With several names he uses “for all”, “there exist” or “there do not exist”.</p>
+      <p>Once the sequence ends, he starts again in words, as with “if …, then …” above. A quantifier confined to one side of an implication or equivalence stays on that side. In symbolic passages Leo uses ∀ and ∃ even for formulators with argument places, such as <var>P</var>() or <var>R</var>(,).</p>
+      <p><strong>Use ∃! for unique existence</strong> is optional. Leo can write <span class="leoFormula">∃! <var>x</var> <var>R</var>(<var>x</var>)</span> when the two components say that <var>R</var>(<var>x</var>) holds and that every <var>y</var> satisfying the same condition equals <var>x</var>. He checks for the exact conclusion <var>y</var> = <var>x</var>. A reversed equality, an extra condition, a different predicate or a single grouped ∧ keeps the longer reading.</p>
+     </div>
+    </details>
+
+    <details>
+     <summary><h3>Which inputs can go without saying?</h3></summary>
+     <div>
+      <p>In “For any <var>x</var>, <var>y</var>, if <var>x</var> = <var>y</var>, then <var>y</var> = <var>x</var>”, both names are clear from the premise. Leo writes “If <var>x</var> = <var>y</var>, then <var>y</var> = <var>x</var>.” He makes this decision separately for each variable and formulator.</p>
+      <p>A name must occur freely in an actual hypothesis. Listing the name alone, using it only in the conclusion or binding it again inside the hypothesis does not suffice. Leo keeps pinned names and ambiguous declarations, respects the number of argument places and can call an unused input “arbitrary”.</p>
+      <p>With no separate premise, Leo can omit the entire list if every input occurs freely and unambiguously in the assertion. He introduces the formula with “The following always holds:” so the reader still knows that the claim is universal. An opening sequence of quantifiers takes priority.</p>
+      <p>When shortening an equivalence one input at a time, Leo looks for each name on both sides. A definition can begin “We define”, and a conclusion can begin “We always have”. An equivalence inside a larger statement can read “(<var>P</var>(<var>p</var>) iff <var>P</var>(<var>q</var>)) always holds”. Here the brackets show exactly what always holds.</p>
+      <p>In a proof, the very next assumption can supply the remaining names, even on a new line, provided the scope stays the same. “Let <var>x</var>, <var>P</var>() be arbitrary. Assume <var>P</var>(<var>x</var>).” can become “Suppose that <var>P</var>(<var>x</var>).” Leo keeps a declaration that has a name, number or citation of its own.</p>
+     </div>
+    </details>
+
+    <details>
+     <summary><h3>“Suppose that” or “Suppose the”?</h3></summary>
+     <div>
+      <p>Leo introduces a statement with “Suppose that <var>P</var>(<var>x</var>).” When he assumes the Law of Excluded Middle on its own, the name can follow the verb directly.</p>
+      <blockquote>Suppose the Law of Excluded Middle.</blockquote>
+      <p>When the law is itself a statement, Leo supplies the verb. He writes “The Law of Excluded Middle holds” or “Suppose that the Law of Excluded Middle holds and <var>P</var>(<var>x</var>).” He leaves the name alone in titles, formula arguments and commentary.</p>
+      <p>When this law is the sole premise, an otherwise universal result can begin “Assuming the Law of Excluded Middle, the following always holds:”. If the reader still needs the names, Leo continues with “for any …, we have …” instead.</p>
+      <p>The proof can open with “Assume the Law of Excluded Middle” and, when needed, “and let <var>p</var>, <var>q</var>, <var>P</var>(), <var>Q</var>() be arbitrary”. The same rule for recovering names from the next assumption applies whatever the first assumption is.</p>
+     </div>
+    </details>
+
+    <details>
+     <summary><h3>When does Leo say “Conversely”?</h3></summary>
+     <div>
+      <p>In a confirmed proof of “<var>A</var> iff <var>B</var>”, Leo checks that the first argument began by assuming <var>A</var>. When that argument closes and the next one at the same level assumes <var>B</var>, he can announce the change of direction.</p>
+      <blockquote>Conversely, suppose that <var>B</var>.</blockquote>
+      <p>If two arguments start with different assumptions and reach the same conclusion, he writes “For the next case, …”. When neither pattern is clear he simply introduces the assumption.</p>
+      <p>A direct deduction begins “Thus …”. A contradiction reads “This gives a contradiction.” When closing an argument Leo uses “This shows that …”, or “Hence …” after another closing step or a contradiction. A closing universal claim can begin “Hence the following always holds:”.</p>
+      <p>He can omit the list of arbitrary inputs at both ends of a proof when it matches the implicit list in the statement. In a confirmed proof, he can combine two matching introductions into “Let <var>x</var>, <var>y</var> be arbitrary” and use the statement’s bound variable again at the close if no other name could be confused with it.</p>
+      <p>He checks closing lines one at a time. If the reader has just seen the conclusion under the very assumption being discharged, or the final line simply repeats the claim, a confirmed proof can omit that recap. Leo keeps new information, necessary changes of scope and lines that are named, numbered or cited.</p>
+     </div>
+    </details>
+
+    <details>
+     <summary><h3>How Leo cites a result</h3></summary>
+     <div>
+      <p>“By Lemma 2, we obtain <var>Q</var>(<var>x</var>)” introduces a short result. Before a conditional or quantified clause Leo uses “it follows that”. A cited contradiction ends “we obtain a contradiction”. When a step chooses a witness and states its property, Leo brings the two together.</p>
+      <blockquote>By Assumption 1, we may choose <var>w</var> such that <var>R</var>(<var>w</var>).</blockquote>
+      <p>In his own wording Leo keeps the source of a deduction while hiding the specialisation list and part selectors such as <code>#2</code>. He drops a bare “by citation”. If the assumption contains two identifiable implications, he can say “the first implication in Assumption 1” or “the second implication in Assumption 1”.</p>
+      <p>In a confirmed proof Leo distinguishes applying the same result twice, using two parts of it, and separating its two conclusions. When two results establish a final equivalence, he names the forward and reverse directions only if the applications match in that order. If one source supplies both, he can write “Both directions follow from …”. Otherwise he cites the sources together.</p>
+      <p>When the stated hypothesis is an equivalence, Leo can reunite its two opposite implications as ⇔ in the opening assumption. He checks the whole hypothesis, including any second pair. He keeps a grouped ∧ intact. For two matching parallel applications he pairs the inputs with their equivalences using “respectively”.</p>
+      <p>When the first implication gives exactly the input to the second, Leo can join two consecutive, unnumbered steps in the same paragraph and scope of a confirmed proof. The intermediate result and both references remain visible.</p>
+      <blockquote>By the first implication in Assumption 1, we obtain <var>Q</var>(<var>q</var>), and hence by the second implication in Assumption 1, <var>R</var>(<var>r</var>).</blockquote>
+     </div>
+    </details>
+
+    <details>
+     <summary><h3>Numbers, observations and the full proof</h3></summary>
+     <div>
+      <p>Leo numbers sections and restarts the item count in each section. Item 4.87 is the 87th item of section 4. Subsection headings keep their titles and the count continues through them. He leaves out theory and subsection numbers.</p>
+      <p>Assumptions and conclusions have separate counts throughout a proof, including subarguments. Only numbered entries advance their count. The result of a closed subargument counts as a conclusion. A label such as “(Assumption 2)” can sit at either end of its sentence.</p>
+      <p>Leo follows the author’s classification of results as observations, lemmas, propositions or theorems. He shows an observation’s statement and every step that uses it, including a citation from an inherited theory. He hides the observation’s own proof.</p>
+      <p>Use <strong>View → Show omitted proof steps</strong> in Notebook or Source to reveal those proofs. The <strong>[ADA]</strong> view and the proof checker retain the full argument. You can edit Leo’s wording in the Notebook. Your commentary keeps its original wording.</p>
+     </div>
+    </details>
+
+    <details>
+     <summary><h3>How Leo fits the page</h3></summary>
+     <div>
+      <p>Leo indents the first line of a prose paragraph only when it follows another prose paragraph. He starts flush left after a section heading, a subsection heading or a proof. Within the indented proof, the first paragraph starts at the proof margin and later paragraphs have a first-line indent.</p>
+      <p>He adjusts word spacing a little to fill a nearly complete line or keep a short formula beside its introduction. Short lines stay short. When a shorter label improves the fit, he tries “Assump.” before “A.” and “Conc” before “C.”. The number and the link stay the same.</p>
+      <p>After a colon at the outer level, Leo tries to keep the next continuous expression on the same line. His second choice is a centred display. If it is too wide even for that, it begins on a fresh line where it can wrap. In a comment this applies only to the formula immediately after the colon.</p>
+      <p>When both sides of “iff” are symbolic, he tries to fit the whole equivalence together, even without a colon. If it needs a display, both sides go into the same display.</p>
+      <p>Leo keeps any final witness and places a hollow square at the right margin of the last proof line in place of “QED”.</p>
+      <blockquote class="leoEnd"><span>Thus <var>f</var>(<var>a</var>) ≤ <var>f</var>(<var>c</var>).</span><span aria-label="End of proof" role="img">□</span></blockquote>
+     </div>
+    </details>
+   </div>
+  </section>
+
   <details class="teamExample">
    <summary>One theorem, nine perspectives</summary>
    <div class="teamProblem">
@@ -157,7 +287,7 @@
 <footer id="footer"></footer>
 <script src="data/catalogue.js"></script>
 <script src="assets/app.js?v=45"></script>
-<script src="assets/team.js?v=4"></script>
+<script src="assets/team.js?v=5"></script>
 <script src="assets/ada-streams.js?v=2"></script>
 <script src="assets/ada-face.js"></script>
 <script src="assets/ada-hands.js"></script>

@@ -503,7 +503,7 @@ Conclude by Theorem 1.10 with a: R(a,a). QED.`;
     };
     if(location.protocol==='file:'||!globalThis.Worker)return fallback();
     return new Promise((resolve,reject)=>{
-      worker=new Worker('assets/argument-worker.js?v=12');
+      worker=new Worker('assets/argument-worker.js?v=13');
       const active=worker;
       signal.addEventListener('abort',()=>{active.terminate();reject(signal.reason)},{once:true});
       active.onmessage=({data})=>data.error?reject(Error(data.error)):resolve(data.model);

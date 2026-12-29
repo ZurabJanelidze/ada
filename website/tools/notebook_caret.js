@@ -9,6 +9,12 @@ function nbPrintedRows(regions){
      const row={page,x:line.x,y:line.y,h:line.h,glyphs:[],points:[]};
      rows.push(row);
      for(const text of line.ink){
+       // Keep all five letters for alignment with nearby punctuation.
+       // Only the two outside edges become visible caret stops.
+       if(text.wordmark){
+         for(const s of text.wordmark)row.glyphs.push({...text,s,row});
+         continue
+       }
        const clip=text.parentNode.localName==='svg'?text.parentNode:null;
        const dx=clip?Number(clip.getAttribute('x')):0;
        const w=clip?Number(clip.getAttribute('width')):Infinity;
@@ -190,7 +196,7 @@ function nbPrintedCharacters(value,source,runs){
 function nbCaretMap(regions,value,source=value,runs){
  const rows=nbPrintedRows(regions),ink=rows.flatMap(r=>r.glyphs);
  nbAlign(nbPrintedCharacters(value,source,runs),ink);
- const stops=new Map(),edges=[];
+ const stops=new Map(),edges=[],wordmarks=[];
  let lastAt=0,pinned;
  for(const row of rows){
    function mark(x,at,g,left=false){
@@ -202,6 +208,13 @@ function nbCaretMap(regions,value,source=value,runs){
    }
    for(const g of row.glyphs){
      if(g.from==null)continue;
+     if(g.wordmark){
+       if(g.s==='['){
+         mark(g.x,g.from,g,true);
+         if(value.startsWith(g.wordmark,g.from))wordmarks.push({from:g.from,to:g.from+g.wordmark.length})
+       }else if(g.s===']')mark(g.right,g.to,g);
+       continue
+     }
      mark(g.x,g.from,g,true);mark(g.right,g.to,g)
    }
    if(!row.points.length)mark(row.x,lastAt);
@@ -266,7 +279,31 @@ function nbCaretMap(regions,value,source=value,runs){
  function releaseUnless(at,text){
    if(pinned&&(at!==pinned.at||text!==source))pinned=null
  }
- return {rows,point,onRow,hit,offsets,source,marks,anchor,restore,releaseUnless}
+ return {rows,point,onRow,hit,offsets,source,marks,wordmarks,anchor,restore,releaseUnless}
+}
+function nbWordmarks(edit){
+ const {node,map}=edit,text=node.textContent;
+ if(map?.source===text)return map.wordmarks;
+ if(!text.includes('[ADA]')||node.dataset.category==='latex')return [];
+ // A keystroke can arrive before the page is laid out. Keep the newly
+ // completed logo atomic from the moment the closing bracket is typed.
+ const spans=[];
+ for(const piece of headingPieces(text)){
+   if(piece.latex!==undefined||piece.ada!==undefined)continue;
+   for(const match of text.slice(piece.from,piece.to).matchAll(/\[ADA\]/g)){
+     const from=piece.from+match.index;
+     spans.push({from,to:from+5})
+   }
+ }
+ return spans
+}
+function nbWordmarkSelection(edit,a,b){
+ for(const {from,to} of nbWordmarks(edit)){
+   if(a===b&&a>from&&a<to)a=b=a-from<to-a?from:to;
+   if(a>from&&a<to)a=a<b?from:to;
+   if(b>from&&b<to)b=b<a?from:to
+ }
+ return [a,b]
 }
 function nbPaintSelection(edit,a,b,scale){
  for(const n of edit.marks||[])n.remove();

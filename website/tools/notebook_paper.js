@@ -76,9 +76,13 @@ async function notebookPaper(model,tick=async()=>{}){
      path.setAttribute('stroke-linecap','round');path.setAttribute('stroke-dasharray','0 4.3')
    }
  }
- function art(pg,item,x,y,w,h,portrait=false){
+ function art(pg,item,x,y,w,h,portrait=false,key,base){
    const image=svg('image',layer(pg),{x,y,width:w,height:h,href:item.href,preserveAspectRatio:'none'});
-   if(portrait)image.style.clipPath='circle(40%)'
+   if(portrait)image.style.clipPath='circle(40%)';
+   if(key==='[ADA]'&&activeLine&&drawing){
+     image.setAttribute('aria-label',key);
+     activeLine.ink.push({wordmark:key,x,right:x+w,base,size:(base-y)/.94})
+   }
  }
  function formula(pg,item,p,x,baseline){
    // Position the same glyphs used by the PDF. A nested SVG supplies the

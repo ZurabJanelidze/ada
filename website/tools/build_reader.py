@@ -277,17 +277,19 @@ def declarations(html, verification=False):
     # Install them only on the reader copy, leaving the checker source alone.
     from editor_step_print import step_print
     from step_numbers import install_step_numbers
-    if verification:
-        # All existing kernel versions include this exact code in their
-        # verification fingerprint. Use current notation only for display.
-        from editor_rewrite import deduction_commands
-        html = deduction_commands(html, once)
-        point = 'function displayNumbering(rows){'
-        frozen = Path(__file__).with_name('verification_steps.js').read_text(encoding='utf-8')
-        html = once(html, point, frozen + '\n' + point)
-    else:
-        html = install_step_numbers(html, once)
+    # A literal designation such as (Assumption 2) must reach the same
+    # earlier statement in the editor, verification reader and public page.
+    html = install_step_numbers(html, once)
     html = step_print(html, once, verification=verification)
+    from argument_regulations import install as argument_regulations
+    html = argument_regulations(html, once)
+    if verification:
+        # The checker reads the input grammar without loading any presentation rules.
+        point = " const result={enabled:data.enabled,templateSyntax:'latex',entries};"
+        html = once(html, point, point+"\n if(data.writer==='leo')result.writer='leo';")
+    else:
+        from argument_display import install as argument_display
+        html = argument_display(html, once)
     from conjunction_plan import manuscript
     code = manuscript(import_references(editor_ranges(html, RANGES)))
     # The Library resolves every inherited snapshot in dependency order.

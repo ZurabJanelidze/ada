@@ -67,6 +67,7 @@ function setLanguage(mode,refresh=false){
  if(languageMode==='notebook')closeNotebook();
  resetLanguagePaint();
  languageMode=mode;
+ syncLeoRewrite();
  manuscriptZoom?.sync();
  $('#languageMode').value=mode;
  for(const b of $$('.languageOption'))b.setAttribute('aria-pressed',String(b.dataset.language===mode));

@@ -1,0 +1,186 @@
+"""Exercise the actual proof language used for checking, previews and export."""
+from contextlib import ExitStack
+import json
+import subprocess
+from unittest import TestCase, main
+
+from search_separation import ROOT, build_checker, run, runtime
+
+
+NAMES = 'Formulators p, q, r, P(), Q(), R(), F(,), () is real'
+START = ['Theory Test', NAMES, 'Proof']
+
+
+def leo(command):
+    return command + '\ufe01'
+
+
+class ArgumentExpressions(TestCase):
+    @classmethod
+    def setUpClass(cls):
+        stack = ExitStack()
+        cls.addClassCleanup(stack.close)
+        cls.engine = stack.enter_context(runtime((ROOT / 'public/editor/index.html').read_text(), kernel='60'))
+
+    def successful(self, rows):
+        self.assertEqual([r['message'] for r in rows if r['status'] != 'ok'], [])
+
+    def test_reader_plan_keeps_authored_text_and_hidden_addresses(self):
+        source = ('Theory 1 (Lists).\nAssume\n- P(p)\n- Q(q)\n-- R(r).\n'
+                  'Then\n- P(p)\n- Q(q)\n-- R(r). QED.')
+        script = r"""
+import './public/assets/argument-parser.js';
+const {rows, proofPlan} = globalThis.ADAArgumentParser(process.argv[1], [], {writer:'leo'});
+const {lines, numbers} = proofPlan(rows);
+console.log(JSON.stringify({lines, numbers, source:rows.map(row=>row.line.text).join('\n')}));
+"""
+        output = subprocess.check_output(['node', '--input-type=module', '--eval', script, source],
+                                         cwd=ROOT, text=True)
+        plan = json.loads(output)
+        self.assertEqual(plan['source'], source)
+        steps = [(n, line) for n, line in zip(plan['numbers'], plan['lines'])
+                 if line.startswith(('Assume ', 'Prove '))]
+        self.assertEqual(steps, [('2.1', leo('Assume P(p); (Q(q); R(r))')),
+                                 ('2.2', leo('Prove P(p); (Q(q); R(r))'))])
+        result = self.engine.run_document(plan['lines'], plan['numbers'], seconds=1)
+        self.successful(result['rows'])
+        conclusion = result['rows'][plan['numbers'].index('2.2')]
+        self.assertEqual(conclusion['value'], '[P[p]][[Q[q]][R[r]]]')
+
+    def test_nested_lists_quantifiers_and_application_commas(self):
+        for text, expected in [
+            ('P(p); F(p,q); (Q(q); (R(r);))', '[P[p]][F[p][q]][[Q[q]][[R[r]]]]'),
+            ('P(p), if Q(q) then R(r); For any x, P(x), F(x,x)',
+             '[P[p]][[Q[q]]:[R[r]]][[x]:[P[x]][F[x][x]]]'),
+            ('F(p, q), [Q[q]]; P(p) ∧\ufe00 R(r)', '[F[p][q]][Q[q]][:[P[p]][R[r]]]'),
+            ('it follows that P(p); clearly, Q(q); as a result R(r)', '[P[p]][Q[q]][R[r]]'),
+        ]:
+            with self.subTest(text=text):
+                rows = run(self.engine, *START, leo('Assume '+text), leo('Conclude '+text), 'QED')
+                self.successful(rows)
+                self.assertEqual([r['value'] for r in rows[3:5]], [expected]*2)
+        rows = run(self.engine, *START, leo('Assume alpha is real; [R[p;q]]'))
+        self.assertIn('[[alpha] is real][R[p;q]]', rows[-1]['value'])
+
+    def test_checked_deductions_and_language_export(self):
+        lines = ['Theory Test', NAMES, 'Axiom For any x, if P(x) then Q(x)', 'Proof',
+                 leo('Assume now P(p); P(q), R(r)'),
+                 leo('Conclude we observe that Q(p) by @3 with p'),
+                 leo('Conclude Q(q) from @5#2 by @3 with q'), 'QED']
+        cache = self.engine.DocumentCache()
+        cache.language_imports = []
+        for view in [None, cache]:
+            result = self.engine.run_document(lines, list(map(str, range(1, len(lines)+1))),
+                                              seconds=0, cache=view)
+            self.successful(result['rows'])
+            self.assertEqual([r['value'] for r in result['rows'][4:7]],
+                             ['[P[p]][P[q]][R[r]]', '[Q[p]]', '[Q[q]]'])
+            for word in ['\ufe01', 'observe', 'now']:
+                self.assertNotIn(word, result['pythonTheory'])
+            exec(result['pythonTheory'], {'__name__': 'argument_replay'})
+
+    def test_guided_search_and_explicit_result_annotation(self):
+        premises = [*START, leo('Assume P(p); P(q)')]
+        rows = run(self.engine, *premises, leo('Prove P(p); P(q) by using @4'), 'QED', seconds=1)
+        self.successful(rows)
+        self.assertEqual(rows[4]['value'], '[P[p]][P[q]]')
+        lines = ['Theory Test', NAMES, 'Axiom For any x, if P(x) then Q(x), R(x)',
+                 'Proof', leo('Assume P(p)')]
+        rows = run(self.engine, *lines, leo('Conclude by @3 with p: Q(p); R(p)'), 'QED')
+        self.successful(rows)
+        self.assertEqual(rows[5]['value'], '[Q[p]][R[p]]')
+        wrong = run(self.engine, *lines, leo('Conclude by @3 with p: Q(p); R(q)'))
+        self.assertEqual(wrong[-1]['status'], 'error')
+
+    def test_unfinished_or_ambiguous_steps_are_not_evidence(self):
+        for text in ['P(p);', 'P(p); ; Q(q)', 'P(p),, Q(q)', 'P(p); (Q(q); R(r)',
+                     'P(p) because Q(q)', 'not P(p)', 'P(p) cannot hold', 'clearly this follows']:
+            with self.subTest(text=text):
+                row = run(self.engine, *START, leo('Assume '+text))[-1]
+                self.assertEqual(row['status'], 'error')
+        for bad in ['P(p); Q(q)', 'P(p); @99', 'P(p) by @99', 'P(p); Q(q) from @4']:
+            with self.subTest(bad=bad):
+                row = run(self.engine, *START, leo('Assume P(p)'), leo('Conclude '+bad))[-1]
+                self.assertNotEqual(row['status'], 'ok')
+
+    def test_unmarked_grammar_does_not_change(self):
+        old = 'Assume a separate phrase'
+        previous = run(self.engine, *START, old)[-1]
+        together = run(self.engine, *START, leo('Assume P(p); Q(q)'), old)[-1]
+        self.assertEqual(together['value'], previous['value'])
+        self.assertEqual(together['value'], '[a separate phrase]')
+
+    def test_implicit_inputs_are_shared_only_in_their_scope(self):
+        for text in ('P(p), Q(p)', 'P(p) and Q(p)', 'P(p); Q(p)'):
+            rows = run(self.engine, 'Theory Test', 'Proof', leo('Assume '+text),
+                       leo('Assume R(p)'), leo('Conclude Q(p), R(p)'), 'QED')
+            self.successful(rows)
+            self.assertEqual(rows[2]['value'], '[P[]][p][Q[]][P[p]][Q[p]]')
+            self.assertEqual(rows[3]['value'], '[R[]][R[p]]')
+        rows = run(self.engine, 'Theory Test', 'Proof', leo('Let p be arbitrary'),
+                   leo('Assume P(f(p)), Q(p)'), leo('Conclude Q(p)'), 'QED')
+        self.successful(rows)
+        self.assertEqual(rows[3]['value'], '[P[]][f[]][Q[]][P[f[p]]][Q[p]]')
+        rows = run(self.engine, 'Theory Test', 'Proof',
+                   leo('Assume For any p, if P(p) then P(p)'),
+                   leo('Conclude For any p, if P(p) then P(p)'), 'QED')
+        self.successful(rows)
+        self.assertEqual(rows[2]['value'], '[P[]][[p][P[p]]:[P[p]]]')
+
+    def test_imported_names_are_not_redeclared(self):
+        parent = dict(alias='Base', title='Base', numbers=['1','2'],
+                      lines=['Theory Base', 'Formulators P()'])
+        lines = ['Theory Child', 'Proof', leo('Assume P(p), Q(p)'), leo('Conclude P(p)'), 'QED']
+        report = self.engine.run_document(lines, ['1','2','3','4','5'], imports=[parent], seconds=0)
+        self.successful(report['rows'])
+        self.assertEqual(report['rows'][2]['value'], '[p][Q[]][P[p]][Q[p]]')
+
+    def test_leos_readings_of_quantified_inferences(self):
+        for prose, explicit in [
+            ('For every x, there exists y such that F(x,y)',
+             'For any x, there is some y such that F(x,y)'),
+            ('There exist x, y such that F(x,y)', 'There is some x, y such that F(x,y)'),
+            ('There do not exist x, y such that F(x,y)', 'There does not exist x, y such that F(x,y)'),
+            ('the Law of Excluded Middle holds', 'Law of Excluded Middle'),
+        ]:
+            with self.subTest(prose=prose):
+                rows = run(self.engine, *START, leo('Assume '+prose), 'Conclude '+explicit, 'QED')
+                self.successful(rows)
+                self.assertEqual(rows[3]['value'], rows[4]['value'])
+
+    def test_universal_shorthand_matches_the_explicit_statement(self):
+        for shorthand in ['the following always holds: P(p) ⇔ Q(q)',
+                          'the following always holds(P(p) ⇔ Q(q))',
+                          '(P(p) iff Q(q)) always holds']:
+            rows = run(self.engine, 'Theory Test', 'Proof', leo('Assume '+shorthand),
+                       'Conclude For any p, q, P(), Q(), we have P(p) ⇔ Q(q)', 'QED')
+            self.successful(rows)
+            self.assertEqual(rows[2]['value'], rows[3]['value'])
+        rows = run(self.engine, 'Theory Test', 'Proof', leo('Let p be arbitrary'),
+                   leo('Assume (P(p) iff P(q)) always holds'),
+                   'Conclude For any q, P(), we have P(p) ⇔ P(q)', 'QED')
+        self.successful(rows)
+        self.assertEqual(rows[3]['value'], rows[4]['value'])
+        rows = run(self.engine, 'Theory Test', 'Proof',
+                   leo('Assume For any p, q, if (P(p) iff P(q)) always holds then p = q'),
+                   'Conclude For any p, q, if (for any P(), we have (P(p) iff P(q))) then p = q', 'QED')
+        self.successful(rows)
+        self.assertEqual(rows[2]['value'], rows[3]['value'])
+
+    def test_publication_checker(self):
+        for kernel in build_checker.KERNELS:
+            with self.subTest(kernel=kernel):
+                files = build_checker.engine_parts(build_checker.EDITOR, kernel)[1]['sources']
+                checker = ''.join(f'<script id="{tag}" type="text/plain">{files[name]}</script>'
+                                  for tag, name in [('ada-source', 'ada.py'),
+                                                   ('language-source', 'ada_editor_engine.py')])
+                with runtime(checker) as engine:
+                    rows = run(engine, 'Theory Test', 'Proof', leo('Assume clearly P(p); Q(p)'),
+                               leo('Conclude P(p); Q(p)'), 'QED')
+                    self.successful(rows)
+                    self.assertEqual(rows[2]['value'], '[P[]][p][Q[]][P[p]][Q[p]]')
+                    self.assertEqual(rows[3]['value'], '[P[p]][Q[p]]')
+
+
+if __name__ == '__main__':
+    main()

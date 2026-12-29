@@ -4,6 +4,7 @@ const one=selector=>document.querySelector(selector);
 const all=selector=>Array.from(document.querySelectorAll(selector));
 const tabs=all('.teamPicker [role=tab]'), keys=['ada','leo','anna','cole','lisa','jake','iris','tess','milo'];
 const previous=one('.teamPrev'), next=one('.teamNext');
+const guide=one('#leo-writing');
 const visible=el=>!!el.getClientRects().length&&getComputedStyle(el).visibility!=='hidden';
 const fits=el=>{const box=el.getBoundingClientRect();return box.left>=0&&box.right<=innerWidth+.5};
 const assertProfile=key=>{
@@ -12,6 +13,7 @@ const assertProfile=key=>{
   assert(panels.length===1&&panels[0].dataset.member===key,'Wrong panel for '+key);
   assert(tab.dataset.member===key&&tab.getAttribute('aria-controls')===panels[0].id,'Tab mismatch for '+key);
   assert(tab.tabIndex===0&&tabs.filter(t=>t.tabIndex===0).length===1,'Tab order');
+  assert(visible(guide)===(key==='leo'),'Writing guide visibility for '+key);
   assert(panels[0].getAttribute('aria-labelledby')===tab.id,'Profile name');
   const portrait=panels[0].querySelector('[data-team-portrait]');
   const photo=portrait.querySelector('img');
@@ -33,7 +35,7 @@ for(const tab of tabs){
     'Wrong thumbnail for '+key);
 }
 assert(one('#navLab [aria-current=page]').getAttribute('href')==='team.html','The Lab navigation');
-assertProfile(location.hash.slice(1)||'ada');
+assertProfile(location.hash==='#leo-writing'?'leo':location.hash.slice(1)||'ada');
 const bottoms=[];
 for(const [i,tab] of tabs.entries()){
   tab.click();
@@ -62,4 +64,31 @@ for(const speaker of all('.teamExample dt')){
   assert(speaker.querySelector('img')?.src===one('#choose-'+key+' img').src,'Wrong blackboard portrait for '+key);
 }
 assert(document.documentElement.scrollWidth<=innerWidth+1,'Example too wide');
-return {width:innerWidth,characters:tabs.length,bottoms,example:one('.teamExample').open};
+tabs[1].click();
+const link=one('#profile-leo a[href="#leo-writing"]');
+assert(link&&fits(link)&&one('#profile-leo a[href="strategies/index.html"]'),'Missing Leo links');
+link.click();
+await until(()=>location.hash==='#leo-writing'&&document.activeElement===guide);
+assertProfile('leo');
+const topics=all('#leo-topics details'),toggle=one('[aria-controls="leo-topics"]');
+assert(topics.length===9&&topics[0].open&&topics[0].textContent.includes('Rewrite with Leo'),
+  'Missing argument regulations');
+assert(topics.every(t=>t.querySelector('summary h3')),'Missing topic titles');
+toggle.click();
+assert(topics.every(t=>t.open)&&toggle.textContent==='Collapse all','Expand all topics');
+assert(document.documentElement.scrollWidth<=innerWidth+1&&all('#leo-writing blockquote').every(fits),
+  'Expanded writing examples too wide');
+const heading=topics.at(-1).querySelector('summary');
+heading.focus();
+assert(document.activeElement===heading,'Topic is not keyboard accessible');
+heading.click();
+await until(()=>toggle.textContent==='Expand all');
+toggle.click();toggle.click();
+assert(topics.every(t=>!t.open),'Collapse all topics');
+topics[0].querySelector('summary').click();
+tabs[2].click();assertProfile('anna');
+history.back();
+await until(()=>location.hash==='#leo-writing'&&document.activeElement===guide);
+assertProfile('leo');
+assert(topics[0].open,'Navigating away lost the selected topic');
+return {width:innerWidth,characters:tabs.length,bottoms,example:one('.teamExample').open,topics:topics.length};

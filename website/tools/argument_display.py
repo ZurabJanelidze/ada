@@ -1,0 +1,90 @@
+"""Render Leo's argument controls through the shared manuscript model."""
+
+
+def install(html, once, *, editor=False):
+    def change(old, new):
+        nonlocal html
+        html = once(html, old, new)
+
+    anchor = ' const situation=unit&&env?.writer?writerSituation(unit,marks,env):null;'
+    change(anchor, ''' if(env?.writer==='leo'&&unit?.step&&leoKeepsWords(unit.rows?.[unit.i]?.paragraph,unit.step))
+   return visualSpans(text,expressionMask(text,marks),env,marks);
+''' + anchor)
+    anchor = 'function writerOmitDeclaration(rows,step,env){'
+    change(anchor, anchor + "\n if(leoKeepsWords(rows[step.physical]?.paragraph,step))return false;")
+    if editor:
+        anchor = "if(step.cmd!=='assume'||step.waiting||selection.ranges.some(s=>s.from<=step.to&&step.from<=s.to))continue;"
+        change(anchor, anchor.replace('step.waiting||', 'step.waiting||leoKeepsWords(row.paragraph,step)||'))
+    # “Suppose that” can now end a physical line before its first item.
+    # Keep the final word in the matched prefix, including before a colon.
+    anchor = ' const word=raw.slice(lead).match(/^(?:Assume|Suppose) (?:that |we are given )?/i);'
+    change(anchor, r""" const listLead=leo&&step.argumentInput&&raw.slice(lead).match(/^(?:Assume|Suppose)\s+(?:that|we are given)(?=:?$)/i);
+""" + anchor.replace('word=', 'word=listLead||'))
+    anchor = '   let words=opening?.words||phrase.supposition;'
+    change(anchor, anchor + '\n   if(listLead)words=words.trimEnd();')
+
+    # The proof range supplies the italic heading even when an author
+    # explicitly types “Proof.”. Keep its source row and all later offsets.
+    anchor = '     // A bare QED is an end marker. Keep source offsets and the preceding sentence intact.'
+    change(anchor, """     if(step.argumentMarker==='header'){at=offset+step.raw.length;continue}
+""" + anchor)
+    anchor = "   const paragraph=row.paragraph?row.steps?.some(s=>s.cmd!=='qed')"
+    change(anchor, anchor.replace("s.cmd", "s.argumentMarker!=='header'&&s.cmd"))
+    if editor:
+        anchor = " const first=group.steps.find(s=>!s.sectionMarker&&(!s.comment||s.announcement)&&"
+        change(anchor, anchor.replace('s=>', "s=>s.argumentMarker!=='header'&&"))
+    else:
+        # Wiki proof drawers remove the italic heading. Attach it to the
+        # first body row so a standalone “Proof.” creates no empty paragraph.
+        anchor = "     const first=row.proofGroup.steps.find(s=>!(s.cmd==='assume'"
+        change(anchor, anchor.replace('s=>', "s=>s.argumentMarker!=='header'&&"))
+        anchor = '   if(row.paragraph||intuition.test(row.line.text)){'
+        change(anchor, anchor + """
+     if(row.steps?.length===1&&row.steps[0].argumentMarker==='header')return;""")
+
+    # Use only markers identified by the argument parser. In particular a
+    # backslash in TeX, a minus sign or a dash in commentary is still literal.
+    # A bullet is an opaque span, like a citation, so neither its hyphens nor
+    # their source offsets become part of the formula that follows it.
+    # The wiki projects runs into paragraphs without a print margin.
+    # There, carry the list inset with the bullet instead.
+    pad = "''" if editor else r"'\\hspace{'+Math.min(10,1.5*bullet.level)+'em}'"
+    anchor = ' function paragraph(row,i){'
+    change(anchor, r""" function argumentBullet(row){
+   return row.argumentMarkers?.find(m=>m.kind==='bullet')
+ }
+ function argumentParts(ctx,step,text,bullet){
+   const parts=links(ctx,step.index,text);
+   if(bullet?.from===step.from){
+     const pad=""" + pad + r""";
+     parts.unshift({from:0,to:bullet.level,ref:'\\('+pad+'\\bullet\\)'})
+   }
+   return parts
+ }
+""" + anchor)
+    anchor = '   const ctx=stepContext(rows,row.paragraph);\n   let value='
+    change(anchor, anchor.replace(';\n', ',bullet=argumentBullet(row);\n'))
+    anchor = '     let rendered=unit?visible(unit,env,false,0,links(ctx,step.index,text))'
+    change(anchor, r"""     if(step.argumentMarker==='open'||step.argumentMarker==='close'){
+       // These are transitions, never a proof heading or a closing square.
+       const symbol=step.argumentMarker==='open'?'\\because':'\\therefore';
+       value+='\\('+symbol+'\\)';
+       at=offset+step.raw.length;
+       continue
+     }
+""" + anchor.replace('links(ctx,step.index,text)', 'argumentParts(ctx,step,text,bullet)'))
+    change('plainLinked(text,links(ctx,step.index,text));',
+           'plainLinked(text,argumentParts(ctx,step,text,bullet));')
+
+    # In print, move the entire list item, including wrapped lines.
+    anchor = "   if(active.displays.writer==='leo'){\n     if(i<=proofEnd&&paragraph){"
+    change(anchor, """   const bullet=argumentBullet(row);
+   if(bullet)indent=Math.min(10,indent+1.5*bullet.level);
+   else if(active.displays.writer==='leo'){
+     if(i<=proofEnd&&paragraph){""")
+    if editor:
+        # A bullet becoming a dash, or vice versa, changes the left margin.
+        # Do not borrow a paragraph indent from the previously printed row.
+        anchor = '       if(!block||block.kind!==region.block.kind)return this.refresh();'
+        change(anchor, anchor.replace(')return', '||block.indent!==region.block.indent)return'))
+    return html

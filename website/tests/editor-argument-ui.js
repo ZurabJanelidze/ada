@@ -1,0 +1,116 @@
+// Run with tools/preview_test.py. Exercise the visible editor, the shared
+// manuscript, and a change of writer without a document change.
+const q=s=>document.querySelector(s),all=s=>[...document.querySelectorAll(s)];
+const assert=(ok,message)=>{if(!ok)throw Error(message)};
+const idle=()=>q('#stopCompute')?.disabled;
+await until(()=>q('.cm-content')&&idle()&&!q('#editorSplash'),30000);
+if(q('#autoRecheck').getAttribute('aria-checked')==='true')q('#autoRecheck').click();
+const cm=q('.cm-content'),view=cm.cmView?.view||cm.cmView?.rootView?.view||cm.cmTile?.root?.view;
+const lines=[
+ 'Theory 1 (Argument controls).',
+ 'Formulators 1.1. a, P(), Q().',
+ '# Literal \\+ and \\- in a comment.',
+ 'Theorem 1.2. If P(a) then P(a).',
+ 'Proof. Assume P(a). \\+ Suppose Q(a). Then Q(a). \\- Then P(a).',
+ 'Suppose that',
+ '- P(a),',
+ '-- Q(a).',
+ 'Conclude P(a). QED.',
+ '# Outside the proof.'
+];
+const settings={enabled:true,writer:'leo',templateSyntax:'latex',entries:[]};
+const files=new DataTransfer(),upload=q('#upload');
+files.items.add(new File(['// @displays v1 '+JSON.stringify(settings)+'\n'+lines.join('\n')],'Controls.ada',{type:'text/plain'}));
+upload.files=files.files;await upload.onchange({target:upload});await until(idle);
+const change=(selector,value)=>{
+ const node=q(selector);node.value=value;node.dispatchEvent(new Event('change',{bubbles:true}))
+};
+const key=(node,key)=>node.dispatchEvent(new KeyboardEvent('keydown',{key,bubbles:true,cancelable:true}));
+const glyphs=()=>all('.cm-content .argumentShift').map(n=>n.textContent).join('');
+const bullets=()=>all('.cm-content .argumentBullet');
+const stored=n=>view.state.doc.line(n).text;
+function checkMargin(selector){
+ const depths=n=>all(selector.replace('$',n)+' .argumentDepth').map(node=>node.textContent).join(',');
+ for(const n of [1,2,3,4,10])assert(!depths(n),'Unexpected depth on line '+n);
+ assert(depths(5)==='1,2,1','Depth sequence on line 5, got '+depths(5));
+ assert(depths(7)==='1'&&depths(8)==='1','List indentation changed proof depth')
+}
+await until(()=>glyphs()==='∵∴'&&bullets().length===2);
+checkMargin('.argumentGutter [data-line="$"]');
+assert(bullets()[1].getBoundingClientRect().left>bullets()[0].getBoundingClientRect().left,'Missing sublist indent');
+async function writer(name){
+ q('#displaySettings').click();change('#dsLogicConvention',name);q('#dsApply').click();
+ await until(()=>!q('#dialog').open);
+ assert(view.state.doc.toString()===lines.join('\n'),'Writer change edited manuscript')
+}
+q('#showCommands').click();
+change('#commandCategory','Arguments');
+const topics=()=>all('#commandTopic option').map(n=>n.value);
+assert(topics().includes('Argument regulations'),'Missing Leo reference');
+q('#closeReference').click();
+await writer('');
+assert(q('#rewriteWithLeo').hidden,'Rewrite command visible outside Leo');
+await until(()=>!glyphs()&&!bullets().length&&!q('.argumentGutter .argumentDepth'));
+q('#showCommands').click();
+assert(!topics().includes('Argument regulations'),'Leo reference shown for another writer');
+q('#closeReference').click();
+await writer('leo');await until(()=>glyphs()==='∵∴'&&bullets().length===2);
+
+const from=view.state.doc.line(8).from;
+view.focus();view.dispatch({selection:{anchor:from+3}});
+key(cm,'Backspace');
+assert(stored(8)==='--Q(a).'&&bullets().length===1,'Source Backspace lost raw sublist '+stored(8));
+key(cm,'Backspace');assert(stored(8)==='-Q(a).','Raw hyphen is not editable');
+view.dispatch({changes:{from:from+1,insert:'- '},selection:{anchor:from+3},userEvent:'input.type'});
+assert(stored(8)===lines[7]&&bullets().length===2,'Space did not restore bullet');
+
+change('#languageMode','notebook');
+const box=()=>q('.nbType'),paper=()=>all('.nbPaper>svg').map(n=>n.textContent).join('');
+await until(()=>q('.nbHit[data-line="8"]')||q('.nbNotice'),30000);
+assert(!q('.nbNotice'),q('.nbNotice')?.innerText);
+checkMargin('.nbRight[data-line="$"]');
+assert(paper().includes('∵')&&paper().includes('∴')&&paper().split(/[•∙]/).length===3,'Missing notebook glyphs '+paper());
+q('.nbHit[data-line="5"]').click();
+await until(()=>box()?.dataset.line==='5');
+assert(box().textContent.startsWith('Proof. ')&&!box().textContent.includes('Proof. Proof.'),'Duplicated proof heading');
+getSelection().collapse(box().firstChild,box().textContent.length);
+document.execCommand('insertText',false,' ');
+assert(stored(5)===lines[4]+' ','Editing a proof changed its explicit opener');
+key(box(),'Escape');
+q('.nbHit[data-line="8"]').click();
+await until(()=>box()?.dataset.line==='8');
+assert(box().textContent===lines[7],'Uneditable marker '+box().textContent);
+getSelection().collapse(box().firstChild,3);
+function erase(){if(key(box(),'Backspace'))document.execCommand('delete')}
+erase();assert(stored(8)==='--Q(a).','Notebook did not reveal hyphens '+stored(8));
+erase();assert(stored(8)==='-Q(a).','Notebook did not delete raw hyphen');
+document.execCommand('insertText',false,'- ');
+assert(stored(8)===lines[7],'Cannot restore notebook bullet '+stored(8));
+getSelection().collapse(box().firstChild,box().textContent.length);
+key(box(),'Enter');
+await until(()=>box()?.dataset.line==='9');
+function type(text){for(const s of text)document.execCommand('insertText',false,s)}
+type('- ');
+await until(()=>paper().split(/[•∙]/).length===4);
+type('P(a).');
+assert(stored(9)==='- P(a).','New list item became prose or a display '+stored(9));
+await until(()=>paper().split(/[•∙]/).length===4);
+getSelection().collapse(box().firstChild,2);
+erase();assert(stored(9)==='-P(a).','New bullet is not reversible');
+erase();assert(stored(9)==='P(a).','Failed to leave list mode '+stored(9)+' box '+box().textContent);
+getSelection().collapse(box().firstChild,box().textContent.length);
+key(box(),'Enter');await until(()=>box()?.dataset.line==='10');
+type('\\+ Notice P(a). \\- Then Q(a).');
+assert(stored(10)==='\\+ Notice P(a). \\- Then Q(a).','Depth markers lost on input');
+await until(()=>q('.nbRight[data-line="10"] .argumentDepths')?.textContent==='21');
+getSelection().collapse(box().firstChild,box().textContent.length);
+key(box(),'Enter');await until(()=>box()?.dataset.line==='11');
+type('Consider P(a).');
+assert(stored(11)==='Consider P(a).'&&box().dataset.kind==='proof','New starter became prose');
+const original=view.state.doc.toString();
+change('#languageMode','source');
+await until(()=>glyphs()==='∵∴∵∴'&&bullets().length===2);
+change('#languageMode','notebook');
+await until(()=>paper().split(/[•∙]/).length===3&&paper().split('∵').length===3);
+assert(view.state.doc.toString()===original,'View change modified proof source');
+return {depths:true,source:true,notebook:true,writerSwitch:true,bulletEditing:true,commandHelp:true}

@@ -1,0 +1,202 @@
+// Leo reads an argument in two passes. Physical fragments keep their exact
+// source spans. Only the first fragment owns the statement sent for checking.
+const leoArgumentRules=Object.freeze({
+ assume:['Assume','Suppose','Consider','Let','Case'],
+ conclude:['Then','Notice','Therefore','Hence','This','We','It','So','Conclude','Thus','Deduce','Similarly','By']
+});
+function leoArgumentInput(displays=active?.displays){
+ return displays?.writer==='leo'
+}
+function leoStarter(text){
+ const first=/^\s*([A-Za-z]+)(?=\s|[.,:;]|$)/.exec(text)?.[1];
+ if(!first)return '';
+ for(const [role,words] of Object.entries(leoArgumentRules))if(words.includes(first))return role;
+ return ''
+}
+function leoArgumentStarter(text){
+ return leoArgumentInput()?leoStarter(text):''
+}
+function leoProofHeading(text){
+ return /^\s*Proof\.(?:\s|$)/.test(text)
+}
+function leoArgumentFragments(text,hardBreak){
+ if(isComment(text)||!/[\\∵∴]|^\s*-/.test(text))return proofSentences(text,hardBreak,true);
+ const parts=[];
+ let start=0,depth=0,math='';
+ function sentence(end,complete){
+   for(const s of proofSentences(text.slice(start,end),complete,true)){
+     s.from+=start;s.to+=start;
+     const bullet=!parts.length&&text.match(/^(\s*)(-+) /);
+     if(bullet&&!s.comment){
+       s.bullet=bullet[2].length;
+       s.content=s.text.slice(s.bullet+1).trimStart()
+     }
+     parts.push(s)
+   }
+ }
+ for(let i=0;i<text.length;i++){
+   const c=text[i];
+   if(c==='$'&&(math||!depth)&&text[i-1]!=='\\'&&(math||!/\w/.test(text[i+1]||'')||text.indexOf('$',i+1)>i)){
+     math=math?'':'$';continue
+   }
+   if(math)continue;
+   if('([{⟨'.includes(c)){depth++;continue}
+   if(')]}⟩'.includes(c)){depth=Math.max(0,depth-1);continue}
+   if(depth)continue;
+   const token=c==='\\'&&text[i-1]!=='\\'&&['+','-'].includes(text[i+1])?text.slice(i,i+2):
+     c==='∵'||c==='∴'?c:'';
+   if(!token)continue;
+   sentence(i,true);
+   const open=token==='\\+'||token==='∵';
+   parts.push({from:i,to:i+token.length,text:token,complete:true,argumentMarker:open?'open':'close'});
+   start=i+token.length;i=start-1
+ }
+ sentence(text.length,hardBreak);
+ return parts
+}
+// Full stops split sentences in proofSentences (which protects reference
+// numbers and nested expressions). Soft lines and list items do not consume
+// a new checker number. A sublist forms one nested statement in its parent.
+function leoArgumentEntries(parts){
+ let pending=null;
+ const bulletText=s=>(s.content??s.text).replace(/\.$/,'').trimEnd();
+ function finish(){
+   if(!pending)return;
+   const {head,fragments}=pending;pending=null;
+   if(!head.bullet&&fragments.length===1)return;
+   const last=fragments.at(-1),stack=[];
+   let output='',previous=0,first=true,base=0;
+   function endList(){
+     const level=stack.pop();
+     if(level===1)output+=';';
+     output+=')'
+   }
+   for(const item of fragments){
+     const value=bulletText(item),level=item.bullet||0;
+     if(!level){
+       while(stack.length)endList();
+       output+=(output?' ':'')+value;
+       previous=0;continue
+     }
+     if(level>previous+1){
+       head.argumentError='Start a list with “- ” and add just one hyphen for each new level.';
+       break
+     }
+     if(!value)head.argumentError='Give an expression after each bullet.';
+     if(first){
+       first=false;
+       output=output.trimEnd();
+       if(/^(?:\[[\d.]+\]\s*|\([^()]+\)\s*)?(?:Assume|Let|Consider|Case|Suppose|Notice|Hence|So|Then|This|It|We|Therefore|Conclude|Thus)(?:\s+that)?\s*:?$/.test(output)){
+         output=output.replace(/:$/,'')+' '
+       }else if(output)output=output.replace(/[,;:]$/,'')+'; '
+     }else if(level>previous){
+       output=output.slice(0,base)+'('+output.slice(base);
+       stack.push(1)
+     }else while(stack.length&&stack.length>=level)endList();
+     if(previous){
+       if(stack.length)stack[stack.length-1]++;
+       output+='; '
+     }
+     base=output.length;
+     output+=value.replace(/[,;]$/,'');
+     previous=level
+   }
+   while(stack.length)endList();
+   head.argumentText=output+(last.text.endsWith('.')?'.':'');
+   head.complete=last.complete;
+   head.argumentList=!first;
+   for(const f of fragments.slice(1))f.argumentContinuation=true
+ }
+ for(const row of parts){
+   if(!row.length)finish();
+   for(const item of row){
+     if(item.comment||item.argumentMarker){finish();continue}
+     const text=item.content??item.text;
+     if(!item.bullet&&(leoStarter(text)||commandPattern.test(text)||nextLead.test(text)||
+         siblingLead.test(text)||/^(?:Step\b|\[[\d.]*\]|\((?:Assumption|Conclusion|Argument)\b)/.test(text)))finish();
+     if(!pending)pending={head:item,fragments:[]};
+     pending.fragments.push(item);
+     if(item.text.endsWith('.')||/^QED$/i.test(text))finish()
+   }
+ }
+ finish()
+}
+function leoArgumentRow(row,group,items){
+ const from=row.line.from,depths=[],markers=[];
+ let depth=group.argumentDepth||1;
+ for(const item of items){
+   if(item.bullet)markers.push({from:from+item.from,to:from+item.from+item.bullet+1,kind:'bullet',level:item.bullet});
+   if(item.argumentMarker&&item.argumentMarker!=='header'){
+     depth=Math.max(1,depth+(item.argumentMarker==='open'?1:-1));
+     markers.push({from:from+item.from,to:from+item.to,kind:item.argumentMarker,level:depth});
+     depths.push(depth)
+   }else if(!depths.length&&!item.comment)depths.push(depth)
+ }
+ group.argumentDepth=depth;
+ if(!items.length&&!row.line.text.trim())depths.push(depth);
+ if(depths.length)row.argumentDepths=depths;
+ if(markers.length)row.argumentMarkers=markers
+}
+// These commands already have precise meanings (including witness, hint,
+// completion and closing syntax). Leave their readers in charge.
+function leoArgumentPhrase(masked,group,item){
+ const text=masked.trimStart();
+ if(!text||item.comment||item.argumentMarker||item.argumentContinuation||
+    /^(?:QED|Introduce|Notation|Formulators|Prove|Compute|Goal|Now|We\s+(?:prove|can\s+let|have\s+shown)|This\s+(?:proves|completes))\b/i.test(text)||
+    restLead.test(text)||easyLead.test(text))return;
+ const role=leoStarter(text);
+ const token=text.match(/^[A-Za-z]+(?=\s|[.,:;]|$)/)?.[0];
+ if(!role&&token&&leoStarter(token[0].toUpperCase()+token.slice(1).toLowerCase())){
+   // A repeated lower-case word is connective prose. It cannot switch
+   // entries. At the beginning of an argument there is no role to carry.
+   if(!group.argumentRole)return {error:'Start a proof entry with a capital letter, for example “Assume” or “Then”.'};
+   return {role:group.argumentRole,continued:true,phrase:(group.argumentRole==='assume'?'Assume ':'Conclude ')+text.slice(token.length).trimStart()};
+ }
+ const normal=(lead,tail)=>({role,phrase:lead+' '+tail});
+ if(role){
+   // These are the inverse templates of the alternative readings. A
+   // direct deduction stays distinct from a request to find a proof.
+   const by=/^By (.+?), (?:we obtain|it follows that) (.+)$/.exec(text);
+   if(by)return {...normal('Conclude by',by[1]+': '+by[2]),referenceEnd:3+by[1].length};
+   const direct=/^(?:We (?:therefore )?conclude(?: that)?|Thus|It follows directly that)\b[,:]?\s*/.exec(text);
+   if(direct)return normal('Conclude',text.slice(direct[0].length));
+   if(/^(?:This gives a contradiction|We obtain a contradiction)\.$/.test(text))
+     return normal('Conclude','contradiction.');
+   if(/^Suppose\b(?! that\b| the Law\b)/.test(text))return {role};
+   const assume=/^(?:Consider(?: that)?|Case(?:\s+\d+(?=\s*:))?|Suppose(?: that)?|Assume that|Assume the(?= Law of Excluded Middle))\b[,:]?\s*/.exec(text);
+   if(assume){
+     const tail=text.slice(assume[0].length).replace(/^the Law of Excluded Middle\b/,'Law of Excluded Middle');
+     return normal('Assume',tail)
+   }
+   if(/^(?:Assume|Let|Conclude|Then|Therefore|Hence|So)\s*[:,]\s*/.test(text))
+     return {role,phrase:text.replace(/^([A-Za-z]+)\s*[:,]\s*/,'$1 ')};
+   if(/^(?:This\s+(?:yields|gives)|We\s+(?:have|obtain))\b/.test(text))return {role};
+   const request=/^(?:Notice(?:\s+that)?|It\s+(?:follows|is\s+clear|is\s+evident)(?:\s+that)?|We\s+(?:see|know|find|deduce|notice)(?:\s+that)?|This\s+(?:shows|implies|means)(?:\s+that)?|This|We|It)\b[,:]?\s*/.exec(text);
+   if(request)return normal('Then',text.slice(request[0].length));
+   return {role}
+ }
+ if(!token&&commandPattern.test(text))return;
+ if(group.argumentRole){
+   const lead=group.argumentRole==='assume'?'Assume ':'Conclude ';
+   return {role:group.argumentRole,continued:true,phrase:lead+text}
+ }
+}
+// Restrict the extra language pass to commands that can need it. Ordinary
+// proofs retain their serialized commands and saved confirmation identities.
+function leoArgumentCommand(step,text){
+ if(!step.argumentInput||!/^\s*(?:Assume|Conclude|Prove|Let|Compute)\s+/i.test(text))return text;
+ if(step.choice||step.rest||step.easy)return text;
+ if(text.includes(';')||/\b(?:for every|there (?:do not )?exist|the Law of Excluded Middle|always holds)\b/i.test(text))return text+'\uFE01';
+ // Keep plain formulator applications and known logical phrases on the
+ // established path. An unknown word around a formula requests the scoped
+ // word-pattern reader. Never change the citation or hint syntax itself.
+ const body=text.replace(/^\s*\w+\s+/,'').replace(/\s+by\s+using\b.*$/i,'');
+ if(/^(?:by|as in|from)\b/i.test(body))return text;
+ if(/^\s*Assume /i.test(text)&&!/^we are given\b/i.test(body)&&
+    !/^[\p{L}\p{N}_′]+(?:\([, ]*\))?\s*,/u.test(body)){
+   const names=body.match(/[\p{L}_][\p{L}\p{N}_′]*/gu)||[];
+   if((new Set(names).size!==names.length&&body.includes('('))||/\w\([^()]*\w\(/.test(body))return text+'\uFE01'
+ }
+ const words=body.replace(/(?:\[[^\[\]]*\]|\b(?:we\s+are\s+given|be\s+arbitrary|be\s+such\s+that|for\s+(?:any|all|every)|there\s+(?:exists|is\s+some)|such\s+that|we\s+have|if|then|and|or|iff|implies|is\s+false|is\s+true|truth|contradiction|false|true|holds|(?:the\s+)?law\s+of\s+excluded\s+middle)\b)/gi,' ');
+ return /(?:^|[\s,])\p{L}{2,}(?=\s|,|$)/u.test(words)&&/[\s,]/.test(body)?text+'\uFE01':text
+}

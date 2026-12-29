@@ -446,7 +446,7 @@ function stepShortcut(tr){
  const space=leading&&!/^[ \t]/.test(right)?' ':'';
  const edits=[{from,to:pos,insert:gap+label+space}];
  const word=right.trimStart();
- if(leading&&/^[a-z]/.test(word)&&stepOpeningWord.test(word)){
+ if(!leoArgumentInput()&&leading&&/^[a-z]/.test(word)&&stepOpeningWord.test(word)){
    const at=pos+right.length-word.length;
    edits.push({from:at,to:at+1,insert:word[0].toUpperCase()})
  }
@@ -477,6 +477,8 @@ function breakBeforeStep(tr){
 // Preserve the capitalization of mathematical variables. Capitalize a
 // recognized opening word after a leading label, including typed commands.
 function capitalAfterStep(tr){
+ // Case distinguishes Leo's starters from connective prose.
+ if(leoArgumentInput())return;
  const {head,empty}=tr.newSelection.main;
  if(!empty||tr.newSelection.ranges.length!==1)return;
  const line=tr.newDoc.lineAt(head);

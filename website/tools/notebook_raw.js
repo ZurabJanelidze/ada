@@ -24,6 +24,11 @@ function nbRawRanges(text){
      // headingPieces has already skipped finished TeX. Don't colour
      // brackets in an unfinished TeX expression either.
      if(hit[0]!=='[')break;
+     // A word beside the imprint, as in [ADA]x[ADA], is not a call
+     // to a raw formulator named x. Deliberately marked code stays raw.
+     if(!marked&&text.startsWith('[ADA]',hit.index)){
+       scan.lastIndex=hit.index+5;continue
+     }
      let from=hit.index;
      while(from>start&&/[\p{L}\p{M}\p{N}_'′]/u.test(text[from-1]))from--;
      const bare=from===hit.index;

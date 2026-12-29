@@ -1,0 +1,146 @@
+"""Install the same Leo input grammar in all manuscript readers."""
+from pathlib import Path
+
+
+def install(html, once):
+    def change(old, new):
+        nonlocal html
+        html = once(html, old, new)
+
+    point = 'function proofSentences(text,hardBreak){'
+    change(point, Path(__file__).with_suffix('.js').read_text(encoding='utf-8') + '\n' +
+           'function proofSentences(text,hardBreak,regulations=false){')
+    change(r"   if(p+1<text.length&&!/\s/.test(text[p+1])){",
+           r'''   if(p+1<text.length&&!/\s/.test(text[p+1])&&
+       !(regulations&&(/[\])}⟩]/.test(text[p-1])||leoStarter(text.slice(p+1))))) {''')
+    change('function structure(doc,exact=false,base=null,start=0){',
+           'function structure(doc,exact=false,base=null,start=0,leo=!exact&&leoArgumentInput()){')
+    change('expandNamingProofs(s.doc,item.displays),!!item.python).rows;',
+           'expandNamingProofs(s.doc,item.displays),!!item.python,null,0,!item.python&&leoArgumentInput(item.displays||{})).rows;')
+    change('function paragraphAt(doc,start,claim,ops){',
+           'function paragraphAt(doc,start,claim,ops,leo=leoArgumentInput()){')
+    change('group=paragraphAt(doc,i+1,i,frame.ops)', 'group=paragraphAt(doc,i+1,i,frame.ops,leo)')
+    change('group=paragraphAt(doc,i,-1,stack.at(-1).ops)', 'group=paragraphAt(doc,i,-1,stack.at(-1).ops,leo)')
+    change('      (goalLead.test(line.text)||', r"""      (leo&&(leoProofHeading(line.text)||/^\s*(?:Consider\b|Case\b|\\\+|∵)/.test(line.text))||goalLead.test(line.text)||""")
+    change('||proofSentences(line.text,false).length>1||implicitProse(doc,i)',
+           '||leo||proofSentences(line.text,false).length>1||implicitProse(doc,i)')
+    change('if(next>=doc.lines||!explicitProof.test(doc.line(next+1).text.trim()))',
+           'if(next>=doc.lines||!explicitProof.test(doc.line(next+1).text.trim())||leo&&leoProofHeading(doc.line(next+1).text))')
+    change('   }else if(!isComment(raw)&&(proofBoundary.test(first)||',
+           '   }else if(!isComment(raw)&&!(leo&&!started&&leoProofHeading(first))&&(proofBoundary.test(first)||')
+    change('     if(explicitProof.test(first)||',
+           '     if(explicitProof.test(first)&&!(leo&&leoProofHeading(first))||')
+    change('const steps=proofSentences(raw,j+1<doc.lines);',
+           'const steps=(leo?leoArgumentFragments:proofSentences)(raw,j+1<doc.lines);')
+    change(' return {start,end,claim,closed,automatic,parts,ops,steps:[],levels:[],seq:0,headings:0,attached:claim>=0,interrupted:',
+           r""" let manualDepth=false,legacyDepth=false;
+ if(leo){
+   const first=parts.find(row=>row.some(s=>!s.comment))?.find(s=>!s.comment);
+   if(first?.text==='Proof.')first.argumentMarker='header'
+   leoArgumentEntries(parts);
+   manualDepth=parts.some(row=>row.some(s=>s.argumentMarker));
+   legacyDepth=!manualDepth&&parts.some(row=>row.some(s=>!s.comment&&
+     (closeLead.test(s.text)||nextLead.test(s.text)||siblingLead.test(s.text)||/^(?:\[[\d.]+\]\s*)?Let\b/i.test(s.text))))
+ }
+ return {start,end,claim,closed,automatic,parts,ops,leo,manualDepth,legacyDepth,steps:[],levels:[],seq:0,headings:0,attached:claim>=0,interrupted:""")
+
+    # The raw step always remains an exact physical source slice. Apply any
+    # replacement only to the checking line and account for the changed lead
+    # length when resolving square labels and references.
+    change(' const body=item.text.slice(next);',
+           """ const body=(item.argumentText??item.text).slice(next);""")
+    point = r" const original=raw.trim().replace(/\s+\.$/,'.');"
+    change(point, r""" const regulation=group.leo&&leoArgumentPhrase(raw,group,item);
+ if(item.argumentError||regulation?.error)malformed=item.argumentError||regulation.error;
+ if(regulation?.phrase){
+   const leading=raw.slice(0,raw.length-raw.trimStart().length);
+   const replacement=leading+regulation.phrase;
+   offset+=replacement.length-raw.length;
+   if(regulation.referenceEnd)for(const t of tags){
+     if(t.from<leading.length+regulation.referenceEnd)t.argumentOffset='Conclude by '.length-'By '.length
+   }
+   raw=replacement
+ }
+""" + point)
+    change('   const a=(r.offset||0)+t.from,b=(r.offset||0)+t.to;',
+           '   const offset=t.argumentOffset??r.offset??0,a=offset+t.from,b=offset+t.to;')
+    change('   if(exitNote){', r"""   if(item.argumentMarker){
+     if(item.argumentMarker==='open'){
+       raw='Proof.';open=true
+     }else{
+       raw='QED.';fill=true;
+       if(!levels.length)malformed='Already at proof depth 1. Use \\+ to begin a subargument before typing \\-.';
+       else close=true
+     }
+   }else if(exitNote){""")
+    point = ' if(open&&!namedProof&&!sibling&&levels.at(-1)?.first)open=false;'
+    change(point, """ if(group.leo){
+   // Retain the old implicit nesting for saved paragraph proofs. Once a
+   // depth marker occurs the author controls every anonymous subargument.
+   if(group.manualDepth&&!item.argumentMarker&&!namedProof&&!sibling)open=false;
+   if(regulation?.role==='assume'&&group.argumentRole==='assume'&&
+      (regulation.continued||!letter&&!shortLet&&!group.legacyDepth))open=false;
+   if(!item.comment){
+     if(item.argumentMarker||namedProof)group.argumentRole='';
+     else if(close||next||choice)group.argumentRole='conclude';
+     else if(regulation?.role)group.argumentRole=regulation.role
+   }
+ }
+ if(!item.argumentMarker&&open&&!namedProof&&!sibling&&levels.at(-1)?.first)open=false;""")
+    change("const stamp=item.comment||exitNote||cmd==='qed'?", "const stamp=item.argumentMarker||item.comment||exitNote||cmd==='qed'?")
+    change("if(open&&item.complete)levels.push({k,ops,name:namedProof,first:!!namedProof});",
+           "if(open&&item.complete)levels.push({k,ops,name:namedProof,first:!!namedProof||!!item.argumentMarker});")
+    change("unwind:cmd==='qed'?levels.length:0,", "unwind:cmd==='qed'&&!item.argumentMarker?levels.length:0,")
+    change("||cmd==='qed'&&item!==group.parts[", "||cmd==='qed'&&!item.argumentMarker&&item!==group.parts[")
+    change(' if(mark?.custom||mark?.title){', r""" if(group.leo){
+   step.argumentInput=true;
+   if(item.argumentMarker)step.argumentMarker=item.argumentMarker;
+   if(item.argumentList||item.argumentContinuation||regulation?.phrase&&
+      !/^(?:Assume|Suppose|Let|Conclude)\b/.test(item.text))step.argumentProse=true;
+ }
+ if(mark?.custom||mark?.title){""")
+    point = """ for(const item of group.parts[i-group.start]){
+   const step=newStep(group,item,r,group.ops);"""
+    change(point, """ const items=group.parts[i-group.start];
+ if(group.leo)leoArgumentRow(r,group,items);
+ for(const item of items){
+   if(item.argumentContinuation||item.argumentMarker==='header'){
+     const prior=group.steps.at(-1);
+     const fragment=newStep(group,{...item,comment:true},r,group.ops);
+     Object.assign(fragment,{argumentContinuation:!!item.argumentContinuation,comment:false,waiting:false,
+       cmd:item.argumentContinuation?prior.cmd:'proof',n:item.argumentContinuation?prior.n:group.number});
+     // This fragment is editable and printable, but has no checker step
+     // or independent citation label. Keep other step indices stable.
+     group.headings++;
+     group.steps.push(fragment);r.steps.push(fragment);continue
+   }
+   const step=newStep(group,item,r,group.ops);""")
+    change("""   for(const step of r.steps){
+     const k=step.index;""", """   for(const step of r.steps){
+     if(step.argumentContinuation||step.argumentMarker==='header'){
+       // Keep paragraph projection and the caret transcript aligned with
+       // the physical fragments without executing another deduction.
+       cell.steps.push({step,at:lines.length-1,structureStart:lines.length,fragment:true});continue
+     }
+     const k=step.index;""")
+    change('     let text=paragraphCommand(commandAt(context,k)),previous;',
+           "     let text=step.argumentMarker==='open'?'Proof':paragraphCommand(commandAt(context,k)),previous;")
+    anchor = "       text=orderedProofPremise(text,commandAt(meta,g.claim));"
+    change(anchor, anchor + r"""
+     else if(g.leo&&g.attached&&!g.naming&&(step.open&&step.path.length===1||!step.path.length)&&
+          !step.arbitrary&&!step.combinedLet&&/^Assume [\p{L}_]\w*\([^)]*\w/u.test(text)&&
+          !g.steps.slice(0,k-g.start-1).some(s=>!s.argumentMarker&&!s.comment)){
+       const implicit=text.replace(/^Assume /,'Assume we are given ');
+       const recovered=orderedProofPremise(implicit,commandAt(meta,g.claim));
+       if(recovered!==implicit)text=recovered
+     }""")
+    change("if(step.open&&!step.namedProof)block.checks.push(put('Proof',step.n+'.0'));",
+           "if(step.open&&!step.namedProof&&!step.argumentMarker)block.checks.push(put('Proof',step.n+'.0'));")
+    change("if(step.cmd==='qed'&&/^QED$/i.test(text)&&g.attached",
+           "if(!step.argumentMarker&&step.cmd==='qed'&&/^QED$/i.test(text)&&g.attached")
+    change("       const at=put(text,step.n);", "       const at=put(leoArgumentCommand(step,text),step.n);")
+    if 'function projectResult(m,plan){' in html:
+        change('   const results=cell.steps.map(({step,at,previous,finish})=>{',
+               """   const results=cell.steps.map(({step,at,previous,finish,fragment})=>{
+     if(fragment)return {step,result:{status:'idle'}};""")
+    return html

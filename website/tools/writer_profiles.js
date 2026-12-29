@@ -67,6 +67,12 @@ function usesInputRules(){
  return !!(manuscriptWriters[d.writer]?.implicit||d.implicitPremises?.length)
 }
 function readWriterSettings(result,data){
+ // This is a presentation preference. The checker never uses it.
+ if(data.leoWording&&typeof data.leoWording==='object'){
+   const choices=Object.entries(data.leoWording).filter(([stamp,value])=>
+     /^\d+(?:\.\d+)*$/.test(stamp)&&typeof value==='string'&&/^[a-z0-9]{1,8}\.[a-z0-9]{1,8}$/.test(value));
+   if(choices.length)result.leoWording=Object.fromEntries(choices)
+ }
  const id=manuscriptWriter(data);
  if(!id)return;
  result.writer=id;
@@ -97,4 +103,21 @@ function writerConfirmations(rows){
 }
 function writerConfirmed(rows,claim){
  return !!claim?.stamp&&writerConfirmations(rows).has(claim.stamp)
+}
+
+// Each sentence retains its own wording independently of its neighbours.
+// A changed proof step cannot inherit the previous occupant's preference.
+function leoWordingKey(step){
+ let h=2166136261,b=5381;
+ for(const c of step.raw){
+   const n=c.codePointAt(0);
+   h=Math.imul(h^n,16777619);b=Math.imul(b,33)^n
+ }
+ return (h>>>0).toString(36)+'.'+(b>>>0).toString(36)
+}
+function leoKeepsWords(group,step){
+ if(!group?.leo||!step)return false;
+ return group.manualDepth||step.argumentProse||step.argumentContinuation||
+   !!step.stamp&&!!active.displays.leoWording?.[step.stamp]&&
+   active.displays.leoWording[step.stamp]===leoWordingKey(step)
 }

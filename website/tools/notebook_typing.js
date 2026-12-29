@@ -78,7 +78,7 @@ const nbStepPrefix=new RegExp('^\\s*(?:(?:'+nbRegularLabel.source+'|'+nbCustomLa
 const nbPendingCustom=new RegExp('(?:^|\\.\\s+)((?:Next\\s*,\\s*)?'+nbCustomLabel.source+')\\s*$','i');
 // Check a complete command word, including the editor's own compound step
 // vocabulary. E.g. "The" and "Theorems" are prose, "Theorem" starts a claim.
-function notebookLead(text){
+function notebookLead(text,argument=false){
  const heading=notebookHeading(text);
  if(heading)return {kind:heading.kind==='Subsection'?'subsection':'section',prefix:heading.prefix,heading};
  if(/^ *Reserve\s*:/i.test(text))return {kind:'statement',prefix:text.match(reserveStart)[0],cmd:'reserve'};
@@ -98,7 +98,10 @@ function notebookLead(text){
  // that the editor makes when parsing a manuscript.
  const labelledHead=sourceHeading(body);
  const word=labelledHead?.command||normalizeSimilarly(body.replace(/\.(?=\s|$)/,' ')).match(commandPattern)?.[0];
- if(!word)return null;
+ if(!word){
+   const cmd=argument&&leoArgumentStarter(body);
+   return cmd?{kind:'proof',prefix:before+body.match(/^\S+/)[0],cmd}:null
+ }
  const cmd=commandKey(word),name=labelledHead?null:unnumbered(body.replace(/\.$/,''));
  const end=labelledHead?.end||name?.to||definitionPrefix(body)?.end||word.length;
  const kind=isRoot(cmd)?'chapter':
@@ -146,13 +149,17 @@ function notebookWrite(text,originalLine=''){
 // same opener when writing in Notebook. Store only the deduction sentences so
 // the source parser, citations, checker and PDF keep their ordinary meanings.
 const nbOpener=/^\s*Proof\.\s*/i;
+function nbContinuedArgument(text){
+ return leoArgumentInput()&&/[,;:]\s*$/.test(text)
+}
 function nbContext(doc,i){
  const rows=structure(doc).rows,row=rows[i],prior=rows[i-1];
  const group=row?.paragraph;
  // A goal announcement or part title can carry the first "Proof." even
  // though neither is a deduction. Later paragraphs resume without it.
  const first=group?.steps.find(s=>!s.comment||s.announcement||s.sectionMarker&&!s.sectionMarker.closing)?.physical;
- const opening=group?.attached&&first===i&&!row.cluster;
+ const explicitOpener=row.steps?.[0]?.argumentMarker==='header';
+ const opening=group?.attached&&first===i&&!row.cluster&&!explicitOpener;
  let ongoing=group&&first!=null&&first<=i;
  // A trailing part heading or blank before the next theorem can still be
  // outside the parser's range while typing its first deduction.
@@ -178,7 +185,9 @@ function nbContext(doc,i){
    // A saved margin marker still protects the text when the line is reopened,
    // even while its entire body is deleted or replaced with a quoted command.
    explicitComment:!!row.cluster?.proofPart||/^ *#/.test(row.line.text)&&nbProseLine(row.line.text),
-   afterClaim:!!prior&&proofClaim(prior),opening,inside:!!(ongoing||explicit),argument:!!(row?.depth&&!group||rows[row?.root]?.cmd==='argument'),
+   argumentContinuation:row.steps?.[0]?.argumentContinuation||
+     !!prior&&!isComment(prior.line.text)&&nbContinuedArgument(prior.line.text),
+   afterClaim:!!prior&&proofClaim(prior),opening,explicitOpener,inside:!!(ongoing||explicit),argument:!!(row?.depth&&!group||rows[row?.root]?.cmd==='argument'),
    theory:rows[row?.root]?.stamp,
    get pins(){return names??=nbPins(doc,i)},
    get macros(){return macros??=nbPreviewMacros(rows)},
@@ -308,7 +317,8 @@ function nbEntry(text,context={},original='',mode='auto'){
  }
  const opener=text.match(nbOpener);
  const plain=opener?text.slice(opener[0].length):text;
- const first=notebookLead(plain);
+ const inside=!!(context.inside||opener);
+ const first=notebookLead(plain,inside);
  const prior=notebookRead(original),previous=notebookLead(prior);
  const display=tabComment.test(original)&&nbDisplayBody(original.replace(tabComment,''))!=null;
  const literal=display&&original.trimStart().startsWith('{{`');
@@ -330,23 +340,31 @@ function nbEntry(text,context={},original='',mode='auto'){
  // A preference changed while filling a statement or a deduction must
  // never convert the surrounding command to a comment or a new assertion.
  const preference=protectedLead||first?.labelled||context.opening||first?.cmd==='qed'?'auto':mode;
- const inside=!!(context.inside||opener);
+ // Include an unfinished marker while typing so Auto never wraps the
+ // list or a subargument in display braces or a comment prefix.
+ const argumentEntry=inside&&leoArgumentInput()&&(mode==='auto'||mode==='deductions')&&
+   (/^ *(?:-+|\\(?:[+-]|$)|[∵∴])/.test(plain)||
+     !first&&(context.argumentContinuation||context.inside&&!opener&&!isComment(original)&&
+       !display&&nbIsExpression(plain,context)));
  const stepLead=inside&&(/^\s*(?:Step(?:\.|\s*:|[ \t]+\d+(?:\.\d+)*\.)|(?:Assumption|Conclusion)\.)/i.test(plain)||
    plain.trimStart().startsWith('(')&&!!plain.match(nbStepPrefix)[0].trim());
  const bare=!first&&plain.trim()&&!isComment(plain);
  const raw=mode==='raw'&&bare;
  if(opener){
+   // An imported source can contain its own “Proof.” header. Only the
+   // synthetic heading supplied by the Notebook may be stripped.
+   if(context.explicitOpener)return result(text,'proof','deductions',opener[0].trimEnd());
    // Keep a quoted example intact. A tab-prefixed draft may still be
    // an unfinished proof opener or first deduction.
    if(/^ *#/.test(original)&&nbOpener.test(prior))return prose();
    if(/^ *#/.test(plain))return result(plain,'comment','comment');
    if(clusterMarker('# '+plain,true)?.proofPart)return result('# '+plain,'comment','comment');
    if(display&&mode==='auto')return result(nbDisplayLine(text),'expression','expressions');
-   const formal=stepLead||first?.kind==='proof'||/^Introduce\b/i.test(plain)||
+   const formal=argumentEntry||stepLead||first?.kind==='proof'||/^Introduce\b/i.test(plain)||
      (raw||mode==='deductions'||existingBare)&&bare;
    return result(formal?plain:'\t'+text,'proof',raw?'raw':plain.trim()?'deductions':'sections',opener[0].trimEnd())
  }
- if(stepLead&&!first)return result(text,'proof','deductions');
+ if(argumentEntry||stepLead&&!first)return result(text,'proof','deductions');
  // In Raw [ADA], keep native brackets and the exact order of the
  // components. A proof step goes directly to the ordinary checker. An
  // isolated expression cannot start a paragraph proof on its own.
@@ -435,7 +453,7 @@ function nbPaste(text,edit,splitProof=false){
      const body=labelled(s.replace(/\.\s*$/,'')).text.replace(/^\s*(?:Formulators|Notation)\s*:?\s*/i,'');
      for(const {token} of renameNotation(body))vocabulary().add(token)
    }
-   context={inside,argument,get pins(){return vocabulary()}}
+   context={inside,argument,argumentContinuation:implicit&&nbContinuedArgument(entry.line),get pins(){return vocabulary()}}
  }
  return out
 }

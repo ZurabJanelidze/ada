@@ -468,7 +468,7 @@
             proof.heads.set(i,{frame,node});
           }
           for (const step of r.steps) {
-            if (step.comment||step.cmd==='qed'||!step.cmd) continue;
+            if (step.comment||step.argumentContinuation||step.argumentMarker==='header'||step.cmd==='qed'||!step.cmd) continue;
             const k=step.index;
             const display=visitEdge?'':p.stepDisplay(rows,step);
             const path=step.path;
@@ -480,10 +480,10 @@
             let node;
             if (step.open) {
               const name=step.namedProof||'Subargument '+display.replace(/^(?:Step|Assumption) /,'');
-              const child=add(part,'subargument',name,step.raw,{docId:doc.id,line,address:step.namedProof?step.n:step.n+'.0'});
+              const child=add(part,'subargument',name,step.raw,{docId:doc.id,line,address:step.namedProof||step.argumentMarker?step.n:step.n+'.0'});
               frame=scope(child,frame.env);
               proof.scopes.set(path.at(-1),frame);
-              if (step.namedProof) { node=child;node.stamp=step.stamp; }
+              if (step.namedProof||step.argumentMarker==='open') { node=child;node.stamp=step.stamp; }
             }
             if (!node) node=lineNode(step,proof.data,k,step.open?frame.parent:part,frame.env,line,display);
             local.set(step.n,node);

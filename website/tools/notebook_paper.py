@@ -73,7 +73,7 @@ def paper_patch(html, once):
     }
     const image=await doc.embedPng(node.toDataURL('image/png'));""")
     change('  const object=artwork[key];','''  const object=artwork[key];
-  if(paper)return paper.art(pg,object,x,top,w,h);''')
+  if(paper)return paper.art(pg,object,x,top,w,h,false,key,base);''')
     change('  pg.images.add(image.id);','''  if(paper)return paper.art(pg,image,x+offset*size,top+offset*size,image.w*size,image.h*size,true);
   pg.images.add(image.id);''')
     change('function hairline(at){',"""function hairline(at){
@@ -81,6 +81,8 @@ def paper_patch(html, once):
     change('     const begin=x+last.w+6;',"""     const begin=x+last.w+6;
      if(paper&&to>begin+10)paper.rule(pg,begin,base-1,to-6,base-1,.68,'#adadad',true);""")
 
+    # A literal command in Raw mode is editable text, not the imprint.
+    change("if(!literal&&s.includes('[ADA]'))", "if(!literal&&font!=='NbRaw'&&s.includes('[ADA]'))")
     # Keep literal [ADA] runs in the compositor, with the same fixed
     # advance for line wrapping, painting and caret hit testing.
     change('     if(!run.text){out.push(run);continue}',

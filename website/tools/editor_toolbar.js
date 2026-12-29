@@ -386,9 +386,25 @@ function arrangeEditorTools(){
    picker.scrollIntoView({block:'nearest'})
  });
  writer.id='chooseWriter';writer.type='button';writer.setAttribute('aria-haspopup','dialog');
- const viewMenu=group(menus,'viewMenu','View',[...language,tree,transcript,reference.view,writer,'displaySettings','headings',...theoryDepthControls(),axiomControl(),...badgeControls()],'settings-2');
+ const rewrite=button('Rewrite with Leo','square-pen',()=>{
+   if(leoArgumentInput()&&!rewrite.hidden)rewriteWithLeo()
+ });
+ rewrite.id='rewriteWithLeo';rewrite.type='button';
+ rewrite.setAttribute('aria-keyshortcuts',leoRewriteMac?'Meta+Alt+L':'Control+Alt+L');
+ rewrite.title='Apply Leo’s writing style ('+leoRewriteKeys+')';
+ rewrite.append(el('kbd','',leoRewriteKeys));
+ const viewMenu=group(menus,'viewMenu','View',[...language,tree,transcript,reference.view,writer,rewrite,'displaySettings','headings',...theoryDepthControls(),axiomControl(),...badgeControls()],'settings-2');
+ syncLeoRewrite();
+ document.addEventListener('keydown',e=>{
+   if(e.defaultPrevented||e.isComposing||rewrite.hidden||e.shiftKey||!e.altKey||
+      !(leoRewriteMac?e.metaKey:e.ctrlKey)||e.getModifierState('AltGraph')||
+      !(e.code==='KeyL'||e.key.toLowerCase()==='l')||
+      !e.target.closest?.('#editor .cm-content,#languageView .nbType:not([data-field])'))return;
+   e.preventDefault();e.stopPropagation();
+   if(!e.repeat)rewrite.click()
+ },true);
  // A mouse press normally ends the paragraph before the click is delivered.
- viewMenu.onmousedown=tree.onmousedown=transcript.onmousedown=e=>{if(notebook?.edit)e.preventDefault()};
+ viewMenu.onmousedown=tree.onmousedown=transcript.onmousedown=rewrite.onmousedown=e=>{if(notebook?.edit)e.preventDefault()};
  const manual=button('Documentation ↗','book-open',()=>window.open(document.getElementById('library-editions')?'../manual.html':'https://ada-library.pages.dev/manual','_blank','noopener'));
  manual.id='openManual';
  group(menus,'helpMenu','Help',[reference.help,manual,'guide','examples'],'circle-help');

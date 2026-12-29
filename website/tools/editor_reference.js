@@ -147,7 +147,7 @@ function createCommandReference(footer){
  }
  const toggle=trigger('showCommands','Commands'),view=trigger('viewCommands','Command reference'),help=trigger('helpCommands','Command reference');
  footer.append(toggle);
- let sections=[],dynamic,legacy,timer;
+ let sections=[],dynamic,legacy,timer,leo;
  function setOpen(open,category=notebook?.referenceCategory||null){
    pane.hidden=!open;
    for(const b of [toggle,view,help])b.setAttribute('aria-expanded',String(open));
@@ -224,18 +224,23 @@ function createCommandReference(footer){
    return {node,title,total,groups}
  }
  function build(){
-   type.add(new Option('All categories',''));
+   leo=leoArgumentInput();
+   type.replaceChildren(new Option('All categories',''));
    const manuscript=addSection('Sections',commandManuscript);
    const math=addSection('Expressions',[{title:'Pinned formulators',items:[]},...commandMath,...mathReference()]);
    dynamic=math.groups[0];
-   const argumentsGroup=addSection('Arguments',commandProof);
+   const argumentsGroup=addSection('Arguments',leo?[argumentHelp(),...commandProof]:commandProof);
    legacy=addSection(commandLegacy.title,[commandLegacy]);
    sections=[manuscript,math,argumentsGroup,legacy];
-   results.append(...sections.map(g=>g.node),empty);
+   results.replaceChildren(...sections.map(g=>g.node),empty);
    filter()
  }
  function refreshFormulators(){
    if(pane.hidden||!editor||!dynamic)return;
+   if(leo!==leoArgumentInput()){
+     const previous=type.value;
+     build();type.value=previous;syncTopics();filter()
+   }
    const {doc,selection}=editor.state,index=visualCatalogue(doc);
    const line=doc.lineAt(selection.main.head).number-1;
    const scope=index.at(line)||index.list[0],verdicts=editor.state.field(theoremBadges).verdicts;

@@ -101,6 +101,8 @@ def render(*, local=False):
     html = proof_steps(html, once)
     from grouped_conjunction import apply as grouped_parser
     html = kernel_picker(grouped_parser(editor_fresh_names.apply(html, kernel=KERNELS[-1])))
+    from argument_expressions import install as argument_expressions
+    html = argument_expressions(html, once)
     from build_checker import install_verified_replays
     html = install_verified_replays(html)
     from editor_search_rewrite import install as install_search_rewrites
@@ -118,6 +120,12 @@ def render(*, local=False):
     html = logic_display(html, once, editor=True)
     from editor_complexity import install as complexity_view
     html = complexity_view(html, standalone=True)
+    from argument_regulations import install as argument_regulations
+    from argument_display import install as argument_display
+    from argument_ui import install as argument_ui
+    html = argument_regulations(html, once)
+    html = argument_display(html, once, editor=True)
+    html = argument_ui(html, once)
     return opening_screen(html)
 
 

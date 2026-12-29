@@ -97,7 +97,8 @@ function nbPastedParts(doc,first,before,pasted,after){
  const sites=new Set();
  for(const m of pasted.matchAll(/\[\d+(?:\.\d+)+\](?=#\d)/g))sites.add(m.index+m[0].length);
  if(!sites.size)return pasted;
- const line=doc.line(first+1),text=(before+pasted+after).replace(nbOpener,'');
+ const line=doc.line(first+1),full=before+pasted+after;
+ const text=leoArgumentInput()&&leoProofHeading(line.text)?full:full.replace(nbOpener,'');
  const start=line.from+text.length-after.length-pasted.length;
  const draft=editor.state.changes({from:line.from,to:line.to,insert:text}).apply(doc);
  nbDraftStructure(doc,draft,first);
@@ -145,6 +146,7 @@ function nbCopySelection(doc,edit,from,to){
  // Use the same protected spans and premise wording as the page, including
  // nested conditions, parallel subproofs and both directions of an iff.
  for(const step of row.steps?.slice().reverse()||[null]){
+   if(leoKeepsWords(row.paragraph,step))continue;
    const unit=readerUnit(rows,i,step,ctx);
    if(!unit)continue;
    const offset=pos=>prefix+reading.offset(unit.base-row.line.from+pos);
@@ -863,7 +865,8 @@ class Notebook{
        r.left.toggleAttribute('data-current',i===this.edit?.key);
        const tex=nbTeXSource(raw)!==null;
        const comment=!!row.cluster?.title||nbProseLine(raw);
-       const sig=JSON.stringify([i,row.n,tex,comment,structureValue,code,verdict?.message,reason,phase,cert,proofSeal,score?.key]);
+       const depths=argumentDepths(row);
+       const sig=JSON.stringify([i,row.n,tex,comment,structureValue,code,verdict?.message,reason,phase,cert,proofSeal,score?.key,depths]);
        if(r.signature===sig)continue;
        r.signature=sig;
        r.left.replaceChildren();r.right.replaceChildren();
@@ -893,6 +896,7 @@ class Notebook{
          warn.dataset.severity=problem&&!status.includes('unproved')?'error':'warning';
          r.left.prepend(warn)
        }
+       if(depths?.length)r.right.append(argumentBoxes(depths));
        if(tex)r.right.append(nbButton('TeX','Edit LaTeX block on line '+(i+1),()=>nbEditTeXBlock(this,r.key),'nbEditTex'));
        if(phase&&phase!=='confirmed'){
          const label=phase==='searching'?'Searching':'Checking';
@@ -1204,7 +1208,11 @@ class Notebook{
  paint(scroll=false){
    const edit=this.edit;
    if(!edit?.map||document.activeElement!==edit.node)return;
-   const [a,b]=nbSelection(edit.node);
+   let [a,b]=nbSelection(edit.node);
+   if(!edit.composing){
+     const [left,right]=nbWordmarkSelection(edit,a,b);
+     if(a!==left||b!==right){a=left;b=right;nbSelect(edit.node,a,b)}
+   }
    edit.savedSelection=[a,b];
    edit.map.releaseUnless(b,edit.node.textContent);
    this.writingPlace(edit,a,b);
@@ -1264,6 +1272,14 @@ class Notebook{
    node.oninput=event=>{
      if(this.selection.head)return this.selection.input(event);
      edit.typing=!edit.composing&&(!event?.inputType||event.inputType==='insertText'||event.inputType==='insertCompositionText');
+     // Keyboards can supply the closing bracket ahead of the final A.
+     // Move past the entire logo before the next input, even when the
+     // browser has yet to dispatch selectionchange or the paper redraws.
+     if(edit.typing&&node.textContent.includes('[ADA]')){
+       const [a,b]=nbSelection(node);
+       const logo=a===b&&nbWordmarks(edit).find(m=>m.from<b&&b<m.to);
+       if(logo)nbSelect(node,logo.to)
+     }
      edit.pendingWord=edit.typing&&!field?nbWordInput(edit,this.doc,event):null;
      edit.word=null;
      try{this.input(edit)}finally{edit.typing=false;edit.pendingWord=null}
@@ -1306,7 +1322,7 @@ class Notebook{
        e.preventDefault();this.history(e.inputType==='historyRedo')
      }else if(e.inputType==='insertParagraph'||e.inputType==='insertLineBreak'){
        e.preventDefault();this.enter(edit)
-     }else if(!field&&/^deleteContent(Backward|Forward)$/.test(e.inputType)&&
+     }else if(/^deleteContent(Backward|Forward)$/.test(e.inputType)&&
          this.deleteAcrossMarks(edit,e.inputType==='deleteContentBackward'?-1:1)){
        e.preventDefault()
      }else if(e.inputType==='deleteContentBackward'&&nbSelection(node).every(n=>n===0)&&!field){
@@ -1482,7 +1498,7 @@ class Notebook{
      else if(caret[0]!==caret[1]&&pasted===nbCopySelection(this.doc,edit,Math.min(...caret),Math.max(...caret)))
        pasted=node.textContent.slice(Math.min(...caret),Math.max(...caret))
    }
-   const range=paste&&!field&&pasted===original?{before:before.replace(nbOpener,''),after}:null;
+   const range=paste&&!field&&pasted===original?{before:edit.context.explicitOpener?before:before.replace(nbOpener,''),after}:null;
    // A copied proof can replace the steps after an existing Proof. opener.
    if(paste&&!field&&/^\s*Proof\.\s*$/i.test(before)&&nbOpener.test(pasted))pasted=pasted.replace(nbOpener,'');
    if(paste&&!field&&(edit.paragraphMode==='latex'&&(!edit.original.trim()||isComment(edit.original))||nbTeXSource(edit.original)!==null||
@@ -1640,6 +1656,32 @@ class Notebook{
  // the expression. Cross the hidden delimiters before deleting one glyph.
  deleteAcrossMarks(edit,dir){
    const {node,map}=edit,text=node.textContent;
+   if(text.includes('[ADA]')){
+     const [a,b]=nbWordmarkSelection(edit,...nbSelection(node));
+     const logo=nbWordmarks(edit).find(m=>a===b?(dir<0?m.to:m.from)===b:
+       m.from===Math.min(a,b)&&m.to===Math.max(a,b));
+     if(logo){
+       let {from,to}=logo;
+       // Join the surrounding words with one existing separator. Keep
+       // punctuation attached and avoid a stray space at a paragraph edge.
+       if(text[from-1]===' '&&(to===text.length||/[ ,.;:!?)]/.test(text[to])))from--;
+       else if(!from&&text[to]===' ')to++;
+       nbSelect(node,from,to);this.insertText(edit,'');return true
+     }
+   }
+   if(edit.field)return false;
+   // A click on the right edge of a bullet can land on either side of
+   // its separator. Keep the hyphens editable in both cases, including
+   // with a mobile keyboard that sends beforeinput without a keydown.
+   if(dir<0&&leoArgumentInput()&&node.dataset.kind==='proof'&&!edit.context.explicitComment){
+     const marker=text.match(/^(?:Proof\. )? *-+ /);
+     if(marker){
+       const [a,b]=nbSelection(node),end=marker[0].length;
+       if(a===b&&(b===end||b===end-1)){
+         nbSelect(node,end-1,end);this.insertText(edit,'');return true
+       }
+     }
+   }
    if(!text.includes('{{')||node.dataset.category==='latex')return false;
    const [a,b]=nbSelection(node);
    if(a!==b)return false;
@@ -1700,7 +1742,7 @@ class Notebook{
    if(!field&&a===b&&((e.key==='Backspace'&&a===0)||(e.key==='Delete'&&a===end))){
      e.preventDefault();this.join(edit,e.key==='Delete'?1:-1);return
    }
-   if(!field&&a===b&&(e.key==='Backspace'||e.key==='Delete')&&
+   if((e.key==='Backspace'||e.key==='Delete')&&
        this.deleteAcrossMarks(edit,e.key==='Backspace'?-1:1)){
      e.preventDefault();return
    }
@@ -1711,6 +1753,13 @@ class Notebook{
    // printed $…$ fragment cannot leave a half-spelled LaTeX command.
    const left=e.key==='ArrowLeft'||e.key==='Backspace',right=e.key==='ArrowRight'||e.key==='Delete';
    const dir=e.key==='ArrowLeft'?-1:e.key==='ArrowRight'?1:0;
+   if(dir&&(a===b||e.shiftKey)){
+     const logo=nbWordmarks(edit).find(m=>(dir<0?m.to:m.from)===b);
+     if(logo){
+       const to=dir<0?logo.from:logo.to;
+       e.preventDefault();nbSelect(node,e.shiftKey?a:to,to);this.paint(true);return
+     }
+   }
    const marks=dir&&(a===b||e.shiftKey)&&node.dataset.category!=='latex'&&
      (map.source===text?map.marks:nbExpressionMarks(text,null,edit));
    const pos=nbSkipMarks(marks,b,dir),p=map.point(pos);
@@ -1725,7 +1774,9 @@ class Notebook{
        move(left?fold.from:fold.to);return
      }
      const glyph=p.row.glyphs.find(g=>(left?g.to:g.from)===pos&&g.to-g.from>1);
-     if(glyph&&/^\\[A-Za-z]+$/.test(text.slice(glyph.from,glyph.to))){
+     if(glyph&&(/^\\[A-Za-z]+$/.test(text.slice(glyph.from,glyph.to))||
+         !field&&leoArgumentInput()&&node.dataset.kind==='proof'&&
+           /^\\[+-]$/.test(text.slice(glyph.from,glyph.to)))){
        if(dir)move(left?glyph.from:glyph.to);
        else{e.preventDefault();nbSelect(node,glyph.from,glyph.to);this.insertText(edit,'')}
        return

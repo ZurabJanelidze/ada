@@ -25,7 +25,7 @@ function structureLayout(meta,plan){
    let start=begin,last=null;
    for(let j=g.start;j<=g.end;j++){
      const steps=plan.map[j].steps.map(({step,at,finish})=>{
-       if(step.comment||step.sectionMarker)return null;
+       if(step.comment||step.sectionMarker||step.argumentContinuation||step.argumentMarker==='header')return null;
        content=true;
        const end=finish?.at(-1)??at;
        const span=[start,end];
