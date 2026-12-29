@@ -187,10 +187,10 @@ function nbSuggestionsFor(edit,at){
    }
  }
  if(proof&&inside&&atStart&&!tex&&leoArgumentInput()&&(mode==='deductions'||mode==='auto')){
-   for(const role of ['assume','conclude'])for(const starter of leoArgumentRules[role]){
+   for(const role of ['assume','conclude','reason'])for(const starter of leoArgumentRules[role]){
      if(!starter.startsWith(part)||starter===part)continue;
      add({label:starter,match:starter,insert:starter+' ',category:'deductions',topic:'Argument regulations',
-       description:role==='assume'?'Start an assumption.':'Start a conclusion.'},part,2)
+       description:role==='assume'?'Start an assumption.':role==='reason'?'Give a reason for a conclusion.':'Start a conclusion.'},part,2)
    }
  }
  if(!raw)for(const item of nbCompletionCatalogue()){

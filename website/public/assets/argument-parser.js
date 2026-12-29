@@ -659,12 +659,157 @@ function goalAnnouncement(text,lead=text.match(goalLead)){
  }
  return {goal:body.slice(lead[0].length).trim()}
 }
-// Leo reads an argument in two passes. Physical fragments keep their exact
-// source spans. Only the first fragment owns the statement sent for checking.
+// Leo's input catalogue is shared by the editor, workers and command
+// reference. Words in a clause are read independently of its position.
+// A leading reason starts a new entry even after a series of assumptions.
 const leoArgumentRules=Object.freeze({
  assume:['Assume','Suppose','Consider','Let','Case'],
- conclude:['Then','Notice','Therefore','Hence','This','We','It','So','Conclude','Thus','Deduce','Similarly','By']
+ conclude:['Then','Notice','Therefore','Hence','This','We','It','So','Conclude','Thus','Deduce','Similarly'],
+ reason:['By','From']
 });
+function leoLeadPattern(...variants){
+ return new RegExp('^(?:'+variants.map(v=>v.source).join('|')+')\\b','i')
+}
+// A modal or sequencing word has no proof role by itself. Read it only
+// together with a verb. The second verb may share the first one's subject,
+// as in “We first suppose ... and then conclude ...”.
+function leoClauseVerb(verb,conditional=false){
+ const sequence=/(?:(?:first(?:ly)?|initially|next|then|now|finally|lastly|subsequently|afterwards?|thus|therefore|hence|so|consequently|accordingly|as\s+a\s+result|in\s+particular|to\s+begin\s+with)[,:]?\s+)?/;
+ const subject=/(?:(?:we|i|one|let\s+us|let['’]s)\s+)?/;
+ const modifiers=/(?:(?:can|could|may|might|must|shall|should|will|would|are\s+able\s+to|have\s+to|first(?:ly)?|next|then|now|finally|also|further|moreover|initially|subsequently|therefore|thus|hence|consequently|immediately|directly|clearly|necessarily|simply|temporarily|freely|safely|in\s+turn)\s+){0,5}/;
+ return new RegExp((conditional?/(?:if\s+(?=we\s|i\s|one\s))?/.source:'')+
+   sequence.source+subject.source+modifiers.source+verb.source)
+}
+
+// Each family has a human-readable list of cues, a specimen and the
+// actual lead patterns. Compile once per role, in order of precedence.
+// Longer instructions such as “by assuming” precede a generic “by”.
+const leoClauseForms=[
+ ['assume','Assume, suppose, presume, consider or take as given','We first suppose we have any x',
+   leoClauseVerb(/(?:assume|suppose|presume|consider|take\s+as\s+given)(?:\s+(?:first|now|also|further|moreover))?(?:\s+that)?/,true)],
+ ['assume','Assuming, supposing or presuming','Assuming that P(a)',
+   /(?:(?:by|on|upon|while|after|when|also)\s+)?(?:(?:first|initially|temporarily|simply)\s+)?(?:assuming|supposing|presuming)(?:\s+(?:also|further|now|that))?(?:\s+that)?/],
+ ['assume','Under an assumption, premise, condition or hypothesis','Under the assumption that P(a)',
+   /(?:working\s+)?(?:under|with|on|from|given|based\s+on|starting\s+from|subject\s+to|making|using|taking)\s+(?:(?:an?|the|our|this|additional|further)\s+)*(?:assumption|hypothesis|premise|supposition|condition)(?!\s+\d+\b)(?:\s+(?:that|of))?/],
+ ['assume','Taking a fact as given','Taking P(a) as given',
+   /(?:by\s+)?taking\s+(?:it\s+)?as\s+given(?:\s+that)?/,
+   /(?:by\s+)?taking(?=\s+\S[^,;]*?\s+as\s+(?:given|an?\s+(?:assumption|hypothesis|premise))\b)/],
+ ['assume','Given, granted or provided','Given P(a)',
+   /(?:granted|provided)(?:\s+that)?/,
+   /(?:given|(?:if\s+)?we\s+are\s+given)(?:\s+that)?/],
+ ['assume','Let or case','Let x be any',
+   /let(?!\s+us\b|['’]s\b)/,
+   /case(?:\s+\d+(?=:))?/],
+ ['goal','Goal, aim or objective','Our goal is to prove Q(a)',
+   /(?:(?:then|now|next|finally)[,:]?\s+)?(?:(?:our|my|the|a|this)\s+)?(?:(?:next|new|current|remaining)\s+)?(?:goal|aim|objective)\s+(?:here\s+)?(?:is|will\s+be)(?:\s+now)?(?:\s+to)?(?:\s+(?:show|prove|establish|obtain|derive|demonstrate|verify|deduce|conclude|check))?(?:\s+that)?/],
+ ['goal','Want, wish, try, seek, need, intend, hope or would like','We wish to show Q(a)',
+   leoClauseVerb(/(?:want|wish|aim|try|would\s+like|need|seek|intend|hope)(?:\s+to)?(?:\s+(?:show|prove|establish|obtain|derive|demonstrate|verify|deduce|conclude|check))?(?:\s+that)?/)],
+ ['goal','To prove, show or establish','To prove Q(a)',
+   /(?:(?:it\s+)?remains\s+|in\s+order\s+)?to\s+(?:show|prove|establish)(?:\s+that)?/],
+ ['conclude','Gives, yields, giving, yielding or resulting in after a deduction','Yielding y=x',
+   /(?:(?:thereby|thus|hence)\s+)?(?:gives|yields|giving|yielding|producing|resulting\s+in)(?:\s+us)?/],
+ ['conclude','To get, obtain, infer or deduce after a deduction','To obtain y=x',
+   /to\s+(?:get|obtain|infer|deduce|derive|conclude|yield|give|produce|establish)(?:\s+that)?/],
+ ['conclude','Get, obtain, deduce, infer, derive, see, conclude, notice or establish','We can conclude Q(a)',
+   leoClauseVerb(/(?:get|obtain|deduce|infer|derive|find|see|conclude|know|notice|observe|establish|arrive\s+at|show|prove|demonstrate|verify)(?:\s+that)?/)],
+ ['conclude','We have or I have','We clearly have y=y',
+   /(?:(?:then|thus|therefore|hence|so|consequently|accordingly|as\s+a\s+result|in\s+particular|now|finally)[,:]?\s+)?(?:we|i)\s+(?:(?:can|may|now|also|then|thus|immediately|therefore|hence|directly|clearly|must|necessarily)\s+)*have(?:\s+that)?/],
+ ['conclude','It follows, it is clear, evident or immediate','It follows that Q(a)',
+   /(?:then\s+|thus\s+|hence\s+|therefore\s+|so\s+)?it\s+(?:(?:now|then|therefore|immediately|clearly)\s+)*(?:follows(?:\s+directly)?|is\s+(?:clear|evident|immediate))(?:\s+that)?/],
+ ['conclude','This gives, yields, implies, entails or means','This yields Q(a)',
+   /(?:this|that|which)\s+(?:(?:then|now|also|immediately)\s+)?(?:gives(?:\s+us)?|yields|implies|entails|means|establishes|leads\s+to)(?:\s+that)?/],
+ ['conclude','This shows or proves','This shows that Q(a)',
+   /this\s+(?:shows|proves)(?:\s+that)?/],
+ ['conclude','The conclusion, result or consequence is','The conclusion is Q(a)',
+   /the\s+(?:conclusion|result|consequence)\s+is(?:\s+that)?/],
+ ['conclude','Then, thus, hence, therefore, consequently or so','Therefore, Q(a)',
+   /(?:then|thus|hence|therefore|consequently|so)(?:\s+that)?/],
+ ['reason','In a statement, replace or substitute','In y=y, replace the second y with x',
+   /in(?=\s+[^,;]+[,;]\s+(?:(?:we|now|by)\s+)*(?:replac(?:e|ing)|substitut(?:e|ing))\b)/],
+ ['reason','By substitution of or by replacement of','By substitution of x for the second y in y=y',
+   /(?:by\s+)?(?:the\s+)?(?:substitution|replacement)\s+of/],
+ ['reason','Substitute a term or replace an occurrence','Now, substitute x in the place of the second y in y=y',
+   leoClauseVerb(/(?:substitute|replace)/)],
+ ['reason','By or from','By Theorem 1.1',
+   new RegExp(leoArgumentRules.reason.join('|'))],
+ ['reason','Using, via, since, because, through or as a result of','Since P(a)',
+   /using|via|since|because|through|as\s+(?:a\s+(?:result|consequence)\s+of|in)/],
+ ['reason','According to, due to, based on or following from','According to Axiom 1.2',
+   /(?:according|due|owing|thanks)\s+to|(?:based|relying)\s+on|(?:as\s+)?(?:it\s+)?follows\s+from/],
+ ['reason','In view of, on the basis of or with the help of','In view of Axiom 1.2',
+   /in\s+(?:view|light|consequence)\s+of|on\s+(?:account|the\s+basis)\s+of|with\s+the\s+(?:help|aid)\s+of/],
+ ['reason','Applying, invoking, citing or restating','Applying Axiom 1.2',
+   /applying|invoking|appealing\s+to|citing|restating/],
+ ['reason','Substituting, replacing, instantiating or specialising','Substituting a for x in Theorem 1.1',
+   /substituting|replacing|instantiating|speciali[sz]ing/],
+];
+const leoClauseLeads=['assume','goal','conclude','reason'].map(role=>[
+ role,leoLeadPattern(...leoClauseForms.filter(f=>f[0]===role).flatMap(f=>f.slice(3)))
+]);
+const leoRoleNames={assume:'Assumption',conclude:'Conclusion',goal:'Goal',reason:'Reason'};
+const leoLabelForms=['assume','conclude','goal'].map(role=>[role,leoRoleNames[role]]);
+const leoLabelText='\\((?:'+leoLabelForms.map(([,name])=>name).join('|')+')(?:[ \\t]+[1-9]\\d*)?\\)';
+const leoClauseLabel=new RegExp('^(?:'+leoLabelText+'|\\[[\\d.]*\\])\\s*','i');
+const leoEndLabel=new RegExp('\\s*'+leoLabelText+'$','i');
+// A bare statement needs evidence of a clause boundary. The two
+// positions share the same reason vocabulary and the same checker.
+const leoCitationWords=[...leoArgumentRules.reason,'Using','Via','Applying','Invoking','Citing'];
+const leoCitationLead=new RegExp('^(?:'+leoCitationWords.join('|')+')$','i');
+const leoCitationTail=new RegExp('\\s+('+leoCitationWords.join('|')+')\\s+(?=\\S)','i');
+// A standalone command can have additional syntax for proof search,
+// witnesses, declarations or direct deductions. Leave these to the
+// original readers. Other single clauses use their compound meanings.
+const leoMethodResult=/^(?:to\s+|(?:(?:thereby|thus|hence)\s+)?(?:gives|yields|giving|yielding|producing|resulting)\b)/i;
+function leoStandaloneClause(role,lead,text){
+ if(!lead||leoRecapLead.test(text))return false;
+ if(role==='assume')return !/^(?:let|case|consider|assume|suppose)(?:\s+that)?$/i.test(lead)&&
+   !/^Assume(?:\s+that)?\s+(?:we are given|further|furthermore|moreover)\b/i.test(text);
+ if(role==='goal')return !/^Goal\b/i.test(text)&&!leoGoalLead(text);
+ if(role!=='conclude'||leoMethodResult.test(lead))return false;
+ if(/^We (?:prove|have shown|(?:therefore )?conclude)\b|^Conclude\b|^This gives a contradiction|^We obtain a contradiction/.test(text))return false;
+ if(/^(?:we|i)\s+.+\s+have(?:\s+that)?$/i.test(lead)||leoSequentialConclusion.test(lead))return true;
+ return !/^(?:We (?:have|obtain|see|know|find|deduce|notice|get|infer|derive|observe)|This (?:gives|yields|shows|implies|means)|It (?:follows|is clear|is evident)|Then|Thus|Therefore|Hence|So|Notice|Deduce)(?:\s+that)?$/i.test(lead)
+}
+const leoMethodTemplates=[
+ ['Substitution → Conclusion','Now, substitute x in the place of the second y in y=y to obtain y=x.'],
+ ['Substitution yielding a result','Substituting x for the second y in y=y yields y=x.'],
+ ['Replacement → Conclusion','In y=y, replace the second y with x to obtain y=x.'],
+ ['Conclusion → First occurrence','Then y=x by substituting y in the place of the first x in x=x.'],
+ ['Conclusion → Substitution','We obtain y=x by substitution of x for the second y in y=y.'],
+ ['Conclusion → Replacement','We obtain y=x by replacing the second occurrence of y in y=y with x.']
+];
+const leoBareTemplates=[
+ ['reason conclude','By Theorem 1.1, y=y.','From Theorem 1.1, y=y.','Applying Theorem 1.1, y=y.'],
+ ['conclude reason','y=y by Theorem 1.1.','y=y from Theorem 1.1.','y=y using Theorem 1.1.']
+];
+// Keys describe manuscript order. A label attaches to its step and never
+// consumes a checker line. Reasons attach to the claim, or hint at a goal.
+const leoSentenceTemplates={
+ 'assume conclude':'Assuming P(a), we get Q(a).',
+ 'conclude assume':'We get Q(a) by assuming P(a).',
+ 'reason conclude':'By Axiom 1.2, we have Q(a).',
+ 'conclude reason':'We have Q(a) from Axiom 1.2.',
+ 'assume conclude reason':'Assuming P(a), we get Q(a) by Axiom 1.2.',
+ 'assume reason conclude':'Assuming P(a), by Axiom 1.2 we get Q(a).',
+ 'reason assume conclude':'By Axiom 1.2, assuming P(a), we get Q(a).',
+ 'reason conclude assume':'By Axiom 1.2, we get Q(a) assuming P(a).',
+ 'conclude assume reason':'We get Q(a) by assuming P(a) since Axiom 1.2.',
+ 'conclude reason assume':'We get Q(a) by Axiom 1.2 under the assumption that P(a).',
+ 'reason conclude reason':'Since P(a), we get Q(a) by Axiom 1.2.',
+ 'assume goal':'Assuming P(a), our goal is to prove Q(a).',
+ 'goal assume':'Our goal is to prove Q(a) under the assumption that P(a).',
+ 'goal reason':'Our goal is to prove Q(a) by Axiom 1.2.',
+ 'reason goal':'Using Axiom 1.2, our goal is to prove Q(a).',
+ 'assume goal reason':'Assuming P(a), our goal is to prove Q(a) by Axiom 1.2.',
+ 'assume reason goal':'Assuming P(a), using Axiom 1.2, our goal is to prove Q(a).',
+ 'reason assume goal':'Using Axiom 1.2, assuming P(a), our goal is to prove Q(a).',
+ 'reason goal assume':'Using Axiom 1.2, our goal is to prove Q(a) assuming P(a).',
+ 'goal assume reason':'Our goal is to prove Q(a) assuming P(a), using Axiom 1.2.',
+ 'goal reason assume':'Our goal is to prove Q(a) by Axiom 1.2 assuming P(a).'
+};
+
+// Leo reads an argument in two passes. Physical fragments keep their exact
+// source spans. Only the first fragment owns the statement sent for checking.
 function leoBoundaryHint(g){
  if(!g.leo||!g.closed||g.naming||g.interrupted||
     g.steps.some(s=>s.namedProof||s.malformed||s.waiting&&!s.comment))return '';
@@ -678,7 +823,7 @@ function leoArgumentInput(displays=active?.displays){
 function leoStarter(text){
  const first=/^\s*([A-Za-z]+)(?=\s|[.,:;]|$)/.exec(text)?.[1];
  if(!first)return '';
- for(const [role,words] of Object.entries(leoArgumentRules))if(words.includes(first))return role;
+ for(const [role,words] of Object.entries(leoArgumentRules))if(words.includes(first))return role==='reason'?'conclude':role;
  return ''
 }
 function leoArgumentStarter(text){
@@ -908,6 +1053,11 @@ function leoArgumentPhrase(masked,group,item,mark,rows){
  const text=masked.trimStart();
  if(!text||item.comment||item.argumentMarker||item.argumentContinuation)return;
  if(item.compound)return leoCompoundPhrase(item,group,rows);
+ // A method without a result must not continue the last assumption.
+ if(/^[A-Z]/.test(text)&&/\b(?:substitut(?:e|ing|ion)|replac(?:e|ing|ement))\b/i.test(text)&&
+    leoClauseAt(text,leoReasonMask(text),0)?.role==='reason'&&leoDirectedSubstitution(text.replace(/\.$/,''),'')){
+   return {role:'conclude',phrase:'Conclude .',error:'State the result of the substitution, for example “to obtain y=x”.'}
+ }
  const recap=masked.match(leoRecapLead);
  if(recap){
    const tail=masked.slice(recap[0].length).replace(/^\s*:?\s*/,'');
@@ -1085,11 +1235,66 @@ function leoReasonHint(text){
  if(/^(?:introduction (?:via|by) equality|equality introduction|introduction of (?:a )?(?:new |fresh )?name|naming)$/.test(name))return 'introduction via equality';
  return ''
 }
+// “Substitute x for the second y in F(y,y)” and “replace the
+// second y with x in F(y,y)” specify the same directed operation.
+// Retain the original order for ink. The checker sees old, new, position.
+function leoDirectedSubstitution(original,body){
+ const mask=leoReasonMask(original);
+ const part=(from,to)=>({raw:original.slice(from,to),from,to});
+ // The source can precede the instruction, follow it or sit between
+ // the original term and its replacement. Only top-level words count.
+ const before=/^((?:in|from|since)\s+)([^,;]+?)[,;]\s+/i.exec(mask);
+ const offset=before?.[0].length||0;
+ const lead=/^(?:(?:now|next|then|finally)[,:]?\s+)?(?:(?:we|i|one)\s+(?:(?:can|now|then|next|may)\s+)?)?(?:(?:by|via|using)\s+)?(?:the\s+)?(substitut(?:e|ing|ion\s+of)|replac(?:e|ing|ement\s+of))\s+/i.exec(mask.slice(offset));
+ if(!lead)return;
+ const replace=/^replac/i.test(lead[1]);
+ const swap=replace?/\s+(?:by|with)\s+/i:/\s+(?:for|in\s+(?:the\s+)?place\s+of)\s+/i;
+ const left=offset+lead[0].length,join=swap.exec(mask.slice(left));
+ if(!join)return;
+ const right=left+join.index+join[0].length;
+ const where=/\s+in(?:to)?(?!\s+(?:the\s+)?place\s+of\b)\s+/i.exec(mask.slice(left));
+ let a=part(left,left+join.index),b=part(right,original.length),source;
+ if(before){
+   const start=before[1].length;
+   source=part(start,start+before[2].length)
+ }else if(where){
+   const start=left+where.index,end=start+where[0].length;
+   if(where.index<join.index){
+     a=part(left,start);
+     source=part(end,left+join.index)
+   }else{
+     b=part(right,start);
+     source=part(end,original.length)
+   }
+ }else return;
+ const label=/^(?:(?:Assumption|Step|Conclusion)\s+\d+|@[\d.]+|\[[\d.]+\])(?:#\d+)?$/i.test(source.raw);
+ // A result title with inputs is handled as a rule application.
+ if(!label&&!/[=()∈⊆≠<>→↔∧∨⇒⇔¬]/u.test(source.raw))return;
+ let old=replace?a:b;
+ const value=replace?b:a;
+ const index=/^(?:the\s+)?(first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|\d+(?:st|nd|rd|th))\s+(?:occurrence\s+of\s+)?/i.exec(old.raw);
+ let occurrence=0;
+ if(index){
+   const name=index[1].toLowerCase();
+   occurrence=parseInt(name,10)||'first second third fourth fifth sixth seventh eighth ninth tenth'.split(' ').indexOf(name)+1;
+   if(!Number.isSafeInteger(occurrence)||occurrence<1)return {error:'Number occurrences from 1, reading from left to right.'};
+   old=part(old.from+index[0].length,old.to)
+ }
+ if(!old.raw||!value.raw)return {error:'Give the term to replace and its replacement.'};
+ const prefix='Conclude that '+body+' from ';
+ const phrase=prefix+source.raw+' by substitution of '+old.raw+' with '+value.raw+(occurrence?' at occurrence '+occurrence:'');
+ const terms=[old,value],references=[];
+ if(label)references.push({...source,commandFrom:prefix.length,commandTo:prefix.length+source.raw.length});
+ else terms.push(source);
+ return {kind:'substitution',phrase,reference:'',references,inputs:[],terms,source:source.raw,occurrence}
+}
 // A substitution in a stated fact is different from supplying inputs to
 // a named rule. Keep both expressions and their original source spans.
 // The worker must establish the fact and check the equality application.
 function leoEqualityReason(original,body){
  if(!/\b(?:substitut(?:ion|ing|e)|replac(?:ement|ing|e))\b/i.test(original))return;
+ const directed=leoDirectedSubstitution(original,body);
+ if(directed)return directed;
  const text=original.trim().replace(/\.$/,'').trimEnd(),mask=leoReasonMask(text);
  const base=original.indexOf(text);
  const factLead=/^(?:since|because(?:\s+of)?|from|given|as|using)\s+(?:(?:the\s+fact\s+)?that\s+)?(?:we\s+(?:have|know)(?:\s+that)?\s+)?/i;
@@ -1249,6 +1454,11 @@ function leoReasonCommand(reason,body,group,rows){
  text=text.replace(/^(?:(?:making\s+)?use\s+of|using|invoking|applying|employing|appealing\s+to|referring\s+to|citing|repeating|reiterating|restating|(?:the\s+|an?\s+)?(?:citation|reiteration|restatement|application)\s+of|we\s+have(?:\s+that)?|we\s+know(?:\s+that)?|it\s+is\s+known\s+that)\s+/i,'');
  if(!text)return missing;
  const title=leoReasonTitle(rows,text);
+ // Honour a named citation first. Otherwise the checker can establish
+ // a reflexive equality directly, just as it can inside a substitution.
+ if(!title&&!apply&&!repeated&&!explicitHint&&/^reflexivity(?:\s+of\s+equality)?$/i.test(text)&&
+    /^(?:by|using|via)\s+$/i.test(lead))
+   return result('reflexivity','Conclude that '+body+' by reflexivity');
  // Keep every character offset for the notebook and the Fitch panel.
  const syntax=()=>title&&text.startsWith(title)?
    '_'.repeat(title.length)+leoReasonMask(text.slice(title.length)):leoReasonMask(text);
@@ -1318,7 +1528,7 @@ function leoReasonCommand(reason,body,group,rows){
  const restatement='Conclude that '+body+' from '+ref;
  const fact=/^(?:(?:Assumption|Conclusion|Step)\s+\d|the\s+\S+\s+part\s+of\b)/i.test(ref);
  const literal=/[()∈⊆=→↔∧∨⊢<>]|\b(?:true|false|contradiction)\b/.test(ref)&&!ref.startsWith('(');
- const localApplication=fact&&!supplied&&!evidence&&!apply&&!repeated&&/^(?:by|using|via|since|because)\b/i.test(lead)&&leoLocalRule(group,ref,body);
+ const localApplication=fact&&!supplied&&!evidence&&!apply&&!repeated&&/^(?:by|from|using|via|since|because)\b/i.test(lead)&&leoLocalRule(group,ref,body);
  if(!supplied&&!evidence&&(repeated||!apply&&!localApplication&&(fact||literal||/^from\b/i.test(lead)&&sources.length>1))){
    return result('citation',restatement,ref,sources,restatement)
  }
@@ -1336,52 +1546,6 @@ function leoSourceSteps(row){
  return steps?.some((s,i)=>i&&s.from<steps[i-1].from)?steps.slice().sort((a,b)=>a.from-b.from):steps
 }
 
-// A paired cue is required. In particular, “if”, “then” and “for any”
-// inside a statement must stay in the statement reader.
-function leoLeadPattern(...variants){
- return new RegExp('^(?:'+variants.map(v=>v.source).join('|')+')\\b','i')
-}
-// A modal or sequencing word has no proof role by itself. Read it only
-// together with a verb. The second verb may share the first one's subject,
-// as in “We first suppose ... and then conclude ...”.
-function leoClauseVerb(verb,conditional=false){
- const sequence=/(?:(?:first(?:ly)?|initially|next|then|now|finally|lastly|subsequently|afterwards?|thus|therefore|hence|so|consequently|accordingly|as\s+a\s+result|in\s+particular|to\s+begin\s+with)[,:]?\s+)?/;
- const subject=/(?:(?:we|i|one|let\s+us|let['’]s)\s+)?/;
- const modifiers=/(?:(?:can|could|may|might|must|shall|should|will|would|are\s+able\s+to|have\s+to|first(?:ly)?|next|then|now|finally|also|further|moreover|initially|subsequently|therefore|thus|hence|consequently|immediately|directly|clearly|necessarily|simply|temporarily|freely|safely|in\s+turn)\s+){0,5}/;
- return new RegExp((conditional?/(?:if\s+(?=we\s|i\s|one\s))?/.source:'')+
-   sequence.source+subject.source+modifiers.source+verb.source)
-}
-const leoClauseLeads=[
- ['assume',leoLeadPattern(
-   /(?:(?:by|on|upon|while|after|when|also)\s+)?(?:(?:first|initially|temporarily|simply)\s+)?(?:assuming|supposing|presuming)(?:\s+(?:also|further|now|that))?(?:\s+that)?/,
-   leoClauseVerb(/(?:assume|suppose|presume|consider|take\s+as\s+given)(?:\s+(?:first|now|also|further|moreover))?(?:\s+that)?/,true),
-   /(?:granted|provided)(?:\s+that)?/,
-   /(?:working\s+)?(?:under|with|on|from|given|based\s+on|starting\s+from|subject\s+to|making|using|taking)\s+(?:(?:an?|the|our|this|additional|further)\s+)*(?:assumption|hypothesis|premise|supposition|condition)(?!\s+\d+\b)(?:\s+(?:that|of))?/,
-   /(?:by\s+)?taking\s+(?:it\s+)?as\s+given(?:\s+that)?/,
-   /(?:by\s+)?taking(?=\s+\S[^,;]*?\s+as\s+(?:given|an?\s+(?:assumption|hypothesis|premise))\b)/,
-   /(?:given|(?:if\s+)?we\s+are\s+given)(?:\s+that)?/,/let(?!\s+us\b|['’]s\b)/,/case(?:\s+\d+(?=:))?/
- )],
- ['goal',leoLeadPattern(
-   /(?:(?:then|now|next|finally)[,:]?\s+)?(?:(?:our|my|the|a|this)\s+)?(?:(?:next|new|current|remaining)\s+)?(?:goal|aim|objective)\s+(?:here\s+)?(?:is|will\s+be)(?:\s+now)?(?:\s+to)?(?:\s+(?:show|prove|establish|obtain|derive|demonstrate|verify|deduce|conclude|check))?(?:\s+that)?/,
-   leoClauseVerb(/(?:want|wish|aim|try|would\s+like|need|seek|intend|hope)(?:\s+to)?(?:\s+(?:show|prove|establish|obtain|derive|demonstrate|verify|deduce|conclude|check))?(?:\s+that)?/),
-   /(?:(?:it\s+)?remains\s+|in\s+order\s+)?to\s+(?:show|prove|establish)(?:\s+that)?/
- )],
- ['conclude',leoLeadPattern(
-   leoClauseVerb(/(?:get|obtain|deduce|infer|derive|find|see|conclude|know|notice|observe|establish|arrive\s+at|show|prove|demonstrate|verify)(?:\s+that)?/),
-   /(?:(?:then|thus|therefore|hence|so|consequently|accordingly|as\s+a\s+result|in\s+particular|now|finally)[,:]?\s+)?(?:we|i)\s+(?:(?:can|may|now|also|then|thus|immediately|therefore|hence|directly|clearly|must|necessarily)\s+)*have(?:\s+that)?/,
-   /(?:then\s+|thus\s+|hence\s+|therefore\s+|so\s+)?it\s+(?:(?:now|then|therefore|immediately|clearly)\s+)*(?:follows(?:\s+directly)?|is\s+(?:clear|evident|immediate))(?:\s+that)?/,
-   /(?:this|that|which)\s+(?:(?:then|now|also|immediately)\s+)?(?:gives(?:\s+us)?|yields|implies|entails|means|establishes|leads\s+to)(?:\s+that)?/,
-   /the\s+(?:conclusion|result|consequence)\s+is(?:\s+that)?/,
-   /(?:then|thus|hence|therefore|consequently|so)(?:\s+that)?/
- )],
- ['reason',leoLeadPattern(
-   /by|using|via|from|since|because|through|as\s+(?:a\s+(?:result|consequence)\s+of|in)/,
-   /(?:according|due|owing|thanks)\s+to|(?:based|relying)\s+on|(?:as\s+)?(?:it\s+)?follows\s+from/,
-   /in\s+(?:view|light|consequence)\s+of|on\s+(?:account|the\s+basis)\s+of|with\s+the\s+(?:help|aid)\s+of/,
-   /applying|invoking|appealing\s+to|substituting|replacing|instantiating|speciali[sz]ing|citing|restating/
- )]
-];
-const leoClauseLabel=/^(?:\((?:Assumption|Conclusion|Goal)(?:\s+\d+)?\)|\[[\d.]*\])\s*/;
 function leoClauseAt(source,mask,start){
  let from=start;
  const label=source.slice(from).match(leoClauseLabel);
@@ -1425,17 +1589,61 @@ function leoHypotheticalPair(source,clauses){
  if(/^(?:@|\[|(?:[A-Za-z_]\w*\.)?(?:assumption|conclusion|step|goal|argument|observation|lemma|theorem|proposition|corollary|axiom|definition|rule|the)\s)/i.test(premise))return false;
  return /[=∈∉⊆≠<>→↔∧∨⇒⇔¬$]|\p{L}\w*\(|^\p{L}[\p{N}′']*$|^\{\{/u.test(premise)
 }
+// A zero-width verb keeps the claim and all its citations at their
+// actual locations. A label names the step, never an extra premise.
+function leoBareClaim(start,bodyFrom=start){
+ return {role:'conclude',start,leadFrom:bodyFrom,leadTo:bodyFrom,bodyFrom}
+}
+const leoReferenceStart=/^(?:@|\[[\d.]+\]|(?:[A-Za-z_]\w*\.)?(?:theorem|lemma|proposition|corollary|observation|axiom|definition|step|assumption|conclusion|argument|goal)\s+\d)/i;
+function leoBareAfter(source,mask,reason){
+ if(!leoCitationLead.test(source.slice(reason.leadFrom,reason.leadTo)))return;
+ const comma=mask.indexOf(',',reason.bodyFrom);
+ if(comma<=reason.bodyFrom)return;
+ const left=mask.slice(reason.bodyFrom,comma).trim();
+ // Leave lists of references, specialisation inputs and witnesses intact.
+ if(!left||/\b(?:where|calling|substituting|replacing|setting)\b/i.test(left)||
+    /\bwith\s+(?:[^ ]+|.*(?:=|↦|\bfor\b).*)$/i.test(left))return;
+ const start=comma+1+mask.slice(comma+1).match(/^\s*/)[0].length;
+ const tail=source.slice(start);
+ if(!tail||/^(?:[,;.]|(?:we|i|one)\s+(?:can|may|shall|will|choose|let)\b|(?:with|where|calling|using|substituting|replacing|setting)\s)/i.test(tail)||
+    leoReferenceStart.test(tail.replace(/^and\s+/i,'')))return;
+ reason.stop=comma;
+ const label=tail.match(leoClauseLabel)?.[0]||'';
+ if(label&&!/^\(Conclusion\b/i.test(label))return;
+ return leoBareClaim(start,start+label.length)
+}
+// Protect parentheses, quoted math and native terms before looking for
+// a final reason. In particular “from” inside F(x from y) is not a cue.
+function leoBareBefore(source,mask,first=0){
+ if(!leoCitationTail.test(source))return;
+ const text=source.slice(first),bare=text.replace(leoClauseLabel,'');
+ if(/^\((?:Assumption|Goal)\b/i.test(text)||/\((?:Assumption|Goal)(?:\s+\d+)?\)\.?\s*$/i.test(text)||
+    leoStarter(bare)||commandPattern.test(bare)||leoRecapLead.test(bare)||leoGoalLead(bare))return;
+ mask??=leoReasonMask(source);
+ const at=source.length-bare.length;
+ const match=leoCitationTail.exec(mask.slice(at));
+ if(match){
+   const prefix=bare.slice(0,match.index).trimEnd().replace(/[,;]$/,'');
+   const tail=bare.slice(match.index+match[0].length);
+   if(!prefix||/^(?:assuming|supposing|presuming)\b/i.test(tail))return;
+   // “A map from X to Y” on its own is not an instruction.
+   if(!leoReferenceStart.test(tail)&&!/[=∈∉⊆≠<>→↔∧∨⇒⇔¬$({\[]|^\p{L}[\p{N}′']*$|\b(?:is|are|iff|implies|true|false|contradiction)\b/u.test(prefix))return;
+   return leoBareClaim(first,at)
+ }
+}
 const leoSequentialConclusion=/\bthen\b.*\bconclude\b/i;
 function leoCompoundClauses(source){
  const first=source.match(/^\s*/)[0].length;
- if(!/^[A-Z]/.test(source.slice(first).replace(leoClauseLabel,'')))return;
  const start=source.slice(first).replace(leoClauseLabel,'');
+ const capital=/^[A-Z]/.test(start);
+ if(!capital&&!leoCitationTail.test(start))return;
  // Preserve the inverse of Leo's own direct deduction template. In
  // particular "By Assumption 1, we obtain ..." can apply an inference.
  const directTemplate=/^By (?:Assumption|Conclusion|Step) \d+(?:#\d+)?, (?:we obtain|it follows that) /.test(start);
  if(/^(?:We have shown|Prove)\b/i.test(start))return;
  const mask=leoReasonMask(source);
- const head=leoClauseAt(source,mask,first);
+ const initial=leoClauseAt(source,mask,first);
+ const head=initial?(capital&&initial):leoBareBefore(source,mask,first);
  if(!head)return;
  const clauses=[head];
  // Scan only top-level word starts. In a reason, e.g. "by replacing x
@@ -1445,12 +1653,18 @@ function leoCompoundClauses(source){
    if(start<=prev.bodyFrom||start>=mask.length)continue;
    const next=leoClauseAt(source,mask,start);
    if(!next||next.role===prev.role)continue;
+   // A reason cannot own a label. Leave a preceding label on the claim
+   // and pick up the reason at the keyword itself on the next iteration.
+   if(next.role==='reason'&&next.start!==next.leadFrom)continue;
    const lead=mask.slice(next.leadFrom,next.leadTo);
+   if(prev.leadFrom===prev.leadTo&&(next.role!=='reason'||!leoCitationLead.test(lead)))continue;
    const before=mask.slice(prev.bodyFrom,gap.index).trimEnd();
    if(!before||!before.replace(/[,;]+$/,'').trim())continue;
    const boundary=/[,;]\s*$/.test(mask.slice(Math.max(0,gap.index-1),start))||/[,;]/.test(gap[0]);
    const and=/\band\s+$/i.exec(gap[0]);
    if(next.role==='conclude'){
+     // “To obtain” introduces a result only after a method.
+     if(leoMethodResult.test(lead)&&prev.role!=='reason')continue;
      // Preserve language-level conditionals and quantifier bodies.
      if(/^then\b/i.test(lead)&&(/\bif\b/i.test(before)&&!(and&&/\bthen\b/i.test(before))||
         !boundary&&!and&&prev.role!=='assume'))continue;
@@ -1474,21 +1688,18 @@ function leoCompoundClauses(source){
    clauses.push(next)
  }
  if(directTemplate&&clauses.length===2)return;
- if(clauses.length<2){
-   // A writer may stop after the first clause or put its conclusion in
-   // the next sentence. The same opening must still mean an assumption.
-   // Leave plain Assume, Let and the other native instructions untouched.
-   const lead=source.slice(head.leadFrom,head.leadTo);
-   const observation=head.role==='conclude'&&/^(?:we|i)\s+.+\s+have(?:\s+that)?$/i.test(lead);
-   const sequential=head.role==='conclude'&&leoSequentialConclusion.test(lead);
-   if(!observation&&!sequential&&(head.role!=='assume'||!/\b(?:assume|suppose|presume|consider)\b/i.test(lead)||
-      /^(?:assume|suppose|consider)(?:\s+that)?$/i.test(lead)))return
+ // Explicit verbs always win, including ones that follow a list of inputs.
+ if(clauses.at(-1).role==='reason'&&clauses.slice(0,-1).every(c=>c.role==='assume')){
+   const bare=leoBareAfter(source,mask,clauses.at(-1));
+   if(bare)clauses.push(bare)
  }
+ if(clauses.length<2&&!leoStandaloneClause(head.role,source.slice(head.leadFrom,head.leadTo),start))return;
  if(leoHypotheticalPair(source,clauses))clauses[0].role='assume';
  const roles=clauses.map(c=>c.role);
- const n=role=>roles.filter(v=>v===role).length;
- const pair=roles.join(' ')==='reason conclude reason';
- if(n('reason')>1&&!pair||n('goal')>1||n('conclude')>1||clauses.length>1&&!n('goal')&&!n('conclude'))return;
+ // The catalogue fixes which clause orders have an unambiguous owner
+ // for each reason. A run of assumptions occupies one assumption slot.
+ const order=roles.join(' ').replace(/assume(?: assume)+/g,'assume');
+ if(roles.length>1&&!Object.hasOwn(leoSentenceTemplates,order))return;
  // Leave simple goal announcements with search hints and explicit
  // search/deduction commands to their established readers.
  if(clauses.length===2&&roles[1]==='reason'){
@@ -1500,7 +1711,7 @@ function leoCompoundClauses(source){
  for(const [j,c] of clauses.entries()){
    c.end=source.slice(0,clauses[j+1]?.start??source.length).trimEnd().length;
    let piece=source.slice(c.bodyFrom,c.stop??c.end).trimEnd().replace(/[.,;]$/,'').trimEnd()
-     .replace(/\s*\((?:Goal|Assumption|Conclusion)(?:\s+\d+)?\)$/,'').trimEnd().replace(/\.$/,'');
+     .replace(leoEndLabel,'').trimEnd().replace(/\.$/,'');
    if(c.role==='assume'&&/\btaking$/i.test(source.slice(c.leadFrom,c.leadTo)))
      piece=piece.replace(/\s+as\s+(?:given|an?\s+(?:assumption|hypothesis|premise))$/i,'');
    if(!piece)return;
@@ -1527,6 +1738,16 @@ function leoExpandCompounds(parts){
        if(prefix)start=prefix.start;
        const compound={role:c.role,leadFrom:c.leadFrom-start,leadTo:c.leadTo-start,
          bodyFrom:c.bodyFrom-start,bodyTo:c.bodyTo-start};
+       // A label may sit directly beside its statement, inside the
+       // merged Fitch line “By R, (Conclusion 1) C” or “C (Conclusion 1) by R”.
+       if(reason&&(start<c.start||c.end<end)&&source.includes('(')){
+         const fragment=source.slice(c.start,c.end).replace(/[,;]$/,' ');
+         const label=fragment.match(roleMarker);
+         if(label){
+           const name=label[1]||label[3],from=c.start-start+label.index+label[0].length-name.length;
+           compound.label={from,to:from+name.length,auto:true,role:leoRoleNames[c.role]}
+         }
+       }
        if(prefix)Object.assign(compound,{prefix:source.slice(prefix.leadFrom,prefix.bodyTo),
          prefixFrom:prefix.leadFrom-start,prefixTo:prefix.bodyTo-start});
        if(reason)Object.assign(compound,{reason:source.slice(reason.leadFrom,reason.bodyTo),
@@ -1536,6 +1757,15 @@ function leoExpandCompounds(parts){
      row.splice(i,1,...entries)
    }
  }
+}
+function leoCompoundLabels(group,body,c){
+ const parsed=customStepParts(group,body),label=c.label;
+ if(!label||parsed.mark?.from===label.from)return parsed;
+ if(parsed.mark)return {...parsed,error:'Use only one label on a proof step.'};
+ const {from,to}=label;
+ parsed.mark={...label,num:group.stamp+'.'+(group.seq+1)};
+ parsed.masked=parsed.masked.slice(0,from)+' '.repeat(to-from)+parsed.masked.slice(to);
+ return parsed
 }
 function leoCompoundPhrase(item,group,rows){
  const c=item.compound,role=c.role;
@@ -2787,7 +3017,7 @@ function newStep(group,item,physical,ops,rows){
  const exitNote=!group.leo&&!!next&&(intuition.test(body)||!!announcement);
  const pending=!item.comment&&(body==='[]'||body==='['+group.stamp+'.'+(group.seq+1)+']');
  const {mark,masked,tags,error}=pending?{mark:{from:0,to:body.length,num:body.slice(1,-1)},masked:'',tags:[]}:
-   item.comment||announcement?{mark:null,masked:body,tags:[]}:customStepParts(group,body);
+   item.comment||announcement?{mark:null,masked:body,tags:[]}:item.compound?leoCompoundLabels(group,body,item.compound):customStepParts(group,body);
  if(announcement?.hint){
    // Brackets in the announced expression are prose, never labels.
    for(const tag of customStepParts(group,body).tags)if(tag.from>=announcement.from)tags.push(tag)

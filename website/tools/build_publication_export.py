@@ -9,6 +9,20 @@ from build_reader import MODEL, RANGES, SITE, once, script
 EDITOR = SITE / "public" / "editor" / "index.html"
 ASSET = SITE / "public" / "assets" / "publication-export.js"
 
+# The hosted editor shares the site's KaTeX script to stay within the
+# per-file Pages limit. Export frames disallow external scripts.
+KATEX = SITE / "public/assets/katex.js"
+KATEX_TAG = '<script id="katex-js" src="../assets/katex.js"></script>'
+
+
+def shared_katex(html):
+    embedded = script(html, '<script id="katex-js">')
+    source = embedded.partition('>')[2].removesuffix('</script>')
+    if source.strip() != KATEX.read_text(encoding="utf-8").strip():
+        raise ValueError("The hosted editor and shared KaTeX asset must use the same version")
+    return once(html, embedded, KATEX_TAG)
+
+
 # Use the reader's data-only parser and print model. The hosted editor also
 # has library routes, publication IDs and a branded PDF renderer. Stop short
 # of its UI, persistence, export buttons, checker and extension execution.
@@ -131,7 +145,8 @@ def build(hosted_editor_path=EDITOR, output_path=ASSET):
         "<body>",
         script(html, '<script type="text/plain" id="katex-license">'),
         script(html, '<script id="licenses"'),
-        script(html, '<script id="katex-js">'),
+        ('<script id="katex-js">' + KATEX.read_text(encoding="utf-8") + '</script>'
+         if KATEX_TAG in html else script(html, '<script id="katex-js">')),
         script(html, '<script id="ada-pdf-library">'),
         script(html, '<script type="text/plain" id="library-portrait">'),
         script(html, '<script>var ADAEditorModules='),

@@ -670,9 +670,12 @@ def build(editor, theories, output):
     html = argument_regulations(html, replace_once)
     html = argument_display(html, replace_once, editor=True)
     html = argument_ui(html, replace_once)
+    hosted = output.resolve() == (SITE / "public/editor/index.html").resolve()
+    if hosted:
+        from build_publication_export import build as build_export, shared_katex
+        html = shared_katex(html)
     output.write_text(opening_screen(html), encoding="utf-8")
-    if output.resolve() == (SITE / "public/editor/index.html").resolve():
-        from build_publication_export import build as build_export
+    if hosted:
         build_export(output, SITE / "public/assets/publication-export.js")
     print(f"{output.name} · {editor.name} · {', '.join(catalog) or 'no bundled editions'}")
 

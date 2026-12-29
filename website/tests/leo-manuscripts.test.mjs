@@ -75,7 +75,13 @@ function commands(sentence,title){
  const raw='Theory 1 (Reading).\nFormulators 1.1. a, P(), Q().\nAxiom 1.2'+
    (title?' ('+title+')':'')+'. If P(a) then Q(a).\nTheorem 1.3. If P(a) then Q(a).\nProof. '+sentence+' QED.';
  const {rows,proofPlan}=globalThis.ADAArgumentParser(raw,[],{writer:'leo'});
- for(const step of rows[4].paragraph.steps)assert.equal(raw.slice(step.from,step.to),step.raw);
+ for(const step of rows[4].paragraph.steps){
+   assert.equal(raw.slice(step.from,step.to),step.raw);
+   if(step.raw.includes('(Conclusion 1)')){
+     assert.equal(step.mark?.role,'Conclusion',sentence);
+     assert.equal(step.raw.slice(step.mark.from,step.mark.to),'(Conclusion 1)',sentence)
+   }
+ }
  return proofPlan(rows).lines.slice(5,-2).map(s=>s.trim().replace(/\uFE01$/,'')
    .replace(/^Conclude /,'conclude ').replace(/^Assume /,'assume ').replace(/\s+/g,' '))
 }
@@ -90,7 +96,7 @@ function canonicalArguments(text){
 }
 
 function checkPair([vars,premise,rule,args,result],named){
- const title=named?rule:'',reason=(title||'Axiom 1.2')+' with '+args;
+ const title=named?rule:'',reference=title||'Axiom 1.2',reason=reference+' with '+args;
  const start='Let '+vars+' be such that '+premise,input=vars+', '+premise;
  const explicit=commands(start+'. Conclude by '+reason+': '+result+'.',title);
  assert.equal(explicit.length,2);
@@ -113,12 +119,30 @@ function checkPair([vars,premise,rule,args,result],named){
    start+'. We therefore deduce '+result+' by applying '+reason+'.'
  ];
  for(const sentence of rewrites)assert.deepEqual(commands(sentence,title),explicit,sentence);
- return rewrites.length
+ // Keep the preceding assumption to catch accidental continuation of it.
+ // Test the citation independently of explicit specialisation inputs.
+ const cited=[explicit[0],'conclude by @3: '+result.replace(/\s+/g,' ')];
+ let readings=rewrites.length;
+ for(const keyword of ['By','From']){
+   const before=keyword+' '+reference+', ',after=' '+keyword.toLowerCase()+' '+reference;
+   for(const verbal of [false,true]){
+     // Cross the placement of the label with both forms of the conclusion.
+     const label=named!==verbal;
+     const prefix=(label?'(Conclusion 1) ':'')+before+(verbal?'we have ':'')+result;
+     const suffix=(verbal?'We have ':'')+result+after+(label?' (Conclusion 1)':'');
+     for(const statement of [prefix,suffix]){
+       const sentence=start+'. '+statement+'.';
+       assert.deepEqual(commands(sentence,title),cited,sentence);
+       readings++
+     }
+   }
+ }
+ return readings
 }
 
 for(const [title,fixtures] of Object.entries(samples)){
  const pairs=process.env.LEO_MANUSCRIPTS?extract(title):fixtures;
- test(title+' preserves deductions through twelve sentence patterns',t=>{
+ test(title+' preserves deductions with explicit and implicit conclusion starters',t=>{
    assert.ok(pairs.length);
    let readings=0;
    for(const pair of pairs){

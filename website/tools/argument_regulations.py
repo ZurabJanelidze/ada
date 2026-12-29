@@ -23,7 +23,7 @@ def install(html, once):
      }""")
     point = 'function proofSentences(text,hardBreak){'
     change(point, '\n'.join(Path(__file__).with_name(name+'.js').read_text(encoding='utf-8')
-                            for name in ('argument_regulations','leo_reasons','leo_compounds')) + '\n' +
+                            for name in ('leo_catalogue','argument_regulations','leo_reasons','leo_compounds')) + '\n' +
            'function proofSentences(text,hardBreak,regulations=false){')
     change(' add(text.length,hardBreak);\n return out',
            ' add(text.length,hardBreak);\n if(regulations)leoTrailingRole(text,out);\n return out')
@@ -79,6 +79,8 @@ def install(html, once):
  // recognition the preceding clause ends immediately before it.
  const clause=(item.argumentText??item.text).slice(next);
  const body=item.compound?clause.replace(/[,;]$/,' '):clause;""")
+    change('tags:[]}:customStepParts(group,body);',
+           'tags:[]}:item.compound?leoCompoundLabels(group,body,item.compound):customStepParts(group,body);')
     point = r" const original=raw.trim().replace(/\s+\.$/,'.');"
     change(point, r""" const regulation=group.leo&&leoArgumentPhrase(raw,group,item,mark,rows);
  const goal=regulation?.goal;

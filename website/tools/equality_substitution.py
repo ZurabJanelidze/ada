@@ -144,7 +144,7 @@ def _checked_equality(A, body, refs, row):
 
     detail = re.fullmatch(r'substitution(?:\s+(with|of)\s+(.+))?', fields['by'], re.I)
     option = (detail[1] or '').lower()
-    replacement = None
+    original = replacement = occurrence = None
     paired = 'from' in fields and len(sources) == 2
     if option == 'with':
         if paired:
@@ -154,10 +154,28 @@ def _checked_equality(A, body, refs, row):
             raise ValueError('Cite an equality already established in this argument.')
         facts = [equation]
     elif option == 'of':
-        terms = ada.components(_statement(detail[2], refs, cite=True))
-        if len(terms) != 1 or not terms[0]:
-            raise ValueError('Give one replacement expression after “of”.')
-        replacement = terms[0]
+        def term(text):
+            terms = ada.components(_statement(text, refs, cite=True))
+            if len(terms) != 1 or not terms[0]:
+                raise ValueError('Give a single expression for each side of the substitution.')
+            return terms[0]
+
+        # “of x” historically specifies only the replacement. “of y with x”
+        # constrains both operands, independently of the equation's direction.
+        operands = _word_sections(detail[2], ('with',))
+        if 'with' in operands:
+            original = term(operands[''])
+            value = operands['with']
+            position = re.search(r'\s+at\s+occurrence\b(.*)\Z', value, re.I)
+            if position:
+                number = position[1].strip()
+                if not re.fullmatch(r'[1-9]\d*', number):
+                    raise ValueError('Number occurrences from 1, counting from left to right.')
+                occurrence = int(number)
+                value = value[:position.start()]
+            replacement = term(value)
+        else:
+            replacement = term(operands[''])
 
     # Index only orientations that can actually occur in the target.
     # Prefer a direct use to constructing the symmetric equality.
@@ -168,7 +186,8 @@ def _checked_equality(A, body, refs, row):
             continue
         for reverse in (False, True):
             old, new = pair[::-1] if reverse else pair
-            if new in target and (replacement is None or new == replacement):
+            if (new in target and (replacement is None or new == replacement)
+                    and (original is None or old == original)):
                 rewrites.append((reverse, equation, pair, old, new))
     rewrites.sort(key=lambda r: r[0])
     for source in sources:
@@ -178,6 +197,18 @@ def _checked_equality(A, body, refs, row):
             spans = _substitution_context(source, target, old, new, fixed)
             if not spans:
                 continue
+            if occurrence is not None:
+                # The expression tree is in manuscript order. Count exact
+                # subexpressions, including those left unchanged, never
+                # substrings of longer names or function symbols.
+                if len(spans) != 1:
+                    continue
+                start = spans[0][0]
+                rank = sum(1 for node in ada._expressionStructure(source)
+                           if node.start <= start and node.end-node.start == len(old)
+                           and source[node.start:node.end] == old)
+                if rank != occurrence:
+                    continue
             stage = base._branch()
             try:
                 raw = (ada._unfold_definition(stage, plan, pair)
@@ -207,8 +238,14 @@ def _checked_equality(A, body, refs, row):
                 'source': shown, 'from': wording(old), 'to': wording(new),
                 'equality': ' = '.join(wording(x) for x in pair),
                 'reflexive': added, 'reverse': reverse, 'occurrences': len(spans)}
+            if occurrence is not None:
+                row['substitution']['occurrence'] = occurrence
             base._accept_branch(stage)
             A._accept_branch(base)
             return result
+    if occurrence is not None:
+        raise ValueError(f'Check the equality and the result of replacing only occurrence '
+                         f'{occurrence} of {wording(original)} with {wording(replacement)}, '
+                         'counting from left to right.')
     raise ValueError('No available equality changes the cited statement into this conclusion. '
                      'Check the source and which occurrences are being replaced.')

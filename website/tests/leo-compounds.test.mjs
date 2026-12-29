@@ -122,7 +122,7 @@ test('A stated equality is evidence for substitution, including with a leading F
  for(const s of ['Since x=x, by substitution we get y=x.', 'Since x=x, we get y=x by substitution.',
    'By substitution we get y=x since x=x.', 'We get y=x by substitution in x=x.',
    'By substitution of y in x=x, we get y=x.', 'By substituting y for x in x=x, we get y=x.']){
-   assert.match(symmetrySteps(s)[0],/^Conclude that y=x from x=x by substitution(?: with x=y| of y)?$/,s)
+   assert.match(symmetrySteps(s)[0],/^Conclude that y=x from x=x by substitution(?: with x=y| of y| of x with y)?$/,s)
  }
  assert.deepEqual(symmetrySteps('We clearly have  y=y. From  y=y, by substitution we get y=x.').map(s=>s.toLowerCase()),
    ['prove y=y','conclude that y=x from y=y by substitution']);
@@ -158,4 +158,98 @@ test('A hypothetical premise is different from an assertion used as evidence',()
  assert.deepEqual(read('Assume x and then directly conclude x=x.').lines,['Assume x','Conclude x=x']);
  assert.deepEqual(read('Assume x. Conclude x=x.').lines,['Assume x','Conclude x=x']);
  assert.deepEqual(read('Assume x. This shows that x=x.').lines,['Assume x','Conclude x=x'])
+});
+
+// Exercise the entries displayed in Commands → Arguments using the actual
+// parser. Expected commands are independent of the catalogue's examples.
+import {readFileSync} from 'node:fs';
+import {runInNewContext} from 'node:vm';
+const grammar=runInNewContext(readFileSync(new URL('../tools/leo_catalogue.js',import.meta.url),'utf8')+
+ '\n({leoClauseForms,leoLabelForms,leoSentenceTemplates,leoBareTemplates,leoMethodTemplates})');
+test('Every combination in the catalogue resolves to its stated roles and reason',()=>{
+ for(const [order,sentence] of Object.entries(grammar.leoSentenceTemplates)){
+   const goal=order.includes('goal'),reason=order.includes('reason'),assumption=order.includes('assume');
+   const {lines}=read(sentence+(goal?' Prove Goal 1.':''));
+   const expected=assumption?['Assume P(a)']:[];
+   if(goal)expected.push('Goal Q(a)','Prove @5.0.2'+(reason?' by using @3':''));
+   else if(order==='reason conclude reason')expected.push('conclude that Q(a) from P(a) by @3');
+   else expected.push(reason?'conclude by @3: Q(a)':'Prove Q(a)');
+   assert.deepEqual(lines,expected,sentence)
+ }
+});
+test('Clause families read consistently alone and in a sentence, preserving the expression',()=>{
+ for(const [role,,sample] of grammar.leoClauseForms){
+   const reason=role==='reason',result=/^(To obtain|Yielding) /.test(sample);
+   const sentence=result?'Now, substitute x for y in y=y, '+sample.toLowerCase()+'.':
+     !reason?sample+'.':sample.includes('second y')?sample+' to obtain y=x.':sample+', we get Q(a).';
+   const {lines,steps}=read(sentence.replace('Theorem 1.1','Axiom 1.2'));
+   assert.equal(lines.length,1,sentence);
+   if(reason||result){
+     assert.equal(steps[0]?.compound.role,'conclude',sentence);
+     assert.ok(steps[0].compound.reason,sentence);
+     assert.match(lines[0],/^conclude /i,sentence)
+   }else if(role==='assume')assert.match(lines[0],/^(Assume (?:P\(a\)|x)|Let x be arbitrary)$/,sentence);
+   else if(role==='goal')assert.equal(lines[0],'Goal Q(a)',sentence);
+   else assert.match(lines[0],/^(?:Conclude|Prove) (?:Q\(a\)|y=y)$/,sentence)
+ }
+ for(const [role,name] of grammar.leoLabelForms){
+   const statement={assume:'Suppose P(a)',conclude:'We have Q(a)',goal:'Our goal is to prove Q(a)'}[role];
+   for(const s of ['('+name+' 1) '+statement,statement+' ('+name+' 1)']){
+     const {p,lines}=read(s+'.');
+     assert.equal(lines.length,1,s);
+     assert.equal(p.rows[4].paragraph.steps[1].mark?.role,name,s)
+   }
+ }
+});
+test('Bare citations bind before role continuation and keep labels and exact source ranges',()=>{
+ for(const [, ...examples] of grammar.leoBareTemplates)for(const s of examples){
+   for(const ref of ['Theorem 1.1','reflexivity of equality']){
+     const sentence=s.replace('Theorem 1.1',ref);
+     assert.deepEqual(symmetrySteps(sentence),['conclude by @2: y=y'],sentence);
+     assert.deepEqual(symmetrySteps(sentence.replace('y=y', 'F(a,b)=F(a,b)')),['conclude by @2: F(a,b)=F(a,b)']);
+     for(const labelled of ['(Conclusion 1) '+sentence,sentence.slice(0,-1)+' (Conclusion 1).',
+       sentence.includes(', ')?sentence.replace(', ',', (Conclusion 1) '):sentence.replace('y=y','y=y (Conclusion 1)')]){
+       const p=globalThis.ADAArgumentParser(symmetry+labelled+' QED.',[],{writer:'leo'});
+       const step=p.rows[4].paragraph.steps[2],c=step.compound;
+       assert.equal(step.mark?.role,'Conclusion',labelled);
+       assert.equal(step.raw,labelled);
+       assert.equal(step.raw.slice(c.bodyFrom,c.bodyTo),'y=y');
+       assert.equal(step.raw.slice(c.reasonFrom,c.reasonTo),c.reason);
+       assert.equal(c.justification.reference,ref)
+     }
+   }
+ }
+ for(const sentence of ['From Theorem 1.9, y=y.','y=y by Theorem 1.9.'])
+   assert.match(symmetrySteps(sentence)[0],/^!citation-error /);
+ for(const s of ['Suppose Q(a) from Axiom 1.2.', 'Suppose F(a by Axiom 1.2).',
+   'Assume $x from Axiom 1.2$.','A map from X to Y.', 'By Axiom 1.2 with x, y.',
+   'By Axiom 1.2, Axiom 1.3.', '(Goal 1) Q(a) by Axiom 1.2.'])
+   assert.equal(read(s).steps.length,0,s);
+ assert.equal(read('Q(a) from Axiom 1.2.','ada').steps.length,0)
+});
+test('Directed substitution preserves instruction, source, term order and selected occurrence',()=>{
+ for(const sentence of [...grammar.leoMethodTemplates.filter(([,s])=>!s.includes('first x')).map(([,s])=>s),
+     'By replacement of the second occurrence of y with x in y=y, we have y=x.',
+     'In y=y, substitute x for the second y to get y=x.',
+     'From y=y, by substituting x for the second y we get y=x.',
+     'Replace the second y in y=y by x to get y=x.',
+     'Substitution of x for the second y in y=y gives y=x.',
+     'Substitute x for the second y in y=y, giving y=x.',
+     'We now substitute x for the second y in y=y to obtain y=x.',
+     'Replace the second occurrence of y with x in y=y to obtain y=x.',
+     'Substitute x for the 2nd y in y=y to get y=x.',
+     'By substituting x for the second y in y=y, we obtain y=x.',
+     'We get y=x by replacing the second y with x in y=y.']){
+   assert.deepEqual(symmetrySteps('Applying Theorem 1.1, we get y=y. '+sentence),
+     ['conclude by @2: y=y','Conclude that y=x from y=y by substitution of y with x at occurrence 2'],sentence)
+ }
+});
+
+test('A conclusion may name the first occurrence in a reflexive source after the result',()=>{
+ const sentence=grammar.leoMethodTemplates.find(([,s])=>s.includes('first x'))[1];
+ assert.deepEqual(symmetrySteps(sentence),['Conclude that y=x from x=x by substitution of x with y at occurrence 1']);
+ assert.deepEqual(read('We have x=x by reflexivity.').lines,['Conclude that x=x by reflexivity']);
+ assert.deepEqual(read('We have x=x by reflexivity of equality.').lines,['Conclude that x=x by reflexivity']);
+ assert.deepEqual(symmetrySteps('We have x=x by reflexivity of equality.'),['conclude by @2: x=x']);
+ assert.match(symmetrySteps('Substitute x for the second y in y=y.')[0],/^!citation-error State the result/);
 });

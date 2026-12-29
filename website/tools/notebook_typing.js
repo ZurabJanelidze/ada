@@ -374,7 +374,7 @@ function nbEntry(text,context={},original='',mode='auto'){
    (/^ *(?:-+|[∵∴])/.test(plain)||leoDepthCommand.test(plain.trimStart())||
     plain.trimStart().startsWith('\\')&&['\\subproof','\\qed'].some(cmd=>cmd.startsWith(plain.trimStart()))||
      !first&&(context.argumentContinuation||context.inside&&!opener&&!isComment(original)&&
-       !display&&nbIsExpression(plain,context)));
+       !display&&(leoBareBefore(plain)||nbIsExpression(plain,context))));
  const stepLead=inside&&(/^\s*(?:Step(?:\.|\s*:|[ \t]+\d+(?:\.\d+)*\.)|(?:Assumption|Conclusion|Goal)\.)/i.test(plain)||
    plain.trimStart().startsWith('(')&&!!plain.match(nbStepPrefix)[0].trim());
  const bare=!first&&plain.trim()&&!isComment(plain);

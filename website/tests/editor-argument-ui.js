@@ -53,12 +53,20 @@ q('#showCommands').click();
 change('#commandCategory','Arguments');
 const topics=()=>all('#commandTopic option').map(n=>n.value);
 assert(topics().includes('Argument regulations'),'Missing Leo reference');
+for(const [title,example] of [['Clause forms','By or from'],['Combination templates','Substitution → Conclusion']]){
+ assert(topics().includes(title),'Missing '+title);
+ change('#commandTopic',title);
+ const entry=all('.crEntry').find(n=>!n.hidden&&n.querySelector('summary').textContent.includes(example));
+ assert(entry,'Missing '+example);entry.open=true;await until(()=>entry.querySelector('.crExample code'));
+ const sample=entry.querySelector('.crExample code').textContent;
+ assert(title==='Clause forms'?sample==='By Theorem 1.1':sample.includes('second y in y=y to obtain y=x'),sample)
+}
 q('#closeReference').click();
 await writer('');
 assert(q('#rewriteWithLeo').hidden,'Rewrite command visible outside Leo');
 await until(()=>!glyphs()&&!bullets().length&&!q('.argumentGutter .argumentDepth'));
 q('#showCommands').click();
-assert(!topics().includes('Argument regulations'),'Leo reference shown for another writer');
+assert(!topics().includes('Argument regulations')&&!topics().includes('Clause forms')&&!topics().includes('Combination templates'),'Leo reference shown for another writer');
 q('#closeReference').click();
 await writer('leo');await until(()=>glyphs()==='▪▫'&&bullets().length===2);
 

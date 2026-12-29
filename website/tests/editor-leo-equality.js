@@ -78,4 +78,51 @@ assert((python.match(/\.assume\(/g)||[]).length>=2&&python.includes('.restate(')
  'Python did not justify reflexivity and apply the equality '+python);
 q(panel+'.leoFitchClose').click();await until(()=>!q('.leoFitchDialog'));
 original();
-return {direct:true,unchanged:true,reason,expressions:true,python:true}
+// Test the complete occurrence instruction after an actual theorem
+// application. There is no search budget and no assumed reflexivity.
+const directed='Suppose x=y. Applying Theorem 1.1, we get y=y. Now, substitute x in the place of the second y in y=y to obtain y=x.';
+const forward='Suppose x=y. Then y=x by substituting y in the place of the first x in x=x.';
+const second=['Theory 1 (Directed replacement).',
+ 'Theorem 1.1 (reflexivity of equality). For any x, x=x.',
+ 'Proof. Let x be any. \\+ Assuming F(x), we get F(x). \\- Then x=x. QED.',
+ 'Theorem 1.2. For any x, y, if x=y then y=x.','Proof. '+directed+' QED.',
+ 'Theorem 1.3. For any x, y, if x=y then y=x.','Proof. '+forward+' QED.'].join('\n');
+const replacement=new DataTransfer();
+replacement.items.add(new File(['// @displays v1 {"writer":"leo","enabled":true,"entries":[]}\n'+second],
+ 'Replacement.ada',{type:'text/plain'}));
+upload.files=replacement.files;await upload.onchange({target:upload});await until(idle);
+mode.value='notebook';mode.dispatchEvent(new Event('change'));
+await until(()=>all('.nbProofStart').length===3,25000);
+limit.value='0';
+for(const type of ['input','change'])limit.dispatchEvent(new Event(type,{bubbles:true}));
+q('#run').click();await until(idle,30000);await wait(400);
+assert(all('.nbVerdict[data-state="confirmed"]').length===3,
+ 'Directed substitution failed '+all('.nbWarning,.nbVerdict').map(n=>n.title).join(' / '));
+const secondMark=all('.nbProofStart')[1];secondMark.scrollIntoView({block:'center'});await wait(80);
+const box=secondMark.getBoundingClientRect(),px=box.left+box.width/2,py=box.top+box.height/2;
+document.elementFromPoint(px,py).dispatchEvent(new MouseEvent('dblclick',
+ {clientX:px,clientY:py,detail:2,button:0,bubbles:true,cancelable:true}));
+await until(()=>q(panel+'.fitchStep[data-origin=user]'));
+const directRows=all(panel+'.fitchStep[data-origin=user]').filter(row=>words(row).includes('='));
+assert(directRows.length===3&&directRows.every(row=>row.querySelector('.fitchLineStatus')?.dataset.state==='confirmed'),
+ 'Expected three checked lines in Fitch '+directRows.map(words));
+const final=directRows[2];
+ink(final,[['substitute','Instruction'],['second','Instruction'],['y=y','Expression'],['toobtain','Instruction'],['y=x','Expression']]);
+q(panel+'.fitchReasonToggle').click();
+const directedReason=final.querySelector('.fitchReasonText')?.textContent;
+assert(/the second occurrence of y/.test(directedReason),'Wrong position in Fitch '+directedReason);
+assert(!q(panel+'.fitchStep[data-origin=search]')&&view.state.doc.toString()===second,'Search or manuscript change');
+q(panel+'.leoFitchClose').click();await until(()=>!q('.leoFitchDialog'));
+const forwardMark=all('.nbProofStart')[2];forwardMark.scrollIntoView({block:'center'});await wait(80);
+const area=forwardMark.getBoundingClientRect(),fx=area.left+area.width/2,fy=area.top+area.height/2;
+document.elementFromPoint(fx,fy).dispatchEvent(new MouseEvent('dblclick',
+ {clientX:fx,clientY:fy,detail:2,button:0,bubbles:true,cancelable:true}));
+await until(()=>q(panel+'.fitchStep[data-origin=user]'));
+const forwardRows=all(panel+'.fitchStep[data-origin=user]').filter(row=>words(row).includes('='));
+assert(forwardRows.length===2&&forwardRows.map(words).join('')===compact(forward),'Unexpected forward steps '+forwardRows.map(words));
+ink(forwardRows[1],[['Then','Instruction'],['y=x','Expression'],['bysubstituting','Instruction'],['first','Instruction'],['x=x','Expression']]);
+q(panel+'.fitchReasonToggle').click();
+const forwardReason=forwardRows[1].querySelector('.fitchReasonText')?.textContent;
+assert(/first occurrence of x/.test(forwardReason)&&!/in reverse/.test(forwardReason),'Wrong direction in Fitch '+forwardReason);
+assert(!q(panel+'.fitchStep[data-origin=search]')&&view.state.doc.toString()===second,'Changed forward proof');
+return {direct:true,unchanged:true,reason,expressions:true,python:true,directedReason,forwardReason}

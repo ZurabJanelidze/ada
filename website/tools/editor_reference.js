@@ -229,7 +229,7 @@ function createCommandReference(footer){
    const manuscript=addSection('Sections',commandManuscript);
    const math=addSection('Expressions',[{title:'Pinned formulators',items:[]},...commandMath,...mathReference()]);
    dynamic=math.groups[0];
-   const argumentsGroup=addSection('Arguments',leo?[argumentHelp(),...commandProof]:commandProof);
+   const argumentsGroup=addSection('Arguments',leo?[argumentHelp(),...leoCatalogueHelp(),...commandProof]:commandProof);
    legacy=addSection(commandLegacy.title,[commandLegacy]);
    sections=[manuscript,math,argumentsGroup,legacy];
    results.replaceChildren(...sections.map(g=>g.node),empty);

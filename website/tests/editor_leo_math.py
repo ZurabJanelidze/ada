@@ -1,4 +1,4 @@
-"""Replay compound Leo prose from four mathematical theories, without search.
+"""Replay compound Leo prose from mathematical theories, without search.
 
 Keep only the declarations needed by these proofs and renumber locally so
 the tests do not depend on private manuscript files or their edit history.
@@ -107,7 +107,55 @@ Axiom 1.2. If P(a) then Q(a).
 Theorem 1.3. If P(a) and R(a) then Q(a).
 Proof. Suppose P(a) and R(a). (Conclusion 1) Conclude by Axiom 1.2. Therefore Q(a) by Conclusion 1. QED."""
 
+# Principles 1.1–1.2. Prove reflexivity before citing it. An intervening
+# proved result supplies a valid but unsuitable address for the negative case.
+SYMMETRY = r"""Theory 1 (Principles).
+Theorem 1.1 (reflexivity of equality). For any x, x=x.
+Proof. Let x be any. \+ Assuming F(x), we get F(x). \- Then x=x. QED.
+Theorem 1.2. For any a, P(), if P(a) then P(a).
+Proof. Suppose P(a). Thus P(a). QED.
+Theorem 1.3 (symmetry of equality). For any x, y, if x=y then y=x.
+Proof. Suppose x=y. By Theorem 1.1, y=y. By substitution we get y=x. QED."""
+
+FIRST = """Theory 1 (First occurrence).
+Theorem 1.1. For any x, y, if x=y then y=x.
+Proof. Suppose x=y. Then y=x by substituting y in the place of the first x in x=x. QED."""
+
+POSITION = SYMMETRY.replace('By Theorem 1.1, y=y. By substitution we get y=x.',
+                            'Applying Theorem 1.1, we get y=y. '
+                            'Now, substitute x in the place of the second y in y=y to obtain y=x.')
+WRONG_POSITION = {
+    'wrong occurrence': POSITION.replace('second y', 'first y'),
+    'missing occurrence': POSITION.replace('second y', 'third y'),
+    'wrong direction': POSITION.replace('x in the place of the second y', 'y in the place of the first x'),
+    'two changes for one position': POSITION.replace('to obtain y=x.', 'to obtain x=x.'),
+}
+
+
 VALID = {
+    'first occurrence without reflexivity line': FIRST,
+    'first occurrence with reflexivity line': FIRST.replace('Then y=x', 'We have x=x by reflexivity. Then y=x'),
+    'directed substitution': POSITION,
+    **{f'spoken {phrase}': POSITION.split('Now, substitute')[0]+phrase+' QED.'
+       for phrase in ('In y=y, replace the second y with x to obtain y=x.',
+                      'We obtain y=x by substitution of x for the second y in y=y.',
+                      'Replace the second y in y=y by x to obtain y=x.',
+                      'We obtain y=x by replacing the second occurrence of y in y=y with x.',
+                      'Substituting x for the second y in y=y yields y=x.',
+                      'Substituting x for y in y=y, we obtain y=x.')},
+
+    'directed replacement': POSITION.replace('Now, substitute x in the place of the second y',
+                                               'Replace the second occurrence of y with x'),
+    'numbered substitution': POSITION.replace('x in the place of the second y', 'x for the 2nd y'),
+    'bare numbered citation': SYMMETRY,
+    'bare named citation': SYMMETRY.replace('By Theorem 1.1,', 'By reflexivity of equality,'),
+    'explicit numbered citation': SYMMETRY.replace('1.1, y=y.', '1.1, we have y=y.'),
+    'alternative numbered citation': SYMMETRY.replace('1.1, y=y.', '1.1, we get y=y.'),
+    **{f'citation {phrase}': SYMMETRY.replace('By Theorem 1.1, y=y.', phrase+'.')
+       for phrase in ('From Theorem 1.1, y=y', 'y=y from Theorem 1.1', 'y=y by Theorem 1.1',
+                      'From reflexivity of equality, y=y', 'y=y from reflexivity of equality',
+                      'We have y=y by Theorem 1.1', 'We have y=y from Theorem 1.1',
+                      'From Theorem 1.1, we have y=y')},
     'unannotated fact': LOCAL,
     'explicit restatement': LOCAL.replace('by Conclusion 1', 'by restating Conclusion 1'),
     'fact before equality': transfer('F(x)', 'x=y'),
@@ -127,6 +175,13 @@ VALID = {
     'explicit substitution sources': EXPLICIT,
 }
 INVALID = {
+    **WRONG_POSITION,
+    'opposite occurrence in reflexivity': FIRST.replace('first x', 'second x'),
+    'false conclusion before citation': SYMMETRY.replace('By Theorem 1.1, y=y.', 'y≠y from Theorem 1.1.'),
+    'unrelated theorem after claim': SYMMETRY.replace('By Theorem 1.1, y=y.', 'y=y from Theorem 1.2.'),
+    'false conclusion after citation': SYMMETRY.replace('1.1, y=y.', '1.1, y≠y.'),
+    'unrelated theorem after By': SYMMETRY.replace('By Theorem 1.1,', 'By Theorem 1.2,'),
+    'given premise attributed to reflexivity': SYMMETRY.replace('1.1, y=y.', '1.1, x=y.'),
     'applying a fact': LOCAL.replace('by Conclusion 1', 'by applying Conclusion 1'),
     'wrong explicit source': transfer('F(x)', 'x=y', evidence='x=y'),
     'unstated fact': transfer('F(x)', 'x=y', evidence='x=y and F(y)'),
@@ -165,6 +220,38 @@ class LeoMathematics(TestCase):
                 self.assertEqual(len(rows), len(plan['lines']))
                 claims = [r for r in rows if r['kind'] == 'theorem']
                 self.assertEqual(len(claims), source.count('\nTheorem '))
+                if source.startswith('Theory 1 (First occurrence).'):
+                    self.assertEqual(rows[-3]['kind'], 'conclude')
+                    if name in INVALID:
+                        self.assertEqual(rows[-3]['status'], 'error')
+                    else:
+                        rewrite = rows[-3]['substitution']
+                        self.assertEqual(rewrite['source'].replace(' ', ''), 'x=x')
+                        self.assertEqual((rewrite['from'], rewrite['to'], rewrite['occurrence']), ('x', 'y', 1))
+                        self.assertFalse(rewrite['reverse'])
+                        self.assertEqual(rewrite['reflexive'], source == FIRST)
+                if source.startswith('Theory 1 (Principles).'):
+                    # The middle sentence must itself be a checked deduction.
+                    # An unrelated failure on the later substitution cannot
+                    # establish that the cited claim was rejected.
+                    address = '@4' if name.startswith('unrelated theorem') else '@2'
+                    assertion = ('y≠y' if name.startswith('false conclusion') else
+                                 'x=y' if name == 'given premise attributed to reflexivity' else 'y=y')
+                    self.assertEqual(plan['lines'][-4].removesuffix('\ufe01'),
+                                     f'conclude by {address}: {assertion}')
+                    self.assertEqual(rows[-4]['kind'], 'conclude')
+                    if name in WRONG_POSITION:
+                        self.assertEqual(rows[-4]['status'], 'ok')
+                        self.assertEqual(rows[-3]['kind'], 'conclude')
+                        self.assertEqual(rows[-3]['status'], 'error')
+                    elif name in INVALID:
+                        self.assertEqual(rows[-4]['status'], 'error')
+                    else:
+                        rewrite = rows[-3]['substitution']
+                        self.assertEqual(rewrite['source'].replace(' ', ''), 'y=y')
+                        self.assertTrue(rewrite['reverse'])
+                        if 'to obtain y=x' in source:
+                            self.assertEqual((rewrite['from'], rewrite['to'], rewrite['occurrence']), ('y', 'x', 2))
                 failed = [(cmd, r.get('message')) for cmd, r in zip(plan['lines'], rows)
                           if r['status'] != 'ok' or r.get('pending') or r.get('provisional')]
                 if name in INVALID:

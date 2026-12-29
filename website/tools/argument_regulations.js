@@ -1,9 +1,5 @@
 // Leo reads an argument in two passes. Physical fragments keep their exact
 // source spans. Only the first fragment owns the statement sent for checking.
-const leoArgumentRules=Object.freeze({
- assume:['Assume','Suppose','Consider','Let','Case'],
- conclude:['Then','Notice','Therefore','Hence','This','We','It','So','Conclude','Thus','Deduce','Similarly','By']
-});
 function leoBoundaryHint(g){
  if(!g.leo||!g.closed||g.naming||g.interrupted||
     g.steps.some(s=>s.namedProof||s.malformed||s.waiting&&!s.comment))return '';
@@ -17,7 +13,7 @@ function leoArgumentInput(displays=active?.displays){
 function leoStarter(text){
  const first=/^\s*([A-Za-z]+)(?=\s|[.,:;]|$)/.exec(text)?.[1];
  if(!first)return '';
- for(const [role,words] of Object.entries(leoArgumentRules))if(words.includes(first))return role;
+ for(const [role,words] of Object.entries(leoArgumentRules))if(words.includes(first))return role==='reason'?'conclude':role;
  return ''
 }
 function leoArgumentStarter(text){
@@ -247,6 +243,11 @@ function leoArgumentPhrase(masked,group,item,mark,rows){
  const text=masked.trimStart();
  if(!text||item.comment||item.argumentMarker||item.argumentContinuation)return;
  if(item.compound)return leoCompoundPhrase(item,group,rows);
+ // A method without a result must not continue the last assumption.
+ if(/^[A-Z]/.test(text)&&/\b(?:substitut(?:e|ing|ion)|replac(?:e|ing|ement))\b/i.test(text)&&
+    leoClauseAt(text,leoReasonMask(text),0)?.role==='reason'&&leoDirectedSubstitution(text.replace(/\.$/,''),'')){
+   return {role:'conclude',phrase:'Conclude .',error:'State the result of the substitution, for example “to obtain y=x”.'}
+ }
  const recap=masked.match(leoRecapLead);
  if(recap){
    const tail=masked.slice(recap[0].length).replace(/^\s*:?\s*/,'');

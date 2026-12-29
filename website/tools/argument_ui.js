@@ -205,6 +205,8 @@ function argumentHelp(){
    ['Conclusion starters','Start a sentence with '+leoArgumentRules.conclude.join(', ')+
      '. Capitalize the starter. A full stop advances the proof step even when its role stays the same.',
      'Then P(a).'],
+   ['Reason starters','Start a citation with '+leoArgumentRules.reason.join(' or ')+'. You can also put the citation after the claim. See Clause forms and Combination templates for more examples.',
+     'From Theorem 1.1, y=y.'],
    ['Compound sentences','Combine an assumption with a conclusion or a goal. Leo keeps your words on the page and puts the assumption first in Fitch.',
      'Assuming that P(a), we get Q(a) by Axiom 1.2.'],
    ['Reversing the order','An assumption can follow the conclusion. A reason belongs to the conclusion, even when the assumption comes between them.',
@@ -220,6 +222,42 @@ function argumentHelp(){
    ['-   •   List items','Separate statements with a comma, a semicolon or a full stop. For a list, press Enter and type a hyphen and a space. Add a hyphen for each deeper level. Backspace at the bullet restores the hyphens.',
      'Suppose that\n- P(a),\n- Q(a).','bullet sublist separation rules']
  ]}
+}
+
+// The examples come directly from the grammar. Keep fragments distinct
+// from complete, copyable sentences, especially for a reason or label.
+function leoCatalogueHelp(){
+ const description={
+   assume:'Introduces a premise or an arbitrary input.',
+   goal:'Announces a target. Cite its label with “Prove Goal 1.” to request a proof.',
+   conclude:'States a result. A cited reason must justify the stated expression.',
+   reason:'Explains a conclusion or guides a goal. Combine this phrase with a statement.'
+ };
+ const forms=leoClauseForms.map(([role,name,sample])=>[
+   leoRoleNames[role]+' · '+name,description[role],sample,'clause forms '+role
+ ]);
+ forms.push(['Conclusion · Bare expression','A leading citation and comma or a trailing citation supplies the reason. You can omit “we have”.','y=y from Theorem 1.1.'],
+   ['Assumption · Hypothetical premise','With a proposed inference, “from” can introduce a premise. A reference to a theorem or a numbered step always cites evidence.','From F(x) we can conclude F(x).']);
+ const labels=leoLabelForms.flatMap(([role,name])=>{
+   const statement={assume:'Suppose P(a)',conclude:'We have Q(a)',goal:'Our goal is to prove Q(a)'}[role];
+   return ['before','after'].map(place=>['Label · '+name+' '+place+' the statement',
+     'A label belongs to the step it names and takes no separate line in Fitch. The three kinds are numbered independently.',
+     (place==='before'?'('+name+' 1) '+statement:statement+' ('+name+' 1)')+'.'])
+ });
+ const title=key=>key.split(' ').map(role=>leoRoleNames[role]).join(' → ');
+ const combinations=Object.entries(leoSentenceTemplates).map(([key,sample])=>[
+   title(key),[
+     key.includes('assume')?'Fitch puts the assumption first.':'',
+     key.includes('goal')?'The goal is a note. A reason guides a later proof request.':
+       key.includes('reason')?'The reason belongs to the conclusion.':'The conclusion follows the assumption.'
+   ].filter(Boolean).join(' '),sample,'combination template'
+ ]);
+ for(const [key,...examples] of leoBareTemplates)for(const sample of examples)
+   combinations.push([title(key)+' · '+leoCitationWords.find(word=>sample.toLowerCase().split(' ').includes(word.toLowerCase()))+' without “we have”',
+     'A direct citation gives this expression the role of a conclusion, even after an assumption.',sample]);
+ for(const [name,sample] of leoMethodTemplates)
+   combinations.push([name,'Count occurrences of the term from left to right, starting at 1. The equality and the selected replacement must produce exactly the written result.',sample]);
+ return [{title:'Clause forms',items:[...forms,...labels]},{title:'Combination templates',items:combinations}]
 }
 
 // Use the same typed runs as the publication. Let the preview reflow to

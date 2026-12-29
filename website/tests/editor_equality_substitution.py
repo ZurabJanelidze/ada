@@ -48,6 +48,24 @@ class CheckedEquality(TestCase):
                 self.assertEqual(result['rows'][5]['substitution']['occurrences'], count)
                 self.assertEqual(result['rows'][6]['substitution']['to'], 'y')
 
+    def test_numbered_occurrence_uses_subterms_in_source_order(self):
+        source = 'P(P(x,x),P(x,x))'
+        for position in (3, 1, 2, 4, 0, 5):
+            with self.subTest(position=position):
+                result = self.check('Assume '+source,
+                                    'Conclude that P(P(x,x),P(y,x)) from @3.2 by substitution '
+                                    f'of x with y at occurrence {position}',
+                                    'Conclude that y=x from x=x by substitution of y',
+                                    claim=f'For any x, y, P(,), if x=y and {source} then y=x')
+                row = result['rows'][5]
+                if position == 3:
+                    self.assertEqual(row['substitution']['occurrence'], 3)
+                    self.assertEqual(result['rows'][1].get('provedBy'), '@3')
+                    exec(result['pythonTheory'], {'__name__': 'test_replay'})
+                else:
+                    self.assertEqual(row['status'], 'error')
+                    self.assertNotIn('substitution', row)
+
     def test_false_reasons(self):
         for step in ('y=x by reflexivity', 'y=x from z=x by substitution',
                      'y=x from x=x by substitution with x=z', 'y=x from x=x by substitution of z',

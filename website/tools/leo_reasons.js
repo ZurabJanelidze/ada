@@ -69,11 +69,66 @@ function leoReasonHint(text){
  if(/^(?:introduction (?:via|by) equality|equality introduction|introduction of (?:a )?(?:new |fresh )?name|naming)$/.test(name))return 'introduction via equality';
  return ''
 }
+// “Substitute x for the second y in F(y,y)” and “replace the
+// second y with x in F(y,y)” specify the same directed operation.
+// Retain the original order for ink. The checker sees old, new, position.
+function leoDirectedSubstitution(original,body){
+ const mask=leoReasonMask(original);
+ const part=(from,to)=>({raw:original.slice(from,to),from,to});
+ // The source can precede the instruction, follow it or sit between
+ // the original term and its replacement. Only top-level words count.
+ const before=/^((?:in|from|since)\s+)([^,;]+?)[,;]\s+/i.exec(mask);
+ const offset=before?.[0].length||0;
+ const lead=/^(?:(?:now|next|then|finally)[,:]?\s+)?(?:(?:we|i|one)\s+(?:(?:can|now|then|next|may)\s+)?)?(?:(?:by|via|using)\s+)?(?:the\s+)?(substitut(?:e|ing|ion\s+of)|replac(?:e|ing|ement\s+of))\s+/i.exec(mask.slice(offset));
+ if(!lead)return;
+ const replace=/^replac/i.test(lead[1]);
+ const swap=replace?/\s+(?:by|with)\s+/i:/\s+(?:for|in\s+(?:the\s+)?place\s+of)\s+/i;
+ const left=offset+lead[0].length,join=swap.exec(mask.slice(left));
+ if(!join)return;
+ const right=left+join.index+join[0].length;
+ const where=/\s+in(?:to)?(?!\s+(?:the\s+)?place\s+of\b)\s+/i.exec(mask.slice(left));
+ let a=part(left,left+join.index),b=part(right,original.length),source;
+ if(before){
+   const start=before[1].length;
+   source=part(start,start+before[2].length)
+ }else if(where){
+   const start=left+where.index,end=start+where[0].length;
+   if(where.index<join.index){
+     a=part(left,start);
+     source=part(end,left+join.index)
+   }else{
+     b=part(right,start);
+     source=part(end,original.length)
+   }
+ }else return;
+ const label=/^(?:(?:Assumption|Step|Conclusion)\s+\d+|@[\d.]+|\[[\d.]+\])(?:#\d+)?$/i.test(source.raw);
+ // A result title with inputs is handled as a rule application.
+ if(!label&&!/[=()∈⊆≠<>→↔∧∨⇒⇔¬]/u.test(source.raw))return;
+ let old=replace?a:b;
+ const value=replace?b:a;
+ const index=/^(?:the\s+)?(first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|\d+(?:st|nd|rd|th))\s+(?:occurrence\s+of\s+)?/i.exec(old.raw);
+ let occurrence=0;
+ if(index){
+   const name=index[1].toLowerCase();
+   occurrence=parseInt(name,10)||'first second third fourth fifth sixth seventh eighth ninth tenth'.split(' ').indexOf(name)+1;
+   if(!Number.isSafeInteger(occurrence)||occurrence<1)return {error:'Number occurrences from 1, reading from left to right.'};
+   old=part(old.from+index[0].length,old.to)
+ }
+ if(!old.raw||!value.raw)return {error:'Give the term to replace and its replacement.'};
+ const prefix='Conclude that '+body+' from ';
+ const phrase=prefix+source.raw+' by substitution of '+old.raw+' with '+value.raw+(occurrence?' at occurrence '+occurrence:'');
+ const terms=[old,value],references=[];
+ if(label)references.push({...source,commandFrom:prefix.length,commandTo:prefix.length+source.raw.length});
+ else terms.push(source);
+ return {kind:'substitution',phrase,reference:'',references,inputs:[],terms,source:source.raw,occurrence}
+}
 // A substitution in a stated fact is different from supplying inputs to
 // a named rule. Keep both expressions and their original source spans.
 // The worker must establish the fact and check the equality application.
 function leoEqualityReason(original,body){
  if(!/\b(?:substitut(?:ion|ing|e)|replac(?:ement|ing|e))\b/i.test(original))return;
+ const directed=leoDirectedSubstitution(original,body);
+ if(directed)return directed;
  const text=original.trim().replace(/\.$/,'').trimEnd(),mask=leoReasonMask(text);
  const base=original.indexOf(text);
  const factLead=/^(?:since|because(?:\s+of)?|from|given|as|using)\s+(?:(?:the\s+fact\s+)?that\s+)?(?:we\s+(?:have|know)(?:\s+that)?\s+)?/i;
@@ -233,6 +288,11 @@ function leoReasonCommand(reason,body,group,rows){
  text=text.replace(/^(?:(?:making\s+)?use\s+of|using|invoking|applying|employing|appealing\s+to|referring\s+to|citing|repeating|reiterating|restating|(?:the\s+|an?\s+)?(?:citation|reiteration|restatement|application)\s+of|we\s+have(?:\s+that)?|we\s+know(?:\s+that)?|it\s+is\s+known\s+that)\s+/i,'');
  if(!text)return missing;
  const title=leoReasonTitle(rows,text);
+ // Honour a named citation first. Otherwise the checker can establish
+ // a reflexive equality directly, just as it can inside a substitution.
+ if(!title&&!apply&&!repeated&&!explicitHint&&/^reflexivity(?:\s+of\s+equality)?$/i.test(text)&&
+    /^(?:by|using|via)\s+$/i.test(lead))
+   return result('reflexivity','Conclude that '+body+' by reflexivity');
  // Keep every character offset for the notebook and the Fitch panel.
  const syntax=()=>title&&text.startsWith(title)?
    '_'.repeat(title.length)+leoReasonMask(text.slice(title.length)):leoReasonMask(text);
@@ -302,7 +362,7 @@ function leoReasonCommand(reason,body,group,rows){
  const restatement='Conclude that '+body+' from '+ref;
  const fact=/^(?:(?:Assumption|Conclusion|Step)\s+\d|the\s+\S+\s+part\s+of\b)/i.test(ref);
  const literal=/[()∈⊆=→↔∧∨⊢<>]|\b(?:true|false|contradiction)\b/.test(ref)&&!ref.startsWith('(');
- const localApplication=fact&&!supplied&&!evidence&&!apply&&!repeated&&/^(?:by|using|via|since|because)\b/i.test(lead)&&leoLocalRule(group,ref,body);
+ const localApplication=fact&&!supplied&&!evidence&&!apply&&!repeated&&/^(?:by|from|using|via|since|because)\b/i.test(lead)&&leoLocalRule(group,ref,body);
  if(!supplied&&!evidence&&(repeated||!apply&&!localApplication&&(fact||literal||/^from\b/i.test(lead)&&sources.length>1))){
    return result('citation',restatement,ref,sources,restatement)
  }

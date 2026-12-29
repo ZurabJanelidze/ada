@@ -83,9 +83,11 @@ def install(html, once):
  }else if(r.reflexivity){
    explain('Reflexivity','Both sides of the equality are the same.')
  }else if(r.substitution){
-   const {source,from,to,equality,reflexive,reverse}=r.substitution;
+   const {source,from,to,equality,reflexive,reverse,occurrence}=r.substitution;
+   const ordinal=['','first','second','third','fourth','fifth','sixth','seventh','eighth','ninth','tenth'][occurrence];
+   const which=ordinal?'the '+ordinal+' occurrence of ':occurrence?'occurrence '+occurrence+' of ':'';
    explain('Substitution', (reflexive?'By reflexivity, '+source+'. ':'')+
-     'Use '+equality+(reverse?' in reverse':'')+' to substitute '+to+' for '+from+' in '+source+'.')
+     'Use '+equality+(reverse?' in reverse':'')+' to substitute '+to+' for '+which+from+' in '+source+'.')
 """ + anchor)
     change(" if(r.provisional)panel.append(el('div','fitchPending',",
            " if(brief)return;\n if(r.provisional)panel.append(el('div','fitchPending',")
