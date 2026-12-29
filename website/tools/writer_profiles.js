@@ -82,8 +82,15 @@ function readWriterSettings(result,data){
  // Spelling is a presentation choice. Never interpret saved metadata as
  // proof text, or as a way to bypass the reader or change a verdict.
  if(data.leoAuthored&&typeof data.leoAuthored==='object'){
-   const entries=Object.entries(data.leoAuthored).filter(([pos,key])=>
-     /^(?:0|[1-9][0-9]{0,8})$/.test(pos)&&typeof key==='string'&&/^(?:(?:notation|writer):)?[a-z0-9]{1,8}\.[a-z0-9]{1,8}$/.test(key));
+   const entries=[];
+   for(const [pos,value] of Object.entries(data.leoAuthored)){
+     const key=value?.key??value;
+     if(!/^(?:0|[1-9][0-9]{0,8})$/.test(pos)||typeof key!=='string'||
+        !/^(?:(?:notation|writer):)?[a-z0-9]{1,8}\.[a-z0-9]{1,8}$/.test(key))continue;
+     const reading=value?.reading;
+     entries.push([pos,Array.isArray(reading)&&reading.length&&reading.length<=512&&
+       reading.every(r=>Array.isArray(r)&&r.length===3&&r.every(Number.isSafeInteger))?{key,reading}:key])
+   }
    if(entries.length)result.leoAuthored=Object.fromEntries(entries)
  }
  const id=manuscriptWriter(data);
@@ -131,7 +138,8 @@ function leoWordingKey(step){
 // A user can change a formula inside generated prose. In that case keep
 // the author's notation without revealing the underlying proof command.
 function manuscriptAuthorship(unit,entries=active.displays?.leoAuthored){
- const key=entries?.[unit?.from??unit?.line?.from];
+ const entry=entries?.[unit?.from??unit?.line?.from];
+ const key=entry?.key??entry;
  if(!key||!unit)return;
  const fingerprint=leoWordingKey(unit);
  if(key===fingerprint)return 'words';

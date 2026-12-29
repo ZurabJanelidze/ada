@@ -16,6 +16,7 @@ function nbLocalStructure(tr){
 // A Step or # selector may need to be resolved against the line that is
 // still being typed. Apply the same boundary checks to that temporary text.
 function nbDraftStructure(prior,doc,i){
+ leoPaper(doc);
  return docMaps.get(doc)||(prior.lines===doc.lines&&nbReparse(prior,doc,i,i))||
    structure(doc,false,structure(prior),i)
 }

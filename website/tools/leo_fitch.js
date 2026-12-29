@@ -124,11 +124,16 @@ function fitchLegend(){
    key.append(el('span','leoKey '+cls,label));
  return key
 }
-function openLeoFitch(i,ordinal){
+async function openLeoFitch(i,ordinal){
  if(!leoArgumentInput()||document.querySelector('.leoFitchDialog[open]'))return;
  const doc=editor.state.doc,rows=structure(doc).rows,row=rows[i];
  if(!row)return;
  let group=row.paragraph||row.proofGroup;
+ if(group?.unread){
+   const request=leoRequest(doc);
+   if(!await readRequestedProofs(rows,[group],request.current)||!request.current())return;
+   if(document.querySelector('.leoFitchDialog[open]'))return
+ }
  // Older numbered proofs use a physical source row for every step.
  if(!group&&row.cmd==='proof'&&ordinal<0){
    const end=row.end>i?row.end:i,steps=[];

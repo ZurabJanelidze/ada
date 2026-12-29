@@ -19,8 +19,8 @@ function etNotebookPosition(book){
  if(!edit||edit.field||edit.key>=book.doc.lines)return null;
  const {key,node}=edit,line=book.doc.line(key+1);
  const [,at]=document.activeElement===node?nbSelection(node):edit.savedSelection||nbSelection(node);
- const offset=etNotebookMap(book.doc,key,edit.leo?.source??node.textContent);
- const cursor=edit.leo?.offset(at)??at;
+ const offset=etNotebookMap(book.doc,key,edit.wording?.source??node.textContent);
+ const cursor=edit.wording?.offset(at)??at;
  let lo=line.from,hi=line.to;
  while(lo<hi){
    const mid=(lo+hi)>>1;

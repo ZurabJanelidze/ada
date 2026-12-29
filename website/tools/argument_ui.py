@@ -44,11 +44,12 @@ def install(html, once):
     # committed author's text before painting either editing surface.
     anchor = "new EditorView({state,parent:$('#editor')})"
     html = once(html, anchor, """new EditorView({state,parent:$('#editor'),dispatchTransactions(transactions,view){
-     for(const tr of transactions)if(tr.docChanged)leoRememberInput(tr);
+     for(const tr of transactions)if(tr.docChanged)rememberManuscriptEdit(tr);
      view.update(transactions)
    }})""")
     anchor = 'function edited(update){'
-    html = once(html, anchor, path.with_name('leo_rewrite.js').read_text(encoding='utf-8') + '\n' + anchor)
+    for module in ('manuscript_authorship.js', 'leo_rewrite.js'):
+        html = once(html, anchor, path.with_name(module).read_text(encoding='utf-8') + '\n' + anchor)
     # Goal requests are inner sentences, whereas the ordinary Prove
     # expansion owns a whole source line. Reuse its replay and undo path.
     anchor = 'function startInsertion(done,m,selected,explicit=false,prose=true){'

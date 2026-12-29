@@ -11,8 +11,10 @@ def install(html, once):
     def read(name):
         return Path(__file__).with_name(name + '.js').read_text(encoding='utf-8')
 
-    catalogue = read('leo_catalogue') + '\n' + read('leo_compounds').split('function leoCompoundLabels(')[0]
-    source = read('leo_demand').replace('/* LEO_CLAUSE_LIBRARY */', json.dumps(catalogue, ensure_ascii=False))
+    catalogue = read('manuscript_syntax') + '\n' + read('leo_catalogue') + '\n' + read('leo_compounds').split('function leoCompoundLabels(')[0]
+    source = read('leo_demand') + '\n' + read('leo_requests').replace(
+        '/* LEO_CLAUSE_LIBRARY */', json.dumps(catalogue, ensure_ascii=False))
+    source += '\n' + read('leo_bridge')
     anchor = 'function paragraphAt(doc,start,claim,ops,leo=leoArgumentInput()){'
     # Keep the background reader out of the publication export sandbox.
     variable, source = source.split('function leoPaper(doc){', 1)
@@ -37,12 +39,16 @@ def install(html, once):
  renumberReferences(tr,next,edits);''')
     change('function changedStructure(tr){', '''function changedStructure(tr){
  if(leoArgumentInput())leoPaperDocs.add(tr.newDoc);''')
-    change('function restoreProofs(){', '''function restoreProofs(){
- leoCancelReading();''')
-    change(' trackRequests(update,after);', ' trackRequests(update,after);\n leoQueueReading(update,after);')
-    change('busy=!!(this.workerReading||this.paperReading);','busy=!!(this.workerReading||this.paperReading||this.clauseReading);')
-    change(" proofReadingWarning(row,i){\n   if(!leoArgumentInput())return '';",
-           " proofReadingWarning(row,i){\n   if(!leoArgumentInput()||row.paragraph?.unread)return '';")
+    # Editing never initiates a reading. All requests cross this boundary.
+    change(' completeConclusion(update,after);',' if(!leoArgumentInput())completeConclusion(update,after);')
+    change('function dispatchCheck(){', '''function dispatchCheck(){
+ if(prepareRequestedCheck())return;''')
+    change("function stopCheck(msg='Check stopped. Your source is unchanged.',timedOut=null){",
+           "function stopCheck(msg='Check stopped. Your source is unchanged.',timedOut=null){\n cancelRequestedReading();")
+    change("   if(m.kind==='result')receiveTail(m);",
+           "   if(discardDraftResult(m))return;\n   if(m.kind==='result')receiveTail(m);")
+    change(' if(done.revision!==revision||done.importSet!==importSet)return;\n if(m.expired){',
+           ' if(done.revision!==revision||done.importSet!==importSet){setVerification();return}\n if(m.expired){')
     change('const layout=meta=>localLayout(meta,checkingPlan({meta}));',
            'const layout=meta=>leoDisplayLayout(meta);')
     change('     const layout=localLayout(meta,checkingPlan({meta}));\n     const prior=proofRecord.view,view=projectProofView(prior,layout);',
@@ -53,7 +59,7 @@ def install(html, once):
     change(' // Reopening a document restores verdicts without a live worker.',
            ''' // Local worker diffs require exact commands. For passive Leo edits
  // retain display verdicts and leave the last worker snapshot immutable.
- if(!running&&!queued&&base&&leoPaperDocs.has(doc)&&leoArgumentInput())return false;
+ if(leoPaperDocs.has(doc)&&leoArgumentInput())return false;
  // Reopening a document restores verdicts without a live worker.''')
     change('const view=projectProofView(base,layout||localLayout(meta,checkingPlan({meta})));',
            '''layout??=leoDisplayLayout(meta);
@@ -125,17 +131,9 @@ def install(html, once):
            ' const plan=proofPlan(task.meta,true,undefined,false,task.languageGroup);')
     change('if(proofBoundaryChanged(a,b))',
            'if(layout.paper?a?.closed!==b?.closed:proofBoundaryChanged(a,b))')
-    change(" const title=book.workerReading?'Reading manuscript structure':",
-           " const title=book.clauseReading?'Leo is reading this proof':book.workerReading?'Reading manuscript structure':")
-    change(' queueTyping(edit,visible,pos){',' queueTyping(edit,visible,pos){\n   leoCancelReading();')
-    change('return unit.step?leoSeparatedSpans(text,marks,env,leoLiteralSpans)',
-           'return unit.step?leoSeparatedSpans(text,unit.step.unread?leoPaperMarks(text,marks,env):marks,env,leoLiteralSpans)')
     change(' if(!step?.argumentInput||!step.raw)return marks;', ' if(!step?.argumentInput||!step.raw||step.unread)return marks;')
     change('   step.argumentInput=true;', '   step.argumentInput=true;\n   if(group.unread)step.unread=true;')
-    # Actions initiated by the author are exact even before a pending
-    # background job has been posted. Only inspect the requested argument.
-    change(' let group=row.paragraph||row.proofGroup;\n // Older numbered',
-           ' let group=row.paragraph||row.proofGroup;\n leoPaperGroup(rows,group);\n // Older numbered')
+    # The explicit request adapter prepares the double-clicked proof.
     change('function buildFitch(view,group,pos,range){',
            'function buildFitch(view,group,pos,range){\n leoPaperGroup(structure(view.state.doc).rows,group);')
     change(' const inOrder=leoSourceSteps(row);\n let step=leoDetachedAt(row,at)',

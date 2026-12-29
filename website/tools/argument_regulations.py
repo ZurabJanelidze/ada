@@ -30,7 +30,7 @@ def install(html, once):
     key = key.replace('function leoWordingKey(', 'function leoCommandKey(')
     point = 'function proofSentences(text,hardBreak){'
     change(point, key + '\n'.join(Path(__file__).with_name(name+'.js').read_text(encoding='utf-8')
-                            for name in ('leo_catalogue','argument_regulations','leo_reasons','leo_compounds')) + '\n' +
+                            for name in ('manuscript_syntax','leo_catalogue','argument_regulations','leo_reasons','leo_compounds')) + '\n' +
            'function proofSentences(text,hardBreak,regulations=false){')
     change(' add(text.length,hardBreak);\n return out',
            ' add(text.length,hardBreak);\n if(regulations)leoTrailingRole(text,out);\n return out')

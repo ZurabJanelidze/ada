@@ -32,7 +32,8 @@ WeakMap.prototype.set=function(key,value){
 };
 Worker.prototype.postMessage=function(packet,...rest){
  if(packet?.type==='leo-clauses'){
-   readings.push(JSON.stringify(packet.parts));
+   if(!Array.isArray(packet.parts))errors.push('Expected clause parts to be an array');
+   readings.push(JSON.stringify(packet.parts??[]));
    this.addEventListener('message',()=>replies++,{once:true});
    this.addEventListener('error',e=>errors.push(e.message),{once:true})
  }
@@ -50,9 +51,12 @@ function verify(stage,allowed=[],alreadyRead=false){
  assert(!translations.length,'Unexpected translation on '+stage);
  assert(!jobs.length,'Automatic check on '+stage+' ('+jobs.join(', ')+')');
  assert(!errors.length,'Reader worker failed on '+stage+' ('+errors.join(', ')+')');
+ verifyReadings(stage,allowed)
+}
+function verifyReadings(stage,allowed=[]){
+ if(!allowed.length)assert(!readings.length,'Reader started on '+stage);
  for(const text of readings)for(const [i,name] of ['P','Q','R'].entries())
-   assert(allowed.includes(i)||!text.includes(name+'(a)'),'Unrelated worker input on '+stage+' '+text);
- if(!allowed.length)assert(!readings.length,'Reader started on '+stage)
+   assert(allowed.includes(i)||!text.includes(name+'(a)'),'Unrelated worker input on '+stage+' '+text)
 }
 const field=()=>q('.nbType');
 const focused=n=>+field()?.dataset.line===n&&document.activeElement===field();
@@ -100,10 +104,9 @@ try{
  type('also ');source[7]='We also get Q(a).';
  assert(!readings.length&&field().textContent===source[7],
    'Typing waited for a reading or lost the new word');
- await until(()=>readings.length&&groups()?.[1]?.unread!==true&&view.state.doc.line(8).text===source[7]);
- assert(readings.some(text=>text.includes('Q(a)')),'Missing the edited proof in the reader');
- verify('idle reading',[1]);
- assert(replies>0,'The reader never returned a worker result');
+ await until(()=>view.state.doc.line(8).text===source[7]);
+ // Let the history batch, autosave and any deferred layout finish.
+ await wait(1200);verify('idle after typing');
 
  // Splitting a paragraph moves the next theorem. Its proof stays asleep.
  getSelection().collapse(field().firstChild,0);
@@ -112,8 +115,12 @@ try{
  source.splice(7,0,'Then Q(a).');
  await until(()=>focused(9)&&markers());
  assert(field().textContent===source[8],'Enter damaged the next line');
+ await wait(1200);verify('Enter');
  field().blur();await until(()=>!field()&&markers());
- await wait(1200);verify('Enter',[1]);
+ await wait(1200);verify('blur');
+ const draft=await download();
+ assert(draft.endsWith(source.join('\n')),'Saving lost the manual edit');
+ await wait(750);verify('saving an unread proof');
 
  // Explicitly inspecting a different proof must parse the compound sentence
  // and leave the final theorem alone.
@@ -131,7 +138,7 @@ try{
  assert(clauses.length===2&&clauses[0].includes('Assuming')&&clauses[1].includes('weget'),
    'Fitch did not read both clauses of the requested proof '+clauses);
  q(panel+'.leoFitchClose').click();await until(()=>!q(panel)&&markers());
- verify('Fitch',[0,1]);
+ verify('Fitch',[0]);
 
  // A manual check does require all proofs. The next edit must leave the
  // independent confirmations intact, including across a save and reopen.
@@ -140,18 +147,22 @@ try{
  q('#run').click();await until(idle,30000);
  const confirmed='confirmed,confirmed,confirmed',edited='confirmed,review,confirmed';
  await until(()=>states()===confirmed);
+ assert(!errors.length,'Reader failed during verification '+errors);
  jobs.length=readings.length=0;
  const saved=await download();
+ verify('saving confirmed proofs',[],true);
  await focus(8);getSelection().collapse(field().firstChild,3);
  type('also ');source[7]='We also get Q(a).';
- await until(()=>readings.length);
- await wait(750);
+ await until(()=>view.state.doc.line(8).text===source[7]);
+ await wait(1200);
  assert(states()===confirmed,'Typing inside the proof changed a confirmation');
+ verify('typing after Run',[],true);
+ assert(groups()[1].unread,'Typing reinterpreted the checked proof');
  await focus(10);
  await until(()=>states()===edited);
- verify('editing after Run',[1],true);
+ verify('editing after Run',[],true);
  const changed=await download();
- readings.length=0;
+ await wait(750);verify('saving the edit',[],true);
  await open(changed,'Edited');await until(()=>states()===edited);
  verify('reopening the edit');
  source[7]=original[7];
@@ -166,8 +177,11 @@ try{
  assert(!translations[0].some(s=>/^(Assume|Conclude|Prove).*?[QR]\(a\)/.test(s)),
    'Translated a deduction outside the selected proof');
  await until(()=>q(panel+'.fitchLineStatus[data-state="confirmed"]'),20000);
+ verifyReadings('restoring a saved Fitch view',[0]);
+ assert(!errors.length,'Reader failed during saved Fitch inspection '+errors);
  q(panel+'.leoFitchClose').click();
- return {open:true,savedFitch:true,comment:true,navigate:true,workerReplies:replies,enter:true,fitch:true,confirmations:true}
+ return {open:true,savedFitch:true,comment:true,navigate:true,workerReplies:replies,
+   idle:true,enter:true,blur:true,save:true,fitch:true,confirmations:true}
 }finally{
  WeakMap.prototype.set=put;Worker.prototype.postMessage=post
 }

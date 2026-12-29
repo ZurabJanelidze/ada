@@ -42,9 +42,16 @@ def mapping_patch(html, once):
      const row=rows[unit.i],base=unit.base-row?.line.from;
      if(notebook.caretRuns&&row&&base>=0&&row.line.text.slice(base,base+raw.length)===raw){
        for(const s of spans){
-         if(s.words===undefined||s.from<from||s.to<s.from)continue;
+         if(s.from<from||s.to<s.from||s.words===undefined&&(!s.operand||unit.step))continue;
          let list=notebook.caretRuns.get(unit.i);
          if(!list)notebook.caretRuns.set(unit.i,list=[]);
+         // Keep the editable operand aligned with the page when the
+         // writer used prose in place of its outside grouping.
+         if(s.operand){
+           list.push({from:base+s.from,to:base+s.operand.from,words:''},
+             {from:base+s.operand.to,to:base+s.to,words:''});
+           continue
+         }
          list.push({from:base+s.from,to:base+s.to,words:s.words});
          // Elided sentences should not leave extra caret positions in
          // the single space between two visible sentences. Keep their

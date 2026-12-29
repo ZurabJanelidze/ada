@@ -1,11 +1,6 @@
 // Leo's input catalogue is shared by the editor, workers and command
 // reference. Words in a clause are read independently of its position.
 // A leading reason starts a new entry even after a series of assumptions.
-const leoArgumentRules=Object.freeze({
- assume:['Assume','Suppose','Consider','Let','Case'],
- conclude:['Then','Notice','Therefore','Hence','This','We','It','So','Conclude','Thus','Deduce','Similarly','Define'],
- reason:['By','From']
-});
 function leoLeadPattern(...variants){
  return new RegExp('^(?:'+variants.map(v=>v.source).join('|')+')\\b','i')
 }

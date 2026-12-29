@@ -60,24 +60,6 @@ def install(html, once, *, editor=False):
 """)
     anchor = 'function readerSpans(text,marks,env,declaration=false){'
     change(anchor, Path(__file__).with_suffix('.js').read_text(encoding='utf-8') + '\n' + anchor)
-    change(' const edits=declaration?[]:premiseEdits(text,marks,env).filter',
-           ' let edits=declaration?[]:premiseEdits(text,marks,env).filter')
-    change(' let masked=expressionMask(text,marks);\n if(edits.length){', ''' let masked=expressionMask(text,marks);
- if(!declaration&&[1,2,3].includes(env.convention)){
-   const logic=logicalNotation(text,masked,marks,env,unit);
-   if(logic.length){
-     // In a symbolic subformula retain its binders. Elsewhere the existing
-     // proof abbreviations and their source positions still take priority.
-     edits=edits.filter(e=>!logic.some(p=>p.tex&&p.from<=e.from&&e.to<=p.to||
-       p.logicProseEnd&&p.from<=e.from&&e.to<=p.logicProseEnd));
-     edits=edits.concat(logic.filter(p=>!edits.some(e=>e.from<p.to&&p.from<e.to)))
-   }
- }
- if(edits.length){''')
-    change("if(e.words)chars[e.from]=','", "if(e.words&&e.from<e.to)chars[e.from]=','")
-    # Sort prefix insertions before the operand that starts at the same offset.
-    change(')).concat(edits).sort((a,b)=>a.from-b.from)\n}',
-           ')).concat(edits).sort((a,b)=>a.from-b.from||a.to-b.to)\n}')
     change('if(p.ref||p.from<at||p.stop||p.tex&&hasLayout(p.tex))break;',
            'if(p.logicProseEnd||p.ref||p.from<at||p.stop||p.tex&&hasLayout(p.tex))break;')
     from colon_layout import install as colon_layout

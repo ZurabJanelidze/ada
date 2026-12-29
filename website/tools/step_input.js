@@ -247,22 +247,6 @@ function stepLineEdits(doc,i){
  }
  return edits.sort((a,b)=>a.from-b.from)
 }
-function stepProjection(raw,edits){
- let start=0,text='';
- for(const {from,to,value} of edits){
-   text+=raw.slice(start,from)+value;start=to
- }
- function offset(pos){
-   let delta=0;
-   for(const {from,to,value} of edits){
-     if(pos<=from)break;
-     if(pos<to)return from+delta+Math.min(pos-from,value.length);
-     delta+=value.length-(to-from)
-   }
-   return pos+delta
- }
- return {text:text+raw.slice(start),offset}
-}
 function stepCitation(target,stamp){
  if(target?.mark?.custom)return 'Step ('+target.mark.custom+')';
  if(target?.mark?.title)return 'Step '+target.mark.title;
@@ -310,7 +294,7 @@ function stepInputEdits(doc,first,last,transaction){
  if(!candidates.length)return [];
  const changes=EditorState.create({doc}).changes(candidates);
  const previous=transaction?changedStructure(transaction):structure(doc);
- const draft=changes.apply(doc),rows=structure(draft,false,previous,first).rows;
+ const draft=changes.apply(doc),rows=structure(leoPaper(draft),false,previous,first).rows;
  const sites=new Map();
  for(let i=first;i<=last;i++){
    const row=rows[i];
@@ -471,7 +455,7 @@ function stepShortcut(tr){
    edits.push({from:at,to:at+1,insert:word[0].toUpperCase()})
  }
  const changes=tr.changes.constructor.of(edits,doc.length);
- const draft=changes.apply(doc),rows=structure(draft,false,structure(tr.startState.doc),changedFrom(tr)).rows;
+ const draft=changes.apply(doc),rows=structure(leoPaper(draft),false,structure(tr.startState.doc),changedFrom(tr)).rows;
  const at=from+gap.length;
  const row=rows[i],step=(row.steps||[row]).find(s=>s.mark&&(s.from??line.from)+s.mark.from===at);
  if(!step||!stepDisplay(rows,step))return;

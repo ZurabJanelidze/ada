@@ -8,7 +8,4 @@ def install(html, once):
     read = '     spans=readerSpans(raw,marks,env,!!declaration,unit);'
     html = once(html, read, """     if(notebook?.pending&&notebook.pending.key===unit.i)unit.nbPending=notebook.pending;
 """ + read)
-    render = ' if(situation&&!declaration)writeSituation(situation,env,edits);'
-    html = once(html, render, render + """
- if(unit?.nbPending&&!declaration)nbLeoKeepWords(unit,unit.nbPending,edits);""")
     return once(html, anchor, helpers + '\n' + anchor)

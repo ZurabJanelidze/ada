@@ -1,5 +1,5 @@
-// Run with tools/preview_test.py. Keep automatic checking off to isolate
-// Leo's reading of a sentence from whether its inference is justified.
+// Unfinished text, misspelled commands and complete steps remain ordinary
+// edits until the user requests an inspection. Run with tools/preview_test.py.
 const q=s=>document.querySelector(s),idle=()=>q('#stopCompute')?.disabled;
 const assert=(ok,message)=>{if(!ok)throw Error(message)};
 await until(()=>q('.cm-content')&&idle()&&!q('#editorSplash'),30000);
@@ -42,29 +42,29 @@ function firstStep(text){
 document.execCommand('insertText',false,'Whence P(');
 await wait(110);assert(!warning(4),'Premature warning in paired proof');
 document.execCommand('insertText',false,'a).');
-await until(()=>warning(4)?.title.includes('Leo'));
+await wait(550);assert(!warning(4),'Unsolicited proof reading after punctuation');
 assert(stored(4)==='Proof. Whence P(a). QED.','An unread draft was rewritten');
 firstStep('assume P(a).');
-await until(()=>warning(4)?.title.includes('capital letter'));
+await wait(550);assert(!warning(4),'Unrequested interpretation of a lower-case word');
 firstStep('Assume');await wait(110);assert(!warning(4),'Unfinished assumption flagged');
 firstStep('Assume P(a).');await wait(110);assert(!warning(4),'Corrected first sentence flagged');
 await enter(5);
 await quiet(5,'An explanatory sentence.');
 await quiet(5,'Whence P(a)');
 replace('Whence P(a).');
-await enter(6); // Do not give a queued margin repaint time to run first.
-await until(()=>warning(5)?.title.includes('comment'));
+await enter(6); // Move on before the margin has repainted.
+await wait(550);assert(!warning(5),'Unrequested comment diagnosis');
 assert(stored(5)==='# Whence P(a).','Lost the typed words');
-warning(5).click();await until(()=>active(5));
-assert(stored(5)==='# Whence P(a).','Warning click changed the manuscript');
+q('.nbHit[data-line="5"]').click();await until(()=>active(5));
+assert(stored(5)==='# Whence P(a).','Selecting the line changed the manuscript');
 // A correction can be visible before its deferred source update.
 replace('Then P(a).');
 assert(field().textContent==='Then P(a).','Correction was lost in the draft');
-await until(()=>stored(5)==='Then P(a).'&&!warning(5));
+await until(()=>stored(5).endsWith('Then P(a).')&&!warning(5));
 await enter(6);
 await quiet(6,'# Whence P(a).');
 assert(stored(6)==='# Whence P(a).','Explicit comment changed');
 await enter(7);await quiet(7,'Conclude P(a). QED.');
 await until(()=>active(8));await quiet(8,'Whence P(a).');
 await open('');await quiet(4,'Proof. Whence P(a).');
-return {draft:true,parser:true,correctable:true,explicitComments:true,writerScope:true}
+return {draft:true,quiet:true,correction:true,explicitComments:true,writerScope:true}

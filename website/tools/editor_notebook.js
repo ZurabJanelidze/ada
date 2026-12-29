@@ -202,7 +202,7 @@ function nbCopySelection(doc,edit,from,to){
  // A click on Leo's prose edits the printed reading. Recover the author's
  // spelling for complete substitutions (e.g. “or” from ∨), leaving literal
  // words, partial selections and edits still being typed untouched.
- if(edit.leo?.text===text)return nbLeoSlice(edit,from,to);
+ if(edit.wording?.text===text)return nbTextSlice(edit,from,to);
  let selected=text.slice(from,to);
  if(edit.field||active.displays.writer==='leo'||!active.displays.implicitPremises?.length||!/\b(?:Let|Assume|For\s+(?:any|all))\s/i.test(selected))return selected;
  const i=edit.key,{rows}=structure(doc),row=rows[i];
@@ -433,6 +433,7 @@ class Notebook{
    this.book=el('div','nbBook');
    this.pages=[];this.places=new Map();this.version=0;this.scale=1;
    this.owner=active;this.writing=false;
+   this.inputBuffer=new NotebookInput(batch=>this.commitTyping(batch));
    pane.replaceChildren(this.book);
    pane.setAttribute('aria-label','Notebook · editable manuscript');
    pane.focus({preventScroll:true});
@@ -486,9 +487,9 @@ class Notebook{
    // The Notebook supplies “Proof.” and hides comment markers. A heading
    // also loses its trailing colon. Locate the caret in the visible reading
    // before reversing the variable-length step labels and part selectors.
-   const cluster=structure(this.doc).rows[key].cluster,text=edit.leo?.source??node.textContent;
+   const cluster=structure(this.doc).rows[key].cluster,text=edit.wording?.source??node.textContent;
    const at=cluster?b+cluster.titleFrom-Math.max(0,text.indexOf(cluster.title)):
-     (edit.leo?.offset(b)??b)+reading.text.length-text.length;
+     (edit.wording?.offset(b)??b)+reading.text.length-text.length;
    let lo=0,hi=line.length;
    while(lo<hi){
      const mid=(lo+hi)>>1;
@@ -563,7 +564,7 @@ class Notebook{
  // Version, owner, document and region must still agree after awaiting
  // cached formula metrics. No late paint may overwrite a later edit.
  draft(edit){
-   if(!leoArgumentInput()||edit.field||this!==notebook||this.edit!==edit)return false;
+   if(!this.localTyping||edit.field||this!==notebook||this.edit!==edit)return false;
    this.reading(true);
    const r=edit.region;
    if(this.places.get(edit.key)?.length!==1||r.draftOffset||this.doc.lines!==(this.draftLines??this.mapped?.lines))return false;
@@ -630,7 +631,7 @@ class Notebook{
        this.start(i,null,'navigate');return this.refresh()
      }
      const model=pdfModel(()=>{},{references,caretRuns:new Map(),line:single?region.key:null,
-       omissions,pending:nbLeoPending(this.edit,doc),editing:this.edit?.navigating?undefined:i});
+       omissions,pending:nbPendingWords(this.edit,doc),editing:this.edit?.navigating?undefined:i});
      model.nbReferences=references;
      if(!single)nbKeepEmptyLines(model,doc,rows,omissions.hidden,this.edit);
      // A lone # has a margin mark but no ink. Give it a real line for
@@ -1036,19 +1037,14 @@ class Notebook{
    }
    if(this.proofComments?.get(key)===raw)return;
    const formerStep=original.trim()&&!isComment(original)&&!/^\s*QED\.\s*$/.test(original);
-   const missed=leoArgumentFragments(nbCommentBody(raw),false).some(part=>{
-     if(part.comment||!part.complete)return false;
-     if(formerStep||leoStarter(part.text))return true;
-     // A mistyped starter followed by an expression can turn a whole
-     // step into prose. Do not guess from an isolated symbol in a note.
-     const body=part.text.match(/^\p{L}+[,:]?\s+(.+)$/u)?.[1];
-     return body&&nbIsExpression(body,context)
-   });
+   // Remember the edit without asking a proof reader about it.
+   const text=nbCommentBody(raw),body=text.match(/^\p{L}+[,:]?\s+(.+)$/u)?.[1];
+   const missed=formerStep||leoStarter(text)||body&&nbIsExpression(body,context);
    if(missed)(this.proofComments??=new Map()).set(key,raw);
    else this.proofComments?.delete(key)
  }
  proofReadingWarning(row,i){
-   if(!leoArgumentInput())return '';
+   if(!leoArgumentInput()||row.paragraph?.unread)return '';
    const raw=row.line.text;
    if(this.proofComments?.has(i)){
      if(this.proofComments.get(i)===raw&&(row.depth||this.edit?.key===i&&this.edit.context?.inside))
@@ -1502,10 +1498,10 @@ class Notebook{
    // The paper can contain a longer paraphrase, a shorter citation or
    // a complete native transcript in place of an editable instruction.
    // Translate its recorded boundaries through the same step labels.
-   let replacements,cursor,source=edit.leo?.source??edit.node.textContent;
-   if((r.block?.nbWords?.length||edit.leo)&&!edit.field){
-     projection??=nbPartLine(this.doc,edit.key);
-     if(edit.leo&&edit.dirty&&!source.endsWith(projection.text)&&!edit.composing){
+   let replacements,cursor,source=edit.wording?.source??edit.node.textContent;
+   if((r.block?.nbWords?.length||edit.wording)&&!edit.field){
+     projection||=nbPartLine(this.doc,edit.key);
+     if(edit.wording&&edit.dirty&&!source.endsWith(projection.text)&&!edit.composing){
        // Numbering or a renamed step can change the manuscript as part
        // of the edit. Follow its actual selection and updated labels.
        source=nbEditingText(projection.text,edit.context);
@@ -1518,13 +1514,13 @@ class Notebook{
        from:prefix+projection.offset(from),to:prefix+projection.offset(to),words
      }))
    }
-   if(!spans&&active.displays.writer==='leo'&&!edit.field&&(replacements||edit.leo)){
+   if(!spans&&active.displays.writer==='leo'&&!edit.field&&(replacements||edit.wording)){
      // Repeated navigation must never recompose a sentence. The input
      // owns the printed reading, and the SVG stays exactly where it was.
-     const prior=edit.leo;
-     const next=nbLeoReading(source,replacements);
+     const prior=edit.wording;
+     const next=nbVisibleReading(source,replacements);
      if(!edit.composing){
-       edit.leo=next;
+       edit.wording=next;
        const text=next?.text??source;
        if(value!==text){
          const focused=document.activeElement===edit.node;
@@ -1681,7 +1677,7 @@ class Notebook{
      if(a===b)return;
      const from=Math.min(a,b),to=Math.max(a,b);
      const plain=nbCopySelection(this.doc,edit,from,to);
-     nbCopyLayout(e.clipboardData,this.rememberCopy(key,plain,edit.leo?plain:node.textContent.slice(from,to)));
+     nbCopyLayout(e.clipboardData,this.rememberCopy(key,plain,edit.wording?plain:node.textContent.slice(from,to)));
      e.preventDefault();
      if(e.type==='cut')this.insertText(edit,'')
    };
@@ -1726,7 +1722,7 @@ class Notebook{
    node.focus({preventScroll:true});
    if(field==='title'&&/^Untitled (document|theory)$/i.test(value))nbSelect(node,0,value.length);
    else{
-     const at=offset==null?node.textContent.length:edit.leo?.project(offset)??offset;
+     const at=offset==null?node.textContent.length:edit.wording?.project(offset)??offset;
      nbSelect(node,edit.folds.find(s=>s.from<at&&at<s.to)?.from??at)
    }
    if(local){
@@ -1819,7 +1815,7 @@ class Notebook{
      const body=tail.trimStart().replace(/(?:^|\s)QED\.\s*$/,'').trimEnd();
      const pair='Proof. '+(body?body+' ':'')+'QED.';
      if(head){
-       const prefix=nbLeoChanged(edit.leo,head,head.length)?.source??head;
+       const prefix=nbTextChange(edit.wording,head,head.length)?.source??head;
        const raw=nbStoredSteps(this.doc,edit,nbEntry(prefix,context,edit.original,edit.paragraphMode).line).text;
        this.finish(false);
        this.writeParagraph(line,raw+'\n'+pair,raw.length+8);
@@ -1884,7 +1880,7 @@ class Notebook{
  leaveProof(edit,line,before,after,group){
    const {key,context}=edit;
    const head=before.trimEnd(),end=(head?head+' ':'')+'QED.';
-   const raw=nbLeoChanged(edit.leo,end,head.length)?.source??end;
+   const raw=nbTextChange(edit.wording,end,head.length)?.source??end;
    const entry=nbEntry(raw,context,edit.original,'deductions');
    const closed=nbStoredSteps(this.doc,edit,entry.line).text;
    // Interpret the moved suffix in its new outside context. In particular
@@ -1904,15 +1900,10 @@ class Notebook{
    this.start(key+1,0);
    this.refresh()
  }
- // The native input owns the current paragraph during a burst. Preserve
- // each word's history transaction, but notify the manuscript, proof
- // planner, storage and view just once, including on an immediate Enter.
- flushTyping(){
-   const batch=this.typingBatch;
-   if(!batch)return;
-   this.typingBatch=null;
-   clearTimeout(batch.timer);
-   if(batch.idle!=null)cancelIdleCallback(batch.idle);
+ get localTyping(){return this.owner.displays?.writer==='leo'}
+ get typingBatch(){return this.inputBuffer.pending}
+ flushTyping(){this.inputBuffer.flush()}
+ commitTyping(batch){
    const {edit,word}=batch;
    if(this.edit!==edit||active!==this.owner||edit.key>=this.doc.lines)return;
    const line=this.doc.line(edit.key+1);
@@ -1945,22 +1936,8 @@ class Notebook{
    this.live?.schedule()
  }
  queueTyping(edit,visible,pos){
-   const prior=this.typingBatch;
-   const words=prior?.words||[];
-   if(prior&&!edit.pendingWord.join)
-     words.push({visible:prior.visible,pos:prior.pos,word:prior.word});
-   const word={...edit.pendingWord,join:prior&&edit.pendingWord.join?prior.word.join:edit.pendingWord.join};
-   const batch=this.typingBatch={edit,visible,pos,word,words};
-   clearTimeout(prior?.timer);
-   if(prior?.idle!=null)cancelIdleCallback(prior.idle);
-   // A save queued by the preceding word must not interrupt this one.
+   this.inputBuffer.push(edit,visible,pos);
    clearTimeout(saveTimer);pendingSave=true;
-   clearTimeout(autoTimer);
-   const commit=()=>{if(this.typingBatch===batch)this.flushTyping()};
-   batch.timer=setTimeout(()=>{
-     if(typeof requestIdleCallback==='function')batch.idle=requestIdleCallback(commit,{timeout:160});
-     else commit()
-   },220);
    edit.word={...edit.pendingWord,doc:this.doc};
    edit.dirty=true;edit.previous=edit.node.textContent;
    if(this.draft(edit))return true;
@@ -1977,7 +1954,7 @@ class Notebook{
      (edit.context?.inside||edit.context?.opening||node.dataset.kind==='proof')&&
      !/^\s*(?:Proof\.\s+)?QED\.\s*$/i.test(edit.previous);
    const defer=local&&edit.typing&&edit.pendingWord&&!field&&!paste&&
-     !converted&&!running&&!queued&&leoArgumentInput()&&!edit.folds.length&&
+     !converted&&this.localTyping&&!edit.folds.length&&
      !/[\n\r\\{}\[\]$]/.test(node.textContent.slice(Math.max(0,edit.pendingWord.end-1),edit.pendingWord.end))&&
      !/#\d|\b(?:Step|Assumption|Conclusion|Goal)\s*(?:\d|\.)|\b(?:Proof|QED)\.$/i.test(node.textContent.slice(0,edit.pendingWord.end));
    if(!defer||this.typingBatch?.words.length>=32)this.flushTyping();
@@ -2042,12 +2019,12 @@ class Notebook{
      const line=this.doc.line(edit.key+1);
      if(line.text!==edit.raw){this.finish(false);this.refresh();return}
      edit.restoredPhrase=false;
-     if(edit.leo||edit.beforePhrase){
-       edit.leo=nbLeoChanged(edit.leo,text,nbSelection(node)[1],edit);
+     if(edit.wording||edit.beforePhrase){
+       edit.wording=nbTextChange(edit.wording,text,nbSelection(node)[1],edit);
        // While the opening verb is only partly written, this remains
        // a proof. Never save the implicit “Proof.” heading as new text.
        const mode=edit.context.opening&&edit.paragraphMode==='auto'?'deductions':edit.paragraphMode;
-       if(edit.leo)entry=nbEntry(edit.leo.source,edit.context,edit.original,mode)
+       if(edit.wording)entry=nbEntry(edit.wording.source,edit.context,edit.original,mode)
      }
      const entered=entry.line,storage=nbStoredSteps(this.doc,edit,entered);
      let visible=storage.text;
@@ -2060,8 +2037,8 @@ class Notebook{
        }
      }
      const input=visible===storage.text?entered:visible;
-     const source=edit.leo?.source??text,at=nbSelection(node)[1];
-     let pos=(edit.leo?.offset(at)??at)+(edit.context.explicitComment?input.length-source.length:
+     const source=edit.wording?.source??text,at=nbSelection(node)[1];
+     let pos=(edit.wording?.offset(at)??at)+(edit.context.explicitComment?input.length-source.length:
        Math.max(0,input.indexOf(source))-Math.max(0,source.indexOf(input)));
      if(visible===storage.text)pos=storage.offset(pos);
      if(defer&&!edit.savedSteps&&!visibleStepSyntax.test(input)&&!/#\d|[\r\n]/.test(visible)&&visible!==line.text){
@@ -2073,7 +2050,7 @@ class Notebook{
      edit.raw=this.doc.line(edit.key+1).text;
      nbSyncSteps(this.doc,edit,input);
      nbSyncCustomLabels(this.doc,edit,input,renamed);
-     if(edit.leo&&edit.leo.text!==node.textContent)edit.leo=null;
+     if(edit.wording&&edit.wording.text!==node.textContent)edit.wording=null;
    }
    edit.previous=node.textContent;
    edit.dirty=true;
@@ -2122,7 +2099,7 @@ class Notebook{
    const splitProof=!paste&&pasted==='\n'&&edit.node.dataset.kind==='proof'&&
      (edit.context.inside||nbOpener.test(before));
    const combined=before+pasted+after;
-   const boundary=before.length+pasted.length,reading=nbLeoChanged(edit.leo,combined,boundary);
+   const boundary=before.length+pasted.length,reading=nbTextChange(edit.wording,combined,boundary);
    const manuscript=reading?.source??combined,tail=manuscript.length-(reading?.offset(boundary)??boundary);
    const parts=nbPaste(manuscript,edit,splitProof);
    const stored=nbStoredSteps(this.doc,edit,parts.join('\n'));

@@ -47,8 +47,6 @@ def install(html, once, *, editor=False):
    if(proof&&used.size<declared.size&&names.length===declared.size&&candidates.size===declared.size&&
       (!bare||facts.some(([a,b])=>!renameHead(renameToken(clean.slice(a,b).trim()))))&&
       writerRecoverable(step,group,declared,used,env))for(const t of declared)used.add(t);""")
-    change('premiseEdits(text,marks,env).filter(e=>!details.some(',
-           'premiseEdits(text,marks,env,null,unit?.step,unit?.rows?.[unit.i]?.paragraph).filter(e=>!details.some(')
     anchor = 'premiseEdits(raw,marks,env,(total,kept)=>{inputs=total;hidden=total-kept})'
     change(anchor,anchor[:-1]+',target,(prefix?importedSource.get(prefix):index.rows)?.[i]?.paragraph)')
     if editor:
@@ -85,18 +83,12 @@ def install(html, once, *, editor=False):
          if(edits.at(-1).words)edits.at(-1).assertionEnd=assertionEnd""")
     change('   for(const [at,to] of separators){', "   if(env.writer!=='leo')for(const [at,to] of separators){")
     anchor = 'function readerSpans(text,marks,env,declaration=false){'
-    change(anchor, source('writer_implications') + source('writer_sentences') +
-           """function readerSpans(text,marks,env,declaration=false,unit){
- const situation=unit&&env?.writer?writerSituation(unit,marks,env):null;
- if(env?.writer==='ada'&&unit)return situation?.native?[situation.native]:[];
- if(situation?.kind==='statement'&&manuscriptWriters[env.writer]?.phrases?.universal&&
-    ['theorem','lemma','proposition','corollary','conjecture','axiom'].includes(situation.rows[situation.i].cmd))
-   env={...env,universalFrom:situation.from};
- const recap=writerClosingInputs(situation,env);
- if(recap!=null)env={...env,universalFrom:recap};
- text=writerClosing(situation,env)||text;""")
-    anchor = ' if(edits.length){\n   // Keep an operand boundary'
-    change(anchor, ' if(situation&&!declaration)writeSituation(situation,env,edits);\n'+anchor)
+    # Install one complete reader, shared by the editor, PDF and Library.
+    # Keep policy and ordering in JavaScript instead of patching its branches.
+    start = html.index(anchor)
+    end = html.index('function displayStop(', start)
+    change(html[start:end], source('writer_implications') + source('writer_sentences') +
+           source('manuscript_reading'))
     change('if(declaration&&env?.templates?.size){',"if(declaration&&env?.templates?.size&&env.writer!=='ada'){")
     change('spans=readerSpans(raw,marks,env,!!declaration);',
            '''spans=readerSpans(raw,marks,env,!!declaration,unit);

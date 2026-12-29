@@ -104,6 +104,9 @@ const nbStepPrefix=new RegExp('^\\s*(?:(?:'+nbRegularLabel.source+'|'+nbCustomLa
 const nbPendingCustom=new RegExp('(?:^|\\.\\s+)((?:Next\\s*,\\s*)?'+nbCustomLabel.source+')\\s*$','i');
 // Check a complete command word, including the editor's own compound step
 // vocabulary. E.g. "The" and "Theorems" are prose, "Theorem" starts a claim.
+// These lexical cues select paragraph styles only. Incomplete proof text
+// remains editable without consulting the clause parser or a proof result.
+function nbManuscriptStyle(){return active?.displays?.writer==='leo'}
 function notebookLead(text,argument=false){
  const heading=notebookHeading(text);
  if(heading)return {kind:heading.kind==='Subsection'?'subsection':'section',prefix:heading.prefix,heading};
@@ -111,7 +114,7 @@ function notebookLead(text,argument=false){
  if(isComment(text)||!text.trim())return null;
  const before=text.match(nbStepPrefix)[0],body=text.slice(before.length);
  if(intuition.test(body))return {kind:'comment',prefix:'',cmd:'intuition'};
- if(argument&&leoArgumentInput()){
+ if(argument&&nbManuscriptStyle()){
    const goal=leoGoalLead(body);
    if(goal)return {kind:'proof',prefix:before+goal,cmd:'goal'}
  }
@@ -129,7 +132,7 @@ function notebookLead(text,argument=false){
  const labelledHead=sourceHeading(body);
  const word=labelledHead?.command||normalizeSimilarly(body.replace(/\.(?=\s|$)/,' ')).match(commandPattern)?.[0];
  if(!word){
-   const cmd=argument&&leoArgumentStarter(body);
+   const cmd=argument&&nbManuscriptStyle()&&leoStarter(body);
    return cmd?{kind:'proof',prefix:before+body.match(/^\S+/)[0],cmd}:null
  }
  const cmd=commandKey(word),name=labelledHead?null:unnumbered(body.replace(/\.$/,''));
@@ -199,7 +202,7 @@ function nbFirstProofRow(group){
  return group?.steps.find(s=>!s.comment||s.announcement||s.sectionMarker&&!s.sectionMarker.closing)?.physical
 }
 function nbContinuedArgument(text){
- return leoArgumentInput()&&/[,;:]\s*$/.test(text)
+ return nbManuscriptStyle()&&/[,;:]\s*$/.test(text)
 }
 function nbContext(doc,i){
  const rows=structure(doc).rows,row=rows[i],prior=rows[i-1];
@@ -408,16 +411,16 @@ function nbParagraphEntry(text,context,original,mode){
  const preference=protectedLead||first?.labelled||context.opening||first?.cmd==='qed'?'auto':mode;
  // The closing command survives a temporary loss of the first verb,
  // including an implied opening supplied by the notebook itself.
- const paired=inside&&leoArgumentInput()&&(mode==='auto'||mode==='deductions')&&
+ const paired=inside&&nbManuscriptStyle()&&(mode==='auto'||mode==='deductions')&&
    /(?<![^\s.])QED\.\s*$/.test(original)&&/(?<![^\s.])QED\.\s*$/.test(text)&&!isComment(original);
  if(paired&&!opener)return result(text,'proof','deductions');
  // Include an unfinished marker while typing so Auto never wraps the
  // list or a subargument in display braces or a comment prefix.
- const argumentEntry=inside&&leoArgumentInput()&&(mode==='auto'||mode==='deductions')&&
+ const argumentEntry=inside&&nbManuscriptStyle()&&(mode==='auto'||mode==='deductions')&&
    (/^ *(?:-+|[∵∴])/.test(plain)||leoDepthCommand.test(plain.trimStart())||
     plain.trimStart().startsWith('\\')&&['\\subproof','\\qed'].some(cmd=>cmd.startsWith(plain.trimStart()))||
      !first&&(context.argumentContinuation||context.inside&&!opener&&!isComment(original)&&
-       !display&&(leoBareBefore(plain)||nbIsExpression(plain,context))));
+       !display&&(nbIsExpression(plain,context)||/\S\s+(?:by|from|using)\s+\S/i.test(plain))));
  const stepLead=inside&&(/^\s*(?:Step(?:\.|\s*:|[ \t]+\d+(?:\.\d+)*\.)|(?:Assumption|Conclusion|Goal)\.)/i.test(plain)||
    plain.trimStart().startsWith('(')&&!!plain.match(nbStepPrefix)[0].trim());
  const bare=!first&&plain.trim()&&!isComment(plain);

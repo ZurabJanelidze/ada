@@ -176,7 +176,8 @@ test('A hypothetical premise is different from an assertion used as evidence',()
 // parser. Expected commands are independent of the catalogue's examples.
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
-const grammar=runInNewContext(readFileSync(new URL('../tools/leo_catalogue.js',import.meta.url),'utf8')+
+const grammar=runInNewContext(['manuscript_syntax','leo_catalogue']
+ .map(name=>readFileSync(new URL('../tools/'+name+'.js',import.meta.url),'utf8')).join('\n')+
  '\n({leoClauseForms,leoLabelForms,leoSentenceTemplates,leoBareTemplates,leoMethodTemplates})');
 test('Every combination in the catalogue resolves to its stated roles and reason',()=>{
  for(const [order,sentence] of Object.entries(grammar.leoSentenceTemplates)){

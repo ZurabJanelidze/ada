@@ -446,7 +446,11 @@ function logicalNotation(text,masked,marks,env,unit){
      }
      tex=render(null)
    }
-   edits.push({from:first(a),to:end(a),tex})
+   const span={from:first(a),to:end(a),tex};
+   if(!wrap&&body!==a&&body.length&&first(body)>span.from&&end(body)<span.to&&
+      /^[(\s]+$/.test(text.slice(span.from,first(body)))&&/^[)\s]+$/.test(text.slice(end(body),span.to)))
+     span.operand={from:first(body),to:end(body)};
+   edits.push(span)
  }
  function words(from,to,value){
    if(text.slice(from,to)!==value)edits.push({from,to,words:value})

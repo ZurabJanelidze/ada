@@ -1,0 +1,126 @@
+// Every surface asks the same question before it typesets a sentence.
+// Authored statements have fixed wording. A formula edit in a generated
+// proof can retain its surrounding "Suppose that" or "Thus".
+function readerSpans(text,marks,env,declaration=false,unit){
+ if(declaration)return env?.all?typesetVisible(text,expressionMask(text,marks),[],marks):[];
+ const row=unit?.rows?.[unit.i],subject=unit?.step||row;
+ const owner=manuscriptAuthorship(subject);
+ if(env?.writer==='ada'&&unit){
+   const native=writerSituation(unit,marks,env)?.native;
+   return native?[native]:[]
+ }
+ if(!env)return proofDetailEdits(text,marks);
+ if(owner)env=literalNotation(env);
+ if(env.writer==='leo'&&subject){
+   if(!unit.step&&owner){
+     // Use only unchanged parts of the opening the author actually saw.
+     // Re-inferring hidden inputs here would change an unfinished theorem.
+     const edits=unit.nbPending?.spans??retainedWording(subject,text);
+     return typesetReading(text,marks,env,edits)
+   }
+   if(leoKeepsWords(row.paragraph,subject,owner)){
+     if(!unit.step)return leoLiteralSpans(text,marks,env);
+     const parts=unit.step.unread?leoPaperMarks(text,marks,env):marks;
+     return leoSeparatedSpans(text,parts,env,leoLiteralSpans)
+   }
+ }
+ return writerReading(text,marks,env,unit,owner)
+}
+
+// Explicit grouping belongs to the author. Infix templates both consume
+// parentheses and introduce their own. Keep user-defined math templates.
+function literalNotation(env){
+ if(!env?.firstOrder?.size)return env;
+ const chosen=new Set(env.chosen);
+ for(const token of env.firstOrder)if(connectiveRank.has(token)||token==='¬[]')chosen.delete(token);
+ return {...env,chosen}
+}
+
+function writerReading(text,marks,env,unit,owner){
+ const situation=unit&&env.writer?writerSituation(unit,marks,env):null;
+ if(situation?.kind==='statement'&&manuscriptWriters[env.writer]?.phrases?.universal&&
+    ['theorem','lemma','proposition','corollary','conjecture','axiom'].includes(situation.rows[situation.i].cmd))
+   env={...env,universalFrom:situation.from};
+ const recap=writerClosingInputs(situation,env);
+ if(recap!=null)env={...env,universalFrom:recap};
+ text=writerClosing(situation,env)||text;
+ const details=proofDetailEdits(text,marks);
+ const premises=premiseEdits(text,marks,env,null,unit?.step,unit?.rows?.[unit.i]?.paragraph);
+ let edits=premises.filter(e=>!details.some(d=>d.from<e.to&&e.from<d.to)).concat(details);
+ if(!owner&&[1,2,3].includes(env.convention)){
+   const logic=logicalNotation(text,expressionMask(text,marks),marks,env,unit);
+   if(logic.length){
+     // Symbolic subformulas retain their binders. Other proof
+     // abbreviations take priority over the writer's substitutions.
+     edits=edits.filter(e=>!logic.some(p=>p.tex&&p.from<=e.from&&e.to<=p.to||
+       p.logicProseEnd&&p.from<=e.from&&e.to<=p.logicProseEnd));
+     edits=edits.concat(logic.filter(p=>!edits.some(e=>e.from<p.to&&p.from<e.to)))
+   }
+ }
+ if(situation)writeSituation(situation,env,edits);
+ if(unit?.nbPending)nbLeoKeepWords(unit,unit.nbPending,edits);
+ return typesetReading(text,marks,env,edits)
+}
+
+// At this point wording is final. Only place math, spacing and punctuation.
+function typesetReading(text,marks,env,edits){
+ let masked=expressionMask(text,marks);
+ if(edits.length){
+   const chars=masked.split('');
+   for(const e of edits){chars.fill(' ',e.from,e.to);if(e.words&&e.from<e.to)chars[e.from]=','}
+   masked=chars.join('')
+ }
+ const spans=visualSpans(text,masked,env,marks);
+ for(const span of spans)if(displayBlock(span.tex,true)&&/[.,;:]/.test(text[span.to]||'')){
+   span.stop=text[span.to++]
+ }
+ if(!edits.length)return spans;
+ return spans.filter(s=>!edits.some(e=>e.from<s.to&&e.to>s.from)).concat(edits).sort((a,b)=>a.from-b.from||a.to-b.to)
+}
+
+// A saved projection is a list of [start, end, spelling index]. Never
+// accept display text from a file. Validate each index against its source
+// again on reading, after the owning sentence fingerprint was checked.
+// These indexes are part of the file format. Append new choices at the end.
+const retainedSpellings=[
+ 'If','if','The following always holds: ',
+ 'Assuming the Law of Excluded Middle, the following always holds: ',
+ ' and ', ', ', ' or ', ' implies ', ' iff ', 'if ', 'If ', ', then ', ' then ',
+ 'and','or','iff','implies','then','', ' ', 'For any ', 'for any ', ', then'
+];
+function allowedSpelling(source,word){
+ const raw=source.trim(),value=word.trim();
+ if(!raw)return ['','if',',',', then','then'].includes(value);
+ if(/^(?:[(\s]+|[)\s]+)$/.test(raw))return !value;
+ if(/^(?:,|and|∧)$/i.test(raw))return value===','||value==='and';
+ if(/^(?:∨|or)$/i.test(raw))return value==='or';
+ if(/^(?:⇔|iff)$/i.test(raw))return value==='iff';
+ if(/^(?:⇒|implies|then)$/i.test(raw))return /^(?:implies|,?\s*then)$/.test(value);
+ if(/^if(?: we are given)?$/i.test(raw))return /^if$/i.test(value);
+ // An implicit opening may abbreviate a declaration list, never a formula.
+ const lead=/^for (?:any|all)\s+(.+?)(?:,?\s+(if(?: we are given)?|we have|if Law of Excluded Middle then))?$/i.exec(raw);
+ if(!lead||!/^([\p{L}\p{N}_′']+(?:\([, ]*\))?)(?:(?:,\s*| and )[\p{L}\p{N}_′']+(?:\([, ]*\))?)*,?$/u.test(lead[1]))return false;
+ const ending=lead[2]?.toLowerCase();
+ if(ending==='if law of excluded middle then')return word===retainedSpellings[3];
+ if(ending?.startsWith('if'))return /^if$/i.test(value);
+ return word===retainedSpellings[2]
+}
+function retainWording(text,spans){
+ const reading=[];
+ for(const {from,to,words} of spans){
+   const code=retainedSpellings.indexOf(words);
+   if(code>=0&&allowedSpelling(text.slice(from,to),words))reading.push([from,to,code])
+ }
+ return reading
+}
+function retainedWording(subject,text){
+ const reading=active.displays.leoAuthored?.[subject.line.from]?.reading;
+ const edits=[];
+ let end=0;
+ for(const [from,to,index] of reading||[]){
+   const words=retainedSpellings[index];
+   if(words===undefined||from<end||to<from||to>text.length||!allowedSpelling(text.slice(from,to),words))return [];
+   edits.push({from,to,words});end=to
+ }
+ return edits
+}
