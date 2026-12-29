@@ -1,0 +1,67 @@
+/* A movable instrument stays usable while typing or running a proof. */
+#labMonitor{
+ --lm-cpu:#62efd0;--lm-sent:#ff97cb;--lm-received:#8ac8ff;--lm-dim:#aac0cc;
+ position:fixed;z-index:1450;right:18px;top:142px;width:min(365px,calc(100vw - 12px));
+ max-height:calc(100dvh - 12px);overflow:auto;overscroll-behavior:contain;
+ background:radial-gradient(ellipse at 0 0,#154354,transparent 65%),#102331;
+ color:#f7faff;box-shadow:0 18px 46px #041b3040,0 2px 7px #041b3030;
+ border:1px solid #294959;border-radius:17px;box-sizing:border-box;
+ font:500 12px/1.35 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+ font-variant-numeric:tabular-nums;letter-spacing:0;color-scheme:dark
+}
+#labMonitor [hidden],#labMonitor[hidden]{display:none!important}
+#labMonitor .lmRow,#labMonitor .lmTop,#labMonitor .lmChannel b{display:flex;align-items:center;gap:6px}
+#labMonitor .lmRow{justify-content:space-between}
+#labMonitor .lmTop{
+ position:sticky;top:0;z-index:1;touch-action:none;user-select:none;cursor:grab;
+ background:#102735;border-bottom:1px solid #ffffff14;padding:10px 12px 10px 16px;
+ font-size:15px;gap:5px
+}
+#labMonitor .lmTop:active{cursor:grabbing}
+#labMonitor .lmSignal{display:flex;color:var(--lm-cpu);margin-right:3px}
+#labMonitor .lmSignal svg{width:21px;height:21px}
+#labMonitor .lmLive{color:var(--lm-cpu);font-size:11px;margin:0 auto 0 5px;display:flex;align-items:center;gap:6px}
+#labMonitor .lmLive:before{content:"";width:6px;height:6px;background:currentColor;border-radius:50%;box-shadow:0 0 8px #62efd08c}
+#labMonitor button{
+ cursor:pointer;display:inline-flex;align-items:center;justify-content:center;flex:none;box-sizing:border-box;
+ color:#c9dce3;background:none;box-shadow:none;border:none;outline-offset:1px;border-radius:7px;
+ height:27px;min-width:27px;padding:3px;font:600 11px system-ui
+}
+#labMonitor button:hover,#labMonitor [data-id=info][aria-expanded=true]{background:#ffffff1a;color:white}
+#labMonitor button:focus-visible{outline:2px solid var(--lm-cpu)}
+#labMonitor .lmBody{padding:15px 18px 7px}
+#labMonitor .lmHeading{font-size:13px;color:white;gap:2px}
+#labMonitor .lmTabs{margin-left:auto;display:flex;border-radius:8px;padding:2px;background:#03192480}
+#labMonitor .lmTabs button{height:23px;padding:2px 9px}
+#labMonitor .lmTabs button[aria-pressed=true]{background:#305265;color:#fff}
+#labMonitor [data-id=details]{font-size:12px;line-height:1.55;padding:10px 11px;margin:8px 0;background:#071d29aa;border-radius:8px;color:#cde3ec}
+#labMonitor .lmMetric{margin-top:4px;color:var(--lm-dim);text-align:right}
+#labMonitor .lmMetric b{font-weight:500;color:#edf7fb}
+#labMonitor output{display:block;color:#f5fcff;line-height:1.22;font-size:24px;font-weight:600;letter-spacing:-.035em}
+#labMonitor output[data-id=cpu]{font-size:42px;color:var(--lm-cpu)}
+#labMonitor .lmPlot{position:relative;margin:6px 0 3px;
+ background:repeating-linear-gradient(90deg,#ffffff0b 0 1px,transparent 1px 16.666%)}
+#labMonitor .lmPlot svg{width:100%;height:68px;display:block;overflow:visible}
+#labMonitor .lmPlot span{position:absolute;top:3px;left:3px;font-size:10px;color:var(--lm-dim);text-shadow:1px 1px #102331}
+#labMonitor .lmSub,#labMonitor [data-id=session]{color:var(--lm-dim);font-size:11px}
+#labMonitor .lmServer{margin-top:16px;padding-top:15px;border-top:1px solid #ffffff25}
+#labMonitor .lmVolumes{display:grid;grid-template-columns:1fr 1fr;margin:12px 0 9px}
+#labMonitor .lmChannel{display:grid;gap:1px;font-size:11px}
+#labMonitor .lmChannel b{font-size:12px;gap:3px}
+#labMonitor .sent{color:var(--lm-sent)}
+#labMonitor .received{color:var(--lm-received);padding-left:16px;border-left:1px solid #ffffff20}
+#labMonitor .lmFoot{color:#c8dce6;font-size:11px;margin-top:10px;padding-top:5px;border-top:1px solid #ffffff18}
+#labMonitor [data-id=mini]{display:none}
+#labMonitor.lmCompact .lmBody,#labMonitor.lmCompact .lmLive,#labMonitor.lmCompact strong{display:none}
+#labMonitor.lmCompact [data-id=mini]{display:block;white-space:pre-wrap;font-size:12px;margin-right:auto}
+@media(max-width:380px){
+ #labMonitor .lmBody{padding-inline:13px}
+ #labMonitor output{font-size:20px}
+ #labMonitor.lmCompact .lmSignal{display:none}
+}
+@media print{#labMonitor{display:none!important}}
+#labMonitor .lmPlot svg{cursor:crosshair}
+#labMonitor .lmProbe{position:absolute;inset:0 auto 0 0;border-left:1px solid #def7fd99;pointer-events:none}
+#labMonitor .lmProbe b{position:absolute;top:6px;left:3px;background:#031927ed;color:white;
+ padding:4px 7px;font-size:10px;white-space:pre;border-radius:5px;box-shadow:0 1px 6px #00162455}
+#labMonitor .lmProbe.lmFlip b{left:auto;right:4px}

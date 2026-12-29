@@ -42,6 +42,7 @@ function stepMarkerChoice(left,after){
  const role=['Assumption','Conclusion','Step',...(leoArgumentInput()?['Goal']:[])].find(name=>name.toLowerCase().startsWith(token.slice(1).toLowerCase()));
  if(!role)return;
  const head=left.slice(0,-token.length),lead=/(?:^|\.\s+)\s*(?:Next\s*,\s*)?$/i.test(head);
+ if(leoArgumentInput())after=after.replace(/\s+QED\.\s*$/,'');
  if(!lead&&(beforeStepNumber.test(head)||!/^\)?\s*(?:\.(?:\s|$)|$)/.test(after)))return;
  const label='('+role+')',space=lead&&!/^\)?\s/.test(after);
  return {token,label,insert:label+(space?' ':'')}

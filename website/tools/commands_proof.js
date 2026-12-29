@@ -4,7 +4,7 @@
 const commandProof = [
   {title:'Arguments',items:[
     ['Step.  ·  label a line',
-      'Type Step. at the start of a sentence or just before its final full stop. The editor chooses the label from the command. Leo also recognises Goal. Each count starts at 1 and continues through nested subproofs.',
+      'Type Step. at the start of a sentence or just before its final full stop. The editor chooses the label from the command. With Leo you can also type (Assumption), (Conclusion) or (Goal) at the start or end of the line. Leo supplies the number. Each count starts at 1 and continues through nested subproofs.',
       '(Assumption 1) Assume P(a). Conclude as in Assumption 1 (Conclusion 1).',
       'mark proof line number automatic label []'],
     ['(Assumption n)',

@@ -1,7 +1,7 @@
 // The manuscript, including implicit headings and TeX, is the input model.
 // The SVG printed by pdfBook stays in place. Only the caret and selection
 // are painted over the paper, using the compositor's actual glyph positions.
-function nbPrintedRows(regions){
+function nbPrintedRows(regions,inkOnly=false){
  const rows=[];
  for(const region of regions){
    const page=region.page;
@@ -17,6 +17,16 @@ function nbPrintedRows(regions){
          continue
        }
        const clip=text.parentNode.localName==='svg'?text.parentNode:null;
+       // Colouring only needs source offsets. Avoid measuring each glyph
+       // except when a clipped formula repeats across multiple lines.
+       if(inkOnly&&!clip){
+         let at=0;
+         for(const s of text.textContent){
+           if(!/\s/u.test(s))row.glyphs.push({s,node:text,at});
+           at+=s.length
+         }
+         continue
+       }
        const dx=clip?Number(clip.getAttribute('x')):0;
        const w=clip?Number(clip.getAttribute('width')):Infinity;
        const size=Number(text.getAttribute('font-size'));
@@ -29,7 +39,7 @@ function nbPrintedRows(regions){
          const right=text.getEndPositionOfChar(Math.min(at+s.length,n)-1).x;
          at+=s.length;
          if(right<=0||x>=w||/\s/u.test(s))continue;
-         row.glyphs.push({s,x:x+dx,right:right+dx,row,base,size})
+         row.glyphs.push(inkOnly?{s,node:text,at:at-s.length}:{s,x:x+dx,right:right+dx,row,base,size})
        }
      }
      if(line.proofEnd){
@@ -213,8 +223,7 @@ function nbProofSelection(edit,bounds=nbProofBounds(edit)){
  if(a!==clamp(a)||b!==clamp(b))nbSelect(edit.node,clamp(a),clamp(b));
  return bounds
 }
-function nbCaretMap(regions,value,source=value,runs){
- const rows=nbPrintedRows(regions),ink=rows.flatMap(r=>r.glyphs);
+function nbAlignInk(ink,value,source,runs){
  const chars=nbPrintedCharacters(value,source,runs);
  // Align the source commands with the ink before omitting the outer
  // squares from the caret stops. Subargument marks remain editable.
@@ -236,7 +245,11 @@ function nbCaretMap(regions,value,source=value,runs){
      if(end>j)chars.splice(j,end-j,{s:argumentMarker==='open'?'▪':'▫',from,to})
    }
  }
- nbAlign(chars,ink);
+ nbAlign(chars,ink)
+}
+function nbCaretMap(regions,value,source=value,runs){
+ const rows=nbPrintedRows(regions),ink=rows.flatMap(r=>r.glyphs);
+ nbAlignInk(ink,value,source,runs);
  const stops=new Map(),edges=[],wordmarks=[];
  let lastAt=0,pinned;
  for(const row of rows){

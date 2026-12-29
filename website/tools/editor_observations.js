@@ -23,16 +23,17 @@ function observationStatementText(text,spans){
 function importedStatement(rows,i){
  const row=rows?.[i];
  if(!row)return '';
- if(active.displays.writer==='ada'||inheritedDepthLabels.get(rows)?.get(row.stamp)!=='Observation')return citationBody(row).s;
+ if(['ada','leo'].includes(active.displays.writer)||inheritedDepthLabels.get(rows)?.get(row.stamp)!=='Observation')return citationBody(row).s;
  const text=observationStatementText(row.line.text,inlineProofSpans(rows,i)||[]);
  return citationBody({...row,line:{text}}).s
 }
 function observationOmissions(rows,show=showObservationSteps){
  const nums=displayNumbering(rows),prior=omissionCache.get(rows);
  const writer=active.displays.writer;
- if(writer==='ada')show=true;
+ // Leo retains both observations’ own proofs and deductions that cite them.
+ if(writer==='ada'||writer==='leo')show=true;
  // Publication downloads have only the recorded uses in the .ada file.
- const measured=!show&&writer!=='leo'&&typeof measuredStepUses==='function'?measuredStepUses(rows):undefined;
+ const measured=!show&&typeof measuredStepUses==='function'?measuredStepUses(rows):undefined;
  if(prior?.nums===nums&&prior.measured===measured&&prior.show===show&&prior.writer===writer)return prior.ranges;
  const ranges=new Map(),hidden=ranges.hidden=new Set(),proofs=ranges.proofs=new Set();
  omissionCache.set(rows,{nums,measured,show,writer,ranges});
@@ -62,9 +63,6 @@ function observationOmissions(rows,show=showObservationSteps){
      ranges.get(at).push({from:from-offset,to:to-offset})
    }
  }
- // Leo omits the proofs belonging to observations. Deductions using
- // those observations remain visible, including measured or inherited uses.
- if(writer==='leo')return ranges;
  // The measuring reader tracks uses even when the author did not
  // name the premise. Keep qualified addresses distinct from local ones.
  const observations=observedAddresses(rows,nums.depthLabels);

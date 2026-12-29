@@ -1,5 +1,5 @@
-// Run with tools/preview_test.py against the editor. Leo hides an
-// observation's own proof while retaining its uses in later arguments.
+// Run with tools/preview_test.py against the editor. Leo shows each
+// observation's own proof and retains its uses in later arguments.
 const id=name=>document.getElementById(name),q=s=>document.querySelector(s);
 const assert=(ok,why)=>{if(!ok)throw Error(why)};
 const idle=()=>id('stopCompute').disabled;
@@ -53,33 +53,39 @@ function mode(value){
   id('languageMode').value=value;
   id('languageMode').dispatchEvent(new Event('change',{bubbles:true}))
 }
-function toggle(){
-  if(id('viewMenuPanel').hidden)id('viewMenu').click();
-  id('showObservationSteps').click();
-  if(!id('viewMenuPanel').hidden)id('viewMenu').click()
-}
-function check(text,label,show=false){
+function check(text,label){
   const value=text.replace(/\s/g,'');
   const count=word=>value.split(word).length-1;
   for(const step of ['Standalone','Inherited','Ordinary','Only','Early','Inner','Measured'])
     assert(count('Step:'+step)===1,label+' lost or repeated '+step+' in '+value);
-  assert(count('Step:Private')===(show?1:0),label+' mishandled the observation proof '+value);
+  assert(count('Step:Private')===1,label+' mishandled the observation proof '+value);
   assert(count('Base.Observation')===2&&count('Base.Lemma')===1,label+' changed inherited citations '+value);
   assert(count('Observation')===6,label+' changed local observation labels or citations '+value)
 }
+mode('source');
 await until(()=>cm.textContent.includes('Base.Lemma'));
+assert(!id('showObservationSteps')||id('showObservationSteps').hidden,
+  'Leo offered to reveal already visible observation proofs');
 check(cm.textContent,'Source');
-toggle();await until(()=>cm.textContent.includes('Private'));check(cm.textContent,'Revealed Source',true);
-toggle();await until(()=>!cm.textContent.includes('Private'));
 mode('notebook');
 const paper=()=>[...document.querySelectorAll('.nbPaper>svg>g')].map(n=>n.textContent).join('');
 await until(()=>q('.nbHit[data-line="13"]')||q('.nbNotice'),30000);
 assert(!q('.nbNotice'),q('.nbNotice')?.textContent);
 check(paper(),'Notebook');
-assert(!q('.nbHit[data-line="3"]'),'Notebook offered a hidden observation proof');
-for(const i of [5,6,8,10,13])assert(q('.nbHit[data-line="'+i+'"]'),'Uneditable Notebook deduction on line '+i);
-toggle();await until(()=>q('.nbHit[data-line="3"]'));check(paper(),'Revealed Notebook',true);
-toggle();await until(()=>!q('.nbHit[data-line="3"]'));check(paper(),'Restored Notebook');
+for(const i of [3,5,6,8,10,13])assert(q('.nbHit[data-line="'+i+'"]'),'Uneditable Notebook deduction on line '+i);
+// The very first square belongs to the observation, so Fitch must
+// inspect its argument and not that of the following lemma.
+const mark=q('.nbProofStart');
+assert(mark,'Missing opening square');
+mark.scrollIntoView({block:'center'});await wait(80);
+const rect=mark.getBoundingClientRect(),clientX=rect.left+rect.width/2,clientY=rect.top+rect.height/2;
+document.elementFromPoint(clientX,clientY).dispatchEvent(new MouseEvent('dblclick',
+  {clientX,clientY,detail:2,button:0,bubbles:true,cancelable:true}));
+const dialog='.leoFitchDialog[open]';
+await until(()=>q(dialog+' .fitchSentence'));
+assert(q(dialog+' .fitchSentence').textContent.includes('Axiom'),
+  'Fitch did not open the observation proof '+q(dialog).textContent);
+q(dialog+' .leoFitchClose').click();await until(()=>!q(dialog));
 mode('source');
 const click=HTMLAnchorElement.prototype.click;
 let file;
@@ -93,9 +99,9 @@ try{
 const body=tex=>tex.split('\\mainmatter').at(-1).split('\\backmatter')[0];
 const tex=body(await file);
 check(tex,'LaTeX');
-assert((tex.match(/\\adastartproof\{\}/g)||[]).length===4&&
-  (tex.match(/\\adaendproof\{\}/g)||[]).length===4,'Incorrect number of complete proofs '+tex);
+assert((tex.match(/\\adastartproof\{\}/g)||[]).length===5&&
+  (tex.match(/\\adaendproof\{\}/g)||[]).length===5,'Incorrect number of complete proofs '+tex);
 id('exportMenu').click();id('exportNativeTex').click();
 assert(body(id('nativeTexSource').value)===tex,'Full LaTeX differed from the export');
 assert(view.state.doc===doc&&doc.toString()===child,'Formatting altered the proof manuscript');
-return {leo:true,source:true,notebook:true,latex:true,fullLatex:true,local:true,inherited:true,measured:true}
+return {leo:true,source:true,notebook:true,fitch:true,latex:true,fullLatex:true,local:true,inherited:true,measured:true}

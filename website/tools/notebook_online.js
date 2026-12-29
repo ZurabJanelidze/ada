@@ -14,6 +14,7 @@ class NbCompiler{
    if(this.cancel||this.inputs!==files)this.stop();
    this.inputs=files;
    const worker=this.worker??=new Worker(new URL('compile.js?v=1',nbTexRoot),{type:'module',name:'Notebook LaTeX'});
+   globalThis.adaLabWork?.track(worker,'tex');
    return new Promise((resolve,reject)=>{
      const finish=(error,result)=>{
        clearTimeout(this.timer);this.cancel=null;

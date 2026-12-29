@@ -38,7 +38,11 @@ function complexityReader(){
  const blob=new Blob([$('#complexity-score').textContent,'\n',worker.slice(start,end),
    $('#complexity-runtime').textContent],{type:'text/javascript'});
  const url=URL.createObjectURL(blob);
- try{return new Worker(url)}finally{URL.revokeObjectURL(url)}
+ try{
+   const reader=new Worker(url);
+   globalThis.adaLabWork?.track(reader,'chart');
+   return reader
+ }finally{URL.revokeObjectURL(url)}
 }
 const measuredManuscripts=new WeakMap();
 // The chart and revision each own an isolated reader. Imported statements

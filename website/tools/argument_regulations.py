@@ -10,6 +10,8 @@ def install(html, once):
     point = 'function proofSentences(text,hardBreak){'
     change(point, Path(__file__).with_suffix('.js').read_text(encoding='utf-8') + '\n' +
            'function proofSentences(text,hardBreak,regulations=false){')
+    change(' add(text.length,hardBreak);\n return out',
+           ' add(text.length,hardBreak);\n if(regulations)leoTrailingRole(text,out);\n return out')
     change('function goalAnnouncement(text){\n const lead=text.match(goalLead);',
            'function goalAnnouncement(text,lead=text.match(goalLead)){')
     change('comment:intuition.test(word)||goalLead.test(word),',

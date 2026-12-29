@@ -54,7 +54,16 @@ dialog.leoFitchDialog::backdrop{background:#10203366;backdrop-filter:blur(3px)}
 }
 /* Only a user's Notebook wording carries interpretation colours. Generated
    deductions, reasons, Python and the native transcript keep their own ink. */
-.fitchPage{--leo-expression:#b01063;--leo-instruction:#06704f;--leo-ignored:#bc5000}
+.fitchPage,#leoNotebookInk,.nbBook{--leo-expression:#b01063;--leo-instruction:#06704f;--leo-ignored:#bc5000}
+#editorHeader #viewMenuPanel:has(#leoNotebookInk:not([hidden])){width:min(270px,calc(100vw - 12px))}
+#editorHeader #viewMenuPanel #leoNotebookInk{justify-content:space-between;height:auto;padding-block:7px;text-align:left}
+#leoNotebookInk small{display:flex;gap:9px;font:600 11px/1.5 system-ui}
+#leoNotebookInk [data-leo=expression]{color:var(--leo-expression)}
+#leoNotebookInk [data-leo=instruction]{color:var(--leo-instruction)}
+#leoNotebookInk [data-leo=ignored]{color:var(--leo-ignored)}
+.nbBook.nbLeoInk [data-leo=expression]{fill:var(--leo-expression)}
+.nbBook.nbLeoInk [data-leo=instruction]{fill:var(--leo-instruction)}
+.nbBook.nbLeoInk [data-leo=ignored]{fill:var(--leo-ignored)}
 .fitchLegend .leoKey{font-weight:600;gap:5px}
 .fitchLegend .leoKey:before{width:7px;height:7px;border-radius:50%;background:currentColor;border:0}
 .fitchLegend .leoExpression,.fitchStep[data-origin=user] .fitchSentence .leoReading,

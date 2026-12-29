@@ -153,7 +153,7 @@
   const authorLink = (id,stamp='') => 'publication.html?id='+encodeURIComponent(id)+(stamp?'#item-'+encodeURIComponent(stamp):'');
   const label = r => r.kind+(r.visible?' '+r.visible:'');
   const originsURL=new URL('reader-origins.js?v=12',document.currentScript.src);
-  const displayURL=new URL('reader-display.js?v=14',document.currentScript.src);
+  const displayURL=new URL('reader-display.js?v=15',document.currentScript.src);
   // The checker pins the original reader. All wiki editions share one
   // display reader for proof labels, with notation chosen per edition.
   const hasWriterSettings=displays=>!!displays?.writer||[1,2,3].includes(displays?.logicConvention);
@@ -528,12 +528,9 @@
     // Only the reader and its excerpts use the shortened paragraphs.
     for(const e of entries)e.completeProof=e.proof;
     const excerpts=new Map(),redirects=new Map();
-    if(displays?.writer!=='ada'&&[...captions.values()].includes('Observation')){
+    if(!['ada','leo'].includes(displays?.writer)&&[...captions.values()].includes('Observation')){
       const commands=new Map(verification.numbers.map((n,i)=>[n,verification.lines[i]]));
-      // Keep Leo's full proofs for all other results, regardless of
-      // whether a citation is explicit, inherited or recorded by the checker.
-      const retainUses=displays?.writer==='leo';
-      const implicit=retainUses?null:observationUses(displays?.observationUses,rows,captions);
+      const implicit=observationUses(displays?.observationUses,rows,captions);
       const omittedProofs=new Set();
       for(const e of entries){
         const observation=captions.get(rows[e.firstRow].num)==='Observation';
@@ -544,7 +541,6 @@
             excerpts.set(e.firstRow,statement.line)
           }
         }else{
-          if(retainUses)continue;
           e.proof=e.proof.flatMap(block=>visibleBlock(block,captions,commands,implicit,excerpts));
           if(e.proof.length===e.completeProof.length&&e.proof.every((block,i)=>block===e.completeProof[i]))continue
         }

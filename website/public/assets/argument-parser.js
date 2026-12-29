@@ -718,16 +718,18 @@ function leoGoalDeclaration(text,mark){
 const leoRecapLead=/^\s*(This\s+shows\s+that)\b/;
 const leoDepthCommand=/^\\(?:[+-]|(?:subproof|qed)(?![\p{L}\p{M}\p{N}_]))/u;
 function leoArgumentFragments(text,hardBreak){
- // A protected closing square still terminates the paragraph while
- // its preceding sentence is being written. Never complete that unfinished
- // sentence on behalf of the author.
+ // Keep the protected end marker outside the sentence scanner. While
+ // editing the start of an existing sentence, an unmatched opening
+ // bracket can hide even its final full stop from that scanner.
  const ending=!isComment(text)&&text.match(/(?<=\s)QED\.\s*$/);
- if(ending&&ending.index&&text.slice(0,ending.index).trim()&&
-    !text.slice(0,ending.index).trimEnd().endsWith('.')){
-   const prior=leoArgumentFragments(text.slice(0,ending.index),false);
+ if(ending&&text.slice(0,ending.index).trim()){
+   const prior=leoArgumentBody(text.slice(0,ending.index),false);
    prior.push({from:ending.index,to:ending.index+4,text:'QED.',comment:false,complete:true});
    return prior
  }
+ return leoArgumentBody(text,hardBreak)
+}
+function leoArgumentBody(text,hardBreak){
  if(isComment(text)||!/[\\∵∴]|^\s*-/.test(text))return proofSentences(text,hardBreak,true);
  const parts=[];
  let start=0,depth=0,math='';
@@ -842,10 +844,30 @@ function leoArgumentEntries(parts){
          siblingLead.test(text)||leoGoalLead(text)||/^(?:Step\b|\[[\d.]*\]|\((?:Assumption|Conclusion|Argument|Goal)\b)/.test(text)))finish();
      if(!pending)pending={head:item,fragments:[]};
      pending.fragments.push(item);
-     if(item.text.endsWith('.')||/^QED$/i.test(text))finish()
+     if(item.postLabel||item.text.endsWith('.')||/^QED$/i.test(text))finish()
    }
  }
  finish()
+}
+// At the end of a physical line a matching role can appear after the
+// stop, e.g. “Suppose P(p). (Assumption)”. Keep the stop and the label
+// in the original source span. If another sentence follows the label,
+// it is a prefix instead. Never absorb the proof heading or a comment.
+function leoTrailingRole(text,parts){
+ const j=parts.length-1-Number(parts.at(-1)?.text==='QED.');
+ if(j<1)return;
+ const label=parts[j],step=parts[j-1];
+ const match=label.text.match(/^\((Assumption|Conclusion|Goal)(?:[ \t]+[1-9]\d*)?\)$/i);
+ if(!match||step.comment||!step.text.endsWith('.')||/^(?:Proof|QED)\.$/i.test(step.text)||
+    labelParts(step.text,true,true).mark)return;
+ const role=match[1].toLowerCase();
+ const starter=leoGoalLead(step.text)?'goal':leoStarter(step.text);
+ if(starter&&starter!==({assumption:'assume',conclusion:'conclude',goal:'goal'})[role])return;
+ if(!starter&&commandPattern.test(step.text)&&role!=='conclusion')return;
+ step.to=label.to;
+ step.text=text.slice(step.from,step.to);
+ step.postLabel=true;
+ parts.splice(j,1)
 }
 function leoArgumentRow(row,group,items){
  const from=row.line.from,depths=[],markers=[];
@@ -921,6 +943,12 @@ function leoArgumentPhrase(masked,group,item,mark){
    return {role}
  }
  if(!token&&commandPattern.test(text))return;
+ // A role on a bare expression is itself a starter. An explicit
+ // “Assume”, “Then”, etc. above always retains its own meaning.
+ if(mark?.role==='Assumption'||mark?.role==='Conclusion'){
+   const assume=mark.role==='Assumption';
+   return {role:assume?'assume':'conclude',phrase:(assume?'Assume ':'Conclude ')+text}
+ }
  if(group.argumentRole){
    const lead=group.argumentRole==='assume'?'Assume ':'Conclude ';
    return {role:group.argumentRole,continued:true,phrase:lead+text}
@@ -985,6 +1013,7 @@ function proofSentences(text,hardBreak,regulations=false){
    add(p+1,true)
  }
  add(text.length,hardBreak);
+ if(regulations)leoTrailingRole(text,out);
  return out
 }
 function squareTags(text,prose=false){

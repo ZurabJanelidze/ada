@@ -315,7 +315,7 @@ function arrangeEditorTools(){
    panel.addEventListener('click',e=>{
      const b=e.target.closest('button');
      if(b?.id==='axiomsFirst'){setLanguage('source');closeGroup(true)}
-     else if(b&&b.getAttribute('role')!=='switch'&&!b.closest('#badgeStops'))closeGroup()
+     else if(b?.id==='leoNotebookInk'||b&&b.getAttribute('role')!=='switch'&&!b.closest('#badgeStops'))closeGroup()
    });
    return trigger
  }
@@ -393,7 +393,7 @@ function arrangeEditorTools(){
  rewrite.setAttribute('aria-keyshortcuts',leoRewriteMac?'Meta+Alt+L':'Control+Alt+L');
  rewrite.title='Apply Leo’s writing style ('+leoRewriteKeys+')';
  rewrite.append(el('kbd','',leoRewriteKeys));
- const viewMenu=group(menus,'viewMenu','View',[...language,tree,transcript,reference.view,writer,rewrite,'displaySettings','headings',...theoryDepthControls(),axiomControl(),...badgeControls()],'settings-2');
+ const viewMenu=group(menus,'viewMenu','View',[...language,tree,transcript,nbLeoInkControl(),labPerformanceControl(),reference.view,writer,rewrite,'displaySettings','headings',...theoryDepthControls(),axiomControl(),...badgeControls()],'settings-2');
  syncLeoRewrite();
  document.addEventListener('keydown',e=>{
    if(e.defaultPrevented||e.isComposing||rewrite.hidden||e.shiftKey||!e.altKey||

@@ -1,5 +1,5 @@
 // Run tools/preview_test.py on 'public/publication.html?id=observations'.
-// Append &writer=leo to also check retained steps in Proof and Fitch.
+// Append &writer=leo to check observation proofs in Proof and Fitch.
 // Supply one offline edition, then use the wiki's actual Download buttons.
 const assert=(ok,message)=>{if(!ok)throw Error(message)};
 function displays(source,classes,stamps){
@@ -67,6 +67,7 @@ assert(await (await fetch(q('#download-source').href)).text()===raw,'Export chan
 
 // The hosted PDF writer emits WinAnsi words as hex strings in compressed
 // content streams. Read the actual printed labels and steps, skipping math glyphs.
+let opened=0,closed=0;
 async function pdfWords(file){
   const buf=await file.arrayBuffer(),pdf=new TextDecoder('windows-1252').decode(buf);
   assert(pdf.startsWith('%PDF-'),'Missing PDF');
@@ -75,6 +76,8 @@ async function pdfWords(file){
     const start=m.index+m[0].length;
     const data=new Blob([buf.slice(start,start+Number(m[1]))]);
     const ops=await new Response(data.stream().pipeThrough(new DecompressionStream('deflate'))).text();
+    opened+=(ops.match(/q 0 g 71 [\d.]+ 7\.15 7\.15 re f Q/g)||[]).length;
+    closed+=(ops.match(/q 0 G [.\d]+ w [.\d]+ [.\d]+ [.\d]+ [.\d]+ re S Q/g)||[]).length;
     for(const [,hex] of ops.matchAll(/ Td <([0-9a-f]+)> Tj ET/gi))
       words.push(String.fromCharCode(...hex.match(/../g).map(s=>parseInt(s,16))))
   }
@@ -86,10 +89,13 @@ if(leo){
   const entry=n=>document.getElementById('item-2.'+n);
   const retained=['Privatelocal','Privateparent','Privatemeasured','Visibleparent'];
   const allUses=['Firstomitted','Lastomitted'];
-  for(const n of [1,4])assert(!entry(n).querySelector('[data-tool="proof"],[data-tool="fitch"]'),
-    'An observation still has a proof drawer');
-  for(const [n,expected] of [[2,retained],[5,allUses]])for(const mode of ['proof','fitch']){
-    entry(n).querySelector('[data-tool="'+mode+'"]').click();
+  // A compact proof stays inline. A separate argument has both drawers.
+  const compact=entry(4).querySelector('.readingText').textContent;
+  assert(/Parent\.Lemma\s*4/.test(compact),'Wiki dropped inline observation citation '+compact);
+  for(const [n,expected] of [[1,['Privateproof']],[2,retained],[5,allUses]])for(const mode of ['proof','fitch']){
+    const control=entry(n).querySelector('[data-tool="'+mode+'"]');
+    assert(control,'Missing '+mode+' for item '+n);
+    control.click();
     const panel=entry(n).querySelector('.drawer');
     for(const phrase of expected)assert(panel.textContent.includes(phrase),mode+' dropped '+phrase+' '+panel.textContent);
     assert(panel.querySelector('.leoSquare'),mode+' lost the end of the proof')
@@ -97,9 +103,13 @@ if(leo){
   for(const text of [tex.slice(tex.indexOf('\\mainmatter'),tex.indexOf('\\backmatter')),pdf]){
     for(const label of ['Observation 1 (Small)','Observation 4 (Compact)','Parent.Observation 3',...retained,...allUses])
       assert(text.includes(label),'Export dropped '+label);
-    assert(!/Privateheading|Privateproof/.test(text),'Export displayed an observation proof');
-    assert((text.match(/\bProof\./g)||[]).length===3,'Expected exactly three proofs')
+    assert(text.includes('Privateheading')&&text.includes('Privateproof'),'Export dropped observation proof '+text);
+    assert((text.match(/Parent\.Lemma 4/g)||[]).length===3,'Export dropped a regular or inline observation citation '+text);
   }
+  const main=tex.slice(tex.indexOf('\\mainmatter'),tex.indexOf('\\backmatter'));
+  assert((main.match(/\\adastartproof\{\}/g)||[]).length===4&&
+    (main.match(/\\adaendproof\{\}/g)||[]).length===4,'Expected four separate proofs and one inline proof in LaTeX');
+  assert(opened===4&&closed===4,'Expected four PDF proof pairs, found '+opened+' and '+closed);
   return {pdf:true,latex:true,proof:true,fitch:true,writer:'leo'}
 }
 for(const [format,text] of [['LaTeX',tex.slice(tex.indexOf('\\mainmatter'),tex.indexOf('\\backmatter'))],['PDF',pdf]]){

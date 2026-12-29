@@ -97,7 +97,7 @@ const expectEmpty=async()=>{
  await until(()=>box()?.dataset.line==='4'&&q('.nbCaret'));
  assert(getSelection().isCollapsed&&getSelection().focusOffset===7,'Not between proof boundaries '+getSelection().focusOffset);
  assert(caret().left>rect(q('.nbProofStart')).right&&caret().left<(rect(q('.nbProofStart')).left+rect(square()).left)/2,'Caret reached the margin');
- assert(!press('Backspace')&&!press('Delete'),'Empty proof let a marker be deleted');
+ assert(!press('Delete'),'Empty proof let the closing marker be deleted');
  assert(view.state.doc.toString()===text,'Empty proof changed')
 };
 clickMark(q('.nbProofStart'));await expectEmpty();
@@ -108,4 +108,27 @@ press('ArrowRight');assert(box().dataset.line==='5','Could not move through clos
 press('ArrowLeft');await expectEmpty();
 press('ArrowLeft');assert(box().dataset.line==='3','Could not move through opening');
 press('ArrowRight');await expectEmpty();
-return {blank:true,typing:true,erasing:true,arrows:true,reading:true,squareClick:true,boundaries:true,empty:true,copy:true}
+// Some keyboards emit beforeinput alone. Preserve the paragraph below
+// the proof, even when the empty block contains several blank lines.
+const removed=text.replace('\nProof. QED.','');
+async function erase(){
+ const event=new InputEvent('beforeinput',{inputType:'deleteContentBackward',bubbles:true,cancelable:true});
+ box().dispatchEvent(event);
+ assert(event.defaultPrevented&&view.state.doc.toString()===removed,'Backspace did not remove exactly the empty block');
+ await until(()=>box()?.dataset.line==='3'&&!square()&&!q('.nbProofStart')&&hit(4)&&!hit(5));
+ assert(document.activeElement===box()&&getSelection().isCollapsed&&getSelection().focusOffset===box().textContent.length,
+   'Backspace failed to move to the end of the preceding line')
+}
+await erase();
+for(const inside of ['\n\nAssume P(a).\n','\n  \n']){
+ press('Escape');
+ const split=text.replace('Proof. QED.','Proof.'+inside+'QED.');
+ view.dispatch({changes:{from:0,to:view.state.doc.length,insert:split}});
+ await until(()=>hit(4)&&q('.nbProofStart')&&square());
+ hit(4).scrollIntoView({block:'center'});await wait(45);
+ clickMark(q('.nbProofStart'));await until(()=>box()?.dataset.line==='4');
+ if(inside.trim()){
+   assert(!press('Backspace')&&view.state.doc.toString()===split,'Deleted a proof containing a later step')
+ }else await erase()
+}
+return {blank:true,typing:true,erasing:true,arrows:true,reading:true,squareClick:true,boundaries:true,empty:true,copy:true,emptyBackspace:true}

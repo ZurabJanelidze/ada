@@ -982,6 +982,7 @@ class Notebook{
    }
    const visible=new Set(this.nearby);
    if(this.edit?.region?.page)visible.add(this.edit.region.page);
+   nbPaintLeoReading(this,rows,this.visibility?visible:this.pages);
    for(const page of all||!this.visibility||!visible.size?this.pages:visible){
      let bottom=0;
      for(const r of page.regions){
@@ -1523,7 +1524,9 @@ class Notebook{
        const [a,b]=nbSelection(node);
        if(a===b&&(/Backward$/.test(e.inputType)&&limits.from&&a===limits.from||
            /Forward$/.test(e.inputType)&&a===limits.to&&a<node.textContent.length)){
-         e.preventDefault();return
+         e.preventDefault();
+         if(e.inputType==='deleteContentBackward')this.eraseEmptyProof(edit);
+         return
        }
      }
      if(!field&&(e.inputType==='historyUndo'||e.inputType==='historyRedo')){
@@ -1911,6 +1914,24 @@ class Notebook{
    while(rows[i]&&hidden.has(rows[i]))i+=direction;
    return i
  }
+ // Backspace at the opening square can undo an empty proof as a unit.
+ // Check the manuscript too. A blank opening line may have steps or
+ // comments below it, even when the page layout has not caught up yet.
+ eraseEmptyProof(edit){
+   const {key,node,raw}=edit,doc=this.doc;
+   const first=doc.line(key+1);
+   if(first.text!==raw||!leoProofHeading(raw)||!/^\s*Proof\.\s*(?:QED\.\s*)?$/.test(node.textContent))return;
+   let last=first,body=raw.replace(nbOpener,'');
+   while(!body.trim()&&last.number<doc.lines){
+     last=doc.line(last.number+1);body=last.text
+   }
+   if(body.trim()!=='QED.')return;
+   const from=Math.max(0,first.from-1),to=last.to+(!key&&last.to<doc.length?1:0);
+   this.finish(false);
+   this.change(from,to,'',from);
+   this.start(key?key-1:0,key?null:0,'navigate');
+   this.refresh()
+ }
  join(edit,direction){
    if(direction<0&&edit.context.explicitComment&&!edit.node.textContent){
      // Backspace removes the margin marker before joining adjacent lines.
@@ -2042,6 +2063,7 @@ class Notebook{
      const right=limits.to<node.textContent.length&&b===limits.to&&(e.key==='Delete'||e.key==='ArrowRight');
      if((left||right)&&(a===b||e.shiftKey)&&!e.isComposing){
        e.preventDefault();
+       if(a===b&&e.key==='Backspace'&&!mod&&!e.altKey)this.eraseEmptyProof(edit);
        if(e.key.startsWith('Arrow')&&!e.shiftKey){
          const i=this.nextVisibleLine(key,left?-1:1);
          if(i>=0&&i<this.doc.lines)this.start(i,left?null:0,'navigate')

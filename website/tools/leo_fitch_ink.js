@@ -10,6 +10,19 @@ function leoFitchInk(entry,result){
  else drawDisplayWords(node)
 }
 
+function leoProofSourceMarks(scope,step,marks=[]){
+ const {raw}=step;
+ sourceMarks(scope,step.index,(from,len,cls)=>{
+   // Generic source highlighting assumes every command begins with a
+   // keyword. For “P(a) (Goal)” the command is implicit. Only the actual
+   // goal phrase, if present, is an instruction (see leoFitchMarks).
+   if(step.argumentInput&&step.cmd==='goal'&&cls==='kw goal')return;
+   if(from>=0&&from+len<=raw.length)marks.push({from,to:from+len,cls})
+ },raw);
+ marks.push(...proofStepWords(scope,step),...citationPartSites(scope,step.index));
+ return marks
+}
+
 function leoFitchMarks({text,marks,ink:{step,result},leoOffset=at=>at}){
  const extra=[];
  const paint=(from,to,cls)=>{if(from>=0&&to>from)extra.push({from,to,cls})};

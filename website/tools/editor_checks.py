@@ -9,10 +9,13 @@ def proof_navigation(html):
     path = Path(__file__).with_name('editor_navigation')
     def bundle(*names):
         return '\n'.join(path.with_name(name).read_text(encoding='utf-8') for name in names)
-    style = bundle('editor_navigation.css', 'editor_toolbar.css', 'editor_languages.css', 'editor_reference.css')
+    style = bundle('editor_navigation.css', 'editor_toolbar.css', 'editor_languages.css', 'editor_reference.css', 'performance_monitor.css')
     code = bundle('editor_navigation.js', 'editor_axioms.js', 'editor_languages.js',
                   'commands_manuscript.js', 'commands_proof.js', 'commands_math.js', 'commands_legacy.js',
-                  'editor_reference.js', 'editor_toolbar.js')
+                  'editor_reference.js', 'performance_monitor.js', 'editor_toolbar.js')
+    # Count only this tab's activity, including the initial workspace load.
+    meters = bundle('performance_history.js', 'performance_work.js', 'performance_traffic.js')
+    html = once(html, '</head>', '<script data-editor-only>\n' + meters + '\n</script>\n</head>')
     html = once(html, 'return {symbols, expand};', 'return {symbols, expand, styles, accents};')
     html = once(html, 'function chooseView(mode){', "function chooseView(mode){\n if(mode==='source'&&languageMode!=='source')setLanguage('source');")
     # Use the catalogue's exact pin filter in the reference and Notebook.

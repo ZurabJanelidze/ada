@@ -66,16 +66,14 @@ place(0,box().textContent.length);type('\\proof');
 assert(stored(3)==='# \\proof'&&!q(start),'A quoted command in a comment opened a proof');
 await begin('\\proof');
 const blank=source();
-for(const key of ['Backspace','Delete']){
- const handled=press(key);
- if(!handled){
-   const inputType=key==='Backspace'?'deleteContentBackward':'deleteContentForward';
-   const event=new InputEvent('beforeinput',{inputType,bubbles:true,cancelable:true});
-   box().dispatchEvent(event);
-   assert(event.defaultPrevented,key+' could delete a proof marker')
- }
- assert(source()===blank&&current()===5&&pos()===7,key+' changed an empty proof')
-}
+assert(press('Delete')&&source()===blank&&current()===5&&pos()===7,'Delete changed an empty proof');
+assert(press('Backspace'),'Backspace escaped the Notebook');
+await until(()=>focused(4)&&!hit(5)&&!q(start)&&!q(end));
+assert(source()===blank.slice(0,blank.lastIndexOf('\n')),'Backspace kept part of the proof or changed the claim');
+assert(getSelection().isCollapsed&&pos()===box().textContent.length,'Backspace did not return to the end of the claim');
+box().dispatchEvent(new KeyboardEvent('keydown',{key:'z',ctrlKey:true,bubbles:true,cancelable:true}));
+await until(()=>focused(5)&&paired());
+assert(source()===blank&&pos()===7,'Undo did not restore the whole empty proof in one action');
 for(const key of ['ArrowLeft','ArrowRight']){
  if(!press(key))getSelection().modify('move',key==='ArrowLeft'?'backward':'forward','character');
  await wait(45);
@@ -153,6 +151,23 @@ const beforeCheck=source();
 q('#checkEdit').click();
 await until(()=>idle()&&q('.nbVerdict[data-state="confirmed"]'),20000);
 assert(source()===beforeCheck,'Checking the conclusion changed the typed sentence');
+
+// Insert a label in front of an already complete sentence. The opening
+// parenthesis temporarily makes the final full stop appear nested.
+await open('leo','Protected end while typing');await begin('Proof.');
+type('Suppose P(a). Then P(a).');
+await until(()=>paired()&&hit(5));
+const proofText=()=>all('.nbPaper>svg>g').map(g=>g.textContent.replace(/\s/g,'')).join(' ');
+place(7);
+for(const input of ['(','Assump']){
+ type(input);
+ await until(()=>proofText().includes(input==='('? '(Suppose':'(AssumpSuppose'));
+ assert(paired()&&!proofText().includes('QED')&&stored(5).endsWith(' QED.'),
+   'A pending label exposed QED: '+proofText())
+}
+type('tion) ');
+await until(()=>proofText().includes('(Assumption1)Suppose'));
+assert(paired()&&!proofText().includes('QED'),'Completing a label lost the closing square');
 
 await open('','Default writer');await append();
 type('\\proof');

@@ -27,9 +27,15 @@ def install(html, once):
  const {text,marks}=heading?source:nums.project(source.text,ranges,parts,nums.rows[i]);""")
     point = ' const spans=readerSpans(text,marks,env,marks.some(m=>/^kw\\s+notation/.test(m.cls)));'
     change(point, ' const spans=source.ink?leoFitchSpans(text,marks,env):' + point.split('=', 1)[1])
-    start = 'function buildFitch(view,group,pos){' 
+    # Keep citations, labels and command boundaries identical in both views.
+    change(""" sourceMarks(scope,step.index,(from,len,cls)=>{
+   if(from>=0&&from+len<=raw.length)marks.push({from,to:from+len,cls})
+ },raw);
+ marks.push(...proofStepWords(scope,step));
+ marks.push(...citationPartSites(scope,step.index));""", " leoProofSourceMarks(scope,step,marks);")
+    start = 'function buildFitch(view,group,pos){'
     helpers = '\n'.join(root.with_name(name + '.js').read_text(encoding='utf-8') for name in
-                        ['leo_fitch_languages', 'leo_fitch_search', 'leo_fitch_controls', 'leo_reading', 'leo_fitch_ink', 'leo_fitch'])
+                        ['leo_fitch_languages', 'leo_fitch_search', 'leo_fitch_controls', 'leo_reading', 'leo_fitch_ink', 'leo_fitch', 'notebook_ink'])
     change(start, helpers + '\n' + start.replace('pos)', 'pos,range)'))
     change(' const meta=structure(view.state.doc).rows,scope=stepContext(meta,group);',
            ' const meta=structure(view.state.doc).rows,scope=group.numbered?meta:stepContext(meta,group);')

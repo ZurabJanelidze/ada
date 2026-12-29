@@ -191,3 +191,29 @@ test('re-reading every offered phrasing recovers exact checker inputs, numbers a
    }
  })()
 });
+
+test('Leo reads round role labels on either side of a proof line without adding steps',()=>{
+ for(const line of [
+   (formula,role)=>'('+role+') '+formula+'.',
+   (formula,role)=>formula+' ('+role+').',
+   (formula,role)=>formula+'. ('+role+')'
+ ]){
+   const proof=['Proof. '+line('P(p)','Assumption'),line('P(p)','Goal'),line('P(p)','Conclusion')+' QED.'].join('\n');
+   const p=read(proof),steps=p.rows[3].paragraph.steps.filter(s=>s.mark);
+   assert.deepEqual(commands(proof),['Proof','Assume P(p)','Goal P(p)','Conclude P(p)','QED']);
+   assert.deepEqual(steps.map(s=>p.stepDisplay(p.rows,s)),['Assumption 1','Goal 1','Conclusion 1']);
+   for(const s of steps){
+     assert.equal(s.raw,(root+proof).slice(s.from,s.to));
+     assert.ok(!s.waiting&&!s.malformed)
+   }
+ }
+ // The label before a second sentence is its prefix, even for two
+ // consecutive assumptions. Parentheses inside mathematics stay intact.
+ const p=read('Proof. Suppose P(p). (Assumption) Q(q). Conclude P(p). (Conclusion) QED.');
+ const steps=p.rows[3].steps;
+ assert.equal(steps[1].mark,null);
+ assert.equal(steps[2].mark.role,'Assumption');
+ assert.equal(steps[3].mark.role,'Conclusion');
+ assert.equal(steps[4].cmd,'qed');
+ assert.ok(!read('Proof. Assume P(Goal). Conclude P(Goal). QED.').rows[3].steps.some(s=>s.mark))
+});

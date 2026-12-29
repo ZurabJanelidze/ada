@@ -175,6 +175,10 @@ const argumentControls=[
 const leoRewriteMac=/Mac|iPhone|iPad/.test(navigator.platform);
 const leoRewriteKeys=leoRewriteMac?'⌘⌥L':'Ctrl+Alt+L';
 function syncLeoRewrite(){
+ const reveal=$('#showObservationSteps');
+ if(reveal)reveal.hidden=leoArgumentInput();
+ const ink=$('#leoNotebookInk');
+ if(ink)ink.hidden=!leoArgumentInput()||languageMode!=='notebook';
  const action=$('#rewriteWithLeo');
  if(action)action.hidden=!leoArgumentInput()||!['source','notebook'].includes(languageMode)
 }

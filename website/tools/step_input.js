@@ -292,7 +292,8 @@ function stepInputEdits(doc,first,last,transaction){
      const leading=/(?:^|\.\s+)\s*(?:Next\s*,\s*)?$/i.test(head);
      const legacy=!m[1]&&/^Step /i.test(m[2]);
      if(m[1]){
-       if(leading?!/^[ \t]+\S/.test(rest):!/^\s*(?:\.(?:\s|$)|$)/.test(rest))continue;
+       const suffix=leoArgumentInput()?rest.replace(/\s+QED\.\s*$/,''):rest;
+       if(leading?!/^[ \t]+\S/.test(suffix):!/^\s*(?:\.(?:\s|$)|$)/.test(suffix))continue;
      }else if(leading){
        if(!legacy||!/^(?:[.:])?[ \t]+\S/.test(rest))continue
      }else if(!beforeStepNumber.test(head)&&!(legacy&&/^\.\s*$/.test(rest)))continue;
@@ -333,6 +334,12 @@ function stepInputEdits(doc,first,last,transaction){
    // A bare “(Goal 1) P(p).” relies on the marker for its role. A plain
    // private address alone could turn that same formula into a conclusion.
    if(/^goal\b/.test(key)&&mark&&step.cmd!=='goal')continue;
+   // If a bare expression depends on its label for its role, keep
+   // the label in the manuscript. An address has no such information.
+   if(mark&&step.argumentInput&&/^(?:assumption|conclusion)\b/.test(key)){
+     const body=step.raw.slice(0,step.mark.from)+step.raw.slice(step.mark.to);
+     if(!leoStarter(body)&&!commandPattern.test(body.trimStart()))continue
+   }
    // A private address loses the requested role. Wait until the command
    // agrees with it, or let the completed sentence determine the role.
    if(mark&&step.mark.from===(step.next||0)&&!(step.raw??step.line.text.trimEnd()).endsWith('.')&&
@@ -449,7 +456,7 @@ function stepShortcut(tr){
  // The protected proof end is drawn on the same line, but is never
  // content of the new sentence. Keep a Goal marker as the role when
  // the expression itself contains no goal words.
- const suffix=goal?right.replace(/\s*QED\.\s*$/,''):right;
+ const suffix=leoArgumentInput()?right.replace(/\s*QED\.\s*$/,''):right;
  if(leading?/^\s*\[(?:[\d.]+)?\]/.test(right):!/^\s*(?:\.|$)/.test(suffix)||beforeStepNumber.test(left))return;
  const pending=leading&&!suffix.trim()&&match[1].toLowerCase()!=='step';
  const label=pending||goal&&!leoGoalLead(leading?suffix:left)?'('+match[1]+')':'[]';

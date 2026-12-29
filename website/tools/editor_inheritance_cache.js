@@ -400,6 +400,8 @@ function prepareInheritance(){
  return job?.ready||null
 }
 function withCheckedImports(instance){
+ // Instrument the actual dispatch, after waiting for inherited contexts.
+ globalThis.adaLabWork?.track(instance,'proof');
  const send=instance.postMessage.bind(instance),stop=instance.terminate.bind(instance);
  let stopped=false,pending=Promise.resolve(),failure,sentModel;
  instance.terminate=()=>{stopped=true;stop()};
