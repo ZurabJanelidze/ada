@@ -869,6 +869,23 @@ function leoBoundaryHint(g){
 function leoArgumentInput(displays=active?.displays){
  return displays?.writer==='leo'
 }
+// Leo writes "If we are given" as "If". Read a list of equational
+// hypotheses in the same scope as "Suppose x=y". Otherwise each equality
+// expands to its own inference and can rename its operands independently.
+// Only change the checker command. Its existing scope resolver excludes
+// declared names, deduplicates inputs and binds them before the conclusion.
+function leoClaimInputs(command){
+ const lead=/^\s*\w+\s*:?\s+if\s+/i.exec(command);
+ if(!lead)return command;
+ const rest=command.slice(lead[0].length);
+ const premise=/^(.+?)(?:,\s*|\s+)then\s+/i.exec(rest)?.[1];
+ if(!premise?.includes('=')||/[\[\]{}@]/.test(premise))return command;
+ // Match ordinary names and applications only. Protect commas inside
+ // arguments and leave nested propositions and explicit binders alone.
+ const equation=/^[\p{L}\p{M}\p{N}_'′]+(?:\(_*\))?\s*=\s*[\p{L}\p{M}\p{N}_'′]+(?:\(_*\))?$/u;
+ if(!leoReasonList(premise).every(({raw})=>equation.test(leoReasonMask(raw))))return command;
+ return lead[0]+'we are given '+rest
+}
 function leoStarter(text){
  const first=/^\s*([A-Za-z]+)(?=\s|[.,:;]|$)/.exec(text)?.[1];
  if(!first)return '';
@@ -2260,6 +2277,7 @@ function structure(doc,exact=false,base=null,start=0,leo=!exact&&leoArgumentInpu
    if(marker)groupLine(rows,frame,r,i,marker);
    maxDigits=Math.max(maxDigits,n.length);rows.push(r);
    r.theory=atTheory();
+   if(leo&&!r.depth&&theoremWords.has(cmd))r.leoClaim=true;
    if(isRoot(cmd))frame.theoryWords=false;
    if(root<0&&!r.depth&&(theoremWords.has(cmd)||cmd==='axiom'||cmd==='conjecture'))frame.theoryWords=true;
    if(!exact&&!renameTail&&citationInsteadOfHeading(rows,i)){
@@ -3113,7 +3131,8 @@ function resolvedCommand(rows,i){
  return (isProofStep(row.cmd)||row.cmd==='prove'&&hits[0]?.target?.cmd==='goal'?'Prove':row.cmd)+' '+s
 }
 function checkedText(row,i,rows){
- const s=resolvedCommand(rows,i);
+ let s=resolvedCommand(rows,i);
+ if(row.leoClaim)s=leoClaimInputs(s);
  if(isComment(s)||s.startsWith('!citation-error '))return s;
  // Inline Step references have already become margin addresses here.
  return math.expand(resultCommand.test(row.cmd)?s.replace(/\b(by(?:\s+using)?|as\s+in|from|and|using|of|conclude)\s+(?:a|an|the)\s+(?=@(?:\d|[A-Za-z_]\w*\.))/gi,'$1 '):s)

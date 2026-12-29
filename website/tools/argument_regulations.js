@@ -10,6 +10,23 @@ function leoBoundaryHint(g){
 function leoArgumentInput(displays=active?.displays){
  return displays?.writer==='leo'
 }
+// Leo writes "If we are given" as "If". Read a list of equational
+// hypotheses in the same scope as "Suppose x=y". Otherwise each equality
+// expands to its own inference and can rename its operands independently.
+// Only change the checker command. Its existing scope resolver excludes
+// declared names, deduplicates inputs and binds them before the conclusion.
+function leoClaimInputs(command){
+ const lead=/^\s*\w+\s*:?\s+if\s+/i.exec(command);
+ if(!lead)return command;
+ const rest=command.slice(lead[0].length);
+ const premise=/^(.+?)(?:,\s*|\s+)then\s+/i.exec(rest)?.[1];
+ if(!premise?.includes('=')||/[\[\]{}@]/.test(premise))return command;
+ // Match ordinary names and applications only. Protect commas inside
+ // arguments and leave nested propositions and explicit binders alone.
+ const equation=/^[\p{L}\p{M}\p{N}_'′]+(?:\(_*\))?\s*=\s*[\p{L}\p{M}\p{N}_'′]+(?:\(_*\))?$/u;
+ if(!leoReasonList(premise).every(({raw})=>equation.test(leoReasonMask(raw))))return command;
+ return lead[0]+'we are given '+rest
+}
 function leoStarter(text){
  const first=/^\s*([A-Za-z]+)(?=\s|[.,:;]|$)/.exec(text)?.[1];
  if(!first)return '';

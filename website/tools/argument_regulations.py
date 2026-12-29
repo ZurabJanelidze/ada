@@ -42,6 +42,11 @@ def install(html, once):
            "text[p+1]!=='.'&&(closeLead.test(text.slice(start,p))||regulations&&leoRecapLead.test(text.slice(start,p)))&&")
     change('function structure(doc,exact=false,base=null,start=0){',
            'function structure(doc,exact=false,base=null,start=0,leo=!exact&&leoArgumentInput()){')
+    # Use the manuscript's own reader even when it is imported by another writer.
+    point = '   r.theory=atTheory();'
+    change(point, point + '\n   if(leo&&!r.depth&&theoremWords.has(cmd))r.leoClaim=true;')
+    change(' const s=resolvedCommand(rows,i);',
+           ' let s=resolvedCommand(rows,i);\n if(row.leoClaim)s=leoClaimInputs(s);')
     change('expandNamingProofs(s.doc,item.displays),!!item.python).rows;',
            'expandNamingProofs(s.doc,item.displays),!!item.python,null,0,!item.python&&leoArgumentInput(item.displays||{})).rows;')
     change('function paragraphAt(doc,start,claim,ops){',
