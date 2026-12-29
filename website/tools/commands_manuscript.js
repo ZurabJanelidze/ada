@@ -102,8 +102,11 @@ const commandManuscript = [
   ]},
   {title:'Comments and headings',items:[
     ['Shift+Enter · new line in Notebook',
-     'Keep the same paragraph and margin number. Press Tab once to indent the current line, twice to center it as a display, or a third time to return to ordinary text. Shift+Tab steps back. If a suggestion is open, press Esc to dismiss it first. Lines you write keep their layout when Leo reads them.',
+     'Keep the same paragraph and margin number. Press Tab once to indent the current line, twice to center it as a display, or a third time to return to ordinary text. Shift+Tab steps back. Backspace at the beginning of an indented line removes the indent first, including a paragraph indent added automatically. If a suggestion is open, press Esc to dismiss it first. Lines you write keep their layout when Leo reads them.',
      'Shift+Enter','manual line break wrap display inline alignment paragraph indentation'],
+    ['LaTeX · split view',
+     'Choose View → LaTeX for a separate TeX draft saved with the .ada file. The notebook on the right updates when you press Refresh or Ctrl+Enter (⌘+Enter on Mac). Use the book button to start over from the formal manuscript, or the folder button to open a .tex file. Full LaTeX handles additional packages.',
+     '\\[ x^2 + y^2 = z^2 \\]','latex tex preview right notebook refresh source code'],
     ['Tab · comment',
      'At the start of a Source line press Tab to write printed prose. Enter starts the next line and Shift+Tab removes the leading tab. In Notebook simply type ordinary prose.',
      '\tWe now reverse the arrow.','paragraph text note Notebook'],

@@ -10,8 +10,10 @@ function nbManualRuns(block,source){
  const parts=source.split('\u200a');
  const segments=parts.map((s,index)=>{
    const lead=index?s:s.replace(/^[ \t]*(?:Proof\.|#+)[ \t]*/i,'');
-   const indent=/^[ \t]*(\u2003{1,2})/.exec(lead)?.[1].length||0;
-   return {index,indent,runs:[]}
+   const indent=/^[ \t]*(\u2003{1,3})/.exec(lead)?.[1].length||0;
+   // The third state overrides a default first-line indent. It is layout
+   // metadata, absent from the editable text and its caret offsets.
+   return {index,indent:indent===3?0:indent,flush:indent===3,runs:[]}
  });
  // A formatter can trim whitespace at either end of a paragraph. Keep
  // every empty segment, even at a proof boundary or before the first word.

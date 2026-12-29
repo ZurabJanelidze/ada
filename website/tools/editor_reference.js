@@ -10,8 +10,8 @@ function manuscriptAids(){
 
 function createManuscriptZoom(footer){
  const stops=[.4,.5,.6,.7,.8,.9,1,1.1,1.25,1.4,1.5,1.75,2,2.25,2.5,2.75,3];
- const views={source:'Source',ada:'[ADA]',python:'Python',notebook:'Notebook'};
- const sizes={source:'1',ada:'1',python:'1',notebook:'auto'};
+ const views={source:'Source',ada:'[ADA]',python:'Python',notebook:'Notebook',latex:'LaTeX'};
+ const sizes={source:'1',ada:'1',python:'1',notebook:'auto',latex:'1'};
  const key='ada-editor-view-zoom';
  try{
    const previous=JSON.parse(localStorage.getItem(key));
@@ -48,6 +48,7 @@ function createManuscriptZoom(footer){
    const n=Number(sizes[languageMode]);
    $('#source').style.setProperty('--view-zoom',String(n||1));
    if(languageMode==='notebook')notebook?.resize();
+   else if(languageMode==='latex')latexView?.code.requestMeasure();
    else if(languageMode==='source')editor?.requestMeasure();
    limits(current())
  }

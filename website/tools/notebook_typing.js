@@ -3,9 +3,17 @@
 // One manuscript row may contain several independently aligned lines.
 // Neither of these whitespace characters splits a CodeMirror paragraph.
 const nbSoftBreak='\u200a',nbLineIndent='\u2003';
+// A third em space at a paragraph start suppresses the automatic
+// indent. Keep this override out of the editable text and clipboard.
+const nbFlushLeft=nbLineIndent.repeat(3);
+function nbFlushOffset(raw){
+ if(!raw.includes(nbFlushLeft))return -1;
+ const at=raw.match(/^ *#[ \t]*/)?.[0].length||0;
+ return raw.startsWith(nbFlushLeft,at)?at:-1
+}
 const nbLayoutClipboard='application/x-ada-notebook-lines';
 function nbPlainLayout(text){
- return text.replaceAll(nbSoftBreak,'\n').replaceAll(nbLineIndent,'\t')
+ return text.replaceAll(nbFlushLeft,'').replaceAll(nbSoftBreak,'\n').replaceAll(nbLineIndent,'\t')
 }
 function nbCopyLayout(data,text){
  const plain=nbPlainLayout(text);
@@ -225,6 +233,7 @@ function nbContext(doc,i){
  return {
    // A saved margin marker still protects the text when the line is reopened,
    // even while its entire body is deleted or replaced with a quoted command.
+   flushLeft:nbFlushOffset(row.line.text)>=0,
    explicitComment:!!row.cluster?.proofPart||/^ *#/.test(row.line.text)&&nbProseLine(row.line.text),
    argumentContinuation:row.steps?.[0]?.argumentContinuation||
      !!prior&&!isComment(prior.line.text)&&nbContinuedArgument(prior.line.text),
@@ -346,6 +355,17 @@ function nbClassify(text,context={},original='',mode='auto'){
  return nbEntry(text,context,original,mode).category
 }
 function nbEntry(text,context={},original='',mode='auto'){
+ const entry=nbParagraphEntry(text,context,original,mode);
+ // A blank line needs no extra stored text until a word is typed.
+ // Attach the override to this paragraph only, after its comment prefix.
+ if(context.flushLeft&&entry.line.trim()&&['proof','comment'].includes(entry.kind)&&
+    !nbOpener.test(text)&&nbFlushOffset(entry.line)<0){
+   const at=entry.line.match(/^ *#[ \t]*/)?.[0].length||0;
+   entry.line=entry.line.slice(0,at)+nbFlushLeft+entry.line.slice(at)
+ }
+ return entry
+}
+function nbParagraphEntry(text,context,original,mode){
  if(context.explicitComment){
    // Separate a literal leading # from the marker in the saved manuscript.
    // This also prevents a quoted command from becoming a statement on Enter.

@@ -13,11 +13,15 @@ function leoFitchRange(group,row,ordinal){
  }
  return {from,to,base:mark.visibleIn.length}
 }
+function fitchSavedStep(step,r,verdict){
+ return !r&&verdict?.state==='confirmed'&&!step.comment&&!step.waiting&&!step.malformed
+}
 function fitchLineStatus(box,step,r,verdict){
  const end=step.cmd==='qed'&&!step.argumentMarker;
  const bad=step.malformed||r?.status==='miss'||r?.status==='error'||end&&verdict?.state==='invalid';
  const note=step.comment||step.announcement||r?.status==='note';
- const valid=!step.waiting&&(verifiedResult(r)||!r&&verdict?.state==='confirmed');
+ const saved=fitchSavedStep(step,r,verdict);
+ const valid=!step.waiting&&verifiedResult(r)||saved;
  const state=bad?'invalid':note?'note':valid?'confirmed':'pending';
  let tag=box.querySelector('.fitchLineStatus');
  if(!tag){
@@ -27,7 +31,8 @@ function fitchLineStatus(box,step,r,verdict){
  tag.dataset.state=state;
  tag.textContent={invalid:'Error',note:'Note',confirmed:'Confirmed',pending:'Unchecked'}[state];
  tag.title=bad?(step.malformed||r?.message||verdict?.message||'Open this line for details.'):
-   note?step.cmd==='goal'?'Goal to prove. It supplies no evidence.':'Explanatory text':valid?'Verified by [ADA]':r?.provisional||r?.dependencies?.length?'Depends on an unproved result.':'Awaiting verification.';
+   note?step.cmd==='goal'?'Goal to prove. It supplies no evidence.':'Explanatory text':
+   saved?'Confirmed by the saved proof certificate.':valid?'Verified by [ADA]':r?.provisional||r?.dependencies?.length?'Depends on an unproved result.':'Awaiting verification.';
  box.classList.toggle('invalid',!!bad);
  return state
 }
@@ -159,15 +164,23 @@ function fitchSavedReading(view,group,range,page,entries,refresh){
  let pending=null,report;
  return (results,verdict)=>{
    if(verdict?.state!=='confirmed'||view.state.doc!==doc)return;
-   const missing=r=>!r||r.deferred||r.status==='idle';
-   if(!entries.some(e=>(!e.step.comment||e.step.cmd==='goal')&&!e.step.argumentContinuation&&missing(results.get(e.step.n))))return;
+   // A check of a different theorem leaves placeholders for this proof.
+   // Remove them only from this view's map so the line, its reason and
+   // its expanded details all fall back to the same saved confirmation.
+   for(const [n,row] of results){
+     if(!row||row.status==='idle'||row.deferred&&row.status!=='error'&&row.status!=='miss')results.delete(n)
+   }
+   if(!entries.some(e=>(!e.step.comment||e.step.cmd==='goal')&&!e.step.argumentContinuation&&!results.has(e.step.n)))return;
    if(pending&&report===lastResult)return;
    if(report!==lastResult){pending=null;report=lastResult}
    const cached=languageTranslation(doc,group);
    if(cached&&cached.m&&cached.doc===doc){
      for(const {at,step} of leoFitchCommands(cached.plan,group,range).lines){
        const row=cached.m.rows[at];
-       if(row&&!row.gap&&(row.status==='ok'||row.status==='note')&&missing(results.get(step.n)))results.set(step.n,row)
+       // Isolated translation cannot establish the preceding proofs.
+       // Never replace a real check or attach a provisional result here.
+       if(!results.has(step.n)&&row&&!row.gap&&!row.deferred&&(verifiedResult(row)||row.status==='note'))
+         results.set(step.n,row)
      }
      return
    }

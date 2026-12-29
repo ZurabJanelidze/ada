@@ -34,7 +34,8 @@ NOTEBOOK = (
     'notebook-proof-commands', 'notebook-goals-insert', 'notebook-depth-aliases',
     'leo-expression-reading', 'leo-authored', 'notebook-leo-ink', 'leo-fast-proof',
     'notebook-local-update', 'notebook-wordmark', 'notebook-hint-check',
-    'selective-confirmations', 'proof-persistence', 'notebook-authored-clipboard', 'notebook-manual-lines', 'notebook-round-labels',
+    'selective-confirmations', 'proof-persistence', 'notebook-authored-clipboard', 'notebook-manual-lines',
+    'notebook-unindent', 'latex-view', 'notebook-round-labels',
     'notebook-input-latency', 'notebook-blank-qed', 'notebook-undo', 'suggestions',
 )
 

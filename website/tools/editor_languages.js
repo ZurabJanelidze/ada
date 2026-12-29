@@ -3,15 +3,17 @@
 const languageChoices=[
  ['source','Source','Source','square-pen'],
  ['notebook','Notebook','Notebook','book-open'],
+ ['latex','LaTeX','LaTeX','file-text'],
  ['ada','[ADA]','Explicit [ADA] · Fitch','braces'],
  ['python','Python','Python commands','file']
 ];
 let languageMode='source',languageJob=null,languageCache=null;
 // Remember the writer's editing surface in this tab. A temporary trip to
 // a translation or a source-only tool does not change that choice.
-let manuscriptView=new URLSearchParams(location.search).get('view')==='source'?'source':'notebook';
+const initialView=new URLSearchParams(location.search).get('view');
+let manuscriptView=['source','latex'].includes(initialView)?initialView:'notebook';
 function selectLanguage(mode){
- if(mode==='source'||mode==='notebook')manuscriptView=mode;
+ if(mode==='source'||mode==='notebook'||mode==='latex')manuscriptView=mode;
  setLanguage(mode)
 }
 function openManuscriptView(){
@@ -33,6 +35,7 @@ function openManuscriptView(){
 function newEditorDocument(){
  load({});
  if(notebook){notebook.go(0);return}
+ if(latexView){latexView.code.focus();return}
  editor.focus();
  if(store.hints!==false)startCompletion(editor)
 }
@@ -69,7 +72,7 @@ function badgeControls(){
 function languageControls(toolbar){
  const title=toolbar.querySelector('h1'),select=el('select');
  select.id='languageMode';select.setAttribute('aria-label','Manuscript language');
- select.title='Choose Source, Notebook, explicit [ADA] or Python commands';
+ select.title='Choose Source, Notebook, LaTeX, explicit [ADA] or Python commands';
  const pane=el('section');pane.id='languageView';pane.hidden=true;pane.tabIndex=0;
  if(typeof nbOnlineTeX==='function'&&nbOnlineTeX()){
    const split=el('div');split.id='nbSplit';split.append(pane);$('#editor').after(split)
@@ -97,6 +100,7 @@ function setLanguage(mode,refresh=false){
  if(mode==='notebook')splash?.waitForNotebook();
  else splash?.reveal();
  if(languageMode==='notebook')closeNotebook();
+ if(languageMode==='latex')closeLatexView();
  resetLanguagePaint();
  languageMode=mode;
  syncLeoRewrite();
@@ -114,6 +118,10 @@ function setLanguage(mode,refresh=false){
  }
  source.dataset.language=mode;
  pane.hidden=false;pane.scrollTop=0;
+ if(mode==='latex'){
+   languageJob?.terminate();languageJob=null;
+   openLatexView(pane);return
+ }
  if(mode==='notebook'){
    languageJob?.terminate();languageJob=null;
    openNotebook(pane);return

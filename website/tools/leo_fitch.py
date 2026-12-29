@@ -65,7 +65,9 @@ def install(html, once):
      const r=results.get(step.n);
      fitchInterpretation(entry,r,verdict);""")
     change("     box.classList.toggle('invalid',!!r&&['miss','error'].includes(r.status)||step.cmd==='qed'&&verdict?.state==='invalid');", "")
-    change("       fitchReason(panel,group,scope,step,at,results,verdict)", """       if(!r&&verdict?.state==='confirmed'&&!step.comment&&!step.waiting)
+    change("   if(!r&&verdict?.state==='confirmed')return 'Confirmed by the saved proof certificate.';",
+           "   if(fitchSavedStep(step,r,verdict))return 'Confirmed by the saved proof certificate.';")
+    change("       fitchReason(panel,group,scope,step,at,results,verdict)", """       if(fitchSavedStep(step,r,verdict))
          panel.append(el('strong','fitchRule','Confirmed by the saved proof certificate.'));
        else fitchReason(panel,group,scope,step,at,results,verdict)""")
     change("""   const entry=list[step.path.at(-1)-1],range=entry?num(entry)+(last&&last!==entry?' through '+num(last):''):'the preceding steps';

@@ -81,7 +81,8 @@ function nbDraftBlock(edit,split){
  if(!placed&&insert)addText(insert);
  if(!body)runs.splice(Number(open),runs.length,{break:true});
  if(close)runs.push({text:' QED',leoEnd:true});
- return nbManualRuns({...b,runs,temporary:false,nbBlank:false,nbFrom:edit.key,nbTo:edit.key},body)
+ const source=edit.context.flushLeft&&split?.from==null?nbFlushLeft+body:body;
+ return nbManualRuns({...b,runs,temporary:false,nbBlank:false,nbFrom:edit.key,nbTo:edit.key},source)
 }
 // Reserve one new baseline immediately on Enter within a proof.
 // Keep subsequent hit targets attached to their actual manuscript lines.

@@ -69,20 +69,38 @@ def replace_once(html, needle, new):
     return html.replace(needle, new, 1)
 
 
-def opening_screen(html):
-    """Show the portrait before the editor shell or its bundled runtime is parsed."""
+def portrait_splash():
+    """Bundle the landing page artwork, including its controls, for offline use."""
     assets = SITE / 'public/assets'
-    portrait = base64.b64encode((assets / 'portraits/ada.webp').read_bytes()).decode('ascii')
-    gem = (assets / 'ada-gem.js').read_text(encoding='utf-8')
-    # Keep the cover renderer local so its canvases can be freed on dismissal.
-    gem = replace_once(gem, 'window.adaGem=', 'paint=')
+    styles = []
+    for name in ('site.css', 'ada-theme.css'):
+        css = (assets / name).read_text(encoding='utf-8')
+        for selectors, body in re.findall(r'^(\.(?:adaPortrait|heroArt canvas|motionToggle)\b[^{]*)({[^}]*})',
+                                          css, re.MULTILINE):
+            styles.append(','.join('#editorSplash ' + s.strip() for s in selectors.split(',')) + body)
+    motion = '\n'.join((assets / f'ada-{name}.js').read_text(encoding='utf-8')
+                       for name in ('streams', 'face', 'hands', 'gem', 'motion'))
     splash = (SITE / 'src/editor/editor_splash.html').read_text(encoding='utf-8')
-    splash = replace_once(splash, '__ADA_SPLASH_PORTRAIT__', 'data:image/webp;base64,' + portrait)
-    splash = replace_once(splash, '/* ADA_GEM_RENDERER */', gem)
-    css, markup = splash.split('<body>\n')
+    splash = replace_once(splash, '/* ADA_PORTRAIT_STYLES */', '\n'.join(styles))
+    splash = replace_once(splash, '/* ADA_PORTRAIT_MOTION */', motion.replace('window.ada', 'art.ada'))
+    return splash.split('<body>\n')
+
+
+def install_portrait(html):
+    """Show the portrait before the editor shell or its bundled runtime is parsed."""
+    css, markup = portrait_splash()
+    # Make the full-resolution PDF artwork available immediately, just once.
+    start = html.index('<script type="text/plain" id="library-portrait">')
+    end = html.index('</script>', start) + len('</script>')
+    portrait = html[start:end]
+    html = html[:start] + html[end:]
     html = replace_once(html, '<html lang="en">', '<html lang="en" data-editor-loading>')
     html = replace_once(html, '</title>\n<style>:root{', '</title>\n' + css + '<style>:root{')
-    html = replace_once(html, '<body>\n<header>', '<body>\n' + markup + '<header>')
+    return replace_once(html, '<body>\n<header>', '<body>\n' + portrait + '\n' + markup + '<header>')
+
+
+def opening_screen(html):
+    html = install_portrait(html)
     anchor = " chooseView('source');\n}\n$('#tokens').onmousedown"
     html = replace_once(html, '()=>{load({});editor.focus();if(store.hints!==false)startCompletion(editor)}',
                         'newEditorDocument')
@@ -670,6 +688,8 @@ def build(editor, theories, output):
     html = argument_regulations(html, replace_once)
     html = argument_display(html, replace_once, editor=True)
     html = argument_ui(html, replace_once)
+    from latex_view import install as latex_view
+    html = latex_view(html, replace_once)
     hosted = output.resolve() == (SITE / "public/editor/index.html").resolve()
     if hosted:
         from build_publication_export import build as build_export, shared_katex

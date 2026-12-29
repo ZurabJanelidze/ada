@@ -1,0 +1,60 @@
+/* Scope every rule so switching views leaves the manuscript untouched. */
+#latexCode{
+  --tex-ink:#e8ebf2;
+  --tex-caret:#ff9bdd;
+  --tex-edge:#242431;
+  --tex-row:rgba(129,129,214,.16);
+  color-scheme:dark;
+  color:var(--tex-ink);
+  background:#000;
+}
+#latexCode .cm-editor{height:100%;outline:none;background:#000;color:var(--tex-ink)}
+#latexCode .cm-scroller{
+  font:400 var(--size,15px)/1.65 var(--mono);
+  font-variant-ligatures:none;
+  overflow:auto;
+  overscroll-behavior:contain;
+  scrollbar-color:#46475e #09090f;
+}
+#latexCode .cm-content{padding:1em 0 4em;tab-size:2;caret-color:var(--tex-caret)}
+#latexCode .cm-line{padding:0 1.1em}
+#latexCode .cm-gutters{
+  user-select:none;
+  -webkit-user-select:none;
+  background:#070709;
+  border-right:1px solid var(--tex-edge);
+  color:#888ba2;
+}
+#latexCode .cm-latexNumbers .cm-gutterElement{
+  min-width:4.4em;
+  text-align:right;
+  font-variant-numeric:tabular-nums;
+  padding:0 .95em;
+}
+#latexCode .cm-activeLine,#latexCode .cm-activeLineGutter{background-color:rgba(129,129,214,.10)}
+#latexCode .cm-focused .cm-activeLine{background-color:var(--tex-row)}
+#latexCode .cm-focused .cm-activeLineGutter{
+  background-color:var(--tex-row);
+  color:#f3c8ff;
+  box-shadow:inset 2px 0 #da80ee;
+}
+#latexCode .cm-selectionBackground{background-color:#27304d}
+#latexCode .cm-focused .cm-selectionBackground{background-color:#343965}
+#latexCode .cm-cursor,#latexCode .cm-dropCursor{border-left:2px solid var(--tex-caret)}
+#latexCode .cm-line .cm-matchingBracket{color:#fff;background:#204b4c;outline:1px solid #59d6ba;border-radius:2px}
+#latexCode .cm-line .cm-nonmatchingBracket{color:#ffafaf;background:#542136;text-decoration:underline wavy #ff7e91}
+#latexCode .latex-command{color:#76beff}
+#latexCode .latex-brace{color:#f8cc80}
+#latexCode .latex-environment{color:#69ebcb}
+#latexCode .latex-comment{color:#84bb8d;font-style:italic}
+#latexCode .latex-math{color:#eea5fb}
+#latexCode .latex-delimiter{color:#ff87c6}
+#latexCode .latex-number{color:#ffac73}
+#latexCode .latex-operator{color:#d2b2ff}
+#latexCode .latex-parameter{color:#ff8794}
+#latexCode .latex-reference{color:#9cdfed}
+#latexCode .latex-literal{color:#c5d2dc}
+@media(max-width:680px){
+  #latexCode .cm-latexNumbers .cm-gutterElement{min-width:3.1em;padding:0 .55em}
+  #latexCode .cm-line{padding:0 .7em}
+}

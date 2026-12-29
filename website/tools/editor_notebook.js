@@ -138,6 +138,8 @@ function nbPartLine(doc,i,inverse=false){
  const raw=doc.line(i+1).text;
  const edits=/#\d/.test(raw)?partNumberEdits(doc,i,inverse):[];
  if(!inverse&&(raw.includes('[')||numericStepSyntax.test(raw)))edits.push(...stepLineEdits(doc,i));
+ const flush=inverse?-1:nbFlushOffset(raw);
+ if(flush>=0)edits.push({from:flush,to:flush+nbFlushLeft.length,value:''});
  // Project the first step's source indentation away before supplying
  // "Proof. ". Keep the original positions for selections and citations.
  if(!inverse&&(/^[ ]+\S/.test(raw)||nbExtraProofSpace.test(raw))){
@@ -383,6 +385,9 @@ function nbWordInput(edit,doc,event){
    space:/\s$/.test(letters),end}
 }
 function nbHistoryControl(redoing){
+ if(latexView){
+   (redoing?redo:undo)(latexView.code);latexView.code.focus();return
+ }
  if(notebook&&!notebook.edit?.field)return notebook.history(redoing);
  (redoing?redo:undo)(editor);editor.focus()
 }
@@ -414,7 +419,7 @@ function nbKeepEmptyLines(model,doc,rows,hidden,edit){
      block.runs.push(prior.runs.pop());
      delete prior.proofEndSource
    }
-   merged.push(nbManualRuns(block,row.line.text))
+   merged.push(nbManualRuns(block,edit?.key===i&&edit.context.flushLeft?nbFlushLeft+row.line.text:row.line.text))
  }
  if(merged)model.blocks=merged.concat(blocks.slice(at))
 }
@@ -670,7 +675,7 @@ class Notebook{
        const indent=proof?Math.min(10,1.5*(rows[i]?.depth||1)):0;
        const runs=endMark?[{break:true},endMark]:[{text:text||'·'}];
        const block={kind:proof?'proof':'comment',temporary:!text,editingEnd:!!endMark,nbFrom:i,nbTo:i,indent,firstIndent,runs};
-       model.blocks.splice(at,0,nbManualRuns(block,text))
+       model.blocks.splice(at,0,nbManualRuns(block,context.flushLeft?nbFlushLeft+text:text))
      }
      if(single){
        const block=model.blocks.find(b=>b.nbFrom===region.key);
@@ -1690,6 +1695,9 @@ class Notebook{
      if(edit.composing)return;
      if(this.selection.head&&this.selection.beforeInput(e))return;
      const limits=nbProofSelection(edit);
+     if(e.inputType==='deleteContentBackward'&&this.cancelIndent(edit)){
+       e.preventDefault();return
+     }
      if(limits&&e.inputType.startsWith('delete')){
        const [a,b]=nbSelection(node);
        if(a===b&&(/Backward$/.test(e.inputType)&&limits.from&&a===limits.from||
@@ -2131,21 +2139,45 @@ class Notebook{
    if(placed&&this.edit?.key===at&&this.draft(this.edit))return;
    this.refresh()
  }
- lineIndent(edit,backward){
-   this.flushTyping();
-   const {node}=edit,text=node.textContent,[a,b]=nbSelection(node);
+ indentAt(edit,b){
+   const {node}=edit,text=node.textContent;
    // Wrapping adapts to page width. A deliberate break or the start of
    // the paragraph fixes the line being aligned, even after repagination.
    const opener=edit.context.opening||edit.context.explicitOpener||node.dataset.kind==='proof';
    const start=text.slice(0,b).lastIndexOf(nbSoftBreak)+1||
      (opener&&text.match(nbOpener)?.[0].length)||0;
    const old=text.startsWith(nbLineIndent.repeat(2),start)?2:Number(text[start]===nbLineIndent);
+   return {start,old}
+ }
+ cancelIndent(edit){
+   if(edit.field||this.selection.head||edit.node.dataset.category==='latex')return false;
+   const [a,b]=nbSelection(edit.node);
+   if(a!==b)return false;
+   const text=edit.node.textContent;
+   if(b&&text[b-1]!==nbLineIndent&&text[b]!==nbLineIndent)return false;
+   const {start,old}=this.indentAt(edit,b);
+   // Home, a click at the left edge and a freshly inserted Tab can put
+   // the selection on opposite sides of the same invisible whitespace.
+   if(b<start||b>start+old)return false;
+   return this.lineIndent(edit,true)
+ }
+ lineIndent(edit,backward){
+   if(this.selection.head)return false;
+   const {node}=edit,text=node.textContent,[a,b]=nbSelection(node);
+   const {start,old}=this.indentAt(edit,b);
    const level=backward?Math.max(0,old-1):(old+1)%3;
-   if(old===level||this.selection.head||this.touchesFold(edit,start,start+old))return;
+   // The structural inset of the proof belongs to its scope. Only the
+   // optional first-line indentation of the paragraph can be removed.
+   const flush=!start&&!level&&!!edit.region.block?.firstIndent;
+   if(old===level&&(!flush||edit.context.flushLeft))return false;
+   if(this.touchesFold(edit,start,start+old))return false;
+   this.flushTyping();
+   this.suggestions.close();
+   if(!start)edit.context.flushLeft=flush;
    const move=p=>p<start?p:Math.max(p,start+old)+level-old;
    node.textContent=text.slice(0,start)+nbLineIndent.repeat(level)+text.slice(start+old);
    nbSelect(node,move(a),move(b));
-   this.input(edit,true)
+   this.input(edit,true);return true
  }
  enter(edit,soft=false){
    const value=edit.node.textContent;
@@ -2265,6 +2297,7 @@ class Notebook{
    const context=nbContext(this.doc,first);
    const next=nbContext(this.doc,first+1);
    const x=nbEditingText(a.text,context),y=nbEditingText(b.text,next);
+   const tail=next.flushLeft?y.replace(nbFlushLeft,''):y;
    // Joining two steps is fine. Do not join a claim to its opening or
    // pull ordinary text from below the closing square into a proof.
    if(nbProofBounds({context,node:{textContent:x}})?.to<x.length||
@@ -2273,7 +2306,7 @@ class Notebook{
      this.start(direction<0?first:first+1,direction<0?x.length:0);return
    }
    const boundary=nbEditingText(nbPartLine(this.doc,first).text,context).length;
-   const raw=x&&y?nbEntry(x+y,context,a.text).line:x?a.text:b.text;
+   const raw=x&&tail?nbEntry(x+tail,context,a.text).line:x?a.text:b.text;
    this.finish(false);this.change(a.from,b.to,raw,a.from+Math.min(a.length,raw.length));
    this.start(first,boundary);this.refresh()
  }
@@ -2365,6 +2398,9 @@ class Notebook{
    }
    if(e.key.length===1&&!mod&&!e.altKey)return;
    const {key,field,node}=edit;
+   if(e.key==='Backspace'&&!mod&&!e.altKey&&this.cancelIndent(edit)){
+     e.preventDefault();return
+   }
    if(limits){
      const [a,b]=nbSelection(node);
      const left=limits.from&&b===limits.from&&(e.key==='Backspace'||e.key==='ArrowLeft');
@@ -2390,7 +2426,7 @@ class Notebook{
      const direction=e.shiftKey?-1:1;
      if(field)this.nextField(edit,direction);
      else if(edit.mode!=='latex'&&nbTeXSource(edit.original)===null&&!nbTeXOpen(node.textContent)){
-       this.suggestions.close();this.lineIndent(edit,e.shiftKey)
+       this.lineIndent(edit,e.shiftKey)
      }else{
        const i=this.nextVisibleLine(key,direction);
        if(i<0)this.start('title');

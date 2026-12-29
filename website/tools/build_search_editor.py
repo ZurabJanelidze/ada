@@ -126,6 +126,8 @@ def render(*, local=False):
     html = argument_regulations(html, once)
     html = argument_display(html, once, editor=True)
     html = argument_ui(html, once)
+    from latex_view import install as latex_view
+    html = latex_view(html, once)
     return opening_screen(html)
 
 

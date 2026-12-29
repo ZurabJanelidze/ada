@@ -1,0 +1,59 @@
+#source[data-language=latex] .toolbar>:is(.languageReadOnly,#copyLanguage,#editLanguage,.linecount,#manuscriptStructure){display:none!important}
+#source[data-language=latex] #languageView{padding:0;display:flex;flex:1;position:relative;min-width:0;min-height:0;overflow:hidden;background:#e8e7ee;color:#191630;line-height:normal}
+#languageView .texPanel{display:flex;flex-direction:column;min-height:0;min-width:0}
+#languageView .texSource{background:#000;flex:0 0 calc(var(--texSplit,50%) - 4px);color-scheme:dark}
+#languageView .texNotebook{flex:1}
+#languageView .texBar,#languageView .texBar *{user-select:none;-webkit-user-select:none}
+#languageView .texBar{display:flex;gap:4px;padding:0 12px;align-items:center;height:46px;flex:none;border-bottom:1px solid #d9d8e3;background:#fdfdff;color:#242140;font:13px system-ui}
+#languageView .texSource .texBar{border-color:#272631;background:#101018;color:#f0eefc}
+#languageView .texTitle{font-weight:650;display:flex;align-items:center;gap:8px;margin:0 9px 0 2px}
+#languageView .texTitle svg{color:#bd2768}
+#languageView .texSource .texTitle svg{color:#ff80b6}
+#languageView .texBar .grow{flex:1}
+#languageView .texBar button{border:0;border-radius:6px;background:transparent;display:inline-flex;align-items:center;justify-content:center;white-space:nowrap;gap:5px;color:inherit;line-height:1;font:550 12px system-ui;box-shadow:none;padding:0 7px;min-height:29px;cursor:pointer}
+#languageView .texBar button svg{width:16px;height:16px}
+#languageView .texBar button:hover{background:#0001}
+#languageView .texSource .texBar button:hover{background:#ffffff21}
+#languageView #latexRefresh{background:#98eed2;color:#08241d;font-weight:680;padding:0 11px;height:30px;gap:6px}
+#languageView #latexRefresh:hover{background:#c0f9e6}
+#languageView #latexRefresh:disabled{opacity:.62;cursor:progress}
+#latexRefresh kbd{color:#143a2e;border:1px solid #143a2e40;background:#ffffff30;box-shadow:none;font:550 11px system-ui;margin-left:5px}
+body:has(#source[data-language=latex]) #computeBar:has(#stopCompute:disabled){display:none}
+#source[data-language=latex] .toolbar h1:after{content:'Separate TeX draft · Formal proofs stay unchanged';font:12px system-ui;color:var(--sub);margin:auto 12px}
+@container(max-width:660px){#source[data-language=latex] .toolbar h1:after{display:none}}
+#latexFit{min-width:43px;font-variant-numeric:tabular-nums}
+#languageView .texState{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:#635f76;white-space:nowrap}
+#languageView .texState:before{content:'';height:6px;width:6px;border-radius:50%;background:#199a74}
+#languageView .texState:is([data-state=dirty],[data-state=busy]):before{background:#da871e}
+#languageView .texState[data-state=error]:before{background:#cd2652}
+#languageView .texDivider{position:relative;flex:0 0 8px;background:#d6d5df;touch-action:none;cursor:col-resize;display:grid;place-items:center;user-select:none;-webkit-user-select:none}
+#languageView .texDivider:before{content:'';width:2px;height:34px;border-radius:4px;background:#928ea1}
+#languageView .texDivider:is(:hover,:focus-visible){background:#c4b8dc;outline:none}
+#languageView .texDivider:is(:hover,:focus-visible):before{background:#47237d}
+#latexCode{flex:1;min-height:0;min-width:0;--size:calc(15px * var(--view-zoom,1))}
+#latexCode .cm-panel{font:13px system-ui;color:#ddd;background:#15151c}
+#latexCode .cm-panel input,#latexCode .cm-panel button{color:#fff;background:#282833;border:1px solid #474750;border-radius:4px}
+#latexCode .cm-latexNumbers,#latexCode .cm-latexNumbers *{user-select:none;-webkit-user-select:none}
+#latexPreview{position:relative;flex:1;min-width:0;min-height:0;overflow:auto;overscroll-behavior:contain;overflow-anchor:none;scrollbar-gutter:stable}
+#latexPreview .nbBook{gap:16px;padding:16px 0 48px}
+#latexPreview .nbPageHost{overflow:hidden}
+#latexPreview .nbPaper,#latexPreview .nbPaper *{user-select:text;-webkit-user-select:text}
+#latexPreview .texBlank{max-width:80%;color:#595474;margin-top:42px;font:14px/1.6 system-ui}
+#languageView :is(.texIssue,.texNotice){font:13px/1.5 system-ui;padding:9px 14px;overflow-wrap:anywhere;max-height:25%;overflow:auto;color:#87193d;background:#ffedf2;border-bottom:1px solid #ffd2de}
+#languageView :is(.texIssue.warning,.texNotice){color:#744010;background:#fff3d9;border-color:#ffe6bb}
+#languageView :is(.texIssue,.texNotice) button{color:inherit;margin-left:8px;text-decoration:underline;font:inherit;border:none;cursor:pointer;background:transparent}
+@container (max-width:980px){
+ #languageView #latexRefresh kbd,#languageView .texTitle svg{display:none}
+ #languageView .texBar{padding:0 7px;gap:1px}
+}
+@container (max-width:710px){
+ #source[data-language=latex] #languageView{flex-direction:column}
+ #languageView .texDivider{cursor:row-resize}
+ #languageView .texDivider:before{width:34px;height:2px}
+ #languageView .texBar{height:38px}
+}
+@container (max-width:360px){
+ #languageView #latexDownload span,#languageView #latexRefresh svg{display:none}
+ #languageView .texTitle{margin-right:4px}
+}
+

@@ -72,7 +72,15 @@ for(let n=8;n>=4;n--){
 }
 await layout();
 // A run of empty lines typed with Enter must stay on the page after
-// leaving the last one. Each Backspace or Delete removes exactly one.
+// leaving the last one. Delete removes exactly one. On an indented
+// line Backspace must first return the caret to the line's own margin.
+async function cancelIndent(n){
+ const margin=rect(hit(n)).left;
+ assert(rect(q('.nbCaret')).left>margin+10,'No automatic indent at '+n);
+ press('Backspace');
+ await until(()=>active(n)&&Math.abs(rect(q('.nbCaret')).left-margin)<3,2200);
+ expect('Removing the indent changed the blank line')
+}
 await select(18);
 for(let n=19;n<=20;n++){
  press('Enter');lines.push('');
@@ -81,6 +89,7 @@ for(let n=19;n<=20;n++){
 await select(9);await layout();
 await select(19);press('Delete');lines.pop();
 await until(()=>active(19)&&!hit(20));await layout();
+await cancelIndent(19);
 press('Backspace');lines.pop();
 await until(()=>active(18)&&!hit(19));await layout();
 // Writing in one empty line must preserve every other blank, including
@@ -103,6 +112,7 @@ await select(14);press('Enter');
 lines.splice(13,0,'');
 await until(()=>active(15)&&hit(lines.length));
 await layout();
+await cancelIndent(15);
 press('Backspace');
 lines.splice(14,1);
 await until(()=>active(14)&&!hit(lines.length+1));

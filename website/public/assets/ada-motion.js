@@ -135,7 +135,9 @@
       locate(null);
     }
   });
-  window.addEventListener('blur',()=>locate(null));
+  const lifetime=new AbortController();
+  const {signal}=lifetime;
+  window.addEventListener('blur',()=>locate(null),{signal});
   const ease=x=>x<=0?0:x>=1?1:x*x*(3-2*x);
   function advance(dt){
     const {zone,pointer}=state;
@@ -179,6 +181,7 @@
     if(state.left || state.right)window.adaHands(ctx,state,t);
   }
   function tick(now){
+    if(signal.aborted)return;
     if(!previous)previous=now;
     const dt=Math.min(.08,(now-previous)/1000);
     if(dt>=(state.pointer || state.spin || state.blink || state.smile ? .015 : .031)){
@@ -188,6 +191,7 @@
     frame=requestAnimationFrame(tick);
   }
   function sync(){
+    if(signal.aborted)return;
     cancelAnimationFrame(frame);
     previous=0;
     toggle.setAttribute('aria-label',paused?'Play logo animation':'Pause logo animation');
@@ -198,11 +202,19 @@
     if(held && e.detail){held=false;return}
     paused=!paused;sync();
   });
-  reduced.addEventListener('change',()=>{paused=reduced.matches;sync()});
-  document.addEventListener('visibilitychange',sync);
+  reduced.addEventListener('change',()=>{paused=reduced.matches;sync()},{signal});
+  document.addEventListener('visibilitychange',sync,{signal});
+  let observer;
   if('IntersectionObserver' in window) {
-    new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;sync()}).observe(portrait);
+    observer=new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;sync()});
+    observer.observe(portrait);
   }
+  // The same portrait can be mounted temporarily while the editor opens.
+  portrait.stopMotion=()=>{
+    lifetime.abort();
+    observer?.disconnect();
+    cancelAnimationFrame(frame);
+  };
   render(0,0);
   sync();
 })();

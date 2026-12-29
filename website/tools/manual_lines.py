@@ -57,7 +57,7 @@ def install(html, once):
      chunks.unshift(...Array(Math.min(first-printed,raw.length-chunks.length)).fill(''));
    while(chunks.length<raw.length)chunks.push('');
    const text=chunks.map((chunk,j)=>{
-     const level=/^[ \t]*(\u2003{1,2})/.exec(raw[j]||'')?.[1].length||0;
+     const level=/^[ \t]*(\u2003{1,3})/.exec(raw[j]||'')?.[1].length||0;
      let s=chunk.replace(/[\u200a\u2003]/g,' ').trim();
      if(level&&s.startsWith(pad))s=s.slice(pad.length);
      const last=ends&&j===chunks.length-1;
@@ -97,9 +97,9 @@ def install(html, once):
     change("   const {size=bodySize,leading=1.34}=style;", """   const {size=bodySize,leading=1.34}=style;
    if(runs.manual){
      const combined=[];
-     for(const {index,indent,runs:content} of runs.manual){
+     for(const {index,indent,flush,runs:content} of runs.manual){
        const display=indent===2;
-       const firstIndent=indent===1?1.5*bodySize:display||index?0:style.firstIndent;
+       const firstIndent=indent===1?1.5*bodySize:display||index||flush?0:style.firstIndent;
        const sub={...style,autoDisplay:false,firstIndent,manual:true,
          justify:!display&&style.justify,leo:!display&&style.leo,leoStart:!index&&style.leoStart,proofStart:!index&&style.proofStart,
          proofEnd:index===runs.manual.length-1&&style.proofEnd};
