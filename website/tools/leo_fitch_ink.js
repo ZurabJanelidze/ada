@@ -40,18 +40,21 @@ function leoProofSourceMarks(scope,step,marks=[]){
 
 // Only the connective and rule are instructions. Substitution values
 // and their parameters are mathematical expressions.
-function leoReasonInk(c){
+function leoReasonInk(c,prefix=false){
  const ranges=[],terms=[];
  for(const input of c.justification?.inputs||[]){
    if(input.from>=0)terms.push([input.from,input.to]);
    if(input.parameterFrom>=0)terms.push([input.parameterFrom,input.parameterTo])
  }
- let at=c.reasonFrom;
+ for(const t of c.justification?.terms||[])terms.push([t.from,t.to]);
+ const end=prefix?c.prefixTo:c.reasonTo;
+ let at=prefix?c.prefixFrom:c.reasonFrom;
  for(const [a,b] of terms.sort((x,y)=>x[0]-y[0])){
+   if(c.reasonFrom+b<=at||c.reasonFrom+a>=end)continue;
    if(at<c.reasonFrom+a)ranges.push([at,c.reasonFrom+a]);
    at=c.reasonFrom+b
  }
- if(at<c.reasonTo)ranges.push([at,c.reasonTo]);
+ if(at<end)ranges.push([at,end]);
  return ranges
 }
 function leoFitchMarks({text,marks,ink:{step,result},leoOffset=at=>at}){
@@ -64,7 +67,7 @@ function leoFitchMarks({text,marks,ink:{step,result},leoOffset=at=>at}){
  if(step.compound){
    const c=step.compound;
    keyword(leoOffset(c.leadFrom),leoOffset(c.leadTo));
-   if(c.prefix)keyword(leoOffset(c.prefixFrom),leoOffset(c.prefixTo));
+   if(c.prefix)for(const [from,to] of leoReasonInk(c,true))keyword(leoOffset(from),leoOffset(to));
    if(c.reason&&!c.detached)for(const [from,to] of leoReasonInk(c))keyword(leoOffset(from),leoOffset(to))
  }else if(goal){
    const word=goal.match(leoGoalWord);

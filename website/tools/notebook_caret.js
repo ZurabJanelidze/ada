@@ -32,15 +32,47 @@ function nbPrintedRows(regions,inkOnly=false){
        const w=clip?Number(clip.getAttribute('width')):Infinity;
        const size=Number(text.getAttribute('font-size'));
        const base=shift+Number(text.getAttribute('y'))+(clip?Number(clip.getAttribute('y')):0);
+       const value=text.textContent;
+       // The compositor placed every glyph in formula coordinates. Use
+       // those same advances, including the clip window of a wrapped line.
+       const math=text.nbMath;
+       if(math&&math.end-math.start===value.length){
+         const {glyphs,start,end,left,scale}=math;
+         for(let i=start;i<end;i++){
+           const g=glyphs[i],at=i-start,s=value[at];
+           const x=left+g.x*scale,right=x+size*g.face.widths[g.gid]/1000;
+           if(right<=0||x>=w)continue;
+           row.glyphs.push(inkOnly?{s,node:text,at}:{s,x:x+dx,right:right+dx,row,base,size})
+         }
+         continue
+       }
+       // Keep native SVG edges for prose. Repeated words have the same
+       // local coordinates even when justification moves the whole run.
+       const run=text.nbText;
+       const cache=run&&!clip&&value.length<=128&&document.fonts.status==='loaded'&&
+         (nbPrintedRows.advances??=new Map());
+       const key=cache&&run.font+' '+size+' '+value;
+       let advances=cache&&cache.get(key);
+       if(advances){
+         for(const g of advances)row.glyphs.push({s:g.s,x:run.x+g.x,right:run.x+g.right,row,base,size});
+         continue
+       }
+       if(cache)advances=[];
        const n=text.getNumberOfChars();
        let at=0;
-       for(const s of text.textContent){
+       for(const s of value){
          if(at>=n)break;
          const x=text.getStartPositionOfChar(at).x;
          const right=text.getEndPositionOfChar(Math.min(at+s.length,n)-1).x;
          at+=s.length;
-         if(right<=0||x>=w||/\s/u.test(s))continue;
+         if(/\s/u.test(s))continue;
+         if(cache)advances.push({s,x:x-run.x,right:right-run.x});
+         if(right<=0||x>=w)continue;
          row.glyphs.push(inkOnly?{s,node:text,at:at-s.length}:{s,x:x+dx,right:right+dx,row,base,size})
+       }
+       if(cache&&n===value.length){
+         if(cache.size>=1024)cache.delete(cache.keys().next().value);
+         cache.set(key,advances)
        }
      }
      if(line.proofEnd){

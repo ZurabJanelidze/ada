@@ -138,15 +138,17 @@ assert(paired()&&stored(6)==='C QED.'&&depth(6)==='1'&&pos()===1,
   'An unfinished word hid the closing square or moved the caret '+source());
 type('onclude P(a). ');await close('QED.',7);
 
-// A verbal conclusion closes its own subargument. The next \qed must
-// therefore take the cursor completely outside the proof.
-await open('leo','Verbal discharge');await begin('\\proof');
+// A verbal conclusion keeps the current depth. It takes both the
+// explicit inner exit and the outer exit to leave the proof.
+await open('leo','Verbal conclusion');await begin('\\proof');
 type('\\subproof Suppose P(a). Conclude P(a). ');
 press('Enter');await until(()=>focused(6)&&hit(6));
-type('This shows that if P(a) then P(a). ');await wait(140);
-assert(depth(6)==='1'&&paired(),'Incorrect proof depth '+depth(6)+' '+source());
+type('This shows that P(a). ');await wait(140);
+assert(depth(6)==='2'&&paired(),'Incorrect proof depth '+depth(6)+' '+source());
+type('\\qed ');
+await until(()=>focused(6)&&q('.nbDepthClose'));
 await close('\\qed',7);
-assert(!depth(7)&&stored(6)==='This shows that if P(a) then P(a). QED.','Wrong ending '+source());
+assert(!depth(7)&&stored(6)==='This shows that P(a). \\qed QED.','Wrong ending '+source());
 const beforeCheck=source();
 q('#checkEdit').click();
 await until(()=>idle()&&q('.nbVerdict[data-state="confirmed"]'),20000);

@@ -4,6 +4,12 @@ const leoArgumentRules=Object.freeze({
  assume:['Assume','Suppose','Consider','Let','Case'],
  conclude:['Then','Notice','Therefore','Hence','This','We','It','So','Conclude','Thus','Deduce','Similarly','By']
 });
+function leoBoundaryHint(g){
+ if(!g.leo||!g.closed||g.naming||g.interrupted||
+    g.steps.some(s=>s.open||s.close||s.exits||s.namedProof||s.malformed||
+      s.waiting&&!s.comment||s.argumentMarker&&s.argumentMarker!=='header'))return '';
+ return g.steps.some(s=>s.cmd==='assume')?'\uFE02':''
+}
 function leoArgumentInput(displays=active?.displays){
  return displays?.writer==='leo'
 }
@@ -53,9 +59,9 @@ function leoGoalDeclaration(text,mark){
  note.explicit=!!lead&&/^\s*Goal\s*:?\s*$/i.test(lead);
  return note
 }
-// Leo uses this particular phrase to report the conclusion of a
-// subargument. Recognise the whole lead before the generic "This" request.
-const leoRecapLead=/^\s*(This\s+shows\s+that)\b/;
+// A recap states a result at the current depth. Only an explicit
+// depth command can discharge a subargument while Leo reads the prose.
+const leoRecapLead=/^\s*((?:This\s+(?:shows|proves)|We\s+have\s+shown)(?:\s+that)?)\b/;
 const leoDepthCommand=/^\\(?:[+-]|(?:subproof|qed)(?![\p{L}\p{M}\p{N}_]))/u;
 function leoArgumentFragments(text,hardBreak){
  // Keep the protected end marker outside the sentence scanner. While
@@ -239,7 +245,14 @@ function leoArgumentRow(row,group,items){
 function leoArgumentPhrase(masked,group,item,mark){
  const text=masked.trimStart();
  if(!text||item.comment||item.argumentMarker||item.argumentContinuation)return;
- if(item.compound)return leoCompoundPhrase(item);
+ if(item.compound)return leoCompoundPhrase(item,group);
+ const recap=masked.match(leoRecapLead);
+ if(recap){
+   const tail=masked.slice(recap[0].length).replace(/^\s*:?\s*/,'');
+   if(!tail||/^(?:\.{1,3}|…\.?)$/.test(tail))
+     return {role:'conclude',phrase:'Conclude .',error:'State the conclusion after “'+recap[1]+'”. To close a subproof, type \\qed.'};
+   return {role:'conclude',phrase:'Conclude '+tail}
+ }
  const goal=leoGoalDeclaration(masked,mark);
  if(goal)return {goal,error:!goal.goal?'Give a statement for the goal.':''};
  if(/^(?:QED|Introduce|Notation|Formulators|Prove|Compute|Goal|Now|We\s+(?:prove|can\s+let|have\s+shown)|This\s+(?:proves|completes))\b/i.test(text)||
@@ -254,16 +267,6 @@ function leoArgumentPhrase(masked,group,item,mark){
  }
  const normal=(lead,tail)=>({role,phrase:lead+' '+tail});
  if(role){
-   const recap=masked.match(leoRecapLead);
-   if(recap){
-     // After an explicit exit the inference is already in the current
-     // scope. Check it directly without discharging the next outer level.
-     if(group.levels.length&&group.steps.findLast(s=>!s.comment)?.argumentMarker!=='close')
-       return {role,discharge:recap};
-     const tail=masked.slice(recap[0].length).replace(/^\s*:?\s*/,'');
-     if(/^(?:\.{3}|…\.?)$/.test(tail))return {role,error:'There is no open subproof to close with “This shows that”.'};
-     return normal('Conclude',tail)
-   }
    // These are the inverse templates of the alternative readings. A
    // direct deduction stays distinct from a request to find a proof.
    const by=/^By (.+?), (?:we obtain|it follows that) (.+)$/.exec(text);
@@ -315,4 +318,33 @@ function leoArgumentCommand(step,text){
  }
  const words=body.replace(/(?:\[[^\[\]]*\]|\b(?:we\s+are\s+given|be\s+arbitrary|be\s+such\s+that|for\s+(?:any|all|every)|there\s+(?:exists|is\s+some)|such\s+that|we\s+have|if|then|and|or|iff|implies|is\s+false|is\s+true|truth|contradiction|false|true|holds|(?:the\s+)?law\s+of\s+excluded\s+middle)\b)/gi,' ');
  return /(?:^|[\s,])\p{L}{2,}(?=\s|,|$)/u.test(words)&&/[\s,]/.test(body)?text+'\uFE01':text
+}
+
+// A close spelling can suggest a visible title but may never create a citation.
+// Permit one letter entered, omitted, substituted or typed out of order in
+// one long word. Require the other words, including their order, to match.
+function leoSuggestedCitation(value,options,prefix){
+ const key=citationKey(value);
+ if(key.length>160||!/^\p{L}+(?: \p{L}+)+$/u.test(key))return;
+ const parts=key.split(' ');
+ function close(a,b){
+   if(Math.min(a.length,b.length)<5||Math.abs(a.length-b.length)>1)return false;
+   let l=0,r=0;
+   while(l<a.length&&l<b.length&&a[l]===b[l])l++;
+   while(r<Math.min(a.length,b.length)-l&&a.at(-1-r)===b.at(-1-r))r++;
+   a=a.slice(l,a.length-r);b=b.slice(l,b.length-r);
+   return Math.max(a.length,b.length)<=1||
+     a.length===b.length&&(a.slice(1)+a[0]===b||b.slice(1)+b[0]===a)
+ }
+ let candidate;
+ for(const o of options()){
+   if(!o.plain||prefix&&prefix!==o.prefix)continue;
+   const title=citationKey(o.name).split(' ');
+   if(title.length!==parts.length)continue;
+   const i=title.findIndex((t,i)=>t!==parts[i]);
+   if(i<0||!close(parts[i],title[i])||title.some((t,j)=>j!==i&&t!==parts[j]))continue;
+   if(candidate)return;
+   candidate=o.name
+ }
+ return candidate
 }

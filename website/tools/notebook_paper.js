@@ -68,7 +68,10 @@ async function notebookPaper(model,tick=async()=>{}){
      node.setAttribute('fill','rgb('+rgb.join(',')+')')
    }
    node.textContent=s;
-   if(activeLine&&drawing)activeLine.ink.push(node)
+   if(activeLine&&drawing){
+     if(font!=='NbRaw')node.nbText={font,x};
+     activeLine.ink.push(node)
+   }
  }
  function rule(pg,x,y,x2,y2,width,stroke='black',dots=false){
    const path=svg('line',layer(pg),{x1:x,y1:y,x2,y2,stroke,'stroke-width':width});
@@ -98,7 +101,7 @@ async function notebookPaper(model,tick=async()=>{}){
      preserveAspectRatio:'none',href:item.ink,style:'mix-blend-mode:multiply'});
    const glyphs=item.glyphs;
    for(let i=0;i<glyphs.length;){
-     const first=glyphs[i],positions=[];
+     const start=i,first=glyphs[i],positions=[];
      let value='';
      while(i<glyphs.length){
        const g=glyphs[i];
@@ -113,7 +116,12 @@ async function notebookPaper(model,tick=async()=>{}){
      if(style?.includes('Italic'))node.setAttribute('font-style','italic');
      if(style?.includes('Bold'))node.setAttribute('font-weight','bold');
      node.textContent=value;
-     if(activeLine&&drawing)activeLine.ink.push(node)
+     if(activeLine&&drawing){
+       // Keep a view into the measured formula, without copying its
+       // glyph list or the SVG's individual x positions a second time.
+       if(value.length===i-start)node.nbMath={glyphs,start,end:i,left,scale};
+       activeLine.ink.push(node)
+     }
    }
  }
  function graph(pg,plate,x,y){

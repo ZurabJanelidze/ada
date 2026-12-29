@@ -301,8 +301,14 @@ class Boundaries(unittest.TestCase):
                 rows = run(e, "Theory X", "Theorem " + claim, "Prove @2", seconds=2)
                 self.assertTrue(all(r["status"] == "ok" for r in rows))
                 score = rows[-1]["economy"]
-                self.assertEqual(score["strategy"], "Equality substitution")
-                self.assertEqual((score["selected_count"], score["selected_depth"]), (count, count))
+                # The initial tactic still finds the shallow substitution.
+                # A deeper alternative may win only on actual proof size.
+                self.assertEqual(score.get("initial_strategy", score["strategy"]), "Equality substitution")
+                self.assertEqual((score.get("initial_count", score["selected_count"]),
+                                  score.get("initial_depth", score["selected_depth"])), (count, count))
+                if "initial_count" in score:
+                    self.assertLess(score["selected_units"], score["initial_units"])
+                self.assertEqual(score["selected_count"], count)
 
     def test_specialising_retains_the_missing_premise(self):
         with runtime((ROOT / "public/editor/index.html").read_text()) as e:
@@ -331,8 +337,15 @@ class Boundaries(unittest.TestCase):
             row = run(e, *base, target, "Prove @4", seconds=2)[-1]
             self.assertEqual(row["status"], "ok")
             score = row["economy"]
-            self.assertEqual((score["selected_count"], score["selected_depth"]), (3, 6))
+            self.assertEqual((score["initial_count"], score["initial_depth"]), (3, 6))
             self.assertEqual((score["shallow_count"], score["shallow_depth"]), (4, 4))
+            # The fourth application saves an embedded proof. Compare the
+            # full transcript as well as the fragment ranked by Leo.
+            self.assertEqual((score["selected_count"], score["selected_depth"]), (4, 4))
+            self.assertLess(score["selected_units"], score["initial_units"])
+            with patch.object(e, "_leo_minimise", lambda a, req, original, *args: original):
+                unoptimised = run(e, *base, target, "Prove @4", seconds=2)[-1]
+            self.assertLess(row["proofUnits"], unoptimised["proofUnits"])
             # Two existential premises need not hold for the same witness.
             target = "Theorem For any A(), B(), if ∃(x)(A(x)) and ∃(y)(B(y)) then ∃(z)(A(z) ∧ B(z))"
             rows = run(e, *base, target, "Prove @4", seconds=1)

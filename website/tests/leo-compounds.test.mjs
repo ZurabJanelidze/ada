@@ -86,3 +86,52 @@ test('No accidental splits of quantified formulas, nested prose or native comman
  assert.deepEqual(read('Assuming that for any x, we have P(x), we get Q(a).').lines,
    ['Assume for any x, we have P(x)','Prove Q(a)'])
 });
+
+test('Sequencing and modal verbs compose with the assumption and conclusion cues',()=>{
+ for(const lead of ['Assume','We can assume we are given','We first suppose we have any',
+      'First, suppose we have','Let us first assume that','We may first suppose that we are given']){
+   for(const [end,command] of [['then','Prove'],['then derive','Prove'],['then deduce that','Prove'],
+     ['then conclude','Conclude'],['we then conclude that','Conclude'],['then we can conclude that','Conclude'],
+     ['then our goal is to prove','Goal']]){
+     const sentence=lead+' x and '+end+' x=x.';
+     const {lines,steps}=read(sentence);
+     assert.deepEqual(lines,['Assume x',command+' x=x'],sentence);
+     assert.deepEqual(steps.map(s=>s.raw.slice(s.compound.bodyFrom,s.compound.bodyTo)),['x','x=x'],sentence)
+   }
+ }
+ assert.deepEqual(read('We first suppose we have any x.').lines,['Assume x']);
+ assert.deepEqual(read('We can assume we are given x.').lines,['Assume x']);
+ assert.deepEqual(read('We first suppose P(a) and then derive Q(a) by Axiom 1.2.').lines,
+   ['Assume P(a)','conclude by @3: Q(a)']);
+ assert.deepEqual(read('We conclude Q(a) by first assuming P(a) and using Axiom 1.2.').lines,
+   ['Assume P(a)','conclude by @3: Q(a)']);
+ for(const sentence of ['We can assume P(a) and Q(a).','We first suppose that if P(a), then Q(a).',
+     'We can assume that for any x, we have P(x).']){
+   const {lines}=read(sentence);
+   assert.equal(lines.length,1,sentence);
+   assert.match(lines[0],/^Assume /,sentence)
+ }
+});
+
+const symmetry='Theory 1 (Equality).\nTheorem (reflexivity of equality) 1.1. For any x, x=x.\nProof. Assume x. Assume F(), F(x). Conclude F(x). QED.\nTheorem 1.2. For any x, y, if x=y then y=x.\nProof. Suppose x=y. ';
+function symmetrySteps(sentence){
+ const p=globalThis.ADAArgumentParser(symmetry+sentence+' QED.',[],{writer:'leo'});
+ return p.proofPlan(p.rows).lines.slice(-2-sentence.split('. ').length,-2).map(s=>s.replace(/\ufe01$/,''))
+}
+test('A stated equality is evidence for substitution, including with a leading From',()=>{
+ for(const s of ['Since x=x, by substitution we get y=x.', 'Since x=x, we get y=x by substitution.',
+   'By substitution we get y=x since x=x.', 'We get y=x by substitution in x=x.',
+   'By substitution of y in x=x, we get y=x.', 'By substituting y for x in x=x, we get y=x.']){
+   assert.match(symmetrySteps(s)[0],/^Conclude that y=x from x=x by substitution(?: with x=y| of y)?$/,s)
+ }
+ assert.deepEqual(symmetrySteps('We clearly have  y=y. From  y=y, by substitution we get y=x.').map(s=>s.toLowerCase()),
+   ['prove y=y','conclude that y=x from y=y by substitution']);
+ assert.deepEqual(symmetrySteps('We clearly have y=y by reflexivity of equality. By substitution we get y=x.'),
+   ['conclude by @2: y=y','Conclude that y=x by substitution'])
+});
+test('A typo suggests a unique earlier result without lending its proof',()=>{
+ const [line]=symmetrySteps('We clearly have  y=y by reflexvitiy of equality.');
+ assert.match(line,/^!citation-error .*Did you mean “reflexivity of equality”\?$/);
+ assert.doesNotMatch(line,/@2/);
+ assert.doesNotMatch(symmetrySteps('We clearly have y=y by symmetry of equality.')[0],/Did you mean|@2/)
+});

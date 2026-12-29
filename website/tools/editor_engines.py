@@ -146,9 +146,18 @@ def engine_picker(html):
     # Keep the chosen engine for every step within this batch.
     marker = " if(same)message.previous=sent.id;"
     html = once(html, marker, """ message.searchEngine=task.batch?.searchEngine??selectedSearchEngine();
+ if(task.seconds>0)message.leoObservations=searchObservationNumbers(
+   task.batch?.meta??(task.single?.doc?structure(task.single.doc).rows:task.meta));
 """ + marker)
+    # A look-ahead worker sees the original batch snapshot. Cooperative
+    # lanes on the same proof use exactly the lead worker's addresses.
+    marker = '       boolean:b.boolean,searchEngine:job.engine,seconds,watchSearch:true,batchPartial:true,'
+    html = once(html, marker, marker + '\n       leoObservations:searchObservationNumbers(b.snapshot.meta),')
+    marker = '     boolean:packet.boolean,searchEngine:slot.engine,'
+    html = once(html, marker, '     leoObservations:packet.leoObservations,\n' + marker)
     marker = "        cache.batch_partial=data.get('batchPartial',False)"
     html = once(html, marker, marker + """
+        cache.leo_observations=tuple(data.get('leoObservations') or ())
         cache.search_engine=data.get('searchEngine') if data.get('searchEngine') in ('anna','cole','lisa','jake','iris','tess') else 'leo'""")
     # Keep already verified deductions. A cached miss must not prevent an
     # explicit retry with a different engine at the same time limit.
@@ -184,7 +193,7 @@ def engine_picker(html):
     <option value="iris">Iris v2</option>
     <option value="tess">Tess v1</option>
   </select>
-  <span hidden id="searchEngineHelp">Leo uses the standard search order. Anna ranks rules by relevance, combines local deductions and can strengthen an induction hypothesis. Cole tries easy proofs first. Lisa follows Anna’s approach and tries scoped rule chaining earlier. Jake indexes fully applied terms. Iris uses compressed expressions throughout automatic search, including compact forms of equality and disjunction. Jake and Iris always require saturated proofs. Tess uses v60 or later to rewrite independent selections in one deduction, including premises needed for a single conclusion. All engines use the same proof checker. In the Proof menu you can assign a different engine to each parallel stream.</span>
+  <span hidden id="searchEngineHelp">Leo tries available observations first and checks for a proof with lower complexity within the search time. Anna ranks rules by relevance, combines local deductions and can strengthen an induction hypothesis. Cole tries easy proofs first. Lisa follows Anna’s approach and tries scoped rule chaining earlier. Jake indexes fully applied terms. Iris uses compressed expressions throughout automatic search, including compact forms of equality and disjunction. Jake and Iris always require saturated proofs. Tess uses v60 or later to rewrite independent selections in one deduction, including premises needed for a single conclusion. All engines use the same proof checker. In the Proof menu you can assign a different engine to each parallel stream.</span>
   <label for="limit">Proof search time</label>''')
     html = search_display(proof_timer(html))
     marker = 'function busy(flag){'
@@ -195,6 +204,13 @@ def engine_picker(html):
 const enginePicker=$('#searchEngine');
 function selectedSearchEngine(){
  return Array.from(enginePicker.options).some(o=>o.value===store.searchEngine&&!o.disabled)?store.searchEngine:'leo'
+}
+// Only a retrieval preference. Keep thresholds and classifications out of
+// the verification plan. Older standalone builds have no display ranks.
+function searchObservationNumbers(rows){
+ if(!rows||typeof observedAddresses!=='function')return;
+ const nums=displayNumbering(rows);
+ if(nums.hasObservations)return [...observedAddresses(rows,nums.depthLabels).keys()]
 }
 // Preserve the default and all stream assignments across kernel switches.
 // A disabled Tess lane follows the displayed default until a compatible kernel is active.

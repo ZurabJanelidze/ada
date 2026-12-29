@@ -96,16 +96,40 @@ INTERACTIVE = '''            # Measure the successful search separately from man
                     raise _TimedOut(f"Time limit reached ({seconds:g} s). No step was added.")
                 attempts = max(4096, int(budget * 1000000))
                 team = getattr(memory, 'cooperate', None)
-                if team and strict and not hints and not similar and pattern is None:
+                automatic = (engine == 'leo' and strict and not hints and not rules
+                             and not similar and pattern is None and not row.get('similarEngine'))
+                alternatives = []
+                observation_sources = {}
+                recipe = None
+                if automatic and not team:
+                    recipe = _leo_observation_step(A, request, nearby, memory, observation_sources,
+                                                   monotonic()+min(.06, budget*.12))
+                if recipe:
+                    from ada_search import _record
+                    _record(row, None, recipe)
+                elif team and strict and not hints and not similar and pattern is None:
                     from ada_cooperate import advise
                     recipe, memory.contribution = advise(
                         A._branch(), request, propose, budget, team, row, max_depth=depth,
                         max_attempts=attempts, advice=advice, nearby=priority)
                 else:
+                    budget = search_deadline - monotonic()
+                    if budget <= 0:
+                        raise _TimedOut(f"Time limit reached ({seconds:g} s). No step was added.")
                     recipe = propose(A._branch(), request, hints, row, budget, similar=similar, pattern=pattern,
                                      max_depth=depth, max_attempts=attempts,
+                                     **({'compare': alternatives} if automatic else {}),
                                      **({'advice': advice} if advice else {}),
                                      **({'nearby': priority} if priority else {}))
+                if recipe and automatic and not team:
+                    now = monotonic()
+                    # Leave time for final replay and verification even on short searches.
+                    until = min(now+.065, now+(search_deadline-now)*.5, search_deadline-.004)
+                    recipe = _leo_minimise(A, request, recipe, row, alternatives, until)
+                    if observation_sources and recipe[0][0] == 'apply':
+                        address = observation_sources.get(recipe[0][1])
+                        if address:
+                            row['economy']['observationNumber'] = address
             finally:
                 if observe is not None:
                     set_search_observer(None)
@@ -182,6 +206,9 @@ def _show_economy(html):
     # Older interactive builds already have the basic score badge.
     # Add the strategy and the alternative before replacing the whole panel.
     details = """    if(score.strategy)tips.push('Selected strategy · '+score.strategy);
+    if(score.observationNumber)tips.push('Applied an earlier observation.');
+    if(score.selected_units<score.initial_units)tips.push('Proof fragment complexity · '+
+      (score.initial_units/100).toFixed(2)+' → '+(score.selected_units/100).toFixed(2));
     if(score.shallow_depth<score.selected_depth)tips.push('Lowest depth sum · '+describe(score.shallow_count,score.shallow_depth));
 """
     anchor = "    badge.title=tips.join("
@@ -678,6 +705,7 @@ def _inference_names(html):
 def _result_kinds(html):
     """Keep mathematical roles alongside the canonical verification command."""
     helper = Path(__file__).with_name('result_context.py').read_text(encoding='utf-8')
+    helper += '\n\n' + Path(__file__).with_name('leo_economy.py').read_text(encoding='utf-8')
     slot = 'def _search_goal(A, request, hints, row, seconds, number, report, similar, pattern, strict,'
     marker = '# BEGIN RESULT PRIORITIES\n'
     if marker in html:
@@ -709,7 +737,8 @@ def _result_kinds(html):
                         ref = re.fullmatch(_REF, body)
                         ranked = theorem_advice(milo, search_number, frame, rows, numbers, index,
                                                 ref[1] if ref else None)
-                        return tuple(dict.fromkeys(ranked + local)) if ranked else local""")
+                        return tuple(dict.fromkeys(ranked + local)) if ranked else local
+                    nearby.observations = lambda chosen, sources: _observation_results(frame, rows, numbers, index, chosen, sources)""")
     html = once(html, 'result = _search_goal(child, goal, hints, row, seconds, prefix+number, report, similar, pattern, strict)',
                 'result = _search_goal(child, goal, hints, row, seconds, prefix+number, report, similar, pattern, strict, nearby=nearby)')
     return once(html, 'pattern, draft is None, refs if choice is not None else None)',

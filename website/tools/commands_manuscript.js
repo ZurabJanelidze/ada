@@ -145,7 +145,7 @@ const commandManuscript = [
       'Proof of Theorem 1.4 by Argument 1.2.',
       'link existing argument reuse by title'],
     ['QED.',
-      'End the proof. In a paragraph this closes any remaining chain of subproofs and checks the result against the claim. In an explicit argument it returns the last local conclusion under the local assumptions.',
+      'With Leo in Notebook, QED. or \\qed leaves one subproof. At depth 1 it ends the proof. With other writers, QED. closes any remaining subproofs in a paragraph and checks the claim. In an explicit argument it returns the last local conclusion under the local assumptions.',
       'QED.',
       'finish end proof close discharge'],
     ['QED …',

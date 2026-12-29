@@ -69,12 +69,81 @@ function leoReasonHint(text){
  if(/^(?:introduction (?:via|by) equality|equality introduction|introduction of (?:a )?(?:new |fresh )?name|naming)$/.test(name))return 'introduction via equality';
  return ''
 }
+// A substitution in a stated fact is different from supplying inputs to
+// a named rule. Keep both expressions and their original source spans.
+// The worker must establish the fact and check the equality application.
+function leoEqualityReason(original,body){
+ if(!/\b(?:substitut(?:ion|ing|e)|replac(?:ement|ing|e))\b/i.test(original))return;
+ const text=original.trim().replace(/\.$/,'').trimEnd(),mask=leoReasonMask(text);
+ const base=original.indexOf(text);
+ const factLead=/^(?:since|because(?:\s+of)?|from|given|as|using)\s+(?:(?:the\s+fact\s+)?that\s+)?(?:we\s+(?:have|know)(?:\s+that)?\s+)?/i;
+ const methodLead=/^(?:(?:by|via|using|through)\s+)?(?:(?:the\s+)?(?:rule|principle)\s+of\s+)?(?:the\s+)?(?:(?:direct|equality)\s+)?(?:substitution|replacement|substitut(?:ing|e)|replac(?:ing|e))\b/i;
+ const piece=(a,b=text.length)=>{
+   const raw=text.slice(a,b).trim().replace(/[,;]$/,'').trimEnd();
+   const from=base+a+text.slice(a,b).indexOf(raw);
+   return {raw,from,to:from+raw.length}
+ };
+ let fact,method,details;
+ const intro=factLead.exec(mask);
+ if(intro){
+   const split=/[,;]?\s+(?=(?:by|using|via|through|substituting|replacing)\s+)/ig;
+   split.lastIndex=intro[0].length;
+   for(let m;(m=split.exec(mask));){
+     const found=methodLead.exec(mask.slice(split.lastIndex));
+     if(!found)continue;
+     fact=piece(intro[0].length,m.index);method=found[0];
+     details=piece(split.lastIndex+method.length);break
+   }
+ }
+ if(!fact){
+   method=methodLead.exec(mask)?.[0];
+   if(!method)return;
+   const tail=mask.slice(method.length);
+   const split=/[,;]?\s+(?:since|because|from|in(?:to)?(?!\s+place\s+of))\s+(?:that\s+)?/i.exec(tail);
+   if(!split)return;
+   details=piece(method.length,method.length+split.index);
+   fact=piece(method.length+split.index+split[0].length);
+ }
+ // “By substitution in Lemma 1.2” still applies a cited rule. A method
+ // with no supplied fact is still a search hint.
+ const label=s=>/^(?:(?:Assumption|Step|Conclusion)\s+\d+|@[\d.]+|\[[\d.]+\])(?:#\d+)?$/i.test(s);
+ if(!fact.raw||!(label(fact.raw)||/[=()∈⊆≠<>→↔∧∨⇒⇔¬]/u.test(fact.raw))||
+    /^(?:the\s+)?(?:Lemma|Theorem|Definition|Axiom|Proposition|Rule|Corollary)\b/i.test(fact.raw))return;
+ const terms=[],references=[];
+ let phrase='Conclude that '+body+' from ';
+ function operand(part){
+   if(label(part.raw))references.push({...part,commandFrom:phrase.length,commandTo:phrase.length+part.raw.length});
+   else terms.push(part);
+   phrase+=part.raw
+ }
+ operand(fact);
+ phrase+=' by substitution';
+ if(details.raw){
+   const head=details.raw.match(/^(?:(?:of|with|using|via|from|by)\s+)?(?:the\s+)?(?:equality\s+)?/i)[0];
+   const raw=details.raw.slice(head.length),at=details.from+head.length;
+   if(!raw)return;
+   const args=leoReasonInputs(raw,/replac/i.test(method)?'replace':'',at);
+   if(label(raw)||/^(?:with|using|via|from|by)\s/i.test(head)&&raw.includes('=')){
+     phrase+=' with ';operand({raw,from:at,to:at+raw.length})
+   }else if(args?.length===1&&args[0].parameter){
+     const {value,from,to,parameter,parameterFrom,parameterTo}=args[0];
+     phrase+=' with ';
+     operand({raw:parameter,from:parameterFrom,to:parameterTo});
+     phrase+='=';operand({raw:value,from,to})
+   }else if(args?.length===1&&/^of\s/i.test(head)){
+     phrase+=' of ';operand({raw,from:at,to:at+raw.length})
+   }else return
+ }
+ return {kind:'substitution',phrase,reference:'',references,inputs:[],terms,source:fact.raw}
+}
 function leoReasonCommand(reason,body){
  const original=reason;
  let text=reason.trim().replace(/\.$/,'').trimEnd();
  const missing={error:'Name an earlier result or give the deduction that justifies this conclusion.'};
  const incomplete={error:'Give the substitution and the rule it applies to, for example “by substituting a for x in Theorem 1.2”.'};
  if(!body.trim())return {error:'Give the conclusion that this reason justifies.'};
+ const equality=leoEqualityReason(original,body);
+ if(equality)return equality;
  // “By” alone does not decide whether this is a citation, an application
  // or a method. Read the complete phrase before selecting a command.
  const lead=text.match(/^(?:by\s+(?:means|virtue|way)\s+of|(?:with|through)\s+the\s+(?:help|aid)\s+of|in\s+(?:view|light|consequence)\s+of|(?:on\s+(?:account|the\s+basis)|as\s+a\s+consequence|as\s+a\s+result)\s+of|(?:according|due|owing|thanks)\s+to|(?:based|relying)\s+on|(?:as\s+)?(?:it\s+)?follows\s+from|as\s+in|(?:because|since|given|as)\s+(?:of\s+)?(?:the\s+fact\s+)?that|because\s+of|by|using|via|from|since|as|because|given|through)(?:\s+|$)/i)?.[0]||'';

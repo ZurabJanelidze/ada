@@ -45,6 +45,8 @@ def proof_margin_icons(html, once):
 
 def notebook_editor(html, once, online=False):
     html = proof_margin_icons(html, once)
+    for anchor in ('function commitInput(){', 'function save(select=false,removed=null){'):
+        html = once(html, anchor, anchor + '\n notebook?.flushTyping();')
     html = paper_patch(mapping_patch(html, once), once)
     html = native_patch(html, once)
     # Use the source inspector's scoped translation and copy controls. The

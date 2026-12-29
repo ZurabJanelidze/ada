@@ -92,7 +92,9 @@ async function confirmationIndex(plan,units,imports,selected,version,groups){
    });
    return record
  });
- const normalized=k=>localReferences(lines[k],n=>{
+ // The worker's eligibility hint does not change an already checked
+ // literal proof. Match prior receipts only in that direction.
+ const normalized=k=>localReferences(lines[k].replace(/^(Proof !checking @[\d.]+)\uFE02$/,'$1'),n=>{
    const pos=byNumber.get(n);
    // The final comparison rebinds the actual source of every reference.
    // The lookup itself is insensitive to other proofs being inserted.
@@ -190,7 +192,10 @@ function rebindConfirmation(value,record,idx,plan,fill){
  const ref=n=>remap.get(String(n))??String(n);
  const words=text=>localReferences(text,n=>'@'+ref(n));
  const commands=positions.map(k=>[String(plan.numbers[k]),plan.lines[k]]);
- if(commands.some(([n,line],j)=>words(receipt.commands[j][1])!==line))return;
+ if(commands.some(([n,line],j)=>{
+   const saved=words(receipt.commands[j][1]);
+   return saved!==line&&!(line.endsWith('\uFE02')&&/^Proof !checking @[\d.]+$/.test(saved)&&saved+'\uFE02'===line)
+ }))return;
  const rows=receipt.rows.map(row=>{
    const copy={...row};
    if(row.uses)copy.uses=row.uses.map(ref);

@@ -35,11 +35,30 @@ def paper_patch(html, once):
            "BitsPerComponent:8,ColorSpace:'DeviceGray',Interpolate:true,Mask:[255,255]")
     change("num(p.full||p.w)+' 0 0 '+num(h)+' '+num(origin)",
            "num(item.inkWidth*scale)+' 0 0 '+num(h)+' '+num(origin-item.inset*scale)")
-    change('   const levels=mask(placed);', '''   const levels=mask(placed);
+    # Ordinary typeset letters are already vector glyphs. The bitmap
+    # still owns fraction bars, paths, rules, and unplaced fallback text.
+    # Use the very same selector as paint() so the two paths cannot drift.
+    start = code.index("if(n.matches('.frac-line,") + len("if(n.matches(")
+    selector = code[start:code.index(")){", start)]
+    change(' function paint(n,text,placed){',
+           ' const paintedElements=' + selector + ';\n function paint(n,text,placed){')
+    change('if(n.matches(' + selector + ')){', 'if(n.matches(paintedElements)){')
+    change('   const levels=mask(placed);', '''   if(forPaper&&placed.size===text.size&&!root.matches(paintedElements)&&
+       !root.querySelector('svg,'+paintedElements))return {...metrics,cuts,ink:null};
+   const levels=mask(placed);
    if(forPaper)return {...metrics,cuts,ink:levels.some(k=>k!==255)?canvas.toDataURL():null};''')
     change('async function pdfBook(model,tick){', '''async function pdfBook(model,tick,paper=null){
  const measureImages=paper?paper.measure:pdfFormulaImages;
  const romanFace=key=>paper?(pdfRomanFonts[key]||pdfRomanSupplement[key]):pdfRomanFace(ctx,key);''')
+    # Screen layout needs font advances, never a PDF document, metadata,
+    # encoded strings or page objects. Keep export on its original path.
+    change('const doc=await PDFDocument.create(),ctx=doc.context;',
+           'const doc=paper?null:await PDFDocument.create(),ctx=doc?.context;')
+    change(" doc.setTitle(title||'ADA');", " if(doc){doc.setTitle(title||'ADA');")
+    change("doc.setProducer('[ADA] · pdf-lib');", "doc.setProducer('[ADA] · pdf-lib')}")
+    change('if(hex)runs.push({key,data:PDFHexString.of(hex),w:w/1000});',
+           'if(paper?w:hex)runs.push({key,data:paper?null:PDFHexString.of(hex),w:w/1000});')
+    change('w+=f.widths[id-32];hex+=id.toString', 'w+=f.widths[id-32];if(!paper)hex+=id.toString')
     change('const face=fonts[font]??=pdfRomanFace(ctx,font);', 'const face=fonts[font]??=romanFace(font);')
     change('const f=fonts[k]??=pdfRomanFace(ctx,k);','const f=fonts[k]??=romanFace(k);')
     change('const imgs=await pdfFormulaImages(requests,','const imgs=await measureImages(requests,')

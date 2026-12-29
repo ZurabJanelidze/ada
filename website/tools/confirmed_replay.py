@@ -48,7 +48,8 @@ def _confirmed_fragments(run, lines, numbers, audit, rows, options, groups, repl
     if 'pythonTheoryError' in result:
         return
     keep = ('kind', 'value', 'status', 'provedBy', 'proofOrigin', 'uses', 'provedDefinition',
-            'namingClaim', 'targetValue', 'checkedSteps', 'publicationSteps', 'inheritedUses')
+            'namingClaim', 'targetValue', 'checkedSteps', 'publicationSteps', 'inheritedUses',
+            'substitution', 'reflexivity')
     # The draft display can rename private binders or omit search steps.
     # Use the strict branch for both the Python and the observed derivation.
     # _public_support annotates the visible copy from the strict log.
@@ -77,8 +78,11 @@ def _resume_confirmations(lines, numbers, confirmations):
     compact, restored, copies = lines[:], {}, {}
     for positions, receipt in confirmations:
         head = positions[0]
+        def same(line, command):
+            # The optional retry marker leaves a formerly valid proof intact.
+            return line == command or (_LEO_CHECKING.fullmatch(line) and line[:-1] == command)
         if (len(receipt['commands']) != len(positions) or positions != sorted(set(positions))
-                or any(lines[k] != command or str(numbers[k]) != n or k in copies
+                or any(not same(lines[k], command) or str(numbers[k]) != n or k in copies
                        for k, (n, command) in zip(positions, receipt['commands']))):
             raise ValueError('The checked manuscript changed.')
         claim = receipt['rows'][0]

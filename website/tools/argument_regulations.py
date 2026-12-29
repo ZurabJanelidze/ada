@@ -7,6 +7,13 @@ def install(html, once):
         nonlocal html
         html = once(html, old, new)
 
+    point = '     entries=chooseCitation(entries,prefix);'
+    change(point, point+"""
+     if(!entries.length&&!token&&r.compound?.justification?.kind==='application'&&
+         citationKey(val)===citationKey(r.compound.justification.reference)){
+       const name=leoSuggestedCitation(val,options,prefix);
+       if(name)return [{error:'No earlier result called “'+val+'” is visible. Did you mean “'+name+'”?'}]
+     }""")
     point = 'function proofSentences(text,hardBreak){'
     change(point, '\n'.join(Path(__file__).with_name(name+'.js').read_text(encoding='utf-8')
                             for name in ('argument_regulations','leo_reasons','leo_compounds')) + '\n' +
@@ -44,17 +51,15 @@ def install(html, once):
     change('const steps=proofSentences(raw,j+1<doc.lines);',
            'const steps=(leo?leoArgumentFragments:proofSentences)(raw,j+1<doc.lines);')
     change(' return {start,end,claim,closed,automatic,parts,ops,steps:[],levels:[],seq:0,headings:0,attached:claim>=0,interrupted:',
-           r""" let manualDepth=false,legacyDepth=false;
+           r""" let manualDepth=false;
  if(leo){
    const first=parts.find(row=>row.some(s=>!s.comment))?.find(s=>!s.comment);
    if(first?.text==='Proof.')first.argumentMarker='header'
    leoArgumentEntries(parts);
    leoExpandCompounds(parts);
    manualDepth=parts.some(row=>row.some(s=>s.argumentMarker));
-   legacyDepth=!manualDepth&&parts.some(row=>row.some(s=>!s.comment&&
-     (closeLead.test(s.text)||leoRecapLead.test(s.text)||nextLead.test(s.text)||siblingLead.test(s.text)||/^(?:\[[\d.]+\]\s*)?Let\b/i.test(s.text))))
  }
- return {start,end,claim,closed,automatic,parts,ops,leo,manualDepth,legacyDepth,steps:[],levels:[],seq:0,headings:0,attached:claim>=0,interrupted:""")
+ return {start,end,claim,closed,automatic,parts,ops,leo,manualDepth,steps:[],levels:[],seq:0,headings:0,attached:claim>=0,interrupted:""")
 
     # The raw step always remains an exact physical source slice. Apply any
     # replacement only to the checking line and account for the changed lead
@@ -93,10 +98,15 @@ def install(html, once):
 """ + point)
     change('   const a=(r.offset||0)+t.from,b=(r.offset||0)+t.to;',
            '   const offset=t.argumentOffset??r.offset??0,a=offset+t.from,b=offset+t.to;')
+    # Keep the established language of the other writers. For Leo,
+    # Next and Now only introduce the following instruction.
+    change(' if(next){\n   if(!levels.length)malformed=',
+           ' if(next&&!group.leo){\n   if(!levels.length)malformed=')
+    change(' const exitNote=!!next&&', ' const exitNote=!group.leo&&!!next&&')
+    change('     sibling=siblingLead.test(original);',
+           '     sibling=!group.leo&&siblingLead.test(original);')
     change(' const shown=raw.match(closeLead);',
-           ' const shown=regulation?.discharge||raw.match(closeLead);')
-    change(' const closeLabel=shown&&closePhrases.find(',
-           " const closeLabel=regulation?.discharge?'This shows that':shown&&closePhrases.find(")
+           ' const shown=!group.leo&&raw.match(closeLead);')
     change(' if(!item.comment){\n   if(exitNote){', r""" if(!item.comment&&!goal){
    if(item.argumentMarker){
      if(item.argumentMarker==='open'){
@@ -109,11 +119,7 @@ def install(html, once):
    }else if(exitNote){""")
     point = ' if(open&&!namedProof&&!sibling&&levels.at(-1)?.first)open=false;'
     change(point, """ if(group.leo){
-   // Retain the old implicit nesting for saved paragraph proofs. Once a
-   // depth marker occurs the author controls every anonymous subargument.
-   if(group.manualDepth&&!item.argumentMarker&&!namedProof&&!sibling)open=false;
-   if(regulation?.role==='assume'&&group.argumentRole==='assume'&&
-      (regulation.continued||!letter&&!shortLet&&!group.legacyDepth))open=false;
+   if(!item.argumentMarker&&!namedProof)open=false;
    if(!item.comment){
      if(item.argumentMarker||namedProof)group.argumentRole='';
      else if(close||next||choice)group.argumentRole='conclude';
@@ -198,6 +204,14 @@ def install(html, once):
     change("if(step.cmd==='qed'&&/^QED$/i.test(text)&&g.attached",
            "if(!step.argumentMarker&&step.cmd==='qed'&&/^QED$/i.test(text)&&g.attached")
     change("       const at=put(text,step.n);", "       const at=put(leoArgumentCommand(step,text),step.n);")
+    # Mark only finished, attached Leo arguments with no user-set depth.
+    # The worker always checks the literal sequence before trying alternatives.
+    anchor = "plan.lines[begin]='Proof !checking @'+task.meta[g.claim].n"
+    change(anchor, anchor + '+leoBoundaryHint(g)')
+    anchor = "lines[begin]='Proof !checking @'+rows[g.claim].n;"
+    if anchor in html:
+        change(anchor, anchor[:-1] + '+leoBoundaryHint(g);')
+        change('   if(g.naming||keepOrder){', '   if(g.naming||keepOrder||leoBoundaryHint(g)){')
     if 'function projectResult(m,plan){' in html:
         change('   const results=cell.steps.map(({step,at,previous,finish})=>{',
                """   const results=cell.steps.map(({step,at,previous,finish,fragment})=>{

@@ -52,7 +52,7 @@ function proofIdentities(layout,targets){
    if(!u.body.length||group&&(!group.closed||group.steps.some(s=>s.waiting&&!s.comment)))return '';
    // Ignore the claim that the editor appends to a closing QED when
    // both directions are implicit. The proofs of the directions remain.
-   return proofFingerprint(u.body.map(k=>normalize(plan.lines[k].replace(/^QED !directions .+$/,'QED'),u)))
+   return proofFingerprint(u.body.map(k=>normalize(plan.lines[k].replace(/^(Proof !checking @[\d.]+)\uFE02$/,'$1').replace(/^QED !directions .+$/,'QED'),u)))
  });
  proofIdentityCache.set(layout,identities);
  return identities

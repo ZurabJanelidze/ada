@@ -63,7 +63,9 @@
 .nbPaper .nbRight:has(.nbTheoryScore)::before{width:4px}
 #languageView .nbRight button.nbRemoveProof{flex:none;width:16px;height:16px;padding:0;color:#575565;opacity:0;pointer-events:none}
 #languageView .nbRight:is(:hover,:focus-within,[data-current],[data-hover]) button.nbRemoveProof{opacity:1;pointer-events:auto}
-#languageView .nbRight .nbRemoveProof svg{display:block;width:15px;height:15px}
+#languageView .nbRight .nbRemoveProof svg{display:block;width:15px;height:15px;opacity:.14}
+#languageView .nbRight .nbRemoveProof:is(:hover,:focus-visible) svg{opacity:1}
+@media(prefers-reduced-motion:no-preference){#languageView .nbRight .nbRemoveProof svg{transition:opacity .14s ease}}
 #languageView .nbRight .nbRemoveProof svg path{color:#ab2850}
 #languageView .nbSide button:is(.nbDelete,.nbRemoveProof):is(:hover,:focus-visible){color:#af1840;background:#ffedf1}
 .nbCoverTools{position:absolute;top:0;left:4px;width:60px;font:500 8px/1.35 system-ui;color:#565462}

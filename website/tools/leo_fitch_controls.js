@@ -77,6 +77,17 @@ function fitchControls(page,proof,view,group,scope,entries,range){
        if(label)return 'By '+label+'.'
      }
    }
+   const address=r?.economy?.observationNumber;
+   if(address){
+     const prefix=address.match(/^[A-Za-z_]\w*\./)?.[0]||'';
+     const source=prefix?importedSource.get(prefix):structure(doc).rows;
+     const origin=source?.find(s=>!s.depth&&prefix+s.n===address);
+     if(origin){
+       const labels=displayNumbering(source);
+       if(labels.kind(origin)==='Observation')
+         return 'By '+prefix+'Observation '+labels.stamp(origin)+(origin.name?' ('+origin.name+')':'')+'.'
+     }
+   }
    if(rule==='Computed proof'&&e.search.length){
      const refs=[...new Set(e.search.flatMap(({row})=>
        [...row.text.matchAll(/\b(?:by|as in)\s+((?:Axiom|Definition|Lemma|Theorem|Proposition|Observation|Assumption|Conclusion|Corollary)\s+\d+(?:\.\d+)*)/g)].map(m=>m[1])))];
@@ -110,16 +121,84 @@ function fitchControls(page,proof,view,group,scope,entries,range){
      entry.search.push({box,row})
    }
  }
+ // A successful check may discover subarguments between the author's
+ // lines. Keep those lines, their labels and the open detail panels intact.
+ // Only the additional boxes and scope bars belong to the inferred proof.
+ const baseIndent=proof.style.getPropertyValue('--indent');
+ let boundaries=[];
+ function fitBoundaries(){
+   const changed=entries.some(e=>!e.step.argumentContinuation&&e.inferred!==results.get(e.step.n)?.leoBoundaries);
+   if(!changed)return;
+   for(const {box} of boundaries)box.remove();
+   boundaries=[];
+   for(const scope of [...proof.querySelectorAll('.fitchInferredScope')].reverse())
+     scope.replaceWith(...scope.childNodes);
+   const owners=new Map(),parents=new Set();
+   for(const e of entries){
+     if(e.step.argumentContinuation)continue;
+     e.inferred=results.get(e.step.n)?.leoBoundaries;
+     if(!e.inferred?.length)continue;
+     // Implicit formulators belong inside the same scope as the premise.
+     const first=e.implied||e.box;
+     owners.set(first,e);parents.add(first.parentNode)
+   }
+   let maxDepth=0;
+   for(const parent of parents){
+     const stack=[parent];
+     for(const node of [...parent.children]){
+       const owner=owners.get(node);
+       for(const row of owner?.inferred||[]){
+         const open=row.kind==='proof';
+         if(!open&&row.kind!=='qed')continue;
+         if(!open&&stack.length>1)stack.pop();
+         const box=el('details','fitchStep fitchBoundary'),head=el('summary'),panel=el('div','fitchDetail');
+         box.dataset.origin='ada';box.dataset.boundary=row.kind;
+         const label=open?'Proof':'QED',reason=open?'Start a subproof.':'Discharge the local assumptions.';
+         const native='@'+row.number+'  '+label+(row.value?'  '+row.value:'');
+         head.append(icon('chevron-right'),el('span','fitchSentence',label+'.'),el('span','fitchNumber','Implicit'));
+         panel.append(el('strong','fitchRule',open?'Inferred subproof':'Subproof conclusion'),
+           el('div','fitchExplanation',row.message||reason),el('code','fitchDeclaration',native));
+         box.append(head,panel);
+         fitchLineStatus(box,{},row,verdict);
+         boundaries.push({box,row,native,reason,owner});
+         if(stack.length===1)node.before(box);
+         else stack.at(-1).append(box);
+         if(open){
+           const nested=el('div','fitchScope fitchInferredScope');
+           if(stack.length===1)node.before(nested);
+           else stack.at(-1).append(nested);
+           stack.push(nested);
+           maxDepth=Math.max(maxDepth,stack.length-1+(owner.step.visibleIn?.length||0))
+         }
+       }
+       if(stack.length>1)stack.at(-1).append(node)
+     }
+   }
+   proof.style.setProperty('--indent',maxDepth?'min(26px,'+(32/maxDepth).toFixed(3)+'cqw)':baseIndent)
+ }
  function render(map){
    const {filter,language,reason}=state,python=language==='python';
+   for(const b of boundaries){
+     b.box.hidden=filter==='visible';
+     if(b.box.hidden)continue;
+     let code=null;
+     if(map){
+       code=python?map.boundaries.get(String(b.row.number))||'# '+b.reason:b.native;
+       const prefix=filter==='searched'&&b.owner.inferred[0]===b.row&&map.before.get(b.owner.step);
+       if(prefix)code=prefix+'\n'+code
+     }
+     show(b.box,code,reason?b.reason:'')
+   }
    for(const e of entries){
      const {box,implied,step,search,searchBlock}=e;
      const visible=box.dataset.origin==='user';
      box.hidden=!!(map&&step.argumentContinuation)||(filter==='visible'?!visible:filter==='hidden'&&visible);
      const expanded=filter==='searched'&&searchBlock;
      if(!box.hidden){
-       const code=map&&((expanded?map.prefix.get(step):filter==='visible'&&map.requests.get(step))||map.get(step)||
+       let code=map&&((expanded?map.prefix.get(step):filter==='visible'&&map.requests.get(step))||map.get(step)||
          (python?'# ':'')+(step.comment?step.raw:'No translation available for this line.'));
+       const prefix=filter==='visible'&&map?.before.get(step);
+       if(prefix)code=prefix+'\n'+code;
        show(box,code,reason?justification(e):'')
      }
      if(implied){
@@ -151,7 +230,7 @@ function fitchControls(page,proof,view,group,scope,entries,range){
    }
    for(const scope of [...proof.querySelectorAll('.fitchScope:not(.fitchSearch,.fitchSearch *)')].reverse())
      scope.hidden=![...scope.children].some(n=>!n.hidden);
-   const empty=!entries.some(e=>!e.box.hidden||e.implied&&!e.implied.hidden||e.searchBlock&&!e.searchBlock.hidden);
+   const empty=!boundaries.some(b=>!b.box.hidden)&&!entries.some(e=>!e.box.hidden||e.implied&&!e.implied.hidden||e.searchBlock&&!e.searchBlock.hidden);
    info.hidden=!empty||!entries.length;
    info.textContent=empty?(filter==='hidden'?'No hidden steps in this argument.':'No visible steps in this argument.'):'';
    view.requestMeasure()
@@ -160,7 +239,7 @@ function fitchControls(page,proof,view,group,scope,entries,range){
    const version=++generation,mode=state.language;
    if(mode==='notebook'){render(null);return}
    info.textContent='Preparing '+(mode==='ada'?'[ADA]':'Python')+'…';info.hidden=false;
-   if(!cache.has(mode))cache.set(mode,leoFitchLanguages(doc,group,mode,range));
+   if(!cache.has(mode))cache.set(mode,leoFitchLanguages(doc,group,mode,range,boundaries));
    try{
      const map=await cache.get(mode);
      if(version===generation&&view.state.doc===doc)render(map)
@@ -173,6 +252,7 @@ function fitchControls(page,proof,view,group,scope,entries,range){
  return (checked,grade)=>{
    results=checked;verdict=grade;
    for(const entry of entries)addSearch(entry,results.get(entry.step.n));
+   fitBoundaries();
    cache.clear();paint()
  }
 }

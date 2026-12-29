@@ -365,6 +365,11 @@ def _record(row, direct, reuse, fallback=None, *, others=(), record_alternate=No
     if traces and id(selected[3]) in traces:
         report['strategy_tree'] = traces[id(selected[3])]
     row['economy'] = report
+    # The interactive worker compares the actual checked transcript sizes
+    # after translation. Keep the alternatives local to this one request.
+    if '_compare' in row:
+        row['_compare'].extend((route, label, plan) for _, route, label, plan in scored
+                               if plan is not selected[3])
     if record_alternate is not None:
         record_alternate(shallow[3])
     return selected[3]
@@ -682,7 +687,7 @@ def _nearby_proof(trial, nearby, request, row, remaining, depth, attempts, recor
 
 
 def propose(trial, request, hints, row, budget, *, similar, pattern, max_depth, max_attempts,
-            record_alternate=None, nearby=(), advice=None):
+            record_alternate=None, nearby=(), advice=None, compare=None):
     """Keep explicit author directions separate from automatic proof search."""
     from ada_editor_engine import _guided_compute, _proof_recipe
     if not _eligible_goal(trial, request):
@@ -698,7 +703,7 @@ def propose(trial, request, hints, row, budget, *, similar, pattern, max_depth, 
     left = budget - (monotonic() - start)
     if left <= 0:
         return None
-    anonymous_row = {}
+    anonymous_row = {'_compare': []} if compare is not None else {}
     alternatives = []
     record = alternatives.append if record_alternate else None
     result = None
@@ -718,7 +723,16 @@ def propose(trial, request, hints, row, budget, *, similar, pattern, max_depth, 
         if record_alternate:
             for choice in alternatives:
                 record_alternate(scope.translate(choice))
-        return scope.translate(result)
+        original = scope.translate(result)
+        if compare is not None:
+            for route, label, plan in anonymous_row['_compare'][:8]:
+                if monotonic() - start >= budget:
+                    break
+                try:
+                    compare.append((route, label, scope.translate(plan)))
+                except (ValueError, KeyError, RecursionError, _SearchLimit):
+                    continue
+        return original
     return None
 
 

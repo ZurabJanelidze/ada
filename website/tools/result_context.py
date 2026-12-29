@@ -6,6 +6,53 @@ history, or an unproved claim to the engines.
 """
 
 
+def _observation_results(frame, rows, numbers, i, chosen, sources=None):
+    """Resolve display preferences against earlier, checked evidence only."""
+    if not chosen or frame is None:
+        return ()
+    positions = {str(numbers[k]): k for k in range(i)}
+    target = rows[i].get('target', '') if i < len(rows) else ''
+    stop = min(positions.get(frame.proving, i), positions.get(target.lstrip('@').split('#')[0], i))
+    # Prefer recent local observations, then inherited ones in import order.
+    # A display address alone never makes a pending or out-of-scope claim usable.
+    local, imported = [], []
+    for key in chosen:
+        key = str(key)
+        visible = frame.refs.get(key)
+        if not visible or isinstance(visible, _Note) or key in frame.borrowed:
+            continue
+        if re.fullmatch(r'[A-Za-z_]\w*\.\d+', key):
+            # Only public statements from checked imports have qualified refs.
+            imported.append((key, visible))
+            continue
+        at = positions.get(key, stop)
+        if at >= stop:
+            continue
+        row = rows[at]
+        if (row.get('kind') not in ('theorem', 'conclude') or row.get('status') != 'ok'
+                or row.get('value') != visible or any(row.get(flag) for flag in
+                    ('pending', 'borrowed', 'provisional', 'dependencies', 'deferred', 'searchDeferred'))):
+            continue
+        proof = row.get('provedBy')
+        if proof and positions.get(proof.lstrip('@'), stop) >= stop:
+            continue
+        local.append((at, key, (frame.refs.hint_sources or {}).get(key, visible)))
+    if not local and not imported:
+        return ()
+    arg = frame.arg
+    evidence = arg._evidence()
+    selected = {}
+    for key, statement in [(key, value) for _, key, value in sorted(local, reverse=True)] + imported:
+        for part in ada.components(statement):
+            signature = ada._proof_signature(part, arg._fixed_tokens)
+            if signature in evidence:
+                rule = ada.exp(evidence.source(signature, part))
+                selected[rule] = None
+                if sources is not None:
+                    sources.setdefault(rule, key)
+    return tuple(selected)
+
+
 def _nearby_results(frame, rows, numbers, index, body):
     ref = re.fullmatch(_REF, body)
     key = frame.proving or (ref[1] if ref else None)

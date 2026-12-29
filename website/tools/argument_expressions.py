@@ -1,5 +1,7 @@
 """Read Leo's statement blocks in the editor, reader and publication checker."""
 
+from pathlib import Path
+
 
 RUNTIME = r'''
 # A list has an outer statement and one component per item. Parentheses
@@ -419,6 +421,23 @@ def reading_trace(code, once):
                     skipped.append(entry)""")
 
 
+def install_equality(code, once):
+    runtime = Path(__file__).with_name('equality_substitution.py').read_text(encoding='utf-8')
+    marker = 'def _word_conclude('
+    code = once(code, marker, runtime + '\n\n' + marker)
+    marker = """                elif kind in ('conclude', 'theorem'):
+                    try:
+                        if deduce:"""
+    code = once(code, marker, marker.replace('if deduce:', """if (kind == 'conclude' and not deduce and body[:5].lower() == 'that '
+                                and _EQUALITY_REASON.search(body)):
+                            value = _checked_equality(A, body, refs, row)
+                        elif deduce:"""))
+    if 'def _language_rows(' in code:
+        code = once(code, "'message', 'ignoredProse')",
+                    "'message', 'ignoredProse', 'substitution', 'reflexivity')")
+    return code
+
+
 def install(html, once, *, goals=True):
     tag = '<script id="language-source" type="text/plain">'
     before, tail = html.split(tag)
@@ -481,6 +500,7 @@ def install(html, once, *, goals=True):
     if goals:
         code = expression_boundaries(code, once)
         code = goal_entries(code, once)
+        code = install_equality(code, once)
     if goals and 'def _language_rows(' in code:
         code = reading_trace(code, once)
     compile(code, 'ada_editor_engine.py', 'exec')

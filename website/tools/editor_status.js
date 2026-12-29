@@ -25,7 +25,7 @@ function displayKeys(layout){
    const r=meta[u.claim],g=r.proofGroup;
    return (localStatement(u)?'L':'D')+proofFingerprint([u.kind,r.stamp,g?.closed,!!g?.steps.some(s=>s.waiting&&!s.comment),
      u.at.map(k=>[positions.get(String(plan.numbers[k])),k===u.head&&theoryHeading(r,plan.lines[k])?'Theory':
-       localReferences(plan.lines[k],n=>positions.has(n)?'@#'+positions.get(n):'@'+n)])])
+       localReferences(plan.lines[k].replace(/^(Proof !checking @[\d.]+)\uFE02$/,'$1'),n=>positions.has(n)?'@#'+positions.get(n):'@'+n)])])
  })
 }
 function packDisplayStatus(view,record){

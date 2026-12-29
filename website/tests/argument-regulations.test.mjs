@@ -45,7 +45,8 @@ test('Leo keeps an entry until the role changes, including across full stops',()
  }
  assert.ok(commands('assume P(p). Then P(p). QED.').some(s=>s.includes('capital letter')));
  assert.ok(commands('Assume P(p). then Q(q). QED.').includes('Assume Q(q)'));
- assert.equal(commands('Assume P(p). Assume Q(q). Thus P(p). QED.').filter(s=>s==='Proof').length,2)
+ assert.deepEqual(commands('Assume P(p). Assume Q(q). Thus P(p). QED.'),
+   ['Proof','Assume P(p)','Assume Q(q)','Conclude P(p)','QED'])
 });
 
 test('Leo keeps separate levels on the same line, never inside text or mathematics',()=>{
@@ -84,33 +85,58 @@ test('long commands enter and leave exactly one level and retain their spelling'
  assert.ok(read(proof,'ada').rows.every(r=>!r.argumentMarkers))
 });
 
-test('Leo reads “This shows that” as a checked subargument conclusion, preserving the manuscript',()=>{
- const start='Proof. \\subproof Suppose P(p). Conclude P(p).\n',claim='if P(p) then P(p).';
- const expected=read(start+'We have shown that '+claim+' QED.');
- for(const lead of ['This shows that ','This shows that: ','This  shows  that ']){
-   const proof=start+lead+claim+' QED.',p=read(proof),step=p.rows[4].steps[0];
-   assert.deepEqual(p.lines,expected.lines);
-   assert.deepEqual(p.numbers,expected.numbers);
-   assert.equal(step.raw,lead+claim);
-   assert.equal(step.cmd,'conclude');assert.ok(step.close&&step.closesMarker);
-   assert.equal(step.closeLabel,'This shows that');
-   assert.ok(!p.isSearch(step.cmd));
-   assert.deepEqual(p.rows[3].argumentDepths,[1,2]);
-   assert.deepEqual(p.rows[4].argumentDepths,[1]);
-   assert.ok(p.lines.includes('QED !shown if P(p) then P(p)'))
+const recaps=['This shows','This proves','We have shown'].flatMap(s=>[s,s+' that']);
+test('Leo reads verbal recaps as ordinary conclusions at the current depth',()=>{
+ for(const depth of [1,2]){
+   const start='Proof. '+(depth===2?'\\subproof ':'')+'Suppose P(p). Conclude P(p).\n';
+   const end=depth===2?'\n\\qed QED.':' QED.';
+   const reference=start+'Conclude P(p).'+end;
+   for(const lead of [...recaps,'This shows that:','This  shows  that']){
+     const sentence=lead+' P(p).',proof=start+sentence+end,p=read(proof),step=p.rows[4].steps[0];
+     assert.deepEqual(commands(proof),commands(reference),proof);
+     assert.deepEqual(p.numbers,read(reference).numbers,proof);
+     assert.equal(step.raw,sentence);
+     assert.equal(step.cmd,'conclude');
+     assert.ok(!step.open&&!step.close&&!step.closesMarker&&!step.fill&&!step.malformed&&!p.isSearch(step.cmd));
+     assert.deepEqual(p.rows[4].argumentDepths,[depth]);
+     if(depth===2)assert.deepEqual(p.rows[5].argumentDepths,[1])
+   }
  }
- for(const dots of ['...', ' …', ' ….']){
-   const p=read(start+'This shows that'+dots+' QED.');
-   assert.ok(p.rows[4].steps[0].fill&&p.rows[4].steps[0].close);
-   assert.deepEqual(p.lines,read(start+'This proves ... QED.').lines)
- }
- assert.deepEqual(commands('Assume P(p). Conclude P(p). This shows that '+claim+' QED.'),
-   commands('Assume P(p). Conclude P(p). We have shown that '+claim+' QED.'));
- assert.ok(commands('This shows that... QED.').some(s=>s.includes('no open subproof')));
- assert.ok(commands('Assume P(p). This shows that P(p). QED.').every(s=>!/^Prove /.test(s)));
- assert.ok(commands('Proof. Assume P(p). This shows that P(p). QED.').includes('Conclude P(p)'));
  assert.ok(commands('Proof. Assume P(p). This implies that P(p). QED.').includes('Prove P(p)'));
- assert.ok(!read(start+'This shows that '+claim+' QED.','ada').lines.some(s=>s.includes('!shown')))
+ assert.ok(!read('Proof. \\subproof Suppose P(p). Conclude P(p).\nThis shows that if P(p) then P(p). QED.','ada').lines.some(s=>s.includes('!shown')))
+});
+test('Leo requests the missing conclusion instead of filling dots or closing a scope',()=>{
+ for(const lead of recaps)for(const dots of ['...', ' …', ' ….']){
+   const sentence=lead+dots;
+   const p=read('Proof. \\subproof Suppose P(p). Conclude P(p).\n'+sentence+'\n\\qed QED.');
+   const step=p.rows[4].steps[0];
+   assert.equal(step.raw,sentence);
+   assert.match(step.malformed,/State the conclusion/,sentence);
+   assert.ok(!step.fill&&!step.open&&!step.close&&!step.closesMarker,sentence);
+   assert.match(p.lines[p.numbers.indexOf(step.n)],/^!citation-error State the conclusion/,sentence);
+   assert.deepEqual(p.rows[4].argumentDepths,[2]);
+   assert.deepEqual(p.rows[5].argumentDepths,[1]);
+   assert.ok(!p.lines.some(s=>s.includes('!shown')||/^Prove /.test(s)))
+ }
+ assert.ok(commands('This shows that... QED.').some(s=>s.includes('State the conclusion')))
+});
+test('Leo does not infer depth changes from assumptions, Next, or Now let',()=>{
+ const steps=['Assume P(p).','Let x be arbitrary.','Assume Q(q).','Next, Conclude Q(q).',
+   'Now let y be arbitrary.','Conclude P(p).'];
+ for(const depth of [1,2]){
+   const prefix=depth===2?'Proof. \\subproof ':'Proof. ';
+   const suffix=depth===2?'\n\\qed QED.':' QED.';
+   const proof=prefix+steps.join('\n')+suffix,p=read(proof);
+   const ordinary=proof.replace('Next, Conclude','Conclude').replace('Now let','Let');
+   assert.deepEqual(commands(proof),commands(ordinary));
+   assert.deepEqual(p.numbers,read(ordinary).numbers);
+   assert.equal(commands(proof).filter(s=>s==='Proof').length,depth);
+   assert.equal(commands(proof).filter(s=>s==='QED').length,depth);
+   for(const row of p.rows.slice(4,3+steps.length)){
+     assert.deepEqual(row.argumentDepths,[depth]);
+     assert.ok(row.steps.every(s=>!s.open&&!s.close&&!s.exits&&!s.malformed),row.line.text)
+   }
+ }
 });
 test('an explicit exit and “This shows that” leave the enclosing subargument open',()=>{
  const start='Proof. \\subproof \\subproof Suppose P(p). Conclude P(p). \\qed ';
@@ -124,9 +150,9 @@ test('an explicit exit and “This shows that” leave the enclosing subargument
 
 test('physical lists share one checker address and preserve the nested statement',()=>{
  const p=read('Assume:\n- P(p)\n- Q(q)\n-- P(q)\n--- Q(p)\n- P(p).\nConclude P(p). QED.');
- assert.equal(p.lines[5],'Assume P(p); (Q(q); (P(q); Q(p))); P(p)\uFE01');
+ assert.equal(p.lines[4],'Assume P(p); (Q(q); (P(q); Q(p))); P(p)\uFE01');
  assert.equal(p.rows[8].steps[0].n,p.rows[3].steps[0].n);
- assert.deepEqual(p.numbers.slice(5,7),['4.1','4.2']);
+ assert.deepEqual(p.numbers.slice(4,6),['4.1','4.2']);
  assert.ok(!p.rows[3].paragraph.steps.some(s=>s.waiting));
  assert.ok(commands('Assume:\n-- P(p).\nThen P(p). QED.').some(s=>/hyphen/.test(s)));
  const list=read('Assume P(p),\nQ(q).\nConclude P(p). QED.'),inline=read('Assume P(p), Q(q). Conclude P(p). QED.');
@@ -170,7 +196,7 @@ test('re-reading every offered phrasing recovers exact checker inputs, numbers a
  const display=reader('reader-display'),verify=reader('reader-model');
  return (async()=>{
    for(const proof of ['Assume P(p). Conclude P(p). QED.',
-      'Proof. \\subproof Suppose P(p). Conclude P(p). This shows that if P(p) then P(p). QED.',
+      'Proof. \\subproof Suppose P(p). Conclude P(p). \\qed This shows that if P(p) then P(p). QED.',
       'Assume P(p). \\+ Consider Q(q). Then Q(q). \\- Hence P(p). QED.',
       '[1.2.1] Assume P(p). Conclude by [1.2.1]: P(p). QED.',
       'Assume P(p). Notice P(p) by citation. QED.',

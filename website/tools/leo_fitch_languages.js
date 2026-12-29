@@ -39,13 +39,19 @@ function leoFitchCommands(plan,group,range){
 
 // The same address comments delimit commands in a downloaded replay.
 // Keep multiline blocks intact and omit the module's final export list.
-function leoFitchPython(cache,locations,from,to){
+function leoFitchPython(cache,locations,from,to,boundaries){
  const {plan,m}=cache,commands=new Map(),byNumber=new Map();
  if(!m.pythonTheory)throw Error(m.pythonTheoryError||'No Python commands available for this draft.');
  for(let k=from;k<to;k++){
    const comment=languagePythonComment(cache,k,locations[k]);
    if(comment)commands.set(k,comment);
    byNumber.set(String(plan.numbers[k]),k)
+ }
+ // Synthetic checker addresses have no manuscript index. Store them
+ // under string keys, separate from the numeric command indices.
+ for(const {row} of boundaries){
+   const n=String(row.number);
+   if(!byNumber.has(n))byNumber.set(n,n)
  }
  const code=m.pythonTheory;
  let at,start;
@@ -65,24 +71,29 @@ function leoFitchPython(cache,locations,from,to){
  return commands
 }
 
-async function leoFitchLanguages(doc,group,mode,range){
+async function leoFitchLanguages(doc,group,mode,range,boundaries=[]){
  const cache=await languageTranslation(doc);
  if(!cache||editor.state.doc!==doc||cache!==languageCache)throw Error('The manuscript changed. Reopen the proof.');
  const {meta,plan,m}=cache,locations=manuscriptCommands(meta,plan);
  const {from,to,lines}=leoFitchCommands(plan,group,range);
- const python=mode==='python',commands=python?leoFitchPython(cache,locations,from,to):new Map();
+ const python=mode==='python',commands=python?leoFitchPython(cache,locations,from,to,boundaries):new Map();
  if(!python)fitchCommands(el('div'),m.rows,plan.lines,plan.numbers,meta,locations,null,{from,to,commands});
  const map=new Map();
+ map.before=new Map();
+ map.boundaries=commands;
+ const splitBefore=new Set(boundaries.map(b=>b.owner.step));
  map.requests=new Map();
  map.searched=new Map();
  map.prefix=new Map();
  map.suffix=new Map();
  for(const line of lines){
-   const {step}=line,full=[],request=[];
+   const {step}=line,full=[],request=[],before=[];
    let first,last,goal;
    for(let k=line.from;k<line.to;k++){
      const text=commands.get(k),r=m.rows[k];
      if(!text)continue;
+     // The outer proof header must still precede an inferred first scope.
+     if(k<line.at&&splitBefore.has(step)){before.push(text);continue}
      // A search is emitted as its actual operations, without a Python
      // request instruction. Keep the user's goal as a comment when the
      // generated steps are filtered out. Never synthesize an operation.
@@ -96,6 +107,7 @@ async function leoFitchLanguages(doc,group,mode,range){
      }else request.push(text);
      full.push(text)
    }
+   if(before.length)map.before.set(step,before.join('\n'));
    if(full.length)map.set(step,full.join('\n'));
    if(first!=null){
      // Insert expanded rows after the request, before an adjacent QED.

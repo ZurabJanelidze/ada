@@ -24,17 +24,19 @@ function leoGoalExpansion(meta,rows,selected){
      let depth=0;
      for(const part of parts){
        while(depth<part.depth){words.push('\\subproof');depth++}
-       depth=part.depth;
-       words.push(/^We have shown \.{3}$/.test(part.text)?'\\qed':part.text)
+       const closing=part.depth<depth;
+       while(depth>part.depth){words.push('\\qed');depth--}
+       if(!closing||!/^We have shown \.{3}$/.test(part.text))words.push(part.text)
      }
      if(depth)continue;
+     words.push('\\qed');
      if(step.mark){
        // Keep a referenceable closing sentence if the request itself
        // supplied a label. A standalone exit marker has no result label.
        if(!result.language)continue;
        const mark=step.raw.slice(step.mark.from,step.mark.to);
        words.push(mark+' This shows that '+embeddedReading(result.language)+'.')
-     }else words.push('\\qed');
+     }
      edits.push({from:step.from,to:step.to,insert:words.join(' ')});
      goals.push({i,step,value:result.value});
      if(blocks.at(-1)?.index!==i)blocks.push({index:i,start:i,end:i,result:i})
@@ -50,7 +52,8 @@ function leoGoalExpansion(meta,rows,selected){
    if(!steps||row.paragraph.claim!==meta[goal.i].paragraph.claim)return;
    goal.first=steps.findIndex(s=>s.from===from);
    goal.last=steps.findIndex(s=>s.to===to);
-   if(steps[goal.first]?.argumentMarker!=='open'||!steps[goal.last]?.close||
+   if(steps[goal.first]?.argumentMarker!=='open'||
+      !steps.slice(goal.first,goal.last+1).some(s=>s.argumentMarker==='close')||
       steps.slice(goal.first,goal.last+1).some(s=>s.malformed||s.waiting||isSearch(s.cmd)))return
  }
  return {meta:fresh,edits,blocks,goals,doc:tr.newDoc,results:meta.map((_,i)=>i),remap:new Map()}

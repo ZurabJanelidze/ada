@@ -38,7 +38,7 @@ def module_bodies(code, lines, numbers, *, count, boolean, headings):
 
     def comment(marker):
         text = labels.get(marker[1]) or marker[0][2:]
-        proof = re.fullmatch(r'Proof !checking @([0-9.]+)', text)
+        proof = re.fullmatch(r'Proof !checking @([0-9.]+)\ufe02?', text)
         if proof:
             text = 'Proof of ' + titles.get(proof[1], proof[1])
         return '# ' + text

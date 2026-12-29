@@ -77,6 +77,14 @@ def install(html, once):
    explain('Subproof conclusion','Closes the subproof'+range+' and discharges its local assumptions.')""")
     change('function fitchReason(panel,group,scope,step,at,results,verdict){',
            'function fitchReason(panel,group,scope,step,at,results,verdict,brief=false){')
+    anchor = " }else if(step.cmd==='qed'){\n   const status=verdict?.state,invalid=status==='invalid';"
+    change(anchor, """ }else if(r.reflexivity){
+   explain('Reflexivity','Both sides of the equality are the same.')
+ }else if(r.substitution){
+   const {source,from,to,equality,reflexive,reverse}=r.substitution;
+   explain('Substitution', (reflexive?'By reflexivity, '+source+'. ':'')+
+     'Use '+equality+(reverse?' in reverse':'')+' to substitute '+to+' for '+from+' in '+source+'.')
+""" + anchor)
     change(" if(r.provisional)panel.append(el('div','fitchPending',",
            " if(brief)return;\n if(r.provisional)panel.append(el('div','fitchPending',")
     change("   if(transcript)panel.append(writtenProof(transcript,r,step.physical,step,true));",

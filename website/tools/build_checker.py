@@ -245,11 +245,52 @@ def _saved_derivation(A, request, recipe, choice_refs):
 '''
 
 
+def install_leo_boundaries(html):
+    """Use identical strict scope recovery in the editor and public checker."""
+    from build_reader import once
+    code = (Path(__file__).with_name('leo_boundaries.py')).read_text(encoding='utf-8')
+    marker = 'def run_document(lines, numbers, boolean=False,'
+    html = once(html, marker, code + '\n\n' + marker)
+    marker = 'def _parse(source):'
+    html = once(html, marker, marker + r"""
+    if source.endswith('\ufe02') and _LEO_CHECKING.fullmatch(source):
+        source = source[:-1]""")
+    marker = '    if cache is not None:\n        return cache.check(lines,numbers,boolean,imports,seconds,report,expand,retry)'
+    html = once(html, marker, r"""    if cache is not None:
+        cache.leo_index = None
+    if any(line.endswith('\ufe02') and _LEO_CHECKING.fullmatch(line) for line in lines):
+        return _leo_document(cache, lines, numbers, boolean, imports, seconds, report, expand, retry)
+""" + marker)
+    html = once(html, '    rows, _, frame = _run_lines(src, numbers, history=trial, proof_progress=progress,',
+                '    rows, _, frame, leo_plan = _leo_import(src, numbers, history=trial, proof_progress=progress,')
+    # Strict and draft replay must compare the very same scope tree.
+    marker = '    def needs_draft(row):'
+    html = once(html, marker, """    if leo_plan:
+        src, numbers = leo_plan.lines, leo_plan.numbers
+        item = dict(item, numbers=numbers)
+""" + marker)
+    projection = """    if leo_plan:
+        rows = leo_plan.project(rows)
+"""
+    if 'def _language_view(' in html:
+        projection += """        if language_imports is not None and language_imports[-1]:
+            view = language_imports[-1]
+            view['lines'], view['numbers'] = leo_plan.original
+            view['rows'] = leo_plan.project(view['rows'])
+"""
+    html = once(html, '    history.update(trial)\n    return rows, frame',
+                projection + '    history.update(trial)\n    return rows, frame')
+    html = once(html, '                strict=cache.run.rows[i]',
+                '                k=cache.leo_index[i] if cache.leo_index else i\n                strict=cache.run.rows[k]')
+    return once(html, 'event=getattr(cache.run.log[i]', 'event=getattr(cache.run.log[k]')
+
+
 def install_verified_replays(html, *, publication=False, kernel=KERNELS[-1]):
     """Validate stored deductions for imports, publication and read-only structure scans."""
     from build_reader import once
     if 'def _valid_saved_operations(' in html:
         return html
+    html = install_leo_boundaries(html)
     # A cached import must describe the same derivation as well as the
     # same manuscript. Leave plans without recorded operations unchanged.
     marker = 'item.branch||null,!!item.python'

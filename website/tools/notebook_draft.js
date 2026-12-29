@@ -1,42 +1,70 @@
-// The document and undo history are authoritative on every input. Only
-// the paper is provisional. Use already printed formula runs wherever
-// the text still agrees, and let the idle composition read the new prose.
+// Only the edited paragraph needs new ink while the author is typing.
+// Splice the change into the last *painted* reading. The native input may
+// already be several letters ahead. Never reconstruct source from the ink.
 function nbDraftBlock(edit){
  const r=edit.region,b=r?.block;
- if(!r?.hit||!b||b.kind!=='proof'||edit.field||edit.composing||edit.leo||edit.node.dataset.kind!=='proof'||
-    edit.context.explicitComment||b.proofEndSource!=null||b.nbWords?.length)return;
- const value=edit.node.textContent,bounds=nbProofBounds(edit);
- const opener=!!bounds?.from,closing=bounds&&bounds.to<value.length;
- const body=value.slice(bounds?.from||0,bounds?.to).trimEnd();
- // The normal compositor owns explicit typesetting, lists, labels and
- // subproof transitions. They have nonliteral cursor stops.
- if(!/^[\x20-\x7e]*$/.test(body)||/^-|[\[\]{}\\$]|(?:Assumption|Conclusion|Goal)\s+\d/.test(body))return;
- const middle=b.runs.filter(v=>!v.leoStart&&!v.leoEnd&&!v.break);
- if(middle.some(v=>v.leoShift||v.dest!=null||v.link))return;
- const runs=opener?[{leoStart:true}]:[];
- let at=0;
- for(const part of middle){
-   const token=part.tex??part.text;
-   if(!token||!body.startsWith(token,at))break;
-   if(part.tex){
-     if(part.block)return;
-     runs.push({...part})
-   }else runs.push({text:token});
-   at+=token.length
+ if(!r?.hit||!b||edit.field||edit.composing||!edit.map||
+    !['comment','paragraph','proof'].includes(b.kind)||b.proofEndSource!=null)return;
+ const value=edit.node.textContent,old=edit.map.source;
+ const proof=b.kind==='proof';
+ if(proof!==(edit.node.dataset.kind==='proof'))return;
+ const bounds=proof&&nbProofBounds(edit),open=!!bounds?.from,close=bounds&&bounds.to<value.length;
+ const before=proof?old.replace(nbOpener,'').replace(/(?<![^\s.])QED\.\s*$/i,'').trimEnd():old;
+ const body=proof?value.slice(bounds?.from||0,bounds?.to).trimEnd():value;
+ let from=0,to=before.length,end=body.length;
+ while(from<to&&from<end&&before[from]===body[from])from++;
+ while(to>from&&end>from&&before[to-1]===body[end-1]){to--;end--}
+ const insert=body.slice(from,end),removed=before.slice(from,to);
+ // These edits change the set of caret stops or activate a command.
+ if(/[\n\r\\\[\]{}$]/.test(insert+removed)||/^-/.test(body)||/^-/.test(before)||
+    /\b(?:Assumption|Conclusion|Goal)\.$/i.test(body))return;
+ // On a blank line the only printed token may be a temporary dot.
+ const middle=b.temporary||b.nbBlank?[]:b.runs.filter(v=>!v.leoStart&&!v.leoEnd&&!v.break);
+ if(middle.some(v=>v.leoShift||v.image)||b.runs.some(v=>v.break)&&middle.length)return;
+ const token=run=>run.tex??run.text??'';
+ const flat=middle.map(token).join('');
+ let left=from,right=to;
+ if(flat!==before){
+   // Headings, TeX delimiters, hidden arguments and generated phrases can
+   // all shift printed offsets. Match across them without unfolding them.
+   const glyphs=s=>s.split('').map((s,from)=>({s,from,to:from+1}));
+   const ink=glyphs(flat);
+   nbAlign(glyphs(before),ink);
+   const edge=p=>p===before.length?flat.length:ink.findIndex(g=>g.to>p||g.from>=p);
+   left=edge(from);right=edge(to);
+   if(left<0||right<left||removed&&left===right)return;
  }
- const tail=body.slice(at);
- // Do not flash raw mathematics when editing an existing formula.
- if(middle.slice(runs.length-Number(opener)).some(run=>run.tex))return;
- if(tail){
-   const last=runs.at(-1);
-   if(last?.text)last.text+=tail;
-   else runs.push({text:tail})
+ const runs=open?[{leoStart:true}]:[];
+ function addText(text){
+   const prev=runs.at(-1);
+   if(prev?.text&&Object.keys(prev).length===1)runs[runs.length-1]={text:prev.text+text};
+   else runs.push({text})
  }
- if(!body)runs.push({break:true});
- if(closing)runs.push({text:' QED',leoEnd:true});
- return {kind:'proof',runs,nbFrom:edit.key,nbTo:edit.key,firstIndent:b.firstIndent,indent:b.indent}
+ let offset=0,placed=false;
+ for(const run of middle){
+   const s=token(run),last=offset+s.length;
+   if(!s||last<=left)runs.push(run);
+   else if(offset>=right){
+     if(!placed&&insert)addText(insert);
+     placed=true;runs.push(run)
+   }else{
+     const start=Math.max(0,left-offset),stop=Math.min(s.length,right-offset);
+     const part=s.slice(0,start)+(placed?'':insert)+s.slice(stop);
+     if(run.tex!=null){
+       // An edit inside a literal formula can be drawn in place. Leave
+       // structural TeX edits and generated symbols to the compositor.
+       if(/[\\{}]/.test(s)||/\s/.test(insert)||s.slice(start,stop)!==removed)return;
+       if(part)runs.push({...run,tex:part})
+     }else if(part)runs.push({...run,text:part});
+     placed=true
+   }
+   offset=last
+ }
+ if(!placed&&insert)addText(insert);
+ if(!body)runs.splice(Number(open),runs.length,{break:true});
+ if(close)runs.push({text:' QED',leoEnd:true});
+ return {...b,runs,temporary:false,nbBlank:false,nbFrom:edit.key,nbTo:edit.key}
 }
-
 // Reserve one new baseline immediately at an end-of-paragraph Enter.
 // Keep subsequent hit targets attached to their actual manuscript lines.
 // A split inside a sentence, across pages, or inside a special block

@@ -43,6 +43,7 @@ function openNotebook(pane){
  notebook.refresh()
 }
 function closeNotebook(){
+ notebook?.flushTyping();
  const book=notebook;notebook=null;
  $('#nbSentenceAda').hidden=true;
  book?.dispose()
@@ -391,6 +392,15 @@ class Notebook{
    }
    this.listeners=new AbortController();
    const options={signal:this.listeners.signal};
+   // A command may inspect the source before the browser blurs the input.
+   const commit=()=>this.flushTyping();
+   const capture={...options,capture:true};
+   for(const name of ['pointerdown','copy','cut','paste','compositionstart','drop'])
+     document.addEventListener(name,commit,capture);
+   document.addEventListener('keydown',e=>{
+     if(e.metaKey||e.ctrlKey||e.key.length!==1&&!['Shift','Alt','CapsLock'].includes(e.key))commit()
+   },capture);
+   window.addEventListener('pagehide',commit,capture);
    this.suggestions=new NotebookSuggestions(this,options);
    this.selection=new NotebookSelection(this);
    dialog.addEventListener('close',()=>{if(!this.inspecting)this.refresh()},options);
@@ -494,10 +504,10 @@ class Notebook{
    if(this.places.get(edit.key)?.length!==1||r.draftOffset||this.doc.lines!==(this.draftLines??this.mapped?.lines))return false;
    const block=nbDraftBlock(edit);
    if(!block)return false;
-   this.refresh(this.doc.lines>100?640:310);
-   const v=this.version,doc=this.doc;
+   this.refresh(this.doc.lines>100?640:310,true);
+   const v=this.version,text=edit.node.textContent;
    const current=()=>this===notebook&&active===this.owner&&this.edit===edit&&edit.region===r&&
-     this.doc===doc&&this.version===v;
+     edit.node.textContent===text&&this.version===v;
    this.draftTick=requestAnimationFrame(async()=>{
      this.draftTick=0;
      if(!current())return;
@@ -514,13 +524,14 @@ class Notebook{
  refresh(delay=0,paragraph=false){
    if(this!==notebook)return;
    document.getElementById('editorSplash')?.waitForNotebook();
-   this.live?.schedule();
+   if(!this.typingBatch)this.live?.schedule();
    clearTimeout(this.timer);cancelAnimationFrame(this.draftTick);this.draftTick=0;
    const v=++this.version;
    this.timer=setTimeout(()=>{this.timer=null;this.render(v,paragraph)},delay)
  }
  async render(v,paragraph){
    if(this!==notebook||v!==this.version||active!==this.owner)return;
+   this.flushTyping();
    const doc=this.doc;
    const current=()=>this===notebook&&v===this.version&&doc===this.doc&&active===this.owner;
    let last=performance.now();
@@ -662,8 +673,18 @@ class Notebook{
        if(parseFloat(el.style.top)>r.y)el.style.translate=dy?'0 '+dy+'px':''
      }
    }
-   this.attach(this.edit);
-   if(!draft)this.updateMargins()
+   if(draft){
+     // Keep the native reading and its mapping back to source intact.
+     // An interim paint must never project the preceding source over it.
+     const edit=this.edit;
+     edit.map=nbCaretMap([r],edit.node.textContent);
+     // Read the page geometry together with glyph positions. Reading
+     // the new caret after inserting it would force another layout.
+     this.paint(true,{page:r.page.element.getBoundingClientRect(),pane:this.pane.getBoundingClientRect()})
+   }else{
+     this.attach(this.edit);
+     this.updateMargins()
+   }
  }
  mount(pages){
    const edit=this.edit,scroll=this.pane.scrollTop;
@@ -1244,12 +1265,13 @@ class Notebook{
    }
    return {page:this.bodyPage,x:71,y:87,w:453.28,h:0}
  }
- reveal(node){
-   const box=node.getBoundingClientRect(),outer=this.pane.getBoundingClientRect();
+ reveal(node,box=node.getBoundingClientRect(),outer=this.pane.getBoundingClientRect()){
    if(box.top<outer.top+8||box.top>outer.bottom-32)
      this.pane.scrollTop+=box.top-outer.top-Math.min(120,outer.height*.24);
    else if(box.bottom>outer.bottom-16&&box.height<outer.height-32)
-     this.pane.scrollTop+=box.bottom-outer.bottom+24
+     this.pane.scrollTop+=box.bottom-outer.bottom+24;
+   else return false;
+   return true
  }
  get referenceCategory(){
    const mode=this.mode==='auto'?this.edit?.node.dataset.atCaret:this.mode;
@@ -1446,7 +1468,7 @@ class Notebook{
    }
    return nbCaretMap(this.places.get(edit.key)||[r],value,edit.node.textContent,replacements)
  }
- paint(scroll=false){
+ paint(scroll=false,geometry){
    const edit=this.edit;
    if(!edit?.map||document.activeElement!==edit.node)return;
    nbProofSelection(edit);
@@ -1470,8 +1492,16 @@ class Notebook{
    if(this.selection.head)return this.selection.paint(scroll);
    const mark=nbPaintSelection(edit,a,b,this.scale);
    if(!mark)return;
-   if(scroll)this.reveal(mark);
-   const box=mark.getBoundingClientRect();
+   let box;
+   if(geometry&&a===b){
+     const {page,pane}=geometry;
+     const top=page.top+parseFloat(mark.style.top)*this.scale;
+     const left=page.left+parseFloat(mark.style.left)*this.scale;
+     const height=parseFloat(mark.style.height)*this.scale;
+     box={left,top,height,bottom:top+height};
+     if(scroll&&this.reveal(mark,box,pane))box=null
+   }else if(scroll)this.reveal(mark);
+   box??=mark.getBoundingClientRect();
    // Keep the native IME/keyboard anchor at the visible insertion point.
    edit.node.style.left=Math.max(0,Math.min(innerWidth-2,box.left))+'px';
    edit.node.style.top=Math.max(0,Math.min(innerHeight-2,box.top))+'px';
@@ -1532,12 +1562,14 @@ class Notebook{
        if(logo)nbSelect(node,logo.to)
      }
      edit.pendingWord=edit.typing&&!field?nbWordInput(edit,this.doc,event):null;
+     if(!edit.pendingWord?.join)this.flushTyping();
      edit.word=null;
      try{this.input(edit)}finally{edit.typing=false;edit.pendingWord=null}
      if(this.edit===edit)this.suggestions.update(edit)
    };
    node.addEventListener('compositionend',()=>{edit.composing=false;node.oninput()});
    node.onblur=e=>{
+     this.flushTyping();
      if(this.inspecting)return;
      if(e.relatedTarget===$('#nbMode')||$('#nbModes').contains(e.relatedTarget)||
         e.relatedTarget?.closest('#viewMenu,#viewMenuPanel')){
@@ -1569,6 +1601,7 @@ class Notebook{
    };
    node.ondrop=e=>{e.preventDefault();nbProofSelection(edit);this.insertText(edit,e.dataTransfer.getData('text/plain'),true)};
    node.onbeforeinput=e=>{
+     if(e.inputType!=='insertText')this.flushTyping();
      if(edit.composing)return;
      if(this.selection.head&&this.selection.beforeInput(e))return;
      const limits=nbProofSelection(edit);
@@ -1612,6 +1645,7 @@ class Notebook{
    if(!this.places.has(key)||edit.region.temporary||!navigating&&this.omissions?.has(key))this.refresh()
  }
  finish(print=true){
+   this.flushTyping();
    const edit=this.edit;if(!edit)return;
    this.selection.clear();
    this.suggestions.close();
@@ -1770,9 +1804,52 @@ class Notebook{
    this.start(key+1,0);
    this.refresh()
  }
+ // During ordinary typing on long manuscripts, keep a single word in the
+ // browser input. Its spelling is already projected to canonical source.
+ // Commit it as one normal history event before actions that need the doc.
+ flushTyping(){
+   const batch=this.typingBatch;
+   if(!batch)return;
+   this.typingBatch=null;
+   clearTimeout(batch.timer);
+   const {edit,visible,pos,word}=batch;
+   if(this.edit!==edit||active!==this.owner||edit.key>=this.doc.lines)return;
+   const line=this.doc.line(edit.key+1);
+   if(line.text!==edit.raw)return;
+   const {typing,pendingWord}=edit;
+   edit.typing=true;edit.pendingWord=word;
+   try{
+     this.writeParagraph(line,visible,pos);
+     edit.raw=this.doc.line(edit.key+1).text;
+     this.lastInput=this.doc
+   }finally{
+     edit.typing=typing;edit.pendingWord=pendingWord
+   }
+   this.live?.schedule()
+ }
+ queueTyping(edit,visible,pos){
+   const prior=this.typingBatch;
+   const word={...edit.pendingWord,join:prior?prior.word.join:edit.pendingWord.join};
+   const batch=this.typingBatch={edit,visible,pos,word};
+   clearTimeout(prior?.timer);
+   // A save queued by the preceding word must not interrupt this one.
+   clearTimeout(saveTimer);pendingSave=true;
+   clearTimeout(autoTimer);
+   batch.timer=setTimeout(()=>this.flushTyping(),220);
+   edit.word={...edit.pendingWord,doc:this.doc};
+   edit.dirty=true;edit.previous=edit.node.textContent;
+   if(this.draft(edit))return true;
+   this.flushTyping();
+   return false
+ }
  input(edit,converted=false,paste=false,range=null){
    if(this.edit!==edit||active!==this.owner)return;
    const {node,field}=edit;
+   const defer=(this.doc.lines>40||this.doc.length>8192)&&edit.typing&&edit.pendingWord&&!field&&!paste&&
+     !converted&&!running&&!queued&&leoArgumentInput()&&!edit.folds.length&&
+     !/[\n\r\\{}\[\]$]/.test(node.textContent.slice(Math.max(0,edit.pendingWord.end-1),edit.pendingWord.end))&&
+     !/#\d|\b(?:Step|Assumption|Conclusion|Goal)\s*(?:\d|\.)|\b(?:Proof|QED)\.$/i.test(node.textContent.slice(0,edit.pendingWord.end));
+   if(!defer)this.flushTyping();
    // Native word deletion, IME and replacement can span a gap even when
    // both ends of the selection are visible. Keep unseen text intact.
    if(edit.folds.length){
@@ -1856,7 +1933,12 @@ class Notebook{
      let pos=(edit.leo?.offset(at)??at)+(edit.context.explicitComment?input.length-source.length:
        Math.max(0,input.indexOf(source))-Math.max(0,source.indexOf(input)));
      if(visible===storage.text)pos=storage.offset(pos);
-     const renamed=this.writeParagraph(line,visible,pos,paste);
+     if(defer&&!edit.savedSteps&&!visibleStepSyntax.test(input)&&!/#\d|[\r\n]/.test(visible)&&visible!==line.text){
+       if(this.queueTyping(edit,visible,pos))return;
+       this.updateMargins();this.refresh(0,true);return
+     }
+     this.flushTyping();
+     const renamed=this.writeParagraph(this.doc.line(edit.key+1),visible,pos,paste);
      edit.raw=this.doc.line(edit.key+1).text;
      nbSyncSteps(this.doc,edit,input);
      nbSyncCustomLabels(this.doc,edit,input,renamed);
@@ -1869,6 +1951,7 @@ class Notebook{
    this.refresh(0,this.doc.lines>40&&!field)
  }
  insertText(edit,s,paste=false){
+   this.flushTyping();
    if(this.edit!==edit)return;
    if(this.selection.head)return this.selection.replace(s,paste);
    const {node,field,key}=edit,caret=nbSelection(node);
@@ -2052,6 +2135,7 @@ class Notebook{
    this.start(first,boundary);this.refresh()
  }
  history(redoing){
+   this.flushTyping();
    if(!(redoing?redoDepth:undoDepth)(editor.state))return;
    this.finish(false);
    if(!(redoing?redo:undo)(editor))return;
