@@ -12,11 +12,20 @@ function nbRawAdvance(size){return size*.6}
 // Measure literal Unicode text in the same font the editable page uses.
 // No formula parser, operator catalogue or generated math image is needed.
 const nbFormulaFont='KaTeX_Math, KaTeX_Main, serif';
-function nbFormulaWidth(text,size){
+// Keep variables in math italic and words, delimiters and digits upright.
+// Measuring and painting use the same ranges and advances, including
+// when a call is still missing its closing parenthesis.
+function nbFormulaWidth(text,size,draw){
  const ctx=nbFormulaWidth.ctx??=document.createElement('canvas').getContext('2d');
- ctx.font='italic '+size+'px '+nbFormulaFont;
  ctx.fontKerning='none';
- return ctx.measureText(text).width
+ let width=0;
+ for(const [part] of text.matchAll(/[\p{L}\p{M}]+|[^\p{L}\p{M}]+/gu)){
+   const variable=/^\p{L}\p{M}*$/u.test(part);
+   ctx.font=variable?'italic '+size+'px '+nbFormulaFont:size+'px KaTeX_Main, serif';
+   draw?.(part,width,variable);
+   width+=ctx.measureText(part).width
+ }
+ return width
 }
 async function notebookPaper(model,tick=async()=>{}){
  const sheets=new Map();
@@ -62,13 +71,20 @@ async function notebookPaper(model,tick=async()=>{}){
    drawing=part.element
  }
  function text(pg,s,x,y,size,font,ink){
+   if(font==='NbFormula'){
+     nbFormulaWidth(s,size,(part,dx,variable)=>
+       text(pg,part,x+dx,y,size,variable?'NbVariable':'NbUpright',ink));
+     return
+   }
    const node=svg('text',layer(pg),{x,y,'font-size':size});
    // The compositor keeps “ QED” with the preceding word. SVG otherwise
    // collapses the leading space when the two words use separate nodes.
    if(s.startsWith(' '))node.style.whiteSpace='pre';
-   if(font==='NbFormula'){
-     node.setAttribute('font-family',nbFormulaFont);
-     node.setAttribute('font-style','italic');
+   if(font==='NbVariable'||font==='NbUpright'){
+     if(font==='NbVariable'){
+       node.setAttribute('font-family',nbFormulaFont);
+       node.setAttribute('font-style','italic')
+     }
      node.setAttribute('data-notebook-mode','expressions')
    }
    if(font==='NbRaw'){

@@ -1,33 +1,34 @@
 // The Notebook reads delimiters, never the meaning of a formula. These
 // ranges refer to the actual text. The same scanner handles a line with
 // just one expression and a paragraph with several inline expressions.
-function nbTextSpans(text){
+function nbTextSpans(text,calls=true){
  const spans=[];
  for(const part of headingPieces(text)){
    const {from,to}=part;
    if(part.rawAda)continue;
    if(part.ada!==undefined)spans.push({from,to,nbFormula:text.slice(from+2,to-2)});
-   else if(part.latex!==undefined)spans.push({from,to,latex:part.latex,block:part.block})
+   else if(part.latex!==undefined)spans.push({from,to,latex:part.latex,block:part.block});
+   else if(calls&&!part.literal){
+     for(const p of nbCalls(text.slice(from,to),from))
+       spans.push({...p,nbFormula:text.slice(p.from,p.to)})
+   }
  }
  return nbRawSpans(text,spans,true)
 }
 
-// A standalone argument keeps the author's exact words, even after a
-// check. Only the structural markers have a different glyph on paper.
-function nbArgumentText(row,ending,write){
- const raw=row.line.text;
- if(isComment(raw))return write(nbCommentBody(raw));
- const head=row.steps?.[0]?.argumentMarker==='header'?raw.match(nbOpener)?.[0].length||0:0;
- let at=head,value='';
- for(const mark of row.argumentMarkers||[]){
-   const from=mark.from-row.line.from;
-   value+=write(raw.slice(at,from));
-   value+=mark.kind==='bullet'?'• ':mark.kind==='open'?'\\adadepthopen{}':'\\adadepthclose{}';
-   at=mark.to-row.line.from
+// A call has the same limits on paper and at the caret. Empty slots
+// count too. Never fill a slot or balance a partially typed expression.
+function* nbCalls(body,offset){
+ const call=/[\p{L}_][\p{L}\p{M}\p{N}_'′]*\(/gu;
+ for(let hit;hit=call.exec(body);){
+   let depth=1;
+   while(call.lastIndex<body.length&&depth){
+     const ch=body[call.lastIndex++];
+     if(ch==='(')depth++;
+     else if(ch===')')depth--
+   }
+   yield {from:offset+hit.index,to:offset+call.lastIndex}
  }
- let tail=raw.slice(at);
- if(ending)tail=tail.replace(/(?:^|\s*)QED\.\s*$/i,'');
- return value+write(tail)
 }
 
 // In unmarked prose, offer math input inside calls like R(a,b). This
@@ -37,40 +38,43 @@ function nbInlineAtoms(text){
  for(const piece of headingPieces(text)){
    if(piece.latex!==undefined||piece.ada!==undefined||piece.literal)continue;
    const body=text.slice(piece.from,piece.to);
-   const call=/[\p{L}_][\p{L}\p{M}\p{N}_'′]*\(/gu;
-   for(let hit;hit=call.exec(body);){
-     let depth=1;
-     while(call.lastIndex<body.length&&depth){
-       const ch=body[call.lastIndex++];
-       if(ch==='(')depth++;
-       else if(ch===')')depth--
-     }
-     atoms.push({from:piece.from+hit.index,to:piece.from+call.lastIndex,mode:'expressions'})
-   }
+   for(const p of nbCalls(body,piece.from))atoms.push({...p,mode:'expressions'});
    for(const hit of body.matchAll(/[\p{L}\p{N}_′]+\s*[=≠∈]\s*[\p{L}\p{N}_′]+/gu))
      atoms.push({from:piece.from+hit.index,to:piece.from+hit.index+hit[0].length,mode:'expressions'})
  }
  return atoms
 }
 
-// Formula and raw runs use only the chosen font and the original glyphs.
+// In a deduction the proof layout already identifies unmarked formulae.
+// Explicit math, TeX and Raw [ADA] take precedence over inferred spans.
+function nbStepSpans(text,spans){
+ if(!/\{\{|\$|\\[([]/.test(text))return nbRawSpans(text,spans);
+ const marked=nbTextSpans(text,false);
+ if(!marked.length)return spans;
+ return spans.filter(p=>!marked.some(r=>r.from<p.to&&p.from<r.to)).concat(marked)
+}
+
 // Only an explicitly marked TeX fragment can reach the TeX typesetter.
+function nbTextPart(part,text,prose,escape,typeset){
+ if(part.nbFormula!==undefined||part.nbRaw!==undefined){
+   const command=part.nbRaw!==undefined?'nbraw':'nbformula';
+   return '\\'+command+'{'+escape(part.nbRaw??part.nbFormula)+'}'
+ }
+ if(part.latex===undefined)return prose(part.words);
+ const body=part.latex;
+ if(body&&body.length<=4096)try{
+   checkExportMath(body,diagramCommand.test(body));
+   const tex=part.block?'$$'+body+'$$':body;
+   return typeset({from:part.from,to:part.to,tex},text)
+ }catch{}
+ return prose(text.slice(part.from,part.to))
+}
+
 function nbTextLine(text,prose,escape,typeset){
  let value='',at=0;
  for(const part of nbTextSpans(text)){
    value+=prose(text.slice(at,part.from));
-   if(part.nbFormula!==undefined||part.nbRaw!==undefined){
-     const command=part.nbRaw!==undefined?'nbraw':'nbformula';
-     value+='\\'+command+'{'+escape(part.nbRaw??part.nbFormula)+'}'
-   }else if(part.latex!==undefined){
-     const body=part.latex;
-     let rendered;
-     if(body&&body.length<=4096)try{
-       checkExportMath(body,diagramCommand.test(body));
-       rendered=typeset({...part,tex:part.block?'$$'+body+'$$':body},text)
-     }catch{}
-     value+=rendered??prose(text.slice(part.from,part.to))
-   }else value+=prose(part.words);
+   value+=nbTextPart(part,text,prose,escape,typeset);
    at=part.to
  }
  return value+prose(text.slice(at))

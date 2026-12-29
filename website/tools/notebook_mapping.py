@@ -29,12 +29,13 @@ def mapping_patch(html, once):
     # Mark literal bracket notation only for the editable page. The normal
     # PDF, TeX, proof source and checker keep their existing representations.
     html = once(html, ' function renderPart(part,raw){', r''' function renderPart(part,raw){
-   if(notebook&&part.nbRaw!==undefined)return '\\nbraw{'+escape(part.nbRaw)+'}';''')
+   if(notebook&&(part.nbRaw!==undefined||part.nbFormula!==undefined||part.latex!==undefined))
+     return nbTextPart(part,raw,plain,escape,renderPart);''')
     anchor = ' function headingText(text,i,moving){'
     html = once(html, anchor, anchor + '\n   if(notebook)return nbTextLine(text,plain,escape,renderPart);')
     html = once(html, '   for(const part of publicationSpans(raw,parts.concat(spans)',
                 '''   if(notebook){
-     spans=nbRawSpans(raw,spans);
+     spans=unit.step?nbStepSpans(raw,spans):nbRawSpans(raw,spans);
      // Source-relative word substitutions are kept on the notebook block
      // only. They never enter the PDF, saved source or proof checker.
      const row=rows[unit.i],base=unit.base-row?.line.from;
@@ -73,13 +74,6 @@ def mapping_patch(html, once):
        else if(cmd==='nbformula'&&notebook)scan(group(),{...style,nbFormula:true});
        else if(cmd==='textit')scan(group(),{...style,italic:true});''')
 
-    anchor = "   if(row.paragraph||intuition.test(row.line.text)){"
-    html = once(html, anchor, r'''   if(notebook&&row.paragraph?.argumentHead!=null){
-     const words=nbArgumentText(row,squareEnding(row),text=>nbTextLine(text,plain,escape,renderPart));
-     writeStep(i,Math.min(10,row.depth*1.5),words);
-     return
-   }
-''' + anchor)
     # An untitled argument has a single numbered heading. A named
     # argument keeps the usual chapter label and title on separate lines.
     anchor = "       add('chapter',runs,{id,label:back?'':unnumbered?label:label+' '+chapter});"

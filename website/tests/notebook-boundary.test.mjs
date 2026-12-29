@@ -56,9 +56,13 @@ test('the Notebook shows expressions and raw ADA without any writer or proof eng
    const expected='\\nbformula{'+expr+'}';
    assert.equal(show('{{'+expr+'}}'),expected);
    assert.equal(show('Given {{'+expr+'}}.'),'Given '+expected+'.');
-   assert.equal(show(expr),expr);
+   // Only the three calls change font. Every bracket outside them stays put.
+   assert.equal(show(expr),expr.replace(/[XYZ]\([xyz]\)/g,'\\nbformula{$&}'));
    assert.equal(nbInlineAtoms(expr)[0].mode,'expressions')
  }
+ assert.equal(show('P(), Q(), {{x}}.'),'\\nbformula{P()}, \\nbformula{Q()}, \\nbformula{x}.');
+ assert.equal(show('if P(x) then Q(x)'),'if \\nbformula{P(x)} then \\nbformula{Q(x)}');
+ assert.equal(show('if P(f(x)) then Q('),'if \\nbformula{P(f(x))} then \\nbformula{Q(}');
  assert.equal(show('Given {{[x]:[y]}}.'),'Given \\nbraw{[x]:[y]}.')
 });
 
