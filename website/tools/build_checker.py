@@ -264,6 +264,20 @@ def install_leo_boundaries(html):
         "    leo_repeat = _leo_restatement(frame, lines, rows, index, goal)",
         "if leo_repeat or rest and not ada.contextTokens(goal) and not ada._missing_components(",
     ]
+    if 'def _leo_local_definition(' in html:
+        # An unhinted statement can follow directly by the definition
+        # introduced within this proof. Otherwise keep the normal search.
+        condition.insert(0, 'converted = None')
+        condition[-1:] = [
+            "    if not leo_repeat and _leo_attached(frame, lines) and _leo_has_local_definition(frame):",
+            "        converted = _leo_local_definition(frame, goal, refs, row)",
+            "if converted is not None:",
+            # A converted equality may bind fresh names. End the saved
+            # derivation at exactly the requested spelling for strict replay.
+            "    value = converted if converted == goal else A.restate(goal)",
+            "    row['checkedSteps'] = _proof_recipe(A, start)",
+            condition[-1].replace('if ', 'elif ', 1),
+        ]
     html = once(html, point, ('\n'+indent).join(condition))
     point = "row['alreadyKnown'] = True"
     steps = [

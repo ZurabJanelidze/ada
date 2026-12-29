@@ -26,7 +26,7 @@ def install(html, once):
            """ const ranges=source.ink?leoFitchMarks(source):source.marks;
  const {text,marks}=heading?source:nums.project(source.text,ranges,parts,nums.rows[i]);""")
     point = ' const spans=readerSpans(text,marks,env,marks.some(m=>/^kw\\s+notation/.test(m.cls)));'
-    change(point, ' const spans=source.ink?leoFitchSpans(text,marks,env):' + point.split('=', 1)[1])
+    change(point, ' const spans=source.ink?leoFitchSpans(text,marks,env,source.ink.step):' + point.split('=', 1)[1])
     # Keep citations, labels and command boundaries identical in both views.
     change(""" sourceMarks(scope,step.index,(from,len,cls)=>{
    if(from>=0&&from+len<=raw.length)marks.push({from,to:from+len,cls})
@@ -78,7 +78,14 @@ def install(html, once):
     change('function fitchReason(panel,group,scope,step,at,results,verdict){',
            'function fitchReason(panel,group,scope,step,at,results,verdict,brief=false){')
     anchor = " }else if(step.cmd==='qed'){\n   const status=verdict?.state,invalid=status==='invalid';"
-    change(anchor, """ }else if(r.fromDischarge){
+    change(anchor, """ }else if(step.compound?.definition){
+   explain('Local theorem-definition','Introduces a fresh formulator by a checked equality within this argument.')
+ }else if(r.definitionUse){
+   const {direction,formulator,source,result}=r.definitionUse;
+   if(direction==='restate')explain('Citation','This statement is already established.')
+   else explain((direction==='fold'?'Apply':'Expand')+' the definition of '+formulator,
+     'From '+source+' we obtain '+result+'.')
+ }else if(r.fromDischarge){
    explain('Subargument conclusion','Restates the inference established by the preceding subargument.')
  }else if(r.reflexivity){
    explain('Reflexivity','Both sides of the equality are the same.')

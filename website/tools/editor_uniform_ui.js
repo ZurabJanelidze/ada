@@ -1,6 +1,5 @@
 // These preferences apply to new searches on this device. Freeze them per
 // request so that parallel attempts and their final replay agree.
-const uniformNext=$('#nextNonuniform');
 const badgeSaturated=$('#badgeSaturated'),badgeBound=$('#badgeBound'),badgeInjection=$('#badgeInjection');
 const badgePreference='ada-proof-editor-badge-search';
 const badgeStops=[...document.querySelectorAll('#badgeStops button')];
@@ -71,7 +70,6 @@ function refreshSearchFilters(busy=$('#searchEngine').disabled){
 refreshSearchFilters();
 $('#assignBadges').onclick=()=>requestCheck(true,true,false,true);
 
-const saturationNext=$('#nextUnsaturated');
 function structureDiagnostics(cell,raw,results){
  for(const [i,entry] of cell.steps.entries()){
    const end=(i===results.length-1?cell.implicitClose:null)??entry.finish?.at(-1)??entry.at;
@@ -140,16 +138,6 @@ function uniformIssues(state){
  }
  return uniformIndex.get(rows)
 }
-function refreshUniformity(state){
- const issues=uniformIssues(state);
- for(const [control,key,label] of [[uniformNext,'uniformity','non-uniform'],[saturationNext,'saturation','unsaturated']]){
-   const count=issues[key].length;
-   control.hidden=!count;
-   control.querySelector('.uniformCount').textContent=count;
-   control.title='Next '+label+' line · '+count+' in this document';
-   control.setAttribute('aria-label',control.title)
- }
-}
 function uniformGutter(state,row,i){
  const prior=state.field(statuses)[i]||'';
  if(prior.uniformity||row.end<=i||!folded(state,row.line.to))return prior;
@@ -184,11 +172,9 @@ function nextStructureLine(key){
  const state=editor.state,issues=uniformIssues(state)[key];
  const here=state.doc.lineAt(state.selection.main.head).number-1;
  const next=issues.find(d=>d.index>here)||issues[0];
- if(next)revealUniformLine(next,next[key])
+ if(next)revealUniformLine(next,next[key]);
+ else blink('No '+(key==='uniformity'?'non-uniform':'unsaturated')+' line found. Use Proof → Assign badges to scan the manuscript.')
 }
-uniformNext.onclick=()=>nextStructureLine('uniformity');
-saturationNext.onclick=()=>nextStructureLine('saturation');
-
 function showUniformity(issues,details,clash){
  showDialog(details?'Proof badges':'Saturation and uniformity');
  if(details){

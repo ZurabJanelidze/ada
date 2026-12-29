@@ -34,6 +34,7 @@ def proof_navigation(html):
      if(languageMode!=='source'&&languageMode!=='notebook')queueMicrotask(()=>setLanguage('source'))
    }
    if(languageMode==='notebook')notebookUpdate(update);
+   if(update.selectionSet&&!update.docChanged&&running)cancelOtherAutoCheck(update.state);
    if(update.docChanged||update.selectionSet)chosenProof=null;''')
     html = once(html, 'fitchPanels,clusterPreviews,', 'fitchPanels,clusterPreviews,axiomPreviews,')
     html = once(html, '</head>', '<style data-editor-only>\n' + style + '</style>\n</head>')
@@ -42,8 +43,6 @@ def proof_navigation(html):
       <div id="proofNavigation" role="group" aria-label="Proof navigation">
         <button type="button" disabled id="prevUnproved" data-icon="chevron-down" title="Previous unchecked or unproved result"></button>
         <button type="button" disabled id="nextUnproved" data-icon="chevron-down" title="Next unchecked or unproved result"></button>
-        <button type="button" disabled id="nextUnbadged" class="proofCount" title="Next proof without Ada generation credit" aria-label="Next proof without Ada generation credit"><span class="badgeCount">0</span><i data-i="chevron-down"></i></button>
-        <button type="button" disabled hidden id="nextUnsaturatedProof" class="proofCount" aria-label="Next non-saturated proof"><span class="badgeCount">…</span><i data-i="chevron-down"></i></button>
       </div>
       <div class="grow"></div>
       <button id="exportPDF"''')
@@ -169,22 +168,23 @@ afterSearchToggle.onclick=()=>{
      const last=task.layout.units[Math.max(...task.prefixEdits)].claim;
      message.deferProofLines=searchScope(task.layout,last,currentProofView(),task.prefixEdits).deferProofLines
    }
+   scopeFocusedCheck(task,message,plan);
    task.proofTotal=message.proofGroups.length;''')
     html = once(html, ' const valid=store.auto&&store.seconds&&m.rows?.[i]?.verdict?.state',
                 ''' const enabled=store.auto||done.single&&!done.single.automatic;
- const expand=done.single&&!done.single.automatic||store.insertSteps;
+ const manual=done.single?.find&&!done.single.automatic&&!done.single.naming;
+ const expand=manual||store.insertSteps;
  const valid=enabled&&(store.seconds||done.single?.naming)&&m.rows?.[i]?.verdict?.state''')
     html = once(html, ''' if(!valid||compact&&!store.insertSteps){
    if(compact&&store.auto&&store.seconds)return acceptProposal(compact.done,compact.m,false);''',
                 ''' if(!valid||compact&&!expand){
+   if(compact&&manual){
+     if(!compact.exact&&!m.importError&&writeFoundProof(compact.done,compact.m,true))return;
+     return failedTranscription()
+   }
    if(compact&&enabled&&store.seconds)return acceptProposal(compact.done,compact.m,false);
    if(done.single)return failedOneProof(m.importError||(done.teamTimedOut?
       'Time limit reached ('+limitText(done.single.seconds)+'). No step was added.':m.rows?.[i]?.verdict?.message));''')
-    html = once(html, ' if(allowExpansion&&!compact&&store.insertSteps&&first){',
-                ' if(allowExpansion&&!compact&&expand&&first){')
-    marker = '         &&checkProposal(original,i,expanded,{done,m}))return'
-    html = once(html, marker, '''         &&(!store.checkAfterSearch?deferParagraph(done,i,expanded,compactStrategy(m.rows[i+1])):
-           checkProposal(original,i,expanded,{done,m})))return''')
     marker = ' running={...done,id:++seq,manual:false,plan,original:m,prior:done.meta,meta:plan.meta,explicit};'
     html = once(html, marker, ''' if(!store.checkAfterSearch&&!done.fullCheck&&deferExpansion(done,m,plan,explicit))return true;
 ''' + marker)
@@ -216,6 +216,49 @@ afterSearchToggle.onclick=()=>{
      r?.verdict?.message||r?.message||'Proof not confirmed. See Proof output.')
  }
  if(done.pythonReplay&&!m.partial&&!m.reusedImports)exportPython()''')
+    return written_search(html)
+
+
+def written_search(html):
+    """Verify an editable transcription before accepting a manual Find proof."""
+    helper = Path(__file__).with_name('editor_found_proof.js').read_text(encoding='utf-8')
+    html = once(html, 'function proposedProof(i,text){', helper + '\nfunction proposedProof(i,text){')
+    html = once(html, r""" const changes={from:line.to,insert:'\n'+text};
+ const spec={changes,userEvent:'input.autoproof',annotations:Transaction.time.of(0)};""",
+                r""" const request=existingProofRequest(structure(editor.state.doc).rows,i);
+ const changes=request?{from:request.from,to:request.to,insert:text}:{from:line.to,insert:'\n'+text};
+ const spec={changes,userEvent:'input.autoproof',annotations:Transaction.time.of(0)};""")
+    html = once(html, ' if(cursor.empty&&cursor.head===line.to)spec.selection={anchor:line.to+changes.insert.length};',
+                ' if(!request&&cursor.empty&&cursor.head===line.to)spec.selection={anchor:line.to+changes.insert.length};')
+    # Explicit Prove commands also pass through paragraph expansion.
+    html = once(html, ' return {header,parts}', ' return {header,parts,stamp}')
+    html = once(html, '     output.push(paragraphText(paragraph.parts));',
+                """     const words=leoArgumentInput()&&searchParagraph(paragraph.parts,{leo:true,automatic:true,stamp:paragraph.stamp});
+     output.push(words||paragraphText(paragraph.parts));""")
+    html = once(html, '   const allowed=done.explicit||store.insertSteps;',
+                '   const allowed=done.explicit||store.insertSteps||done.single?.find&&!done.single.automatic;')
+    a = html.index(' const first=m.rows[i+1]?.steps?.[0];', html.index('function acceptProposal('))
+    b = html.index(' // Rebuild in the current editor state', a)
+    html = once(html, html[a:b], ''' const at=compact?.done.meta[i]?.proofGroup?.steps.find(s=>s.easy)?.physical??i+1;
+ const first=m.rows[i+1]?.steps?.[0];
+ if(allowExpansion&&!compact&&expand&&!done.single?.naming){
+   if(writeFoundProof(done,m))return;
+   if(manual){
+     if(writeFoundProof(done,m,true))return;
+     return failedTranscription()
+   }
+ }
+''')
+    html = once(html, ' if(done.proposal){acceptProposal(done,m);return}', ''' if(done.proposal){acceptProposal(done,m);return}
+ if(done.single?.find&&!done.single.automatic&&!done.single.insert&&!m.importError){
+   const i=done.single.i,step=existingProofRequest(done.meta,i);
+   if(step){
+     const proposal={original:{done},i,text:step.raw,doc:done.single.doc};
+     acceptProposal({...done,proposal},m);return
+   }
+ }''')
+    html = once(html, 'const code=compact.m.rows[i+1]?.steps?.[0]?.result?.pythonProof;',
+                'const code=compact.m.rows[at]?.steps?.[0]?.result?.pythonProof;')
     return html
 
 
@@ -370,7 +413,24 @@ def live_checks(html):
     html = once(html, '   const last=entries?.at(-1);', '   const last=running.editedEntry||entries?.at(-1);')
     html = once(html, ' running.pythonReplay=force?.pythonReplay===editor.state.doc;',
                 ''' running.pythonReplay=force?.pythonReplay===editor.state.doc;
- running.fullCheck=!!force&&running.manual&&!running.pythonReplay;''')
+ running.fullCheck=!!force&&running.manual&&!running.pythonReplay;
+ if(dispatchFocusedCheck(running,force))return;''')
+    marker = ' task.local=null;task.rebase=null;task.layout=localLayout(task.meta,plan);'
+    html = once(html, marker, marker + '''
+ if(task.focusClaim!=null){
+   const claim=task.plan?.results?.[task.focusClaim]??task.focusClaim;
+   const unit=task.layout.units.find(u=>u.claim===claim);
+   if(unit){task.focusClaim=claim;return checkPayload(task,false,focusedPrefix(task,unit))}
+ }''')
+    # A formula preview computes only the selected sentence's prefix.
+    marker = ' const prefix={lines:plan.lines.slice(0,at+1),numbers:plan.numbers.slice(0,at+1),blocks:[]};'
+    html = once(html, marker, marker + '''
+ if(group||meta[i].depth){
+   const layout=localLayout(meta,plan),unit=layout.units[layout.owner[at]];
+   if(unit)prefix.deferProofLines=otherProofLines(layout,unit,at+1)
+ }''')
+    marker = ' if(same)message.previous=sent.id;'
+    html = once(html, marker, ' if(plan.deferProofLines)message.deferProofLines=plan.deferProofLines;\n' + marker)
     html = once(html, '   requestCheck(done.manual,true);return',
                 '   requestCheck(done.manual);return')
     # Unconfirmed results elsewhere are not a dependency. Retain actual

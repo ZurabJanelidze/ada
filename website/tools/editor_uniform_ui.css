@@ -1,17 +1,9 @@
-#computeBar :is(#nextNonuniform,#nextUnsaturated):not([hidden]){
- order:4;width:auto;height:25px;margin-inline-start:4px;padding:0 6px;
- display:inline-flex;gap:4px;align-items:center;background:#fff2d5;color:#7a4400;
- font-size:12px;white-space:nowrap
-}
-#computeBar #nextNonuniform:not([hidden]):hover{background:#ffe1a2}
-#computeBar #nextUnsaturated:not([hidden]),#editor .formulatorAlert.saturationAlert{
+#editor .formulatorAlert.saturationAlert{
  background:#ebeaff;color:#514498!important;border-color:#cbc7fd
 }
-#computeBar #nextUnsaturated:not([hidden]):hover,#editor .formulatorAlert.saturationAlert:is(:hover,:focus-visible){
+#editor .formulatorAlert.saturationAlert:is(:hover,:focus-visible){
  background:#dcd9ff;outline-color:#6254ab
 }
-#computeBar :is(#nextNonuniform,#nextUnsaturated) svg{width:15px;height:15px}
-#computeBar .uniformCount{font-weight:700;font-variant-numeric:tabular-nums}
 .uniformDetails{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5}
 .structureVerdict{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 8px}
 .structureVerdict span{padding:4px 10px;font-size:13px;font-weight:650;border-radius:6px}
@@ -26,21 +18,6 @@
 #dialog :is(.uniformCard,.saturationCard) .uniformDetails+button{margin-top:10px}
 #dialog .structureHint{font-size:14px;color:var(--sub);margin:14px 0 0}
 #dialog .structureHint summary{cursor:pointer;color:var(--green);font-weight:600}
-@media(max-width:1610px){
- #computeBar :is(#nextNonuniform,#nextUnsaturated) .uniformLabel{display:none}
-}
-/* Reserve space for both counts alongside the proof timings. */
-#computeBar .proofStatus:has(:is(#nextUnsaturated,#nextNonuniform):not([hidden])){flex:1 0 max-content}
-@media(min-width:781px){
- #computeBar .proofStatus:has(:is(#nextUnsaturated,#nextNonuniform):not([hidden])) #openOutput{contain-intrinsic-inline-size:72px}
- #computeBar:has(:is(#nextUnsaturated,#nextNonuniform):not([hidden])){flex-wrap:wrap}
- #computeBar:has(:is(#nextUnsaturated,#nextNonuniform):not([hidden])) #limit{flex-basis:44px}
-}
-@media(max-width:1480px){
- #computeBar :is(#nextNonuniform,#nextUnsaturated):not([hidden]){margin:0;gap:2px;padding:0 3px}
- #computeBar .proofStatus:has(:is(#nextUnsaturated,#nextNonuniform):not([hidden])){gap:3px}
-}
-
 /* The gutter dedicates a lane to the line reading. Place it before the
    existing marks, so changing a property never shifts the source. */
 #manuscriptStructure:not(:empty){display:inline-flex;align-items:center;gap:5px;margin-inline:6px 2px}
@@ -73,8 +50,7 @@ body.hideStructureBadges :is(.structureBadge,#manuscriptStructure){display:none!
 #editor .structureBadge.adaQedBadge,#steps .structureBadge.adaQedBadge{margin-inline:.3em .12em}
 #editor .structureBadge.adaSubsectionBadge{margin-inline:.5em .14em}
 #manuscriptStructure .structureBadge[data-saturation-badge]{font-size:12px}
-#editorHeader #proofOptionsPanel button[hidden],#editorHeader #viewMenuPanel button[hidden],
-#editorHeader #proofFilterMenuPanel button[hidden]{display:none!important}
+#editorHeader #proofOptionsPanel button[hidden],#editorHeader #viewMenuPanel button[hidden]{display:none!important}
 
 #proofOptionsPanel #badgeSearchControl {
  padding:6px 10px 10px;border-bottom:1px solid var(--line);margin-bottom:4px;

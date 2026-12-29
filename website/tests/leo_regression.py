@@ -23,12 +23,13 @@ COMMANDS = (
 WORKER = (
     'editor_implicit_publication', 'editor_leo_rewrites', 'editor_leo_math', 'editor_leo_structure',
     'editor_leo_discharge', 'editor_implicit_subproofs', 'editor_leo_observations',
-    'editor_equality_substitution', 'editor_argument_expressions', 'editor_goal_entries',
+    'editor_equality_substitution', 'editor_local_definitions', 'editor_argument_expressions', 'editor_goal_entries',
     'search_observation_context', 'search_result_kinds',
 )
 NOTEBOOK = (
     'leo-discharge', 'notebook-fitch-views', 'leo-sequencing', 'leo-implicit',
-    'leo-equality', 'leo-observation-search', 'leo-compounds', 'notebook-this-shows',
+    'leo-equality', 'leo-local-definitions', 'find-proof-written', 'proof-isolation',
+    'leo-observation-search', 'leo-compounds', 'notebook-this-shows',
     'notebook-proof-commands', 'notebook-goals-insert', 'notebook-depth-aliases',
     'leo-expression-reading', 'leo-authored', 'notebook-leo-ink', 'leo-fast-proof',
     'notebook-local-update', 'notebook-wordmark', 'notebook-hint-check',

@@ -28,8 +28,8 @@ const reader=asset=>{
  ctx.window=ctx;
  for(const [,attrs,body] of template.matchAll(/<script([^>]*)>([\s\S]*?)<\/script>/g))
    if(!attrs.includes('text/plain'))runInNewContext(body,ctx);
- return (proof,writer='leo')=>ctx.readPublication({
-   raw:'// @displays v1 '+JSON.stringify({writer,enabled:true,entries:[]})+'\n'+root+proof,
+ return (proof,writer='leo',options={})=>ctx.readPublication({
+   raw:'// @displays v1 '+JSON.stringify({writer,enabled:true,entries:[],...options})+'\n'+root+proof,
    ancestors:[]},ctx.ADAEditorModules);
 };
 
@@ -242,6 +242,71 @@ test('Leo reads round role labels on either side of a proof line without adding 
  assert.equal(steps[3].mark.role,'Conclusion');
  assert.equal(steps[4].cmd,'qed');
  assert.ok(!read('Proof. Assume P(Goal). Conclude P(Goal). QED.').rows[3].steps.some(s=>s.mark))
+});
+
+test('Leo keeps proof wording in prose and typesets the individual expressions inside reasons',async()=>{
+ const display=reader('reader-display');
+ // Mark exactly which substrings may participate in display math.
+ const examples=[
+   'Then $y=x$ by substituting $y$ in the place of the first $x$ in $x=x$.',
+   'Substitute $y$ in the place of the first $x$ in $x=x$ to obtain $y=x$.',
+   'Substitute $y$ in the place of the first $x$ in $x=x$.',
+   'From $x=x$, substitute $y$ for the first $x$.',
+   'Citing Assumption 1.',
+   'Substitute $x$ in $y$ in $y=z$ to obtain $x=z$.',
+   'Substitute $x$ in $y$ in $y=z$.',
+   'Use $y=z$ to substitute $y$ in $z$ in $x=y$ to obtain $x=z$.',
+   'Now, substitute $x$ in the place of the second $y$ in $y=y$ to obtain $y=x$.',
+   'We get $y=x$ by replacing the first $x$ with $y$ in $x=x$.',
+   'Since $x=x$, we get $y=x$ by substitution.',
+   'Since $F(y)$ is true, we obtain $F(x)$ by $x=y$.',
+   'But $F(x)$ is the same as $x=z$.',
+   'From $x=x$, by substitution we get $y=x$.',
+   'Since $P(p)$, we obtain $P(p)$ by Assumption 1.',
+   'By Assumption 1, $x=y$.',
+   'By Assumption 1, it follows that $x=y$.',
+   'By Assumption 1, we obtain $x=y$.',
+   'It follows from Assumption 1 that $x=y$.',
+   'Then $x=x$ by reflexivity of equality.',
+   'We have $P(p)$ since $P(p)$.',
+   'Assuming $P(p)$, we get $Q(q)$ by substitution.',
+   '(Conclusion 1) Then $y=x$ by substitution.',
+   'Then $y=x$ by citation.',
+   'Then $y=x$ by using application of inference.',
+   'This shows that $y=x$.'
+ ];
+ for(const renderAll of [false,true])for(const expected of examples){
+   const sentence=expected.replaceAll('$','');
+   const {blocks}=await display('Proof. Suppose x=y. '+sentence+' QED.','leo',{renderAll});
+   // Automatic typesetting may attach a final punctuation mark to a formula.
+   const shown=blocks.flatMap(b=>b.runs||[]).map(r=>r.tex?'$'+r.tex+'$':r.text||'').join('')
+     .replace(/([.,])\$/g,(_,mark)=>'$'+mark);
+   assert.ok(shown.includes(expected),shown)
+ }
+});
+
+test('Local definitions preserve names, grouping, slots and ordinary assumptions',()=>{
+ for(const [sentence,result] of [
+   ['Let F() be x=().','Introduce F(u) = x=u'],
+   ['Define F() = (u=()).','Introduce F(v) = u=v'],
+   ['Define F() = G().','Introduce F(u) = G(u)'],
+   ['Define F(,) = (()=()).','Introduce F(u,v) = u=v'],
+   ['Define F(a,b) = (a=b).','Introduce F(a,b) = a=b'],
+   ['Consider F(t)= (t=z).','Introduce F(t) = t=z'],
+   ['Since F(y) is true, we obtain F(x) by x=y.','Conclude that F(x) from F(y) by substitution with x=y'],
+   ['But F(x) is the same as x=z.','Conclude that x=z from F(x) by definition'],
+ ]){
+   const lines=commands('Proof. Suppose x=y and y=z. '+sentence+' QED.');
+   assert.ok(lines.includes(result),sentence+' '+lines.join(' / '))
+ }
+ for(const sentence of ['Let F() be arbitrary.','Let x be any.','Consider F(x)=y.','Consider P(p).']){
+   const step=read('Proof. '+sentence+' QED.').rows[3].steps[1];
+   assert.equal(step.cmd,'assume',sentence)
+ }
+ for(const sentence of ['Define F(t,t) = (t=x).','Define F(,) = x=().','Define F() = x.']){
+   const step=read('Proof. '+sentence+' QED.').rows[3].steps[1];
+   assert.ok(step.malformed,sentence)
+ }
 });
 
 test('Compound prose stays in manuscript order and has matching publication and editor proof plans',async()=>{

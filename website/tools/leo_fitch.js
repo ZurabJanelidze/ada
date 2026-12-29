@@ -68,8 +68,15 @@ function fitchInterpretation(entry,r,verdict){
  box.dataset.origin=reading.hidden?'ada':'user';
  leoFitchInk(entry,r);
  fitchLineStatus(box,step,r,verdict);
+ // A standalone instruction and its checked result share a single address.
+ // Keep the instruction visible even if the worker could not derive a result.
+ const conclusion=step.compound?.implicitConclusion&&!step.argumentContinuation&&
+   !reading.hidden&&r?.status==='ok'&&!r.gap&&!!r.value;
+ const conversion=!conclusion&&!reading.hidden&&r?.status==='ok'&&r.substitution?.definitionUse;
  const names=fitchInferred(step,r,reading);
- const words=names.length?'Let '+names.join(', ')+' be arbitrary.':'';
+ const words=conclusion?'Conclude '+(r.implicitConclusion||r.value)+'.':
+   conversion?'Conclude '+conversion.result+'.':
+   names.length?'Let '+names.join(', ')+' be arbitrary.':'';
  if(entry.implied?.dataset.words===words&&entry.impliedResult===r){
    fitchLineStatus(entry.implied,step,r,verdict);return
  }
@@ -79,14 +86,29 @@ function fitchInterpretation(entry,r,verdict){
  const extra=el('details','fitchStep fitchImplicit'),head=el('summary'),panel=el('div','fitchDetail');
  extra.dataset.origin='ada';extra.dataset.words=words;
  head.append(icon('chevron-right'),el('span','fitchSentence',words),el('span','fitchNumber','Implicit'));
- panel.append(el('strong','fitchRule','Implicit inputs'),
-   el('div','fitchExplanation','These formulators are introduced by the following assumption. They share its checker address.'));
- const raw=partsOf(r.value),count=r.factParts[0]-1;
- const tokens=raw.slice(0,count).filter((t,i)=>names.includes(spelling(t))||names.includes(spelling(partsOf(r.displayValue||'')[i]||'')));
- if(tokens.length)panel.append(el('code','fitchDeclaration',tokens.map(t=>'['+t+']').join('')));
+ if(conclusion){
+   extra.dataset.conclusion='true';
+   panel.append(el('strong','fitchRule','Implicit conclusion'),
+     el('div','fitchExplanation','The preceding instruction yields this statement. Both share one checker address.'),
+     el('code','fitchDeclaration',r.value))
+ }else if(conversion){
+   const rule=(conversion.direction==='fold'?'Apply':'Expand')+' the definition of '+conversion.formulator;
+   extra.dataset.reason=rule+' to '+conversion.source+'.';
+   panel.append(el('strong','fitchRule',rule),
+     el('div','fitchExplanation','From '+conversion.source+' we obtain '+conversion.result+'.'),
+     el('code','fitchDeclaration',r.substitution.premise))
+ }else{
+   panel.append(el('strong','fitchRule','Implicit inputs'),
+     el('div','fitchExplanation','These formulators are introduced by the following assumption. They share its checker address.'));
+   const raw=partsOf(r.value),count=r.factParts[0]-1;
+   const tokens=raw.slice(0,count).filter((t,i)=>names.includes(spelling(t))||names.includes(spelling(partsOf(r.displayValue||'')[i]||'')));
+   if(tokens.length)panel.append(el('code','fitchDeclaration',tokens.map(t=>'['+t+']').join('')))
+ }
  extra.append(head,panel);
  fitchLineStatus(extra,step,r,verdict);
- box.before(extra);entry.implied=extra
+ if(conclusion)box.after(extra);
+ else box.before(extra);
+ entry.implied=extra
 }
 function fitchLegend(){
  const key=el('div','fitchLegend');
@@ -141,7 +163,7 @@ function fitchSavedReading(view,group,range,page,entries,refresh){
    if(!entries.some(e=>(!e.step.comment||e.step.cmd==='goal')&&!e.step.argumentContinuation&&missing(results.get(e.step.n))))return;
    if(pending&&report===lastResult)return;
    if(report!==lastResult){pending=null;report=lastResult}
-   const cached=languageTranslation(doc);
+   const cached=languageTranslation(doc,group);
    if(cached&&cached.m&&cached.doc===doc){
      for(const {at,step} of leoFitchCommands(cached.plan,group,range).lines){
        const row=cached.m.rows[at];

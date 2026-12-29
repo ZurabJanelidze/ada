@@ -348,6 +348,18 @@ async function sendOpeningEdit(task,prefix){
    if(queued&&ready&&!tokenQuery)performCheck();
    return
  }
+ // While writing a proof, an absent receipt leaves its claim pending.
+ // Never expand a dependency into a second check or retry that proof.
+ if(task.focusClaim!=null){
+   const packet=checkPayload(task,false,prefix);
+   if(confirmations.length){
+     const restored=new Set(confirmations.flatMap(([at])=>at.map(k=>String(prefix.numbers[k]))));
+     packet.deferProofLines=packet.deferProofLines.filter(n=>!restored.has(n));
+     packet.confirmations=confirmations
+   }
+   worker.postMessage(packet);
+   return
+ }
  // A file can travel to a computer with no receipts. Leave independent
  // paragraphs out of the check and retain their statements as ordinary
  // unproved claims. Only the worker can discharge a required premise.

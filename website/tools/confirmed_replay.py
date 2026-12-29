@@ -49,7 +49,7 @@ def _confirmed_fragments(run, lines, numbers, audit, rows, options, groups, repl
         return
     keep = ('kind', 'value', 'status', 'provedBy', 'proofOrigin', 'uses', 'provedDefinition',
             'namingClaim', 'targetValue', 'checkedSteps', 'publicationSteps', 'inheritedUses',
-            'substitution', 'reflexivity')
+            'substitution', 'reflexivity', 'implicitConclusion', 'definitionUse')
     # The draft display can rename private binders or omit search steps.
     # Use the strict branch for both the Python and the observed derivation.
     # _public_support annotates the visible copy from the strict log.

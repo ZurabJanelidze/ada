@@ -138,8 +138,9 @@ function fitchControls(page,proof,view,group,scope,entries,range){
      if(e.step.argumentContinuation)continue;
      e.inferred=results.get(e.step.n)?.leoBoundaries;
      if(!e.inferred?.length)continue;
-     // Implicit formulators belong inside the same scope as the premise.
-     const first=e.implied||e.box;
+     // The scope starts at the first row of the pair. Inferred inputs
+     // precede their premise, inferred conclusions follow their instruction.
+     const first=e.implied&&!e.implied.dataset.conclusion?e.implied:e.box;
      owners.set(first,e);parents.add(first.parentNode)
    }
    let maxDepth=0;
@@ -194,20 +195,20 @@ function fitchControls(page,proof,view,group,scope,entries,range){
      const visible=box.dataset.origin==='user';
      box.hidden=!!(map&&step.argumentContinuation)||(filter==='visible'?!visible:filter==='hidden'&&visible);
      const expanded=filter==='searched'&&searchBlock;
+     const impliedConclusion=implied?.dataset.conclusion&&filter!=='visible';
      if(!box.hidden){
        let code=map&&((expanded?map.prefix.get(step):filter==='visible'&&map.requests.get(step))||map.get(step)||
          (python?'# ':'')+(step.comment?step.raw:'No translation available for this line.'));
        const prefix=filter==='visible'&&map?.before.get(step);
        if(prefix)code=prefix+'\n'+code;
-       show(box,code,reason?justification(e):'')
+       show(box,code,reason&&!impliedConclusion?justification(e):'')
      }
      if(implied){
        implied.hidden=filter==='visible';
-       // The declaration and its premise are one instruction for the
-       // kernel. Label the inferred part without executing it twice.
+       // Only the authored row owns the executable kernel instruction.
        const native=implied.querySelector('.fitchDeclaration')?.textContent;
        const code=map&&(python?'# '+implied.dataset.words:native||implied.dataset.words);
-       if(!implied.hidden)show(implied,code,'')
+       if(!implied.hidden)show(implied,code,reason?(impliedConclusion?justification(e):implied.dataset.reason||''):'')
      }
      if(!searchBlock)continue;
      searchBlock.hidden=!expanded;

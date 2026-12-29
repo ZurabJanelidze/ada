@@ -72,9 +72,13 @@ def install(html, once):
        completed.add(i);
      if(row.waiting||!['compute','prove'].includes(row.cmd))continue;""")
     html = once(html, " }else if(!done.single&&!m.importError){\n   const batch=done.fullCheck,selected=",
-                """ }else if(done.single&&!done.single.automatic&&!m.importError&&store.insertSteps){
+                """ }else if(done.single&&!done.single.automatic&&!m.importError){
    const group=done.meta[done.single.i]?.proofGroup;
-   if(group?.leo&&group.steps.some(s=>s.cmd==='prove')&&
+   if(!group&&done.single.find){
+     const unit=done.layout?.units.find(u=>u.claim===done.single.i);
+     if(unit&&wholeRequest(done.layout,unit)&&startInsertion(done,m,new Set(unit.rows)))return
+   }
+   if(store.insertSteps&&group?.leo&&group.steps.some(s=>s.cmd==='prove')&&
       startInsertion(done,m,new Set(group.steps.map(s=>s.physical))))return
  }else if(!done.single&&!m.importError){
    const batch=done.fullCheck,selected=""")

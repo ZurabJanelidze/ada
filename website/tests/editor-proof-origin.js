@@ -103,14 +103,15 @@ const first=await download();
 strategies=record(first).strategies;
 assert(strategies?.map(s=>s.unit).join()==='7,8','Expected two complete search strategies');
 check(first,'Recheck after Compute all');
-const countUnbadged=()=>Number(find('#nextUnbadged .badgeCount').textContent);
-assert(countUnbadged()===2,'Expected only the handwritten and mixed proofs');
-editor().dispatch({selection:{anchor:0}});
-for(const heading of ['1.9 (manual)','1.10 (mixed)','1.9 (manual)']){
-  click('nextUnbadged');
-  const state=editor().state;
-  assert(state.doc.lineAt(state.selection.main.head).text.includes(heading),'Skipped '+heading);
+function checkManualJumps(){
+  editor().dispatch({selection:{anchor:0}});
+  for(const heading of ['1.9 (manual)','1.10 (mixed)','1.9 (manual)']){
+    click('nextUnbadged');
+    const state=editor().state;
+    assert(state.doc.lineAt(state.selection.main.head).text.includes(heading),'Skipped '+heading);
+  }
 }
+checkManualJumps();
 // The portrait belongs to rendered QEDs, never to the copied source.
 const portraits=()=>[...document.querySelectorAll('#editor .cm-line .adaQedBadge')];
 assert(!portraits().length,'Portrait appeared in the raw source');
@@ -200,7 +201,7 @@ const beforeDelete=source();
 const withoutManual=beforeDelete
   .replace('\nLet x be such that P(x). Conclude P(x). QED.','')
   .replace('\nAssume P(a). Then Q(a). QED.','');
-assert(countUnbadged()===2,'A missing proof counted as unbadged');
+checkManualJumps();
 async function keepProofs(category){
   click('deleteProofs');
   await until(()=>find('#proofKeepList input[type=checkbox]')&&find('#keepNoProofs:enabled'),30000);
@@ -218,13 +219,16 @@ click('cancelDeleteProofs');
 assert(!find('#dialog').open&&source()===beforeDelete,'Cancelling selective deletion changed the draft');
 await keepProofs('Ada');click('confirmDeleteProofs');await until(idle);
 assert(source()===withoutManual,'Selective deletion removed the wrong proofs or statements');
-await until(()=>countUnbadged()===0);
+editor().dispatch({selection:{anchor:0}});
+click('nextUnbadged');
+assert(!editor().state.selection.main.head,'A generated proof or empty statement matched the filter');
 const retained=checkOrigins(await download(),'Selective deletion',generated+'0');
 assert(JSON.stringify(retained.strategies)===JSON.stringify(appended.strategies),'Selective deletion lost a certificate');
 await keepProofs('Ada');
 assert(find('#confirmDeleteProofs').disabled&&source()===withoutManual,'Offered to remove proofs when no eligible proofs remain');
 click('cancelDeleteProofs');
-click('undo');await until(()=>source()===beforeDelete&&countUnbadged()===2&&idle());
+click('undo');await until(()=>source()===beforeDelete&&idle());
+checkManualJumps();
 const restored=checkOrigins(await download(),'Undo selective deletion',generated+'0');
 assert(JSON.stringify(restored.strategies)===JSON.stringify(appended.strategies),'Selective undo lost a certificate');
 

@@ -19,8 +19,8 @@ def install(html, once, *, editor=False):
        add('comment',rich(firstIndent?words.slice(prefix.length):words),{firstIndent});
        break
      }""")
-    # Part headings can start a proof or interrupt it. Count the actual
-    # paragraphs in the proof, independently of those intervening headings.
+    # A proof line continues the same paragraph unless a blank separates
+    # it from an earlier step. The opening square hangs in the margin.
     change(' let proofEnd=-1;', ' let proofEnd=-1,proofBody=false;')
     change('       if(first)proofEnd=proofRanges.get(i);',
            '       if(first){proofEnd=proofRanges.get(i);proofBody=false}')
@@ -29,7 +29,7 @@ def install(html, once, *, editor=False):
    const paragraph=row.paragraph?row.steps?.some(s=>s.cmd!=='qed'):row.cmd!=='proof'&&row.cmd!=='qed';
    if(active.displays.writer==='leo'){
      if(i<=proofEnd&&paragraph){
-       if(proofBody)words='\\adaindent{}'+words;
+       if(proofBody&&i>0&&!rows[i-1].line.text.trim())words='\\adaindent{}'+words;
        proofBody=true
      }
    }else if(!first&&row.paragraph&&paragraph)words='\\adaindent{}'+words;""")
@@ -45,7 +45,7 @@ def install(html, once, *, editor=False):
     anchor = 'function visualDecorations(view){'
     change(anchor, r"""function leoSourceParagraph(rows,i,doc){
  const row=rows[i],group=row.paragraph;
- if(!row.depth||row.cluster||!row.line.text.trim())return false;
+ if(!row.depth||row.cluster||!row.line.text.trim()||!i||rows[i-1].line.text.trim())return false;
  if(!group){
    if(row.cmd==='proof'||row.cmd==='qed'||rows[row.owner]?.cmd!=='proof')return false;
    for(let j=i-1;j>row.owner;j--)if(rows[j].cmd&&rows[j].cmd!=='proof')return true;

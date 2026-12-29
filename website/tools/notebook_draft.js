@@ -78,6 +78,8 @@ function nbSplitBaseline(book,edit,after){
  const previous=edit.dirty&&nbDraftBlock(edit);
  const last=r.lines.at(-1),dy=Math.max(14.74,last.h)+3,y=r.y+r.h+3;
  const x=71+(r.block.indent||1.5)*11,w=524.28-x;
+ // Match print layout immediately on Enter, before the new proof is read.
+ const firstIndent=!book.doc.line(key+1).text.trim(),inset=firstIndent?16.5:0;
  const element=document.createElementNS('http://www.w3.org/2000/svg','g');
  r.element.after(element);
  const square=r.element.querySelector('.nbProofSquare');
@@ -88,8 +90,8 @@ function nbSplitBaseline(book,edit,after){
    r.block={...r.block,runs:r.block.runs.filter(v=>!v.leoEnd)}
  }
  const next={page,key:key+1,x,y,w,h:dy-3,element,size:11,
-   block:{kind:'proof',runs:[],firstIndent:true,indent:r.block.indent,nbFrom:key+1,nbTo:key+1},
-   lines:[{x:x+16.5,y,w:w-16.5,h:dy-3,baseline:y+11,ink:[]}]};
+   block:{kind:'proof',runs:[],firstIndent,indent:r.block.indent,nbFrom:key+1,nbTo:key+1},
+   lines:[{x:x+inset,y,w:w-inset,h:dy-3,baseline:y+11,ink:[]}]};
  for(const p of page.regions){
    if(p.y<=r.y)continue;
    p.y+=dy;

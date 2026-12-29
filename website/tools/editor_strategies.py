@@ -44,7 +44,7 @@ def strategy_records(html, *, standalone=False):
 
     # An expanded proof has a separate check result from the search. Pass
     # only its observed strategy across that boundary, after both succeed.
-    html = once(html, ' finishResult(checked,m);', ''' checked.searchOutcomes=new Map([[i,compactStrategy((compact?.m||m).rows[i+1])]]);
+    html = once(html, ' finishResult(checked,m);', ''' checked.searchOutcomes=new Map([[i,compactStrategy((compact?.m||m).rows[at])]]);
  finishResult(checked,m);''')
     marker = '     active.insertedPython=inserted;'
     html = once(html, marker, marker + '''

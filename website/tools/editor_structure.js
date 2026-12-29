@@ -86,7 +86,6 @@ function manuscriptStructureMarks(state,row,i,visible,ranges){
 }
 function refreshStructureMarks(state){
  const snapshot=liveStructure(state);
- refreshProofCounts(snapshot);
  const holder=$('#manuscriptStructure');
  setStructureBadge(holder,theoryBadge(snapshot,badgeView(state.doc)),'Theory');
  for(const page of editor.dom.querySelectorAll('.fitchPage')){

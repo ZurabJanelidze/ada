@@ -85,7 +85,7 @@ test('the same engine handles free text, spelling errors, multiword keys and hel
     ['How do I confirm a single proof?', 'platform', /Confirm/],
     ['How do I prove the next line?', 'platform', /Then/],
     ['How do I jump to the next unproved result?', 'platform', /arrows beside Proof output/i],
-    ['How do I find the next non-ADA generated proof?', 'platform', /No A beside Proof output/i],
+    ['How do I find the next non-ADA generated proof?', 'platform', /Proof → Next proof without A/i],
     ['How do I find the next unbadged proof?', 'platform', /Next proof without \[ADA\] credit in the reader/i],
     ['Where do I see your reply?', 'platform', /Messages/],
     ['How do I write a proof?', 'technical', /Conclude by/],

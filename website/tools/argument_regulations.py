@@ -9,8 +9,10 @@ def install(html, once):
 
     # In equality substitution 'with Assumption 1' names the equality,
     # whereas in ordinary applications 'with' starts a list of inputs.
+    change('const marker=(at===0||/\\s/.test(s[at-1]))&&/^(?:that|with|calling|by|from|',
+           'const marker=(at===0||/\\s/.test(s[at-1]))&&/^(?:that|with|calling|by|from|using|')
     point = "       if(['with','calling','that'].includes(word))formula=true;"
-    change(point, r"""       if(word==='with'&&r.compound?.justification?.kind==='substitution'&&
+    change(point, r"""       if((word==='with'||word==='using')&&r.compound?.justification?.kind==='substitution'&&
           /^\s+(?:Assumption|Conclusion|Step)\s+\d+\b/i.test(s.slice(at+marker[0].length)))formula=false;
        else if(['with','calling','that'].includes(word))formula=true;""")
     change('function newStep(group,item,physical,ops){', 'function newStep(group,item,physical,ops,rows){')
@@ -105,8 +107,9 @@ def install(html, once):
      }
      tags.sort((a,b)=>a.from+(a.argumentOffset??offset)-b.from-(b.argumentOffset??offset))
    }
-   if(regulation.referenceEnd)for(const t of tags){
-     if(t.from<leading.length+regulation.referenceEnd)t.argumentOffset='Conclude by '.length-'By '.length
+   if(regulation.referenceEnd){
+     item.referenceEnd=leading.length+regulation.referenceEnd;
+     for(const t of tags)if(t.from<item.referenceEnd)t.argumentOffset='Conclude by '.length-'By '.length
    }
    raw=replacement
  }
@@ -155,6 +158,7 @@ def install(html, once):
     change("||cmd==='qed'&&item!==group.parts[", "||cmd==='qed'&&!item.argumentMarker&&item!==group.parts[")
     change(' if(mark?.custom||mark?.title){', r""" if(group.leo){
    step.argumentInput=true;
+   if(item.referenceEnd)step.referenceEnd=item.referenceEnd;
    if(item.compound){step.compound=item.compound;step.argumentProse=true}
    if(goal){
      step.announcement=goal;

@@ -35,7 +35,15 @@ const r=mark.getBoundingClientRect(),clientX=r.left+r.width/2,clientY=r.top+r.he
 document.elementFromPoint(clientX,clientY).dispatchEvent(new MouseEvent('dblclick',
  {clientX,clientY,detail:2,button:0,bubbles:true,cancelable:true}));
 const panel='.leoFitchDialog[open] ',sentence=row=>row.querySelector('.fitchSentence');
-const words=row=>compact(sentence(row)?.textContent||'');
+// Count only visible KaTeX glyphs, excluding the duplicate MathML annotation.
+function letters(row){
+ const root=sentence(row);
+ if(!root)return [];
+ const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT),nodes=[];
+ for(let n;n=walker.nextNode();)if(!n.parentElement.closest('.katex-mathml'))nodes.push(n);
+ return nodes
+}
+const words=row=>compact(letters(row).map(n=>n.textContent).join(''));
 await until(()=>q(panel+'.fitchStep[data-origin=user]'));
 const written=all(panel+'.fitchStep[data-origin=user]').filter(row=>words(row).includes('='));
 assert(written.length===2&&written.map(words).join('')===compact(proof),
@@ -47,8 +55,8 @@ assert(!q(panel+'.fitchStep[data-origin=search]'),'The editor treated substituti
 
 // Equations and the phrases around them may be split across DOM nodes.
 function ink(row,parts){
- const node=sentence(row),walker=document.createTreeWalker(node,NodeFilter.SHOW_TEXT),colors=[];
- for(let t;t=walker.nextNode();)colors.push(...Array(compact(t.textContent).length).fill(getComputedStyle(t.parentElement).color));
+ const node=sentence(row),colors=[];
+ for(const t of letters(row))colors.push(...Array(compact(t.textContent).length).fill(getComputedStyle(t.parentElement).color));
  for(const [word,kind] of parts){
    const at=words(row).indexOf(word),want=getComputedStyle(q(panel+'.fitchLegend .leo'+kind)).color;
    assert(at>=0&&colors.slice(at,at+word.length).every(c=>c===want),'Wrong ink for '+word+' in '+node.innerHTML)
@@ -68,7 +76,9 @@ await until(()=>written.every(code),25000);
 // the particular fresh unary formulator chosen for Leibniz equality.
 assert(/\bAssume\s+\[x\]\[y\]\[\[([^\[\]]+)\[\]\]\[\1\[x\]\]:\[\1\[y\]\]\]/.test(code(assumption)),
  'Wrong premise '+code(assumption));
-assert(/\bConclude\s+\[\[([^\[\]]+)\[\]\]\[\1\[y\]\]:\[\1\[x\]\]\]/.test(code(conclusion)),
+const nativeYX=/\[\[([^\[\]]+)\[\]\]\[\1\[y[₀-₉]*\]\]:\[\1\[x[₀-₉]*\]\]\]/;
+const concludesYX=new RegExp('\\bConclude\\s+'+nativeYX.source);
+assert(concludesYX.test(code(conclusion)),
  'Wrong direct conclusion '+code(conclusion));
 q(panel+'button[data-language=python]').click();
 const replay=()=>all(panel+'.fitchCode').map(n=>n.textContent).join('\n');
@@ -82,22 +92,57 @@ original();
 // application. There is no search budget and no assumed reflexivity.
 const directed='Suppose x=y. Applying Theorem 1.1, we get y=y. Now, substitute x in the place of the second y in y=y to obtain y=x.';
 const forward='Suppose x=y. Then y=x by substituting y in the place of the first x in x=x.';
+const front='Suppose x=y. Substitute y in the place of the first x in x=x to obtain y=x.';
+const implicit='Suppose x=y. Substitute y in the place of the first x in x=x.';
+const transitive='Suppose x=y and  y=z. Use y=z to substitute y in z in x=y to obtain x=z.';
 const second=['Theory 1 (Directed replacement).',
  'Theorem 1.1 (reflexivity of equality). For any x, x=x.',
  'Proof. Let x be any. \\+ Assuming F(x), we get F(x). \\- Then x=x. QED.',
  'Theorem 1.2. For any x, y, if x=y then y=x.','Proof. '+directed+' QED.',
- 'Theorem 1.3. For any x, y, if x=y then y=x.','Proof. '+forward+' QED.'].join('\n');
+ 'Theorem 1.3. For any x, y, if x=y then y=x.','Proof. '+forward+' QED.',
+ 'Theorem 1.4. For any x, y, if x=y then y=x.','Proof. '+front+' QED.',
+ 'Theorem 1.5. For any x, y, if x=y then y=x.','Proof. '+implicit+' QED.',
+ 'Theorem 1.6. For any x, y, z, if x=y and y=z then x=z.','Proof. '+transitive+' QED.'].join('\n');
 const replacement=new DataTransfer();
-replacement.items.add(new File(['// @displays v1 {"writer":"leo","enabled":true,"entries":[]}\n'+second],
+replacement.items.add(new File(['// @displays v1 {"writer":"leo","enabled":true,"renderAll":true,"entries":[]}\n'+second],
  'Replacement.ada',{type:'text/plain'}));
 upload.files=replacement.files;await upload.onchange({target:upload});await until(idle);
 mode.value='notebook';mode.dispatchEvent(new Event('change'));
-await until(()=>all('.nbProofStart').length===3,25000);
+await until(()=>all('.nbProofStart').length===6,25000);
+// Inspect actual print runs, independent of ordinary wrapping. Words in
+// the reason must remain prose, even when automatic math is enabled.
+function substitutionRuns(proof,expected){
+ const block=all('.nbPaper>svg>g').find(g=>compact(g.textContent)===compact(proof));
+ assert(block,'Missing Notebook proof '+proof);
+ const runs=[];
+ for(const node of block.querySelectorAll('text')){
+   const text=compact(node.textContent);
+   if(!text)continue;
+   const kind=node.nbMath?'math':node.nbText?'prose':'unknown';
+   if(runs.at(-1)?.kind===kind)runs.at(-1).text+=text;
+   else runs.push({kind,text})
+ }
+ assert(runs.length===expected.length&&runs.every(({kind,text},i)=>
+   kind===(i%2?'math':'prose')&&text===compact(expected[i])),
+   'Wrong Notebook prose and math in '+proof+' '+JSON.stringify(runs))
+}
+function checkPaper(){
+ substitutionRuns(transitive,['Suppose','x=y','and','y=z','. Use','y=z','to substitute','y',
+   'in','z','in','x=y','to obtain','x=z','.']);
+ substitutionRuns(forward,['Suppose','x=y','. Then','y=x','by substituting','y',
+   'in the place of the first','x','in','x=x','.']);
+ substitutionRuns(front,['Suppose','x=y','. Substitute','y','in the place of the first','x',
+   'in','x=x','to obtain','y=x','.']);
+ substitutionRuns(implicit,['Suppose','x=y','. Substitute','y','in the place of the first','x',
+   'in','x=x','.'])
+}
+checkPaper();
 limit.value='0';
 for(const type of ['input','change'])limit.dispatchEvent(new Event(type,{bubbles:true}));
 q('#run').click();await until(idle,30000);await wait(400);
-assert(all('.nbVerdict[data-state="confirmed"]').length===3,
+assert(limit.value==='0'&&all('.nbVerdict[data-state="confirmed"]').length===6,
  'Directed substitution failed '+all('.nbWarning,.nbVerdict').map(n=>n.title).join(' / '));
+checkPaper();
 const secondMark=all('.nbProofStart')[1];secondMark.scrollIntoView({block:'center'});await wait(80);
 const box=secondMark.getBoundingClientRect(),px=box.left+box.width/2,py=box.top+box.height/2;
 document.elementFromPoint(px,py).dispatchEvent(new MouseEvent('dblclick',
@@ -125,4 +170,30 @@ q(panel+'.fitchReasonToggle').click();
 const forwardReason=forwardRows[1].querySelector('.fitchReasonText')?.textContent;
 assert(/first occurrence of x/.test(forwardReason)&&!/in reverse/.test(forwardReason),'Wrong direction in Fitch '+forwardReason);
 assert(!q(panel+'.fitchStep[data-origin=search]')&&view.state.doc.toString()===second,'Changed forward proof');
-return {direct:true,unchanged:true,reason,expressions:true,python:true,directedReason,forwardReason}
+q(panel+'.leoFitchClose').click();await until(()=>!q('.leoFitchDialog'));
+
+// The instruction stays on the white row. Only the inferred conclusion
+// belongs to the gray row, and it must yield the same formal deduction.
+const implicitMark=all('.nbProofStart')[4];implicitMark.scrollIntoView({block:'center'});await wait(80);
+const bounds=implicitMark.getBoundingClientRect(),ix=bounds.left+bounds.width/2,iy=bounds.top+bounds.height/2;
+document.elementFromPoint(ix,iy).dispatchEvent(new MouseEvent('dblclick',
+ {clientX:ix,clientY:iy,detail:2,button:0,bubbles:true,cancelable:true}));
+await until(()=>q(panel+'.fitchStep[data-origin=user]'));
+const shownRows=origin=>all(panel+'.fitchStep[data-origin='+origin+']').filter(row=>row.getClientRects().length);
+assert(!q(panel+'.fitchStep[data-origin=search]'),'A standalone substitution triggered search');
+q(panel+'button[data-filter=visible]').click();
+const authored=shownRows('user').filter(row=>words(row).includes('='));
+assert(!shownRows('ada').length&&authored.map(words).join('')===compact(implicit),
+ 'Visible steps must be exactly what was written '+authored.map(words));
+ink(authored.at(-1),[['Substitute','Instruction'],['first','Instruction'],['x=x','Expression']]);
+q(panel+'button[data-filter=hidden]').click();
+const derived=shownRows('ada').filter(row=>words(row).includes('y=x'));
+assert(!shownRows('user').length&&derived.length===1,'Expected one inferred y=x in '+shownRows('ada').map(words));
+q(panel+'button[data-language=ada]').click();
+await until(()=>code(derived[0]),25000);
+assert(nativeYX.test(code(derived[0])),'Wrong inferred conclusion '+code(derived[0]));
+q(panel+'button[data-filter=searched]').click();
+await until(()=>code(authored.at(-1)),25000);
+assert(concludesYX.test(code(authored.at(-1))),'Wrong standalone substitution command '+code(authored.at(-1)));
+assert(view.state.doc.toString()===second,'The inferred conclusion leaked into the manuscript');
+return {direct:true,unchanged:true,reason,expressions:true,python:true,directedReason,forwardReason,implicit:true}

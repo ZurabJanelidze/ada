@@ -39,9 +39,6 @@ def uniform_ui(html):
   <button id="assignBadges" title="Inspect the manuscript and assign badges without searching or changing proof verdicts." aria-haspopup="dialog"><i data-i="list-checks"></i><span>Assign badges</span></button>
 """)
     insert("'proofOptions','Proof',[", after="'badgeSearchControl','assignBadges',")
-    insert('        <button type="button" disabled id="nextUnbadged"', before="""        <button type="button" hidden id="nextUnsaturated" aria-label="Next unsaturated line"><i data-i="circle-dashed"></i><span class="uniformLabel">Unsaturated</span><span class="uniformCount"></span></button>
-        <button type="button" hidden id="nextNonuniform" aria-label="Next non-uniform line"><i data-i="triangle-alert"></i><span class="uniformLabel">Non-uniform</span><span class="uniformCount"></span></button>
-""")
     insert("const afterSearchToggle=$('#checkAfterSearch');", before=js + '\n')
     insert('<span class="linecount"></span>', before='<span id="manuscriptStructure"></span>')
     insert('sourceProofState,statuses,verification,numbering,', after='structureState,')
@@ -101,7 +98,7 @@ def uniform_ui(html):
     insert(' <h3>Formulator clashes</h3>', before=""" <h3>Saturation and uniformity</h3>
  <p>Use <b>Show [ADA] expression</b> to inspect the current expression. From v60 onward, disregard the empty brackets of one declaration of each local formulator in its scope, wherever that declaration occurs. The number of remaining empty bracket pairs is the <b>order</b>. An expression is <b>saturated</b> exactly when this number is zero. With earlier kernels the declaration must be directly on a statement line or directly among the premises or conclusions of an inference.</p>
  <p>A <b>uniform</b> expression fills the same places at every use of each formulator in its scope. For example, if <code>P()</code> is already declared, <code>M(P(),P())</code> is uniform but unsaturated. In <code>M(P(),P(a))</code> the two uses disagree, so the expression is neither. From v58 onward, the checker treats free slots in a plain template as filled by the supplied arguments. In v57, a positional template must reserve the same places consistently to be uniform.</p>
- <p>Use <b>Proof → Assign badges</b> to scan the current manuscript and its proofs, including folded proofs. From v60 onward an argument is saturated exactly when its complete expression and every replacement supplied in its deductions are saturated. This includes all subarguments. Proof verdicts stay unchanged. Click a marked line number for details, or use the <b>Unsaturated</b> and <b>Non-uniform</b> counts to move between lines. One line can appear in both counts.</p>
+ <p>Use <b>Proof → Assign badges</b> to scan the current manuscript and its proofs, including folded proofs. From v60 onward an argument is saturated exactly when its complete expression and every replacement supplied in its deductions are saturated. This includes all subarguments. Proof verdicts stay unchanged. Click a marked line number for details, or choose <b>Next unsaturated line</b> or <b>Next non-uniform line</b> from the <b>Proof</b> menu.</p>
  <p>The badge combines three independent facts. <b>S</b> means saturated. Its number is the greatest number of argument occurrences passed on by one replacement, counting repetition. The number is zero when there are none. Read each replacement from left to right and list the original positions of the arguments it uses. <b>I0</b> means every list is empty or contains all argument positions once in their original order. Otherwise, <b>I1</b> means every list is strictly increasing. If that fails, <b>I2</b> means no list repeats a position. A repeated position removes the I qualifier. <b>A</b> means Ada generated every proof in question. Both the I qualifier and A can appear without S.</p>
  <p>In <b>Proof → Required badge</b>, turn on <b>S</b> to require saturation. Enter a maximum number of argument occurrences per replacement, or leave it blank for no numerical limit. Move the slider to <b>I0</b>, <b>I1</b> or <b>I2</b> to require the corresponding restriction. <b>Off</b> removes the I restriction. The slider works with S on or off. To request <b>S2I1A</b>, turn on S, enter 2 and select I1. Stronger badges also qualify. The proof displays the badge it actually earns.</p>
  <p>These settings apply to all new searches, including parallel streams. With S off, Leo, Anna, Cole, Lisa and Tess can consider non-uniform proofs. Jake and Iris always require saturation. The settings leave existing proofs and their verdicts unchanged.</p>
@@ -186,10 +183,7 @@ def uniform_ui(html):
    if(update.startState.field(structureState)!==update.state.field(structureState)||
       update.transactions.some(t=>t.effects.some(e=>e.is(proofVerdicts)||e.is(originRedraw))))
      refreshStructureMarks(update.state);
-   if(update.docChanged)scheduleStructure();
-   if(update.startState.field(statuses)!==update.state.field(statuses))refreshUniformity(update.state);""")
-    insert("   else editor=new EditorView({state,parent:$('#editor')});",
-           after='\n   refreshUniformity(state);')
+   if(update.docChanged)scheduleStructure();""")
 
     # A scan is a read-only replay. Bypass the automatic find/insert and
     # confirmation paths, even with 10-hour proof search enabled.

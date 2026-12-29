@@ -74,6 +74,7 @@ function leoCandidate(state,rows,group,style,expected){
  return {rows:parsed.rows,doc,group:next,changes}
 }
 function leoReadingBlocks({rows,group,doc}){
+ const scope=stepContext(rows,group);
  const blocks=[],first=group.attached?nbFirstProofRow(group):null;
  let opening=false;
  for(let i=group.start;i<=group.end;i++){
@@ -102,8 +103,8 @@ function leoReadingBlocks({rows,group,doc}){
      }
      if(bullet&&s.from===bullet.from){runs.push({text:'• '});at+=bullet.level+1}
      if(s.comment||!env)continue;
-     const marks=s.mark?[{...s.mark,cls:'label'}]:[];
-     for(const span of visualSpans(s.raw,expressionMask(s.raw,marks),env,marks)){
+     const marks=readerUnit(rows,i,s,scope)?.marks||[];
+     for(const span of leoSeparatedSpans(s.raw,marks,env,leoLiteralSpans)){
        if(!span.tex||start+span.from<at)continue;
        literal(start+span.from);
        runs.push({tex:span.tex});at=start+span.to

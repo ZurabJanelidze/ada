@@ -421,20 +421,52 @@ def reading_trace(code, once):
                     skipped.append(entry)""")
 
 
+def install_reason_only(code, once):
+    # The result of a standalone instruction is read off the checked
+    # deduction. Do not silently select one of several matching inputs
+    # or fall back to a partially applied rule in place of a missing fact.
+    signature = 'def _word_match(A, rule, provided, target=None, premises=None, outputs=(), *, accept=None):'
+    code = once(code, signature, signature.replace('accept=None', 'accept=None, unique=False'))
+    code = once(code, '            if _FIRST_VALID:\n                if accept is None or accept(values):',
+                '            if _FIRST_VALID and not unique:\n                if accept is None or accept(values):')
+    marker = """    parts = ada.components(rule)
+    if len(parts) != 1 or not ada.isInf(parts[0]):
+        if len(parts) > 1:"""
+    code = once(code, marker, """    parts = ada.components(rule)
+    implicit = refs.argument_input and target is None and annotation is None and suggest is None
+    if len(parts) != 1 or not ada.isInf(parts[0]):
+        # "By Axiom 1.2." can refer to a fact rather than an inference.
+        if implicit and len(parts) == 1 and not specialise and evidence is None and len(clauses) == 1:
+            return A.restate(rule)
+        if len(parts) > 1:""")
+    marker = '        required = target is not None or evidence is not None or None in values or bool(outputs)'
+    code = once(code, marker, marker.replace('required = ', 'required = implicit or '))
+    marker = 'values = _word_match(A, rule, values, wanted, evidence, outputs)'
+    return once(code, marker, marker[:-1] + ', unique=implicit)')
+
+
 def install_equality(code, once):
+    code = once(code, '(by|from|with|calling|for)', '(by|from|with|calling|for|using)')
     runtime = Path(__file__).with_name('equality_substitution.py').read_text(encoding='utf-8')
     marker = 'def _word_conclude('
     code = once(code, marker, runtime + '\n\n' + marker)
     marker = """                elif kind in ('conclude', 'theorem'):
                     try:
                         if deduce:"""
-    code = once(code, marker, marker.replace('if deduce:', """if (kind == 'conclude' and not deduce and body[:5].lower() == 'that '
+    code = once(code, marker, marker.replace('if deduce:', """if (kind == 'conclude' and not deduce and body[:5].lower() in ('that ', 'from ')
                                 and _EQUALITY_REASON.search(body)):
-                            value = _checked_equality(A, body, refs, row)
+                            value = _checked_equality(frame, body, refs, row)
                         elif deduce:"""))
     if 'def _language_rows(' in code:
+        # A reason alone uses the ordinary verified command with no target.
+        # Its reading is display metadata, never a new premise or proof step.
+        marker = '                            value = _checked_conclusion(A, body, refs, B, named, annotation, report=input_report)'
+        code = once(code, marker, marker + '''
+                            if (kind == 'conclude' and refs.argument_input and not annotation
+                                    and body.lower().startswith(('by ', 'from '))):
+                                row['implicitConclusion'] = _result_words(value, refs) or str(value)''')
         code = once(code, "'message', 'ignoredProse')",
-                    "'message', 'ignoredProse', 'substitution', 'reflexivity')")
+                    "'message', 'ignoredProse', 'substitution', 'reflexivity', 'implicitConclusion')")
     return code
 
 
@@ -500,7 +532,10 @@ def install(html, once, *, goals=True):
     if goals:
         code = expression_boundaries(code, once)
         code = goal_entries(code, once)
+        code = install_reason_only(code, once)
         code = install_equality(code, once)
+        from leo_local_definitions import install as local_definitions
+        code = local_definitions(code, once)
     if goals and 'def _language_rows(' in code:
         code = reading_trace(code, once)
     compile(code, 'ada_editor_engine.py', 'exec')

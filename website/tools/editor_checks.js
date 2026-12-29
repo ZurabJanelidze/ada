@@ -1,8 +1,55 @@
 // Keep actual edit positions through the debounce. Aligning identical
 // unnamed theorems by their statements alone can pair the wrong proofs.
 let editedRequests=new Set();
+// The caret may move during the debounce. Remember a one-proof edit
+// without building a verification plan on each keystroke.
+const proofEdits=new WeakMap();
+function checkCaretLine(state=editor.state){
+ const edit=notebook?.edit;
+ if(edit&&!edit.field&&notebook.doc===state.doc)return edit.key;
+ return state.doc.lineAt(state.selection.main.head).number-1
+}
+function proofAtLine(layout,line){
+ const row=layout.meta[line];
+ if(!row)return;
+ const g=row.paragraph;
+ if(g?.attached)return layout.units.find(u=>u.claim===g.claim);
+ if(g||row.cmd==='proof'||row.depth){
+   const cell=layout.plan.map[line],at=cell?.block?.begin??cell?.at;
+   return layout.units[layout.owner[at]]
+ }
+}
+function trackProofFocus(update,meta){
+ if(applying)return;
+ const state=update.state;
+ let line,group;
+ update.changes.iterChangedRanges((_a,_b,from,to)=>{
+   const first=state.doc.lineAt(from).number-1,last=state.doc.lineAt(to).number-1;
+   const g=meta[first]?.paragraph;
+   if(!g||g!==meta[last]?.paragraph||group&&g!==group)line=null;
+   else if(line!==null){line=first;group=g}
+ });
+ if(line!=null)proofEdits.set(state.doc,line);
+ cancelOtherAutoCheck(state,meta,line)
+}
+function cancelOtherAutoCheck(state,meta,line){
+ const task=running;
+ if(!task||task.manual||task.single&&!task.single.automatic||task.batch||task.proposal||
+    task.plan||task.polish||task.discovery||task.shorter||task.comparison||task.pythonReplay)return;
+ const rows=meta||structure(state.doc).rows;
+ const group=rows[checkCaretLine(state)]?.paragraph||rows[line]?.paragraph;
+ if(!group||task.focusClaim===group.claim||task.single?.i===group.claim)return;
+ // Stop the old worker itself, not just its progress indicator. Do so
+ // outside the current CodeMirror transaction, before the next reply.
+ queueMicrotask(()=>{
+   if(running!==task)return;
+   boot();
+   if(!queued){busy(false);setVerification()}
+ })
+}
 function trackRequests(update,meta){
  if(applying){editedRequests.clear();return}
+ trackProofFocus(update,meta);
  const doc=update.state.doc;
  editedRequests=new Set(Array.from(editedRequests,pos=>update.changes.mapPos(pos,-1)));
  update.changes.iterChangedRanges((_a,_b,from,to)=>{
@@ -17,6 +64,66 @@ function trackRequests(update,meta){
      }
    }
  })
+}
+// Reading an earlier statement is enough to establish its vocabulary.
+// Only a matching worker handle or verified receipt can supply its proof.
+function otherProofLines(layout,focus,end){
+ const lines=[];
+ for(const u of layout.units){
+   if(u===focus)continue;
+   const skip=u.kind==='proof'||isSearch(u.kind)?u.at:u.body;
+   for(const k of skip)if(k<end)lines.push(String(layout.plan.numbers[k]))
+ }
+ return lines
+}
+function focusedPrefix(task,unit){
+ const {plan}=task.layout;
+ task.prefixEdits=new Set([unit.index]);
+ let end=0;
+ for(const k of unit.at)end=Math.max(end,k+1);
+ return {...plan,lines:plan.lines.slice(0,end),numbers:plan.numbers.slice(0,end)}
+}
+function dispatchFocusedCheck(task,force){
+ if(task.pythonReplay||force?.uniformOnly)return false;
+ const {layout}=task;
+ const unit=proofAtLine(layout,checkCaretLine())||
+   (!force&&proofAtLine(layout,proofEdits.get(editor.state.doc)));
+ if(!unit)return false;
+ task.focusClaim=unit.claim;
+ task.fullCheck=false;
+ busy(true);
+ const base=currentBase();
+ if(base&&base.worker===worker&&sent&&sent.importSet===importSet&&sent.boolean===active.boolean){
+   const job=localChanges(base,layout),{diff}=job;
+   if(!diff.removed.size&&!diff.statements.size&&[...diff.proofs].every(i=>i===unit.index)){
+     // Dependent verdicts may change while this proof is being repaired.
+     // None of those proofs is part of this check.
+     job.dirty=new Set([unit.index]);
+     job.includeOpen=true;
+     const packet=localPacket(job);
+     if(packet){
+       task.local=job;
+       worker.postMessage(checkPayload(task,false,packet));
+       return true
+     }
+   }
+ }
+ const prefix=focusedPrefix(task,unit);
+ if(!task.boolean)sendOpeningEdit(task,prefix);
+ else worker.postMessage(checkPayload(task,false,prefix));
+ return true
+}
+function scopeFocusedCheck(task,message,plan){
+ if(task.focusClaim==null)return;
+ const unit=task.layout.units.find(u=>u.claim===task.focusClaim);
+ if(!task.local)message.deferProofLines=otherProofLines(task.layout,unit,plan.lines.length);
+ const allowed=new Set(unit.at.map(k=>String(task.layout.plan.numbers[k])));
+ message.searchLines=(message.searchLines||[]).filter(n=>allowed.has(n));
+ for(const n of Object.keys(message.replayLines||{}))if(!allowed.has(n))delete message.replayLines[n];
+ if(task.manual&&!task.plan){
+   message.searchLines=unit.at.filter(k=>/^(Prove|Compute|Similarly)\b/i.test(task.layout.plan.lines[k].trimStart()))
+     .map(k=>String(task.layout.plan.numbers[k]))
+ }
 }
 // Cache just the presentation for this edit. The verifier still works
 // from the last checked snapshot and its own dependency graph.

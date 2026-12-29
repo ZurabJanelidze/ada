@@ -349,7 +349,8 @@ function nbKeepEmptyLines(model,doc,rows,hidden,edit){
    const proof=edit?.key===i?edit.context.inside:inside;
    const prior=blocks[at-1];
    const indent=proof?Math.min(10,1.5*(row.depth||1)):0;
-   const firstIndent=proof?prior?.kind==='proof'&&rows[prior.nbFrom]?.cmd!=='proof':
+   const firstIndent=proof?prior?.kind==='proof'&&rows[prior.nbFrom]?.cmd!=='proof'&&
+     (!leo||i>0&&!rows[i-1].line.text.trim()):
      !leo||prior?.kind==='comment';
    const block={kind:proof?'proof':'comment',nbBlank:true,nbFrom:i,nbTo:i,indent,firstIndent,runs:[{break:true}]};
    // A separate QED shares the last printed baseline. With a gap before
@@ -604,7 +605,8 @@ class Notebook{
          let j=at-1;
          while(model.blocks[j]?.kind==='proofHeading')j--;
          const prior=model.blocks[j];
-         firstIndent=prior?.kind==='proof'&&rows[prior.nbFrom]?.cmd!=='proof'
+         firstIndent=prior?.kind==='proof'&&rows[prior.nbFrom]?.cmd!=='proof'&&
+           (!leo||i>0&&!rows[i-1].line.text.trim())
        }
        const indent=proof?Math.min(10,1.5*(rows[i]?.depth||1)):0;
        const runs=endMark?[{break:true},endMark]:[{text:text||'·'}];
@@ -1109,8 +1111,9 @@ class Notebook{
        // on paper. Resolve the control from the underlying claim instead.
        const written=claim&&(!!row.proofGroup?.attached||!!(unit?.body.length&&!wholeRequest(view.layout,unit))||
          !!inlineProofSpans(rows,i)?.length);
+       const searchOnly=!!(unit&&wholeRequest(view.layout,unit));
        const removeLabel=written?displayNumbering(rows).citation(row,resultLabel(row)):'';
-       const sig=JSON.stringify([i,row.n,tex,comment,removeLabel,structureValue,code,verdict?.message,reason,pendingProof,phase,cert,proofSeal,score?.key,depths]);
+       const sig=JSON.stringify([i,row.n,tex,comment,removeLabel,searchOnly,structureValue,code,verdict?.message,reason,pendingProof,phase,cert,proofSeal,score?.key,depths]);
        if(r.signature===sig)continue;
        r.signature=sig;
        r.left.replaceChildren();r.right.replaceChildren();
@@ -1155,7 +1158,7 @@ class Notebook{
          const label=phase==='searching'?'Searching':'Checking';
          r.right.append(el('span','nbPhase',label+'…'))
        }else if(code){
-         const short={confirmed:'✓',dependent:'Pending'}[code]||(written?'Confirm':'Find proof');
+         const short={confirmed:'✓',dependent:'Pending'}[code]||(written&&!searchOnly?'Confirm':'Find proof');
          const title=[short,proofBadgeLabels[code],verdict?.message].filter(Boolean).join(' · ');
          const b=nbButton(short,title,()=>{
            if(code==='confirmed')inspectCheck(r.key+1);

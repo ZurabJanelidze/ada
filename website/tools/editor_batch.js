@@ -325,8 +325,7 @@ function batchParagraph(result,start,step,meta){
  const computed=computedSteps(result);
  if(!computed)return;
  const parts=writtenProofRows(computed,result,start,step,meta);
- if(parts.length&&!parts.some(p=>/^(?:Prove|Compute|Then)\b|\.{3}$/i.test(p.text)))
-   return paragraphText(parts)
+ return searchParagraph(parts,meta[start]?.paragraph)
 }
 // Send a growing prefix, ending at the proof link. The worker reuses its
 // checked prefix and rolls back the temporary search when replaying the text.

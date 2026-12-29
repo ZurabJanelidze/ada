@@ -140,7 +140,13 @@ function etTarget(position){
      ['proof','prooflink','inherit','qed'].includes(s.cmd)){
    range={from:at,to:at,readOnly:true}
  }else{
-   range=etProofRange(rows,step,etSentenceRange(rows,i,step));
+   if(step?.compound?.implicitConclusion){
+     // Only the supplied operands have editable source coordinates.
+     const c=step.compound,j=c.justification,terms=[...j?.terms||[],...j?.inputs||[]];
+     const base=step.from+c.reasonFrom,pos=at-base;
+     const term=terms.find(t=>t.from<=pos&&pos<=t.to)||terms.find(t=>t.raw===j.source)||terms[0];
+     range=term?{from:base+term.from,to:base+term.to}:{from:at,to:at,readOnly:true}
+   }else range=etProofRange(rows,step,etSentenceRange(rows,i,step));
    if(step?.argumentInput)range.leoProof=true;
    if(step||row.depth){
      caption=stepSourceLabel(rows,s)||({assume:'Assumption',conclude:'Conclusion'})[s.cmd]||'Proof step'

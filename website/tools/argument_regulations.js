@@ -243,11 +243,6 @@ function leoArgumentPhrase(masked,group,item,mark,rows){
  const text=masked.trimStart();
  if(!text||item.comment||item.argumentMarker||item.argumentContinuation)return;
  if(item.compound)return leoCompoundPhrase(item,group,rows);
- // A method without a result must not continue the last assumption.
- if(/^[A-Z]/.test(text)&&/\b(?:substitut(?:e|ing|ion)|replac(?:e|ing|ement))\b/i.test(text)&&
-    leoClauseAt(text,leoReasonMask(text),0)?.role==='reason'&&leoDirectedSubstitution(text.replace(/\.$/,''),'')){
-   return {role:'conclude',phrase:'Conclude .',error:'State the result of the substitution, for example “to obtain y=x”.'}
- }
  const recap=masked.match(leoRecapLead);
  if(recap){
    const tail=masked.slice(recap[0].length).replace(/^\s*:?\s*/,'');
@@ -309,7 +304,7 @@ function leoArgumentCommand(step,text){
  if(step.choice||step.rest||step.easy)return text;
  // Unqualified “by Conclusion 1” can cite a rule or repeat its
  // established value. Explicit “applying” and “restating” stay strict.
- if(step.compound?.justification?.localApplication)return text+'\uFE01';
+ if(step.compound?.implicitConclusion||step.compound?.justification?.localApplication)return text+'\uFE01';
  if(text.includes(';')||/\b(?:for every|there (?:do not )?exist|the Law of Excluded Middle|always holds)\b/i.test(text))return text+'\uFE01';
  // Keep plain formulator applications and known logical phrases on the
  // established path. An unknown word around a formula requests the scoped

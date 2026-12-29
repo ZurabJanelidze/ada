@@ -17,7 +17,7 @@ Worker.prototype.postMessage=function(packet,...args){
     labels.push(find('.proofProgress').textContent);
     // Fail only the rendered paragraph. The compact proof is checked normally.
     if(reject&&passes.length>=3){
-      const i=packet.lines.findIndex(s=>/^Conclude [\p{L}][\p{L}\d']*\(\p{L}[\p{L}\d']*\)$/u.test(s));
+      const i=packet.lines.findIndex(s=>/^Conclude [\p{L}][\p{L}\p{N}']*\(\p{L}[\p{L}\p{N}']*\)$/u.test(s));
       if(i>=0){
         attempts++;
         const lines=packet.lines.slice();
@@ -56,7 +56,7 @@ async function regenerate(fail){
   // and require the original wording of the theorem and all following lines.
   let written='The proof is easy.';
   if(!fail){
-    const match=view.state.doc.line(3).text.match(/^Let (\p{L}[\p{L}\d']*) be arbitrary\. Let (\p{L}[\p{L}\d']*)\(\) be such that/u);
+    const match=view.state.doc.line(3).text.match(/^Let (\p{L}[\p{L}\p{N}']*) be arbitrary\. Let (\p{L}[\p{L}\p{N}']*)\(\) be such that/u);
     assert(match,'No binders in the regenerated proof');
     const [,variable,predicate]=match;
     written=proof.replaceAll('x',variable).replaceAll('F(',predicate+'(');

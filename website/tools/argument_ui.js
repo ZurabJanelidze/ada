@@ -248,6 +248,7 @@ function leoCatalogueHelp(){
  const combinations=Object.entries(leoSentenceTemplates).map(([key,sample])=>[
    title(key),[
      key.includes('assume')?'Fitch puts the assumption first.':'',
+     !key.includes('conclude')&&!key.includes('goal')?'The instruction alone gives a hidden, checked conclusion. Supply any inputs the rule needs.':
      key.includes('goal')?'The goal is a note. A reason guides a later proof request.':
        key.includes('reason')?'The reason belongs to the conclusion.':'The conclusion follows the assumption.'
    ].filter(Boolean).join(' '),sample,'combination template'
@@ -255,6 +256,14 @@ function leoCatalogueHelp(){
  for(const [key,...examples] of leoBareTemplates)for(const sample of examples)
    combinations.push([title(key)+' · '+leoCitationWords.find(word=>sample.toLowerCase().split(' ').includes(word.toLowerCase()))+' without “we have”',
      'A direct citation gives this expression the role of a conclusion, even after an assumption.',sample]);
+ combinations.push(['Local theorem-definition','Introduce a new formulator in this argument. Empty slots stand for distinct inputs.','Let F() be x=().'],
+   ['Local theorem-definition · named input','The same input can occur several times on the right.','Define F(t) = (x=t).'],
+   ['Local theorem-definition · Consider','Enclose the defining expression in parentheses.','Consider F(t) = (t=z).'],
+   ['Substitution from a definition','Check the premise by the local definition, then use the cited equality.','Since F(y) is true, we obtain F(x) by x=y.'],
+   ['Expand a local definition','Check the two expressions against the definition.','But F(x) is the same as x=z.']);
+ combinations.push(['Reason · substitution','The computed conclusion appears in gray in Fitch. Count matching terms from left to right.','Substitute y in the place of the first x in x=x.'],
+   ['Reason · replacement','The statement after the second “in” and the stated result determine which term changes.','Use y=z to substitute y in z in x=y to obtain x=z.'],
+   ['Reason · citation','Repeat the cited line as a hidden conclusion.','Citing Assumption 1.']);
  for(const [name,sample] of leoMethodTemplates)
    combinations.push([name,'Count occurrences of the term from left to right, starting at 1. The equality and the selected replacement must produce exactly the written result.',sample]);
  return [{title:'Clause forms',items:[...forms,...labels]},{title:'Combination templates',items:combinations}]

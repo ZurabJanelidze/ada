@@ -85,9 +85,11 @@ try{
  choose(injection,3);
  assert(badges()[0].dataset.state==='confirmed','Filter changed an existing proof');
  await until(()=>window.adaCurrentStructure()?.structure==='U',30000);
- const counter=name=>id(name).querySelector('.badgeCount').textContent;
- assert(counter('nextUnbadged')==='0'&&counter('nextUnsaturatedProof')==='1'&&
-   window.adaCurrentStructure()?.saturationBadge==='I0','An ADA-generated unsaturated I0 proof went into the wrong selection');
+ function checkGenerated(){
+   const report=window.adaCurrentStructure();
+   assert(report.adaGenerated&&report.saturationBadge==='I0','Expected an ADA-generated unsaturated I0 proof')
+ }
+ checkGenerated();
  const generated=window.adaCurrentStructure().source;
  click('deleteProofs');
  const keep=id('proofKeepList').querySelector('input[type=checkbox][value="I0A"]');
@@ -98,10 +100,10 @@ try{
  click('confirmDeleteProofs');
  await until(()=>window.adaCurrentStructure()&&idle(),30000);
  assert(window.adaCurrentStructure().source===generated.split('\n').slice(0,4).join('\n')&&
-   counter('nextUnsaturatedProof')==='0','Deletion removed the statement or left the generated proof behind');
+   !window.adaCurrentStructure().adaGenerated,'Deletion removed the statement or left the generated proof behind');
  click('undo');
  await until(()=>window.adaCurrentStructure()?.source===generated&&idle(),30000);
- assert(counter('nextUnbadged')==='0'&&counter('nextUnsaturatedProof')==='1','Undo lost the generated proof or its badge');
+ checkGenerated();
  await open(['Theory 1 (Batch).','Formulators 1.1. P(), Q(), R(), a.',
    'Axiom 1.2. P(a).','Axiom 1.3. For any x, if P(x) then Q(x).','Axiom 1.4. For any x, if P(x) then R(x).',
    'Theorem 1.5. Q(a).','Theorem 1.6. R(a).'].join('\n'));

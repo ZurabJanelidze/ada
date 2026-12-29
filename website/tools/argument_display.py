@@ -1,4 +1,5 @@
 """Render Leo's argument controls through the shared manuscript model."""
+from pathlib import Path
 
 
 def install(html, once, *, editor=False):
@@ -6,9 +7,27 @@ def install(html, once, *, editor=False):
         nonlocal html
         html = once(html, old, new)
 
+    # Restrict math to actual expressions before the line fitter sees
+    # them. The proof-word marks also end any open colon group.
+    anchor = 'function readerSpans(text,marks,env,declaration=false,unit){'
+    layout = Path(__file__).with_name('leo_proof_layout.js').read_text(encoding='utf-8')
+    change(anchor, layout + '\n' + anchor)
+    change(' return {raw,marks,base:step?.from??row.line.from,rows,i,step,ctx}',
+           ' return {raw,marks:leoManuscriptMarks(step,marks),base:step?.from??row.line.from,rows,i,step,ctx}')
+    # Direct checker commands bypass the compound parser. At a real
+    # proof connector, a method or search hint is also ordinary wording.
+    anchor = '         wording(at,v.length)'
+    change(anchor, anchor + r"""
+         if(visible&&row.argumentInput&&!row.compound&&/^by\b/i.test(v)){
+           const hint=s.slice(at+v.length).match(/^\s+([^,;:.]+)/)?.[1]?.trimEnd();
+           if(hint&&(leoReasonHint(hint)||/^by\s+using$/i.test(v)&&/^[\p{L} -]+$/u.test(hint))){
+             const pos=s.indexOf(hint,at+v.length);
+             if(!inCitation(pos))wording(pos,hint.length)
+           }
+         }""")
     anchor = ' const situation=unit&&env?.writer?writerSituation(unit,marks,env):null;'
     change(anchor, ''' if(env?.writer==='leo'&&unit&&!declaration&&leoKeepsWords(unit.rows[unit.i]?.paragraph,unit.step||unit.rows[unit.i]))
-   return visualSpans(text,expressionMask(text,marks),env,marks);
+   return unit.step?leoSeparatedSpans(text,marks,env,leoLiteralSpans):leoLiteralSpans(text,marks,env);
 ''' + anchor)
     anchor = 'function writerOmitDeclaration(rows,step,env){'
     change(anchor, anchor + "\n if(leoKeepsWords(rows[step.physical]?.paragraph,step))return false;")
@@ -130,9 +149,15 @@ def install(html, once, *, editor=False):
     # sides of the conclusion. Project each citation independently.
     change('if(hit.target)add(hit.from-shift,hit.to-shift,targetOf(scope,hit.target)',
            'if(hit.target)add(hit.from-leoCitationOffset(r,hit,shift),hit.to-leoCitationOffset(r,hit,shift),targetOf(scope,hit.target)')
+    change('const inCitation=pos=>citations.some(h=>h.from<=pos+shift&&pos+shift<h.to);',
+           '''const citeShift=hit=>visible?leoCitationOffset(row,hit,shift):shift;
+   const inCitation=pos=>citations.some(h=>{
+     const at=pos+citeShift(h);
+     return h.from<=at&&at<h.to
+   });''')
+    change('for(const hit of citations)mark(hit.from-shift,hit.to-hit.from,',
+           'for(const hit of citations)mark(hit.from-citeShift(hit),hit.to-hit.from,')
     if editor:
-        change('for(const hit of citations)mark(hit.from-shift,hit.to-hit.from,',
-               'for(const hit of citations)mark(hit.from-(visible?leoCitationOffset(row,hit,shift):shift),hit.to-hit.from,')
         change('const from=base+hit.from-shift,source=hit.raw;',
                'const from=base+hit.from-leoCitationOffset(r,hit,shift),source=hit.raw;')
         change('add(hit.to-(r.offset||0),scope[hit.target.index]);',

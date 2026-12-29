@@ -31,6 +31,12 @@ function leoClauseAt(source,mask,start){
 // When several citations move relative to the conclusion, a single
 // shift cannot describe both of them (e.g. "Since A, we get B by C").
 function leoCitationOffset(step,hit,offset){
+ // "By R, we obtain P" becomes "Conclude by R: P". The leading
+ // citation and the claim have different offsets in that command.
+ if(step.referenceEnd){
+   const shift='Conclude by '.length-'By '.length;
+   if(hit.from-shift<step.referenceEnd)return shift
+ }
  const c=step.compound,refs=c?.justification?.references;
  if(!refs||refs.length<2)return offset;
  const ref=refs.find(r=>r.commandFrom+c.padding<=hit.from&&hit.from<r.commandTo+c.padding);
@@ -64,6 +70,7 @@ function leoBareAfter(source,mask,reason){
     /\bwith\s+(?:[^ ]+|.*(?:=|↦|\bfor\b).*)$/i.test(left))return;
  const start=comma+1+mask.slice(comma+1).match(/^\s*/)[0].length;
  const tail=source.slice(start);
+ if(leoClauseAt(source,mask,start)?.role==='reason')return;
  if(!tail||/^(?:[,;.]|(?:we|i|one)\s+(?:can|may|shall|will|choose|let)\b|(?:with|where|calling|using|substituting|replacing|setting)\s)/i.test(tail)||
     leoReferenceStart.test(tail.replace(/^and\s+/i,'')))return;
  reason.stop=comma;
@@ -178,19 +185,89 @@ function leoCompoundClauses(source){
  }
  return clauses
 }
+// A local theorem-definition names a checked expression in this argument.
+// Keep both written sides and any label in the user's coordinate system.
+function leoLocalDefinition(source){
+ if(!/\b(?:Let|Define|Consider)\s/.test(source))return;
+ const start=source.match(leoClauseLabel)?.[0].length||0;
+ const text=source.slice(start).trimEnd().replace(/\.$/,'').trimEnd().replace(leoEndLabel,'').trimEnd();
+ const form=/^(Let|Define|Consider)\s+([\p{L}_][\p{L}\p{N}_′']*)\(([^()]*)\)\s*(be\b|=)\s*(.+)$/u.exec(text);
+ if(!form||(form[1]==='Let')!==(form[4]==='be'))return;
+ const [,verb,name,inputs,join,rhs]=form;
+ if(verb==='Let'&&/^(?:arbitrary|any|given|such\s+that)\b/i.test(rhs))return;
+ // "Consider F(a)=b" can still be an ordinary hypothesis. Require
+ // the grouped definiens when Consider introduces a local formulator.
+ const grouped=rhs.startsWith('(')&&rhs.endsWith(')')&&leoReasonMask(rhs).indexOf(')')===rhs.length-1;
+ if(verb==='Consider'&&!grouped)return;
+ const bodyTo=start+text.length,bodyFrom=bodyTo-rhs.length;
+ const separator=source.lastIndexOf(join,bodyFrom-1);
+ const c={role:'conclude',leadFrom:start,leadTo:start+verb.length,bodyFrom,bodyTo,
+   definition:{separator,end:separator+join.length}};
+ const fail=error=>Object.assign(c,{error});
+ // A single enclosing pair groups the definiens. Parentheses inside it
+ // still carry their ordinary meanings (application or a formal slot).
+ let value=grouped&&rhs.slice(1,-1).trim()?rhs.slice(1,-1).trim():rhs;
+ const params=inputs.split(',').map(p=>p.trim());
+ if(params.every(p=>!p)){
+   const names=new Set(text.match(/[\p{L}_][\p{L}\p{N}_′']*/gu)||[]);
+   let n=0,index=0;
+   // Choose distinct formal inputs without capturing any name in the body.
+   for(let i=0;i<params.length;i++){
+     let next;
+     do{next=n<3?'uvw'[n]:'u'+n;n++}while(names.has(next));
+     params[i]=next
+   }
+   value=value.replace(/\(\s*\)/g,(_,at)=>{
+     const param=params[index++]||'';
+     return at&&/[\p{L}\p{N}_′']/u.test(value[at-1])?'('+param+')':param
+   });
+   if(index!==params.length)return fail('Give one empty slot per input, or name the inputs explicitly, as in “Define F(t) = (x=t)”.')
+ }else if(params.some(p=>!/^[\p{L}_][\p{L}\p{N}_′']*$/u.test(p))||new Set(params).size!==params.length)
+   return fail('Give distinct parameter names on the left or leave all input slots empty.');
+ if(!value)return fail('Give the expression to define on the right.');
+ c.definition.command='Introduce '+name+'('+params.join(',')+') = '+value;
+ return c
+}
+
+// This claims a particular conversion, not merely the truth of the
+// right side. Send both sides to the kernel and retain the written spans.
+function leoDefinitionRestatement(source){
+ if(!/is\s+the\s+same\s+as/i.test(source))return;
+ const start=source.match(leoClauseLabel)?.[0].length||0;
+ const text=source.slice(start).trimEnd().replace(/\.$/,'').trimEnd().replace(leoEndLabel,'').trimEnd();
+ const mask=leoReasonMask(text),link=/\s+is\s+the\s+same\s+as\s+/i.exec(mask);
+ if(!link)return;
+ const lead=/^(?:But|Now|Here|And|So|Then|Thus|Hence|Therefore|We have)\b,?\s+/.exec(mask)?.[0]||'';
+ const left=text.slice(lead.length,link.index),right=text.slice(link.index+link[0].length);
+ if(!left||!right||!/[\p{L}_][\p{L}\p{N}_′']*\(/u.test(left+' '+right))return;
+ const bodyFrom=start+text.length-right.length,bodyTo=start+text.length;
+ return {role:'conclude',leadFrom:start,leadTo:start+lead.length,bodyFrom,bodyTo,
+   conversion:{left,from:start+link.index,to:bodyFrom}}
+}
+
 function leoExpandCompounds(parts){
  for(const row of parts){
    for(let i=row.length-1;i>=0;i--){
      const item=row[i];
      if(item.comment||item.argumentMarker||item.argumentContinuation||item.argumentList||item.argumentText||item.bullet)continue;
-     const source=item.text,clauses=leoCompoundClauses(source);
+     const source=item.text,definition=leoLocalDefinition(source)||leoDefinitionRestatement(source);
+     if(definition){item.compound=definition;continue}
+     const clauses=leoCompoundClauses(source);
      if(!clauses)continue;
+     // Keep a single manuscript step and checker address. Its result is
+     // produced by executing the reason, with no authored target span.
      const reasons=clauses.filter(c=>c.role==='reason'),why=reasons.at(-1);
      const prefix=reasons.length===2&&reasons[0];
      const target=clauses.find(c=>c.role==='conclude')||clauses.find(c=>c.role==='goal');
-     const ordered=clauses.filter(c=>c.role!=='reason').sort((a,b)=>(b.role==='assume')-(a.role==='assume'));
+     const ordered=clauses.filter(c=>c.role!=='reason'||!target).sort((a,b)=>(b.role==='assume')-(a.role==='assume'));
      const entries=ordered.map(c=>{
        let {start,end}=c;
+       if(c.role==='reason'){
+         const leadFrom=c.leadFrom-start,bodyTo=c.bodyTo-start;
+         const compound={role:'conclude',implicitConclusion:true,reason:source.slice(c.leadFrom,c.bodyTo),
+           reasonFrom:leadFrom,reasonTo:bodyTo,leadFrom,leadTo:leadFrom,bodyFrom:bodyTo,bodyTo};
+         return {...item,text:source.slice(start,end),from:item.from+start,to:item.from+end,compound}
+       }
        const reason=c===target&&why;
        const detached=reason&&Math.abs(clauses.indexOf(c)-clauses.indexOf(reason))>1;
        if(reason&&!detached){start=Math.min(start,reason.start);end=Math.max(end,reason.end)}
@@ -228,7 +305,9 @@ function leoCompoundLabels(group,body,c){
 }
 function leoCompoundPhrase(item,group,rows){
  const c=item.compound,role=c.role;
+ if(c.definition)return {role,phrase:c.definition.command||'Introduce',error:c.error};
  const body=item.text.slice(c.bodyFrom,c.bodyTo),lead=item.text.slice(c.leadFrom,c.leadTo);
+ if(c.conversion)return {role,phrase:'Conclude that '+body+' from '+c.conversion.left+' by definition'};
  if(role==='assume'&&/^let$/i.test(lead))return {role,phrase:'Let '+body};
  if(role==='assume')return {role,phrase:'Assume '+body.replace(/^the Law of Excluded Middle\b/,'Law of Excluded Middle')};
  if(role==='goal'){
@@ -250,7 +329,7 @@ function leoCompoundPhrase(item,group,rows){
    }
    // “Since P(a), we obtain Q(a) by Rule” contains both evidence
    // and an inference. Keep the two source ranges distinct.
-   const reason=leoReasonCommand(c.prefix?c.prefix+' '+c.reason:c.reason,body,group,rows);
+   const reason=leoReasonCommand(c.prefix?c.prefix+' '+c.reason:c.reason,body,group,rows,c.implicitConclusion);
    if(c.prefix){
      const shift=c.prefix.length+1;
      for(const ref of [...reason.references||[],...reason.terms||[]]){

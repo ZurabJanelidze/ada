@@ -29,7 +29,7 @@ def install(html, once, *, editor=False):
         change(r"(first?'\\textit{Proof.} ':'')+" + body, "(first?proofOpening:'')+" + body)
     point = '   const first=proofRanges.has(i),row=rows[i];'
     change(point, point + """
-   if(first&&squareProofs)indent=Math.max(1.5,indent);""")
+   if(squareProofs&&(first||i<=proofEnd))indent=Math.max(1.5,indent);""")
     point = r"step=cmd==='proof'&&caption==='Proof.'?'\\textit{Proof.}'"
     change(point, r"step=cmd==='proof'&&caption==='Proof.'?(squareProofs&&proofRanges.has(i)?' ':'\\textit{Proof.}')")
     # Dedicated runs keep the shapes independent of font support and

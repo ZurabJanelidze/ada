@@ -135,15 +135,16 @@ function setLanguage(mode,refresh=false){
  })
 }
 
-// Both the full language tabs and a single Fitch proof require the same
-// incoming scope, kernel and addresses. Share an in-flight replay, too.
-function languageTranslation(doc){
+// Keep original command addresses for Fitch. A full cached translation
+// can supply one proof, but a single proof cannot supply a language tab.
+function languageTranslation(doc,group=null){
  const context={doc,owner:active,imports:importSet,selected:sources,boolean:active.boolean,report:lastResult};
+ const focus=group?.start;
  const matches=item=>item&&Object.keys(context).every(k=>item[k]===context[k]);
- if(matches(languageCache))return languageCache;
- if(matches(languageJob))return languageJob.result;
+ if(matches(languageCache)&&(languageCache.focus==null||languageCache.focus===focus))return languageCache;
+ if(matches(languageJob)&&languageJob.focus===focus)return languageJob.result;
  languageJob?.terminate();languageCache=null;
- const job=languageJob={...context};
+ const job=languageJob={...context,focus};
  job.result=new Promise((resolve,reject)=>{
    let task;
    function finish(error,cache){
@@ -155,6 +156,13 @@ function languageTranslation(doc){
    const fail=reason=>finish(Error(reason||'Unable to translate this draft. Check the source and try again.'));
    try{
      const meta=structure(doc).rows,plan=checkingPlan({meta});
+     let deferProofLines;
+     if(group){
+       const layout=localLayout(meta,plan);
+       const unit=proofAtLine(layout,focus);
+       if(!unit)return fail('Reopen the proof to refresh its location.');
+       deferProofLines=otherProofLines(layout,unit,plan.lines.length)
+     }
      try{task=inPage?pageEngine():workerEngine()}catch{task=pageEngine()}
      task.onerror=task.onmessageerror=()=>fail();
      task.onmessage=({data:m})=>{
@@ -166,14 +174,14 @@ function languageTranslation(doc){
            task.postMessage({id:'languages',pythonReplay:true,boolean:active.boolean,seconds:0,
              searchLines:[],remembered:Array.from(proofMemory().recipes,([key,item])=>[key,item.value]),
              ...structureScanOptions(plan),...searchFilters(),searchEngine:selectedSearchEngine(),
-             lines:plan.lines,numbers:plan.numbers,imports:importPayload})
+             lines:plan.lines,numbers:plan.numbers,imports:importPayload,deferProofLines})
          }catch(error){finish(error)}
          return
        }
        if(m.kind==='failed'||m.importError){fail(m.importError||m.message);return}
        if(m.kind!=='result')return;
        if(m.rows?.length!==plan.lines.length){fail();return}
-       languageCache={...context,meta,plan,m};
+       languageCache={...context,focus,meta,plan,m};
        finish(null,languageCache)
      };
      task.postMessage({packed,sources})

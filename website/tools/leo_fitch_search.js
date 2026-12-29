@@ -62,7 +62,7 @@ function fitchSearchOperations(result){
  return rows
 }
 function fitchSearchedSteps(step,r){
- if(r?.status!=='ok'||r.directCitation||!['compute','prove'].includes(r.kind)||step.physical==null)return [];
+ if(r?.status!=='ok'||r.directCitation||r.definitionUse||!['compute','prove'].includes(r.kind)||step.physical==null)return [];
  const ops=fitchSearchOperations(r),derivation=fitchSearchTrace(r);
  let commands=computedSteps(r);
  if(!commands?.length&&ops.length&&ops.every(op=>op.text)){

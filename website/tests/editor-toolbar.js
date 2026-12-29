@@ -11,7 +11,7 @@ const open=name=>{
   assert(accessible(panel)&&trigger.getAttribute('aria-expanded')==='true','Failed to open '+name);
   return panel
 };
-await until(()=>id('showSymbols')&&id('stopCompute').disabled);
+await until(()=>id('showSymbols')&&id('stopCompute').disabled&&!id('editorSplash'),30000);
 const source=document.querySelector('.cm-content');
 const editor=source.cmView?.view||source.cmView?.rootView?.view||source.cmTile?.root?.view;
 const doc=editor.state.doc;
@@ -39,15 +39,15 @@ function checkClosedMenu(){
 }
 checkClosedMenu();
 let openAppearance;
-const filterJumps={unbadged:'nextUnbadged',unsaturated:'nextUnsaturatedProof'};
-function layout(scope='unbadged'){
+const jumps=['nextUnbadged','nextUnsaturatedProof','nextUnsaturated','nextNonuniform'];
+function layout(){
   for(const row of rows)assert(row.scrollWidth<=row.clientWidth+1,'Toolbar overflow '+row.id+' '+row.scrollWidth);
-  for(const [key,name] of Object.entries(filterJumps))
-    assert(!!id(name).getClientRects().length===(key===scope),'Wrong visible proof count for '+scope);
+  assert(!document.querySelector('.badgeCount,.uniformCount,#proofFilterMenu')&&
+    id('proofNavigation').querySelectorAll('button').length===2,'Unexpected proof bar counters');
   if(box(id('openOutput')).width>100)
     assert(accessible(id('checkStatus')),'Proof status hidden despite available space');
   for(const name of ['searchEngine','limit','duration','computeAllProofs','run','stopCompute','openOutput',
-      'prevUnproved','nextUnproved','proofFilterMenu',filterJumps[scope],...menus,'showSymbols','formulators','tokens','expression',
+      'prevUnproved','nextUnproved',...menus,'showSymbols','formulators','tokens','expression',
       'renderAll','undo','redo','fold','unfold','display']){
     const b=id(name);
     assert(accessible(b),'Control unavailable '+name);
@@ -59,37 +59,22 @@ layout();
 assert(id('renderAll').innerText.trim()||accessible(id('renderAll').lastElementChild),'Invisible LaTeX switch');
 const top=box(rows[2]).bottom;
 assert(top<=(innerWidth<=780?185:150),'Crowded header '+top);
-const filter=id('proofFilterMenu'),choices=id('proofFilterMenuPanel');
-assert(filter.innerText.includes('No A')&&choices.hidden,'Expected No A as the default filter');
-press(filter,'ArrowDown');
-assert(choices.contains(document.activeElement),'Keyboard did not enter the proof filter');
-press(document.activeElement,'End');
-assert(document.activeElement.dataset.scope==='unsaturated','Could not reach No S from keyboard');
-press(document.activeElement,'Escape');
-assert(choices.hidden&&document.activeElement===filter&&filter.innerText.includes('No A'),
-  'Escape should preserve the filter and restore focus');
-for(const [scope,label] of [['unsaturated','No S'],['unbadged','No A']]){
-  const panel=open('proofFilterMenu'),items=Array.from(panel.querySelectorAll('button[data-scope]'));
-  assert(panel===choices&&items.length===2&&panel.scrollWidth<=panel.clientWidth+1&&
-    box(panel).top>=box(filter).bottom&&box(panel).bottom<=innerHeight,'Clipped proof filter menu');
-  for(const item of items){
-    const r=box(item);
-    assert(accessible(item)&&accessible(item.querySelector('.badgeCount'))&&
-      item.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)),'Hidden proof choice '+item.dataset.scope)
-  }
-  const choice=items.find(b=>b.dataset.scope===scope);
-  choice.click();
-  assert(panel.hidden&&filter.innerText.includes(label)&&choice.getAttribute('aria-pressed')==='true'&&
-    items.filter(b=>b.getAttribute('aria-pressed')==='true').length===1,'Filter change failed for '+label);
-  layout(scope);
-  assert(box(rows[2]).bottom===top,'Selecting '+label+' wrapped the toolbar')
+const proof=id('proofOptions'),choices=id('proofOptionsPanel');
+press(proof,'ArrowDown');
+assert(choices.contains(document.activeElement),'Keyboard did not enter Proof');
+id('nextUnbadged').focus();
+for(const name of jumps.slice(1)){
+  press(document.activeElement,'ArrowDown');
+  assert(document.activeElement===id(name),'Missing keyboard navigation to '+name)
 }
+press(document.activeElement,'Escape');
+assert(choices.hidden&&document.activeElement===proof,'Escape should restore focus to Proof');
 const hosted=!!id('library-editions')&&/^https?:$/.test(location.protocol);
 assert(!!id('argumentMapper')===hosted,'Only the Lab editor can open the argument mapper');
 for(const [menu,items] of Object.entries({
   theoryMenu:['editCover','theoryComplexity','importFolder',...(hosted?['argumentMapper']:[]),'depGraph'],viewMenu:['displaySettings','headings','axiomsFirst'],
   helpMenu:['guide','examples'],exportMenu:['exportPDF','exportLatex'],
-  proofOptions:['proofKernel','improveProof','badgeSaturated','assignBadges','checkAfterSearch','autoRecheck','insertSteps','showInferredInputs','deleteProofs']
+  proofOptions:[...jumps,'proofKernel','improveProof','badgeSaturated','assignBadges','checkAfterSearch','autoRecheck','insertSteps','showInferredInputs','deleteProofs']
 })){
   const panel=open(menu);
   if(menu==='theoryMenu')openAppearance=menuAppearance(menu);

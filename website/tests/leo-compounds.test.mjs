@@ -172,6 +172,7 @@ test('Every combination in the catalogue resolves to its stated roles and reason
    const {lines}=read(sentence+(goal?' Prove Goal 1.':''));
    const expected=assumption?['Assume P(a)']:[];
    if(goal)expected.push('Goal Q(a)','Prove @5.0.2'+(reason?' by using @3':''));
+   else if(!order.includes('conclude'))expected.push('conclude by @3');
    else if(order==='reason conclude reason')expected.push('conclude that Q(a) from P(a) by @3');
    else expected.push(reason?'conclude by @3: Q(a)':'Prove Q(a)');
    assert.deepEqual(lines,expected,sentence)
@@ -222,8 +223,7 @@ test('Bare citations bind before role continuation and keep labels and exact sou
  for(const sentence of ['From Theorem 1.9, y=y.','y=y by Theorem 1.9.'])
    assert.match(symmetrySteps(sentence)[0],/^!citation-error /);
  for(const s of ['Suppose Q(a) from Axiom 1.2.', 'Suppose F(a by Axiom 1.2).',
-   'Assume $x from Axiom 1.2$.','A map from X to Y.', 'By Axiom 1.2 with x, y.',
-   'By Axiom 1.2, Axiom 1.3.', '(Goal 1) Q(a) by Axiom 1.2.'])
+   'Assume $x from Axiom 1.2$.','A map from X to Y.', '(Goal 1) Q(a) by Axiom 1.2.'])
    assert.equal(read(s).steps.length,0,s);
  assert.equal(read('Q(a) from Axiom 1.2.','ada').steps.length,0)
 });
@@ -251,5 +251,44 @@ test('A conclusion may name the first occurrence in a reflexive source after the
  assert.deepEqual(read('We have x=x by reflexivity.').lines,['Conclude that x=x by reflexivity']);
  assert.deepEqual(read('We have x=x by reflexivity of equality.').lines,['Conclude that x=x by reflexivity']);
  assert.deepEqual(symmetrySteps('We have x=x by reflexivity of equality.'),['conclude by @2: x=x']);
- assert.match(symmetrySteps('Substitute x for the second y in y=y.')[0],/^!citation-error State the result/);
+ assert.deepEqual(symmetrySteps('Substitute x for the second y in y=y.'),
+   ['Conclude from y=y by substitution of y with x at occurrence 2']);
+});
+
+test('A reason alone executes once and has no manuscript conclusion to print',()=>{
+ for(const sentence of ['Substitute y in the place of the first x in x=x.',
+   'From x=x, substitute y for the first x.', 'In x=x, replace the first x with y.',
+   'By substituting y for the first x in x=x.', 'Replace the first x in x=x by y.']){
+   const {lines,steps}=read('Suppose x=y. '+sentence);
+   assert.deepEqual(lines,['Assume x=y','Conclude from x=x by substitution of x with y at occurrence 1'],sentence);
+   const s=steps.at(-1),c=s.compound;
+   assert.equal(s.raw,sentence);
+   assert.ok(c.implicitConclusion&&c.bodyFrom===c.bodyTo);
+   assert.equal(c.reason,sentence.slice(0,-1))
+ }
+ for(const lead of ['By','From','Using','By using','Apply','Applying','Use','Invoking','According to'])
+   assert.deepEqual(read(lead+' Axiom 1.2.').lines,['conclude by @3'],lead);
+ for(const lead of ['Cite','Citing','Repeating','Restate','By','From'])
+   assert.deepEqual(read('(Assumption 1) Suppose P(a). '+lead+' Assumption 1.').lines,
+     ['Assume P(a)','conclude from @5.1'],lead);
+ assert.deepEqual(read('From P(a), by Axiom 1.2.').lines,['conclude from P(a) by @3']);
+ assert.deepEqual(read('By Axiom 1.2 with x, y.').lines,['conclude by @3 with x and y']);
+ assert.match(read('By Axiom 1.2, Axiom 1.9.').lines[0],/^!citation-error/);
+ for(const sentence of ['By substitution.','By modus ponens.','By citation.','Substitute y for x.'])
+   assert.match(read(sentence).lines[0],/^!citation-error/,sentence);
+ assert.equal(read('Substitute y for the first x in x=x.','ada').steps.length,0)
+});
+
+test('Two top-level in clauses identify replacement, old term and source in that order',()=>{
+ for(const s of ['Substitute x in y in y=z to obtain x=z.',
+   'Then x=z by substituting x in y in y=z.', 'In y=z, substitute x in y to get x=z.']){
+   const {lines,steps}=read(s);
+   assert.deepEqual(lines,['Conclude that x=z from y=z by substitution exchanging x with y'],s);
+   const {reason,justification}=steps[0].compound;
+   assert.deepEqual(justification.terms.map(t=>reason.slice(t.from,t.to)),['x','y','y=z'])
+ }
+ assert.deepEqual(read('Substitute x in y in y=z.').lines,['Conclude from y=z by substitution exchanging x with y']);
+ assert.deepEqual(read('Substitute F(x) in the first y in P(y,y).').lines,
+   ['Conclude from P(y,y) by substitution of y with F(x) at occurrence 1']);
+ assert.deepEqual(read('Substitute x in Axiom 1.2.').lines,['conclude by @3 with x'])
 });

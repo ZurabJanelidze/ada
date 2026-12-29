@@ -4,7 +4,6 @@ const assert=(ok,text)=>{if(!ok)throw Error(text)};
 const idle=()=>id('stopCompute').disabled;
 const active=name=>id(name).getAttribute('aria-checked')==='true';
 const badge=()=>find('#editor .proofBadge[data-line="6"]');
-const numbered=()=>Number(id('nextNonuniform').querySelector('.uniformCount').textContent);
 const selected=()=>view.state.doc.lineAt(view.state.selection.main.head).number;
 const packets=[],post=Worker.prototype.postMessage;
 await until(()=>find('.cm-content')&&idle());
@@ -50,7 +49,7 @@ try{
   assert(packets.every(p=>!p.saturatedSearch&&p.uniformSearch===false)&&badge().dataset.state==='confirmed',
     'A search without S could not retry the same request');
   const generated=view.state.doc.toString();
-  assert(generated.includes('Conclude')&&numbered()===4,'Warnings missing from relaxed proof');
+  assert(generated.includes('Conclude')&&find('#editor .uniformAlert'),'Warnings missing from relaxed proof');
   assert(find('#steps .uniformityWarning')?.textContent.includes('empty and filled'),'Proof output lacks details');
   await act(id('assignBadges'));
   const scan=packets[0];
@@ -66,7 +65,8 @@ try{
   id('fold').click();
   await until(()=>!badge());
   await act(id('assignBadges'));
-  assert(numbered()===4&&find('#editor .uniformAlert')&&id('dialog').querySelectorAll('.uniformCard').length===4,
+  const detected=id('dialog').querySelectorAll('.uniformCard').length;
+  assert(find('#editor .uniformAlert')&&detected===4,
     'Folded proofs missing from report');
   assert(id('dialog').innerText.includes('F()')&&id('dialog').innerText.includes('P()'),'No formulator names');
   id('dialog').querySelector('.uniformCard button').click();
@@ -80,5 +80,5 @@ try{
   assert(id('dialog').open&&id('dialog').innerText.includes('empty and filled'),'Missing gutter explanation');
   id('close').click();
   assert(view.state.doc.toString()===generated&&packets.length===1,'Navigation checked or modified the document');
-  return {strict:true,relaxed:true,detected:numbered(),folds:true,readOnly:true}
+  return {strict:true,relaxed:true,detected,folds:true,readOnly:true}
 }finally{Worker.prototype.postMessage=post}

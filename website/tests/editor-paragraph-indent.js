@@ -22,6 +22,7 @@ const lines=['Theory 1 (Paragraphs).',
  'Assume P(a).',
  '# Part: Second direction',
  'Conclude P(a).',
+ '',
  'Conclude P(a). QED.',
  '# Closing paragraph.'];
 const source=lines.join('\n'),last=lines.length;
@@ -55,10 +56,13 @@ if(location.pathname.endsWith('/publication.html')){
  checkProse(['Introductory','Details','Example','Further','Closing']);
  q('[data-tool="proof"]').click();
  const proof=all('.drawer[data-kind="proof"] p');
- assert(proof.length===2&&!inset(proof[0])&&inset(proof[1])===1.5,'Wrong wiki proof paragraph indent');
+ assert(proof.length===2&&proof.every(p=>!inset(p)),'Consecutive proof steps should share a margin');
+ const pads=proof.map(p=>parseFloat(getComputedStyle(p).paddingLeft));
+ assert(pads[0]>proof[0].querySelector('.leoProofStart').getBoundingClientRect().width&&pads[0]===pads[1],
+   'Wiki proof text must start after the square on both lines '+pads);
  all('[data-tool="proof"]')[1].click();
  const parts=all('.drawer[data-kind="proof"]')[1].querySelectorAll('p');
- assert([...parts].map(inset).join()==='0,1.5,1.5','Wrong wiki indents after part headings');
+ assert([...parts].map(inset).join()==='0,0,1.5','Only a blank separates proof paragraphs');
  return {wiki:true}
 }
 const idle=()=>q('#stopCompute')?.disabled;
@@ -85,12 +89,14 @@ await openWriter('anna');
 const other=await (await download('#exportLatex')).text();
 for(const word of flush)assert(other.includes('\\adacomment{\\adaindent{}'+word),'Anna lost the first indent for '+word);
 await openWriter('leo');
+const mode=q('#languageMode');
+mode.value='source';mode.dispatchEvent(new Event('change'));
 const proofStart=lines.indexOf('Assume P(a).')+1;
 view.dispatch({selection:{anchor:view.state.doc.line(proofStart).from},scrollIntoView:true});
 const sourceIndent=()=>all('#editor .cm-line').filter(n=>parseFloat(getComputedStyle(n).textIndent)>0)
   .map(n=>view.state.doc.lineAt(view.posAtDOM(n)).number);
-await until(()=>sourceIndent().length===3);
-assert(sourceIndent().join()===[proofStart+1,last-2,last-1].join(),'Wrong Source proof indents '+sourceIndent());
+await until(()=>sourceIndent().length===1);
+assert(sourceIndent().join()===String(last-1),'Wrong Source proof indents '+sourceIndent());
 const tex=await (await download('#exportLatex')).text();
 const proof=tex.split('\n').filter(s=>s.startsWith('\\adaproofstep{'));
 assert(tex.includes('\\newcommand{\\adaindent}{\\hspace*{1.5em}}')&&!tex.includes('\\adapar{0}{\\adaindent{}#1}'),'Unconditional LaTeX comment indent');
@@ -99,7 +105,7 @@ for(const word of [...flush,...indented]){
  const line=comments.find(s=>s.includes(word));
  assert(line&&line.includes('\\adaindent{}')===indented.includes(word),'Wrong LaTeX indent for '+word+' '+line)
 }
-assert(proof.map(p=>Number(p.includes('\\adaindent{}'))).join()==='0,1,0,1,1','Wrong proof indents '+proof);
+assert(proof.map(p=>Number(p.includes('\\adaindent{}'))).join()==='0,0,0,0,1','Wrong proof indents '+proof);
 const pdf=await PDFLib.PDFDocument.load(await (await download('#exportPDF')).arrayBuffer());
 let ops='';
 for(const page of pdf.getPages()){
@@ -115,7 +121,6 @@ function printed(word){
  const result=ops.match(new RegExp('([.0-9]+) [.0-9]+ T[dm] <'+hex+'> Tj','i'));
  assert(result,'Missing PDF word '+word);return Number(result[1])
 }
-const mode=q('#languageMode');
 mode.value='notebook';mode.dispatchEvent(new Event('change'));
 const hit=n=>q('.nbHit[data-line="'+n+'"]');
 await until(()=>hit(last)||q('.nbNotice'),30000);
@@ -132,7 +137,12 @@ function starts(prefix){
 const x=starts('Theorem')[0],wrap=starts('Another'),indent=x+16.5;
 const same=(a,b)=>Math.abs(a-b)<.03;
 assert(wrap.length>2&&wrap.slice(1).every(n=>same(n,x)),'Indented wraps '+wrap);
-assert(same(starts('Thus')[0],starts('Suppose')[0]+16.5),'Wrong proof paragraph positions');
+const proofMargin=starts('Suppose')[0],square=q('.nbProofStart');
+assert(proofMargin>square.x.baseVal.value+square.width.baseVal.value&&same(starts('Thus')[0],proofMargin),
+  'Consecutive proof steps should align after the opening square');
+const conclusions=all('.nbPaper>svg>g').filter(g=>g.textContent.startsWith('Thus'));
+assert(same(Number(conclusions.at(-1).querySelector('text').getAttribute('x')),proofMargin+16.5),
+  'A blank line must still start a new proof paragraph');
 for(const word of [...flush,...indented])assert(same(starts(word)[0],indented.includes(word)?indent:x),'Wrong Notebook indent for '+word);
 for(const word of [...flush,...indented,'Thus'])assert(same(printed(word),starts(word)[0]),'PDF and Notebook disagree for '+word);
 assert(view.state.doc.toString()===source,'Indent changed manuscript');
@@ -167,8 +177,8 @@ const proofX=()=>{
  const marker=q('.nbCaret'),box=marker.closest('.nbPaper').getBoundingClientRect();
  return (marker.getBoundingClientRect().left-box.left)*595.28/box.width
 };
-await until(()=>Math.abs(proofX()-(indent+16.5))<1);
+await until(()=>Math.abs(proofX()-proofMargin)<1);
 assert(document.execCommand('insertText',false,'Conclude P(a).'),'Could not type in a proof');
 await until(()=>starts('Thus').length&&view.state.doc.line(proofStart+1).text==='Conclude P(a).');
-assert(same(starts('Thus')[0],indent+16.5),'Typing lost the proof indent');
+assert(same(starts('Thus')[0],proofMargin),'Typing lost the proof margin');
 return {notebook:true,headings:true,editing:true,enter:true,wrap:true,latex:true,pdf:true}

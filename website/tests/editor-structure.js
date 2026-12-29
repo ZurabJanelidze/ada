@@ -29,9 +29,9 @@ async function scan(){
  return text
 }
 const view=await load(source);
-const n=id=>Number(find('#'+id+' .uniformCount').textContent);
 const report=await scan();
-assert(n('nextNonuniform')===1&&n('nextUnsaturated')===2,report);
+assert(!find('.uniformCount')&&find('#proofOptionsPanel #nextNonuniform')&&
+  find('#proofOptionsPanel #nextUnsaturated'),'Missing on-demand warning navigation');
 assert(report.includes('1 non-uniform line')&&report.includes('2 unsaturated lines')&&
  !report.includes('Scan incomplete'),report);
 assert(find('#editor .uniformAlert')&&find('#editor .saturationAlert'),'Missing distinct gutter markers');
@@ -55,10 +55,10 @@ function replace(lines){
 }
 replace(source.slice(0,4));
 const partly=await scan();
-assert(partly.includes('1 unsaturated line')&&partly.includes('Uniform')&&id('nextNonuniform').hidden,partly);
+assert(partly.includes('1 unsaturated line')&&partly.includes('Uniform')&&!find('#editor .uniformAlert'),partly);
 replace(source.slice(0,3));
 const clean=await scan();
-assert(clean.includes('Saturated')&&clean.includes('Uniform')&&id('nextNonuniform').hidden&&id('nextUnsaturated').hidden,clean);
+assert(clean.includes('Saturated')&&clean.includes('Uniform')&&!find('#editor .uniformAlert')&&!find('#editor .saturationAlert'),clean);
 replace([...source.slice(0,3),'Theorem 1.3. P(a).']);
 const partial=await scan();
 assert(partial.includes('Scan incomplete')&&partial.includes('undetermined'),partial);

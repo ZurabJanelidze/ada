@@ -9,7 +9,6 @@ const click=name=>{
 const idle=()=>id('stopCompute').disabled;
 const read=()=>window.adaCurrentStructure();
 const ready=()=>until(()=>idle()&&read(),30000);
-const count=name=>id(name)?.querySelector('.badgeCount')?.textContent;
 await until(()=>document.querySelector('.cm-content')&&idle());
 if(id('autoRecheck').getAttribute('aria-checked')==='true')click('autoRecheck');
 assert(id('proofKernel').value==='61','Expected v61');
@@ -48,29 +47,35 @@ const selected=()=>view.state.doc.lineAt(view.state.selection.main.head).number;
 const home=()=>view.dispatch({selection:{anchor:0}});
 const disclosure=n=>document.querySelector('#editor .proofDisclosure[data-line="'+n+'"]');
 const sat='nextUnsaturatedProof';
-const jumps={unbadged:'nextUnbadged',unsaturated:sat};
-const menu=id('proofFilterMenuPanel');
-const option=scope=>menu.querySelector('button[data-scope="'+scope+'"]');
-function counts(noBadge,unsaturated){
-  for(const [scope,n] of Object.entries({unbadged:noBadge,unsaturated})){
-    const name=jumps[scope];
-    assert(count(name)===String(n)&&id(name).disabled===!n,
-      name+' expected '+n+', got '+count(name)+' '+id(name)?.title);
-    assert(option(scope).querySelector('.badgeCount').textContent===String(n),'Stale dropdown count for '+scope)
-  }
-}
-function select(scope){
-  const cursor=view.state.selection.main.head,doc=view.state.doc;
-  click('proofFilterMenu');
-  assert(!menu.hidden&&!option(scope).disabled,'Cannot select '+scope);
-  option(scope).click();
-  assert(menu.hidden&&option(scope).getAttribute('aria-pressed')==='true','Filter not selected '+scope);
-  assert(view.state.doc===doc&&view.state.selection.main.head===cursor,'Changing filter edited or navigated the document')
-}
+const menu=id('proofOptionsPanel');
+assert(!id('proofFilterMenu')&&!document.querySelector('.badgeCount'),'Unexpected live filter or count');
 function move(name,line){
-  assert(id(name).getClientRects().length,'Jump button hidden '+name);
+  click('proofOptions');
+  const jump=id(name);
+  assert(menu.contains(jump)&&jump.getClientRects().length,'Jump button hidden '+name);
   click(name);
-  assert(selected()===line,name+' landed on '+selected()+' instead of '+line)
+  assert(menu.hidden&&selected()===line,name+' landed on '+selected()+' instead of '+line)
+}
+// Exercise the on-demand selection. The same proof must appear only once
+// per cycle even if several of its lines are unsaturated.
+function matches(name,n){
+  home();
+  const visited=new Set();
+  for(let i=0;i<=n;i++){
+    click(name);
+    const line=selected();
+    if(i===n){
+      assert(line===(visited.values().next().value??1),name+' did not wrap after '+n+' proofs');
+      break
+    }
+    assert(line>1&&!visited.has(line),name+' reached '+line+' too early');
+    visited.add(line)
+  }
+  home()
+}
+function checkJumps(noBadge,unsaturated){
+  matches('nextUnbadged',noBadge);
+  matches(sat,unsaturated)
 }
 
 // Proofs 1.5 and 1.7 fail only standard specialisation. Proof 1.6
@@ -80,18 +85,12 @@ const evidence=read().structureLines;
 assert(evidence[8].saturationBadge==='S2'&&evidence[13].saturationBadge==='S2I2'&&
   evidence[10].value==='N'&&evidence[11].value==='N'&&evidence[15].value==='U'&&
   evidence[18].value==='?'&&evidence[18].saturationBadge===null,JSON.stringify(evidence));
-counts(6,2);
-assert(!option('noFreeSlots')&&!option('nonstandard')&&
-  option('unbadged').textContent.startsWith('No A'),'Obsolete choices in the badge menu');
-home();
+checkJumps(6,2);
 await until(()=>disclosure(8));
 if(disclosure(8).getAttribute('aria-expanded')==='true')disclosure(8).click();
 click('fold');
 await until(()=>!disclosure(8));
-counts(6,2);
-select('unsaturated');
 move(sat,10);move(sat,15);move(sat,10);
-select('unbadged');
 move('nextUnbadged',13);
 assert(source()===original,'Navigation changed the source');
 
@@ -129,7 +128,7 @@ async function removeAndUndo(scope,removed,after){
   choose(scope);
   click('cancelDeleteProofs');
   assert(!id('dialog').open&&source()===original,'Cancelling deletion changed the draft');
-  counts(6,2);
+  checkJumps(6,2);
   await deletion();
   choose(scope);
   click('confirmDeleteProofs');
@@ -137,16 +136,11 @@ async function removeAndUndo(scope,removed,after){
   const expected=lines.filter((_,i)=>!removed.includes(i+1)).join('\n');
   assert(source()===expected,scope+' deletion changed the wrong lines.\n'+source());
   await ready();
-  counts(4,after);
-  if(!after){
-    select('unsaturated');
-    assert(id(sat).getClientRects().length&&id(sat).disabled,'Missing zero-count filter')
-  }
-  select('unbadged');
+  checkJumps(4,after);
   click('undo');
   await until(()=>source()===original);
   await ready();
-  counts(6,2)
+  checkJumps(6,2)
 }
 await removeAndUndo('Manual',[7,14],2);
 await removeAndUndo('Standard',[9,14],2);
@@ -161,11 +155,11 @@ assert(!id('dialog').open&&source()===original,'A superseded selection removed p
 await deletion();
 choose('Saturated');
 view.dispatch({changes:{from:0,insert:'// New note\n'}});
-assert(!read()&&id(sat).disabled,'An edit left stale navigation active');
+assert(!read(),'An edit left stale navigation active');
 click('confirmDeleteProofs');
 assert(source()==='// New note\n'+original,'Stale dialog removed text after an edit');
 await ready();
-counts(6,2);
+checkJumps(6,2);
 
 // A complete proof can have no S, I or A. This must be a separate
 // selectable group from an unfinished proof whose grade is unknown.
@@ -191,4 +185,4 @@ assert(kept()==='?'&&/1 proof will be deleted/i.test(summary()),'Wrong no-badge 
 click('confirmDeleteProofs');
 await until(idle);
 assert(source()===ungraded.filter((_,i)=>i!==5).join('\n'),'Unassessed proof was removed with the unbadged proof');
-return {keepMultiple:true,dropdown:true,unsaturated:2,nonstandard:2,folded:true,wrap:true,cancel:true,undo:true,unknownPreserved:true,staleGuard:true};
+return {keepMultiple:true,proofMenu:true,unsaturated:2,nonstandard:2,folded:true,wrap:true,cancel:true,undo:true,unknownPreserved:true,staleGuard:true};

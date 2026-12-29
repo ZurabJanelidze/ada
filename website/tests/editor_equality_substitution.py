@@ -75,6 +75,77 @@ class CheckedEquality(TestCase):
                 self.assertEqual(row['status'], 'error')
                 self.assertNotIn('substitution', row)
 
+    def test_instruction_alone_derives_a_citable_checked_conclusion(self):
+        for instruction, reverse in [
+            ('from x=x by substitution of x with y at occurrence 1', False),
+            ('from y=y by substitution of y with x at occurrence 2', True),
+        ]:
+            with self.subTest(instruction=instruction):
+                result = self.check('Conclude '+instruction, 'Conclude as in @3.2')
+                row = result['rows'][4]
+                self.assertEqual(result['rows'][1].get('provedBy'), '@3')
+                self.assertEqual(row['implicitConclusion'].replace(' ', ''), 'y=x')
+                self.assertEqual(row['substitution']['reverse'], reverse)
+                self.assertEqual(row['value'], result['rows'][5]['value'])
+                self.assertNotIn('implicitConclusion', result['rows'][5])
+                exec(result['pythonTheory'], {'__name__': 'test_replay'})
+
+    def test_instruction_uses_actual_subexpressions_of_a_cited_source(self):
+        for source, position, expected in [
+            ('P(xx,x)', '', 'P(xx,y)'),
+            ('P(P(x,x),P(x,x))', ' at occurrence 3', 'P(P(x,x),P(y,x))'),
+        ]:
+            with self.subTest(source=source):
+                variables = 'x, y, xx' if 'xx' in source else 'x, y'
+                result = self.check('Assume '+source,
+                                    'Conclude from @3.2 by substitution of x with y'+position,
+                                    'Conclude that y=x from x=x by substitution of y',
+                                    claim=f'For any {variables}, P(,), if x=y and {source} then y=x')
+                self.assertEqual(result['rows'][1].get('provedBy'), '@3')
+                self.assertEqual(result['rows'][5]['implicitConclusion'].replace(' ', ''), expected)
+                self.assertNotIn('implicitConclusion', result['rows'][6])
+                exec(result['pythonTheory'], {'__name__': 'test_replay'})
+
+    def test_instruction_does_not_guess_evidence_occurrence_or_goal(self):
+        for instruction, message in [
+            ('from x=x by substitution of x with y', '2 occurrences'),
+            ('from x=x by substitution of x with y at occurrence 0', 'from 1'),
+            ('from x=x by substitution of x with y at occurrence 3', 'no occurrence 3'),
+            ('from x=x by substitution of y with x', 'no occurrence of y'),
+            ('from x=x by substitution of x with z at occurrence 1', 'establish an equality'),
+            ('from P(x) by substitution of x with y', 'establish the statement'),
+            ('from x=x by substitution of y', 'term to replace'),
+            ('that y=x from x=x by substitution of x with y at occurrence 2', 'occurrence 2'),
+        ]:
+            with self.subTest(instruction=instruction):
+                row = self.check('Conclude '+instruction)['rows'][4]
+                self.assertEqual(row['status'], 'error')
+                self.assertIn(message, row['message'])
+                self.assertNotIn('implicitConclusion', row)
+                self.assertNotIn('substitution', row)
+        # A valid operation can give a result different from the theorem.
+        result = self.check('Conclude from x=x by substitution of x with y at occurrence 2')
+        self.assertEqual(result['rows'][4]['implicitConclusion'].replace(' ', ''), 'x=y')
+        self.assertNotIn('provedBy', result['rows'][1])
+
+    def test_named_support_and_short_substitution_are_binding(self):
+        claim = 'For any x, y, z, if x=y and y=z then x=z'
+        for support in ('y=z', '@3.2', 'x=y'):
+            with self.subTest(support=support):
+                r = self.check('Assume y=z', 'Conclude from x=y by substitution exchanging y with z using '+support,
+                               claim=claim)
+                self.assertEqual(r['rows'][1].get('provedBy'), '@3')
+                self.assertEqual(r['rows'][5]['implicitConclusion'].replace(' ', ''), 'x=z')
+        for step in ('Conclude that x=z from x=y by substitution exchanging y with z using z=y',
+                     'Conclude that x=z from x=y by substitution exchanging y with z using x=x',
+                     'Conclude that y=z from x=y by substitution exchanging y with z using y=z',
+                     'Conclude from x=y by substitution exchanging x with y'):
+            row = self.check('Assume y=z', step, claim=claim)['rows'][5]
+            self.assertEqual(row['status'], 'error', step)
+            self.assertNotIn('implicitConclusion', row)
+        missing = self.check('Conclude from x=y by substitution exchanging y with z using x=y')
+        self.assertEqual(missing['rows'][4]['status'], 'error')
+
 
 if __name__ == '__main__':
     main()

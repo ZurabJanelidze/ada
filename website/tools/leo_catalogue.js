@@ -3,7 +3,7 @@
 // A leading reason starts a new entry even after a series of assumptions.
 const leoArgumentRules=Object.freeze({
  assume:['Assume','Suppose','Consider','Let','Case'],
- conclude:['Then','Notice','Therefore','Hence','This','We','It','So','Conclude','Thus','Deduce','Similarly'],
+ conclude:['Then','Notice','Therefore','Hence','This','We','It','So','Conclude','Thus','Deduce','Similarly','Define'],
  reason:['By','From']
 });
 function leoLeadPattern(...variants){
@@ -78,7 +78,9 @@ const leoClauseForms=[
  ['reason','In view of, on the basis of or with the help of','In view of Axiom 1.2',
    /in\s+(?:view|light|consequence)\s+of|on\s+(?:account|the\s+basis)\s+of|with\s+the\s+(?:help|aid)\s+of/],
  ['reason','Applying, invoking, citing or restating','Applying Axiom 1.2',
-   /applying|invoking|appealing\s+to|citing|restating/],
+   /applying|invoking|appealing\s+to|citing|repeating|reiterating|restating/],
+ ['reason','Apply, use, cite or restate','Apply Axiom 1.2',
+   /apply|use|invoke|cite|repeat|restate|speciali[sz]e|instantiate/],
  ['reason','Substituting, replacing, instantiating or specialising','Substituting a for x in Theorem 1.1',
    /substituting|replacing|instantiating|speciali[sz]ing/],
 ];
@@ -101,6 +103,7 @@ const leoCitationTail=new RegExp('\\s+('+leoCitationWords.join('|')+')\\s+(?=\\S
 const leoMethodResult=/^(?:to\s+|(?:(?:thereby|thus|hence)\s+)?(?:gives|yields|giving|yielding|producing|resulting)\b)/i;
 function leoStandaloneClause(role,lead,text){
  if(!lead||leoRecapLead.test(text))return false;
+ if(role==='reason')return true;
  if(role==='assume')return !/^(?:let|case|consider|assume|suppose)(?:\s+that)?$/i.test(lead)&&
    !/^Assume(?:\s+that)?\s+(?:we are given|further|furthermore|moreover)\b/i.test(text);
  if(role==='goal')return !/^Goal\b/i.test(text)&&!leoGoalLead(text);
@@ -124,6 +127,9 @@ const leoBareTemplates=[
 // Keys describe manuscript order. A label attaches to its step and never
 // consumes a checker line. Reasons attach to the claim, or hint at a goal.
 const leoSentenceTemplates={
+ 'reason':'Applying Axiom 1.2.',
+ 'assume reason':'Assuming P(a), apply Axiom 1.2.',
+ 'reason assume':'Apply Axiom 1.2 assuming P(a).',
  'assume conclude':'Assuming P(a), we get Q(a).',
  'conclude assume':'We get Q(a) by assuming P(a).',
  'reason conclude':'By Axiom 1.2, we have Q(a).',

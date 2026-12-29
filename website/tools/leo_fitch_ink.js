@@ -38,25 +38,6 @@ function leoProofSourceMarks(scope,step,marks=[]){
  return marks
 }
 
-// Only the connective and rule are instructions. Substitution values
-// and their parameters are mathematical expressions.
-function leoReasonInk(c,prefix=false){
- const ranges=[],terms=[];
- for(const input of c.justification?.inputs||[]){
-   if(input.from>=0)terms.push([input.from,input.to]);
-   if(input.parameterFrom>=0)terms.push([input.parameterFrom,input.parameterTo])
- }
- for(const t of c.justification?.terms||[])terms.push([t.from,t.to]);
- const end=prefix?c.prefixTo:c.reasonTo;
- let at=prefix?c.prefixFrom:c.reasonFrom;
- for(const [a,b] of terms.sort((x,y)=>x[0]-y[0])){
-   if(c.reasonFrom+b<=at||c.reasonFrom+a>=end)continue;
-   if(at<c.reasonFrom+a)ranges.push([at,c.reasonFrom+a]);
-   at=c.reasonFrom+b
- }
- if(at<end)ranges.push([at,end]);
- return ranges
-}
 function leoFitchMarks({text,marks,ink:{step,result},leoOffset=at=>at}){
  const extra=[];
  const paint=(from,to,cls)=>{if(from>=0&&to>from)extra.push({from,to,cls})};
@@ -65,10 +46,8 @@ function leoFitchMarks({text,marks,ink:{step,result},leoOffset=at=>at}){
  const start=text.length-text.trimStart().length;
  const goal=step.cmd==='goal'&&leoGoalLead(text);
  if(step.compound){
-   const c=step.compound;
-   keyword(leoOffset(c.leadFrom),leoOffset(c.leadTo));
-   if(c.prefix)for(const [from,to] of leoReasonInk(c,true))keyword(leoOffset(from),leoOffset(to));
-   if(c.reason&&!c.detached)for(const [from,to] of leoReasonInk(c))keyword(leoOffset(from),leoOffset(to))
+   for(const [from,to] of leoClauseInstructions(step.compound))
+     keyword(leoOffset(from),leoOffset(to))
  }else if(goal){
    const word=goal.match(leoGoalWord);
    const prefix=goal.slice(0,word.index);
@@ -77,7 +56,7 @@ function leoFitchMarks({text,marks,ink:{step,result},leoOffset=at=>at}){
    const from=prefix.length-subject[0].length;
    ignore(start,from);keyword(from,goal.length)
  }else{
-   const lead=step.leoLead||text.match(leoRecapLead)?.[1]||(leoStarter(text)&&text.slice(start).match(/^[a-z]+/i)[0]);
+   const lead=step.leoLead||leoSimpleLead(text.slice(start))||(leoStarter(text)&&text.slice(start).match(/^[a-z]+/i)[0]);
    if(lead&&text.startsWith(lead,start)){
      keyword(start,start+lead.length)
    }
@@ -90,22 +69,6 @@ function leoFitchMarks({text,marks,ink:{step,result},leoOffset=at=>at}){
  for(const {from,to} of leoProofGaps(rows,step,result))ignore(leoOffset(from),leoOffset(to));
  return marks.concat(extra)
 }
-
-// Typesetting replaces a formula with a single DOM node. Split before
-// rendering, even in "render all" mode, so TeX cannot swallow orange prose.
-function leoFitchSpans(text,marks,env){
- const barriers=marks.filter(m=>m.cls==='leoIgnored'||m.cls==='leoInstruction').sort((a,b)=>a.from-b.from);
- if(!barriers.length)return readerSpans(text,marks,env);
- const spans=[];
- let offset=0;
- function read(end){
-   if(end<=offset||!text.slice(offset,end).trim())return;
-   const local=marks.filter(m=>m.from<end&&m.to>offset).map(m=>({...m,
-     from:Math.max(0,m.from-offset),to:Math.min(m.to,end)-offset}));
-   for(const s of readerSpans(text.slice(offset,end),local,env))
-     spans.push({...s,from:offset+s.from,to:offset+s.to})
- }
- for(const {from,to} of barriers){read(from);offset=Math.max(offset,to)}
- read(text.length);
- return spans
+function leoFitchSpans(text,marks,env,step){
+ return leoSeparatedSpans(text,marks,env,leoKeepsWords(null,step)?leoLiteralSpans:readerSpans)
 }

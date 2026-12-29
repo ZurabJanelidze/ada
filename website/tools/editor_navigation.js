@@ -1,10 +1,6 @@
 // Use the same claim states as Proof output. Folded and off-screen results
 // need not have a badge in the DOM. Empty states belong to non-results.
 const previousResult=$('#prevUnproved'),nextResult=$('#nextUnproved');
-const proofFilters={
- unbadged:{button:$('#nextUnbadged'),caption:'No A',detail:'Without Ada generation credit',description:'proof without Ada generation credit',label:'without A'},
- unsaturated:{button:$('#nextUnsaturatedProof'),caption:'No S',detail:'Non-saturated proofs',description:'non-saturated proof',label:'non-saturated'},
-};
 function unitHasWrittenProof(view,u){
  if(!view.states[u.index])return false;
  if(view.states[u.index]==='confirmed')return true;
@@ -20,47 +16,39 @@ function unitHasWrittenProof(view,u){
  const body=citationBody(meta[u.claim]);
  return inlineProofStart(meta,u.claim,body)>=0||proofPrefixLength(body.s)>0
 }
-function matchesProofFilter(view,u,scope,reading){
- if(scope==='unbadged')return !view.generated?.has(u.index)&&unitHasWrittenProof(view,u);
- return !!reading?.proofs[scope].has(u.claim)
-}
-function matchingProofs(view,scope,reading=liveStructure()){
- return view.layout.units.filter(u=>matchesProofFilter(view,u,scope,reading))
-}
 function unresolvedResult(state){
  return !!state&&state!=='confirmed'
 }
-function setProofCount(scope,count,extra=''){
- const {button,description,option}=proofFilters[scope],counter=button.querySelector('.badgeCount');
- button.disabled=!(count>0);
- const text=String(count);
- if(counter.textContent!==text){
-   counter.textContent=text;
-   if(option)option.querySelector('.badgeCount').textContent=text
- }
- if(option)option.title=extra.replace(/^ · /,'');
- const label='Next '+description+(typeof count==='number'?' · '+count+' in this theory':'')+extra;
- button.title=label;
- button.setAttribute('aria-label',label)
-}
-function refreshProofCounts(reading){
- const scope='unsaturated';
- if(!reading){setProofCount(scope,'…',' · Awaiting the structure scan.');return}
- const {proofs}=reading,unknown=proofs.unknown[scope],count=proofs[scope].size;
- const note=unknown?' · '+unknown+' unassessed proof'+(unknown===1?'':'s')+' excluded.':'';
- setProofCount(scope,unknown&&!count&&unknown===proofs.total?'–':count,note)
-}
 function updateProofNavigation(view){
- previousResult.disabled=nextResult.disabled=!view.states.some(unresolvedResult);
- setProofCount('unbadged',matchingProofs(view,'unbadged').length);
- refreshProofCounts(liveStructure())
+ const disabled=!view.states.some(unresolvedResult);
+ if(previousResult.disabled!==disabled)previousResult.disabled=nextResult.disabled=disabled
+}
+// A filter is an explicit navigation request. Never inspect proof bodies
+// or enumerate structure warnings just to repaint the toolbar.
+function proofJumpControls(){
+ return [
+   ['nextUnbadged','Next proof without A','chevron-down',()=>goToProof(1,'unbadged')],
+   ['nextUnsaturatedProof','Next proof without S','chevron-down',()=>goToProof(1,'unsaturated')],
+   ['nextUnsaturated','Next unsaturated line','circle-dashed',()=>nextStructureLine('saturation')],
+   ['nextNonuniform','Next non-uniform line','triangle-alert',()=>nextStructureLine('uniformity')]
+ ].map(([id,label,glyph,jump])=>{
+   const control=button(label,glyph,jump);
+   control.type='button';control.id=id;
+   return control
+ })
 }
 function goToProof(direction,scope){
  const view=currentProofView();
- if(!view)return;
+ if(!view)return blink('No proof to navigate to.');
  const {units,meta}=view.layout;
- const targets=scope?matchingProofs(view,scope):units.filter(u=>unresolvedResult(view.states[u.index]));
- if(!targets.length)return;
+ const reading=scope==='unsaturated'?liveStructure():null;
+ if(scope==='unsaturated'&&!reading)return blink('Use Proof → Assign badges to assess saturation.');
+ const targets=units.filter(u=>scope==='unbadged'?!view.generated?.has(u.index)&&unitHasWrittenProof(view,u):
+   scope==='unsaturated'?reading.proofs.unsaturated.has(u.claim):unresolvedResult(view.states[u.index]));
+ if(!targets.length){
+   if(scope)blink(scope==='unbadged'?'No written proof without A.':'No assessed proof without S.');
+   return
+ }
 
  const state=editor.state,{doc}=state,folds=foldedRanges(state);
  const pos=state.selection.main.head;
@@ -96,4 +84,3 @@ function goToProof(direction,scope){
 }
 previousResult.onclick=()=>goToProof(-1);
 nextResult.onclick=()=>goToProof(1);
-for(const [scope,{button}] of Object.entries(proofFilters))button.onclick=()=>goToProof(1,scope);

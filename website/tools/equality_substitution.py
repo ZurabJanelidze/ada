@@ -2,7 +2,7 @@
 # deductions. They never invoke proof search or introduce premises in the user's
 # argument. In particular, a supplied equality is evidence, not a new assumption.
 _EQUALITY_REASON = re.compile(
-    r'\s+by\s+(reflexivity|substitution(?:\s+(?:with|of)\s+.+)?)\Z', re.I)
+    r'\s+by\s+(reflexivity|substitution(?:\s+(?:with|of|exchanging)\s+.+)?)\Z', re.I)
 
 
 def _substitution_context(source, target, old, new, fixed):
@@ -26,8 +26,17 @@ def _substitution_context(source, target, old, new, fixed):
     return spans  # right to left, so each replacement preserves earlier offsets
 
 
-def _checked_equality(A, body, refs, row):
-    fields = _word_sections(body[5:].strip(), ('from', 'by'))
+def _substitution_sites(source, old):
+    """Count exact subexpressions from left to right, never pieces of names."""
+    for node in ada._expressionStructure(source):
+        if node.end-node.start == len(old) and source[node.start:node.end] == old:
+            yield node.start, node.end
+
+
+def _checked_equality(frame, body, refs, row):
+    A = frame.arg
+    implicit = body[:5].lower() == 'from '
+    fields = _word_sections(body if implicit else body[5:].strip(), ('from', 'by'))
     reason = fields['by'].lower()
     fixed = A._fixed_tokens
     token = _logical_token(refs, 'equality')
@@ -98,7 +107,7 @@ def _checked_equality(A, body, refs, row):
             raise ValueError('The checked reflexive equality does not match the requested assertion.')
         return ada._state(raw)
 
-    target = assertion(fields[''])
+    target = None if implicit else assertion(fields[''])
     base = A._branch()
     if reason == 'reflexivity':
         if 'from' in fields:
@@ -115,6 +124,7 @@ def _checked_equality(A, body, refs, row):
     # “P(x), x=y” supply the same ingredients. Consider only established
     # statements in this argument, newest first, without searching proofs.
     added = False
+    conversion = {}
     if 'from' in fields:
         supplied = fields['from']
         statement = (_word_citation(supplied, refs)
@@ -132,6 +142,11 @@ def _checked_equality(A, body, refs, row):
         else:
             source, = sources
             added = not available(source, base)
+            if added and _leo_has_local_definition(frame):
+                # Work on the same disposable branch as the substitution.
+                # A failed rewrite must never leak the implicit premise.
+                if _leo_local_definition(frame, statement, refs, conversion, branch=base):
+                    added = False
             if added:
                 pair = sides(source)
                 if not pair or pair[0] != pair[1]:
@@ -142,7 +157,7 @@ def _checked_equality(A, body, refs, row):
         if not sources:
             raise ValueError('Give the statement to substitute into after “from”.')
 
-    detail = re.fullmatch(r'substitution(?:\s+(with|of)\s+(.+))?', fields['by'], re.I)
+    detail = re.fullmatch(r'substitution(?:\s+(with|of|exchanging)\s+(.+))?', fields['by'], re.I)
     option = (detail[1] or '').lower()
     original = replacement = occurrence = None
     paired = 'from' in fields and len(sources) == 2
@@ -153,7 +168,7 @@ def _checked_equality(A, body, refs, row):
         if not sides(equation) or not available(equation, A):
             raise ValueError('Cite an equality already established in this argument.')
         facts = [equation]
-    elif option == 'of':
+    elif option in ('of', 'exchanging'):
         def term(text):
             terms = ada.components(_statement(text, refs, cite=True))
             if len(terms) != 1 or not terms[0]:
@@ -162,7 +177,7 @@ def _checked_equality(A, body, refs, row):
 
         # “of x” historically specifies only the replacement. “of y with x”
         # constrains both operands, independently of the equation's direction.
-        operands = _word_sections(detail[2], ('with',))
+        operands = _word_sections(detail[2], ('with', 'using'))
         if 'with' in operands:
             original = term(operands[''])
             value = operands['with']
@@ -176,6 +191,56 @@ def _checked_equality(A, body, refs, row):
             replacement = term(value)
         else:
             replacement = term(operands[''])
+        if option == 'exchanging':
+            # The short "substitute a in b in S" fixes the pair, but either
+            # term can be named first. Resolve it by whole subexpressions.
+            if original is None or len(sources) != 1:
+                raise ValueError('Give two terms and a single statement to rewrite.')
+            source, = sources
+            def possible(old, new):
+                if implicit:
+                    return next(_substitution_sites(source, old), None) is not None
+                return bool(_substitution_context(source, target, old, new, fixed))
+            forward = possible(original, replacement)
+            backward = possible(replacement, original)
+            if forward and backward:
+                raise ValueError('Both terms occur. Say “replace the first x with y” to specify which to change.')
+            if not forward and not backward:
+                raise ValueError('The terms do not give this substitution. Check the source and the result.')
+            if backward:
+                original, replacement = replacement, original
+        if 'using' in operands:
+            # A speaker may name either the fact being rewritten or the
+            # equality used to rewrite it. Bind the reference in this scope.
+            if paired or len(sources) != 1 or original is None:
+                raise ValueError('Name one source and both terms of the substitution.')
+            cited = assertion(operands['using'])
+            if not available(cited, base):
+                raise ValueError('The statement after “Use” must already be established.')
+            if ada._proof_signature(cited, fixed) != ada._proof_signature(sources[0], fixed):
+                pair = sides(cited)
+                if not pair or pair not in ((original, replacement), (replacement, original)):
+                    raise ValueError(f'To replace {wording(original)} with {wording(replacement)}, '
+                                     'cite the source statement or an equality between those terms.')
+                facts = [cited]
+
+    if implicit:
+        # Derive only the proposed target. The same checked equality
+        # application below must establish it, as for a written conclusion.
+        if len(sources) != 1 or original is None or replacement is None:
+            raise ValueError('Give one source statement, the term to replace and its replacement.')
+        source, = sources
+        sites = list(_substitution_sites(source, original))
+        if not sites:
+            raise ValueError(f'The source contains no occurrence of {wording(original)}.')
+        if occurrence is None and len(sites) != 1:
+            raise ValueError(f'The source contains {len(sites)} occurrences of {wording(original)}. '
+                             'Specify which one to replace, counting from the left.')
+        if occurrence is not None and occurrence > len(sites):
+            raise ValueError(f'There is no occurrence {occurrence} of {wording(original)} in the source. '
+                             f'Choose a position from 1 to {len(sites)}.')
+        start, end = sites[(occurrence or 1) - 1]
+        target = ada.exp(source[:start] + replacement + source[end:])
 
     # Index only orientations that can actually occur in the target.
     # Prefer a direct use to constructing the symmetric equality.
@@ -204,9 +269,7 @@ def _checked_equality(A, body, refs, row):
                 if len(spans) != 1:
                     continue
                 start = spans[0][0]
-                rank = sum(1 for node in ada._expressionStructure(source)
-                           if node.start <= start and node.end-node.start == len(old)
-                           and source[node.start:node.end] == old)
+                rank = sum(1 for at, _ in _substitution_sites(source, old) if at <= start)
                 if rank != occurrence:
                     continue
             stage = base._branch()
@@ -238,11 +301,18 @@ def _checked_equality(A, body, refs, row):
                 'source': shown, 'from': wording(old), 'to': wording(new),
                 'equality': ' = '.join(wording(x) for x in pair),
                 'reflexive': added, 'reverse': reverse, 'occurrences': len(spans)}
+            if conversion:
+                row['substitution'].update(conversion, premise=str(statement))
             if occurrence is not None:
                 row['substitution']['occurrence'] = occurrence
+            if implicit:
+                row['implicitConclusion'] = _result_words(result, refs) or str(result)
             base._accept_branch(stage)
             A._accept_branch(base)
             return result
+    if implicit:
+        raise ValueError(f'First establish an equality between {wording(original)} and '
+                         f'{wording(replacement)} that permits this substitution.')
     if occurrence is not None:
         raise ValueError(f'Check the equality and the result of replacing only occurrence '
                          f'{occurrence} of {wording(original)} with {wording(replacement)}, '

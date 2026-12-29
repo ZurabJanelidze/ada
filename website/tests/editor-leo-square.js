@@ -81,7 +81,15 @@ assert(openers.length===6&&openers.every(mark=>+mark.getAttribute('x')===71&&
   Math.abs(+mark.getAttribute('width')-7.15)<.01&&mark.getAttribute('fill')==='black'),'Wrong proof openings');
 assert(squares.length===5&&proofs.length===6,'Wrong notebook endings '+groups.map(g=>g.textContent));
 assert(!groups.some(g=>g.textContent.includes('QED')),'Printed a QED in the notebook');
-assert(new Set([...proofs[0].querySelectorAll('text')].map(n=>n.getAttribute('y'))).size>1,'The first proof did not wrap');
+const starts=new Map();
+for(const glyph of proofs[0].querySelectorAll('text')){
+ const y=glyph.getAttribute('y');
+ if(glyph.textContent.trim()&&!starts.has(y))starts.set(y,glyph.getStartPositionOfChar(0).x)
+}
+assert(starts.size>1,'The first proof did not wrap');
+const [left,...wraps]=starts.values();
+assert(left>openers[0].x.baseVal.value+openers[0].width.baseVal.value&&wraps.every(x=>Math.abs(x-left)<.05),
+ 'Wrapped proof must align with the first word after the filled square '+[left,...wraps]);
 squares.forEach((node,i)=>{
  const attr=name=>Number(node.getAttribute(name));
  assert(getComputedStyle(node).fill==='none','Proof square has a fill');

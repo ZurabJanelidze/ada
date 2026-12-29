@@ -2,7 +2,7 @@
 // not handwritten proof steps. Retrying them must preserve any hints.
 function wholeRequest(layout,u){
  const g=layout.meta[u.claim].proofGroup;
- return g?g.automatic&&g.steps.length===1&&g.steps[0].easy&&!g.steps[0].rest:
+ return g?!!existingProofRequest(layout.meta,u.claim):
    u.body.length===1&&/^(?:Prove|Compute)\s+@/i.test(layout.plan.lines[u.body[0]].trimStart())
 }
 // Expand this shorthand on entry so the saved text remains ordinary ADA,
@@ -217,7 +217,8 @@ function oneProofPayload(task){
  // A compact search only needs its own goal. The final check of the
  // written paragraph can release waiting proofs in the same worker pass.
  const selected=new Set([u.index]);
- if(!task.proposal||task.proposal.compact||single.naming)
+ if(proofAtLine(layout,checkCaretLine())===u)task.focusClaim=u.claim;
+ if(task.focusClaim==null&&(!task.proposal||task.proposal.compact||single.naming))
    selectPendingProofs(layout,selected);
  task.checkBase=base;task.local=null;task.prefixEdits=null;
  // A reduced check omits unresolved premises. Read the actual prefix
@@ -239,7 +240,7 @@ function oneProofPayload(task){
 function scopeOneProof(task,message){
  const indices=message.proofGroups[0][0],plan=task.layout.plan;
  message.searchEngine=task.single.engine;
- if(task.single.insert&&task.proposal&&!(task.prefixEdits?.size>1))message.strictInsertion=true;
+ if(task.proposal&&!(task.prefixEdits?.size>1))message.strictInsertion=true;
  message.searchLines=[];
  for(const position of indices){
    const k=task.local?task.local.indices[position]:position;

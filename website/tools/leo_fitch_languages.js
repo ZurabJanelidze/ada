@@ -72,7 +72,7 @@ function leoFitchPython(cache,locations,from,to,boundaries){
 }
 
 async function leoFitchLanguages(doc,group,mode,range,boundaries=[]){
- const cache=await languageTranslation(doc);
+ const cache=await languageTranslation(doc,group);
  if(!cache||editor.state.doc!==doc||cache!==languageCache)throw Error('The manuscript changed. Reopen the proof.');
  const {meta,plan,m}=cache,locations=manuscriptCommands(meta,plan);
  const {from,to,lines}=leoFitchCommands(plan,group,range);

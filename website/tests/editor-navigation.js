@@ -9,11 +9,7 @@ const click=id=>{
 };
 const prev=find('#prevUnproved'),next=find('#nextUnproved');
 assert(prev&&next&&prev.querySelector('svg *')&&next.querySelector('svg *'),'Missing navigation icons');
-const unbadged=find('#nextUnbadged');
-const expectUnbadged=n=>{
-  const value=unbadged.querySelector('.badgeCount').textContent;
-  assert(value===String(n)&&unbadged.disabled===!n,'Expected '+n+' unbadged proofs, got '+value);
-};
+assert(find('#proofOptionsPanel #nextUnbadged')&&!find('#computeBar .badgeCount'),'Expected an on-demand proof jump');
 const toolbar=find('#source .toolbar');
 assert(toolbar.scrollWidth<=toolbar.clientWidth+1,'Source controls overflow');
 await until(()=>find('.cm-content')&&idle());
@@ -71,7 +67,6 @@ Worker.prototype.postMessage=function(packet,...rest){
   return post.call(this,packet,...rest);
 };
 try{
-  expectUnbadged(3);
   for(const n of [6,8,14,6])move('nextUnbadged',n);
   caret(1);forward(6);forward(8);
   caret(9);back(6);
@@ -99,7 +94,6 @@ try{
   const states=[6,8,13,14,16].map(n=>badge(n)?.dataset.state).join();
   assert(states==='confirmed,invalid,missing,confirmed,missing','Unexpected proof verdicts '+states+' '+badge(6)?.title);
   const count=checks;
-  expectUnbadged(3);
   caret(1);
   for(const n of [6,8,14,6])move('nextUnbadged',n);
   caret(1);forward(8);forward(13);forward(16);forward(8);back(16);back(13);back(8);
@@ -108,12 +102,13 @@ try{
   assert(!prev.disabled&&!next.disabled,'Unchecked proof was skipped');
   click('run');await until(idle,30000);
   assert(prev.disabled&&next.disabled,'Navigation enabled after all results were confirmed');
-  expectUnbadged(1);
   move('nextUnbadged',4);
   const last=view.state.doc.line(5);
   view.dispatch({changes:{from:last.from,to:last.to,insert:''}});
   await until(()=>!prev.disabled&&!next.disabled);
-  expectUnbadged(0);
+  caret(1);
+  click('nextUnbadged');
+  assert(selected()===1&&find('#toast').textContent.includes('No written proof'),'A missing proof was selected');
   back(4);
   // The explicit Proof line folds separately from the result.
   await open(['Theory 1 (Explicit).','Formulators 1.1. P.','Axiom 1.2. P.',
@@ -124,7 +119,9 @@ try{
   await until(()=>!find('.ada-gutter button.collapse[aria-expanded="false"]'));
   const filler=Array.from({length:120},(_,i)=>'// Note '+i);
   await open(['Theory 1 (Long).','Formulators 1.1. P.',...filler,'Lemma 1.2. P.']);
-  expectUnbadged(0);
+  caret(1);
+  click('nextUnbadged');
+  assert(selected()===1&&find('#toast').textContent.includes('No written proof'),'A missing proof was selected');
   forward(123);
   await until(()=>badge(123));
   await until(()=>{

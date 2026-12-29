@@ -114,7 +114,8 @@ for(const [body,code] of [['V[u][v]','S2I1'],['V[u][u]','S2'],['V[u][w]',null],[
  const record=await ready();
  assert(record.source===brief&&record.saturationBadge===code,body+' '+JSON.stringify(record));
  if(code===null){
-   assert(!sat()&&record.structure==='?'&&id('nextUnsaturatedProof').disabled,
+   id('nextUnsaturatedProof').click();
+   assert(!sat()&&record.structure==='?'&&id('toast').textContent.includes('No assessed proof'),
      'A failed replay earned a structural badge or entered the selection');
    await dialog(null)
  }else{
