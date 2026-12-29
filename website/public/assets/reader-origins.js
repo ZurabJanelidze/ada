@@ -520,7 +520,7 @@ function citationRecord(r,index,item=null,name=r.name){
 }
 function addPublicCitations(item,data){
  data.rows.forEach((r,i)=>{
-   if(!r.depth&&!r.waiting&&citationLabels[r.cmd]&&r.cmd!=='notation'&&(r.cmd!=='proof'||data.rows[r.end]?.cmd==='qed'))
+   if(!r.depth&&!r.waiting&&citationLabels[r.cmd]&&r.cmd!=='notation'&&(r.cmd!=='proof'||r.argumentBody?.closed||data.rows[r.end]?.cmd==='qed'))
      publicCitations.push(citationRecord(r,i,item,data.labels[r.n]||r.name))
  })
 }
@@ -578,7 +578,7 @@ function citationOptions(rows,i,query=''){
    }else if(r?.visibleIn?.some((id,k)=>here.path?.[k]!==id))return;
    if(!r||(r.waiting&&!r.renameTail)||!citationLabels[r.cmd]||r.cmd==='notation'||(r.root!==here.beforeRoot&&!here.bases?.includes(r.root)))return;
    if(r.owner!==-1&&!here.n.startsWith(rows[r.owner].n+'.'))return;
-   if(r.cmd==='proof'&&!r.namedProof&&(r.end>=i||rows[r.end]?.cmd!=='qed'||rows[r.end]?.waiting))return;
+   if(r.cmd==='proof'&&!r.namedProof&&(r.end>=i||!(r.argumentBody?.closed??(rows[r.end]?.cmd==='qed'&&!rows[r.end]?.waiting))))return;
    out.push(citationRecord(r,j))
  }
  if(!query){
@@ -799,14 +799,53 @@ function leoCommandKey(step){
 }
 // A user can change a formula inside generated prose. In that case keep
 // the author's notation without revealing the underlying proof command.
-// Leo's input catalogue is shared by the editor, workers and command
-// reference. Words in a clause are read independently of its position.
-// A leading reason starts a new entry even after a series of assumptions.
+// Vocabulary and punctuation shared by the Notebook and the reader.
+// This file is pure text recognition. It runs without the checker, the
+// document, a network connection or a DOM. A leading word only selects
+// a text style in the Notebook. Proof interpretation belongs to the reader.
 const leoArgumentRules=Object.freeze({
  assume:['Assume','Suppose','Consider','Let','Case'],
  conclude:['Then','Notice','Therefore','Hence','This','We','It','So','Conclude','Thus','Deduce','Similarly','Define'],
  reason:['By','From']
 });
+function leoStarter(text){
+ const first=/^\s*([A-Za-z]+)(?=\s|[.,:;]|$)/.exec(text)?.[1];
+ if(!first)return '';
+ for(const [role,words] of Object.entries(leoArgumentRules))if(words.includes(first))return role==='reason'?'conclude':role;
+ return ''
+}
+function leoProofHeading(text){
+ return /^\s*Proof\.(?:\s|$)/.test(text)
+}
+// Goal words introduce a target, never evidence. Read only whole words at
+// sentence level. A reference to Goal 1, a title, a bracketed expression,
+// or an application such as want(p) is not another goal declaration.
+const leoGoalWord=/(?<![\p{L}\p{M}\p{N}_\\])(?:goal|wish|want|would\s+like\s+to|try)(?![\p{L}\p{M}\p{N}_(])/iu;
+function leoGoalLead(text){
+ if(!leoGoalWord.test(text)||/^\s*(?:Prove|Compute|We\s+prove)\b/i.test(text))return;
+ let depth=0;
+ for(const part of text.matchAll(/[\[\](){}⟨⟩$]|[^\[\](){}⟨⟩$]+/gu)){
+   const value=part[0];
+   if('([{⟨'.includes(value)){depth++;continue}
+   if(')]}⟩'.includes(value)){depth=Math.max(0,depth-1);continue}
+   if(value==='$'){depth=depth?depth-1:1;continue}
+   if(depth)continue;
+   const word=leoGoalWord.exec(value);
+   if(!word)continue;
+   const at=part.index+word.index,end=at+word[0].length;
+   if(text[end]==='('||/^\s+\d+(?:\b|$)/.test(text.slice(end))||
+      /\b(?:by|as in|from|using|of|and)\s+$/i.test(text.slice(0,at)))continue;
+   // Keep logical operators and the entire target in the normal statement
+   // reader. Strip only the stock prose after the declaration word.
+   const after=text.slice(end).match(/^(?:\s+(?:is|will\s+be)\b)?(?:\s+now\b)?(?:\s+to\b)?(?:\s+(?:show|prove|establish|obtain|derive|demonstrate|verify)\b)?(?:\s+that\b)?\s*[:,]?\s*/i)[0];
+   return text.slice(0,end+after.length)
+ }
+}
+const leoDepthCommand=/^\\(?:[+-]|(?:subproof|qed)(?![\p{L}\p{M}\p{N}_]))/u;
+
+// Leo's input catalogue is shared by the editor, workers and command
+// reference. Words in a clause are read independently of its position.
+// A leading reason starts a new entry even after a series of assumptions.
 function leoLeadPattern(...variants){
  return new RegExp('^(?:'+variants.map(v=>v.source).join('|')+')\\b','i')
 }
@@ -989,43 +1028,6 @@ function leoClaimInputs(command){
  if(!leoReasonList(premise).every(({raw})=>equation.test(leoReasonMask(raw))))return command;
  return lead[0]+'we are given '+rest
 }
-function leoStarter(text){
- const first=/^\s*([A-Za-z]+)(?=\s|[.,:;]|$)/.exec(text)?.[1];
- if(!first)return '';
- for(const [role,words] of Object.entries(leoArgumentRules))if(words.includes(first))return role==='reason'?'conclude':role;
- return ''
-}
-function leoArgumentStarter(text){
- if(!leoArgumentInput())return '';
- return leoStarter(text)||(/^[A-Z]/.test(text)&&leoClauseAt(text,text,0)?.role)||''
-}
-function leoProofHeading(text){
- return /^\s*Proof\.(?:\s|$)/.test(text)
-}
-// Goal words introduce a target, never evidence. Read only whole words at
-// sentence level. A reference to Goal 1, a title, a bracketed expression,
-// or an application such as want(p) is not another goal declaration.
-const leoGoalWord=/(?<![\p{L}\p{M}\p{N}_\\])(?:goal|wish|want|would\s+like\s+to|try)(?![\p{L}\p{M}\p{N}_(])/iu;
-function leoGoalLead(text){
- if(!leoGoalWord.test(text)||/^\s*(?:Prove|Compute|We\s+prove)\b/i.test(text))return;
- let depth=0;
- for(const part of text.matchAll(/[\[\](){}⟨⟩$]|[^\[\](){}⟨⟩$]+/gu)){
-   const value=part[0];
-   if('([{⟨'.includes(value)){depth++;continue}
-   if(')]}⟩'.includes(value)){depth=Math.max(0,depth-1);continue}
-   if(value==='$'){depth=depth?depth-1:1;continue}
-   if(depth)continue;
-   const word=leoGoalWord.exec(value);
-   if(!word)continue;
-   const at=part.index+word.index,end=at+word[0].length;
-   if(text[end]==='('||/^\s+\d+(?:\b|$)/.test(text.slice(end))||
-      /\b(?:by|as in|from|using|of|and)\s+$/i.test(text.slice(0,at)))continue;
-   // Keep logical operators and the entire target in the normal statement
-   // reader. Strip only the stock prose after the declaration word.
-   const after=text.slice(end).match(/^(?:\s+(?:is|will\s+be)\b)?(?:\s+now\b)?(?:\s+to\b)?(?:\s+(?:show|prove|establish|obtain|derive|demonstrate|verify)\b)?(?:\s+that\b)?\s*[:,]?\s*/i)[0];
-   return text.slice(0,end+after.length)
- }
-}
 function leoGoalDeclaration(text,mark){
  const lead=leoGoalLead(text);
  if(!lead&&mark?.role!=='Goal')return;
@@ -1038,7 +1040,6 @@ function leoGoalDeclaration(text,mark){
 // A recap states a result at the current depth. Only an explicit
 // depth command can discharge a subargument while Leo reads the prose.
 const leoRecapLead=/^\s*((?:This\s+(?:shows|proves)|We\s+have\s+shown)(?:\s+that)?)\b/;
-const leoDepthCommand=/^\\(?:[+-]|(?:subproof|qed)(?![\p{L}\p{M}\p{N}_]))/u;
 function leoArgumentFragments(text,hardBreak){
  // Keep the protected end marker outside the sentence scanner. While
  // editing the start of an existing sentence, an unmatched opening
@@ -2307,7 +2308,8 @@ function structure(doc,exact=false,base=null,start=0,leo=!exact&&leoArgumentInpu
      prev--
    }
    const r=base.rows[prev],g=r.paragraph;
-   if(g&&(!g.closed||g.automatic||start<=g.end))start=g.attached?g.claim:g.start;
+   if(g&&(!g.closed||g.automatic||start<=g.end))start=g.attached?g.claim:(g.argumentHead??g.start);
+   else if(r.argumentHeading||leo&&!r.paragraph&&r.cmd==='proof')start=prev;
    else if(theoremWords.has(r.cmd)||r.cmd==='introduce')start=prev
  }
  const rows=start?base.rows.slice(0,start):[],prior=rows.at(-1)?.cursor;
@@ -2336,7 +2338,15 @@ function structure(doc,exact=false,base=null,start=0,leo=!exact&&leoArgumentInpu
        group=paragraphAt(doc,i,-1,stack.at(-1).ops,leo)
    }
    if(group){
-     maxDigits=addParagraphRow(group,line,stack.at(-1),root,section,maxDigits,closed,stack.length-1,rows);
+     const heading=rows[group.argumentHead];
+     const nested=heading?.cmd==='proof';
+     maxDigits=addParagraphRow(group,line,stack.at(-1),root,section,maxDigits,closed,stack.length-1-Number(nested),rows);
+     if(heading&&group.closed&&i===group.end){
+       if(nested)stack.pop();
+       else{root=-1;closed=true}
+       rows[i].cursor={top:{...stack.at(-1)},root,closed,section,maxDigits};
+       rows[i].afterTheory=atTheory()
+     }
      continue
    }
    // Explicit line-by-line arguments have no paragraph object. Do not
@@ -2422,6 +2432,19 @@ function structure(doc,exact=false,base=null,start=0,leo=!exact&&leoArgumentInpu
    else if(cmd==='qed'&&!r.depth&&beforeRoot>=0)closed=true;
    r.afterTheory=atTheory();
    r.cursor={top:{...stack.at(-1)},root,closed,section,maxDigits}
+   if(!exact&&(cmd==='argument'||cmd==='proof'&&/^\s*Argument\b/i.test(line.text))){
+     r.argumentHeading=true;
+     // In older manuscripts an explicit opening square opts in just
+     // this body. Other paragraphs retain their original grammar.
+     const pair=i+1<doc.lines&&/^\s*Proof\.(?:\s|$)/i.test(doc.line(i+2).text);
+     const body=(leo||pair)&&paragraphAt(doc,i+1,-1,frame.ops,true);
+     if(body&&!body.interrupted){
+       group=body;
+       body.argumentHead=i;
+       r.argumentBody=body;
+       r.end=body.end
+     }
+   }
    if(!exact&&stack.length===1&&!r.waiting&&(cmd==='introduce'||theoremWords.has(cmd))&&!r.tags?.length&&!/^(?:as\s+in\b|by\b|@)/i.test(citationBody(r).s)){
      let next=i+1;
      while(next<doc.lines&&(!doc.line(next+1).text.trim()||isComment(doc.line(next+1).text)&&!clusterMarker(doc.line(next+1).text,true)))next++;
@@ -2598,7 +2621,7 @@ function* headingPieces(text){
     scans?.set(body,{imports,rows});
     const {claims,counts}=publicationClaims(rows);
     const unfinished=rows.some(r=>unfinishedLine(r)||r.paragraph&&!r.paragraph.closed||
-      r.cmd==='proof'&&rows[r.end]?.cmd!=='qed');
+      r.cmd==='proof'&&!r.argumentBody?.closed&&rows[r.end]?.cmd!=='qed');
     return {counts,stamps:claims.map(c=>c.stamp),unfinished};
   }
 
@@ -3599,7 +3622,9 @@ function addProofRow(group,line,frame,root,section,maxDigits,closed,depth,rows){
    group.number=n;
    group.reserved=frame.reserved;
    if(group.attached)group.targetNumber=rows[group.claim].n;
-   group.stamp=group.attached?rows[group.claim].stamp:(frame.stamp||section||1)+'.'+(++frame.step)
+   const heading=rows[group.argumentHead];
+   if(heading){group.number=heading.n;group.stamp=heading.stamp}
+   else group.stamp=group.attached?rows[group.claim].stamp:(frame.stamp||section||1)+'.'+(++frame.step)
  }
  const after=i===group.end&&group.closed;
  const r={n,line,cmd:'paragraph',clean:line.text,ops:group.ops,paragraph:group,steps:[],
@@ -3730,12 +3755,14 @@ function localLayout(meta,plan){
  }
  for(let i=0;i<meta.length;i++){
    const r=meta[i],cell=map[i],block=cell.block;
+   if(r.argumentBody&&map[r.argumentBody.start]?.block)continue;
    if(block){
      const {g,begin,checks,link}=block;
      const at=[begin,...checks,link].filter(formal),rows=[];
      for(let j=g.start;j<=g.end;j++)
        if(map[j].steps.some(s=>formal(s.at)))rows.push(j);
-     const part=add(rows[0]??i,'proof',at,rows);
+     if(g.argumentHead!=null)rows.unshift(g.argumentHead);
+     const part=add(rows[0]??i,meta[g.argumentHead]?.cmd||'proof',at,rows);
      if(part&&g.attached)part.target=byNumber.get(String(meta[g.claim].n));
      i=g.end;continue
    }
@@ -4516,7 +4543,7 @@ function proofPlan(meta,grouped=active.displays?.groupedConjunction===true){
    }
    if(i===g.start){
      context=stepContext(meta,g);
-     block={g,begin:put(g.interrupted?'':'Proof',g.number),checks:[]};blocks.push(block)
+     block={g,begin:map[g.argumentHead]?.at??put(g.interrupted?'':'Proof',g.number),checks:[]};blocks.push(block)
    }
    const cell={steps:[],block};map.push(cell);
    for(const step of r.steps){
@@ -4850,7 +4877,7 @@ function inlineProofStart(rows,i,body=citationBody(rows[i])){
      // A declaration with no uses still counts. A title alone is not a
      // manuscript on which to award a positive theory badge.
      if(!['theory','argument','inherit','proof','prooflink','qed'].includes(r.cmd))content=true;
-     if(r.cmd==='proof'&&meta[r.end]?.cmd!=='qed')incomplete=true;
+     if(r.cmd==='proof'&&!r.argumentBody?.closed&&meta[r.end]?.cmd!=='qed')incomplete=true;
      lines[i]={at:r.waiting?-1:cell.at};
      continue
    }

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
-import {copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync} from 'node:fs';
+import {copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import test from 'node:test';
@@ -8,7 +8,7 @@ import {fileURLToPath} from 'node:url';
 
 // Exercise the actual Terminal entry point in an isolated environment. Only
 // Node, dirname and the two recording shims are on PATH. Never load credentials.
-function release(t, args = [], {production = true, isolated = false, auth = '', terminal = false,
+function release(t, args = [], {production = true, isolated = false, stale = false, auth = '', terminal = false,
                                 apiToken = false, success = production} = {}) {
   const bin = mkdtempSync(join(tmpdir(), 'ada-upload-test-'));
   t.after(() => rmSync(bin, {recursive:true, force:true}));
@@ -47,6 +47,17 @@ function release(t, args = [], {production = true, isolated = false, auth = '', 
       for (const file of ['public/editor/index.html', 'public/assets/ada-logo.png', 'worker/index.mjs',
                           'README.md', '.gitignore', 'preview.sh'])
         writeFileSync(join(site, file), 'fixture');
+      if (stale) {
+        mkdirSync(join(site, 'src/editor'));
+        writeFileSync(join(site, 'src/editor/ADA_Editor_v133.html'), 'new source');
+        writeFileSync(join(site, 'tools/build_editor.py'), 'fixture');
+        utimesSync(join(site, 'public/editor/index.html'), new Date(0), new Date(0));
+        writeFileSync(join(bin, 'no-python'), `#!/bin/bash
+[[ "$*" == "-B tools/build_editor.py" ]] || exit 90
+echo rebuilt > public/editor/index.html
+echo "editor rebuilt" >> "$TRACE"
+`, {mode:0o700});
+      }
     }
   }
   const trace = join(bin, 'commands');
@@ -97,6 +108,7 @@ case "$1 $2" in
     esac ;;
   "pages deploy")
     [[ "$*" == "pages deploy public --project-name ada-library --bundle" ]] || exit 96
+    if [[ -f "$HOME/no-python" && "$(< public/editor/index.html)" != rebuilt ]]; then exit 89; fi
     [[ -f worker/index.mjs && "$(< public/_worker.js)" == "export { default } from '../worker/index.mjs';" ]] || exit 97
     echo '{"type":"pages-deploy-detailed","environment":"${production ? 'production' : 'preview'}","pages_project":"ada-library","url":"https://example.test"}' > "$WRANGLER_OUTPUT_FILE_PATH" ;;
   *) exit 92 ;;
@@ -117,6 +129,11 @@ esac
     assert.doesNotMatch(commands, /^wrangler (whoami|login|pages project|deploy --dry-run|pages functions build)/m);
   return {commands, stdout:run.stdout, stderr:run.stderr};
 }
+
+test('the upload snapshot includes an editor rebuilt from newer sources', t => {
+  const {commands} = release(t, [], {isolated:true, stale:true});
+  assert.match(commands, /^editor rebuilt\nwrangler d1 list --json\nwrangler pages deploy /);
+});
 
 test('ordinary upload goes from the Pages receipt straight to GitHub', t => {
   const {commands, stdout} = release(t);

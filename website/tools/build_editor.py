@@ -78,11 +78,18 @@ def portrait_splash():
         for selectors, body in re.findall(r'^(\.(?:adaPortrait|heroArt canvas|motionToggle)\b[^{]*)({[^}]*})',
                                           css, re.MULTILINE):
             styles.append(','.join('#editorSplash ' + s.strip() for s in selectors.split(',')) + body)
-    motion = '\n'.join((assets / f'ada-{name}.js').read_text(encoding='utf-8')
-                       for name in ('streams', 'face', 'hands', 'gem', 'motion'))
-    splash = (SITE / 'src/editor/editor_splash.html').read_text(encoding='utf-8')
+    # Prepare layer caches only where the portrait will actually draw.
+    layers = '\n'.join((assets / f'ada-{name}.js').read_text(encoding='utf-8')
+                       for name in ('streams', 'face', 'hands', 'gem'))
+    layers = layers.replace('window.ada', 'art.ada').replace("document.createElement('canvas')", 'makeCanvas()')
+    if 'document.' in layers or 'window.' in layers:
+        raise ValueError('Portrait layers need a DOM-independent canvas factory')
+    editor = SITE / 'src/editor'
+    splash = (editor / 'editor_splash.html').read_text(encoding='utf-8')
     splash = replace_once(splash, '/* ADA_PORTRAIT_STYLES */', '\n'.join(styles))
-    splash = replace_once(splash, '/* ADA_PORTRAIT_MOTION */', motion.replace('window.ada', 'art.ada'))
+    splash = replace_once(splash, '/* ADA_PORTRAIT_LAYERS */', layers)
+    splash = replace_once(splash, '/* ADA_PORTRAIT_PLAYER */', (editor / 'portrait_player.js').read_text(encoding='utf-8'))
+    splash = replace_once(splash, '/* ADA_PORTRAIT_MOTION */', (assets / 'ada-motion.js').read_text(encoding='utf-8'))
     return splash.split('<body>\n')
 
 

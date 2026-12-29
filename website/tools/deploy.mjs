@@ -17,8 +17,8 @@ if (mode === '--pages-zip' && (process.argv.length !== 4 || !/\.zip$/i.test(proc
   throw Error('Usage: bash deploy.sh --pages-zip FILE.zip');
 if (mode !== '--pages-zip' && (process.argv.length > 3 || !['', '--check', '--github-only', '--cloudflare-only', '--migrate', '--structure-badges', '--standard-specialisations', '--check-revision', '--revise-theories', '--check-cardinals-s2', '--cardinals-s2','--check-rh','--publish-rh',...rhVolumes.keys(),'--check-category','--publish-category','--check-algebra','--publish-algebra','--check-pointed','--publish-pointed'].includes(mode)))
   throw Error('Unexpected deploy option');
-// Ordinary uploads use the files already built in this workspace. Only the
-// explicit check/maintenance paths load the release inspection tools.
+// Ordinary uploads skip audits and proof replay. Refresh a stale editor
+// before taking the snapshot so both destinations get the same build.
 const websiteUpload = ['', '--cloudflare-only', '--github-only'].includes(mode);
 const pagesBundlesWorker = websiteUpload || mode === '--check';
 const rhUpload = mode === '--publish-rh' || rhVolumes.has(mode);
@@ -82,6 +82,22 @@ function wr(args, capture = false, env = {}) {
   } });
 }
 const query = args => JSON.parse(wr([...args, '--json'], true));
+
+function refreshEditor() {
+  // A prebuilt upload bundle has no builder or editor sources.
+  const build = 'tools/build_editor.py', output = 'public/editor/index.html';
+  if (!existsSync(build) || !existsSync('src/editor/ADA_Editor_v133.html')) return;
+  const built = existsSync(output) ? lstatSync(output).mtimeMs : 0;
+  const changed = path => existsSync(path) && lstatSync(path).mtimeMs > built;
+  const sources = ['tools', 'src/editor', 'src/search'];
+  const layers = ['ada-motion.js', 'ada-face.js', 'ada-streams.js', 'ada-hands.js',
+    'ada-gem.js', 'site.css', 'ada-theme.css'].map(name => join('public/assets', name));
+  const newer = sources.some(dir => existsSync(dir) && readdirSync(dir).some(name =>
+    /\.(py|html|js|css)$/.test(name) && !name.startsWith('.') && changed(join(dir, name))));
+  if (built && !newer && !layers.some(changed) && !changed('worker/extend.mjs')) return;
+  console.log('Rebuilding the website editor from updated sources…');
+  run([python, '-B', build], process.cwd());
+}
 
 function snapshot() {
   // Do not package local copies of earlier releases, accounts or preview state.
@@ -688,6 +704,7 @@ async function main() {
   if(['--check-revision','--revise-theories'].includes(mode))return reviseTheories();
   if (mode === '--standard-specialisations') return standardSpecialisations();
   if (mode === '--migrate') return migrate();
+  if (mode === '' || mode === '--cloudflare-only') refreshEditor();
   snapshot();
   if (mode !== '--github-only') buildPages();
   if (mode === '--structure-badges') return deployStructureBadges();

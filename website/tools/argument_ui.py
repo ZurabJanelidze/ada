@@ -94,18 +94,22 @@ def manual_leo_checks(html, once):
     # Keep both writes to the persistent preference intact. Gate all reads,
     # including retry timers, status text and the two copies of the Proof menu.
     html = re.sub(r'\bstore\.auto\b(?!\s*(?:\?\?=|=(?!=)))', 'autoRecheckEnabled()', html)
-    html = once(html, 'function syncAutoRecheck(){', """function autoRecheckEnabled(){
- return store.auto&&!leoArgumentInput()
+    # The verification field is computed before editor.state is advanced.
+    # Use the same document as the eventual check when marking work pending.
+    html = once(html, 'if(autoRecheckEnabled()&&text&&priorLine.text!==rows[cut].line.text)',
+                'if(autoRecheckEnabled(tr.newDoc)&&text&&priorLine.text!==rows[cut].line.text)')
+    html = once(html, 'function syncAutoRecheck(){', """function autoRecheckEnabled(doc=editor?.state.doc){
+ return store.auto&&!argumentPaper(doc)
 }
 function syncAutoRecheck(){
  const toggle=$('#autoRecheck');
- toggle.disabled=leoArgumentInput();
+ toggle.disabled=argumentPaper(editor?.state.doc);
  toggle.title=toggle.disabled?'Leo checks proofs on request. Choose Confirm or Check edit.':
    'Automatically recheck edits and affected proofs';""")
     html = once(html, 'function setAutoRecheck(enabled){', """function setAutoRecheck(enabled){
- if(leoArgumentInput())return;""")
+ if(argumentPaper(editor?.state.doc))return;""")
     html = once(html, 'function autoRecheckItem(){', """function autoRecheckItem(){
- if(leoArgumentInput())return ['Auto recheck off for Leo','circle-check',()=>{},'',true];""")
+ if(argumentPaper(editor?.state.doc))return ['Auto recheck off for Leo','circle-check',()=>{},'',true];""")
     html = once(html, 'function syncTextStyles(){', 'function syncTextStyles(){\n syncAutoRecheck();')
     # Skip stale automatic work even if it was queued before switching to
     # Leo. Explicit checks, search requests and Python replay also use the

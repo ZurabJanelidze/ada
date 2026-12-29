@@ -38,9 +38,18 @@ def install(html, once):
  const next=structure(tr.newDoc).rows;
  renumberReferences(tr,next,edits);''')
     change('function changedStructure(tr){', '''function changedStructure(tr){
- if(leoArgumentInput())leoPaperDocs.add(tr.newDoc);''')
+ leoPaperDocs.add(tr.newDoc);''')
+    change(' const rows=start?base.rows.slice(0,start):[],prior=rows.at(-1)?.cursor;',
+           ''' let firstArgument=base?.firstArgument<start?base.firstArgument:undefined;
+ const rows=start?base.rows.slice(0,start):[],prior=rows.at(-1)?.cursor;''')
+    change('       r.argumentBody=body;', '       r.argumentBody=body;firstArgument??=i;')
+    change(' const res={rows,maxDigits,root,owner:stack.at(-1).i,initialOps};',
+           ' const res={rows,maxDigits,root,owner:stack.at(-1).i,initialOps,firstArgument};')
     # Editing never initiates a reading. All requests cross this boundary.
-    change(' completeConclusion(update,after);',' if(!leoArgumentInput())completeConclusion(update,after);')
+    change(' trackRequests(update,after);',''' if(!leoArgumentInput()&&docMaps.get(update.startState.doc)?.firstArgument!==docMaps.get(update.state.doc)?.firstArgument)
+   syncAutoRecheck();
+ trackRequests(update,after);''')
+    change(' completeConclusion(update,after);',' if(!argumentPaper(update.state.doc))completeConclusion(update,after);')
     # Argument confirmation reports the author's deductions. Explicit
     # compilation is the only request here that may write a result.
     change(' if(m.pendingProof&&!m.importError&&insertConditionalProof(',
@@ -75,7 +84,7 @@ def install(html, once):
     change(' // Reopening a document restores verdicts without a live worker.',
            ''' // Local worker diffs require exact commands. For passive Leo edits
  // retain display verdicts and leave the last worker snapshot immutable.
- if(leoPaperDocs.has(doc)&&leoArgumentInput())return false;
+ if(leoPaperDocs.has(doc)&&argumentPaper(doc))return false;
  // Reopening a document restores verdicts without a live worker.''')
     change('const view=projectProofView(base,layout||localLayout(meta,checkingPlan({meta})));',
            '''layout??=leoDisplayLayout(meta);

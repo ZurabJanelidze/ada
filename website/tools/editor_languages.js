@@ -32,8 +32,13 @@ function openManuscriptView(){
  if(!$('#languageMode'))queueMicrotask(show);
  else show()
 }
+// Both the website and local notebook start new manuscripts with
+// the same on-demand writing controls. Opening a file retains its writer.
+function newNotebookSettings(){
+ return {enabled:true,entries:[],templateSyntax:'latex',groupedConjunction:true,writer:'leo'}
+}
 function newEditorDocument(){
- load({});
+ load({displays:newNotebookSettings()});
  if(notebook){notebook.go(0);return}
  if(latexView){latexView.code.focus();return}
  editor.focus();

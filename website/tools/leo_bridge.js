@@ -3,7 +3,7 @@
 function leoRequest(doc){
  const owner=active,imports=importSet,kernel=sources;
  return {doc,current:()=>active===owner&&editor.state.doc===doc&&importSet===imports&&
-   sources===kernel&&leoArgumentInput()&&!notebook?.typingBatch}
+   sources===kernel&&argumentPaper(doc)&&!notebook?.typingBatch}
 }
 
 let requestedReading;
@@ -18,12 +18,18 @@ function argumentReadingFocus(rows,request){
  return row?.cmd==='argument'?row.argumentBody:null
 }
 function prepareRequestedCheck(){
+ // A legacy document may already have queued a check before Enter
+ // created the first on-demand argument.
+ if(autoEditRequest&&!manualRequest&&!forceRequest&&argumentPaper(editor.state.doc)){
+   queued=false;busy(false);setVerification();
+   return true
+ }
  if(forceRequest?.argumentHead!=null&&forceRequest.doc!==editor.state.doc){
    queued=false;forceRequest=false;busy(false);setVerification();
    summary('dirty','The argument changed. Confirm the current version when ready.');
    return true
  }
- if(!leoArgumentInput())return false;
+ if(!argumentPaper(editor.state.doc))return false;
  if(requestedReading)return true;
  const request=leoRequest(editor.state.doc),rows=structure(request.doc).rows;
  const focus=argumentReadingFocus(rows,forceRequest);

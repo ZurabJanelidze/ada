@@ -1123,9 +1123,9 @@ class Notebook{
        const row=rows[i],unit=units.get(i),claim=proofClaim(row);
        const check=checks[i]||'',status=check.status||check;
        const phase=activity?.index===i?activity.phase:null;
-       const argument=row.argumentBody;
-       const pending=argument&&this.typingBatch&&this.edit?.key<=argument.end;
-       const verdict=argument?(pending?null:checkedArgument(argument)):verdicts[i];
+       const body=row.argumentBody,argument=!!body||row.argumentHeading&&row.end<=i;
+       const pending=body&&this.typingBatch&&this.edit?.key<=body.end;
+       const verdict=argument?(body&&!pending?checkedArgument(body):null):verdicts[i];
        const step=report?.structureLines[i],structureValue=claim?
          qualifiedBadge(reading?.theorems.get(i),view?.generated?.has(unit?.index)):gutterCode(step);
        const code=argument?(verdict?.state||'unchecked'):claim?(verdict?.state||view?.states[unit?.index]||'missing'):'';
@@ -1227,6 +1227,7 @@ class Notebook{
            if(code==='confirmed'&&!draftNeedsCheck(r.key))inspectCheck(r.key+1);
            else if(argument){
              this.flushTyping();
+             if(!row.argumentBody){this.start(i);blink('Press Enter after the heading to begin the argument.');return}
              requestArgumentCheck(i)
            }else requestOneProof(r.key)
          },'nbVerdict');
@@ -1806,7 +1807,7 @@ class Notebook{
  // file, moving the caret and pasting a finished proof have no such effect.
  proofCommand(edit,paste){
    const {node,key,context,previous}=edit;
-   if(!leoArgumentInput()||edit.field||edit.composing||context.explicitComment||
+   if(!nbSquareInput(context)||edit.field||edit.composing||context.explicitComment||
       edit.local||['raw','latex','expressions'].includes(edit.paragraphMode))return;
    let text=node.textContent;
    const [at,end]=nbSelection(node);
@@ -1907,7 +1908,7 @@ class Notebook{
    this.start(key+1,0);
    this.refresh()
  }
- get localTyping(){return this.owner.displays?.writer==='leo'}
+ get localTyping(){return this.owner.displays?.writer==='leo'||this.edit?.context?.argumentBody}
  get typingBatch(){return this.inputBuffer.pending}
  flushTyping(){this.inputBuffer.flush()}
  commitTyping(batch){
@@ -2080,7 +2081,7 @@ class Notebook{
        pasted=node.textContent.slice(Math.min(...caret),Math.max(...caret))
    }
    const range=paste&&!field&&pasted===original?{before:edit.context.explicitOpener?before:before.replace(nbOpener,''),after}:null;
-   if(paste&&!field&&leoArgumentInput()&&/^\s*QED\.\s*$/.test(after)&&
+   if(paste&&!field&&nbSquareInput(edit.context)&&/^\s*QED\.\s*$/.test(after)&&
       (edit.context.inside||nbOpener.test(before)))pasted=pasted.replace(/(?:^|\s+)QED\.\s*$/,'');
    // A copied proof can replace the steps after an existing Proof. opener.
    if(paste&&!field&&/^\s*Proof\.\s*$/i.test(before)&&nbOpener.test(pasted))pasted=pasted.replace(nbOpener,'');
@@ -2210,17 +2211,21 @@ class Notebook{
    }
    // The heading names the argument. Reuse the proof editor, including
    // its protected opening and closing marks, on the following line.
-   if(leoArgumentInput()&&!edit.context.explicitComment&&/^\s*Argument\b.*\.\s*$/i.test(value)&&
+   if(!edit.context.explicitComment&&!edit.local&&!['raw','latex','expressions'].includes(edit.paragraphMode)&&
+      /^\s*Argument\b.*\.\s*$/i.test(value)&&
       nbSelection(edit.node).every(at=>at===value.length)){
      this.flushTyping();
      const key=edit.key,line=this.doc.line(key+1),row=structure(this.doc).rows[key];
-     if(!row.waiting&&(row.cmd==='argument'||row.cmd==='proof')){
+     if(row.argumentHeading){
        if(row.argumentBody){
          const start=nbFirstProofRow(row.argumentBody)??row.argumentBody.start;
          this.start(start,0);
          return
        }
-       if(row.end<=key||!this.doc.sliceString(line.to,this.doc.line(row.end+1).to).trim()){
+       // An open heading's provisional end can be the last line of
+       // the whole book. A fresh heading must not absorb later text.
+       const inserted=!/^\s*Argument\b/i.test(edit.original);
+       if(inserted||row.end<=key||!this.doc.line(key+2).text.trim()){
          const pair='Proof. QED.';
          this.finish(false);
          this.writeParagraph(line,line.text+'\n'+pair,line.length+8);
@@ -2375,7 +2380,7 @@ class Notebook{
    // A click on the right edge of a bullet can land on either side of
    // its separator. Keep the hyphens editable in both cases, including
    // with a mobile keyboard that sends beforeinput without a keydown.
-   if(dir<0&&leoArgumentInput()&&node.dataset.kind==='proof'&&!edit.context.explicitComment){
+   if(dir<0&&nbSquareInput(edit.context)&&node.dataset.kind==='proof'&&!edit.context.explicitComment){
      const marker=text.match(/^(?:Proof\. )? *-+ /);
      if(marker){
        const [a,b]=nbSelection(node),end=marker[0].length;
@@ -2498,7 +2503,7 @@ class Notebook{
      }
      const glyph=p.row.glyphs.find(g=>(left?g.to:g.from)===pos&&g.to-g.from>1);
      if(glyph&&(/^\\[A-Za-z]+$/.test(text.slice(glyph.from,glyph.to))||
-         !field&&leoArgumentInput()&&node.dataset.kind==='proof'&&
+         !field&&nbSquareInput(edit.context)&&node.dataset.kind==='proof'&&
            /^\\[+-]$/.test(text.slice(glyph.from,glyph.to)))){
        if(dir)move(left?glyph.from:glyph.to);
        else{e.preventDefault();nbSelect(node,glyph.from,glyph.to);this.insertText(edit,'')}

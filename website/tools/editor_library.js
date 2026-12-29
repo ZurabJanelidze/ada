@@ -982,7 +982,7 @@ async function startLibraryEditor(){
      const key=libraryRoute.get('example');
      if(key)incoming=await manualExample(key);
      if(!incoming){
-       incoming={title:'Untitled theory',displays:{enabled:true,entries:[],templateSyntax:'latex',groupedConjunction:true},source:'Theory 1 (Untitled theory).\n'};
+       incoming={title:'Untitled theory',displays:newNotebookSettings(),source:'Theory 1 (Untitled theory).\n'};
        if(key)blink('Reopen the example from the manual or open its saved .ada file.')
      }
    }else{

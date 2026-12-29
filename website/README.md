@@ -1001,7 +1001,7 @@ bash deploy.sh
 
 The script uploads the current website to Cloudflare Pages. Wrangler bundles the Worker during the upload. The script prints the production URL from the receipt, then syncs the same release to the managed `website/` directory of [ZurabJanelidze/ada](https://github.com/ZurabJanelidze/ada) on main. The catalogue and database contents stay unchanged.
 
-Use `bash deploy.sh --check` separately for local release checks. Ordinary uploads skip the release audit, search rebuild, proof replay and archive generation. They send the editor and assets already on disk.
+Use `bash deploy.sh --check` separately for local release checks. Ordinary uploads skip the release audit, search rebuild, proof replay and archive generation. Before uploading, the script rebuilds the website editor if its source files are newer than the generated page. Prebuilt bundles still upload without Python. Opening a standalone local HTML file does not update the hosted Lab.
 
 The script uses Node.js, npm, Wrangler and Git. It uses the existing Cloudflare account to resolve the database binding. If the saved Cloudflare sign-in has expired, the script opens Wrangler’s login in your browser. Approve access for the account that owns ADA and return to Terminal. The script retries the database lookup once before uploading. Automation and sessions with explicit API credentials skip browser login. GitHub sync uses existing Git credentials and a temporary checkout. It refuses independent changes to the managed directory and never force-pushes.
 

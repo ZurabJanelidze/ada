@@ -4,7 +4,7 @@ function argumentCall(text){
  return text.match(/^\s*Conclude\s+\(([^()\r\n]+)\)\.\s*$/i)?.[1].trim()
 }
 function offerArgumentCompile(book,side){
- if(notebook!==book||!leoArgumentInput()||side.querySelector('.nbCompileArgument'))return;
+ if(notebook!==book||!argumentPaper(book.doc)||side.querySelector('.nbCompileArgument'))return;
  const key=Number(side.dataset.line)-1;
  if(!(key>=0&&key<book.doc.lines))return;
  const edit=book.edit?.key===key?book.edit:null;

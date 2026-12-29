@@ -3,8 +3,9 @@ html[data-editor-loading]{background:#000!important}
 html[data-editor-loading] body>:not(#editorSplash){interactivity:inert}
 #editorSplash{
  position:fixed;inset:0;z-index:2147483647;display:grid;place-items:center;
- overflow:hidden;background:#000;user-select:none
+ overflow:hidden;background:#000;user-select:none;will-change:opacity
 }
+#editorSplash .heroArt canvas{will-change:transform}
 #editorSplash .heroArt{width:min(76vw,66vh,540px);width:min(76vw,66dvh,540px)}
 #editorSplash .motionToggle{
  background:none;border:none;padding:0;cursor:pointer;box-shadow:none;
@@ -20,7 +21,7 @@ html[data-editor-loading] body>:not(#editorSplash){interactivity:inert}
   <img width="2098" height="749" fetchpriority="high" alt="A woman with a glowing graph on her face holds a diamond of connected points">
  </span>
 </div>
-<script>
+<script data-portrait-player>
 (() => {
  const splash=document.getElementById('editorSplash');
  const portrait=splash.querySelector('.heroArt');
@@ -29,7 +30,7 @@ html[data-editor-loading] body>:not(#editorSplash){interactivity:inert}
  const loaded=document.readyState==='complete'?Promise.resolve():
    new Promise(resolve=>window.addEventListener('load',resolve,{once:true}));
  const paintFrame=()=>new Promise(resolve=>requestAnimationFrame(resolve));
- let generation=0;
+ let generation=0,fade;
  const opening=new Set();
  // A restored tab can mount before its inherited document or saved
  // confirmations have arrived. Their callbacks can replace entire pages.
@@ -47,7 +48,8 @@ html[data-editor-loading] body>:not(#editorSplash){interactivity:inert}
  // can switch to Source while the first notebook is still being laid out.
  splash.waitForNotebook=()=>{
    generation++;
-   splash.style.opacity=""
+   fade?.cancel();
+   fade=null
  };
  async function reveal(surface,readyToEdit){
    const ticket=++generation;
@@ -85,17 +87,12 @@ html[data-editor-loading] body>:not(#editorSplash){interactivity:inert}
        if(now-settled>=220||now-available>=1000)break
      }
      if(!current())return;
-     // Drive opacity on the input thread. A compositor animation could
-     // finish while that thread was busy and leave an invisible overlay.
-     if(!still.matches){
-       const start=performance.now();
-       while(current()){
-         const now=await paintFrame();
-         if(!current())return;
-         const t=Math.max(0,Math.min(1,(now-start)/420));
-         if(t===1)break;
-         splash.style.opacity=String(1-t*t*(3-2*t))
-       }
+     // Let the compositor finish the transition independently. A new
+     // manuscript cancels this fade and takes ownership of the cover.
+     if(!still.matches&&splash.animate){
+       fade=splash.animate([{opacity:1},{opacity:0}],
+         {duration:420,easing:'cubic-bezier(.33,0,.67,1)',fill:'forwards'});
+       await fade.finished
      }
    }catch(error){
      if(current())console.warn('Editor transition skipped',error)
@@ -116,8 +113,11 @@ html[data-editor-loading] body>:not(#editorSplash){interactivity:inert}
    splash.waitForNotebook();
    reveal()
  };
- // Keep the landing page's renderer caches local to this opening.
- const art={};
+ function makeLayers(art,makeCanvas){
+   /* ADA_PORTRAIT_LAYERS */
+ }
+ /* ADA_PORTRAIT_PLAYER */
+ portrait.createPlayer=createPlayer;
  /* ADA_PORTRAIT_MOTION */
 })();
 </script>

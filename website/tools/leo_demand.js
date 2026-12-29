@@ -3,8 +3,13 @@
 // the clauses. Imported, exported and explicitly checked plans stay exact.
 const leoPaperDocs=new WeakSet();
 function leoPaper(doc){
- if(leoArgumentInput())leoPaperDocs.add(doc);
+ leoPaperDocs.add(doc);
  return doc
+}
+function argumentPaper(doc){
+ if(leoArgumentInput())return true;
+ const paper=doc&&docMaps.get(doc);
+ return !!paper&&(paper.firstArgument!=null||!!paper.rows[notebook?.edit?.key]?.argumentHeading)
 }
 // The paper can be painted before Leo has interpreted a single clause.
 // Keep prose between symbolic terms from being swallowed by an infix
@@ -64,7 +69,8 @@ function* leoReadingRows(rows,g,parts){
 // so an untouched proof stays comparable before and after it is inspected.
 const leoPaperLayouts=new WeakMap();
 function leoDisplayLayout(rows){
- if(!leoArgumentInput()||!rows.some(r=>r.paragraph||r.depth||r.cmd==='argument'))return localLayout(rows,checkingPlan({meta:rows}));
+ const leo=leoArgumentInput();
+ if(!rows.some(r=>r.argumentBody||leo&&(r.paragraph||r.depth||r.cmd==='argument')))return localLayout(rows,checkingPlan({meta:rows}));
  let layout=leoPaperLayouts.get(rows);
  if(!layout){
    const plan=proofPlan(rows,true,undefined,true);

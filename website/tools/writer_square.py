@@ -11,7 +11,7 @@ def install(html, once, *, editor=False):
     anchor = ' function paragraph(row,i){'
     change(anchor, r""" const squareProofs=manuscriptWriters[active.displays.writer]?.proofEnd==='square';
  function squareEnding(row){
-   if(!squareProofs)return false;
+   if(!squareProofs&&row.paragraph?.argumentHead==null)return false;
    if(!row.paragraph)return row.cmd==='qed'&&!row.waiting&&(rows[row.owner]?.cmd==='proof'||rows[row.root]?.cmd==='argument');
    const end=row.steps?.at(-1);
    return row.paragraph.closed&&end&&!end.waiting&&!end.malformed&&!end.comment&&
@@ -28,10 +28,10 @@ def install(html, once, *, editor=False):
     point = "   if(row.cmd==='proof'&&!row.depth&&theoremWords.has(rows[i-1]?.cmd)&&"
     change(point,r"   if(row.cmd==='proof'&&!row.depth&&(theoremWords.has(rows[i-1]?.cmd)||squareProofs&&/^\s*Proof\b/i.test(row.line.text))&&")
     for body in ('words', 'title'):
-        change(r"(first?'\\textit{Proof.} ':'')+" + body, "(first?proofOpening:'')+" + body)
+        change(r"(first?'\\textit{Proof.} ':'')+" + body, r"(first?(row.paragraph?.argumentHead!=null?'\\adastartproof{}':proofOpening):'')+" + body)
     point = '   const first=proofRanges.has(i),row=rows[i];'
     change(point, point + """
-   if(squareProofs&&(first||i<=proofEnd))indent=Math.max(1.5,indent);""")
+   if((squareProofs||row.paragraph?.argumentHead!=null)&&(first||i<=proofEnd))indent=Math.max(1.5,indent);""")
     point = r"step=cmd==='proof'&&caption==='Proof.'?'\\textit{Proof.}'"
     change(point, r"step=cmd==='proof'&&caption==='Proof.'?(squareProofs&&proofRanges.has(i)?' ':'\\textit{Proof.}')")
     point = "   if(row.proofGroup?.attached){"

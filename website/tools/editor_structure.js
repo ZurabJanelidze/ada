@@ -246,7 +246,7 @@ function stopStructureWorker(){
 function scheduleStructure(delay=650,requested=false){
  // Computing badges replays every proof. For Leo, reuse reports produced
  // by explicit checks or read the draft on demand in the proof selector.
- if(!requested&&leoArgumentInput()){
+ if(!requested&&argumentPaper(editor?.state.doc)){
    if(structureWorker&&(!structureWorker.requested||!structureWorker.current()))stopStructureWorker();
    return
  }
@@ -257,7 +257,7 @@ function scheduleStructure(delay=650,requested=false){
  },delay)
 }
 function scanStructure(requested=false){
- if(!requested&&leoArgumentInput())return;
+ if(!requested&&argumentPaper(editor?.state.doc))return;
  if(!editor||liveStructure()||!editor.state.doc.length)return;
  // A native draft is already newer than the last committed document.
  // Its commit will schedule a fresh scan. Never show a late result over it.
@@ -295,7 +295,7 @@ function scanStructure(requested=false){
    if(current())showStructureReport(structureReport(shape,[],kernelVersion,true),layout)
  }
  function send(){
-   if(!requested&&leoArgumentInput()){stopStructureWorker();return}
+   if(!requested&&argumentPaper(editor?.state.doc)){stopStructureWorker();return}
    engine.postMessage({id:'structure',boolean:active.boolean,seconds:0,searchLines:[],...options,
      lines:plan.lines,numbers:plan.numbers,...(reuse?{previous:'structure'}:{imports:importPayload})})
  }

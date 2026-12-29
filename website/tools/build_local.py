@@ -94,12 +94,6 @@ def workspace(html):
     html = once(html, 'function readDraftStore(){', '''function readDraftStore(){
  if(draftDB)return localCopy;''')
     html = once(html, 'const s=readDraftStore();if(s)store=s', 'const s=readDraftStore();if(s)store={...s,docs:s.docs.slice()}')
-    # Only a new, blank Notebook gets the on-request proof controls.
-    # Files opened from disk and drafts retain their saved writer settings.
-    html = once(html, 'function newEditorDocument(){\n load({});',
-                """function newEditorDocument(){
- load(languageMode==='notebook'?{displays:{enabled:true,entries:[],templateSyntax:'latex',
-   groupedConjunction:true,writer:'leo'}}:{});""")
     html = once(html, 'active=existing?data:makeDoc(data);',
                 'active=existing?(localCopy?.docs.includes(data)?structuredClone(data):data):makeDoc(data);')
     html = once(html, 'function storeDrafts(data){', '''function storeDrafts(data,removed){

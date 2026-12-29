@@ -118,6 +118,7 @@ const nbPendingCustom=new RegExp('(?:^|\\.\\s+)((?:Next\\s*,\\s*)?'+nbCustomLabe
 // vocabulary. E.g. "The" and "Theorems" are prose, "Theorem" starts a claim.
 // These lexical cues select paragraph styles only. Incomplete proof text
 // remains editable without consulting the clause parser or a proof result.
+function nbSquareInput(context){return context?.argumentBody||nbManuscriptStyle()}
 function nbManuscriptStyle(){return active?.displays?.writer==='leo'}
 function notebookLead(text,argument=false){
  const heading=notebookHeading(text);
@@ -427,7 +428,7 @@ function nbParagraphEntry(text,context,original,mode){
  const preference=protectedLead||first?.labelled||context.opening||first?.cmd==='qed'?'auto':mode;
  // The closing command survives a temporary loss of the first verb,
  // including an implied opening supplied by the notebook itself.
- const paired=inside&&nbManuscriptStyle()&&(mode==='auto'||mode==='deductions')&&
+ const paired=inside&&nbSquareInput(context)&&(mode==='auto'||mode==='deductions')&&
    /(?<![^\s.])QED\.\s*$/.test(original)&&/(?<![^\s.])QED\.\s*$/.test(text)&&!isComment(original);
  if(paired&&!opener)return result(text,'proof','deductions');
  // A paragraph between an argument's squares remains a deduction while

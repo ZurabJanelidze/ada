@@ -241,7 +241,7 @@ function nbPrintedCharacters(value,source,runs){
 // copying. Its square is outside the text that can be edited in Notebook.
 // Use the live wording as a keystroke can precede the next page layout.
 function nbProofBounds(edit){
- if(!edit||edit.field||edit.context?.explicitComment||!leoArgumentInput())return;
+ if(!edit||edit.field||edit.context?.explicitComment||!nbSquareInput(edit.context))return;
  const {node,context}=edit;
  if(node.dataset?.kind!=='proof'&&!context?.opening&&!context?.inside&&!context?.explicitOpener)return;
  const text=node.textContent;

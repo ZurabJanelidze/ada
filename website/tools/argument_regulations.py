@@ -86,8 +86,12 @@ def install(html, once):
     # with explicit nested headings and declarations on their native path.
     point = '   r.cursor={top:{...stack.at(-1)},root,closed,section,maxDigits}'
     change(point, point + r"""
-   if(leo&&(cmd==='argument'||cmd==='proof'&&/^\s*Argument\b/i.test(line.text))){
-     const body=paragraphAt(doc,i+1,-1,frame.ops,leo);
+   if(!exact&&(cmd==='argument'||cmd==='proof'&&/^\s*Argument\b/i.test(line.text))){
+     r.argumentHeading=true;
+     // In older manuscripts an explicit opening square opts in just
+     // this body. Other paragraphs retain their original grammar.
+     const pair=i+1<doc.lines&&/^\s*Proof\.(?:\s|$)/i.test(doc.line(i+2).text);
+     const body=(leo||pair)&&paragraphAt(doc,i+1,-1,frame.ops,true);
      if(body&&!body.interrupted){
        group=body;
        body.argumentHead=i;
@@ -97,7 +101,7 @@ def install(html, once):
    }""")
     change('if(g&&(!g.closed||g.automatic||start<=g.end))start=g.attached?g.claim:g.start;',
            """if(g&&(!g.closed||g.automatic||start<=g.end))start=g.attached?g.claim:(g.argumentHead??g.start);
-   else if(leo&&!r.paragraph&&(r.cmd==='argument'||r.cmd==='proof'))start=prev;""")
+   else if(r.argumentHeading||leo&&!r.paragraph&&r.cmd==='proof')start=prev;""")
     point = '     maxDigits=addParagraphRow(group,line,stack.at(-1),root,section,maxDigits,closed,stack.length-1,rows);'
     change(point, """     const heading=rows[group.argumentHead];
      const nested=heading?.cmd==='proof';
