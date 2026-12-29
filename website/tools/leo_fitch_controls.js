@@ -57,7 +57,7 @@ function fitchControls(page,proof,view,group,scope,entries,range){
  }
  function justification(e){
    const {step,at}=e,r=results.get(step.n);
-   if(step.comment||step.cmd==='qed'||step.cmd==='assume'||r?.kind==='assume')return '';
+   if(step.comment||step.cmd==='goal'||step.cmd==='qed'||step.cmd==='assume'||r?.kind==='assume')return '';
    if(!r&&verdict?.state==='confirmed')return 'Confirmed by the saved proof certificate.';
    const tmp=el('div');
    fitchReason(tmp,group,scope,step,at,results,verdict,true);

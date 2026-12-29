@@ -118,7 +118,7 @@
       <h2><b>Tess</b> <em>The Conductor</em></h2>
       <blockquote>“Do we really have to wait for that first result?”</blockquote>
       <p>When two lines of a proof use only facts already on the board, Tess likes to write them together. But if one line needs the other, she knows which must come first.</p>
-      <p>In kernel v60, Tess uses <i>simultaneous rewriting</i> to combine independent applications in one deduction. Even a single goal can give her a chance to do this when its last step needs several premises.</p>
+      <p>From kernel v60 onwards, Tess uses <i>simultaneous rewriting</i> to combine independent applications in one deduction. Even a single goal can give her a chance to do this when its last step needs several premises.</p>
       <a href="manual.html#choosing-a-search-engine">Explore proof search</a>
      </div>
     </article>
@@ -167,8 +167,11 @@
       <p><strong>Separate components</strong> with commas or semicolons. The comma inside <var>R</var>(<var>x</var>, <var>y</var>) belongs to that expression. A full stop advances the checker’s step number even when two assumptions or conclusions share a line.</p>
       <p><strong>Start a proof</strong> with <code>Proof.</code> or <code>\proof</code>. The Notebook places your cursor between a black square on the left and a hollow square on the right. You can leave a comment between a result and its proof.</p>
       <p><strong>Open a subargument</strong> with <code>\+</code> or <code>\subproof</code> (▪) and return one level with <code>\-</code>, <code>\qed</code> or <code>QED.</code> (▫). A proof starts at depth 1. At that depth, <code>\qed</code> or <code>QED.</code> ends the proof and moves the cursor and any following text to a new paragraph. Boxed numbers in the margin track each change in depth.</p>
+      <p><strong>Set a goal.</strong> In a proof, Leo recognises “goal”, “wish”, “want”, “would like to” and “try”. For example, write <code>We wish to show that Q(a) (Goal 1).</code> You can also place the label at the beginning. Type <code>Goal.</code> to get the next number automatically.</p>
+      <p><strong>Ask for a proof.</strong> Write <code>Prove Goal 1.</code> in the same argument or an open subargument. With <strong>Insert proof steps</strong> on, a successful search can replace this request with a checked subargument. With the option off, use <strong>Searched</strong> in Fitch to read the proof. A goal supplies no evidence. In kernel v61 the formal record of this example is <code>#[Q[a]]</code>.</p>
       <p><strong>“This shows that”</strong> closes the current subargument. Leo checks the stated conclusion against what you proved. Type <code>This shows that...</code> with three dots to have Leo supply that conclusion. If you already closed the subargument with <code>\qed</code>, a stated conclusion is checked directly at the current depth.</p>
       <p><strong>Double-click a black square</strong> to inspect the proof or subargument in Fitch style. Each line shows its check status. <strong>Visible</strong> shows the Notebook lines in white. <strong>Hidden</strong> isolates what Leo inferred while reading, including implicit inputs. <strong>Searched</strong> shows both, together with the proof steps found for requests such as “Then …”. The extra steps appear in gray.</p>
+      <p>In Fitch, pink marks expressions, green marks instructions and recognised phrases, and orange marks words Leo left out of the formal reading. A circled question mark in the Notebook margin means that the proof still needs confirmation. A warning triangle on the statement flags a problem in the statement itself.</p>
       <p>Turn on <strong>Reason</strong> to see how each conclusion follows. Choose <strong>Notebook</strong>, <strong>[ADA]</strong> or <strong>Python</strong> to read the same argument in a different form. These choices leave the manuscript unchanged. The crossed-out hollow square beside a result lets you remove its proof after confirmation.</p>
       <p><strong>List the components</strong> by pressing <kbd>Enter</kbd> and typing <code>-</code> followed by a space. Use <code>--</code> and a space for a sublist. Each bullet supplies one component. Press <kbd>Backspace</kbd> just after the bullet to reveal the hyphens, then delete them to leave the list.</p>
      </div>
@@ -248,7 +251,7 @@
      <summary><h3>Numbers, observations and the full proof</h3></summary>
      <div>
       <p>Leo numbers sections and restarts the item count in each section. Item 4.87 is the 87th item of section 4. Subsection headings keep their titles and the count continues through them. He leaves out theory and subsection numbers.</p>
-      <p>Assumptions and conclusions have separate counts throughout a proof, including subarguments. Only numbered entries advance their count. The result of a closed subargument counts as a conclusion. A label such as “(Assumption 2)” can sit at either end of its sentence.</p>
+      <p>Assumptions, conclusions and goals have separate counts throughout a proof, including subarguments. Only numbered entries advance their count. The result of a closed subargument counts as a conclusion. A label such as “(Assumption 2)” can sit at either end of its sentence.</p>
       <p>Leo follows the author’s classification of results as observations, lemmas, propositions or theorems. He shows an observation’s statement and every step that uses it, including a citation from an inherited theory. He hides the observation’s own proof.</p>
       <p>Use <strong>View → Show omitted proof steps</strong> in Notebook or Source to reveal those proofs. The <strong>[ADA]</strong> view and the proof checker retain the full argument. You can edit Leo’s wording in the Notebook. Your commentary keeps its original wording.</p>
      </div>

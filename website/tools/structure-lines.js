@@ -56,7 +56,7 @@ function structureJoin(values){
  return result||'?'
 }
 
-function structureReport(layout,rawRows,kernel,graded=kernel==='60'){
+function structureReport(layout,rawRows,kernel,graded=['60','61'].includes(kernel)){
  let incomplete=layout.incomplete||rawRows.length!==layout.count;
  let completeRanges=true;
  function stage(k,insideStep=false){

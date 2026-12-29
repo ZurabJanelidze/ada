@@ -2,6 +2,11 @@
 
 
 def step_renumber(html, once):
+    # A bare “(Goal) P(p).” keeps its literal marker because the marker
+    # gives the sentence its role. Track it like a private bracket label
+    # so earlier insertions move its existing references with the goal.
+    html = once(html, "t.mark.title==null&&!t.mark.auto&&t.stamp)",
+                "t.mark.title==null&&(!t.mark.auto||t.cmd==='goal')&&t.stamp)")
     # A new sentence typed immediately before a label can temporarily join
     # it to the preceding word. The marker is still there, even though the
     # incomplete sentence does not parse as a labelled step at this instant.

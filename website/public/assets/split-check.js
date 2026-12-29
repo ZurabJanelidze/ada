@@ -4,7 +4,7 @@
   'use strict';
   const base=new URL('.',document.currentScript.src);
   const loaded=new Map();
-  const kernels=['53','54','55','57','58','59','60'];
+  const kernels=['53','54','55','57','58','59','60','61'];
   const hash=async bytes=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),
     b=>b.toString(16).padStart(2,'0')).join('');
 
@@ -46,7 +46,7 @@
       // As in tools/check_editions.py, the release ID covers reader + worker
       // in that order. The original v53 ID predates the Python serializer,
       // so pin its reader + exporter pair separately.
-      const expected=kernel==='53'?'85a2688051033f76ce2a6100b81f3b987a69c9c42a605e9ee9f60996bd6b3970':version;
+      const expected=kernel==='53'?window.adaLegacyPythonVersion:version;
       const script=new Blob(pair,{type:'text/javascript'});
       if(await hash(await script.arrayBuffer())!==expected)
         throw Error('The ada.py v'+kernel+' checker changed. Reload the publication and review the split again.');

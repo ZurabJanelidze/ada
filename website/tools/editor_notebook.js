@@ -468,6 +468,7 @@ class Notebook{
  }
  refresh(delay=0,paragraph=false){
    if(this!==notebook)return;
+   document.getElementById('editorSplash')?.waitForNotebook();
    this.live?.schedule();
    clearTimeout(this.timer);
    const v=++this.version;
@@ -716,7 +717,9 @@ class Notebook{
    this.moving=false;
    this.margins(true);
    if(this.pending){const action=this.pending;this.pending=null;action()}
-   document.getElementById('editorSplash')?.notebookReady?.()
+   document.getElementById('editorSplash')?.notebookReady?.(()=>this===notebook&&
+     this.mapped===this.doc&&!this.timer&&!this.pending&&!this.moving&&!this.marginTick&&
+     this.book.querySelector('.nbAdd,.nbHit')?.isConnected&&this.pane.clientWidth>0)
  }
  hit(r){
    const hit=r.hit=el('div','nbHit');
@@ -1005,6 +1008,8 @@ class Notebook{
          (code==='invalid'?'The proof does not establish this claim. Inspect the flagged deduction.':
           'This step needs a justification. Check the available premises and the cited result.'):detail;
        const unread=problem||check.warning?'':this.proofReadingWarning(row,i);
+       const pendingProof=claim&&problem&&!issue&&!check.warning&&!row.reserveWarning&&!missingStop&&
+         (status.includes('proofPending')||status.includes('unproved')||code==='dependent');
        const reason=[
          unread,
          missingStop?'Unfinished sentence. Check the final full stop and closing brackets.':'',
@@ -1035,7 +1040,7 @@ class Notebook{
        const written=claim&&(!!row.proofGroup?.attached||!!(unit?.body.length&&!wholeRequest(view.layout,unit))||
          !!inlineProofSpans(rows,i)?.length);
        const removeLabel=written?displayNumbering(rows).citation(row,resultLabel(row)):'';
-       const sig=JSON.stringify([i,row.n,tex,comment,removeLabel,structureValue,code,verdict?.message,reason,phase,cert,proofSeal,score?.key,depths]);
+       const sig=JSON.stringify([i,row.n,tex,comment,removeLabel,structureValue,code,verdict?.message,reason,pendingProof,phase,cert,proofSeal,score?.key,depths]);
        if(r.signature===sig)continue;
        r.signature=sig;
        r.left.replaceChildren();r.right.replaceChildren();
@@ -1070,8 +1075,8 @@ class Notebook{
            else if(missingStop||unfinishedProof||row.reserveWarning)this.start(r.key);
            else inspectCheck(r.key+1)
          },'nbWarning');
-         warn.append(icon('triangle-alert'));
-         warn.dataset.severity=problem&&!status.includes('unproved')?'error':'warning';
+         warn.append(icon(pendingProof?'circle-help':'triangle-alert'));
+         warn.dataset.severity=problem&&!pendingProof&&!status.includes('unproved')?'error':'warning';
          r.left.prepend(warn)
        }
        if(depths?.length)r.right.append(argumentBoxes(depths));

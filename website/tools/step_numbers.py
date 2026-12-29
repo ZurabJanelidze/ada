@@ -39,7 +39,7 @@ function stepOptionMatches(label,typed){
 function stepMarkerChoice(left,after){
  const token=left.match(/(?:^|[ \t])(\([a-z]{2,})$/i)?.[1];
  if(!token)return;
- const role=['Assumption','Conclusion','Step'].find(name=>name.toLowerCase().startsWith(token.slice(1).toLowerCase()));
+ const role=['Assumption','Conclusion','Step',...(leoArgumentInput()?['Goal']:[])].find(name=>name.toLowerCase().startsWith(token.slice(1).toLowerCase()));
  if(!role)return;
  const head=left.slice(0,-token.length),lead=/(?:^|\.\s+)\s*(?:Next\s*,\s*)?$/i.test(head);
  if(!lead&&(beforeStepNumber.test(head)||!/^\)?\s*(?:\.(?:\s|$)|$)/.test(after)))return;
@@ -57,7 +57,7 @@ function prospectiveStepLabel(rows,step){
  return role+' '+number
 }
 function stepMenuText(scope,row){
- return proofStepText(scope,row).replace(/^\((?:Assumption|Conclusion|Argument|Step) \d+\)\s*|\s+\((?:Assumption|Conclusion|Argument|Step) \d+\)(?=\.?$)/,'').trim()
+ return proofStepText(scope,row).replace(/^\((?:Assumption|Conclusion|Argument|Goal|Step) \d+\)\s*|\s+\((?:Assumption|Conclusion|Argument|Goal|Step) \d+\)(?=\.?$)/,'').trim()
 }
 """
     change(point, Path(__file__).with_name('step_input.js').read_text(encoding='utf-8') + step_menus + point)

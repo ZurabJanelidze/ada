@@ -17,7 +17,7 @@
   function description(data,pinned){
     const kernel=kernelOf(data);
     if(!hasCounts(data)||!total(data.confirmed)||data.confirmed>data.theorems||
-       !['53','54','55','57','58','59','60'].includes(kernel)||(pinned!==undefined&&pinned!==kernel))return '';
+       !['53','54','55','57','58','59','60','61'].includes(kernel)||(pinned!==undefined&&pinned!==kernel))return '';
     const version=typeof data.version==='string'&&/^[a-f0-9]{64}$/.test(data.version)
       ?' Checker '+data.version+'.':'';
     const details=' Checked with ada.py v'+kernel+'.'+version;

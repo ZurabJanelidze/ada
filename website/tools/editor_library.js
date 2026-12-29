@@ -1050,7 +1050,9 @@ async function startLibraryEditor(){
    blink('Unable to open the published theory. '+error.message)
  }
 }
-startLibraryEditor().catch(error=>{
+const openingEditor=startLibraryEditor();
+document.getElementById('editorSplash')?.track(openingEditor);
+openingEditor.catch(error=>{
  // A startup error must not leave the editor hidden behind the portrait.
  document.getElementById('editorSplash')?.reveal();
  throw error

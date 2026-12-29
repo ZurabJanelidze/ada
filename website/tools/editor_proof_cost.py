@@ -95,7 +95,7 @@ def _editor_proof_cost(row, rows, index, argument, start, ending, strict_rows, n
     if strict_rows is not None:
         units = strict_rows[index].get('proofUnits')
     elif header is not None:
-        units = _proof_units(ending.arg._stat)
+        units = _proof_units(ending.arg._logical_stat if hasattr(ending.arg, '_comments') else ending.arg._stat)
     elif len(argument._steps) > start:
         # Inline proofs have no child frame. Use the same local expression
         # as the argument mapper, including any embedded proof operations.

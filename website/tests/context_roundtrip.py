@@ -33,7 +33,7 @@ def main():
         scripts = ''.join(f'<script src="{(ROOT / "public/assets" / name).as_uri()}"></script>'
                           for name in ('reader-model.js', 'publication-checker.js', 'python-export.js',
                                        'python-export-v54.js', 'python-export-v55.js', 'python-export-v57.js', 'python-export-v58.js',
-                                       'python-export-v59.js', 'python-export-v60.js'))
+                                       'python-export-v59.js', 'python-export-v60.js', 'python-export-v61.js'))
         payload = json.dumps(chain).replace('<', r'\u003c')
         page.write_text('<!doctype html><meta charset="utf-8"><body>' + scripts +
                         '<script type="application/json" id="chain">' + payload + '</script>',

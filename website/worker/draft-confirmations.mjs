@@ -54,7 +54,7 @@ function validRow(row,kernel) {
     (!('provedDefinition' in row) || text(row.provedDefinition) && address.test(row.provedDefinition)) &&
     (!('uses' in row) || strings(row.uses)) &&
     (!('inheritedUses' in row) || strings(row.inheritedUses) && row.inheritedUses.every(n=>address.test(n))) &&
-    (!('checkedSteps' in row) || validSteps(row.checkedSteps,kernel==='60')) &&
+    (!('checkedSteps' in row) || validSteps(row.checkedSteps,['60','61'].includes(kernel))) &&
     (!('publicationSteps' in row) || validSteps(row.publicationSteps,false));
 }
 

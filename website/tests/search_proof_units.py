@@ -30,7 +30,7 @@ class ProofUnits(TestCase):
             'Conclude by @4 with x', 'QED', 'QED', 'QED', 'Proof of @6 by @7',
             'Theorem Q(a) by @3 with a', 'Theorem as in @5',
         ]
-        for kernel in ('53', '54', '55', '57', '58', '59', '60'):
+        for kernel in ('53', '54', '55', '57', '58', '59', '60', '61'):
             with self.subTest(kernel=kernel), runtime(self.html, kernel=kernel) as e:
                 self.assertEqual(e._proof_units('[x][x][x[]]'), 6)
                 self.assertEqual(e._proof_units('[x][[y][z]]'), 6)

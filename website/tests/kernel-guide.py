@@ -4,7 +4,7 @@ from pathlib import Path
 from unittest import TestCase, main
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src/editor"))
-import ada_v60 as ada
+import ada_v61 as ada
 
 
 PQ = ("P[]", "Q[]")

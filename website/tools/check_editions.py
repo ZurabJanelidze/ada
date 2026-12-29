@@ -16,7 +16,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 ASSETS = ROOT / 'public/assets'
 FILES = ('reader-model.js', 'publication-checker.js')
-KERNELS = ('53', '54', '55', '57', '58', '59', '60')
+KERNELS = ('53', '54', '55', '57', '58', '59', '60', '61')
 
 
 def kernel_guard(first, kernel):
@@ -39,11 +39,11 @@ def assets(kernel, produce_python=False):
     return ('reader-model.js', f'python-export-v{kernel}.js')
 
 
-def version(kernel='53'):
+def version(kernel='53', *, produce_python=False):
     # The legacy identity must stay stable when another kernel changes.
     # For v54+ hash the whole strict checker that emits the report and replay.
     digest = hashlib.sha256()
-    for name in assets(kernel):
+    for name in assets(kernel, produce_python):
         digest.update((ASSETS / name).read_bytes())
     return digest.hexdigest()
 
@@ -52,10 +52,14 @@ def invalidate_if_changed():
     """Publish only the identity of the checker, never any edition data."""
     kernels = {k:version(k) for k in KERNELS}
     digest = kernels['53']
+    # Legacy v53 reports identify the original checker. Theory splitting
+    # loads its separate Python exporter, which must be pinned as well.
+    legacy_export = version('53', produce_python=True)
     markers = {
         ROOT / 'worker/checker.json': json.dumps({'version': digest, 'kernels': kernels}) + '\n',
         ASSETS / 'checker-version.js': (f"window.adaCheckerVersion='{digest}';\n"
-                                        f"window.adaCheckerVersions={json.dumps(kernels)};\n"),
+                                        f"window.adaCheckerVersions={json.dumps(kernels)};\n"
+                                        f"window.adaLegacyPythonVersion='{legacy_export}';\n"),
     }
     for path, text in markers.items():
         if not path.exists() or path.read_text(encoding='utf-8') != text:

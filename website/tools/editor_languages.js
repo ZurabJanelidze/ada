@@ -322,7 +322,8 @@ function fitchCommands(host,rows,lines,numbers,source,locations,copy,slice){
      row.classList.add(comment?'explicitNote':isHeading?'explicitTitle':'explicitGap');
      body.textContent=place&&tabComment.test(place.text)&&nbProseLine(place.text)?'# '+raw:raw
    }else{
-     const short=el('span','explicitKind',label+(place?.name?' ('+place.name+')':''));
+     const goalEntry=r.kind==='goal'&&Number(kernelVersion)>=61&&r.value;
+     const short=el('span','explicitKind',goalEntry?'#':label+(place?.name?' ('+place.name+')':''));
      body.append(short);
      const templates=place&&!lazy&&!slice?visualEnv(place.i)?.templates:null;
      if(r.value)body.append(expression(r.value,templates));
@@ -346,7 +347,9 @@ function fitchCommands(host,rows,lines,numbers,source,locations,copy,slice){
       !['assume','notation','axiom','definition'].includes(rows[k+1]?.kind))row.classList.add('explicitPremises');
    row.append(ref,body);scopes.at(-1).append(row);
    if(copy||slice){
-     const text=address+'  '+Array.from(body.childNodes,n=>n.textContent).join('  ');
+     const values=Array.from(body.childNodes,n=>n.textContent);
+     if(values[0]==='#'&&values[1])values.splice(0,2,'#'+values[1]);
+     const text=address+'  '+values.join('  ');
      copy?.push('  '.repeat(depth)+text);
      slice?.commands.set(k,text)
    }

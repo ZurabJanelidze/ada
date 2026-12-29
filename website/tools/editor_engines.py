@@ -184,7 +184,7 @@ def engine_picker(html):
     <option value="iris">Iris v2</option>
     <option value="tess">Tess v1</option>
   </select>
-  <span hidden id="searchEngineHelp">Leo uses the standard search order. Anna ranks rules by relevance, combines local deductions and can strengthen an induction hypothesis. Cole tries easy proofs first. Lisa follows Anna’s approach and tries scoped rule chaining earlier. Jake indexes fully applied terms. Iris uses compressed expressions throughout automatic search, including compact forms of equality and disjunction. Jake and Iris always require saturated proofs. Tess uses kernel v60 to rewrite independent selections in one deduction, including premises needed for a single conclusion. All engines use the same proof checker. In the Proof menu you can assign a different engine to each parallel stream.</span>
+  <span hidden id="searchEngineHelp">Leo uses the standard search order. Anna ranks rules by relevance, combines local deductions and can strengthen an induction hypothesis. Cole tries easy proofs first. Lisa follows Anna’s approach and tries scoped rule chaining earlier. Jake indexes fully applied terms. Iris uses compressed expressions throughout automatic search, including compact forms of equality and disjunction. Jake and Iris always require saturated proofs. Tess uses v60 or later to rewrite independent selections in one deduction, including premises needed for a single conclusion. All engines use the same proof checker. In the Proof menu you can assign a different engine to each parallel stream.</span>
   <label for="limit">Proof search time</label>''')
     html = search_display(proof_timer(html))
     marker = 'function busy(flag){'
@@ -197,11 +197,11 @@ function selectedSearchEngine(){
  return Array.from(enginePicker.options).some(o=>o.value===store.searchEngine&&!o.disabled)?store.searchEngine:'leo'
 }
 // Preserve the default and all stream assignments across kernel switches.
-// A disabled Tess lane follows the displayed default until v60 is active.
+// A disabled Tess lane follows the displayed default until a compatible kernel is active.
 function fitEngineToKernel(picker,preferred,fallback){
  const tess=picker.querySelector('option[value=tess]');
- tess.disabled=kernelVersion!=='60';
- tess.title=tess.disabled?'Select kernel v60 in Proof to use Tess.':'Simultaneous rewriting';
+ tess.disabled=!['60','61'].includes(kernelVersion);
+ tess.title=tess.disabled?'Select v60 or later in Proof to use Tess.':'Simultaneous rewriting';
  picker.value=preferred;
  if(picker.selectedIndex<0||picker.selectedOptions[0].disabled)picker.value=fallback
 }

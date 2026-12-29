@@ -100,7 +100,7 @@ test('unavailable, aborted and stalled requests leave verification free to conti
 
 test('publication snapshots stay on the selected kernel and checker build',async()=>{
   const {page,remember,resolve}=browser();
-  page.adaCheckerVersions={'53':version,'54':version,'55':version,'57':version,'58':version,'59':version,'60':version};
+  page.adaCheckerVersions={'53':version,'54':version,'55':version,'57':version,'58':version,'59':version,'60':version,'61':version};
   page.location.protocol='file:';
   await remember([parent],false,plan);
   assert.deepEqual(await resolve([parent],false),result(1));
@@ -136,12 +136,16 @@ test('publication snapshots stay on the selected kernel and checker build',async
   assert.deepEqual(await resolve([parent],false,{kernel:'60'}),[]);
   await remember([parent],false,{...plan,kernel:'60'},{kernel:'60'});
   assert.deepEqual(await resolve([parent],false,{kernel:'60',forPython:true}),[{...plan,kernel:'60',length:1}]);
+  await remember([parent],false,{...plan,kernel:'60'},{kernel:'61'});
+  assert.deepEqual(await resolve([parent],false,{kernel:'61'}),[]);
+  await remember([parent],false,{...plan,kernel:'61'},{kernel:'61'});
+  assert.deepEqual(await resolve([parent],false,{kernel:'61',forPython:true}),[{...plan,kernel:'61',length:1}]);
 });
 
 test('unmarked network contexts are legacy only, even if the digest matches',async()=>{
   let active=record;
   const {page,resolve}=browser(()=>active);
-  page.adaCheckerVersions={'53':version,'54':version,'55':version,'57':version,'58':version,'59':version,'60':version};
+  page.adaCheckerVersions={'53':version,'54':version,'55':version,'57':version,'58':version,'59':version,'60':version,'61':version};
   const get=kernel=>resolve([parent,child],false,{kernel,forPython:true});
   assert.deepEqual(await get('55'),[]);
   active={...record,kernel:'54'};
@@ -162,6 +166,9 @@ test('unmarked network contexts are legacy only, even if the digest matches',asy
   assert.deepEqual(await get('60'),[]);
   active={...record,kernel:'60'};
   assert.deepEqual(await get('60'),[{...plan,kernel:'60',length:2}]);
+  assert.deepEqual(await get('61'),[]);
+  active={...record,kernel:'61'};
+  assert.deepEqual(await get('61'),[{...plan,kernel:'61',length:2}]);
 });
 
 test('a changed conjunction grammar invalidates the saved proof context, a changed writer does not',async()=>{

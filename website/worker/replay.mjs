@@ -33,6 +33,9 @@ const omissibleCall = calls(application(r`(?:${literal}|ada\.N)`));
 const conclude = line(r`${result} = (${owner})\.conclude\((${proof})\)`);
 const claim = line(r`claim_${number} = ${literal}`);
 const note = line(r`ada\.note\(${str}, '(?:Goal|Conjecture)'\)`);
+// In v61 the only emitted goal operation is a proof comment with a
+// single quoted statement. It supplies neither evidence nor a declaration.
+const comment = line(r`(${owner})\.comment\(${str}\)`);
 const compare = line(r`if result_(${number}) != claim_\1:`);
 const missing = line(r`if ada\._missing_components\(ada\.components\(claim_(${number})\), \(\), (${owner})\._fixed_tokens,`);
 const scoped = line(r`(${owner})\._auto_declare = False`);
@@ -182,7 +185,7 @@ function moduleFormulators(source,roots) {
 // Index is zero-based in the ordered list of ancestors followed by the
 // selected edition. A module can open a child of its parent, never edit it.
 export function validateReplay(body, index, isMain, kernel='53') {
-  const call = ['57','58','59','60'].includes(kernel) ? omissibleCall : legacyCall;
+  const call = ['57','58','59','60','61'].includes(kernel) ? omissibleCall : legacyCall;
   if (typeof body !== 'string' || /[\0-\x09\x0b-\x1f\x7f-\x9f\u2028\u2029\ud800-\udfff]/u.test(body)) invalid();
   // Keep the memory cost independent of the number of blank or comment lines.
   let offset = 0;
@@ -218,9 +221,11 @@ export function validateReplay(body, index, isMain, kernel='53') {
       owned.add(m[1]);
     } else if (!roots.length) {
       invalid();
+    } else if (kernel === '61' && (m = comment.exec(text))) {
+      if (!owned.has(m[1])) invalid();
     } else if ((m = call.exec(text)) || (m = conclude.exec(text))) {
       if (!owned.has(m[1]) || (m[2] && !owned.has(m[2]))) invalid();
-    } else if (kernel === '60' && (m = readRewrite(text))) {
+    } else if (['60','61'].includes(kernel) && (m = readRewrite(text))) {
       if (!owned.has(m.owner)) invalid();
     } else if ((m = child.exec(text))) {
       if (!owned.has(m[2])) invalid();

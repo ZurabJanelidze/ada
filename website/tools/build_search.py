@@ -57,8 +57,8 @@ INTERACTIVE = '''            # Measure the successful search separately from man
                     # again would send the engine back to guided search.
                     similar, pattern = False, None
             if engine == 'tess':
-                if getattr(ada, '__version__', None) != '60':
-                    raise _TimedOut('Tess requires kernel v60. Choose v60 in Proof or select another engine.')
+                if getattr(ada, '__version__', None) not in ('60', '61'):
+                    raise _TimedOut('Tess requires kernel v60 or later. Choose a compatible kernel in Proof or select another engine.')
                 from ada_tess import propose
             elif engine == 'iris':
                 from ada_iris import propose

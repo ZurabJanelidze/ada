@@ -19,6 +19,39 @@ function leoArgumentStarter(text){
 function leoProofHeading(text){
  return /^\s*Proof\.(?:\s|$)/.test(text)
 }
+// Goal words introduce a target, never evidence. Read only whole words at
+// sentence level. A reference to Goal 1, a title, a bracketed expression,
+// or an application such as want(p) is not another goal declaration.
+const leoGoalWord=/(?<![\p{L}\p{M}\p{N}_\\])(?:goal|wish|want|would\s+like\s+to|try)(?![\p{L}\p{M}\p{N}_(])/iu;
+function leoGoalLead(text){
+ if(!leoGoalWord.test(text)||/^\s*(?:Prove|Compute|We\s+prove)\b/i.test(text))return;
+ let depth=0;
+ for(const part of text.matchAll(/[\[\](){}⟨⟩$]|[^\[\](){}⟨⟩$]+/gu)){
+   const value=part[0];
+   if('([{⟨'.includes(value)){depth++;continue}
+   if(')]}⟩'.includes(value)){depth=Math.max(0,depth-1);continue}
+   if(value==='$'){depth=depth?depth-1:1;continue}
+   if(depth)continue;
+   const word=leoGoalWord.exec(value);
+   if(!word)continue;
+   const at=part.index+word.index,end=at+word[0].length;
+   if(text[end]==='('||/^\s+\d+(?:\b|$)/.test(text.slice(end))||
+      /\b(?:by|as in|from|using|of|and)\s+$/i.test(text.slice(0,at)))continue;
+   // Keep logical operators and the entire target in the normal statement
+   // reader. Strip only the stock prose after the declaration word.
+   const after=text.slice(end).match(/^(?:\s+(?:is|will\s+be)\b)?(?:\s+now\b)?(?:\s+to\b)?(?:\s+(?:show|prove|establish|obtain|derive|demonstrate|verify)\b)?(?:\s+that\b)?\s*[:,]?\s*/i)[0];
+   return text.slice(0,end+after.length)
+ }
+}
+function leoGoalDeclaration(text,mark){
+ const lead=leoGoalLead(text);
+ if(!lead&&mark?.role!=='Goal')return;
+ const note=goalAnnouncement(text,[lead||'']);
+ // Existing explicit Goal commands can carry a name and already have a
+ // canonical command address. Keep it intact for older manuscripts.
+ note.explicit=!!lead&&/^\s*Goal\s*:?\s*$/i.test(lead);
+ return note
+}
 // Leo uses this particular phrase to report the conclusion of a
 // subargument. Recognise the whole lead before the generic "This" request.
 const leoRecapLead=/^\s*(This\s+shows\s+that)\b/;
@@ -117,7 +150,8 @@ function leoArgumentEntries(parts){
      if(first){
        first=false;
        output=output.trimEnd();
-       if(/^(?:\[[\d.]+\]\s*|\([^()]+\)\s*)?(?:Assume|Let|Consider|Case|Suppose|Notice|Hence|So|Then|This|It|We|Therefore|Conclude|Thus)(?:\s+that)?\s*:?$/.test(output)){
+       if(/^(?:\[[\d.]+\]\s*|\([^()]+\)\s*)?(?:Assume|Let|Consider|Case|Suppose|Notice|Hence|So|Then|This|It|We|Therefore|Conclude|Thus)(?:\s+that)?\s*:?$/.test(output)||
+          leoGoalLead(output)===output){
          output=output.replace(/:$/,'')+' '
        }else if(output)output=output.replace(/[,;:]$/,'')+'; '
      }else if(level>previous){
@@ -144,7 +178,7 @@ function leoArgumentEntries(parts){
      if(item.comment||item.argumentMarker||/^QED\.?$/i.test(item.text)){finish();continue}
      const text=item.content??item.text;
      if(!item.bullet&&(leoStarter(text)||commandPattern.test(text)||nextLead.test(text)||
-         siblingLead.test(text)||/^(?:Step\b|\[[\d.]*\]|\((?:Assumption|Conclusion|Argument)\b)/.test(text)))finish();
+         siblingLead.test(text)||leoGoalLead(text)||/^(?:Step\b|\[[\d.]*\]|\((?:Assumption|Conclusion|Argument|Goal)\b)/.test(text)))finish();
      if(!pending)pending={head:item,fragments:[]};
      pending.fragments.push(item);
      if(item.text.endsWith('.')||/^QED$/i.test(text))finish()
@@ -177,10 +211,12 @@ function leoArgumentRow(row,group,items){
 }
 // These commands already have precise meanings (including witness, hint,
 // completion and closing syntax). Leave their readers in charge.
-function leoArgumentPhrase(masked,group,item){
+function leoArgumentPhrase(masked,group,item,mark){
  const text=masked.trimStart();
- if(!text||item.comment||item.argumentMarker||item.argumentContinuation||
-    /^(?:QED|Introduce|Notation|Formulators|Prove|Compute|Goal|Now|We\s+(?:prove|can\s+let|have\s+shown)|This\s+(?:proves|completes))\b/i.test(text)||
+ if(!text||item.comment||item.argumentMarker||item.argumentContinuation)return;
+ const goal=leoGoalDeclaration(masked,mark);
+ if(goal)return {goal,error:!goal.goal?'Give a statement for the goal.':''};
+ if(/^(?:QED|Introduce|Notation|Formulators|Prove|Compute|Goal|Now|We\s+(?:prove|can\s+let|have\s+shown)|This\s+(?:proves|completes))\b/i.test(text)||
     restLead.test(text)||easyLead.test(text))return;
  const role=leoStarter(text);
  const token=text.match(/^[A-Za-z]+(?=\s|[.,:;]|$)/)?.[0];
@@ -232,7 +268,7 @@ function leoArgumentPhrase(masked,group,item){
 // Restrict the extra language pass to commands that can need it. Ordinary
 // proofs retain their serialized commands and saved confirmation identities.
 function leoArgumentCommand(step,text){
- if(!step.argumentInput||!/^\s*(?:Assume|Conclude|Prove|Let|Compute)\s+/i.test(text))return text;
+ if(!step.argumentInput||!/^\s*(?:Assume|Conclude|Prove|Let|Compute|Goal)\s+/i.test(text))return text;
  if(step.choice||step.rest||step.easy)return text;
  if(text.includes(';')||/\b(?:for every|there (?:do not )?exist|the Law of Excluded Middle|always holds)\b/i.test(text))return text+'\uFE01';
  // Keep plain formulator applications and known logical phrases on the

@@ -9,9 +9,18 @@ def install(html, once):
 
     root = Path(__file__)
     change('</head>', '<style>\n' + root.with_suffix('.css').read_text(encoding='utf-8') + '\n</style>\n</head>')
-    start = 'function buildFitch(view,group,pos){'
+    # Preserve the precise lead consumed by Leo's input grammar. This
+    # metadata is local to the editor and never changes a checker command.
+    change(" const normal=(lead,tail)=>({role,phrase:lead+' '+tail});",
+           """ const normal=(lead,tail)=>({role,phrase:lead+' '+tail,
+   leoLead:text.endsWith(tail)?text.slice(0,text.length-tail.length).trimEnd():token});""")
+    change("   step.argumentInput=true;", """   step.argumentInput=true;
+   if(regulation?.leoLead)step.leoLead=regulation.leoLead;""")
+    change(" appendMarkedText(node,text,marks,spans)\n}",
+           " appendMarkedText(node,text,source.ink?leoFitchMarks(text,marks,source.ink):marks,spans)\n}")
+    start = 'function buildFitch(view,group,pos){' 
     helpers = '\n'.join(root.with_name(name + '.js').read_text(encoding='utf-8') for name in
-                        ['leo_fitch_languages', 'leo_fitch_search', 'leo_fitch_controls', 'leo_fitch'])
+                        ['leo_fitch_languages', 'leo_fitch_search', 'leo_fitch_controls', 'leo_fitch_ink', 'leo_fitch'])
     change(start, helpers + '\n' + start.replace('pos)', 'pos,range)'))
     change(' const meta=structure(view.state.doc).rows,scope=stepContext(meta,group);',
            ' const meta=structure(view.state.doc).rows,scope=group.numbered?meta:stepContext(meta,group);')

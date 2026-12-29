@@ -214,7 +214,68 @@ def _statement(source, refs, notation=False, cite=False, *, introducing=False):
 '''
 
 
-def install(html, once):
+def goal_entries(code, once):
+    """Record targets in their lexical argument, without supplying evidence.
+
+    For older selections the interactive editor still uses top-level notes.
+    Keep the strict workers of those releases byte-for-byte unchanged.
+    """
+    code = once(code, "kind in ('assume', 'conclude', 'compute', 'qed'))",
+                "kind in ('assume', 'conclude', 'compute', 'qed', 'goal'))")
+    code = once(code, """                    # Editor references use the visible (possibly dotted) source
+                    # number, independent of ADA's notebook numbering. Notes
+                    # never enter the argument, its vocabulary or its last step.""",
+                """                    # Addresses refer to the manuscript. Only the statement
+                    # belongs to the argument, with no declarations or evidence.""")
+    code = once(code, "                    target = ada.note(statement, kind.capitalize() + ' @' + number)",
+                """                    recorded = kind == 'goal' and hasattr(A, 'comment')
+                    target = A.comment(statement) if recorded else ada.note(statement, kind.capitalize() + ' @' + number)""")
+    code = once(code, """                    refs[number] = _Note(target)
+                    row.update(status='note',""",
+                """                    refs[number] = _Note(target)
+                    if recorded:
+                        refs[number].goal = True
+                    row.update(status='note',""")
+    # Prove @n opens a child for a recorded goal even if a single citation
+    # suffices. The child, never the goal itself, establishes the result.
+    code = once(code, """            ada.components(request), (), A._fixed_tokens, known=A._evidence()):
+        value = A.restate(request)
+        origin, source = _existing_proof""",
+                """            ada.components(request), (), A._fixed_tokens, known=A._evidence()) and not getattr(refs[key], 'goal', False):
+        value = A.restate(request)
+        origin, source = _existing_proof""")
+    code = once(code, """            elif kind in ('goal','conjecture'):
+                code.append('ada.note('""",
+                """            elif kind == 'goal' and hasattr(A, 'comment'):
+                code.append(labels[A] + '.comment(' + repr(str(row['value'])) + ')')
+            elif kind in ('goal','conjecture'):
+                code.append('ada.note('""")
+    # On an incremental edit rewind comments as well as ordinary steps.
+    grow = '        self.grow(a._steps,a._lines,a._transcript_parts,a._witness_tokens,a._display_notes)'
+    return once(code, grow, grow + """
+        if hasattr(a, '_comments'):
+            self.grow(a._comments, a._commented_children)""")
+
+
+def reading_trace(code, once):
+    """Annotate just the prose omitted by the interactive Leo reader."""
+    code = once(code, "    argument_input = False", "    argument_input = False\n    reading_row = None")
+    code = once(code, "            self.argument_input = parent.argument_input",
+                """            self.argument_input = parent.argument_input
+            self.reading_row = parent.reading_row""")
+    code = once(code, '                if refs.argument_input and kind == "assume":',
+                """                refs.reading_row = row if refs.argument_input else None
+                if refs.argument_input and kind == "assume":""")
+    point = '            phrase = _argument_phrase(piece, refs, vocabulary, single=not commas)'
+    return once(code, point, point + """
+            if phrase != piece and refs.reading_row is not None:
+                # Keep the full piece to disambiguate repeated occurrences.
+                skipped = refs.reading_row.setdefault('ignoredProse', [])
+                if not skipped or skipped[-1] != (piece, phrase):
+                    skipped.append((piece, phrase))""")
+
+
+def install(html, once, *, goals=True):
     tag = '<script id="language-source" type="text/plain">'
     before, tail = html.split(tag)
     code, after = tail.split('</script>', 1)
@@ -273,5 +334,9 @@ def install(html, once):
                 r"s.removesuffix('\ufe01').replace('∧\ufe00', '∧') for s in lines[start:stop]")
     code = once(code, r"text=src[i].strip().replace('∧\ufe00', '∧')",
                 r"text=src[i].strip().removesuffix('\ufe01').replace('∧\ufe00', '∧')")
+    if goals:
+        code = goal_entries(code, once)
+    if 'def _language_rows(' in code:
+        code = reading_trace(code, once)
     compile(code, 'ada_editor_engine.py', 'exec')
     return before + tag + code + '</script>' + after

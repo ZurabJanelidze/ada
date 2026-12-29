@@ -128,14 +128,16 @@ def apply(html, *, kernel='55'):
     marker = 'def _resolve_names(value, refs):'
     # Preserve the exact Python source of historical publication workers.
     runtime = RUNTIME
-    if kernel in ('57', '58', '59', '60'):
+    if kernel in ('57', '58', '59', '60', '61'):
         runtime = once(RUNTIME, "== '55'", kernel_guard('55', kernel))
-    if kernel == '60':
+    if kernel in ('60', '61'):
         # A hidden binder (for example the one in Truth) may already use
         # an unindexed name. Use the same internal alias as for w₁, keeping
         # the kernel's freshness check and rejecting any in-scope name.
+        # Keep the archived v60 worker byte-identical.
+        legacy = "!= '60'" if kernel == '60' else "not " + kernel_guard('60', kernel)
         runtime = once(runtime, "not re.search('[₀-₉]', name)",
-                       "(getattr(ada, '__version__', None) != '60' and not re.search('[₀-₉]', name))")
+                       f"(getattr(ada, '__version__', None) {legacy} and not re.search('[₀-₉]', name))")
     code = once(code, marker, runtime + marker)
     code = once(code, '    protected = None\n    hint_sources = None',
                 '    protected = None\n    template_slots = template_values = None\n    hint_sources = None')
@@ -224,10 +226,10 @@ def _conclude''')
                 r'''    suffix = r"'(?:'|\d)*(?=\[|$)" if not _SHORT_KERNEL else r"(?:'(?:'|\d)*|[₀-₉]+)(?=\[|$)"
     matches = [i for i,p in enumerate(params)
                if re.sub(suffix, '', p, count=1) == token]''')
-    if kernel in ('57', '58', '59', '60'):
+    if kernel in ('57', '58', '59', '60', '61'):
         from editor_infer_with import first_match
         code = first_match(code, once, kernel=kernel)
-    if kernel == '60':
+    if kernel in ('60', '61'):
         from editor_rewrite import install
         code = install(code, once)
     compile(code, 'ada_editor_engine.py', 'exec')

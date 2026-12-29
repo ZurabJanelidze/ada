@@ -37,5 +37,35 @@ def install(html, once):
    }})""")
     anchor = 'function edited(update){'
     html = once(html, anchor, path.with_name('leo_rewrite.js').read_text(encoding='utf-8') + '\n' + anchor)
+    # Goal requests are inner sentences, whereas the ordinary Prove
+    # expansion owns a whole source line. Reuse its replay and undo path.
+    anchor = 'function startInsertion(done,m,selected,explicit=false,prose=true){'
+    html = once(html, anchor, path.with_name('leo_goal_insert.js').read_text(encoding='utf-8') + '\n' + anchor)
+    html = once(html, ' const plan=expansion(done.meta,m.rows,selected,prose);',
+                ''' const plan=expansion(done.meta,m.rows,selected,prose)||
+   prose&&leoGoalExpansion(done.meta,m.rows,selected);''')
+    html = once(html, 'if(!store.checkAfterSearch&&!done.fullCheck&&deferExpansion(',
+                'if(!plan.goals&&!store.checkAfterSearch&&!done.fullCheck&&deferExpansion(')
+    # Reuse the worker's just-completed proof handles during transcription.
+    # Rechecking unrelated requests with search disabled loses their verdicts.
+    html = once(html, ' const result=prior?.m;\n const base=prior&&prior.done.id===sent?.id&&result.localRaw',
+                ''' const result=prior?.m||(task.plan?.goals&&task.original);
+ const base=result&&(prior?.done.id??result.id)===sent?.id&&result.localRaw''')
+    html = once(html, ' if(!after||after.length!==plan.meta.length)return false;',
+                ''' if(!after||after.length!==plan.meta.length)return false;
+ if(plan.goals&&!leoGoalResults(before,after,plan))return false;''')
+    html = once(html, "else if(done.manualInsertion)chooseView('source');",
+                "else if(done.manualInsertion&&!done.plan.goals)chooseView('source');")
+    html = once(html, "     if(row.waiting||!['compute','prove'].includes(row.cmd))continue;",
+                """     if(row.paragraph?.leo&&row.steps.some(s=>s.cmd==='prove'&&!s.waiting&&from<s.to&&s.to<=to))
+       completed.add(i);
+     if(row.waiting||!['compute','prove'].includes(row.cmd))continue;""")
+    html = once(html, " }else if(!done.single&&!m.importError){\n   const batch=done.fullCheck,selected=",
+                """ }else if(done.single&&!done.single.automatic&&!m.importError&&store.insertSteps){
+   const group=done.meta[done.single.i]?.proofGroup;
+   if(group?.leo&&group.steps.some(s=>s.cmd==='prove')&&
+      startInsertion(done,m,new Set(group.steps.map(s=>s.physical))))return
+ }else if(!done.single&&!m.importError){
+   const batch=done.fullCheck,selected=""")
     from leo_fitch import install as fitch
     return fitch(html, once)

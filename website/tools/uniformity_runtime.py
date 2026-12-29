@@ -2,7 +2,7 @@
 # for checking a manuscript, a published result or a Python export.
 from functools import lru_cache as _uniform_cache
 
-_ORDER_ZERO = getattr(ada, '__version__', None) == '60'
+_ORDER_ZERO = getattr(ada, '__version__', None) in ('60', '61')
 
 
 @_uniform_cache(maxsize=4096)
@@ -207,29 +207,29 @@ def _standard_diagnostics(row, argument, start, ending):
     # manuscript projection requires both the claim and that proof to pass.
     # The original v53 module has no __version__ attribute.
     version = getattr(ada, '__version__', '53')
-    if (version not in ('53', '54', '55', '57', '58', '59', '60') or row.get('restored') or
+    if (version not in ('53', '54', '55', '57', '58', '59', '60', '61') or row.get('restored') or
             row.get('status') not in ('ok', 'note') and not row.get('pending')):
         return
     try:
         if argument is None:
             if row.get('kind') in ('theory', 'argument', 'inherit'):
                 row['replacementGrade'] = (0, 0)
-                if version in ('57', '58', '59', '60'):
+                if version in ('57', '58', '59', '60', '61'):
                     row['standard'] = True
-                if version in ('58', '59', '60'):
+                if version in ('58', '59', '60', '61'):
                     row['freeSlots'] = True
             return
         end = len(argument._steps)
         if row.get('kind') in ('compute', 'prove') and end == start:
             return
-        measure = ada._replacement_grade if version == '60' else _legacy_replacement_grade
+        measure = ada._replacement_grade if version in ('60', '61') else _legacy_replacement_grade
         grade = measure(argument._steps, argument._display_notes, start, end)
         if row.get('exchangeSteps'):
             parent = ending.parent.arg
             extra = measure(parent._steps, parent._display_notes, *row['exchangeSteps'])
             grade = tuple(map(max, grade, extra))
         row['replacementGrade'] = grade
-        if version not in ('57', '58', '59', '60'):
+        if version not in ('57', '58', '59', '60', '61'):
             return
         def inspect(test):
             if not test(argument._steps, argument._display_notes, start, end):
@@ -239,11 +239,11 @@ def _standard_diagnostics(row, argument, start, ending):
                 parent = ending.parent.arg
                 return test(parent._steps, parent._display_notes, *row['exchangeSteps'])
             return True
-        if version in ('58', '59', '60'):
+        if version in ('58', '59', '60', '61'):
             row['freeSlots'] = inspect(ada._free_slot_steps)
         # Preserve the raw diagnostics used by search tools. Only the
         # replacement grade is shown in the editor and shared as a badge.
-        row['standard'] = grade[1] <= 1 if version == '60' else inspect(_standard_steps)
+        row['standard'] = grade[1] <= 1 if version in ('60', '61') else inspect(_standard_steps)
     except (ValueError, KeyError, TypeError, AttributeError, IndexError, RecursionError):
         # A missing verdict is unknown. It must not affect saturation or checking.
         return
@@ -259,6 +259,10 @@ def _uniform_diagnostics(row, argument, start, fixed, body, ending, rows):
     if kind in ('compute', 'prove') and row.get('staged'):
         return
     _standard_diagnostics(row, argument, start, ending)
+    if kind == 'goal' and row.get('status') == 'note' and hasattr(ada.argument, 'comment'):
+        # A v61 target is not a proof statement. Keep its neutral grade for
+        # the row layout. Only an actual derivation is subject to inspection.
+        return
     seen = {'saturation': set(), 'uniformity': set()}
 
     def report(key, issue, where, message):
@@ -327,7 +331,7 @@ def _uniform_diagnostics(row, argument, start, fixed, body, ending, rows):
                 for value in inputs:
                     if isinstance(value, ada.Abstraction):
                         check(value.body, scope.union(value.parameters), 'named template')
-                    elif (getattr(ada, '__version__', None) in ('58', '59', '60') and
+                    elif (getattr(ada, '__version__', None) in ('58', '59', '60', '61') and
                           isinstance(value, str) and '[]' in value):
                         # Inspect the template with the actual free leaves filled.
                         # Literal [] inside a local declaration stays untouched.
@@ -426,7 +430,7 @@ def _search_policy(memory):
         mode = getattr(memory, 'uniform_search', True)
     # This value also identifies the policy in the editor's proof cache.
     standard = (getattr(memory, 'standard_search', False) and
-                getattr(ada, '__version__', None) in ('57', '58', '59', '60'))
+                getattr(ada, '__version__', None) in ('57', '58', '59', '60', '61'))
     bound = getattr(memory, 'badge_bound', None)
     injection = getattr(memory, 'badge_injection', None)
     if bound is not None or injection is not None:
@@ -502,7 +506,7 @@ def _standard_instance(rule, inputs, fixed, occupied, **kwargs):
     # A single slot or no slots still selects a prefix.
     def needs_check(v):
         return (not isinstance(v, str) or
-                getattr(ada, '__version__', None) in ('58', '59', '60') and v.count('[]') >= 2)
+                getattr(ada, '__version__', None) in ('58', '59', '60', '61') and v.count('[]') >= 2)
     if any(needs_check(v) for v in inputs):
         parameter = kwargs.get('parameter')
         tokens = [parameter] if parameter is not None else ada._inference_parameters(rule, fixed)
@@ -527,7 +531,7 @@ def _uniform_instance(rule, inputs, fixed, occupied, **kwargs):
 
 def _uniform_input(token, supplied, fixed):
     value = _normal_input(token, supplied, fixed)
-    if (getattr(ada, '__version__', None) in ('58', '59', '60') and isinstance(supplied, str)
+    if (getattr(ada, '__version__', None) in ('58', '59', '60', '61') and isinstance(supplied, str)
             and '[]' in supplied):
         text = ada._input_body(value)
         slots = ada._free_slot_indices(text, fixed)

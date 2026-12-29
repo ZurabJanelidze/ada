@@ -804,9 +804,9 @@ function editionStructure({standardCode,standardSource,standardArchive,structure
   // A private draft may retain its own credit. A publication always takes
   // credit from its proof records, independently of the structure report.
   delete flags.adaGenerated;
-  const oldStandard=standardArchive&&['57','58','59','60'].includes(structureKernel);
+  const oldStandard=standardArchive&&['57','58','59','60','61'].includes(structureKernel);
   if(!oldStandard)delete flags.standard;
-  const hasFreeSlots=standardArchive && ['58','59','60'].includes(structureKernel);
+  const hasFreeSlots=standardArchive && ['58','59','60','61'].includes(structureKernel);
   if (!hasFreeSlots) delete flags.freeSlots;
   if (verified) flags.standard=true;
   for (const line of row.structureLines||[]) if (line) {

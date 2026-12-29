@@ -9,6 +9,21 @@ const python=process.env.ADA_PYTHON||(existsSync('/opt/anaconda3/bin/python')?'/
 const source=readFileSync(new URL('../tools/structure-lines.js',import.meta.url),'utf8');
 const report=runInNewContext(source+'\nstructureReport');
 
+test('v61 ignores goal annotations when grading a proof but still inspects real statements',async()=>{
+  const scan=(verb,kernel='61')=>inspectStructure([
+    '// @displays v1 {"enabled":true,"writer":"leo","entries":[]}',
+    'Theory 1 (Units).',
+    'Formulators 1.1. P(), Q(), a, M(,).',
+    'Theorem 1.2. If P(a) then P(a).',
+    'Proof. Assume P(a). '+verb+' M(Q(a),Q()). Conclude P(a). QED.'
+  ].join('\n'),python,tmpdir(),kernel);
+  const aim=await scan('Our goal is');
+  assert.equal(aim.saturationBadge,'S0I0');
+  assert.equal(aim.structure,'S');
+  assert.equal((await scan('Goal','60')).structure,'N');
+  assert.equal((await scan('Assume')).structure,'N');
+});
+
 test('v57 locates repeated and permuted specialisations in otherwise saturated proofs',async()=>{
   const raw=[
     'Theory 1 (Replacements).',
@@ -59,7 +74,7 @@ test('physical lines cover implicit closures, skip notes and exclude uninspected
   assert.ok(!legacy.structureLines.some(line=>line&&'standard' in line))
 });
 
-for(const version of ['58','59','60'])test('v'+version+' reads both named and positional argument maps',async()=>{
+for(const version of ['58','59','60','61'])test('v'+version+' reads both named and positional argument maps',async()=>{
   const scan=(rule,template,goal,kernel=version)=>inspectStructure([
     'Theory 1 (Free slots).',
     'Formulators 1.1. a, b, V(,), d, T(,,).',
@@ -73,7 +88,7 @@ for(const version of ['58','59','60'])test('v'+version+' reads both named and po
   const diagonal=await scan('F(), F(a)','V(,)','V(a,a)');
   const prefix=await scan(rule,'V(,)','V(a,b)');
   for(const proof of [plain,named,diagonal,prefix])assert.equal(proof.structure,'S');
-  if(version==='60'){
+  if(['60','61'].includes(version)){
     assert.deepEqual([plain,named,diagonal,prefix].map(r=>r.saturationBadge),
       ['S3I0','S3I0','S2','S2I1']);
     for(const r of [plain,named,diagonal,prefix]){

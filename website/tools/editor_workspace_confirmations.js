@@ -28,7 +28,8 @@ function loadWorkspaceRecords(owner,draft){
  if(draft.id!==owner.workspaceId||draft.revision!==owner.workspaceRevision)return;
  const state={id:draft.id,revision:draft.revision,raw:draft.raw,byKernel:new Map()};
  workspaceRecords.set(owner,state);
- void restoreWorkspaceProofs(owner,state,kernelVersion).catch(()=>{})
+ const restoring=restoreWorkspaceProofs(owner,state,kernelVersion).catch(()=>{});
+ globalThis.document?.getElementById?.('editorSplash')?.track?.(restoring)
 }
 
 // A title, cover and display verdict can change during a save. Match the

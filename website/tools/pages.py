@@ -13,7 +13,7 @@ for page in ['index','map','libraries','about',*RELEASES]:
  scripts=['data/catalogue.js','assets/app.js?v=45']
  if page in ('index','map','libraries') or detail:
   styles.append('assets/proof-badge.css')
-  scripts.insert(1,'assets/edition-stats.js?v=23')
+  scripts.insert(1,'assets/edition-stats.js?v=24')
  if page in ('index','map','libraries'):
   styles.extend(['assets/structure-badge.css?v=4','assets/catalogue-badges.css?v=5'])
   scripts.insert(-1,'assets/structure-badge.js?v=5')
@@ -25,7 +25,7 @@ for page in ['index','map','libraries','about',*RELEASES]:
   scripts[-1:-1]=['assets/map-sections.js?v=1','assets/map-routes.js?v=4','assets/map-space.js?v=11']
  if page=='libraries':
   styles.insert(-2,'assets/cloud.css?v=20')
-  scripts.extend(['assets/cloud-editor.js?v=53','assets/libraries.js?v=2'])
+  scripts.extend(['assets/cloud-editor.js?v=57','assets/libraries.js?v=2'])
  if page=='index':
   scripts.extend('assets/ada-'+part+'.js' for part in ('streams','face','hands','gem','motion'))
  if detail:

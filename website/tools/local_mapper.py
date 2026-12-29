@@ -49,7 +49,7 @@ def mapper_page():
                    'const request=active?{plan}:{...localKernel,plan};\n'
                    '        const runtime=active??=ADAArgumentRuntime();')
     measure = once(measure, 'runtime.postMessage(plan)', 'runtime.postMessage(request)')
-    measure = once(measure, "'argument-v5\\n'", "'argument-local-v5-'+localKernel.version+'\\n'")
+    measure = once(measure, "'argument-v6\\n'", "'argument-local-v6-'+localKernel.version+'\\n'")
     scripts += script(measure)
 
     # Parse in a disposable Blob worker even under file://, preserving the

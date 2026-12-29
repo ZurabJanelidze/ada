@@ -35,13 +35,35 @@ test('accepts the Python emitted for proofs, definitions, witnesses and abstract
   assert.equal(validateReplay(text, 0, true, '58'), text);
   assert.equal(validateReplay(text, 0, true, '59'), text);
   assert.equal(validateReplay(text, 0, true, '60'), text);
+  assert.equal(validateReplay(text, 0, true, '61'), text);
   assert.equal(countDeductions(text),2);
+});
+
+test('v61 accepts an owned argument comment as data, with no deductions or new formulators',()=>{
+  const proof="proof_3_1 = ada.argument(theory, theme='fitch', auto_declare=True)";
+  const sample=body(proof,"proof_3_1.comment('[P[a]][Q[a]]')",
+    'proof_3_1.comment("[P\'[a]]")',"proof_3_1.end()","theory.conclude(proof_3_1)");
+  assert.equal(validateReplay(sample,0,true,'61'),sample);
+  assert.deepEqual(countFormulators(sample),{formulators:0,theoremFormulators:0});
+  assert.equal(countDeductions(sample),0);
+  const root=body("theory.comment('[P[a]]')");
+  assert.equal(validateReplay(root,0,true,'61'),root);
+  for(const kernel of ['53','54','55','57','58','59','60'])reject(sample,0,true,kernel);
+  for(const line of [
+    "proof_99.comment('[P[a]]')",
+    "proof_3_1.comment('[a]', '[b]')",
+    "proof_3_1.comment(ada.N)",
+    "proof_3_1.comment(ada.abstract((), '[a]'))",
+    "proof_3_1.comment(unknown())",
+    "proof_3_1.comment('[a]'); unexpected()",
+    "proof_3_1.comment('[a]' + '[b]')"
+  ])reject(body(proof,line),0,true,'61');
 });
 
 test('v57 and later permit the omitted input constant only among application inputs', () => {
   const replay=body("theory.conclude('rule', 'x', ada.N, 'y', ada.N, 'z')",
     "theory._apply('rule', ada.N, 'y', full_only=True, outputs=('w',))");
-  for (const kernel of ['57','58','59','60']) assert.equal(validateReplay(replay,0,true,kernel),replay);
+  for (const kernel of ['57','58','59','60','61']) assert.equal(validateReplay(replay,0,true,kernel),replay);
   assert.equal(countDeductions(replay),2);
   for (const kernel of ['53','54','55']) reject(replay,0,true,kernel);
   for (const bad of [
@@ -49,7 +71,7 @@ test('v57 and later permit the omitted input constant only among application inp
     "theory.conclude('rule', ada.N())", "theory.conclude('rule', ada.N.extra)",
     "theory.conclude('rule', adaXN)", "theory.conclude('rule', ada.other)",
     "theory._apply('rule', full_only=True, outputs=(ada.N,))"
-  ]) for (const kernel of ['57','58','59','60']) reject(body(bad),0,true,kernel);
+  ]) for (const kernel of ['57','58','59','60','61']) reject(body(bad),0,true,kernel);
 });
 
 test('v60 validates the complete selection list and counts a mixed rewrite once',()=>{
@@ -61,7 +83,7 @@ test('v60 validates the complete selection list and counts a mixed rewrite once'
     "proof_1.rewrite(ada.use(':[P[a]]'), ada.use(':[Q[a]]', take=(1,), full_only=True, outputs=('private',)))",
     "proof_1.end()", "theory.conclude(proof_1)"
   );
-  assert.equal(validateReplay(text,0,true,'60'),text);
+  for(const kernel of ['60','61'])assert.equal(validateReplay(text,0,true,kernel),text);
   assert.equal(countDeductions(text),2);
   assert.deepEqual(countFormulators(text),{formulators:4,theoremFormulators:0});
   for (const kernel of ['53','54','55','57','58','59']) reject(text,0,true,kernel);
@@ -78,7 +100,7 @@ test('v60 deduce reads one replacement statement per use and counts the combined
     "proof_1.deduce(ada.use('[x]:[w][R[x][w]]', keep=(1,)))",
     "proof_1.end()", "theory.conclude(proof_1)"
   );
-  assert.equal(validateReplay(text,0,true,'60'),text);
+  for(const kernel of ['60','61'])assert.equal(validateReplay(text,0,true,kernel),text);
   assert.equal(countDeductions(text),3);
   assert.deepEqual(countFormulators(text),{formulators:5,theoremFormulators:0});
   for (const kernel of ['53','54','55','57','58','59']) reject(text,0,true,kernel);

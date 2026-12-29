@@ -265,7 +265,7 @@ def discover(cache, seconds, *, exclude=(), report=None):
     refs.logical = editor._logical_roles(arg)
     engine = getattr(cache, 'search_engine', 'leo')
     if engine == 'tess':
-        if getattr(ada, '__version__', None) != '60':
+        if getattr(ada, '__version__', None) not in ('60', '61'):
             return []
         from ada_tess import propose
     elif engine == 'iris':

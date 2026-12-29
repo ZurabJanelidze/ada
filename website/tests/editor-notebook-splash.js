@@ -41,7 +41,14 @@ async function launch(view){
      await wait(90);
      assert(covered(),'A stale Notebook revealed its replacement')
    }
+   // Simulate a late workspace restore. It can replace the whole layout
+   // after window.load even when the first images and fonts are ready.
+   let restored;
+   splash.track(new Promise(done=>restored=done));
    release();
+   await wait(760);
+   assert(covered(),'A pending manuscript restore let the editor fade early');
+   restored();
    const reduced=w.matchMedia('(prefers-reduced-motion: reduce)').matches;
    if(!reduced&&splash.animate){
      await until(()=>!splash.isConnected||opacity()<1);
@@ -52,7 +59,10 @@ async function launch(view){
    assert(!root.hasAttribute('data-editor-loading')&&ready(),'Editor is covered or empty');
    if(view==='notebook'){
      q('#nbWrite').click();
-     await until(()=>q('.nbType')&&d.activeElement===q('.nbType'))
+     const input=q('.nbType');
+     assert(input&&d.activeElement===input,'The first click was lost after the fade');
+     assert(d.execCommand('insertText',false,'Z')&&input.textContent.includes('Z'),
+       'The first keystroke was lost after the fade')
    }
  }finally{frame.remove()}
 }

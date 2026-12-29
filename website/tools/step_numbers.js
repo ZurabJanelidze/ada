@@ -2,6 +2,7 @@
 const stepNumberCache=new WeakMap();
 function stepRole(step){
  const prefix=step.mark?.role;
+ if(step.argumentInput&&step.cmd==='goal')return 'Goal';
  if(!step.cmd&&step.mark)return prefix==='Argument'?'Conclusion':prefix||'Step';
  // A partial command such as “Ass” parses as a bare conclusion.
  if(prefix==='Assumption'&&step.mark.from===(step.next||0)&&
@@ -35,10 +36,13 @@ function stepNumbers(group){
    if(!step.stamp||step.comment||step.cmd==='qed')continue;
    const role=stepRole(step),count=role==='Step'?byStamp.size+1:(counts.get(role)||0)+1;
    counts.set(role,count);
+   if(role==='Goal'&&marked.has(role)&&!step.mark)continue;
    const path=step.close&&step.visibleIn?step.visibleIn:step.path||[];
    const parent=path.at(-1)===i+1?path.at(-2):path.at(-1);
-   const ordinal=(siblings.get(parent)||0)+1;
-   siblings.set(parent,ordinal);
+   // A former prose announcement must not move a legacy Step 2.3.
+   const sideNote=role==='Goal'&&step.announcement&&!step.announcement.explicit;
+   const ordinal=sideNote?'0.'+count:(siblings.get(parent)||0)+1;
+   if(!sideNote)siblings.set(parent,ordinal);
    paths[i+1]=(paths[parent]?paths[parent]+'.':'')+ordinal;
    const number=group.prefix?step.stamp.slice(group.prefix.length):paths[i+1];
    const custom=step.mark?.custom?'('+step.mark.custom+')':step.mark?.title;
@@ -54,12 +58,12 @@ function stepNumbers(group){
    }else if(custom||role!=='Step'&&marked.has(role))display=pathLabel;
    byStamp.set(step.stamp,display);
    let source=display;
-   if(splitRoles){
+   if(role!=='Goal'&&splitRoles){
      const argument=role==='Conclusion'&&(step.cmd==='proof'||step.close);
      if(argument)oldArguments++;
      if(!custom)source=argument?'Argument '+oldArguments:
        role==='Conclusion'?'Conclusion '+(count-oldArguments):dense
-   }else if(!custom&&display!==dense){
+   }else if(role!=='Goal'&&!custom&&display!==dense){
      // A literal old marker may have the same number as a later compact
      // label. Resolve the manuscript's own citations before relabelling.
      const original=step.mark?.role&&step.raw?.slice(step.mark.from+1,step.mark.to-1);
@@ -121,7 +125,7 @@ function legacyStepDisplay(rows,step){
 }
 function stepByLabel(rows,step,label){
  const key=label.trim().replace(/\s+/g,' ').replace(/^Step /i,'')
-   .replace(/^(Assumption|Conclusion|Argument) /i,s=>s[0].toUpperCase()+s.slice(1).toLowerCase());
+   .replace(/^(Assumption|Conclusion|Argument|Goal) /i,s=>s[0].toUpperCase()+s.slice(1).toLowerCase());
  return stepNumbering(rows,step)?.byNumber.get(key)
 }
 function stepTagLabel(rows,step,tag){

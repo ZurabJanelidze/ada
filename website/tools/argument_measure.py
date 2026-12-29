@@ -1,4 +1,4 @@
-"""Measure the v60 kernel's recorded expressions in the mapper's private worker.
+"""Measure the selected kernel's recorded expressions in the mapper's private worker.
 
 Only the bundled editor and kernel run here. Manuscripts supply ordinary ADA
 commands and, for abbreviated steps, replay data checked by the editor. The
@@ -274,7 +274,11 @@ def _values(lines, rows, records, numbers, frame, units, context, imports, *, dr
                     row['status'] not in ('idle', 'ok', 'note'))
 
     # The opening row's frame still owns the entire argument at the end of
-    # the pass. Its _stat already embeds each closed subproof exactly once.
+    # the pass. Each child occurs exactly once in the logical transcript.
+    # v61 preserves goal annotations in _stat, outside the measured proof.
+    def transcript(arg):
+        return arg._logical_stat if hasattr(type(arg), '_logical_stat') else arg._stat
+
     for i in indices:
         n, line, row, record = numbers[i], lines[i], rows[i], records[i]
         kind = row['kind']
@@ -293,7 +297,7 @@ def _values(lines, rows, records, numbers, frame, units, context, imports, *, dr
             valid = block and block.header is not None and numbers[block.header] == n
             missing = (pending(row) or not valid or block.bad or bool(block.pending)
                        or kind == 'proof' and not block.arg._closed)
-            amount = None if missing else units(str(block.arg._stat))
+            amount = None if missing else units(str(transcript(block.arg)))
             values[n] = [0, amount, [], missing]
             if kind == 'proof':
                 proofs[n] = amount
@@ -340,7 +344,7 @@ def _values(lines, rows, records, numbers, frame, units, context, imports, *, dr
 
     if not trial and not roots and frame is not None and not frame.parent and complete:
         # The editor also accepts a bare sequence of argument commands.
-        roots[''] = units(str(frame.arg._stat))
+        roots[''] = units(str(transcript(frame.arg)))
     if len(roots) == 1 and not complete:
         # An unfinished child is absent from its parent's transcript.
         # Never present that partial transcript as the finished theory.

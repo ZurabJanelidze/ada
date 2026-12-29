@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 
 from build_checker import EDITOR, SITE, engine_parts, write_asset
+from check_editions import KERNELS
 
 
 def reader_tail():
@@ -38,7 +39,7 @@ def _read_plan(source):
 def build():
     assets = SITE / 'public/assets'
     html = (SITE / 'public/editor/index.html').read_text(encoding='utf-8')
-    engine, runtime, licenses = engine_parts(EDITOR, '60')
+    engine, runtime, licenses = engine_parts(EDITOR, KERNELS[-1])
     # Reuse only the offline WASM loader. This worker has no checker,
     # publishing, extension, editor session or proof search message API.
     language = html.split('<script id="language-source"', 1)[1].split('>', 1)[1].split('</script>', 1)[0]

@@ -16,7 +16,7 @@ class ProofDepth(TestCase):
     @classmethod
     def setUpClass(cls):
         html = (ROOT / 'public/editor/index.html').read_text(encoding='utf-8')
-        bundled = runtime(html, kernel='60')
+        bundled = runtime(html, kernel='61')
         engine = bundled.__enter__()
         cls.addClassCleanup(bundled.__exit__, None, None, None)
         engine.ada.complexityUnits = engine._proof_units
@@ -31,6 +31,20 @@ class ProofDepth(TestCase):
         result = self.worker.measure(self.plan(lines, **options))
         self.assertIsNotNone(result['theoryUnits'])
         return result['citations']
+
+    def test_goal_comments_do_not_inflate_argument_or_theory_costs(self):
+        beginning = ['Theory Units', 'Formulators P(), Q(), a',
+                     'Theorem If P(a) then P(a)', 'Proof', 'Assume P(a)']
+        ending = ['Conclude P(a)', 'QED']
+        measure = lambda lines: self.worker.measure(self.plan(lines, stepUses=True))
+        plain = measure(beginning + ending)
+        annotated = measure(beginning + ['Goal P(a), Q(a)'] + ending)
+        self.assertEqual(plain['theoryUnits'], 19)
+        self.assertEqual(annotated['theoryUnits'], plain['theoryUnits'])
+        self.assertEqual(annotated['values']['4'], plain['values']['4'])
+        self.assertEqual(annotated['citations'], plain['citations'])
+        self.assertEqual(annotated['stepUses'], plain['stepUses'])
+        self.assertEqual(annotated['values']['6'][2], [2, 2])
 
     def check_edits(self, plans, starts):
         """Compare all outputs with cold reads and record the actual replay boundary."""

@@ -1,6 +1,6 @@
 // Older manuscripts also cite a step by its kind and stamp, or by its
 // internal @ address. Use the original parser's scope for these references.
-const numericStepSyntax=/(?:\b[A-Za-z-]+\s+\d+\.|@)\d+\.\d+|\b(?:Step|Assumption|Conclusion|Argument)\s+\d|\((?:Assumption|Conclusion|Argument|Step)\)/i;
+const numericStepSyntax=/(?:\b[A-Za-z-]+\s+\d+\.|@)\d+\.\d+|\b(?:Step|Assumption|Conclusion|Argument|Goal)\s+\d|\((?:Assumption|Conclusion|Argument|Goal|Step)\)/i;
 function numericStepSites(rows,step){
  const text=step.raw??step.line?.text;
  if(!step.line||!numericStepSyntax.test(text))return [];
@@ -17,7 +17,7 @@ function numericStepSites(rows,step){
  }
  const offset=step.offset||0;
  for(const hit of referenceSites(scope,k))if(hit.kind==='number'||
-     hit.kind==='mark'&&!step.completes&&/^(?:Step|Assumption|Conclusion|Argument)\s+\d/i.test(hit.raw))
+     hit.kind==='mark'&&!step.completes&&/^(?:Step|Assumption|Conclusion|Argument|Goal)\s+\d/i.test(hit.raw))
    add(hit.target,hit.from-offset,hit.to-offset);
  if(text.includes('@'))for(const m of text.matchAll(/(?<![\p{L}\p{N}_@\\])@\d+(?:\.\d+)+(?![\p{L}\p{N}_]|\.[\p{L}\p{N}_])/gu)){
    const entry=citationOptions(scope,k,m[0]).find(e=>e.ref===m[0]);
@@ -220,7 +220,7 @@ function followParagraphNumbers(rows,tr,edits,stop=tr.startState.doc.lines){
      const next=end>start&&rows[tr.newDoc.lineAt(end).number-1].steps?.find(s=>s.from<end&&s.to>=end);
      const number=next&&!next.comment&&(margin?next.n:next.stamp);
      const insert=!number?'?'+raw:/^Step\s+\d/i.test(raw)?legacyStepDisplay(rows,next)||'?'+raw:
-       /^(?:Assumption|Conclusion|Argument)\s+\d+$/i.test(raw)?stepSourceLabel(rows,next)||'?'+raw:
+       /^(?:Assumption|Conclusion|Argument|Goal)\s+\d+$/i.test(raw)?stepSourceLabel(rows,next)||'?'+raw:
        raw.replace(/\d+(?:\.\d+)+$/,number);
      if(insert!==raw)edits.push({from,to,insert})
    }
@@ -273,12 +273,12 @@ function stepCommandFrom(step,pos){
  const text=step.raw??step.line.text;
  return Math.min(pos,start+text.length-text.slice(step.mark.to).trimStart().length)
 }
-const beforeStepNumber=stepPattern(/(?:\b(?:by|as in|using|of|and|from|conclude|conclusion|STEP|apply|assume|let|suppose|shown)|[:,])\s*$/i);
+const beforeStepNumber=stepPattern(/(?:\b(?:by|as in|using|of|and|from|conclude|conclusion|STEP|apply|assume|let|suppose|shown|prove)|[:,])\s*$/i);
 // A parenthesized phrase coins a label. Outside parentheses a bare
 // role and number denotes an earlier step. Never consume a dotted public
 // statement number or part of an older, fully qualified proof address.
-const visibleStepSyntax=/\((?:Assumption|Conclusion|Argument|Step)(?:[ \t]+\d+)?\)|\b(?:Step|Assumption|Conclusion|Argument)[ \t]+\d/i;
-const visibleStepTokens=/(?<![^\s:])(?:\(((?:Assumption|Conclusion|Argument|Step)(?:[ \t]+[1-9]\d*)?)\)|((?:Assumption|Conclusion|Argument)[ \t]+[1-9]\d*|Step[ \t]+[1-9]\d*(?:\.[1-9]\d*)*)(?![\p{L}\p{N}_]|\.\d))/giu;
+const visibleStepSyntax=/\((?:Assumption|Conclusion|Argument|Goal|Step)(?:[ \t]+\d+)?\)|\b(?:Step|Assumption|Conclusion|Argument|Goal)[ \t]+\d/i;
+const visibleStepTokens=/(?<![^\s:])(?:\(((?:Assumption|Conclusion|Argument|Goal|Step)(?:[ \t]+[1-9]\d*)?)\)|((?:Assumption|Conclusion|Argument|Goal)[ \t]+[1-9]\d*|Step[ \t]+[1-9]\d*(?:\.[1-9]\d*)*)(?![\p{L}\p{N}_]|\.\d))/giu;
 // Parse all candidates together as temporary addresses to preserve the
 // parser's scope and resolve links inside a copied block against its copy.
 function stepInputEdits(doc,first,last,transaction){
@@ -288,6 +288,7 @@ function stepInputEdits(doc,first,last,transaction){
    if(!visibleStepSyntax.test(text)||isComment(text)||intuition.test(text))continue;
    for(const m of text.matchAll(visibleStepTokens)){
      const head=text.slice(0,m.index),rest=text.slice(m.index+m[0].length);
+     if(/^Goal\b/i.test(m[1]||m[2])&&!leoArgumentInput())continue;
      const leading=/(?:^|\.\s+)\s*(?:Next\s*,\s*)?$/i.test(head);
      const legacy=!m[1]&&/^Step /i.test(m[2]);
      if(m[1]){
@@ -329,6 +330,9 @@ function stepInputEdits(doc,first,last,transaction){
    const {step,mark}=site,scope=stepGroup(rows,step)||stepProof(rows,step);
    if(!scope)continue;
    const key=label.toLowerCase();
+   // A bare “(Goal 1) P(p).” relies on the marker for its role. A plain
+   // private address alone could turn that same formula into a conclusion.
+   if(/^goal\b/.test(key)&&mark&&step.cmd!=='goal')continue;
    // A private address loses the requested role. Wait until the command
    // agrees with it, or let the completed sentence determine the role.
    if(mark&&step.mark.from===(step.next||0)&&!(step.raw??step.line.text.trimEnd()).endsWith('.')&&
@@ -411,7 +415,7 @@ function nbStoredSteps(doc,edit,text){
  return {text:added.text,offset:p=>added.offset(kept.offset(p))}
 }
 function nbSyncSteps(doc,edit,entered){
- if(edit.composing||!edit.node.textContent.endsWith(entered)||!visibleStepSyntax.test(entered)&&!/(?:\b(?:Step|Assumption|Conclusion)\.|\[(?:[\d.]+)?\]|\[\?)/i.test(entered))return;
+ if(edit.composing||!edit.node.textContent.endsWith(entered)||!visibleStepSyntax.test(entered)&&!/(?:\b(?:Step|Assumption|Conclusion|Goal)\.|\[(?:[\d.]+)?\]|\[\?)/i.test(entered))return;
  const i=edit.key,line=doc.line(i+1),count=stepLineEdits(doc,i).length;
  // An incomplete sentence may temporarily mask a neighbouring marker.
  if(!line.text.includes('[?')&&(!count||count<(edit.savedSteps?.sites.length||0)))return;
@@ -435,14 +439,20 @@ function stepShortcut(tr){
  const doc=tr.newDoc,{head:pos,empty}=tr.newSelection.main;
  if(!empty||tr.newSelection.ranges.length!==1||pos<5||doc.sliceString(pos-1,pos)!=='.')return;
  const line=doc.lineAt(pos),i=line.number-1;
- const match=doc.sliceString(Math.max(line.from,pos-12),pos).match(/(?:^|\s|\.)(Step|Assumption|Conclusion)\.$/i);
+ const match=doc.sliceString(Math.max(line.from,pos-12),pos).match(/(?:^|\s|\.)(Step|Assumption|Conclusion|Goal)\.$/i);
  if(!match)return;
+ const goal=/^goal$/i.test(match[1]);
+ if(goal&&!leoArgumentInput())return;
  const from=pos-match[1].length-1,left=doc.sliceString(line.from,from),right=doc.sliceString(pos,line.to);
  const gap=left.endsWith('.')?' ':'';
  const leading=!!gap||/(?:^|\.\s+)\s*(?:Next\s*,\s*)?$/i.test(left);
- if(leading?/^\s*\[(?:[\d.]+)?\]/.test(right):!/^\s*(?:\.|$)/.test(right)||beforeStepNumber.test(left))return;
- const pending=leading&&!right.trim()&&match[1].toLowerCase()!=='step';
- const label=pending?'('+match[1]+')':'[]';
+ // The protected proof end is drawn on the same line, but is never
+ // content of the new sentence. Keep a Goal marker as the role when
+ // the expression itself contains no goal words.
+ const suffix=goal?right.replace(/\s*QED\.\s*$/,''):right;
+ if(leading?/^\s*\[(?:[\d.]+)?\]/.test(right):!/^\s*(?:\.|$)/.test(suffix)||beforeStepNumber.test(left))return;
+ const pending=leading&&!suffix.trim()&&match[1].toLowerCase()!=='step';
+ const label=pending||goal&&!leoGoalLead(leading?suffix:left)?'('+match[1]+')':'[]';
  const space=leading&&!/^[ \t]/.test(right)?' ':'';
  const edits=[{from,to:pos,insert:gap+label+space}];
  const word=right.trimStart();
@@ -460,7 +470,7 @@ function stepShortcut(tr){
 }
 // A shortcut after a full stop starts the next sentence. Enter before
 // its command breaks the paragraph before the label, keeping them together.
-const pendingRolePrefix=/(?:^|\.[ \t]+)(\((?:Assumption|Conclusion)(?: \d+)?\))[ \t]*$/i;
+const pendingRolePrefix=/(?:^|\.[ \t]+)(\((?:Assumption|Conclusion|Goal)(?: \d+)?\))[ \t]*$/i;
 function breakBeforeStep(tr){
  const {doc,selection}=tr.startState,{head,empty}=selection.main;
  if(!empty||selection.ranges.length!==1||tr.newDoc.lines!==doc.lines+1)return;
@@ -483,7 +493,7 @@ function capitalAfterStep(tr){
  if(!empty||tr.newSelection.ranges.length!==1)return;
  const line=tr.newDoc.lineAt(head);
  const left=line.text.slice(0,head-line.from);
- const hit=left.match(/(?:^|\.\s+)(?:Next\s*,\s*)?(?:\[(?:\d+\.)+\d+\]|\((?:Assumption|Conclusion|Argument|Step)(?: \d+)?\))\s+([a-z][a-zA-Z]*)$/);
+ const hit=left.match(/(?:^|\.\s+)(?:Next\s*,\s*)?(?:\[(?:\d+\.)+\d+\]|\((?:Assumption|Conclusion|Argument|Goal|Step)(?: \d+)?\))\s+([a-z][a-zA-Z]*)$/);
  if(!hit||!stepOpeningWord.test(hit[1]))return;
  const from=head-hit[1].length,rows=changedStructure(tr).rows,row=rows[line.number-1];
  const step=row.steps?stepAt(row,from):row;
@@ -491,6 +501,8 @@ function capitalAfterStep(tr){
  return [tr,{changes:{from,to:from+1,insert:hit[1][0].toUpperCase()},sequential:true}]
 }
 function stepQuery(left){
+ const goal=leoArgumentInput()&&left.match(/\bProve\s+(Go(?:a(?:l(?:[ \t]+\d*)?)?)?)$/i);
+ if(goal)return goal[1];
  const role=left.match(/\b(?:by(?:\s+using)?|from|as in|using|of|and)\s+((?:Assumption|Conclusion)[ \t]+\d*)$/i);
  if(role)return role[1];
  const custom=left.match(/\b(?:by|from|as in|using|of|and)\s+(Step[ \t]+(?:\(\d*|[\p{L}][^.,:()#\n]*))$/iu);
@@ -530,7 +542,7 @@ function typeStepReferences(tr){
    if(end<=line.from||!/[\d\]]/.test(old.sliceString(end-1,end)))return;
    const rows=structure(old).rows,row=rows[i];
    for(const e of stepLineEdits(old,i)){
-     if(line.from+e.to!==end||!/^(?:Step|Assumption|Conclusion) \d/.test(e.value))continue;
+     if(line.from+e.to!==end||!/^(?:Step|Assumption|Conclusion|Goal) \d/.test(e.value))continue;
      // “Step 1.1.” at a sentence boundary labels the command still to
      // come. Its next digit must not extend a citation to an earlier step.
      if(/(?:^|\.\s+)\s*(?:Next\s*,\s*)?Step[ \t]+\d+(?:\.\d+)*$/i.test(line.text.slice(0,e.to)))continue;

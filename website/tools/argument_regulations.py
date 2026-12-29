@@ -10,6 +10,12 @@ def install(html, once):
     point = 'function proofSentences(text,hardBreak){'
     change(point, Path(__file__).with_suffix('.js').read_text(encoding='utf-8') + '\n' +
            'function proofSentences(text,hardBreak,regulations=false){')
+    change('function goalAnnouncement(text){\n const lead=text.match(goalLead);',
+           'function goalAnnouncement(text,lead=text.match(goalLead)){')
+    change('comment:intuition.test(word)||goalLead.test(word),',
+           'comment:intuition.test(word)||goalLead.test(word)&&!(regulations&&leoGoalLead(word)),')
+    change('const announcement=(item.comment||next)&&!isComment(body)&&goalAnnouncement(body);',
+           'const announcement=(item.comment||next)&&!isComment(body)&&!(group.leo&&leoGoalLead(body))&&goalAnnouncement(body);')
     change(r"   if(p+1<text.length&&!/\s/.test(text[p+1])){",
            r'''   if(p+1<text.length&&!/\s/.test(text[p+1])&&
        !(regulations&&(/[\])}⟩]/.test(text[p-1])||leoStarter(text.slice(p+1))))) {''')
@@ -52,7 +58,8 @@ def install(html, once):
     change(' const body=item.text.slice(next);',
            """ const body=(item.argumentText??item.text).slice(next);""")
     point = r" const original=raw.trim().replace(/\s+\.$/,'.');"
-    change(point, r""" const regulation=group.leo&&leoArgumentPhrase(raw,group,item);
+    change(point, r""" const regulation=group.leo&&leoArgumentPhrase(raw,group,item,mark);
+ const goal=regulation?.goal;
  if(item.argumentError||regulation?.error)malformed=item.argumentError||regulation.error;
  if(regulation?.phrase){
    const leading=raw.slice(0,raw.length-raw.trimStart().length);
@@ -70,7 +77,8 @@ def install(html, once):
            ' const shown=regulation?.discharge||raw.match(closeLead);')
     change(' const closeLabel=shown&&closePhrases.find(',
            " const closeLabel=regulation?.discharge?'This shows that':shown&&closePhrases.find(")
-    change('   if(exitNote){', r"""   if(item.argumentMarker){
+    change(' if(!item.comment){\n   if(exitNote){', r""" if(!item.comment&&!goal){
+   if(item.argumentMarker){
      if(item.argumentMarker==='open'){
        raw='Proof.';open=true
      }else{
@@ -93,13 +101,24 @@ def install(html, once):
    }
  }
  if(!item.argumentMarker&&open&&!namedProof&&!sibling&&levels.at(-1)?.first)open=false;""")
-    change("const stamp=item.comment||exitNote||cmd==='qed'?", "const stamp=item.argumentMarker||item.comment||exitNote||cmd==='qed'?")
+    change('if(!item.comment&&item.complete&&levels.length)levels.at(-1).first=false;',
+           'if(!item.comment&&!goal&&item.complete&&levels.length)levels.at(-1).first=false;')
+    change('const cmd=item.comment||exitNote?', "const cmd=goal?'goal':item.comment||exitNote?")
+    change("const stamp=item.comment||exitNote||cmd==='qed'?'':group.stamp+'.'+(++group.seq);",
+           """const stamp=item.argumentMarker||item.comment||exitNote||cmd==='qed'?'':
+   goal&&!goal.explicit?group.stamp+'.0.'+(group.headings+1):group.stamp+'.'+(++group.seq);
+ if(goal&&mark?.auto)mark.num=stamp;""")
     change("if(open&&item.complete)levels.push({k,ops,name:namedProof,first:!!namedProof});",
            "if(open&&item.complete)levels.push({k,ops,name:namedProof,first:!!namedProof||!!item.argumentMarker});")
     change("unwind:cmd==='qed'?levels.length:0,", "unwind:cmd==='qed'&&!item.argumentMarker?levels.length:0,")
     change("||cmd==='qed'&&item!==group.parts[", "||cmd==='qed'&&!item.argumentMarker&&item!==group.parts[")
     change(' if(mark?.custom||mark?.title){', r""" if(group.leo){
    step.argumentInput=true;
+   if(goal){
+     step.announcement=goal;
+     step.waiting=!item.complete;
+     step.argumentProse=true
+   }
    if(item.argumentMarker)step.argumentMarker=item.argumentMarker;
    else if(close&&path.length>levels.length&&group.steps[path.at(-1)-1]?.argumentMarker==='open')
      step.closesMarker=true;
@@ -107,6 +126,16 @@ def install(html, once):
       !/^(?:Assume|Suppose|Let|Conclude)\b/.test(item.text))step.argumentProse=true;
  }
  if(mark?.custom||mark?.title){""")
+    change('if(marker||step.announcement){', 'if(marker||step.announcement&&!step.announcement.explicit){')
+    change(" if(r.fill||r.completes)return 'QED';",
+           """ if(r.cmd==='goal'&&r.announcement&&(!r.announcement.explicit||r.announcement.hint))
+   return math.expand('Goal '+r.announcement.goal);
+ if(r.fill||r.completes)return 'QED';""")
+    change("       else announced?.delete(key)", """       else announced?.delete(key);
+       if(step.cmd==='goal'&&hint&&goal.startsWith('Prove '))
+         announced.set(announcedGoalKey(scope,'@'+step.n),hint)""")
+    change(" return (isProofStep(row.cmd)?'Prove':row.cmd)+' '+s",
+           """ return (isProofStep(row.cmd)||row.cmd==='prove'&&hits[0]?.target?.cmd==='goal'?'Prove':row.cmd)+' '+s""")
     point = """ for(const item of group.parts[i-group.start]){
    const step=newStep(group,item,r,group.ops);"""
     change(point, """ const items=group.parts[i-group.start];
@@ -138,7 +167,7 @@ def install(html, once):
     change(anchor, anchor + r"""
      else if(g.leo&&g.attached&&!g.naming&&(step.open&&step.path.length===1||!step.path.length)&&
           !step.arbitrary&&!step.combinedLet&&/^Assume [\p{L}_]\w*\([^)]*\w/u.test(text)&&
-          !g.steps.slice(0,k-g.start-1).some(s=>!s.argumentMarker&&!s.comment)){
+          !g.steps.slice(0,k-g.start-1).some(s=>!s.argumentMarker&&!s.comment&&!s.announcement)){
        const implicit=text.replace(/^Assume /,'Assume we are given ');
        const recovered=orderedProofPremise(implicit,commandAt(meta,g.claim));
        if(recovered!==implicit)text=recovered

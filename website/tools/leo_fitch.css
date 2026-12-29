@@ -52,3 +52,14 @@ dialog.leoFitchDialog::backdrop{background:#10203366;backdrop-filter:blur(3px)}
  .fitchPage .fitchStep>summary{flex-wrap:wrap;gap:4px 7px}
  .fitchContent{flex:1 1 calc(100% - 26px)}
 }
+/* Only a user's Notebook wording carries interpretation colours. Generated
+   deductions, reasons, Python and the native transcript keep their own ink. */
+.fitchPage{--leo-expression:#b01063;--leo-instruction:#06704f;--leo-ignored:#bc5000}
+.fitchLegend .leoKey{font-weight:600;gap:5px}
+.fitchLegend .leoKey:before{width:7px;height:7px;border-radius:50%;background:currentColor;border:0}
+.fitchLegend .leoExpression,.fitchStep[data-origin=user] .fitchSentence .leoReading,
+.fitchStep[data-origin=user] .fitchSentence .leoReading :is(.visualFormula,.punct,.op){color:var(--leo-expression)}
+.fitchLegend .leoInstruction,
+.fitchStep[data-origin=user] .fitchSentence .leoReading :is(.kw,.proofWord,.inferenceWord,.ref,.citation,.stepNumber,.lineName,.label,.leoInstruction){color:var(--leo-instruction)!important}
+.fitchLegend .leoIgnored,.fitchStep[data-origin=user] .fitchSentence .leoReading.leoIgnored,
+.fitchStep[data-origin=user] .fitchSentence .leoReading .leoIgnored{color:var(--leo-ignored)!important}

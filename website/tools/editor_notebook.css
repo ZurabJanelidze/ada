@@ -87,6 +87,16 @@
 #languageView .nbSide button.nbWarning{color:#ae6500;padding:0 1px}
 #languageView .nbSide button.nbWarning[data-severity=error]{color:#bc1745}
 #languageView .nbSide button.nbWarning svg{display:block;width:11px;height:11px;stroke-width:2.3}
+#editor .gutterbox .proofWarning.claimIcon{
+ display:grid;place-items:center;background:transparent;color:#bc1745;border:none;border-radius:4px
+}
+#editor .proofWarning.claimIcon svg{width:16px;height:16px;stroke-width:2.2}
+#editor .gutterbox.proofPending{color:#88530a;background:#fff9ea;box-shadow:inset 2px 0 #e6b861}
+#editor .gutterbox .proofWarning.claimIcon.pending{color:#995600}
+#editor .gutterbox .proofWarning.claimIcon:is(:hover,:focus-visible){background:white;outline:1px solid currentColor}
+/* On expandable results the disclosure button keeps its own slot. */
+#editor .proofWarning.besideFold{position:absolute;left:4px;top:50%;transform:translateY(-50%)}
+body:not(.hideStructureBadges) #editor .proofWarning.besideFold{left:25px}
 #languageView .nbSide button.nbVerdict{font:600 7.5px/1.28 system-ui;min-height:13px;padding:1.5px 3px;border-radius:4px}
 #languageView .nbSide button.nbVerdict[data-state=confirmed],.nbVerified{color:#08704e;background:#ebf6f1}
 #languageView .nbSide button.nbVerdict[data-state=invalid]{color:#9e1737;background:#fff1f5}

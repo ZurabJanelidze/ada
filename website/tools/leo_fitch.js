@@ -27,7 +27,7 @@ function fitchLineStatus(box,step,r,verdict){
  tag.dataset.state=state;
  tag.textContent={invalid:'Error',note:'Note',confirmed:'Confirmed',pending:'Unchecked'}[state];
  tag.title=bad?(step.malformed||r?.message||verdict?.message||'Open this line for details.'):
-   note?'Explanatory text':valid?'Verified by [ADA]':r?.provisional||r?.dependencies?.length?'Depends on an unproved result.':'Awaiting verification.';
+   note?step.cmd==='goal'?'Goal to prove. It supplies no evidence.':'Explanatory text':valid?'Verified by [ADA]':r?.provisional||r?.dependencies?.length?'Depends on an unproved result.':'Awaiting verification.';
  box.classList.toggle('invalid',!!bad);
  return state
 }
@@ -66,6 +66,7 @@ function fitchInferred(step,result,reading){
 function fitchInterpretation(entry,r,verdict){
  const {box,step,reading}=entry;
  box.dataset.origin=reading.hidden?'ada':'user';
+ leoFitchInk(entry,r);
  fitchLineStatus(box,step,r,verdict);
  const names=fitchInferred(step,r,reading);
  const words=names.length?'Let '+names.join(', ')+' be arbitrary.':'';
@@ -92,6 +93,8 @@ function fitchLegend(){
  for(const [origin,label] of [['user','In the Notebook'],['ada','Supplied by [ADA]']]){
    const tag=el('span','',label);tag.dataset.origin=origin;key.append(tag)
  }
+ for(const [cls,label] of [['leoExpression','Expression'],['leoInstruction','Instruction'],['leoIgnored','Ignored words']])
+   key.append(el('span','leoKey '+cls,label));
  return key
 }
 function openLeoFitch(i,ordinal){
@@ -135,14 +138,14 @@ function fitchSavedReading(view,group,range,page,entries,refresh){
  return (results,verdict)=>{
    if(verdict?.state!=='confirmed'||view.state.doc!==doc)return;
    const missing=r=>!r||r.deferred||r.status==='idle';
-   if(!entries.some(e=>!e.step.comment&&!e.step.argumentContinuation&&missing(results.get(e.step.n))))return;
+   if(!entries.some(e=>(!e.step.comment||e.step.cmd==='goal')&&!e.step.argumentContinuation&&missing(results.get(e.step.n))))return;
    if(pending&&report===lastResult)return;
    if(report!==lastResult){pending=null;report=lastResult}
    const cached=languageTranslation(doc);
    if(cached&&cached.m&&cached.doc===doc){
      for(const {at,step} of leoFitchCommands(cached.plan,group,range).lines){
        const row=cached.m.rows[at];
-       if(row&&!row.gap&&row.status==='ok'&&missing(results.get(step.n)))results.set(step.n,row)
+       if(row&&!row.gap&&(row.status==='ok'||row.status==='note')&&missing(results.get(step.n)))results.set(step.n,row)
      }
      return
    }

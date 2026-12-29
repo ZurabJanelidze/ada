@@ -27,7 +27,15 @@ html[data-editor-loading] body>:not(#editorSplash){interactivity:inert}
  const loaded=document.readyState==='complete'?Promise.resolve():
    new Promise(resolve=>window.addEventListener('load',resolve,{once:true}));
  const paintFrame=()=>new Promise(resolve=>requestAnimationFrame(resolve));
- let frame=0,generation=0,fade;
+ let frame=0,generation=0;
+ const opening=new Set();
+ // A restored tab can mount before its inherited document or saved
+ // confirmations have arrived. Their callbacks can replace entire pages.
+ splash.track=task=>{
+   opening.add(task);
+   const done=()=>opening.delete(task);
+   task.then(done,done)
+ };
  function remove(){
    cancelAnimationFrame(frame);
    document.documentElement.removeAttribute('data-editor-loading');
@@ -37,9 +45,9 @@ html[data-editor-loading] body>:not(#editorSplash){interactivity:inert}
  // can switch to Source while the first notebook is still being laid out.
  splash.waitForNotebook=()=>{
    generation++;
-   fade?.cancel();fade=null
+   splash.style.opacity=""
  };
- async function reveal(surface){
+ async function reveal(surface,readyToEdit){
    const ticket=++generation;
    const current=()=>ticket===generation&&splash.isConnected&&(!surface||surface.isConnected);
    try{
@@ -53,31 +61,53 @@ html[data-editor-loading] body>:not(#editorSplash){interactivity:inert}
        if(image.decode)ready.push(image.decode())
      }
      await Promise.allSettled(ready);
-     // Let the live page paint under the opaque portrait before fading
-     // it out. Background proof checks can continue while the user edits.
-     await paintFrame();
-     await paintFrame();
+     // Wait for a responsive event loop, the final layout and the input
+     // handlers. Restart the settling period if startup changes the book.
+     let settled,previous,available;
+     while(current()){
+       if(opening.size){
+         await Promise.allSettled(opening);
+         available=settled=previous=undefined;
+         continue
+       }
+       const now=await paintFrame();
+       if(!current())return;
+       if((readyToEdit&&!readyToEdit())||opening.size||document.fonts?.status==='loading'){
+         available=settled=previous=undefined;
+         continue
+       }
+       // A low frame rate on its own must never trap a slow device.
+       available??=now;
+       if(previous==null||now-previous>100)settled=now;
+       previous=now;
+       if(now-settled>=220||now-available>=1000)break
+     }
      if(!current())return;
-     if(!still.matches&&splash.animate){
-       fade=splash.animate([{opacity:1},{opacity:0}],{
-         duration:420,easing:'cubic-bezier(.4,0,.2,1)',fill:'forwards'
-       });
-       await fade.finished
+     // Drive opacity on the input thread. A compositor animation could
+     // finish while that thread was busy and leave an invisible overlay.
+     if(!still.matches){
+       const start=performance.now();
+       while(current()){
+         const now=await paintFrame();
+         if(!current())return;
+         const t=Math.max(0,Math.min(1,(now-start)/420));
+         if(t===1)break;
+         splash.style.opacity=String(1-t*t*(3-2*t))
+       }
      }
    }catch(error){
-     // Cancelling an animation for a newer manuscript is expected.
      if(current())console.warn('Editor transition skipped',error)
    }finally{
      if(current())remove()
    }
  }
- splash.notebookReady=()=>{
+ splash.notebookReady=readyToEdit=>{
    const pane=document.getElementById('languageView');
-   if(!pane||pane.hidden||fade)return;
+   if(!pane||pane.hidden)return;
    // A layout update may replace an individual sheet during the fade.
    // Keep the transition bound to the active book, not its old sheet.
    const book=pane.querySelector('.nbBook');
-   if(book&&(book.querySelector('.nbPaper')||pane.querySelector('.nbNotice')))reveal(book)
+   if(book&&(book.querySelector('.nbPaper')||pane.querySelector('.nbNotice')))reveal(book,readyToEdit)
  };
  // For Source and startup failures there is no Notebook mount to await.
  splash.reveal=()=>{

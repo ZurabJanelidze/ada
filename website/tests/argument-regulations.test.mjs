@@ -132,6 +132,40 @@ test('physical lists share one checker address and preserve the nested statement
  const list=read('Assume P(p),\nQ(q).\nConclude P(p). QED.'),inline=read('Assume P(p), Q(q). Conclude P(p). QED.');
  assert.deepEqual(list.lines,inline.lines);assert.deepEqual(list.numbers,inline.numbers)
 });
+test('Leo records goal expressions and only a separate Prove request runs search',()=>{
+ for(const phrase of ['Our goal is to prove that','We wish to establish','We want to show that',
+     'We would like to prove','Let us try to derive','Goal:']){
+   const sentence='(Goal 1) '+phrase+' P(p).';
+   const p=read('Proof. Assume P(p). '+sentence+' Prove Goal 1. QED.');
+   const step=p.rows[3].steps[2],k=p.numbers.indexOf(step.n);
+   assert.equal(step.raw,sentence);
+   assert.equal(step.cmd,'goal');assert.ok(!p.isSearch(step.cmd));
+   assert.equal(p.stepDisplay(p.rows,step),'Goal 1');
+   assert.equal(p.lines[k].trim().replace(/^Goal: /,'Goal '),'Goal P(p)');
+   assert.equal(p.lines[k+1],'Prove @'+step.n);
+   assert.equal(p.stepDisplay(p.rows,p.rows[3].steps[3]),'Conclusion 1')
+ }
+ const list=read('Proof. We would like to show:\n- P(p)\n- Q(q).\nProve Goal 1. QED.');
+ assert.ok(list.lines.includes('Goal P(p); Q(q)\uFE01'));
+ const hint=commands('Proof. We want to show that P(p) by citation. Prove Goal 1. QED.');
+ assert.deepEqual(hint,['Proof','Goal P(p)','Prove @4.0.2 by using citation','QED']);
+ assert.ok(!commands('Proof. Assume P(goal).\n# We want to try Q(q).\nConclude P(goal). QED.').some(t=>/^Goal /.test(t)));
+ assert.ok(!read('We want to show P(p). Then P(p). QED.','ada').lines.some(t=>/^Goal /.test(t)))
+});
+test('Goal labels are proof-local, independently numbered, and respect subargument scope',()=>{
+ const p=read('Proof. We wish to prove Q(q). (Assumption 1) Assume P(p). We want P(p) (Goal 1). '+
+   '\\subproof (Goal 2) Q(q). Prove Goal 1. \\qed (Conclusion 1) Prove Goal 1. QED.');
+ const g=p.rows[3].paragraph,goals=g.steps.filter(s=>s.cmd==='goal');
+ assert.deepEqual(goals.map(step=>p.stepDisplay(p.rows,step)),['','Goal 1','Goal 2']);
+ assert.deepEqual(p.lines.filter(t=>/^Prove /.test(t)),Array(2).fill('Prove @'+goals[1].n));
+ assert.equal(p.stepByLabel(p.rows,goals[1],'Assumption 1').cmd,'assume');
+ assert.equal(p.stepByLabel(p.rows,goals[1],'Conclusion 1').cmd,'prove');
+ for(const invalid of ['Prove Goal 1. Our goal is P(p).','\\subproof Our goal is P(p). \\qed Prove Goal 1.',
+      'Our goal is P(p). Prove Goal 2.'])
+   assert.ok(commands('Proof. '+invalid+' QED.').some(line=>line.startsWith('!citation-error')),invalid);
+ const bracketed=commands('Proof. [1.2.0.2] Our goal is P(p). Prove [1.2.0.2]. QED.');
+ assert.deepEqual(bracketed,['Proof','Goal P(p)','Prove @4.0.2','QED'])
+});
 test('re-reading every offered phrasing recovers exact checker inputs, numbers and references',()=>{
  const display=reader('reader-display'),verify=reader('reader-model');
  return (async()=>{
@@ -140,6 +174,7 @@ test('re-reading every offered phrasing recovers exact checker inputs, numbers a
       'Assume P(p). \\+ Consider Q(q). Then Q(q). \\- Hence P(p). QED.',
       '[1.2.1] Assume P(p). Conclude by [1.2.1]: P(p). QED.',
       'Assume P(p). Notice P(p) by citation. QED.',
+      'Proof. Assume P(p). (Goal 1) We want to show P(p). Prove Goal 1. QED.',
       '(Assumption 1) Assume P(p). (Conclusion 1) Conclude by Assumption 1: P(p). QED.',
       'Proof. Assume:\n- P(p)\n- Q(q).\nWe conclude that P(p). QED.']){
      const before=read(proof),expected=await verify(proof);

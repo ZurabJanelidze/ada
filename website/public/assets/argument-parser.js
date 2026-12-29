@@ -645,8 +645,7 @@ const explicitProof=/^(?:Proof\b|Argument\b|(?:Prove|Compute)\b(?!.*\.\s+\S))/i;
 // literal label is kept in the manuscript. Only its address is checked.
 const customStepHead=/^Step\s*:\s*(\([^)]*\)|[^.\n]+?)\s*\./i;
 const customStepNumber=/^\(([1-9]\d*)\)$/;
-function goalAnnouncement(text){
- const lead=text.match(goalLead);
+function goalAnnouncement(text,lead=text.match(goalLead)){
  if(!lead)return;
  const body=text.replace(/\.$/,'');
  let depth=0;
@@ -680,6 +679,39 @@ function leoArgumentStarter(text){
 }
 function leoProofHeading(text){
  return /^\s*Proof\.(?:\s|$)/.test(text)
+}
+// Goal words introduce a target, never evidence. Read only whole words at
+// sentence level. A reference to Goal 1, a title, a bracketed expression,
+// or an application such as want(p) is not another goal declaration.
+const leoGoalWord=/(?<![\p{L}\p{M}\p{N}_\\])(?:goal|wish|want|would\s+like\s+to|try)(?![\p{L}\p{M}\p{N}_(])/iu;
+function leoGoalLead(text){
+ if(!leoGoalWord.test(text)||/^\s*(?:Prove|Compute|We\s+prove)\b/i.test(text))return;
+ let depth=0;
+ for(const part of text.matchAll(/[\[\](){}⟨⟩$]|[^\[\](){}⟨⟩$]+/gu)){
+   const value=part[0];
+   if('([{⟨'.includes(value)){depth++;continue}
+   if(')]}⟩'.includes(value)){depth=Math.max(0,depth-1);continue}
+   if(value==='$'){depth=depth?depth-1:1;continue}
+   if(depth)continue;
+   const word=leoGoalWord.exec(value);
+   if(!word)continue;
+   const at=part.index+word.index,end=at+word[0].length;
+   if(text[end]==='('||/^\s+\d+(?:\b|$)/.test(text.slice(end))||
+      /\b(?:by|as in|from|using|of|and)\s+$/i.test(text.slice(0,at)))continue;
+   // Keep logical operators and the entire target in the normal statement
+   // reader. Strip only the stock prose after the declaration word.
+   const after=text.slice(end).match(/^(?:\s+(?:is|will\s+be)\b)?(?:\s+now\b)?(?:\s+to\b)?(?:\s+(?:show|prove|establish|obtain|derive|demonstrate|verify)\b)?(?:\s+that\b)?\s*[:,]?\s*/i)[0];
+   return text.slice(0,end+after.length)
+ }
+}
+function leoGoalDeclaration(text,mark){
+ const lead=leoGoalLead(text);
+ if(!lead&&mark?.role!=='Goal')return;
+ const note=goalAnnouncement(text,[lead||'']);
+ // Existing explicit Goal commands can carry a name and already have a
+ // canonical command address. Keep it intact for older manuscripts.
+ note.explicit=!!lead&&/^\s*Goal\s*:?\s*$/i.test(lead);
+ return note
 }
 // Leo uses this particular phrase to report the conclusion of a
 // subargument. Recognise the whole lead before the generic "This" request.
@@ -779,7 +811,8 @@ function leoArgumentEntries(parts){
      if(first){
        first=false;
        output=output.trimEnd();
-       if(/^(?:\[[\d.]+\]\s*|\([^()]+\)\s*)?(?:Assume|Let|Consider|Case|Suppose|Notice|Hence|So|Then|This|It|We|Therefore|Conclude|Thus)(?:\s+that)?\s*:?$/.test(output)){
+       if(/^(?:\[[\d.]+\]\s*|\([^()]+\)\s*)?(?:Assume|Let|Consider|Case|Suppose|Notice|Hence|So|Then|This|It|We|Therefore|Conclude|Thus)(?:\s+that)?\s*:?$/.test(output)||
+          leoGoalLead(output)===output){
          output=output.replace(/:$/,'')+' '
        }else if(output)output=output.replace(/[,;:]$/,'')+'; '
      }else if(level>previous){
@@ -806,7 +839,7 @@ function leoArgumentEntries(parts){
      if(item.comment||item.argumentMarker||/^QED\.?$/i.test(item.text)){finish();continue}
      const text=item.content??item.text;
      if(!item.bullet&&(leoStarter(text)||commandPattern.test(text)||nextLead.test(text)||
-         siblingLead.test(text)||/^(?:Step\b|\[[\d.]*\]|\((?:Assumption|Conclusion|Argument)\b)/.test(text)))finish();
+         siblingLead.test(text)||leoGoalLead(text)||/^(?:Step\b|\[[\d.]*\]|\((?:Assumption|Conclusion|Argument|Goal)\b)/.test(text)))finish();
      if(!pending)pending={head:item,fragments:[]};
      pending.fragments.push(item);
      if(item.text.endsWith('.')||/^QED$/i.test(text))finish()
@@ -839,10 +872,12 @@ function leoArgumentRow(row,group,items){
 }
 // These commands already have precise meanings (including witness, hint,
 // completion and closing syntax). Leave their readers in charge.
-function leoArgumentPhrase(masked,group,item){
+function leoArgumentPhrase(masked,group,item,mark){
  const text=masked.trimStart();
- if(!text||item.comment||item.argumentMarker||item.argumentContinuation||
-    /^(?:QED|Introduce|Notation|Formulators|Prove|Compute|Goal|Now|We\s+(?:prove|can\s+let|have\s+shown)|This\s+(?:proves|completes))\b/i.test(text)||
+ if(!text||item.comment||item.argumentMarker||item.argumentContinuation)return;
+ const goal=leoGoalDeclaration(masked,mark);
+ if(goal)return {goal,error:!goal.goal?'Give a statement for the goal.':''};
+ if(/^(?:QED|Introduce|Notation|Formulators|Prove|Compute|Goal|Now|We\s+(?:prove|can\s+let|have\s+shown)|This\s+(?:proves|completes))\b/i.test(text)||
     restLead.test(text)||easyLead.test(text))return;
  const role=leoStarter(text);
  const token=text.match(/^[A-Za-z]+(?=\s|[.,:;]|$)/)?.[0];
@@ -894,7 +929,7 @@ function leoArgumentPhrase(masked,group,item){
 // Restrict the extra language pass to commands that can need it. Ordinary
 // proofs retain their serialized commands and saved confirmation identities.
 function leoArgumentCommand(step,text){
- if(!step.argumentInput||!/^\s*(?:Assume|Conclude|Prove|Let|Compute)\s+/i.test(text))return text;
+ if(!step.argumentInput||!/^\s*(?:Assume|Conclude|Prove|Let|Compute|Goal)\s+/i.test(text))return text;
  if(step.choice||step.rest||step.easy)return text;
  if(text.includes(';')||/\b(?:for every|there (?:do not )?exist|the Law of Excluded Middle|always holds)\b/i.test(text))return text+'\uFE01';
  // Keep plain formulator applications and known logical phrases on the
@@ -919,7 +954,7 @@ function proofSentences(text,hardBreak,regulations=false){
    const raw=text.slice(start,end),word=raw.trim();
    if(word){
      const from=start+raw.length-raw.trimStart().length;
-     out.push({from,to:from+word.length,text:word,comment:intuition.test(word)||goalLead.test(word),complete:complete||/^QED$/i.test(word)})
+     out.push({from,to:from+word.length,text:word,comment:intuition.test(word)||goalLead.test(word)&&!(regulations&&leoGoalLead(word)),complete:complete||/^QED$/i.test(word)})
    }
    start=end
  }
@@ -966,11 +1001,11 @@ function squareTags(text,prose=false){
 }
 // A visible number can precede the command, follow its keyword or end the
 // assertion. A bracket after by/from/as in, or a lone target, is a citation.
-const roleMarker=/^\s*(\((Assumption|Conclusion|Argument|Step)(?:[ \t]+[1-9]\d*)?\))(?=\s|$)|\s+(\((Assumption|Conclusion|Argument|Step)(?:[ \t]+[1-9]\d*)?\))(?=\.?\s*$)/i;
-function labelParts(text,prose=false){
+const roleMarker=/^\s*(\((Assumption|Conclusion|Argument|Step|Goal)(?:[ \t]+[1-9]\d*)?\))(?=\s|$)|\s+(\((Assumption|Conclusion|Argument|Step|Goal)(?:[ \t]+[1-9]\d*)?\))(?=\.?\s*$)/i;
+function labelParts(text,prose=false,goals=false){
  const tags=squareTags(text,prose);
  const literal=prose&&text.includes('(')&&text.match(roleMarker);
- if(literal){
+ if(literal&&(goals||!/^Goal$/i.test(literal[2]||literal[4]))){
    const label=literal[1]||literal[3],role=literal[2]||literal[4];
    const from=literal.index+literal[0].length-label.length,to=from+label.length;
    const masked=text.slice(0,from)+' '.repeat(label.length)+text.slice(to);
@@ -984,7 +1019,7 @@ function labelParts(text,prose=false){
    const word=(prose&&/^Suppose\b/i.test(left)?'Suppose':'')||left.match(/^(?:Now\s+(?:let|assume)|Let|We\s+can\s+let|We\s+have\s+shown|This\s+proves|We\s+prove|This\s+completes)\b/i)?.[0]||left.match(commandPattern)?.[0];
    const afterWord=word&&word.length===left.length;
    const titleSlot=afterWord&&(!t.num||prose&&closeLead.test(left)&&/^(?:\.{3}|…\.?)$/.test(right)||/^(?:assume|axiom|goal|conjecture)$/i.test(word)||right&&!/^(?:\.|by\b|with\b|and\b|from\b|#)/i.test(right));
-   if(!left&&(!t.num||right&&right!=='.'&&!/^(?:by|with|and)\b/i.test(right))||titleSlot||(!t.num||word&&!afterWord)&&(!right||right==='.')&&
+   if(!left&&(!t.num||right&&right!=='.'&&!/^(?:by|with|and)\b/i.test(right))||titleSlot||(!t.num||word&&!afterWord||goals&&leoGoalLead(left))&&(!right||right==='.')&&
        !/(?:^|\s)(?:by|using|with|from|and|in|of|calling|that|specialising|specializing)\s*$|,$/i.test(left)){
      mark=t;break
    }
@@ -1323,6 +1358,7 @@ function displayArgs(token) {
 const stepNumberCache=new WeakMap();
 function stepRole(step){
  const prefix=step.mark?.role;
+ if(step.argumentInput&&step.cmd==='goal')return 'Goal';
  if(!step.cmd&&step.mark)return prefix==='Argument'?'Conclusion':prefix||'Step';
  // A partial command such as “Ass” parses as a bare conclusion.
  if(prefix==='Assumption'&&step.mark.from===(step.next||0)&&
@@ -1356,10 +1392,13 @@ function stepNumbers(group){
    if(!step.stamp||step.comment||step.cmd==='qed')continue;
    const role=stepRole(step),count=role==='Step'?byStamp.size+1:(counts.get(role)||0)+1;
    counts.set(role,count);
+   if(role==='Goal'&&marked.has(role)&&!step.mark)continue;
    const path=step.close&&step.visibleIn?step.visibleIn:step.path||[];
    const parent=path.at(-1)===i+1?path.at(-2):path.at(-1);
-   const ordinal=(siblings.get(parent)||0)+1;
-   siblings.set(parent,ordinal);
+   // A former prose announcement must not move a legacy Step 2.3.
+   const sideNote=role==='Goal'&&step.announcement&&!step.announcement.explicit;
+   const ordinal=sideNote?'0.'+count:(siblings.get(parent)||0)+1;
+   if(!sideNote)siblings.set(parent,ordinal);
    paths[i+1]=(paths[parent]?paths[parent]+'.':'')+ordinal;
    const number=group.prefix?step.stamp.slice(group.prefix.length):paths[i+1];
    const custom=step.mark?.custom?'('+step.mark.custom+')':step.mark?.title;
@@ -1375,12 +1414,12 @@ function stepNumbers(group){
    }else if(custom||role!=='Step'&&marked.has(role))display=pathLabel;
    byStamp.set(step.stamp,display);
    let source=display;
-   if(splitRoles){
+   if(role!=='Goal'&&splitRoles){
      const argument=role==='Conclusion'&&(step.cmd==='proof'||step.close);
      if(argument)oldArguments++;
      if(!custom)source=argument?'Argument '+oldArguments:
        role==='Conclusion'?'Conclusion '+(count-oldArguments):dense
-   }else if(!custom&&display!==dense){
+   }else if(role!=='Goal'&&!custom&&display!==dense){
      // A literal old marker may have the same number as a later compact
      // label. Resolve the manuscript's own citations before relabelling.
      const original=step.mark?.role&&step.raw?.slice(step.mark.from+1,step.mark.to-1);
@@ -1442,7 +1481,7 @@ function legacyStepDisplay(rows,step){
 }
 function stepByLabel(rows,step,label){
  const key=label.trim().replace(/\s+/g,' ').replace(/^Step /i,'')
-   .replace(/^(Assumption|Conclusion|Argument) /i,s=>s[0].toUpperCase()+s.slice(1).toLowerCase());
+   .replace(/^(Assumption|Conclusion|Argument|Goal) /i,s=>s[0].toUpperCase()+s.slice(1).toLowerCase());
  return stepNumbering(rows,step)?.byNumber.get(key)
 }
 const MathInput = (() => {
@@ -1832,7 +1871,8 @@ function findReferenceSites(rows,i){
      const par=!label&&val.match(/^\(([^()[\]]+)\)(?=$|\s|#|,|\()/);
      let token=label?.[0]||par?.[0]||'',kind=label?'number':'name',entries=[];
      const local=(r.physical!=null||r.depth)&&!prefix&&!label&&
-       val.match(/^(?:Step\s+[1-9]\d*(?:\.[1-9]\d*)*|(?:Assumption|Conclusion|Argument)\s+[1-9]\d*)(?![\p{L}\p{N}_]|\.\d)/iu);
+       (val.match(/^(?:Step\s+[1-9]\d*(?:\.[1-9]\d*)*|(?:Assumption|Conclusion|Argument)\s+[1-9]\d*)(?![\p{L}\p{N}_]|\.\d)/iu)||
+        r.argumentInput&&val.match(/^Goal\s+[1-9]\d*(?![\p{L}\p{N}_]|\.\d)/iu));
      if(local){
        const target=stepByLabel(rows,r,local[0]);
        entries=target?options('stamp:'+target.stamp).filter(o=>!o.prefix&&rows[o.index]===target):[];
@@ -1956,7 +1996,7 @@ function resolvedCommand(rows,i){
  if(row.cmd==='conclude'&&/^\s*Deduce\b/i.test(row.clean))return 'Deduce '+s;
  if(row.cmd==='conclude'&&hits.hint)return 'Prove '+s.replace(/^that\s+/i,'');
  if(row.cmd==='similarly')return 'Similarly '+s;
- return (isProofStep(row.cmd)?'Prove':row.cmd)+' '+s
+ return (isProofStep(row.cmd)||row.cmd==='prove'&&hits[0]?.target?.cmd==='goal'?'Prove':row.cmd)+' '+s
 }
 function checkedText(row,i,rows){
  const s=resolvedCommand(rows,i);
@@ -2018,7 +2058,7 @@ function customStepParts(group,text){
  const content=heading?.[1].trim(),custom=content?.match(customStepNumber)?.[1];
  const mark=heading?{from:0,to:heading[0].length,custom,title:custom?'':content}:null;
  const masked=mark?' '.repeat(mark.to)+text.slice(mark.to):text;
- const parsed=labelParts(masked,true);
+ const parsed=labelParts(masked,true,group.leo);
  if(parsed.mark?.auto)parsed.mark.num=group.stamp+'.'+(group.seq+1);
  let error='';
  if(mark){
@@ -2097,7 +2137,7 @@ function newStep(group,item,physical,ops){
  }
  const next=!item.comment&&item.text.match(nextLead)?.[0].length||0;
  const body=(item.argumentText??item.text).slice(next);
- const announcement=(item.comment||next)&&!isComment(body)&&goalAnnouncement(body);
+ const announcement=(item.comment||next)&&!isComment(body)&&!(group.leo&&leoGoalLead(body))&&goalAnnouncement(body);
  const exitNote=!!next&&(intuition.test(body)||!!announcement);
  const pending=!item.comment&&(body==='[]'||body==='['+group.stamp+'.'+(group.seq+1)+']');
  const {mark,masked,tags,error}=pending?{mark:{from:0,to:body.length,num:body.slice(1,-1)},masked:'',tags:[]}:
@@ -2113,7 +2153,8 @@ function newStep(group,item,physical,ops){
    if(!levels.length)malformed='There is no open subproof to leave with “Next,”.';
    else{leave(true);exits++}
  }
- const regulation=group.leo&&leoArgumentPhrase(raw,group,item);
+ const regulation=group.leo&&leoArgumentPhrase(raw,group,item,mark);
+ const goal=regulation?.goal;
  if(item.argumentError||regulation?.error)malformed=item.argumentError||regulation.error;
  if(regulation?.phrase){
    const leading=raw.slice(0,raw.length-raw.trimStart().length);
@@ -2137,7 +2178,7 @@ function newStep(group,item,physical,ops){
  const rest=!item.comment&&raw.match(restLead);
  const easy=rest||!item.comment&&raw.match(easyLead);
  let fill=false,sibling=false;
- if(!item.comment){
+ if(!item.comment&&!goal){
    if(item.argumentMarker){
      if(item.argumentMarker==='open'){
        raw='Proof.';open=true
@@ -2226,12 +2267,14 @@ function newStep(group,item,physical,ops){
    }
  }
  if(!item.argumentMarker&&open&&!namedProof&&!sibling&&levels.at(-1)?.first)open=false;
- if(!item.comment&&item.complete&&levels.length)levels.at(-1).first=false;
+ if(!item.comment&&!goal&&item.complete&&levels.length)levels.at(-1).first=false;
  offset-=next;
  const terminated=item.complete&&raw&&!raw.endsWith('.')&&!item.comment?raw+'.':raw;
  const part=sourceLine(terminated,ops);
- const cmd=item.comment||exitNote?'':fill||completes?'conclude':commandKey(part.text.trim().match(commandPattern)?.[0]||'');
- const stamp=item.argumentMarker||item.comment||exitNote||cmd==='qed'?'':group.stamp+'.'+(++group.seq);
+ const cmd=goal?'goal':item.comment||exitNote?'':fill||completes?'conclude':commandKey(part.text.trim().match(commandPattern)?.[0]||'');
+ const stamp=item.argumentMarker||item.comment||exitNote||cmd==='qed'?'':
+   goal&&!goal.explicit?group.stamp+'.0.'+(group.headings+1):group.stamp+'.'+(++group.seq);
+ if(goal&&mark?.auto)mark.num=stamp;
  const line={text:terminated,from:physical.line.from+item.from-offset,to:physical.line.from+item.to};
  if(open&&item.complete)levels.push({k,ops,name:namedProof,first:!!namedProof||!!item.argumentMarker});
  const path=levels.map(l=>l.k);
@@ -2253,6 +2296,11 @@ function newStep(group,item,physical,ops){
    comment:item.comment||exitNote,announcement,exitNote,claim:group.claim};
  if(group.leo){
    step.argumentInput=true;
+   if(goal){
+     step.announcement=goal;
+     step.waiting=!item.complete;
+     step.argumentProse=true
+   }
    if(item.argumentMarker)step.argumentMarker=item.argumentMarker;
    else if(close&&path.length>levels.length&&group.steps[path.at(-1)-1]?.argumentMarker==='open')
      step.closesMarker=true;
@@ -2302,7 +2350,7 @@ function addProofRow(group,line,frame,root,section,maxDigits,closed,depth,rows){
    if(step.cmd==='introduce'&&group.reserved)step.reserved=group.reserved;
    // Neither a heading nor an announcement should change the addresses
    // of actual deductions, even in a document using old dotted references.
-   if(marker||step.announcement){
+   if(marker||step.announcement&&!step.announcement.explicit){
      if(marker)step.sectionMarker=marker;
      step.n=group.number+'.0.'+(++group.headings)
    }else if(group.headings)step.n=group.number+'.'+(group.steps.length+1-group.headings);
@@ -2339,6 +2387,8 @@ function resolveSquareSteps(rows,i){
  if(r.exitNote)return r.malformed?'!citation-error '+r.malformed:'QED';
  if(r.comment||r.waiting||intuition.test(r.line.text))return '';
  if(r.malformed)return '!citation-error '+r.malformed;
+ if(r.cmd==='goal'&&r.announcement&&(!r.announcement.explicit||r.announcement.hint))
+   return math.expand('Goal '+r.announcement.goal);
  if(r.fill||r.completes)return 'QED';
  if(r.namedProof)return 'Proof';
  let text=r.masked||r.line.text;
@@ -3035,7 +3085,9 @@ function proofPlan(meta,grouped=active.displays?.groupedConjunction===true){
        const key=announcedGoalKey(scope,goal.slice(6));
        const hint=referenceSites(rows,k).suggestion;
        if(hint&&goal.startsWith('Prove '))(announced??=new Map()).set(key,hint);
-       else announced?.delete(key)
+       else announced?.delete(key);
+       if(step.cmd==='goal'&&hint&&goal.startsWith('Prove '))
+         announced.set(announcedGoalKey(scope,'@'+step.n),hint)
      }
      return ''
    }
@@ -3076,7 +3128,7 @@ function proofPlan(meta,grouped=active.displays?.groupedConjunction===true){
        text=orderedProofPremise(text,commandAt(meta,g.claim));
      else if(g.leo&&g.attached&&!g.naming&&(step.open&&step.path.length===1||!step.path.length)&&
           !step.arbitrary&&!step.combinedLet&&/^Assume [\p{L}_]\w*\([^)]*\w/u.test(text)&&
-          !g.steps.slice(0,k-g.start-1).some(s=>!s.argumentMarker&&!s.comment)){
+          !g.steps.slice(0,k-g.start-1).some(s=>!s.argumentMarker&&!s.comment&&!s.announcement)){
        const implicit=text.replace(/^Assume /,'Assume we are given ');
        const recovered=orderedProofPremise(implicit,commandAt(meta,g.claim));
        if(recovered!==implicit)text=recovered

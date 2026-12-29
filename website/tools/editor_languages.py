@@ -55,7 +55,7 @@ def _language_rows(records, checked, visible, *, fitch=False):
                               for key in ('value', 'targetValue', 'preview', 'requestedExpression')
                               if r.get(key)), '')
         for field in ('resultKind', 'uses', 'target', 'provedBy', 'dependencies',
-                      'pending', 'provisional', 'message'):
+                      'pending', 'provisional', 'message', 'ignoredProse'):
             value = strict.get(field) or shown.get(field)
             if value:
                 line[field] = value

@@ -9,7 +9,7 @@ const fs=()=>find('#manuscriptStructure .freeSlotsBadge');
 const sat=()=>find('#manuscriptStructure [data-structure="S"]');
 const visible=node=>!!node?.getClientRects().length;
 await until(()=>find('.cm-content')&&idle(),30000);
-assert(id('proofKernel').value==='60','Expected v60');
+assert(id('proofKernel').value==='61','Expected v61');
 if(id('autoRecheck').getAttribute('aria-checked')==='true')id('autoRecheck').click();
 
 function proof(body,goal){
@@ -90,7 +90,7 @@ for(const [body,goal,code] of [
 const plain=proof('T(u,v,w)','T(a,b,d)').replace('(u,v,w) ↦ (T(u,v,w))','T(,,)');
 replace(plain);
 verify(await ready(),'S3I0');
-for(const version of ['58','59','55','54','53','57','60']){
+for(const version of ['58','59','55','54','53','57','60','61']){
  switchKernel(version);
  verify(await ready(),'S3I0')
 }

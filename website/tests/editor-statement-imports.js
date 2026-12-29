@@ -22,6 +22,8 @@ Worker.prototype.postMessage=function(p,...args){
  return post.call(this,p,...args)
 };
 await until(()=>document.querySelector('.cm-content')&&idle());
+// The optional historical Python archive is specifically a v60 export.
+if(archive){get('proofKernel').value='60';get('proofKernel').dispatchEvent(new Event('change'))}
 if(get('autoRecheck').getAttribute('aria-checked')==='true')get('autoRecheck').click();
 async function open(parents,body){
  const input=get('upload'),files=new DataTransfer();
@@ -77,7 +79,7 @@ try{
  assert(calls.some(c=>c.id==='confirmed-publication'&&c.size.join(',')==='5,3'&&c.scope===2),
         'Child publication received inherited proof bodies '+diagnostic());
  assert(calls.some(c=>c.id==='inherit-statements'&&c.size.join(',')==='5,3'),'Proof bodies were included '+diagnostic());
- // v60 child of an older parent. No archive can be rebound across kernels.
+ // Child of an older parent. No archive can be rebound across kernels.
  openTest.catalogue.first.kernel=openTest.catalogue.first.proofStats.kernel='53';
  await open([first],'Theory 2 (Definitions).\nFormulators 2.1. S().');
  await publishRelative(['first'],0);

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#fff8fb">
-<meta name="description" content="Explore the [ADA] v60 kernel. Test brackets and pins, compare simultaneous and successive deductions, read replacement badges and prove a witness rule.">
+<meta name="description" content="Explore the [ADA] v61 kernel. Test brackets and pins, compare simultaneous and successive deductions, read replacement badges and prove a witness rule.">
 <title>The [ADA] kernel · Mathematical Theory Lab</title>
 <link rel="stylesheet" href="assets/site.css?v=15">
 <link rel="stylesheet" href="assets/wordmark.css">
@@ -57,7 +57,7 @@
 </aside>
 <article id="kernel" tabindex="-1">
   <header class="kernelIntro">
-    <p class="partLabel">Mathematical Theory Lab <span>Version 60</span></p>
+    <p class="partLabel">Mathematical Theory Lab <span>Version 61</span></p>
     <h1>The <span class="wordmark"><span>[</span>ADA<span>]</span></span> kernel</h1>
     <p class="introText">How does a line of square brackets and letters become a step in a mathematical proof?</p>
     <p>[ADA] stands for <em>Assembler of Deductive Arguments</em>. A mathematical proof starts with what we are given and explains why we can draw a conclusion. The part of [ADA] that checks whether each step is allowed is called the <dfn id="term-kernel" title="kernel">kernel</dfn>. A step in which we draw a justified conclusion is called a <dfn id="term-deduction" title="deduction">deduction</dfn>. A proof search program tries to find a sequence of such steps. The kernel checks a proposed step by the same rules whether a person or a program supplied it.</p>
@@ -164,6 +164,8 @@
     <p>Every expression that is not a statement is called a <dfn id="term-formula" title="formula">formula</dfn>. For example, <code>P[a]</code> is a formula. Surrounding it with one pair of brackets makes the statement <code>[P[a]]</code>. Surrounding that whole statement with another pair gives <code>[[P[a]]]</code>. The immediate component is now a statement itself. We call a statement occurring as a single component a <dfn id="term-group" title="group">group</dfn>. The extra brackets say that the pieces inside that group are to be kept together.</p>
     <h3>2. An argument consists of marked blocks.</h3>
     <p>Read a marker followed by one or more pairs <code>[]</code>. Repeat until the head ends. The marker <code>!</code> starts assumptions, <code>:</code> starts a conclusion and <code>@</code> can record a nested argument or a selection. A head made up of one or more such blocks is an <dfn id="term-argument-formulator" title="argument formulator">argument formulator</dfn>.</p>
+    <p>Version 61 adds the marker <code>#</code> for a comment inside an argument. For example, <code>#[P[a]][Q[a]]</code> records a two-part goal. A reference can retrieve either part or the whole statement. This entry introduces no formulators and contributes no evidence to proof search or verification.</p>
+    <p>For example, in <code>@[![P[a]]#[Q[a]]:[P[a]]]</code> the only assumption is <code>P[a]</code>. The argument concludes <code>P[a]</code> even though its author has recorded a wish to prove <code>Q[a]</code>. In Python, <code>A.comment('Q[a]')</code> adds this goal. If it is the second entry, <code>A(2)</code> retrieves its statement and <code>A.compute(A(2))</code> asks for a proof.</p>
     <p>An <strong>inference</strong> has just one conclusion block, optionally preceded by one assumption block. Here we may leave out the initial <code>!</code>. Compare these two ways to write the same inference.</p>
     <div class="wordPair"><code>![x][P[x]]:[Q[x]]</code><code>[x][P[x]]:[Q[x]]</code></div>
     <p>We call the statement of assumptions the <dfn id="term-premise" title="premise">premise</dfn> and the statement after the colon the <dfn id="term-conclusion" title="conclusion">conclusion</dfn>. A further <a href="#inferences">check on names</a> is needed. Recognising the shape gives us no evidence that the conclusion follows.</p>

@@ -73,7 +73,7 @@ function notebookHeading(text){
 // A custom label's stop belongs to the prefix of its command. A citation
 // such as “Step (7)” or “Step Identity argument” has no colon.
 const nbCustomLabel=/Step\s*:\s*(?:\(\d+\)|[^\s.(][^.\n]*)\./;
-const nbRegularLabel=/\[(?:(?:\d+\.)+\d+)?\]|Step\s+\d+(?:\.\d+)*[.:]?|\((?:Assumption|Conclusion|Argument|Step)(?:\s+\d+)?\)/;
+const nbRegularLabel=/\[(?:(?:\d+\.)+\d+)?\]|Step\s+\d+(?:\.\d+)*[.:]?|\((?:Assumption|Conclusion|Argument|Goal|Step)(?:\s+\d+)?\)/;
 const nbStepPrefix=new RegExp('^\\s*(?:(?:'+nbRegularLabel.source+'|'+nbCustomLabel.source+')\\s*)?','i');
 const nbPendingCustom=new RegExp('(?:^|\\.\\s+)((?:Next\\s*,\\s*)?'+nbCustomLabel.source+')\\s*$','i');
 // Check a complete command word, including the editor's own compound step
@@ -85,6 +85,10 @@ function notebookLead(text,argument=false){
  if(isComment(text)||!text.trim())return null;
  const before=text.match(nbStepPrefix)[0],body=text.slice(before.length);
  if(intuition.test(body))return {kind:'comment',prefix:'',cmd:'intuition'};
+ if(argument&&leoArgumentInput()){
+   const goal=leoGoalLead(body);
+   if(goal)return {kind:'proof',prefix:before+goal,cmd:'goal'}
+ }
  const create=body.match(/^Create\s+a\s+theorem(?=[.\s]|$)/i);
  if(create)return {kind:'statement',prefix:before+create[0],cmd:'create'};
  const equivalence=body.match(/^We\s+(?:always\s+have|define)\s*:/i);
@@ -366,7 +370,7 @@ function nbEntry(text,context={},original='',mode='auto'){
     plain.trimStart().startsWith('\\')&&['\\subproof','\\qed'].some(cmd=>cmd.startsWith(plain.trimStart()))||
      !first&&(context.argumentContinuation||context.inside&&!opener&&!isComment(original)&&
        !display&&nbIsExpression(plain,context)));
- const stepLead=inside&&(/^\s*(?:Step(?:\.|\s*:|[ \t]+\d+(?:\.\d+)*\.)|(?:Assumption|Conclusion)\.)/i.test(plain)||
+ const stepLead=inside&&(/^\s*(?:Step(?:\.|\s*:|[ \t]+\d+(?:\.\d+)*\.)|(?:Assumption|Conclusion|Goal)\.)/i.test(plain)||
    plain.trimStart().startsWith('(')&&!!plain.match(nbStepPrefix)[0].trim());
  const bare=!first&&plain.trim()&&!isComment(plain);
  const raw=mode==='raw'&&bare;

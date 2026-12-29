@@ -416,7 +416,7 @@ class _AnonymousScope:
             _sample(request)
             observer.reverse = self.reverse
         self.created = {}
-        if getattr(ada, '__version__', None) in ('55', '57', '58', '59', '60'):
+        if getattr(ada, '__version__', None) in ('55', '57', '58', '59', '60', '61'):
             # A goal's local pins are not necessarily in the proof history.
             # Reserve them too before translating a tactic's private names.
             self.created_literals = {t.replace('[]', '') for t in reservedTokens(request)}

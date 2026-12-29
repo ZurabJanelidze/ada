@@ -4,7 +4,7 @@
 const commandProof = [
   {title:'Arguments',items:[
     ['Step.  ·  label a line',
-      'Type Step. at the start of a sentence or just before its final full stop. The editor chooses Assumption or Conclusion from the command. Each count starts at 1 and continues through nested subproofs.',
+      'Type Step. at the start of a sentence or just before its final full stop. The editor chooses the label from the command. Leo also recognises Goal. Each count starts at 1 and continues through nested subproofs.',
       '(Assumption 1) Assume P(a). Conclude as in Assumption 1 (Conclusion 1).',
       'mark proof line number automatic label []'],
     ['(Assumption n)',
@@ -13,6 +13,12 @@ const commandProof = [
     ['(Conclusion n)',
       'After a full stop, type Conclusion. to number the next deduction, as in “Conclusion. Conclude P(a).” A sentence that closes a subproof also counts as a conclusion.',
       '(Conclusion 2) We have shown that if P(a) then P(a).','deduce infer conclusion result label close subproof'],
+    ['(Goal n)',
+      'In a proof with Leo, use “goal”, “wish”, “want”, “would like to” or “try”. Type Goal. to label the target. Goals have their own count. Only the expression enters the v61 argument, as a # comment.',
+      'We wish to show that Q(a) (Goal 1).','Leo goal target wish want would like to try'],
+    ['Prove Goal n.',
+      'Ask for an argument proving a labelled goal in scope. The goal supplies no evidence. Turn on Insert proof steps to expand the result in the Notebook, or read it under Searched in Fitch.',
+      'Prove Goal 1.','Leo labelled goal search insert'],
     ['Step: (n).',
       'Give this step a custom whole number, for example “Step: (7).” Custom numbers stay flat inside subproofs. Inserting a step shifts later numbers and their references together.',
       'Step: (7). Conclude P(a).','custom step number label'],

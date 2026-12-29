@@ -7,7 +7,44 @@ from editor_xy import apply_xy
 from editor_infer_with import infer_with
 
 
+def proof_margin_icons(html, once):
+    # The "missing" verdict alone includes malformed statements. A parsed
+    # target survives even if the supplied proof failed, and it remains a
+    # question about the proof. Share that distinction across both margins.
+    anchor = "function sourceStatus(row,i,meta){\n const status="
+    html = once(html, anchor, anchor.replace('const status=', 'let status='))
+    anchor = " const uniformity=uniformLine(row,i,meta);"
+    html = once(html, anchor, """ if(proofClaim(meta[i])&&/^(?:error|miss|open|preview|dependent)/.test(status)){
+   const parsed=!row.assertionError&&(row.targetValue||row.value||row.pending||row.provisional);
+   status+=parsed?' proofPending':' statementProblem'
+ }
+""" + anchor)
+    anchor = "class LineNo extends GutterMarker{"
+    html = once(html, anchor, """function sourceProofIcon(marker,box){
+ const pending=marker.status.includes('proofPending')&&!marker.warning&&marker.uniformity?.index!==marker.index-1;
+ const b=button('',pending?'circle-help':'triangle-alert',e=>{
+   e.preventDefault();e.stopPropagation();inspectCheck(marker.index)
+ },'proofWarning claimIcon'+(pending?' pending':'')+(marker.fold?' besideFold':''));
+ b.title=(pending?'Awaiting proof confirmation':'Check this statement')+' · Show line '+marker.n+' in proof output';
+ b.setAttribute('aria-label',b.title);
+ b.onmousedown=e=>{e.preventDefault();e.stopPropagation()};
+ box.append(b)
+}
+""" + anchor)
+    anchor = "  }else if(this.status.includes('unproved')||this.status.includes('invalidClaim')||this.status.includes('dependent')){"
+    html = once(html, anchor, """    if(!this.phase&&!this.fitch&&/proofPending|statementProblem/.test(this.status))sourceProofIcon(this,box)
+  }else if(/proofPending|statementProblem/.test(this.status)){
+    sourceProofIcon(this,box)
+""" + anchor)
+    # While an edit is being checked the preceding claim keeps its old
+    # line, but its proof can have been removed from the verified prefix.
+    anchor = "kept[i]=outputView.steps[i].data.kind==='proof'?'open':'error unproved';"
+    html = once(html, anchor, anchor.replace("'error unproved'", "'error unproved proofPending'"))
+    return html
+
+
 def notebook_editor(html, once, online=False):
+    html = proof_margin_icons(html, once)
     html = paper_patch(mapping_patch(html, once), once)
     html = native_patch(html, once)
     # Use the source inspector's scoped translation and copy controls. The

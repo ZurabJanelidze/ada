@@ -1,9 +1,9 @@
-// Check simultaneous conclusions and both language views in a clean v60 profile.
+// Check simultaneous conclusions and both language views in a clean v61 profile.
 const get=id=>document.getElementById(id),find=s=>document.querySelector(s);
 const idle=()=>get('stopCompute').disabled;
 const assert=(ok,why)=>{if(!ok)throw Error(why)};
 await until(()=>get('proofKernel')&&find('.cm-content')&&idle(),30000);
-assert(get('proofKernel').value==='60','Expected v60');
+assert(get('proofKernel').value==='61','Expected v61');
 if(get('autoRecheck').getAttribute('aria-checked')==='true')get('autoRecheck').click();
 const sample=`Theory 1 (Simultaneous deductions).
 Formulators 1.1. a, b, P(), Q(), R().
