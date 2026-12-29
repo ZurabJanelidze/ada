@@ -56,6 +56,7 @@ async function openDepthClassification(){
    const reading=await request.promise;
    if(!current())return;
    if(!currentReading(reading))throw Error('The manuscript changed.');
+   if(scoresVisible&&viewScores?.result!==reading.result)showMeasuredScores(reading);
    depthClassControls(panel,reading)
  }catch(error){
    if(current())status.textContent='The proofs could not be measured. Reopen this view after checking the draft.'

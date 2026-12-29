@@ -48,4 +48,6 @@ def editor_metrics(html, once):
     # A new import catalogue is also prepared on a draft or kernel switch.
     anchor = ' importSet++;vocabulary=null;libraryEntries=[];libraryOrigins={};'
     html = once(html, anchor, anchor + '\n queueMicrotask(()=>scheduleTheoryScores(120));')
+    anchor = ' active.source=editor.state.doc.toString();'
+    html = once(html, anchor, anchor + '\n saveLeoDepthLabels(editor.state.doc);')
     return html

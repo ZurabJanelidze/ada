@@ -57,8 +57,10 @@ await until(()=>warning(5)?.title.includes('comment'));
 assert(stored(5)==='# Whence P(a).','Lost the typed words');
 warning(5).click();await until(()=>active(5));
 assert(stored(5)==='# Whence P(a).','Warning click changed the manuscript');
-await quiet(5,'Then P(a).');
-assert(stored(5)==='Then P(a).','Corrected sentence still treated as commentary');
+// A correction can be visible before its deferred source update.
+replace('Then P(a).');
+assert(field().textContent==='Then P(a).','Correction was lost in the draft');
+await until(()=>stored(5)==='Then P(a).'&&!warning(5));
 await enter(6);
 await quiet(6,'# Whence P(a).');
 assert(stored(6)==='# Whence P(a).','Explicit comment changed');

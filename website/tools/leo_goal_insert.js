@@ -48,7 +48,9 @@ function leoGoalExpansion(meta,rows,selected){
  if(meta.length!==fresh.length)return;
  for(const goal of goals){
    const from=tr.changes.mapPos(goal.step.from,-1),to=tr.changes.mapPos(goal.step.to,1);
-   const row=fresh[goal.i],steps=row.steps;
+   const row=fresh[goal.i];
+   leoPaperGroup(fresh,row.paragraph);
+   const steps=row.steps;
    if(!steps||row.paragraph.claim!==meta[goal.i].paragraph.claim)return;
    goal.first=steps.findIndex(s=>s.from===from);
    goal.last=steps.findIndex(s=>s.to===to);

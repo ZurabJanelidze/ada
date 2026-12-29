@@ -92,4 +92,16 @@ view.dispatch({changes:{from,to,insert:command},selection:{anchor:at},userEvent:
 const space=new KeyboardEvent('keydown',{key:' ',code:'Space',keyCode:32,bubbles:true,cancelable:true});
 if(cm.dispatchEvent(space))view.dispatch({changes:{from:at,insert:' '},selection:{anchor:at+1},userEvent:'input.type'});
 assert(stored(7)===command+' ','Space expanded the depth command in Source '+stored(7));
+// The two markers are part of the existing ink. Appending an ordinary
+// sentence here should cost no more source updates than on a plain line.
+show('notebook');
+await edit(6);
+select(box().textContent.length);
+const initial=view.state.doc,extra=' Then P(a).';
+type(extra);
+assert(view.state.doc===initial&&box().textContent===lines[5]+extra,'Nested proof typing stalled or lost text');
+await new Promise(requestAnimationFrame);
+assert(all('.nbDepthOpen').length===2&&q('.nbProofSquare'),'Draft changed proof markers');
+box().blur();
+assert(stored(6)===lines[5]+extra,'Nested proof draft lost input on blur');
 return {typing:true,arrows:true,selection:true,deletion:true,depths:true,equivalent:true,sourceSpace:true}

@@ -128,8 +128,8 @@ function openTheoryComplexity(){
    const reading=await request.promise;
    if(closed)return;
    if(!current()){ADAArgumentChart.close();blink('The manuscript changed. Reopen Complexity.');return}
+   if((scoresVisible||active.displays.depthClasses)&&viewScores?.result!==reading.result)showMeasuredScores(reading);
    if(active.displays.depthClasses){
-     if(viewScores?.result!==reading.result)showMeasuredScores(reading);
      const numbering=displayNumbering(meta);
      for(const i of items){
        const r=meta[i];

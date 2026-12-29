@@ -82,6 +82,15 @@ change('#languageMode','notebook');
 const box=()=>q('.nbType'),paper=()=>all('.nbPaper>svg').map(n=>n.textContent).join('');
 await until(()=>q('.nbHit[data-line="8"]')||q('.nbNotice'),30000);
 assert(!q('.nbNotice'),q('.nbNotice')?.innerText);
+// A proof draft owns the live text until the typing queue commits it.
+// Check the keystroke immediately, then compare the shared manuscript.
+async function checkDraft(n,expected,message){
+ const node=box();
+ assert(node?.dataset.line===String(n)&&node.textContent===expected,message+' (draft '+node?.textContent+')');
+ await until(()=>stored(n)===expected);
+ assert(box()===node&&node.textContent===expected&&document.activeElement===node,
+   'Committing line '+n+' disturbed the active draft')
+}
 function checkNotebookMargin(){
  assert(q('.nbPaper .nbRight')&&!q('.nbRight .argumentDepths,.nbRight .argumentDepth'),
    'Proof depth numbers appeared in the Notebook margin')
@@ -93,7 +102,7 @@ await until(()=>box()?.dataset.line==='5');
 assert(box().textContent.startsWith('Proof. ')&&!box().textContent.includes('Proof. Proof.'),'Duplicated proof heading');
 getSelection().collapse(box().firstChild,box().textContent.length);
 document.execCommand('insertText',false,' ');
-assert(stored(5)===lines[4]+' ','Editing a proof changed its explicit opener');
+await checkDraft(5,lines[4]+' ','Editing a proof changed its explicit opener');
 key(box(),'Escape');
 q('.nbHit[data-line="8"]').click();
 await until(()=>box()?.dataset.line==='8');
@@ -103,7 +112,7 @@ function erase(){if(key(box(),'Backspace'))document.execCommand('delete')}
 erase();assert(stored(8)==='--Q(a).','Notebook did not reveal hyphens '+stored(8));
 erase();assert(stored(8)==='-Q(a).','Notebook did not delete raw hyphen');
 document.execCommand('insertText',false,'- ');
-assert(stored(8)===lines[7],'Cannot restore notebook bullet '+stored(8));
+await checkDraft(8,lines[7],'Cannot restore notebook bullet');
 getSelection().collapse(box().firstChild,box().textContent.length);
 key(box(),'Enter');
 await until(()=>box()?.dataset.line==='9');
@@ -111,7 +120,7 @@ function type(text){for(const s of text)document.execCommand('insertText',false,
 type('- ');
 await until(()=>paper().split(/[•∙]/).length===4);
 type('P(a).');
-assert(stored(9)==='- P(a).','New list item became prose or a display '+stored(9));
+await checkDraft(9,'- P(a).','New list item became prose or a display');
 await until(()=>paper().split(/[•∙]/).length===4);
 getSelection().collapse(box().firstChild,2);
 erase();assert(stored(9)==='-P(a).','New bullet is not reversible');
@@ -119,13 +128,14 @@ erase();assert(stored(9)==='P(a).','Failed to leave list mode '+stored(9)+' box 
 getSelection().collapse(box().firstChild,box().textContent.length);
 key(box(),'Enter');await until(()=>box()?.dataset.line==='10');
 type('\\+ Notice P(a). \\- Then Q(a).');
-assert(stored(10)==='\\+ Notice P(a). \\- Then Q(a).','Depth markers lost on input');
+await checkDraft(10,'\\+ Notice P(a). \\- Then Q(a).','Depth markers lost on input');
 await until(()=>all('.nbPaper .nbDepthOpen').length===2&&all('.nbPaper .nbDepthClose').length===2);
 checkNotebookMargin();
 getSelection().collapse(box().firstChild,box().textContent.length);
 key(box(),'Enter');await until(()=>box()?.dataset.line==='11');
 type('Consider P(a).');
-assert(stored(11)==='Consider P(a).'&&box().dataset.kind==='proof','New starter became prose');
+assert(box().dataset.kind==='proof','New starter became prose');
+await checkDraft(11,'Consider P(a).','New starter changed the sentence');
 const original=view.state.doc.toString();
 change('#languageMode','source');
 await until(()=>glyphs()==='▪▫▪▫'&&bullets().length===2);

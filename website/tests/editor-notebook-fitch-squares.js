@@ -70,7 +70,8 @@ async function inspect(kind,index){
 }
 async function close(){
  q(dialog+' .leoFitchClose').click();
- await until(()=>!q(dialog)&&visible());
+ // Wait for the close handler to remove the dialog and restore the caret.
+ await until(()=>!q('.leoFitchDialog')&&visible());
  assert(view.state.doc.toString()===original&&mode.value==='notebook','Inspecting a proof edited the manuscript or changed modes')
 }
 const outer=['Assume P(a).','Suppose Q(a).','Suppose R(a).','Conclude R(a).','Conclude Q(a).','Then P(a).'];
@@ -117,6 +118,10 @@ const unchecked=await inspect('ProofStart',0);
 check(unchecked,outer,'pending');
 assert(unchecked.some(r=>r.text.includes('Keep the two conditions')&&r.state==='note'),'Comment treated as a deduction');
 await close();
+// Inside a proof Run intentionally checks only that argument. Move the
+// caret to Formulators so all three proofs receive fresh verdicts.
+q('.nbHit[data-line="2"]').click();
+await until(()=>q('.nbType')?.dataset.line==='2');
 q('#run').click();
 await until(()=>idle()&&all('.nbVerdict[data-state="confirmed"]').length===2&&q('.nbVerdict[data-state="invalid"]')&&visible(),30000);
 

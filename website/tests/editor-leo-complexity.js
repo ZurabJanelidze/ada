@@ -6,6 +6,12 @@ const idle=()=>q('#stopCompute')?.disabled;
 await until(()=>q('.cm-content')&&idle()&&!q('#editorSplash'),30000);
 for(const id of ['autoRecheck','insertSteps'])if(q('#'+id)?.getAttribute('aria-checked')==='true')q('#'+id).click();
 const cm=q('.cm-content'),view=cm.cmView?.view||cm.cmView?.rootView?.view||cm.cmTile?.root?.view;
+const scans=[],post=Worker.prototype.postMessage;
+Worker.prototype.postMessage=function(packet,...rest){
+ if(packet?.id==='structure'&&packet.lines[0]?.includes('Principles'))scans.push('structure');
+ if(packet?.plan?.stepUses&&packet.plan.lines[0]?.includes('Principles'))scans.push('scores');
+ return post.call(this,packet,...rest)
+};
 const source=[
  'Theory 1 (Principles).',
  'Theorem 1.1 (reflexivity of equality). For any x, x=x.',
@@ -21,6 +27,8 @@ const mode=q('#languageMode');mode.value='notebook';mode.dispatchEvent(new Event
 const button=line=>q('.nbRight[data-line="'+line+'"] .nbVerdict');
 const state=line=>button(line)?.dataset.state;
 await until(()=>button(2)&&button(4));
+await wait(1100);
+assert(!scans.length,'Opening Leo started a full manuscript scan '+scans);
 if(q('#showTheoryScores').getAttribute('aria-checked')!=='true')q('#showTheoryScores').click();
 const raw=()=>view.state.doc.toString();
 const margin=line=>q('.nbRight[data-line="'+line+'"] .nbTheoryScore')?.textContent;
@@ -54,13 +62,15 @@ async function confirm(line){
  assert(state(line)==='confirmed',button(line).title)
 }
 const initial=await chart();
+assert(scans.includes('scores'),'The explicit chart never measured the draft');
 assert(raw()===source&&claims.every(line=>state(line)==='unchecked'),
  'Measuring changed the manuscript or confirmed a proof');
 for(const line of claims)await confirm(line);
 assert(JSON.stringify(await chart())===JSON.stringify(initial),'Manual confirmation altered the scores');
 
-// An extra valid deduction changes only the second proof. Leave automatic
-// checking off and wait for the Notebook to update without opening a dialog.
+// An extra valid deduction changes only the second proof. Saved display
+// choices must not replay the draft while waiting for a manual refresh.
+scans.length=0;
 q('.nbHit[data-line="5"]').click();
 await until(()=>q('.nbType')&&document.activeElement===q('.nbType'));
 const field=q('.nbType'),at=field.textContent.indexOf('Since');
@@ -69,12 +79,14 @@ getSelection().collapse(field.firstChild,at);
 assert(document.execCommand('insertText',false,'Conclude x=x. '),'Cannot edit the proof');
 const edited=source.replace('Since','Conclude x=x. Since');
 await until(()=>raw()===edited);
-try{await until(()=>/^C[\d.]+ D[\d.]+$/.test(margin(4))&&
- Number(margin(4).split(' ')[0].slice(1))>initial[1].c,20000)}
-catch{throw Error('The edited proof never received its new margin scores. Got '+margin(4))}
+await wait(1200);
+assert(!scans.length,'Editing a proof started a full manuscript scan '+scans);
+assert(margin(4)==='C– D–'&&q('.nbRight[data-line="4"] .nbTheoryScore').title.includes('Theory → Complexity'),
+ 'Scores should invite a refresh instead of measuring in the background. Got '+margin(4));
 const next=await chart();
 assert(next[0].c===initial[0].c&&next[1].c>initial[1].c,'The wrong proof changed complexity');
 assert(state(2)==='confirmed'&&state(4)==='review','Measuring changed confirmation status');
 await confirm(4);
 assert(JSON.stringify(await chart())===JSON.stringify(next)&&raw()===edited,'Stale scores or changed text after reconfirming');
+Worker.prototype.postMessage=post;
 return {initial,edited:next}

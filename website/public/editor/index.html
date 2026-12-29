@@ -142202,6 +142202,7 @@ function otherRevision(d){
 function captureDraft(){
  currentProofView();
  active.source=editor.state.doc.toString();
+ saveLeoDepthLabels(editor.state.doc);
  active.folds=[];
  try{foldedRanges(editor.state).between(0,editor.state.doc.length,from=>active.folds.push(editor.state.doc.lineAt(from).number));
  active.folds=foldLines(active.folds,editor.state.doc)
@@ -142731,6 +142732,7 @@ function currentNums(prefix=''){
 const stepNumberCache=new WeakMap();
 function stepRole(step){
  const prefix=step.mark?.role;
+ if(step.unread&&prefix&&prefix!=='Argument')return prefix;
  if(step.argumentInput&&step.cmd==='goal')return 'Goal';
  if(!step.cmd&&step.mark)return prefix==='Argument'?'Conclusion':prefix||'Step';
  // A partial command such as “Ass” parses as a bare conclusion.
@@ -143825,6 +143827,7 @@ function changedFrom(tr){
  return tr.startState.doc.lineAt(from).number-1
 }
 function changedStructure(tr){
+ if(leoArgumentInput())leoPaperDocs.add(tr.newDoc);
  return docMaps.get(tr.newDoc)||nbLocalStructure(tr)||structure(tr.newDoc,false,structure(tr.startState.doc),changedFrom(tr))
 }
 // An independent argument starts a document or follows a closed root.
@@ -145557,6 +145560,10 @@ const easyLead=/^\s*The\s+proof\s+is\s+easy\b/i;
 const restLead=/^\s*(?:This|The)\s+rest\s+is\s+easy\b/i;
 const restHelp='Finish this proof using the steps already checked. Add “by” to suggest earlier results.';
 const easyHelp='Compute the whole proof. End with a full stop or add “by” and one or more earlier results.';
+// Opening the paper needs sentence spans, labels, list/depth glyphs and
+// the two proof boundaries. Keep that index separate from interpreting
+// the clauses. Imported, exported and explicitly checked plans stay exact.
+const leoPaperDocs=new WeakSet();
 function paragraphAt(doc,start,claim,ops,leo=leoArgumentInput()){
  let automatic=false,hasStep=false;
  let end=start-1,closed=false,started=false,through=start,trailing=-1;
@@ -145627,11 +145634,14 @@ function paragraphAt(doc,start,claim,ops,leo=leoArgumentInput()){
  if(leo){
    const first=parts.find(row=>row.some(s=>!s.comment))?.find(s=>!s.comment);
    if(first?.text==='Proof.')first.argumentMarker='header'
-   leoArgumentEntries(parts);
-   leoExpandCompounds(parts);
+   if(!leoPaperDocs.has(doc)){
+     leoArgumentEntries(parts);
+     leoExpandCompounds(parts)
+   }
    manualDepth=parts.some(row=>row.some(s=>s.argumentMarker));
  }
- return {start,end,claim,closed,automatic,parts,ops,leo,manualDepth,steps:[],levels:[],seq:0,headings:0,attached:claim>=0,interrupted:!closed&&end<doc.lines-1}
+ const paper=leo&&leoPaperDocs.has(doc);
+ return {paper,unread:paper,start,end,claim,closed,automatic,parts,ops,leo,manualDepth,steps:[],levels:[],seq:0,headings:0,attached:claim>=0,interrupted:!closed&&end<doc.lines-1}
 }
 const choiceLead=/^\s*We\s+can\s+let\b/i;
 const choiceHelp='Ask ADA to prove that a fresh witness satisfies the condition in this scope.';
@@ -145752,7 +145762,7 @@ function newStep(group,item,physical,ops,rows){
    if(!levels.length)malformed='There is no open subproof to leave with “Next,”.';
    else{leave(true);exits++}
  }
- const regulation=group.leo&&leoArgumentPhrase(raw,group,item,mark,rows);
+ const regulation=group.leo&&!group.unread&&leoArgumentPhrase(raw,group,item,mark,rows);
  const goal=regulation?.goal;
  if(item.argumentError||regulation?.error)malformed=item.argumentError||regulation.error;
  if(regulation?.phrase){
@@ -145909,6 +145919,7 @@ function newStep(group,item,physical,ops,rows){
    comment:item.comment||exitNote,announcement,exitNote,claim:group.claim};
  if(group.leo){
    step.argumentInput=true;
+   if(group.unread)step.unread=true;
    if(regulation?.leoLead)step.leoLead=regulation.leoLead;
    if(item.referenceEnd)step.referenceEnd=item.referenceEnd;
    if(item.compound){step.compound=item.compound;step.argumentProse=true}
@@ -146376,6 +146387,7 @@ function expandNamingProofs(doc,settings,foldOwner){
  const tr=EditorState.create({doc}).update({changes}),edits=[];
  if(foldOwner)loadedNames.set(foldOwner,changes.map(edit=>
    tr.newDoc.lineAt(tr.changes.mapPos(edit.from,-1)).number-1));
+ if(leoPaperDocs.has(doc))leoPaperDocs.add(tr.newDoc);
  const next=structure(tr.newDoc).rows;
  renumberReferences(tr,next,edits);
  if(Array.isArray(foldOwner?.folds))
@@ -149239,6 +149251,7 @@ function openLeoFitch(i,ordinal){
  const doc=editor.state.doc,rows=structure(doc).rows,row=rows[i];
  if(!row)return;
  let group=row.paragraph||row.proofGroup;
+ leoPaperGroup(rows,group);
  // Older numbered proofs use a physical source row for every step.
  if(!group&&row.cmd==='proof'&&ordinal<0){
    const end=row.end>i?row.end:i,steps=[];
@@ -149312,6 +149325,10 @@ function nbLeoInkControl(){
    if(edit&&document.activeElement!==edit.node){
      edit.node.focus({preventScroll:true});
      if(edit.savedSelection)nbSelect(edit.node,...edit.savedSelection)
+   }
+   if(enabled&&Number.isInteger(edit?.key)){
+     const rows=structure(editor.state.doc).rows;
+     leoPaperGroup(rows,rows[edit.key]?.paragraph)
    }
    notebook?.updateMargins()
  });
@@ -149407,7 +149424,7 @@ function nbPaintLeoReading(book,rows,pages){
  const scopes=new Map();
  for(const page of pages)for(const r of page.regions){
    const row=rows[r.key],group=row?.paragraph;
-   if(!group?.leo||!r.block||cache.printed.has(r.block))continue;
+   if(!group?.leo||group.unread||!r.block||cache.printed.has(r.block))continue;
    if(!scopes.has(group))scopes.set(group,stepContext(rows,group));
    nbLeoParagraph(book.places.get(r.key),row,scopes.get(group));
    cache.printed.add(r.block)
@@ -149415,6 +149432,7 @@ function nbPaintLeoReading(book,rows,pages){
 }
 
 function buildFitch(view,group,pos,range){
+ leoPaperGroup(structure(view.state.doc).rows,group);
  const meta=structure(view.state.doc).rows,scope=group.numbered?meta:stepContext(meta,group);
  const claim=group.attached?meta[group.claim]:null;
  const wrapper=el('div','fitchBlock'),page=el('section','fitchPage'),state=el('span','fitchStatus');
@@ -153155,7 +153173,7 @@ function mapCommentEdit(tr){
    if(candidate&&formalText(old,a,b)!==formalText(doc,c,d))candidate=false
  });
  if(!candidate)return null;
- const layout=meta=>localLayout(meta,checkingPlan({meta}));
+ const layout=meta=>leoDisplayLayout(meta);
  const prior=layout(structure(old).rows),next=layout(changedStructure(tr).rows);
  const diff=compareLocal(prior,next);
  if(diff.statements.size||diff.proofs.size||diff.removed.size)return null;
@@ -153838,6 +153856,188 @@ function leoRememberInput(tr){
  else delete settings.leoAuthored
 }
 
+function leoPaper(doc){
+ if(leoArgumentInput())leoPaperDocs.add(doc);
+ return doc
+}
+// The paper can be painted before Leo has interpreted a single clause.
+// Keep prose between symbolic terms from being swallowed by an infix
+// template. This is typography only, with no inferred rules or reasons.
+function leoPaperMarks(text,marks,env){
+ if(!/\b(?:substitut|replac)\w*\b/i.test(text))return marks;
+ const words=leoReadingWords(text),pins=env?.pins||env?.tokens;
+ if(pins)leoProtectPins(text,words,pins);
+ const result=marks.slice();
+ for(const {text:word,from,to,keep} of words){
+   if(!keep&&/^(?:substitut(?:e|ing|ion)|replac(?:e|ing|ement)|use|using|by|with|for|of|in|into|to|the|place|first|second|third|fourth|fifth|last|occurrence|obtain|get|give|yield|derive|then|now|we|can|since|from|applying)$/i.test(word))
+     result.push({from,to,cls:'proofWord leoInstruction'})
+ }
+ return result
+}
+function leoPaperGroup(rows,g){
+ if(!g?.unread)return;
+ // Explicit actions (Fitch, tree, check) can overtake an idle job.
+ const parts=g.parts.map(row=>row.map(item=>({...item})));
+ leoArgumentEntries(parts);
+ leoExpandCompounds(parts);
+ // Explicit requests must see every clause before returning.
+ const reading=leoReadingRows(rows,g,parts);
+ while(!reading.next().done){}
+}
+function* leoReadingRows(rows,g,parts){
+ if(!g.unread||rows[g.start]?.paragraph!==g||rows[g.end]?.paragraph!==g)return;
+ // Build in isolation. No half-built list of steps is visible to a caret,
+ // a pending confirmation or an undo snapshot if parsing is interrupted.
+ const first=rows[g.start],frame={...first.cursor.top};
+ frame.count--;
+ if(!g.attached)frame.step--;
+ const fresh={start:g.start,end:g.end,claim:g.claim,closed:g.closed,automatic:g.automatic,
+   ops:first.ops,leo:true,manualDepth:g.manualDepth,steps:[],levels:[],seq:0,headings:0,
+   attached:g.attached,naming:g.naming,interrupted:g.interrupted,parts};
+ const next=rows.slice(0,g.start);
+ for(let i=g.start;i<=g.end;i++){
+   const r=rows[i],c=r.cursor;
+   addParagraphRow(fresh,r.line,frame,r.root,c.section,c.maxDigits,c.closed,r.depth-1,next);
+   if(i<g.end)yield
+ }
+ // The screen and the proof controls keep references to these exact
+ // groups and rows. Only install derived properties, never change the doc.
+ stepNumberCache.delete(g);
+ Object.assign(g,fresh,{unread:false});
+ for(let i=g.start;i<=g.end;i++){
+   const row=rows[i];
+   Object.assign(row,next[i],{paragraph:g,cursor:row.cursor})
+ }
+}
+
+// A display plan is only a list of claims and their manuscript ranges.
+// It cannot be passed to a checker. Its proof bodies use manuscript text
+// so an untouched proof stays comparable before and after it is inspected.
+const leoPaperLayouts=new WeakMap();
+function leoDisplayLayout(rows){
+ if(!leoArgumentInput()||!rows.some(r=>r.paragraph?.paper))return localLayout(rows,checkingPlan({meta:rows}));
+ let layout=leoPaperLayouts.get(rows);
+ if(!layout){
+   const plan=proofPlan(rows,true,undefined,true);
+   layout=localLayout(rows,plan);
+   layout.paper=true;
+   leoPaperLayouts.set(rows,layout)
+ }
+ return layout
+}
+function leoDisplayBase(base,layout){
+ if(!layout.paper||base.layout.paper)return base;
+ const paper=leoDisplayLayout(base.layout.meta);
+ if(paper.units.length!==base.layout.units.length||
+    paper.units.some((u,i)=>u.claim!==base.layout.units[i].claim))return base;
+ return {...base,layout:paper}
+}
+// These fingerprints only filter existing workspace receipts during a
+// passive save. The verifier never consumes them as confirmations.
+function leoReceiptKeys(view,record){
+ const {paper,plan,units}=view.layout;
+ if(!paper)view.receiptKeys=units.map(u=>view.states[u.index]==='confirmed'?
+   proofFingerprint(u.at.map(k=>[String(plan.numbers[k]),plan.lines[k]])):null);
+ if(view.receiptKeys?.some(Boolean)&&headerJSON({...record,paperReceipts:view.receiptKeys}).length<=2000000)
+   record.paperReceipts=view.receiptKeys
+}
+// Bind an existing display verdict to the exact manuscript that produced it.
+function leoDisplaySource(layout){
+ return proofFingerprint([active.displays.groupedConjunction===true,layout.meta.map(r=>r.line.text)])
+}
+function leoSavedDisplay(layout,record){
+ if(!layout.paper)return false;
+ if(record.paperSource)return record.paperSource===proofFingerprint([record.seal,leoDisplaySource(layout)]);
+ const saved=active.displays.writerProofs;
+ if(!Array.isArray(saved?.confirmed)||saved.source!==depthDisplaySource(layout.meta))return false;
+ const confirmed=new Set(saved.confirmed);
+ return record.codes.length===layout.units.length&&layout.units.every(u=>
+   (record.codes[u.index]==='c')===confirmed.has(layout.meta[u.claim].stamp))
+}
+
+// Use the same catalogue and parser in the worker and in the synchronous
+// path for explicitly requested inspections. No theory, imports, editor
+// state or other proof is copied to the worker.
+function leoClauseWorker(){
+ const constants={roleMarker,commandPattern,nextLead,siblingLead,leoRecapLead,leoGoalWord};
+ const source=Object.entries(constants).map(([name,value])=>'const '+name+'='+value+';').join('\n')+'\n'+
+   [leoStarter,leoGoalLead,leoArgumentEntries,leoReasonMask].join('\n')+'\n'+
+   "// Leo's input catalogue is shared by the editor, workers and command\n// reference. Words in a clause are read independently of its position.\n// A leading reason starts a new entry even after a series of assumptions.\nconst leoArgumentRules=Object.freeze({\n assume:['Assume','Suppose','Consider','Let','Case'],\n conclude:['Then','Notice','Therefore','Hence','This','We','It','So','Conclude','Thus','Deduce','Similarly','Define'],\n reason:['By','From']\n});\nfunction leoLeadPattern(...variants){\n return new RegExp('^(?:'+variants.map(v=>v.source).join('|')+')\\\\b','i')\n}\n// A modal or sequencing word has no proof role by itself. Read it only\n// together with a verb. The second verb may share the first one's subject,\n// as in “We first suppose ... and then conclude ...”.\nfunction leoClauseVerb(verb,conditional=false){\n const sequence=/(?:(?:first(?:ly)?|initially|next|then|now|finally|lastly|subsequently|afterwards?|thus|therefore|hence|so|consequently|accordingly|as\\s+a\\s+result|in\\s+particular|to\\s+begin\\s+with)[,:]?\\s+)?/;\n const subject=/(?:(?:we|i|one|let\\s+us|let['’]s)\\s+)?/;\n const modifiers=/(?:(?:can|could|may|might|must|shall|should|will|would|are\\s+able\\s+to|have\\s+to|first(?:ly)?|next|then|now|finally|also|further|moreover|initially|subsequently|therefore|thus|hence|consequently|immediately|directly|clearly|necessarily|simply|temporarily|freely|safely|in\\s+turn)\\s+){0,5}/;\n return new RegExp((conditional?/(?:if\\s+(?=we\\s|i\\s|one\\s))?/.source:'')+\n   sequence.source+subject.source+modifiers.source+verb.source)\n}\n\n// Each family has a human-readable list of cues, a specimen and the\n// actual lead patterns. Compile once per role, in order of precedence.\n// Longer instructions such as “by assuming” precede a generic “by”.\nconst leoClauseForms=[\n ['assume','Assume, suppose, presume, consider or take as given','We first suppose we have any x',\n   leoClauseVerb(/(?:assume|suppose|presume|consider|take\\s+as\\s+given)(?:\\s+(?:first|now|also|further|moreover))?(?:\\s+that)?/,true)],\n ['assume','Assuming, supposing or presuming','Assuming that P(a)',\n   /(?:(?:by|on|upon|while|after|when|also)\\s+)?(?:(?:first|initially|temporarily|simply)\\s+)?(?:assuming|supposing|presuming)(?:\\s+(?:also|further|now|that))?(?:\\s+that)?/],\n ['assume','Under an assumption, premise, condition or hypothesis','Under the assumption that P(a)',\n   /(?:working\\s+)?(?:under|with|on|from|given|based\\s+on|starting\\s+from|subject\\s+to|making|using|taking)\\s+(?:(?:an?|the|our|this|additional|further)\\s+)*(?:assumption|hypothesis|premise|supposition|condition)(?!\\s+\\d+\\b)(?:\\s+(?:that|of))?/],\n ['assume','Taking a fact as given','Taking P(a) as given',\n   /(?:by\\s+)?taking\\s+(?:it\\s+)?as\\s+given(?:\\s+that)?/,\n   /(?:by\\s+)?taking(?=\\s+\\S[^,;]*?\\s+as\\s+(?:given|an?\\s+(?:assumption|hypothesis|premise))\\b)/],\n ['assume','Given, granted or provided','Given P(a)',\n   /(?:granted|provided)(?:\\s+that)?/,\n   /(?:given|(?:if\\s+)?we\\s+are\\s+given)(?:\\s+that)?/],\n ['assume','Let or case','Let x be any',\n   /let(?!\\s+us\\b|['’]s\\b)/,\n   /case(?:\\s+\\d+(?=:))?/],\n ['goal','Goal, aim or objective','Our goal is to prove Q(a)',\n   /(?:(?:then|now|next|finally)[,:]?\\s+)?(?:(?:our|my|the|a|this)\\s+)?(?:(?:next|new|current|remaining)\\s+)?(?:goal|aim|objective)\\s+(?:here\\s+)?(?:is|will\\s+be)(?:\\s+now)?(?:\\s+to)?(?:\\s+(?:show|prove|establish|obtain|derive|demonstrate|verify|deduce|conclude|check))?(?:\\s+that)?/],\n ['goal','Want, wish, try, seek, need, intend, hope or would like','We wish to show Q(a)',\n   leoClauseVerb(/(?:want|wish|aim|try|would\\s+like|need|seek|intend|hope)(?:\\s+to)?(?:\\s+(?:show|prove|establish|obtain|derive|demonstrate|verify|deduce|conclude|check))?(?:\\s+that)?/)],\n ['goal','To prove, show or establish','To prove Q(a)',\n   /(?:(?:it\\s+)?remains\\s+|in\\s+order\\s+)?to\\s+(?:show|prove|establish)(?:\\s+that)?/],\n ['conclude','Gives, yields, giving, yielding or resulting in after a deduction','Yielding y=x',\n   /(?:(?:thereby|thus|hence)\\s+)?(?:gives|yields|giving|yielding|producing|resulting\\s+in)(?:\\s+us)?/],\n ['conclude','To get, obtain, infer or deduce after a deduction','To obtain y=x',\n   /to\\s+(?:get|obtain|infer|deduce|derive|conclude|yield|give|produce|establish)(?:\\s+that)?/],\n ['conclude','Get, obtain, deduce, infer, derive, see, conclude, notice or establish','We can conclude Q(a)',\n   leoClauseVerb(/(?:get|obtain|deduce|infer|derive|find|see|conclude|know|notice|observe|establish|arrive\\s+at|show|prove|demonstrate|verify)(?:\\s+that)?/)],\n ['conclude','We have or I have','We clearly have y=y',\n   /(?:(?:then|thus|therefore|hence|so|consequently|accordingly|as\\s+a\\s+result|in\\s+particular|now|finally)[,:]?\\s+)?(?:we|i)\\s+(?:(?:can|may|now|also|then|thus|immediately|therefore|hence|directly|clearly|must|necessarily)\\s+)*have(?:\\s+that)?/],\n ['conclude','It follows, it is clear, evident or immediate','It follows that Q(a)',\n   /(?:then\\s+|thus\\s+|hence\\s+|therefore\\s+|so\\s+)?it\\s+(?:(?:now|then|therefore|immediately|clearly)\\s+)*(?:follows(?:\\s+directly)?|is\\s+(?:clear|evident|immediate))(?:\\s+that)?/],\n ['conclude','This gives, yields, implies, entails or means','This yields Q(a)',\n   /(?:this|that|which)\\s+(?:(?:then|now|also|immediately)\\s+)?(?:gives(?:\\s+us)?|yields|implies|entails|means|establishes|leads\\s+to)(?:\\s+that)?/],\n ['conclude','This shows or proves','This shows that Q(a)',\n   /this\\s+(?:shows|proves)(?:\\s+that)?/],\n ['conclude','The conclusion, result or consequence is','The conclusion is Q(a)',\n   /the\\s+(?:conclusion|result|consequence)\\s+is(?:\\s+that)?/],\n ['conclude','Then, thus, hence, therefore, consequently or so','Therefore, Q(a)',\n   /(?:then|thus|hence|therefore|consequently|so)(?:\\s+that)?/],\n ['reason','In a statement, replace or substitute','In y=y, replace the second y with x',\n   /in(?=\\s+[^,;]+[,;]\\s+(?:(?:we|now|by)\\s+)*(?:replac(?:e|ing)|substitut(?:e|ing))\\b)/],\n ['reason','By substitution of or by replacement of','By substitution of x for the second y in y=y',\n   /(?:by\\s+)?(?:the\\s+)?(?:substitution|replacement)\\s+of/],\n ['reason','Substitute a term or replace an occurrence','Now, substitute x in the place of the second y in y=y',\n   leoClauseVerb(/(?:substitute|replace)/)],\n ['reason','By or from','By Theorem 1.1',\n   new RegExp(leoArgumentRules.reason.join('|'))],\n ['reason','Using, via, since, because, through or as a result of','Since P(a)',\n   /using|via|since|because|through|as\\s+(?:a\\s+(?:result|consequence)\\s+of|in)/],\n ['reason','According to, due to, based on or following from','According to Axiom 1.2',\n   /(?:according|due|owing|thanks)\\s+to|(?:based|relying)\\s+on|(?:as\\s+)?(?:it\\s+)?follows\\s+from/],\n ['reason','In view of, on the basis of or with the help of','In view of Axiom 1.2',\n   /in\\s+(?:view|light|consequence)\\s+of|on\\s+(?:account|the\\s+basis)\\s+of|with\\s+the\\s+(?:help|aid)\\s+of/],\n ['reason','Applying, invoking, citing or restating','Applying Axiom 1.2',\n   /applying|invoking|appealing\\s+to|citing|repeating|reiterating|restating/],\n ['reason','Apply, use, cite or restate','Apply Axiom 1.2',\n   /apply|use|invoke|cite|repeat|restate|speciali[sz]e|instantiate/],\n ['reason','Substituting, replacing, instantiating or specialising','Substituting a for x in Theorem 1.1',\n   /substituting|replacing|instantiating|speciali[sz]ing/],\n];\nconst leoClauseLeads=['assume','goal','conclude','reason'].map(role=>[\n role,leoLeadPattern(...leoClauseForms.filter(f=>f[0]===role).flatMap(f=>f.slice(3)))\n]);\nconst leoRoleNames={assume:'Assumption',conclude:'Conclusion',goal:'Goal',reason:'Reason'};\nconst leoLabelForms=['assume','conclude','goal'].map(role=>[role,leoRoleNames[role]]);\nconst leoLabelText='\\\\((?:'+leoLabelForms.map(([,name])=>name).join('|')+')(?:[ \\\\t]+[1-9]\\\\d*)?\\\\)';\nconst leoClauseLabel=new RegExp('^(?:'+leoLabelText+'|\\\\[[\\\\d.]*\\\\])\\\\s*','i');\nconst leoEndLabel=new RegExp('\\\\s*'+leoLabelText+'$','i');\n// A bare statement needs evidence of a clause boundary. The two\n// positions share the same reason vocabulary and the same checker.\nconst leoCitationWords=[...leoArgumentRules.reason,'Using','Via','Applying','Invoking','Citing'];\nconst leoCitationLead=new RegExp('^(?:'+leoCitationWords.join('|')+')$','i');\nconst leoCitationTail=new RegExp('\\\\s+('+leoCitationWords.join('|')+')\\\\s+(?=\\\\S)','i');\n// A standalone command can have additional syntax for proof search,\n// witnesses, declarations or direct deductions. Leave these to the\n// original readers. Other single clauses use their compound meanings.\nconst leoMethodResult=/^(?:to\\s+|(?:(?:thereby|thus|hence)\\s+)?(?:gives|yields|giving|yielding|producing|resulting)\\b)/i;\nfunction leoStandaloneClause(role,lead,text){\n if(!lead||leoRecapLead.test(text))return false;\n if(role==='reason')return true;\n if(role==='assume')return !/^(?:let|case|consider|assume|suppose)(?:\\s+that)?$/i.test(lead)&&\n   !/^Assume(?:\\s+that)?\\s+(?:we are given|further|furthermore|moreover)\\b/i.test(text);\n if(role==='goal')return !/^Goal\\b/i.test(text)&&!leoGoalLead(text);\n if(role!=='conclude'||leoMethodResult.test(lead))return false;\n if(/^We (?:prove|have shown|(?:therefore )?conclude)\\b|^Conclude\\b|^This gives a contradiction|^We obtain a contradiction/.test(text))return false;\n if(/^(?:we|i)\\s+.+\\s+have(?:\\s+that)?$/i.test(lead)||leoSequentialConclusion.test(lead))return true;\n return !/^(?:We (?:have|obtain|see|know|find|deduce|notice|get|infer|derive|observe)|This (?:gives|yields|shows|implies|means)|It (?:follows|is clear|is evident)|Then|Thus|Therefore|Hence|So|Notice|Deduce)(?:\\s+that)?$/i.test(lead)\n}\nconst leoMethodTemplates=[\n ['Substitution → Conclusion','Now, substitute x in the place of the second y in y=y to obtain y=x.'],\n ['Substitution yielding a result','Substituting x for the second y in y=y yields y=x.'],\n ['Replacement → Conclusion','In y=y, replace the second y with x to obtain y=x.'],\n ['Conclusion → First occurrence','Then y=x by substituting y in the place of the first x in x=x.'],\n ['Conclusion → Substitution','We obtain y=x by substitution of x for the second y in y=y.'],\n ['Conclusion → Replacement','We obtain y=x by replacing the second occurrence of y in y=y with x.']\n];\nconst leoBareTemplates=[\n ['reason conclude','By Theorem 1.1, y=y.','From Theorem 1.1, y=y.','Applying Theorem 1.1, y=y.'],\n ['conclude reason','y=y by Theorem 1.1.','y=y from Theorem 1.1.','y=y using Theorem 1.1.']\n];\n// Keys describe manuscript order. A label attaches to its step and never\n// consumes a checker line. Reasons attach to the claim, or hint at a goal.\nconst leoSentenceTemplates={\n 'reason':'Applying Axiom 1.2.',\n 'assume reason':'Assuming P(a), apply Axiom 1.2.',\n 'reason assume':'Apply Axiom 1.2 assuming P(a).',\n 'assume conclude':'Assuming P(a), we get Q(a).',\n 'conclude assume':'We get Q(a) by assuming P(a).',\n 'reason conclude':'By Axiom 1.2, we have Q(a).',\n 'conclude reason':'We have Q(a) from Axiom 1.2.',\n 'assume conclude reason':'Assuming P(a), we get Q(a) by Axiom 1.2.',\n 'assume reason conclude':'Assuming P(a), by Axiom 1.2 we get Q(a).',\n 'reason assume conclude':'By Axiom 1.2, assuming P(a), we get Q(a).',\n 'reason conclude assume':'By Axiom 1.2, we get Q(a) assuming P(a).',\n 'conclude assume reason':'We get Q(a) by assuming P(a) since Axiom 1.2.',\n 'conclude reason assume':'We get Q(a) by Axiom 1.2 under the assumption that P(a).',\n 'reason conclude reason':'Since P(a), we get Q(a) by Axiom 1.2.',\n 'assume goal':'Assuming P(a), our goal is to prove Q(a).',\n 'goal assume':'Our goal is to prove Q(a) under the assumption that P(a).',\n 'goal reason':'Our goal is to prove Q(a) by Axiom 1.2.',\n 'reason goal':'Using Axiom 1.2, our goal is to prove Q(a).',\n 'assume goal reason':'Assuming P(a), our goal is to prove Q(a) by Axiom 1.2.',\n 'assume reason goal':'Assuming P(a), using Axiom 1.2, our goal is to prove Q(a).',\n 'reason assume goal':'Using Axiom 1.2, assuming P(a), our goal is to prove Q(a).',\n 'reason goal assume':'Using Axiom 1.2, our goal is to prove Q(a) assuming P(a).',\n 'goal assume reason':'Our goal is to prove Q(a) assuming P(a), using Axiom 1.2.',\n 'goal reason assume':'Our goal is to prove Q(a) by Axiom 1.2 assuming P(a).'\n};\n\n// A sentence has a manuscript order and a proof order. Keep the actual\n// spans in both. No expression is ever copied into a second assumption.\nfunction leoSourceSteps(row){\n const steps=row.steps;\n return steps?.some((s,i)=>i&&s.from<steps[i-1].from)?steps.slice().sort((a,b)=>a.from-b.from):steps\n}\n\nfunction leoClauseAt(source,mask,start){\n let from=start;\n const label=source.slice(from).match(leoClauseLabel);\n if(label)from+=label[0].length;\n const tail=mask.slice(from);\n for(const [role,pattern] of leoClauseLeads){\n   const m=pattern.exec(tail);\n   if(!m||!/^([\\s,:]|$)/.test(tail.slice(m[0].length)))continue;\n   let leadTo=from+m[0].length;\n   if(role==='assume'||role==='conclude'){\n     // Keep the precise span of the whole instruction. In particular,\n     // “suppose we have ...” introduces no separate conclusion.\n     const presentation=/^\\s+(?:(?:we|i)\\s+have|we\\s+are\\s+given|i\\s+am\\s+given|one\\s+(?:has|is\\s+given))(?:\\s+that)?(?=\\s+)/i.exec(mask.slice(leadTo));\n     if(presentation)leadTo+=presentation[0].length;\n     if(role==='assume'){\n       const arbitrary=/^\\s+(?:any|(?:an\\s+)?arbitrary)(?=\\s+\\S)/i.exec(mask.slice(leadTo));\n       if(arbitrary)leadTo+=arbitrary[0].length\n     }\n   }\n   const bodyFrom=leadTo+(mask.slice(leadTo).match(/^\\s*[:,]?\\s*/)[0].length);\n   return {start,role,leadFrom:from,leadTo,bodyFrom}\n }\n}\n// When several citations move relative to the conclusion, a single\n// shift cannot describe both of them (e.g. \"Since A, we get B by C\").\nfunction leoCitationOffset(step,hit,offset){\n // \"By R, we obtain P\" becomes \"Conclude by R: P\". The leading\n // citation and the claim have different offsets in that command.\n if(step.referenceEnd){\n   const shift='Conclude by '.length-'By '.length;\n   if(hit.from-shift<step.referenceEnd)return shift\n }\n const c=step.compound,refs=c?.justification?.references;\n if(!refs||refs.length<2)return offset;\n const ref=refs.find(r=>r.commandFrom+c.padding<=hit.from&&hit.from<r.commandTo+c.padding);\n return ref?c.padding+ref.commandFrom-(c.reasonFrom+ref.from):offset\n}\n// \"From P we can conclude Q\" may introduce a hypothetical premise. A\n// reference or a named rule remains evidence, as does \"From P, by ...\".\nfunction leoHypotheticalPair(source,clauses){\n if(clauses.length!==2)return false;\n const [first,last]=clauses;\n if(first.role!=='reason'||last.role!=='conclude'||\n    !/^from$/i.test(source.slice(first.leadFrom,first.leadTo))||\n    !/\\b(?:can|may|could)\\s+(?:(?:also|now|then|directly)\\s+)*(?:conclude|infer|deduce|derive|obtain|establish|show)\\b/i.test(source.slice(last.leadFrom,last.leadTo)))return false;\n const premise=source.slice(first.bodyFrom,first.stop).replace(/[,;]\\s*$/,'').trim();\n if(/^(?:@|\\[|(?:[A-Za-z_]\\w*\\.)?(?:assumption|conclusion|step|goal|argument|observation|lemma|theorem|proposition|corollary|axiom|definition|rule|the)\\s)/i.test(premise))return false;\n return /[=∈∉⊆≠<>→↔∧∨⇒⇔¬$]|\\p{L}\\w*\\(|^\\p{L}[\\p{N}′']*$|^\\{\\{/u.test(premise)\n}\n// A zero-width verb keeps the claim and all its citations at their\n// actual locations. A label names the step, never an extra premise.\nfunction leoBareClaim(start,bodyFrom=start){\n return {role:'conclude',start,leadFrom:bodyFrom,leadTo:bodyFrom,bodyFrom}\n}\nconst leoReferenceStart=/^(?:@|\\[[\\d.]+\\]|(?:[A-Za-z_]\\w*\\.)?(?:theorem|lemma|proposition|corollary|observation|axiom|definition|step|assumption|conclusion|argument|goal)\\s+\\d)/i;\nfunction leoBareAfter(source,mask,reason){\n if(!leoCitationLead.test(source.slice(reason.leadFrom,reason.leadTo)))return;\n const comma=mask.indexOf(',',reason.bodyFrom);\n if(comma<=reason.bodyFrom)return;\n const left=mask.slice(reason.bodyFrom,comma).trim();\n // Leave lists of references, specialisation inputs and witnesses intact.\n if(!left||/\\b(?:where|calling|substituting|replacing|setting)\\b/i.test(left)||\n    /\\bwith\\s+(?:[^ ]+|.*(?:=|↦|\\bfor\\b).*)$/i.test(left))return;\n const start=comma+1+mask.slice(comma+1).match(/^\\s*/)[0].length;\n const tail=source.slice(start);\n if(leoClauseAt(source,mask,start)?.role==='reason')return;\n if(!tail||/^(?:[,;.]|(?:we|i|one)\\s+(?:can|may|shall|will|choose|let)\\b|(?:with|where|calling|using|substituting|replacing|setting)\\s)/i.test(tail)||\n    leoReferenceStart.test(tail.replace(/^and\\s+/i,'')))return;\n reason.stop=comma;\n const label=tail.match(leoClauseLabel)?.[0]||'';\n if(label&&!/^\\(Conclusion\\b/i.test(label))return;\n return leoBareClaim(start,start+label.length)\n}\n// Protect parentheses, quoted math and native terms before looking for\n// a final reason. In particular “from” inside F(x from y) is not a cue.\nfunction leoBareBefore(source,mask,first=0){\n if(!leoCitationTail.test(source))return;\n const text=source.slice(first),bare=text.replace(leoClauseLabel,'');\n if(/^\\((?:Assumption|Goal)\\b/i.test(text)||/\\((?:Assumption|Goal)(?:\\s+\\d+)?\\)\\.?\\s*$/i.test(text)||\n    leoStarter(bare)||commandPattern.test(bare)||leoRecapLead.test(bare)||leoGoalLead(bare))return;\n mask??=leoReasonMask(source);\n const at=source.length-bare.length;\n const match=leoCitationTail.exec(mask.slice(at));\n if(match){\n   const prefix=bare.slice(0,match.index).trimEnd().replace(/[,;]$/,'');\n   const tail=bare.slice(match.index+match[0].length);\n   if(!prefix||/^(?:assuming|supposing|presuming)\\b/i.test(tail))return;\n   // “A map from X to Y” on its own is not an instruction.\n   if(!leoReferenceStart.test(tail)&&!/[=∈∉⊆≠<>→↔∧∨⇒⇔¬$({\\[]|^\\p{L}[\\p{N}′']*$|\\b(?:is|are|iff|implies|true|false|contradiction)\\b/u.test(prefix))return;\n   return leoBareClaim(first,at)\n }\n}\nconst leoSequentialConclusion=/\\bthen\\b.*\\bconclude\\b/i;\nfunction leoCompoundClauses(source){\n const first=source.match(/^\\s*/)[0].length;\n const start=source.slice(first).replace(leoClauseLabel,'');\n const capital=/^[A-Z]/.test(start);\n if(!capital&&!leoCitationTail.test(start))return;\n // Preserve the inverse of Leo's own direct deduction template. In\n // particular \"By Assumption 1, we obtain ...\" can apply an inference.\n const directTemplate=/^By (?:Assumption|Conclusion|Step) \\d+(?:#\\d+)?, (?:we obtain|it follows that) /.test(start);\n if(/^(?:We have shown|Prove)\\b/i.test(start))return;\n const mask=leoReasonMask(source);\n const initial=leoClauseAt(source,mask,first);\n const head=initial?(capital&&initial):leoBareBefore(source,mask,first);\n if(!head)return;\n const clauses=[head];\n // Scan only top-level word starts. In a reason, e.g. \"by replacing x\n // by y in Axiom 1\", the second \"by\" belongs to the same justification.\n for(const gap of mask.matchAll(/(?:\\s+|[,;]\\s*)(?:and\\s+)?/gi)){\n   const start=gap.index+gap[0].length,prev=clauses.at(-1);\n   if(start<=prev.bodyFrom||start>=mask.length)continue;\n   const next=leoClauseAt(source,mask,start);\n   if(!next||next.role===prev.role)continue;\n   // A reason cannot own a label. Leave a preceding label on the claim\n   // and pick up the reason at the keyword itself on the next iteration.\n   if(next.role==='reason'&&next.start!==next.leadFrom)continue;\n   const lead=mask.slice(next.leadFrom,next.leadTo);\n   if(prev.leadFrom===prev.leadTo&&(next.role!=='reason'||!leoCitationLead.test(lead)))continue;\n   const before=mask.slice(prev.bodyFrom,gap.index).trimEnd();\n   if(!before||!before.replace(/[,;]+$/,'').trim())continue;\n   const boundary=/[,;]\\s*$/.test(mask.slice(Math.max(0,gap.index-1),start))||/[,;]/.test(gap[0]);\n   const and=/\\band\\s+$/i.exec(gap[0]);\n   if(next.role==='conclude'){\n     // “To obtain” introduces a result only after a method.\n     if(leoMethodResult.test(lead)&&prev.role!=='reason')continue;\n     // Preserve language-level conditionals and quantifier bodies.\n     if(/^then\\b/i.test(lead)&&(/\\bif\\b/i.test(before)&&!(and&&/\\bthen\\b/i.test(before))||\n        !boundary&&!and&&prev.role!=='assume'))continue;\n     if(/\\bif\\b.*\\bthen$/i.test(before))continue;\n     if(/^we\\s+have\\b/i.test(lead)&&/\\bfor\\s+(?:any|all|every|each)\\b/i.test(before))continue;\n     if(!boundary&&!and&&/^(?:so|thus|which|that|hence|therefore|consequently|notice|observe|infer|derive|show|prove|see|know|find|get|obtain|demonstrate|verify)\\b/i.test(lead))continue\n   }\n   if(next.role==='goal'&&/^(?:in\\s+order\\s+)?to\\s+/i.test(lead)&&!boundary)continue;\n   if(next.role==='assume'&&/^(?:given|granted|provided|consider|let|case)\\b/i.test(lead)&&!boundary)continue;\n   if(next.role==='reason'&&prev.role==='assume'&&!boundary&&\n      !clauses.some(c=>c.role==='conclude'||c.role==='goal'))continue;\n   if(prev.role==='reason'&&next.role==='assume'&&/^given\\b/i.test(lead))continue;\n   // Never reinterpret explicit checker syntax as prose.\n   if(prev===head&&/^Conclude\\b/.test(mask.slice(head.leadFrom))&&\n      /^(?:by|as in|from)\\b/i.test(before))return;\n   // Keep “and then ...” together on the corresponding Fitch line.\n   // A label still has to be at the start of its own source slice.\n   if(and&&next.role!=='reason'&&next.start===next.leadFrom)\n     next.start=next.leadFrom=gap.index+and.index;\n   prev.stop=gap.index;\n   clauses.push(next)\n }\n if(directTemplate&&clauses.length===2)return;\n // Explicit verbs always win, including ones that follow a list of inputs.\n if(clauses.at(-1).role==='reason'&&clauses.slice(0,-1).every(c=>c.role==='assume')){\n   const bare=leoBareAfter(source,mask,clauses.at(-1));\n   if(bare)clauses.push(bare)\n }\n if(clauses.length<2&&!leoStandaloneClause(head.role,source.slice(head.leadFrom,head.leadTo),start))return;\n if(leoHypotheticalPair(source,clauses))clauses[0].role='assume';\n const roles=clauses.map(c=>c.role);\n // The catalogue fixes which clause orders have an unambiguous owner\n // for each reason. A run of assumptions occupies one assumption slot.\n const order=roles.join(' ').replace(/assume(?: assume)+/g,'assume');\n if(roles.length>1&&!Object.hasOwn(leoSentenceTemplates,order))return;\n // Leave simple goal announcements with search hints and explicit\n // search/deduction commands to their established readers.\n if(clauses.length===2&&roles[1]==='reason'){\n   const lead=source.slice(head.leadFrom,head.leadTo);\n   const why=source.slice(clauses[1].start).trimEnd();\n   if(roles[0]==='goal'||/^Conclude(?:\\s+that)?$/i.test(lead)&&/^(?:as in|from)\\b/i.test(why)||\n      /^by\\s+(?:using\\b|(?:citation|application of inference|closure of argument|introduction via equality)\\.?\\s*$)/i.test(why))return\n }\n for(const [j,c] of clauses.entries()){\n   c.end=source.slice(0,clauses[j+1]?.start??source.length).trimEnd().length;\n   let piece=source.slice(c.bodyFrom,c.stop??c.end).trimEnd().replace(/[.,;]$/,'').trimEnd()\n     .replace(leoEndLabel,'').trimEnd().replace(/\\.$/,'');\n   if(c.role==='assume'&&/\\btaking$/i.test(source.slice(c.leadFrom,c.leadTo)))\n     piece=piece.replace(/\\s+as\\s+(?:given|an?\\s+(?:assumption|hypothesis|premise))$/i,'');\n   if(!piece)return;\n   c.bodyTo=c.bodyFrom+piece.length\n }\n return clauses\n}\n// A local theorem-definition names a checked expression in this argument.\n// Keep both written sides and any label in the user's coordinate system.\nfunction leoLocalDefinition(source){\n if(!/\\b(?:Let|Define|Consider)\\s/.test(source))return;\n const start=source.match(leoClauseLabel)?.[0].length||0;\n const text=source.slice(start).trimEnd().replace(/\\.$/,'').trimEnd().replace(leoEndLabel,'').trimEnd();\n const form=/^(Let|Define|Consider)\\s+([\\p{L}_][\\p{L}\\p{N}_′']*)\\(([^()]*)\\)\\s*(be\\b|=)\\s*(.+)$/u.exec(text);\n if(!form||(form[1]==='Let')!==(form[4]==='be'))return;\n const [,verb,name,inputs,join,rhs]=form;\n if(verb==='Let'&&/^(?:arbitrary|any|given|such\\s+that)\\b/i.test(rhs))return;\n // \"Consider F(a)=b\" can still be an ordinary hypothesis. Require\n // the grouped definiens when Consider introduces a local formulator.\n const grouped=rhs.startsWith('(')&&rhs.endsWith(')')&&leoReasonMask(rhs).indexOf(')')===rhs.length-1;\n if(verb==='Consider'&&!grouped)return;\n const bodyTo=start+text.length,bodyFrom=bodyTo-rhs.length;\n const separator=source.lastIndexOf(join,bodyFrom-1);\n const c={role:'conclude',leadFrom:start,leadTo:start+verb.length,bodyFrom,bodyTo,\n   definition:{separator,end:separator+join.length}};\n const fail=error=>Object.assign(c,{error});\n // A single enclosing pair groups the definiens. Parentheses inside it\n // still carry their ordinary meanings (application or a formal slot).\n let value=grouped&&rhs.slice(1,-1).trim()?rhs.slice(1,-1).trim():rhs;\n const params=inputs.split(',').map(p=>p.trim());\n if(params.every(p=>!p)){\n   const names=new Set(text.match(/[\\p{L}_][\\p{L}\\p{N}_′']*/gu)||[]);\n   let n=0,index=0;\n   // Choose distinct formal inputs without capturing any name in the body.\n   for(let i=0;i<params.length;i++){\n     let next;\n     do{next=n<3?'uvw'[n]:'u'+n;n++}while(names.has(next));\n     params[i]=next\n   }\n   value=value.replace(/\\(\\s*\\)/g,(_,at)=>{\n     const param=params[index++]||'';\n     return at&&/[\\p{L}\\p{N}_′']/u.test(value[at-1])?'('+param+')':param\n   });\n   if(index!==params.length)return fail('Give one empty slot per input, or name the inputs explicitly, as in “Define F(t) = (x=t)”.')\n }else if(params.some(p=>!/^[\\p{L}_][\\p{L}\\p{N}_′']*$/u.test(p))||new Set(params).size!==params.length)\n   return fail('Give distinct parameter names on the left or leave all input slots empty.');\n if(!value)return fail('Give the expression to define on the right.');\n c.definition.command='Introduce '+name+'('+params.join(',')+') = '+value;\n return c\n}\n\n// This claims a particular conversion, not merely the truth of the\n// right side. Send both sides to the kernel and retain the written spans.\nfunction leoDefinitionRestatement(source){\n if(!/is\\s+the\\s+same\\s+as/i.test(source))return;\n const start=source.match(leoClauseLabel)?.[0].length||0;\n const text=source.slice(start).trimEnd().replace(/\\.$/,'').trimEnd().replace(leoEndLabel,'').trimEnd();\n const mask=leoReasonMask(text),link=/\\s+is\\s+the\\s+same\\s+as\\s+/i.exec(mask);\n if(!link)return;\n const lead=/^(?:But|Now|Here|And|So|Then|Thus|Hence|Therefore|We have)\\b,?\\s+/.exec(mask)?.[0]||'';\n const left=text.slice(lead.length,link.index),right=text.slice(link.index+link[0].length);\n if(!left||!right||!/[\\p{L}_][\\p{L}\\p{N}_′']*\\(/u.test(left+' '+right))return;\n const bodyFrom=start+text.length-right.length,bodyTo=start+text.length;\n return {role:'conclude',leadFrom:start,leadTo:start+lead.length,bodyFrom,bodyTo,\n   conversion:{left,from:start+link.index,to:bodyFrom}}\n}\n\nfunction leoExpandCompounds(parts){\n for(const row of parts){\n   for(let i=row.length-1;i>=0;i--){\n     const item=row[i];\n     if(item.comment||item.argumentMarker||item.argumentContinuation||item.argumentList||item.argumentText||item.bullet)continue;\n     const source=item.text,definition=leoLocalDefinition(source)||leoDefinitionRestatement(source);\n     if(definition){item.compound=definition;continue}\n     const clauses=leoCompoundClauses(source);\n     if(!clauses)continue;\n     // Keep a single manuscript step and checker address. Its result is\n     // produced by executing the reason, with no authored target span.\n     const reasons=clauses.filter(c=>c.role==='reason'),why=reasons.at(-1);\n     const prefix=reasons.length===2&&reasons[0];\n     const target=clauses.find(c=>c.role==='conclude')||clauses.find(c=>c.role==='goal');\n     const ordered=clauses.filter(c=>c.role!=='reason'||!target).sort((a,b)=>(b.role==='assume')-(a.role==='assume'));\n     const entries=ordered.map(c=>{\n       let {start,end}=c;\n       if(c.role==='reason'){\n         const leadFrom=c.leadFrom-start,bodyTo=c.bodyTo-start;\n         const compound={role:'conclude',implicitConclusion:true,reason:source.slice(c.leadFrom,c.bodyTo),\n           reasonFrom:leadFrom,reasonTo:bodyTo,leadFrom,leadTo:leadFrom,bodyFrom:bodyTo,bodyTo};\n         return {...item,text:source.slice(start,end),from:item.from+start,to:item.from+end,compound}\n       }\n       const reason=c===target&&why;\n       const detached=reason&&Math.abs(clauses.indexOf(c)-clauses.indexOf(reason))>1;\n       if(reason&&!detached){start=Math.min(start,reason.start);end=Math.max(end,reason.end)}\n       if(prefix)start=prefix.start;\n       const compound={role:c.role,leadFrom:c.leadFrom-start,leadTo:c.leadTo-start,\n         bodyFrom:c.bodyFrom-start,bodyTo:c.bodyTo-start};\n       // A label may sit directly beside its statement, inside the\n       // merged Fitch line “By R, (Conclusion 1) C” or “C (Conclusion 1) by R”.\n       if(reason&&(start<c.start||c.end<end)&&source.includes('(')){\n         const fragment=source.slice(c.start,c.end).replace(/[,;]$/,' ');\n         const label=fragment.match(roleMarker);\n         if(label){\n           const name=label[1]||label[3],from=c.start-start+label.index+label[0].length-name.length;\n           compound.label={from,to:from+name.length,auto:true,role:leoRoleNames[c.role]}\n         }\n       }\n       if(prefix)Object.assign(compound,{prefix:source.slice(prefix.leadFrom,prefix.bodyTo),\n         prefixFrom:prefix.leadFrom-start,prefixTo:prefix.bodyTo-start});\n       if(reason)Object.assign(compound,{reason:source.slice(reason.leadFrom,reason.bodyTo),\n         reasonFrom:reason.leadFrom-start,reasonTo:reason.bodyTo-start,detached});\n       return {...item,text:source.slice(start,end),from:item.from+start,to:item.from+end,compound}\n     });\n     row.splice(i,1,...entries)\n   }\n }\n}\n" + '\n'+
+   'onmessage=({data:{parts}})=>{leoArgumentEntries(parts);leoExpandCompounds(parts);postMessage(parts)}';
+ const url=URL.createObjectURL(new Blob([source],{type:'text/javascript'}));
+ try{return new Worker(url)}finally{URL.revokeObjectURL(url)}
+}
+let leoJob;
+function leoCancelReading(){
+ const job=leoJob;
+ if(!job)return;
+ leoJob=null;
+ clearTimeout(job.timer);
+ if(job.idle!=null)window.cancelIdleCallback?.(job.idle);
+ job.worker?.terminate();
+ if(job.book&&job.book===notebook){
+   job.book.clauseReading=false;
+   job.book.reading(job.book.paperReading)
+ }
+}
+function leoQueueReading(update,rows){
+ leoCancelReading();
+ if(applying||!leoArgumentInput()||!update.docChanged)return;
+ const doc=update.state.doc,line=proofEdits.get(doc),g=rows[line]?.paragraph;
+ if(!g?.unread)return;
+ const job=leoJob={owner:active,book:notebook};
+ const current=()=>leoJob===job&&active===job.owner&&editor?.state.doc===doc&&leoArgumentInput()&&
+   docMaps.get(doc)?.rows===rows&&g.unread;
+ function idle(callback){
+   if(window.requestIdleCallback)job.idle=requestIdleCallback(callback,{timeout:450});
+   else job.timer=setTimeout(callback,16)
+ }
+ function finish(parts){
+   if(leoJob!==job)return;
+   job.worker?.terminate();
+   const reading=parts&&leoReadingRows(rows,g,parts);
+   function resume(deadline){
+     if(leoJob!==job)return;
+     if(!current()){leoCancelReading();return}
+     // Resolving local names needs the current editor scope. Return to
+     // input between short slices even for a book-length argument.
+     let paused=false;
+     try{
+       if(reading){
+         const until=performance.now()+4;
+         while(!reading.next().done){
+           if(performance.now()>=until||deadline&&deadline.timeRemaining()<=1){
+             paused=true;idle(resume);return
+           }
+         }
+       }else leoPaperGroup(rows,g);
+       notebook?.updateMargins()
+     }finally{
+       if(!paused)leoCancelReading()
+     }
+   }
+   idle(resume)
+ }
+ function run(){
+   if(!current()){if(leoJob===job)leoCancelReading();return}
+   if(job.book&&job.book===notebook){
+     job.book.clauseReading=true;
+     job.book.reading(job.book.paperReading)
+   }
+   // A file URL or a restrictive browser can disallow blob workers.
+   // In that case still restrict the idle fallback to this proof.
+   const fallback=()=>finish();
+   try{
+     const w=job.worker=leoClauseWorker();
+     w.onmessage=e=>finish(e.data);
+     w.onerror=e=>{e.preventDefault();fallback()};
+     w.onmessageerror=fallback;
+     w.postMessage({type:'leo-clauses',parts:g.parts})
+   }catch{fallback()}
+ }
+ job.timer=setTimeout(()=>idle(run),160)
+}
+
 function edited(update){
  if(running?.comparison&&!applying){
    const current=running;
@@ -153905,6 +154105,7 @@ function edited(update){
  if(theoremPunctuation(update,after))return;
  queueProofRefresh(update);
  trackRequests(update,after);
+ leoQueueReading(update,after);
  trackProofEdits(update,after,cut);
  trackTheoremPeriod(update,after,cut);
  completeConclusion(update,after);
@@ -158128,7 +158329,7 @@ function leoSimpleLead(raw){
  if(lead&&lead.role!=='reason')return raw.slice(0,lead.leadTo)
 }
 function leoManuscriptMarks(step,marks){
- if(!step?.argumentInput||!step.raw)return marks;
+ if(!step?.argumentInput||!step.raw||step.unread)return marks;
  const c=step.compound,ranges=c?leoClauseInstructions(c):[];
  if(c?.reason&&!c.detached&&c.reasonTo<c.bodyFrom&&/^[,;]\s*$/.test(step.raw.slice(c.reasonTo,c.bodyFrom))){
    // A bare claim after a citation starts after the separating comma.
@@ -158190,7 +158391,7 @@ function leoSeparatedSpans(text,marks,env,readSpan){
 
 function readerSpans(text,marks,env,declaration=false,unit){
  if(env?.writer==='leo'&&unit&&!declaration&&leoKeepsWords(unit.rows[unit.i]?.paragraph,unit.step||unit.rows[unit.i]))
-   return unit.step?leoSeparatedSpans(text,marks,env,leoLiteralSpans):leoLiteralSpans(text,marks,env);
+   return unit.step?leoSeparatedSpans(text,unit.step.unread?leoPaperMarks(text,marks,env):marks,env,leoLiteralSpans):leoLiteralSpans(text,marks,env);
  const situation=unit&&env?.writer?writerSituation(unit,marks,env):null;
  if(env?.writer==='ada'&&unit)return situation?.native?[situation.native]:[];
  if(situation?.kind==='statement'&&manuscriptWriters[env.writer]?.phrases?.universal&&
@@ -161186,7 +161387,7 @@ function load(data,existing=false){
    baseDraft=existing&&(!first||hadDraftAtStartup)&&!(first&&rescued)?portable(active):null;
    refreshImports();
    const rawDoc=EditorState.create({doc:sectionHeadings(active.source)}).doc;
-   const doc=numberHeadings(expandNamingProofs(rawDoc,active.displays,active));
+   const doc=leoPaper(numberHeadings(leoPaper(expandNamingProofs(leoPaper(rawDoc),active.displays,active))));
    if(hasNamingHeaders(doc.toString()))active.displays.definitionParagraphs=true;
    const state=EditorState.create({doc,extensions:extensions()});
    if(editor)editor.setState(state);
@@ -162707,16 +162908,30 @@ function restoreDisplayStatus(view,record,fresh){
  if(Object.keys(steps).length)view.replayLines=steps
 }
 function projectDisplayStatus(base,view,{matches}){
- const steps={};
+ const steps={},prefixes=new Map();
  for(const [i,old] of matches){
    if(view.states[i]!=='confirmed')continue;
    if(base.independent?.has(old))view.independent.add(i);
+   if(view.layout.paper&&base.receiptKeys?.[old])
+     (view.receiptKeys??=[])[i]=base.receiptKeys[old];
    if(!base.replayLines)continue;
    const before=base.layout,now=view.layout;
+   const priorGroup=before.meta[before.units[old].claim].proofGroup;
+   const group=now.meta[now.units[i].claim].proofGroup;
+   if(now.paper&&group?.paper&&priorGroup){
+     // The hidden command numbers belong to a proof, not a printed
+     // line. Keep their suffix when the complete proof moves.
+     prefixes.set(priorGroup.number,group.number);
+     continue
+   }
    for(const [j,k] of now.units[i].at.entries()){
      const prior=before.units[old].at[j],saved=base.replayLines[before.plan.numbers[prior]];
      if(saved?.length)steps[now.plan.numbers[k]]=saved
    }
+ }
+ if(prefixes.size)for(const [n,recipe] of Object.entries(base.replayLines)){
+   const root=n.split('.',1)[0];
+   if(prefixes.has(root))steps[prefixes.get(root)+n.slice(root.length)]=recipe
  }
  if(Object.keys(steps).length)view.replayLines=steps
 }
@@ -162786,7 +163001,14 @@ function readProofView(layout,record){
     !/^[-cimdru]*$/.test(codes)||!Array.isArray(edges)||
     !edges.every(e=>Array.isArray(e)&&e.every(i=>Number.isInteger(i)&&i>=0&&i<keys.length))||
     seal!==proofFingerprint([context,keys,codes,edges]))return view;
- const fresh=proofKeys(layout);
+ const bound=leoSavedDisplay(layout,record)&&record.context===view.context&&
+   record.checkContext===proofCheckContext(seal)&&keys.length===states.length;
+ if(bound){
+   view.originalRecord=record;
+   if(Array.isArray(record.paperReceipts))view.receiptKeys=record.paperReceipts;
+   if(record.replayLines)view.replayLines=record.replayLines
+ }
+ const fresh=bound?keys:proofKeys(layout);
  restoreDisplayStatus(view,record,fresh);
  readOrigins(view,record,fresh);readStrategies(view,record);
  if(record.checkContext!==proofCheckContext(seal)){
@@ -162810,7 +163032,7 @@ function projectProofView(base,layout){
    if(prior==null)continue;
    for(const child of base.children[prior])if(next.has(child))view.children[i].add(next.get(child));
    const a=base.layout.meta[base.layout.units[prior].claim].proofGroup,b=r.proofGroup;
-   if(proofBoundaryChanged(a,b))changed.add(i)
+   if(layout.paper?a?.closed!==b?.closed:proofBoundaryChanged(a,b))changed.add(i)
  }
  // Withdraw dependents even when their prerequisite was removed outright.
  for(const i of reach(base.children,removed))if(next.has(i))changed.add(next.get(i));
@@ -165278,11 +165500,16 @@ function nbDraftBlock(edit,split){
  while(to>from&&end>from&&before[to-1]===body[end-1]){to--;end--}
  const insert=body.slice(from,end),removed=before.slice(from,to);
  // These edits change the set of caret stops or activate a command.
- if(/[\n\r\\\[\]{}$]/.test(insert+removed)||/^-/.test(body)||/^-/.test(before)||
+ // Appending ordinary text after a rendered depth marker or a list
+ // item leaves its non-text glyphs intact. Keep the full layout path
+ // for edits to the markers themselves or across a split.
+ const append=!split&&from===before.length&&value!==old;
+ const list=/^-/.test(body)||/^-/.test(before);
+ if(/[\n\r\\\[\]{}$]/.test(insert+removed)||list&&!(append&&/^-+ \S/.test(before))||
     /\b(?:Assumption|Conclusion|Goal)\.$/i.test(body))return;
  // On a blank line the only printed token may be a temporary dot.
  const middle=b.temporary||b.nbBlank?[]:b.runs.filter(v=>!v.leoStart&&!v.leoEnd&&!v.break);
- if(middle.some(v=>v.leoShift||v.image)||b.runs.some(v=>v.break)&&middle.length)return;
+ if(middle.some(v=>v.image||v.leoShift&&!append)||b.runs.some(v=>v.break)&&middle.length)return;
  const token=run=>run.tex??run.text??'';
  const flat=middle.map(token).join('');
  let left=from,right=to;
@@ -165481,7 +165708,7 @@ function nbDismissActivity(){
 }
 function nbDescribeActivity(book){
  if(!nbActivity)return;
- const title=book.workerReading?'Reading manuscript structure':
+ const title=book.clauseReading?'Leo is reading this proof':book.workerReading?'Reading manuscript structure':
    book.paperReading?'Updating notebook layout':'Notebook ready';
  nbActivity.firstChild.textContent=title;
  nbActivity.lastChild.textContent=leoArgumentInput()?
@@ -165527,14 +165754,20 @@ function nbPosition(node,r){
 function nbSelection(node){
  const sel=getSelection();
  if(!sel.rangeCount||!node.contains(sel.anchorNode)||!node.contains(sel.focusNode))return [node.textContent.length,node.textContent.length];
+ // Plaintext input normally has one text node. Its UTF-16 offsets
+ // already match the notebook's, including a caret inside a long proof.
  function offset(n,pos){
+   if(n===node.firstChild&&n.nodeType===Node.TEXT_NODE)return pos;
    const r=document.createRange();r.selectNodeContents(node);r.setEnd(n,pos);
    return r.toString().length
  }
- return [offset(sel.anchorNode,sel.anchorOffset),offset(sel.focusNode,sel.focusOffset)]
+ const a=offset(sel.anchorNode,sel.anchorOffset);
+ return [a,sel.isCollapsed?a:offset(sel.focusNode,sel.focusOffset)]
 }
 function nbSelect(node,a,b=a){
  function place(pos){
+   const first=node.firstChild;
+   if(first?.nodeType===Node.TEXT_NODE&&pos<=first.length)return [first,Math.max(0,pos)];
    const tree=document.createTreeWalker(node,NodeFilter.SHOW_TEXT);
    for(let p=tree.nextNode();p;p=tree.nextNode()){
      if(pos<=p.length)return [p,Math.max(0,pos)];
@@ -165542,7 +165775,8 @@ function nbSelect(node,a,b=a){
    }
    return [node,node.childNodes.length]
  }
- getSelection().setBaseAndExtent(...place(a),...place(b))
+ const anchor=place(a);
+ getSelection().setBaseAndExtent(...anchor,...(a===b?anchor:place(b)))
 }
 // The editable paragraph and the printed ink use the same part numbers.
 // Keep selection positions aligned when a selector gains or loses digits.
@@ -165952,7 +166186,7 @@ class Notebook{
      this.paperReading=busy;
      if(busy)this.lastInput=this.doc
    }
-   busy=!!(this.workerReading||this.paperReading);
+   busy=!!(this.workerReading||this.paperReading||this.clauseReading);
    if(nbActivity)nbDescribeActivity(this);
    const badge=document.getElementById('adaChatToggle');
    if(!badge||busy===this.readingNow)return;
@@ -166449,7 +166683,7 @@ class Notebook{
    else this.proofComments?.delete(key)
  }
  proofReadingWarning(row,i){
-   if(!leoArgumentInput())return '';
+   if(!leoArgumentInput()||row.paragraph?.unread)return '';
    const raw=row.line.text;
    if(this.proofComments?.has(i)){
      if(this.proofComments.get(i)===raw&&(row.depth||this.edit?.key===i&&this.edit.context?.inside))
@@ -166962,7 +167196,14 @@ class Notebook{
    edit.paintedMap=edit.map;
    edit.savedSelection=[a,b];
    edit.map.releaseUnless(b,edit.node.textContent);
-   edit.firstPrintedLine=edit.map.point(b).row===edit.map.rows[0];
+   const row=edit.map.point(b).row;
+   // A caret on a new row already has exact paper coordinates. Measure
+   // before changing the margin or inserting the new caret to avoid a
+   // second layout on every arrow, click or split.
+   if(!geometry&&a===b&&!this.selection.head)geometry={
+     page:row.page.element.getBoundingClientRect(),pane:this.pane.getBoundingClientRect()
+   };
+   edit.firstPrintedLine=row===edit.map.rows[0];
    edit.region.right?.toggleAttribute('data-current',edit.firstPrintedLine);
    this.writingPlace(edit,a,b);
    if(this.selection.head)return this.selection.paint(scroll);
@@ -166983,14 +167224,14 @@ class Notebook{
    edit.node.style.top=Math.max(0,Math.min(innerHeight-2,box.top))+'px';
    this.suggestions.position()
  }
- start(key,offset=null,action='edit'){
-   if(!this.pages.length){this.pending=()=>this.start(key,offset,action);return}
+ start(key,offset=null,action='edit',tail=null){
+   if(!this.pages.length){this.pending=()=>this.start(key,offset,action,tail);return}
    // Undo, search and a late classification update can all supply a
    // physical position inside an elided proof. Land on its visible edge.
    if(Number.isInteger(key)&&this.nextVisibleLine(key-1,1)!==key){
      const prior=this.nextVisibleLine(key,-1);
      key=prior>=0?prior:this.nextVisibleLine(key,1);
-     offset=prior>=0?null:0;
+     offset=prior>=0?null:0;tail=null;
      action='navigate'
    }
    const fromPoint=action==='point',navigating=action==='navigate';
@@ -167010,6 +167251,7 @@ class Notebook{
    const original=line?projection.text:(field==='title'?active.title:active.cover?.[field]||'');
    const context=line?nbContext(this.doc,key):null;
    const value=line?nbEditingText(original,context):original;
+   if(tail!==null)offset=Math.max(0,value.length-tail);
    const node=el('div','nbType',value);
    try{node.contentEditable='plaintext-only'}catch{node.contentEditable='true'}
    node.setAttribute('role','combobox');node.setAttribute('aria-autocomplete','list');
@@ -167133,6 +167375,9 @@ class Notebook{
    this.selection.clear();
    this.suggestions.close();
    if(print&&edit.dirty)this.complete(edit);
+   // Enter can commit a draft and move on before the next margin
+   // refresh. Keep the distinction between typed and inferred comments.
+   this.trackProofComment();
    this.edit=null;
    if(edit.field&&edit.dirty&&active===this.owner){
      this.writing=true;
@@ -167326,6 +167571,7 @@ class Notebook{
    this.live?.schedule()
  }
  queueTyping(edit,visible,pos){
+   leoCancelReading();
    const prior=this.typingBatch;
    const words=prior?.words||[];
    if(prior&&!edit.pendingWord.join)
@@ -167351,7 +167597,13 @@ class Notebook{
  input(edit,converted=false,paste=false,range=null){
    if(this.edit!==edit||active!==this.owner)return;
    const {node,field}=edit;
-   const defer=(this.doc.lines>40||this.doc.length>8192)&&edit.typing&&edit.pendingWord&&!field&&!paste&&
+   // Even a short manuscript can have a complicated proof. Use local
+   // drafts for its body too, leaving the first insertion between the
+   // protected squares as an immediate change to an empty proof.
+   const local=this.doc.lines>40||this.doc.length>8192||
+     (edit.context?.inside||edit.context?.opening||node.dataset.kind==='proof')&&
+     !/^\s*(?:Proof\.\s+)?QED\.\s*$/i.test(edit.previous);
+   const defer=local&&edit.typing&&edit.pendingWord&&!field&&!paste&&
      !converted&&!running&&!queued&&leoArgumentInput()&&!edit.folds.length&&
      !/[\n\r\\{}\[\]$]/.test(node.textContent.slice(Math.max(0,edit.pendingWord.end-1),edit.pendingWord.end))&&
      !/#\d|\b(?:Step|Assumption|Conclusion|Goal)\s*(?:\d|\.)|\b(?:Proof|QED)\.$/i.test(node.textContent.slice(0,edit.pendingWord.end));
@@ -167506,7 +167758,7 @@ class Notebook{
    this.finish(false);
    this.writeParagraph(line,insert,insert.length,paste);
    const placed=splitProof&&at===key+1&&nbSplitBaseline(this,edit,before,after);
-   this.start(at,Math.max(0,nbEditingText(nbPartLine(this.doc,at).text,nbContext(this.doc,at)).length-tail));
+   this.start(at,null,'edit',tail);
    // The first deduction may follow several comments. There is no
    // parsed proof yet to restore this writing context from on Enter.
    if(this.edit?.key===at&&edit.context.inside&&parts.slice(0,-1).every(s=>!s.trim()||isComment(s)))
@@ -167720,6 +167972,7 @@ class Notebook{
      }
      return
    }
+   if(e.key.length===1&&!mod&&!e.altKey)return;
    const {key,field,node}=edit;
    if(limits){
      const [a,b]=nbSelection(node);
@@ -168267,6 +168520,7 @@ function etTarget(position){
  const {doc,selection}=editor.state;
  const at=Number.isInteger(position)?Math.min(doc.length,Math.max(0,position)):selection.main.head;
  const line=doc.lineAt(at),i=line.number-1,{rows}=structure(doc),row=rows[i];
+ leoPaperGroup(rows,row.paragraph);
  const inOrder=leoSourceSteps(row);
  let step=leoDetachedAt(row,at)??inOrder?.findLast(s=>s.from<=at)??inOrder?.[0];
  // A hollow end mark is part of the last printed deduction.
@@ -169839,7 +170093,7 @@ function languageTranslation(doc,group=null){
    job.terminate=()=>finish();
    const fail=reason=>finish(Error(reason||'Unable to translate this draft. Check the source and try again.'));
    try{
-     const meta=structure(doc).rows,plan=checkingPlan({meta});
+     const meta=structure(doc).rows,plan=checkingPlan({meta,languageGroup:group?.paper?group:null});
      let deferProofLines;
      if(group){
        const layout=localLayout(meta,plan);
@@ -171768,7 +172022,12 @@ function setProofView(view,baseline=true){
  if(languageMode==='notebook')notebook?.updateMargins(baseline);
  const doc=editor.state.doc;
  proofRecord={owner:active,doc,importSet,base:baseline?view:proofRecord.base,view};
- const data=packProofs(view);
+ const data=view.originalRecord||packProofs(view);
+ if(view.originalRecord)delete view.originalRecord;
+ else if(data&&leoArgumentInput()){
+   data.paperSource=proofFingerprint([data.seal,leoDisplaySource(view.layout)]);
+   leoReceiptKeys(view,data)
+ }
  if(data&&!view.replayLines&&active.proofs?.replayLines&&data.seal===active.proofs.seal&&
     data.checkContext===active.proofs.checkContext)view.replayLines=active.proofs.replayLines;
  if(data&&view.replayLines&&headerJSON({...data,replayLines:view.replayLines}).length<=2000000)
@@ -171781,8 +172040,8 @@ function currentProofView(){
  if(proofRecord.doc!==doc||proofRecord.importSet!==importSet){
    const meta=structure(doc).rows;
    if(proofRecord.importSet!==importSet){
-     const layout=localLayout(meta,checkingPlan({meta}));
-     const prior=proofRecord.view,view=projectProofView(prior,layout);
+     const layout=leoDisplayLayout(meta);
+     const prior=proofRecord.view,view=projectProofView(leoDisplayBase(prior,layout),layout);
      view.context=proofContext();view.declarations=inheritedDeclarations();
      if(prior.context!==view.context)reviewInheritedUses(view,prior.declarations);
      if(proofRecord.doc===doc)inheritOrigins(prior,view);
@@ -171867,6 +172126,7 @@ function recordCheckedProofs(base,accepted){
  if(generated)onGeneratedProof?.()
 }
 function restoreProofs(){
+ leoCancelReading();
  closeComparison(running);
  periodDraft=null;
  editedRequests.clear();
@@ -171879,7 +172139,7 @@ function restoreProofs(){
  worker?.terminate();worker=null;running=null;ready=false;checkedMemory=null;localBase=null;
  proofRecord=null;lastResult=null;busy(false);$('#engine').textContent='Offline · Idle';
  resetProofOutput();
- const meta=structure(editor.state.doc).rows,layout=localLayout(meta,checkingPlan({meta}));
+ const meta=structure(editor.state.doc).rows,layout=leoDisplayLayout(meta);
  const view=readProofView(layout,active.proofs);
  setProofView(view);recordNamingClaims(loadedNames.get(active));loadedNames.delete(active);
  showProofView(view,true)
@@ -171993,6 +172253,9 @@ function localDisplay(job,waiting){
 function localEdit(update,after){
  const base=currentBase(),doc=update.state.doc;
  const live=running?.layout&&running.revision===revision&&running.importSet===importSet&&!running.plan&&!running.proposal&&!running.polish;
+ // Local worker diffs require exact commands. For passive Leo edits
+ // retain display verdicts and leave the last worker snapshot immutable.
+ if(!running&&!queued&&base&&leoPaperDocs.has(doc)&&leoArgumentInput())return false;
  // Reopening a document restores verdicts without a live worker. A
  // comment must not start a new check with no interactive derivations.
  if(!base&&!live)return !running&&!queued&&!!proofRecord&&
@@ -173757,8 +174020,8 @@ function openTheoryComplexity(){
    const reading=await request.promise;
    if(closed)return;
    if(!current()){ADAArgumentChart.close();blink('The manuscript changed. Reopen Complexity.');return}
+   if((scoresVisible||active.displays.depthClasses)&&viewScores?.result!==reading.result)showMeasuredScores(reading);
    if(active.displays.depthClasses){
-     if(viewScores?.result!==reading.result)showMeasuredScores(reading);
      const numbering=displayNumbering(meta);
      for(const i of items){
        const r=meta[i];
@@ -173781,12 +174044,15 @@ function openTheoryComplexity(){
 
 // The chart, margin and classification dialog share one read-only snapshot.
 // Edits invalidate the snapshot immediately, including edits made in Notebook.
-let scoresVisible=false,viewScores=null,scoreTimer,scoreRequest,scoreGeneration=0;
+let scoresVisible=false,viewScores=null,scoreTimer,scoreRequest,marginRequest,scoreGeneration=0;
 const scoreRedraw=StateEffect.define(),scorePreference='ada-editor-margin-scores';
 try{scoresVisible=localStorage.getItem(scorePreference)==='true'}catch{}
+function scoreContext(doc){
+ return {doc,owner:active,context:importSet,selected:sources,boolean:active.boolean,leo:leoArgumentInput()}
+}
 function sameScoreContext(reading){
  return !!reading&&reading.owner===active&&reading.context===importSet&&
-   reading.selected===sources&&reading.boolean===active.boolean
+   reading.selected===sources&&reading.boolean===active.boolean&&reading.leo===leoArgumentInput()
 }
 function currentReading(reading,doc=editor?.state.doc){
  return sameScoreContext(reading)&&reading.doc===doc
@@ -173821,8 +174087,10 @@ function pendingRankData(rows){
 }
 function retainRanks(tr){
  if(!tr.docChanged)return;
- const choice=active?.displays?.depthClasses;
- if(!choice&&![...importedSource.values()].some(s=>importsWithObservations.has(s)))return;
+ const choice=active?.displays?.depthClasses,leo=leoArgumentInput();
+ // Leo displays all observation steps. Mapping their uses would touch
+ // every proof's steps during each transaction, even with scores hidden.
+ if(!choice&&(leo||![...importedSource.values()].some(s=>importsWithObservations.has(s))))return;
  const doc=tr.startState.doc,prior=structure(doc).rows,oldLabels=displayNumbering(prior).depthLabels;
  const rows=changedStructure(tr).rows,labels=new Map();
  const restored=tr.effects.find(e=>e.is(restoreRanks))?.value;
@@ -173836,7 +174104,7 @@ function retainRanks(tr){
    const saved=depthLabelsFromFile(rows,choice);
    if(saved){pendingRanks.set(rows,{owner:active,context:importSet,choice,labels:saved});return}
  }
- const uses=measuredStepUses(prior),saved=!uses&&active.displays.observationUses;
+ const uses=!leo&&measuredStepUses(prior),saved=!leo&&!uses&&active.displays.observationUses;
  const recorded=saved&&saved.source===depthDisplaySource(prior)?new Map(saved.steps):null;
  const positions=[];
  tr.changes.iterGaps((a,b,size)=>{
@@ -173875,6 +174143,26 @@ function retainRanks(tr){
  }
  pendingRanks.set(rows,{context:importSet,owner:active,choice,labels,measured})
 }
+// Without an automatic measurement, keep confirmed display choices on
+// surviving headings across saves. A new or changed claim has no band yet.
+function saveLeoDepthLabels(doc){
+ if(!leoArgumentInput()||!active.displays.depthClasses?.classes)return;
+ const rows=structure(doc).rows,pending=pendingRankData(rows);
+ if(!pending||pending.saved)return;
+ pending.saved=true;
+ const source=depthDisplaySource(rows);
+ if(source===pending.choice.source)return;
+ const stamps=[];
+ let classes='';
+ for(const row of rows)if(depthClassifiable(row)){
+   stamps.push(row.stamp);
+   const band=depthNames.indexOf(pending.labels.get(row.stamp));
+   classes+=band<0?'-':String(band)
+ }
+ const depthClasses={...pending.choice,source,classes,stamps};
+ active.displays={...active.displays,depthClasses};
+ pending.choice=depthClasses
+}
 function theoryDepthLabels(rows){
  if(!active?.displays?.depthClasses)return null;
  if(rows===viewScores?.rows&&currentReading(viewScores))return viewScores.labels;
@@ -173884,7 +174172,8 @@ function theoryMarginScore(doc,i){
  if(!scoresVisible)return;
  if(currentReading(viewScores,doc))return viewScores.margin.get(i);
  const row=structure(doc).rows[i];
- if(row&&(scoreItem(row)||scoreHeading(row)))return pendingTheoryScore
+ if(row&&(scoreItem(row)||scoreHeading(row)))
+   return leoArgumentInput()&&!currentReading(marginRequest,doc)?unmeasuredTheoryScore:pendingTheoryScore
 }
 function depthDecimal(value){
  if(value==null)return '';
@@ -173928,6 +174217,8 @@ const theoryScoreGutter=gutter({
  lineMarkerChange:update=>update.docChanged||update.transactions.some(tr=>tr.effects.some(e=>e.is(scoreRedraw)))
 });
 const pendingTheoryScore={fullC:'',fullD:'',c:'…',d:'…',key:'pending',title:'Measuring complexity and depth…'};
+const unmeasuredTheoryScore={fullC:'',fullD:'',c:'–',d:'–',key:'unmeasured',
+ title:'Choose Theory → Complexity to refresh the scores for this draft.'};
 function scoreHeading(r){
  return !r.depth&&!r.paragraph&&!r.hidden&&(r.cmd==='theory'||r.theory&&['Section','Subsection'].includes(r.cluster?.kind))
 }
@@ -174025,7 +174316,7 @@ function scoreRequestFor(doc,rows,plan,items,progress){
  const replayLines=structureScanOptions(plan).structureReplay,evidence=JSON.stringify(replayLines||{});
  const cached=measuredManuscripts.get(doc);
  if(currentReading(cached,doc)&&cached.evidence===evidence)return {promise:Promise.resolve(cached),release(){}};
- const reading={doc,rows,items,evidence,context:importSet,selected:sources,owner:active,boolean:active.boolean};
+ const reading={...scoreContext(doc),rows,items,evidence};
  const addresses=items.map(i=>rows[i].n);
  for(const r of rows)if(r.cmd==='theory'&&!r.depth)addresses.push(r.n);
  const input=scorePlan(plan,replayLines,addresses);
@@ -174038,7 +174329,7 @@ function scoreRequestFor(doc,rows,plan,items,progress){
    const reader=scoreRequest?.reader||complexitySession(sources,(_,done)=>{
      if(scoreRequest?.reader===reader)for(const notify of scoreRequest.listeners)notify(done)
    });
-   const job=scoreRequest={owner:active,context:importSet,selected:sources,boolean:active.boolean,
+   const job=scoreRequest={...scoreContext(doc),
      input,reader,listeners:new Set()};
    const draft={id:'editor:draft',lines:plan.lines,numbers:plan.numbers,imports:complexityImports(),
      replayLines,boolean:active.boolean,stepUses:true,incremental:true};
@@ -174139,15 +174430,22 @@ function showMeasuredScores(reading,choice=active.displays.depthClasses){
  }
  repaintTheoryScores(!!choice||displayNumbering(reading.rows).hasObservations)
 }
-function scheduleTheoryScores(delay=0){
+function scheduleTheoryScores(delay=0,requested=false){
+ // A persisted margin preference and classification are presentation
+ // data. Neither authorizes a replay of Leo's draft on open or edit.
+ const passive=leoArgumentInput()&&!requested;
+ if(passive&&currentReading(marginRequest))return;
  clearTimeout(scoreTimer);
+ marginRequest=null;
  const generation=++scoreGeneration;
- if(scoreRequest&&!sameScoreContext(scoreRequest))clearScoreRequest();
+ if(scoreRequest&&(!sameScoreContext(scoreRequest)||passive&&!scoreRequest.done&&!currentReading(scoreRequest)))
+   clearScoreRequest();
  if(viewScores&&!currentReading(viewScores))viewScores=null;
- if(!editor||(!scoresVisible&&!active.displays.depthClasses&&
+ if(!editor||passive||(!scoresVisible&&!active.displays.depthClasses&&
    ![...importedSource.values()].some(rows=>importsWithObservations.has(rows))))return;
+ marginRequest=scoreContext(editor.state.doc);
  scoreTimer=setTimeout(async()=>{
-   if(generation!==scoreGeneration)return;
+   if(generation!==scoreGeneration||!currentReading(marginRequest))return;
    let request;
    try{
      request=requestCurrentScores();
@@ -174157,21 +174455,24 @@ function scheduleTheoryScores(delay=0){
      showMeasuredScores(reading)
    }catch{
      if(generation===scoreGeneration&&!currentReading(viewScores)){
-       viewScores={doc:editor.state.doc,context:importSet,owner:active,selected:sources,
-         boolean:active.boolean,margin:new Map()};
+       viewScores={...scoreContext(editor.state.doc),margin:new Map()};
        repaintTheoryScores();
        blink('Complexity and depth are unavailable for this draft.')
      }
-   }finally{request?.release()}
+   }finally{
+     if(generation===scoreGeneration)marginRequest=null;
+     request?.release()
+   }
  },delay)
 }
 function theoryDepthControls(){
  const show=button('Complexity and depth',null,()=>{
+   if(!scoresVisible)commitInput();
    scoresVisible=!scoresVisible;
    show.setAttribute('aria-checked',String(scoresVisible));
    try{localStorage.setItem(scorePreference,String(scoresVisible))}catch{}
-   repaintTheoryScores();
-   scheduleTheoryScores()
+   scheduleTheoryScores(0,scoresVisible);
+   repaintTheoryScores()
  });
  show.id='showTheoryScores';show.type='button';
  show.title='Show C for complexity and D for depth in the margin. Axioms show statement complexity.';
@@ -174243,6 +174544,7 @@ async function openDepthClassification(){
    const reading=await request.promise;
    if(!current())return;
    if(!currentReading(reading))throw Error('The manuscript changed.');
+   if(scoresVisible&&viewScores?.result!==reading.result)showMeasuredScores(reading);
    depthClassControls(panel,reading)
  }catch(error){
    if(current())status.textContent='The proofs could not be measured. Reopen this view after checking the draft.'
@@ -176268,15 +176570,6 @@ function movedInspection(input,shape){
 // With automatic proof checking off, or only a partial check, use a
 // separate read-only worker. It cannot insert steps, publish facts or
 // change the search worker's cache. Reuse its prefix across nearby edits.
-// A badge scan replays the manuscript. While Leo is waiting
-// for confirmation, use the existing verdict without preparing a new plan.
-function leoPendingProof(){
- if(!leoArgumentInput()||!editor)return false;
- const state=editor.state,line=proofEdits.get(state.doc);
- if(line==null)return false;
- const claim=structure(state.doc).rows[line]?.paragraph?.claim;
- return state.field(theoremBadges).verdicts[claim]?.state!=='confirmed'
-}
 let structureTimer,structureWorker;
 function stopStructureWorker(){
  const session=structureWorker;
@@ -176286,17 +176579,23 @@ function stopStructureWorker(){
  }
 }
 function scheduleStructure(delay=650,requested=false){
+ // Computing badges replays every proof. For Leo, reuse reports produced
+ // by explicit checks or read the draft on demand in the proof selector.
+ if(!requested&&leoArgumentInput()){
+   if(structureWorker&&(!structureWorker.requested||!structureWorker.current()))stopStructureWorker();
+   return
+ }
  clearTimeout(structureTimer);
- structureTimer=setTimeout(()=>scanStructure(requested),delay)
+ const doc=editor?.state.doc,owner=active;
+ structureTimer=setTimeout(()=>{
+   if(owner===active&&doc===editor?.state.doc)scanStructure(requested)
+ },delay)
 }
 function scanStructure(requested=false){
+ if(!requested&&leoArgumentInput())return;
  if(!editor||!editor.state.doc.length)return;
  const nativeWriter=nativeWriterDue();
  if(!nativeWriter&&liveStructure())return;
- if(!requested&&leoPendingProof()){
-   if(structureWorker?.busy&&!structureWorker.requested)stopStructureWorker();
-   return
- }
  // A native draft is already newer than the last committed document.
  // Its commit will schedule a fresh scan. Never show a late result over it.
  if(notebook?.typingBatch||running||queued||structureWorker?.busy){scheduleStructure(650,requested);return}
@@ -176322,7 +176621,7 @@ function scanStructure(requested=false){
    structureWorker={engine,imports}
  }
  const session=structureWorker,{engine}=session;
- clearTimeout(session.timer);session.busy=true;session.requested=requested;
+ clearTimeout(session.timer);session.busy=true;session.requested=requested;session.current=current;
  // Associate the signal with the open notebook only. A late reply from
  // an old draft must never clear activity on a different manuscript.
  session.reader=notebook?.lastInput===doc?notebook:null;
@@ -176334,6 +176633,7 @@ function scanStructure(requested=false){
    if(current())showStructureReport(structureReport(shape,[],kernelVersion,true),layout)
  }
  function send(){
+   if(!requested&&leoArgumentInput()){stopStructureWorker();return}
    engine.postMessage({id:'structure',boolean:active.boolean,seconds:0,searchLines:[],...options,nativeWriter,
      lines:plan.lines,numbers:plan.numbers,...(reuse?{previous:'structure'}:{imports:importPayload})})
  }
@@ -177757,7 +178057,11 @@ function announcedGoalKey(scope,goal){
  return scope+'\n'+goal.trim().replace(/\s+/g,' ').replace(/\s*([(),])\s*/g,'$1')
    .replace(/^(?:If|For any|For all|There exists|There is some|We have)\b/i,w=>w.toLowerCase())
 }
-function proofPlan(meta,editing=false,grouped=active.displays?.groupedConjunction===true){
+function proofPlan(meta,editing=false,grouped=active.displays?.groupedConjunction===true,paper=false,focus=null){
+ if(!paper)for(const row of meta){
+   const g=row.paragraph;
+   if(g?.unread&&(!focus||focus===g))leoPaperGroup(meta,g)
+ }
  const lines=[],numbers=[],map=[],blocks=[];
  const put=(text,n)=>{numbers.push(n);return lines.push(text)-1};
  let context,block,announced;
@@ -177796,6 +178100,23 @@ function proofPlan(meta,editing=false,grouped=active.displays?.groupedConjunctio
      if(r.cmd==='introduce'&&r.proofBadge)
        command=command.replace(/^\s*Introduce\b\s*:?\s*/i,'Introduce !claim ');
      map.push({at:put(command,r.n)});continue
+   }
+   if(focus&&g!==focus){
+     // A one-proof translation uses declarations in their original scope.
+     // Omit all other bodies, including their hidden steps.
+     map.push({at:put('',r.n)});
+     continue
+   }
+   if(paper&&g.paper){
+     if(i===g.start){
+       block={g,begin:put('Proof',g.number),checks:[]};
+       blocks.push(block)
+     }
+     const raw=r.line.text.trim();
+     const at=put(!raw||isComment(raw)&&!reserveStart.test(raw)?'':'Manuscript '+raw,g.number+'.'+(i-g.start+1));
+     block.checks.push(at);
+     map.push({at,block,steps:[{at}]});
+     continue
    }
    if(i===g.start){
      context=stepContext(meta,g);
@@ -178042,7 +178363,7 @@ function projectResult(m,plan){
  m.rows=projected
 }
 function checkingPlan(task){
- const plan=proofPlan(task.meta,true);
+ const plan=proofPlan(task.meta,true,undefined,false,task.languageGroup);
  for(const {g,begin} of plan.blocks){
    if(g.attached&&plan.lines[begin]==='Proof')plan.lines[begin]='Proof !checking @'+task.meta[g.claim].n+leoBoundaryHint(g)
  }
@@ -178238,8 +178559,9 @@ function scopeFocusedCheck(task,message,plan){
 const editViews=new WeakMap();
 function editProofView(doc,meta,layout){
  const base=proofRecord.base,cached=editViews.get(doc);
- if(cached?.base===base&&cached.view.layout.meta===meta)return cached.view;
- const view=projectProofView(base,layout||localLayout(meta,checkingPlan({meta})));
+ if(cached?.base===base&&cached.view.layout.meta===meta&&(!layout||cached.view.layout===layout))return cached.view;
+ layout??=leoDisplayLayout(meta);
+ const view=projectProofView(leoDisplayBase(base,layout),layout);
  editViews.set(doc,{base,view});
  return view
 }
@@ -178704,7 +179026,9 @@ function leoGoalExpansion(meta,rows,selected){
  if(meta.length!==fresh.length)return;
  for(const goal of goals){
    const from=tr.changes.mapPos(goal.step.from,-1),to=tr.changes.mapPos(goal.step.to,1);
-   const row=fresh[goal.i],steps=row.steps;
+   const row=fresh[goal.i];
+   leoPaperGroup(fresh,row.paragraph);
+   const steps=row.steps;
    if(!steps||row.paragraph.claim!==meta[goal.i].paragraph.claim)return;
    goal.first=steps.findIndex(s=>s.from===from);
    goal.last=steps.findIndex(s=>s.to===to);
@@ -182629,6 +182953,7 @@ function previewExpression(state,i,k,waiting,render,completion=false,heading='')
 function showExpression(position,reading){
  const state=editor.state,pos=Number.isInteger(position)?position:state.selection.main.head;
  const line=state.doc.lineAt(pos),i=line.number-1,row=structure(state.doc).rows[i];
+ leoPaperGroup(structure(state.doc).rows,row.paragraph);
  // Step offsets refer to the original text, before Let, labels and citations
  // are expanded. Spaces after a full stop belong to the preceding sentence.
  const k=row.steps?.length?leoStepIndexAt(row,pos,false,true):-1;
@@ -191316,6 +191641,21 @@ function workspacePlan(owner,raw){
  const log=prefix.match(/^\/\/ @proofs v1 (.*)$/m);
  const replayLines=log?JSON.parse(log[1])?.replayLines:null;
  const {layout}=view;
+ if(layout.paper){
+   // A paper outline cannot provide evidence. Keep receipts already
+   // associated with the same checked source when autosave advances
+   // the revision. Rebinding still requires an exact formal plan.
+   const previous=proofRecord.base,formal=!previous.layout.paper&&previous.layout;
+   const keep=new Set();
+   for(const u of layout.units)if(view.states[u.index]==='confirmed'){
+     const key=view.receiptKeys?.[u.index];
+     if(key)keep.add(key)
+   }
+   const baseline=formal&&{plan:{...formal.plan,replayLines:previous.replayLines},
+     units:formal.units.map(u=>({at:u.at,claim:proofClaim(formal.meta[u.claim])})),
+     imports:importPayload,groups:importProofs,kernel:kernelVersion,selected:sources};
+   return {paper:true,keep,baseline,kernel:kernelVersion}
+ }
  const units=layout.units.map(u=>({at:u.at,claim:proofClaim(layout.meta[u.claim])}));
  return {view,units,plan:{...layout.plan,replayLines},imports:importPayload,groups:importProofs,
    kernel:kernelVersion,selected:sources}
@@ -191359,7 +191699,7 @@ async function restoreWorkspaceProofs(owner,state,kernel){
    state.id===owner.workspaceId&&state.revision===owner.workspaceRevision&&!running&&!queued;
  if(!remote?.size||!current())return;
  const snapshot=workspacePlan(owner,state.raw);
- if(!snapshot)return;
+ if(!snapshot||snapshot.paper)return;
  const {view,units}=snapshot;
  const matches=await workspaceMatches(snapshot,remote,true);
  if(!current()||view!==currentProofView())return;
@@ -191393,6 +191733,15 @@ function workspaceCertificateSave(owner,raw){
  const writes=[...confirmationWrites];
  async function prepare(){
    const [records]=await Promise.all([remote,...writes]);
+   if(snapshot.paper){
+     // Only carry records from this workspace or the last verified
+     // layout. Never use a file-supplied key to query the local cache.
+     const entries=new Map(records);
+     if(snapshot.baseline)for(const {key,value} of await workspaceMatches(snapshot.baseline,records))
+       entries.set(key,value);
+     return [...entries].filter(([,value])=>value?.receipt?.commands&&
+       snapshot.keep.has(proofFingerprint(value.receipt.commands)))
+   }
    const matches=await workspaceMatches(snapshot,records);
    return [...new Map(matches.map(({key,value})=>[key,value]))]
  }

@@ -22,11 +22,16 @@ function nbDraftBlock(edit,split){
  while(to>from&&end>from&&before[to-1]===body[end-1]){to--;end--}
  const insert=body.slice(from,end),removed=before.slice(from,to);
  // These edits change the set of caret stops or activate a command.
- if(/[\n\r\\\[\]{}$]/.test(insert+removed)||/^-/.test(body)||/^-/.test(before)||
+ // Appending ordinary text after a rendered depth marker or a list
+ // item leaves its non-text glyphs intact. Keep the full layout path
+ // for edits to the markers themselves or across a split.
+ const append=!split&&from===before.length&&value!==old;
+ const list=/^-/.test(body)||/^-/.test(before);
+ if(/[\n\r\\\[\]{}$]/.test(insert+removed)||list&&!(append&&/^-+ \S/.test(before))||
     /\b(?:Assumption|Conclusion|Goal)\.$/i.test(body))return;
  // On a blank line the only printed token may be a temporary dot.
  const middle=b.temporary||b.nbBlank?[]:b.runs.filter(v=>!v.leoStart&&!v.leoEnd&&!v.break);
- if(middle.some(v=>v.leoShift||v.image)||b.runs.some(v=>v.break)&&middle.length)return;
+ if(middle.some(v=>v.image||v.leoShift&&!append)||b.runs.some(v=>v.break)&&middle.length)return;
  const token=run=>run.tex??run.text??'';
  const flat=middle.map(token).join('');
  let left=from,right=to;

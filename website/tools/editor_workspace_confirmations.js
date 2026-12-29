@@ -45,6 +45,21 @@ function workspacePlan(owner,raw){
  const log=prefix.match(/^\/\/ @proofs v1 (.*)$/m);
  const replayLines=log?JSON.parse(log[1])?.replayLines:null;
  const {layout}=view;
+ if(layout.paper){
+   // A paper outline cannot provide evidence. Keep receipts already
+   // associated with the same checked source when autosave advances
+   // the revision. Rebinding still requires an exact formal plan.
+   const previous=proofRecord.base,formal=!previous.layout.paper&&previous.layout;
+   const keep=new Set();
+   for(const u of layout.units)if(view.states[u.index]==='confirmed'){
+     const key=view.receiptKeys?.[u.index];
+     if(key)keep.add(key)
+   }
+   const baseline=formal&&{plan:{...formal.plan,replayLines:previous.replayLines},
+     units:formal.units.map(u=>({at:u.at,claim:proofClaim(formal.meta[u.claim])})),
+     imports:importPayload,groups:importProofs,kernel:kernelVersion,selected:sources};
+   return {paper:true,keep,baseline,kernel:kernelVersion}
+ }
  const units=layout.units.map(u=>({at:u.at,claim:proofClaim(layout.meta[u.claim])}));
  return {view,units,plan:{...layout.plan,replayLines},imports:importPayload,groups:importProofs,
    kernel:kernelVersion,selected:sources}
@@ -88,7 +103,7 @@ async function restoreWorkspaceProofs(owner,state,kernel){
    state.id===owner.workspaceId&&state.revision===owner.workspaceRevision&&!running&&!queued;
  if(!remote?.size||!current())return;
  const snapshot=workspacePlan(owner,state.raw);
- if(!snapshot)return;
+ if(!snapshot||snapshot.paper)return;
  const {view,units}=snapshot;
  const matches=await workspaceMatches(snapshot,remote,true);
  if(!current()||view!==currentProofView())return;
@@ -122,6 +137,15 @@ function workspaceCertificateSave(owner,raw){
  const writes=[...confirmationWrites];
  async function prepare(){
    const [records]=await Promise.all([remote,...writes]);
+   if(snapshot.paper){
+     // Only carry records from this workspace or the last verified
+     // layout. Never use a file-supplied key to query the local cache.
+     const entries=new Map(records);
+     if(snapshot.baseline)for(const {key,value} of await workspaceMatches(snapshot.baseline,records))
+       entries.set(key,value);
+     return [...entries].filter(([,value])=>value?.receipt?.commands&&
+       snapshot.keep.has(proofFingerprint(value.receipt.commands)))
+   }
    const matches=await workspaceMatches(snapshot,records);
    return [...new Map(matches.map(({key,value})=>[key,value]))]
  }

@@ -103,6 +103,10 @@ for(const writer of ['', 'leo']){
  check(firstX>margin+5,'Caret belongs after the opening mark');
  await type('   Assume P(a).');proof();
  check(/^Proof\. \S/.test(box().textContent),'Extra editable space after Proof.');
+ if(writer==='leo'){
+   check(box().textContent==='Proof. Assume P(a). QED.','Fresh proof lost the typed step');
+   await until(()=>stored(line())===box().textContent)
+ }
  check(!stored(line()).startsWith('#')&&stored(line()).endsWith(writer==='leo'?'Assume P(a). QED.':'Assume P(a).'),'Proof opener lost');
  await enter();
  check(left(q('.nbCaret'))>margin+5,'Lost proof indent on Enter');

@@ -13,6 +13,10 @@ function nbLeoInkControl(){
      edit.node.focus({preventScroll:true});
      if(edit.savedSelection)nbSelect(edit.node,...edit.savedSelection)
    }
+   if(enabled&&Number.isInteger(edit?.key)){
+     const rows=structure(editor.state.doc).rows;
+     leoPaperGroup(rows,rows[edit.key]?.paragraph)
+   }
    notebook?.updateMargins()
  });
  toggle.id='leoNotebookInk';toggle.type='button';toggle.hidden=true;
@@ -107,7 +111,7 @@ function nbPaintLeoReading(book,rows,pages){
  const scopes=new Map();
  for(const page of pages)for(const r of page.regions){
    const row=rows[r.key],group=row?.paragraph;
-   if(!group?.leo||!r.block||cache.printed.has(r.block))continue;
+   if(!group?.leo||group.unread||!r.block||cache.printed.has(r.block))continue;
    if(!scopes.has(group))scopes.set(group,stepContext(rows,group));
    nbLeoParagraph(book.places.get(r.key),row,scopes.get(group));
    cache.printed.add(r.block)

@@ -84,7 +84,8 @@ def install(html, once):
  }else if(!done.single&&!m.importError){
    const batch=done.fullCheck,selected=""")
     from leo_fitch import install as fitch
-    return manual_leo_checks(fitch(html, once), once)
+    from leo_demand import install as on_demand
+    return on_demand(manual_leo_checks(fitch(html, once), once), once)
 
 
 def manual_leo_checks(html, once):

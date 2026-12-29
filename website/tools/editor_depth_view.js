@@ -1,11 +1,14 @@
 // The chart, margin and classification dialog share one read-only snapshot.
 // Edits invalidate the snapshot immediately, including edits made in Notebook.
-let scoresVisible=false,viewScores=null,scoreTimer,scoreRequest,scoreGeneration=0;
+let scoresVisible=false,viewScores=null,scoreTimer,scoreRequest,marginRequest,scoreGeneration=0;
 const scoreRedraw=StateEffect.define(),scorePreference='ada-editor-margin-scores';
 try{scoresVisible=localStorage.getItem(scorePreference)==='true'}catch{}
+function scoreContext(doc){
+ return {doc,owner:active,context:importSet,selected:sources,boolean:active.boolean,leo:leoArgumentInput()}
+}
 function sameScoreContext(reading){
  return !!reading&&reading.owner===active&&reading.context===importSet&&
-   reading.selected===sources&&reading.boolean===active.boolean
+   reading.selected===sources&&reading.boolean===active.boolean&&reading.leo===leoArgumentInput()
 }
 function currentReading(reading,doc=editor?.state.doc){
  return sameScoreContext(reading)&&reading.doc===doc
@@ -40,8 +43,10 @@ function pendingRankData(rows){
 }
 function retainRanks(tr){
  if(!tr.docChanged)return;
- const choice=active?.displays?.depthClasses;
- if(!choice&&![...importedSource.values()].some(s=>importsWithObservations.has(s)))return;
+ const choice=active?.displays?.depthClasses,leo=leoArgumentInput();
+ // Leo displays all observation steps. Mapping their uses would touch
+ // every proof's steps during each transaction, even with scores hidden.
+ if(!choice&&(leo||![...importedSource.values()].some(s=>importsWithObservations.has(s))))return;
  const doc=tr.startState.doc,prior=structure(doc).rows,oldLabels=displayNumbering(prior).depthLabels;
  const rows=changedStructure(tr).rows,labels=new Map();
  const restored=tr.effects.find(e=>e.is(restoreRanks))?.value;
@@ -55,7 +60,7 @@ function retainRanks(tr){
    const saved=depthLabelsFromFile(rows,choice);
    if(saved){pendingRanks.set(rows,{owner:active,context:importSet,choice,labels:saved});return}
  }
- const uses=measuredStepUses(prior),saved=!uses&&active.displays.observationUses;
+ const uses=!leo&&measuredStepUses(prior),saved=!leo&&!uses&&active.displays.observationUses;
  const recorded=saved&&saved.source===depthDisplaySource(prior)?new Map(saved.steps):null;
  const positions=[];
  tr.changes.iterGaps((a,b,size)=>{
@@ -94,6 +99,26 @@ function retainRanks(tr){
  }
  pendingRanks.set(rows,{context:importSet,owner:active,choice,labels,measured})
 }
+// Without an automatic measurement, keep confirmed display choices on
+// surviving headings across saves. A new or changed claim has no band yet.
+function saveLeoDepthLabels(doc){
+ if(!leoArgumentInput()||!active.displays.depthClasses?.classes)return;
+ const rows=structure(doc).rows,pending=pendingRankData(rows);
+ if(!pending||pending.saved)return;
+ pending.saved=true;
+ const source=depthDisplaySource(rows);
+ if(source===pending.choice.source)return;
+ const stamps=[];
+ let classes='';
+ for(const row of rows)if(depthClassifiable(row)){
+   stamps.push(row.stamp);
+   const band=depthNames.indexOf(pending.labels.get(row.stamp));
+   classes+=band<0?'-':String(band)
+ }
+ const depthClasses={...pending.choice,source,classes,stamps};
+ active.displays={...active.displays,depthClasses};
+ pending.choice=depthClasses
+}
 function theoryDepthLabels(rows){
  if(!active?.displays?.depthClasses)return null;
  if(rows===viewScores?.rows&&currentReading(viewScores))return viewScores.labels;
@@ -103,7 +128,8 @@ function theoryMarginScore(doc,i){
  if(!scoresVisible)return;
  if(currentReading(viewScores,doc))return viewScores.margin.get(i);
  const row=structure(doc).rows[i];
- if(row&&(scoreItem(row)||scoreHeading(row)))return pendingTheoryScore
+ if(row&&(scoreItem(row)||scoreHeading(row)))
+   return leoArgumentInput()&&!currentReading(marginRequest,doc)?unmeasuredTheoryScore:pendingTheoryScore
 }
 function depthDecimal(value){
  if(value==null)return '';
@@ -147,6 +173,8 @@ const theoryScoreGutter=gutter({
  lineMarkerChange:update=>update.docChanged||update.transactions.some(tr=>tr.effects.some(e=>e.is(scoreRedraw)))
 });
 const pendingTheoryScore={fullC:'',fullD:'',c:'…',d:'…',key:'pending',title:'Measuring complexity and depth…'};
+const unmeasuredTheoryScore={fullC:'',fullD:'',c:'–',d:'–',key:'unmeasured',
+ title:'Choose Theory → Complexity to refresh the scores for this draft.'};
 function scoreHeading(r){
  return !r.depth&&!r.paragraph&&!r.hidden&&(r.cmd==='theory'||r.theory&&['Section','Subsection'].includes(r.cluster?.kind))
 }
@@ -244,7 +272,7 @@ function scoreRequestFor(doc,rows,plan,items,progress){
  const replayLines=structureScanOptions(plan).structureReplay,evidence=JSON.stringify(replayLines||{});
  const cached=measuredManuscripts.get(doc);
  if(currentReading(cached,doc)&&cached.evidence===evidence)return {promise:Promise.resolve(cached),release(){}};
- const reading={doc,rows,items,evidence,context:importSet,selected:sources,owner:active,boolean:active.boolean};
+ const reading={...scoreContext(doc),rows,items,evidence};
  const addresses=items.map(i=>rows[i].n);
  for(const r of rows)if(r.cmd==='theory'&&!r.depth)addresses.push(r.n);
  const input=scorePlan(plan,replayLines,addresses);
@@ -257,7 +285,7 @@ function scoreRequestFor(doc,rows,plan,items,progress){
    const reader=scoreRequest?.reader||complexitySession(sources,(_,done)=>{
      if(scoreRequest?.reader===reader)for(const notify of scoreRequest.listeners)notify(done)
    });
-   const job=scoreRequest={owner:active,context:importSet,selected:sources,boolean:active.boolean,
+   const job=scoreRequest={...scoreContext(doc),
      input,reader,listeners:new Set()};
    const draft={id:'editor:draft',lines:plan.lines,numbers:plan.numbers,imports:complexityImports(),
      replayLines,boolean:active.boolean,stepUses:true,incremental:true};
@@ -358,15 +386,22 @@ function showMeasuredScores(reading,choice=active.displays.depthClasses){
  }
  repaintTheoryScores(!!choice||displayNumbering(reading.rows).hasObservations)
 }
-function scheduleTheoryScores(delay=0){
+function scheduleTheoryScores(delay=0,requested=false){
+ // A persisted margin preference and classification are presentation
+ // data. Neither authorizes a replay of Leo's draft on open or edit.
+ const passive=leoArgumentInput()&&!requested;
+ if(passive&&currentReading(marginRequest))return;
  clearTimeout(scoreTimer);
+ marginRequest=null;
  const generation=++scoreGeneration;
- if(scoreRequest&&!sameScoreContext(scoreRequest))clearScoreRequest();
+ if(scoreRequest&&(!sameScoreContext(scoreRequest)||passive&&!scoreRequest.done&&!currentReading(scoreRequest)))
+   clearScoreRequest();
  if(viewScores&&!currentReading(viewScores))viewScores=null;
- if(!editor||(!scoresVisible&&!active.displays.depthClasses&&
+ if(!editor||passive||(!scoresVisible&&!active.displays.depthClasses&&
    ![...importedSource.values()].some(rows=>importsWithObservations.has(rows))))return;
+ marginRequest=scoreContext(editor.state.doc);
  scoreTimer=setTimeout(async()=>{
-   if(generation!==scoreGeneration)return;
+   if(generation!==scoreGeneration||!currentReading(marginRequest))return;
    let request;
    try{
      request=requestCurrentScores();
@@ -376,21 +411,24 @@ function scheduleTheoryScores(delay=0){
      showMeasuredScores(reading)
    }catch{
      if(generation===scoreGeneration&&!currentReading(viewScores)){
-       viewScores={doc:editor.state.doc,context:importSet,owner:active,selected:sources,
-         boolean:active.boolean,margin:new Map()};
+       viewScores={...scoreContext(editor.state.doc),margin:new Map()};
        repaintTheoryScores();
        blink('Complexity and depth are unavailable for this draft.')
      }
-   }finally{request?.release()}
+   }finally{
+     if(generation===scoreGeneration)marginRequest=null;
+     request?.release()
+   }
  },delay)
 }
 function theoryDepthControls(){
  const show=button('Complexity and depth',null,()=>{
+   if(!scoresVisible)commitInput();
    scoresVisible=!scoresVisible;
    show.setAttribute('aria-checked',String(scoresVisible));
    try{localStorage.setItem(scorePreference,String(scoresVisible))}catch{}
-   repaintTheoryScores();
-   scheduleTheoryScores()
+   scheduleTheoryScores(0,scoresVisible);
+   repaintTheoryScores()
  });
  show.id='showTheoryScores';show.type='button';
  show.title='Show C for complexity and D for depth in the margin. Axioms show statement complexity.';

@@ -108,14 +108,20 @@ function nbPosition(node,r){
 function nbSelection(node){
  const sel=getSelection();
  if(!sel.rangeCount||!node.contains(sel.anchorNode)||!node.contains(sel.focusNode))return [node.textContent.length,node.textContent.length];
+ // Plaintext input normally has one text node. Its UTF-16 offsets
+ // already match the notebook's, including a caret inside a long proof.
  function offset(n,pos){
+   if(n===node.firstChild&&n.nodeType===Node.TEXT_NODE)return pos;
    const r=document.createRange();r.selectNodeContents(node);r.setEnd(n,pos);
    return r.toString().length
  }
- return [offset(sel.anchorNode,sel.anchorOffset),offset(sel.focusNode,sel.focusOffset)]
+ const a=offset(sel.anchorNode,sel.anchorOffset);
+ return [a,sel.isCollapsed?a:offset(sel.focusNode,sel.focusOffset)]
 }
 function nbSelect(node,a,b=a){
  function place(pos){
+   const first=node.firstChild;
+   if(first?.nodeType===Node.TEXT_NODE&&pos<=first.length)return [first,Math.max(0,pos)];
    const tree=document.createTreeWalker(node,NodeFilter.SHOW_TEXT);
    for(let p=tree.nextNode();p;p=tree.nextNode()){
      if(pos<=p.length)return [p,Math.max(0,pos)];
@@ -123,7 +129,8 @@ function nbSelect(node,a,b=a){
    }
    return [node,node.childNodes.length]
  }
- getSelection().setBaseAndExtent(...place(a),...place(b))
+ const anchor=place(a);
+ getSelection().setBaseAndExtent(...anchor,...(a===b?anchor:place(b)))
 }
 // The editable paragraph and the printed ink use the same part numbers.
 // Keep selection positions aligned when a selector gains or loses digits.
@@ -1543,7 +1550,14 @@ class Notebook{
    edit.paintedMap=edit.map;
    edit.savedSelection=[a,b];
    edit.map.releaseUnless(b,edit.node.textContent);
-   edit.firstPrintedLine=edit.map.point(b).row===edit.map.rows[0];
+   const row=edit.map.point(b).row;
+   // A caret on a new row already has exact paper coordinates. Measure
+   // before changing the margin or inserting the new caret to avoid a
+   // second layout on every arrow, click or split.
+   if(!geometry&&a===b&&!this.selection.head)geometry={
+     page:row.page.element.getBoundingClientRect(),pane:this.pane.getBoundingClientRect()
+   };
+   edit.firstPrintedLine=row===edit.map.rows[0];
    edit.region.right?.toggleAttribute('data-current',edit.firstPrintedLine);
    this.writingPlace(edit,a,b);
    if(this.selection.head)return this.selection.paint(scroll);
@@ -1564,14 +1578,14 @@ class Notebook{
    edit.node.style.top=Math.max(0,Math.min(innerHeight-2,box.top))+'px';
    this.suggestions.position()
  }
- start(key,offset=null,action='edit'){
-   if(!this.pages.length){this.pending=()=>this.start(key,offset,action);return}
+ start(key,offset=null,action='edit',tail=null){
+   if(!this.pages.length){this.pending=()=>this.start(key,offset,action,tail);return}
    // Undo, search and a late classification update can all supply a
    // physical position inside an elided proof. Land on its visible edge.
    if(Number.isInteger(key)&&this.nextVisibleLine(key-1,1)!==key){
      const prior=this.nextVisibleLine(key,-1);
      key=prior>=0?prior:this.nextVisibleLine(key,1);
-     offset=prior>=0?null:0;
+     offset=prior>=0?null:0;tail=null;
      action='navigate'
    }
    const fromPoint=action==='point',navigating=action==='navigate';
@@ -1591,6 +1605,7 @@ class Notebook{
    const original=line?projection.text:(field==='title'?active.title:active.cover?.[field]||'');
    const context=line?nbContext(this.doc,key):null;
    const value=line?nbEditingText(original,context):original;
+   if(tail!==null)offset=Math.max(0,value.length-tail);
    const node=el('div','nbType',value);
    try{node.contentEditable='plaintext-only'}catch{node.contentEditable='true'}
    node.setAttribute('role','combobox');node.setAttribute('aria-autocomplete','list');
@@ -1714,6 +1729,9 @@ class Notebook{
    this.selection.clear();
    this.suggestions.close();
    if(print&&edit.dirty)this.complete(edit);
+   // Enter can commit a draft and move on before the next margin
+   // refresh. Keep the distinction between typed and inferred comments.
+   this.trackProofComment();
    this.edit=null;
    if(edit.field&&edit.dirty&&active===this.owner){
      this.writing=true;
@@ -1932,7 +1950,13 @@ class Notebook{
  input(edit,converted=false,paste=false,range=null){
    if(this.edit!==edit||active!==this.owner)return;
    const {node,field}=edit;
-   const defer=(this.doc.lines>40||this.doc.length>8192)&&edit.typing&&edit.pendingWord&&!field&&!paste&&
+   // Even a short manuscript can have a complicated proof. Use local
+   // drafts for its body too, leaving the first insertion between the
+   // protected squares as an immediate change to an empty proof.
+   const local=this.doc.lines>40||this.doc.length>8192||
+     (edit.context?.inside||edit.context?.opening||node.dataset.kind==='proof')&&
+     !/^\s*(?:Proof\.\s+)?QED\.\s*$/i.test(edit.previous);
+   const defer=local&&edit.typing&&edit.pendingWord&&!field&&!paste&&
      !converted&&!running&&!queued&&leoArgumentInput()&&!edit.folds.length&&
      !/[\n\r\\{}\[\]$]/.test(node.textContent.slice(Math.max(0,edit.pendingWord.end-1),edit.pendingWord.end))&&
      !/#\d|\b(?:Step|Assumption|Conclusion|Goal)\s*(?:\d|\.)|\b(?:Proof|QED)\.$/i.test(node.textContent.slice(0,edit.pendingWord.end));
@@ -2087,7 +2111,7 @@ class Notebook{
    this.finish(false);
    this.writeParagraph(line,insert,insert.length,paste);
    const placed=splitProof&&at===key+1&&nbSplitBaseline(this,edit,before,after);
-   this.start(at,Math.max(0,nbEditingText(nbPartLine(this.doc,at).text,nbContext(this.doc,at)).length-tail));
+   this.start(at,null,'edit',tail);
    // The first deduction may follow several comments. There is no
    // parsed proof yet to restore this writing context from on Enter.
    if(this.edit?.key===at&&edit.context.inside&&parts.slice(0,-1).every(s=>!s.trim()||isComment(s)))
@@ -2301,6 +2325,7 @@ class Notebook{
      }
      return
    }
+   if(e.key.length===1&&!mod&&!e.altKey)return;
    const {key,field,node}=edit;
    if(limits){
      const [a,b]=nbSelection(node);

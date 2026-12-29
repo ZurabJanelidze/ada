@@ -27,6 +27,7 @@ WORKER = (
     'search_observation_context', 'search_result_kinds',
 )
 NOTEBOOK = (
+    'leo-on-demand', 'leo-passive', 'leo-complexity',
     'leo-discharge', 'notebook-fitch-views', 'leo-sequencing', 'leo-implicit',
     'leo-equality', 'leo-local-definitions', 'find-proof-written', 'proof-isolation',
     'leo-observation-search', 'leo-compounds', 'notebook-this-shows',

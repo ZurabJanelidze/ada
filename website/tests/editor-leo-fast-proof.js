@@ -80,7 +80,13 @@ marks('Unfinished parenthesis');
 await exit('\\qed',6,'(asdfa');
 
 await open('Blank opener','');
-type('We get P(a) by assuming P(a). ');
+// Creating the first proof step can change the argument structure.
+// Subsequent letters and word boundaries should stay in the local draft.
+type('W');
+const draft=view.state.doc;
+type('e get P(a) by assuming P(a). ');
+check(view.state.doc===draft&&box().textContent.includes('We get P(a) by assuming P(a). '),
+ 'Short proof forced a synchronous source update or lost input');
 await enter(6);
 type('Hello');
 await wait(135);

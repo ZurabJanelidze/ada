@@ -96,16 +96,30 @@ function restoreDisplayStatus(view,record,fresh){
  if(Object.keys(steps).length)view.replayLines=steps
 }
 function projectDisplayStatus(base,view,{matches}){
- const steps={};
+ const steps={},prefixes=new Map();
  for(const [i,old] of matches){
    if(view.states[i]!=='confirmed')continue;
    if(base.independent?.has(old))view.independent.add(i);
+   if(view.layout.paper&&base.receiptKeys?.[old])
+     (view.receiptKeys??=[])[i]=base.receiptKeys[old];
    if(!base.replayLines)continue;
    const before=base.layout,now=view.layout;
+   const priorGroup=before.meta[before.units[old].claim].proofGroup;
+   const group=now.meta[now.units[i].claim].proofGroup;
+   if(now.paper&&group?.paper&&priorGroup){
+     // The hidden command numbers belong to a proof, not a printed
+     // line. Keep their suffix when the complete proof moves.
+     prefixes.set(priorGroup.number,group.number);
+     continue
+   }
    for(const [j,k] of now.units[i].at.entries()){
      const prior=before.units[old].at[j],saved=base.replayLines[before.plan.numbers[prior]];
      if(saved?.length)steps[now.plan.numbers[k]]=saved
    }
+ }
+ if(prefixes.size)for(const [n,recipe] of Object.entries(base.replayLines)){
+   const root=n.split('.',1)[0];
+   if(prefixes.has(root))steps[prefixes.get(root)+n.slice(root.length)]=recipe
  }
  if(Object.keys(steps).length)view.replayLines=steps
 }

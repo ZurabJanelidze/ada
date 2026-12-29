@@ -155,7 +155,7 @@ function languageTranslation(doc,group=null){
    job.terminate=()=>finish();
    const fail=reason=>finish(Error(reason||'Unable to translate this draft. Check the source and try again.'));
    try{
-     const meta=structure(doc).rows,plan=checkingPlan({meta});
+     const meta=structure(doc).rows,plan=checkingPlan({meta,languageGroup:group?.paper?group:null});
      let deferProofLines;
      if(group){
        const layout=localLayout(meta,plan);
