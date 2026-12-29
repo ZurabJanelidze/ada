@@ -350,20 +350,22 @@ async function sendOpeningEdit(task,prefix){
  }
  // While writing a proof, an absent receipt leaves its claim pending.
  // Never expand a dependency into a second check or retry that proof.
- if(task.focusClaim!=null){
+ const view=currentProofView();
+ if(!view||task.focusClaim!=null&&!task.manual&&!task.single){
    const packet=checkPayload(task,false,prefix);
    if(confirmations.length){
      const restored=new Set(confirmations.flatMap(([at])=>at.map(k=>String(prefix.numbers[k]))));
-     packet.deferProofLines=packet.deferProofLines.filter(n=>!restored.has(n));
+     packet.deferProofLines=(packet.deferProofLines||[]).filter(n=>!restored.has(n));
      packet.confirmations=confirmations
    }
-   worker.postMessage(packet);
+   if(task.single)submitProofSearch(task,packet);
+   else worker.postMessage(packet);
    return
  }
  // A file can travel to a computer with no receipts. Leave independent
  // paragraphs out of the check and retain their statements as ordinary
  // unproved claims. Only the worker can discharge a required premise.
- const view=currentProofView(),parents=units.map(()=>new Set());
+ const parents=units.map(()=>new Set());
  const byNumber=new Map(),candidates=new Map(),needed=new Set(prefixEdits);
  view.children.forEach((children,i)=>{
    for(const j of children)parents[j].add(i)
@@ -373,9 +375,9 @@ async function sendOpeningEdit(task,prefix){
    const row=layout.meta[u.claim];
    for(const k of u.at)byNumber.set(String(prefix.numbers[k]),u.index);
    if(valid.has(u.index))continue;
-   if(view.states[u.index]==='confirmed'&&theoremWords.has(row.cmd)&&row.proofGroup?.attached&&row.proofGroup.closed)
+   if(!prefixEdits.has(u.index)&&view.states[u.index]==='confirmed'&&theoremWords.has(row.cmd)&&row.proofGroup?.attached&&row.proofGroup.closed)
      candidates.set(u.index,u.body.map(k=>String(prefix.numbers[k])));
-   else needed.add(u.index)
+   else if(task.focusClaim==null&&!task.single)needed.add(u.index)
  }
  // An edit can introduce a citation that was absent from the old graph.
  for(const u of layout.units)if(u.head<prefix.lines.length&&!valid.has(u.index)){
@@ -384,19 +386,27 @@ async function sendOpeningEdit(task,prefix){
      return '@'+n
    })
  }
- task.opening={prefix,confirmations,parents,candidates,byNumber,needed};
+ task.opening={prefix,confirmations,parents,candidates,byNumber,needed,replays:view.replayLines};
  postOpeningEdit(task)
 }
 function postOpeningEdit(task){
  const {prefix,confirmations,parents,candidates,needed}=task.opening;
  const required=reach(parents,needed),message=checkPayload(task,false,prefix);
  const deferred=new Set(message.deferProofLines);
- for(const [i,body] of candidates)if(!required.has(i))
-   for(const n of body)deferred.add(n);
- if(deferred.size)message.deferProofLines=[...deferred];
+ // Only the requested proof may search. For a prerequisite lacking a
+ // receipt, replay its stored operations in the current kernel context.
+ for(const [at] of confirmations)for(const k of at)deferred.delete(String(prefix.numbers[k]));
+ for(const [i,body] of candidates)for(const n of body){
+   if(!required.has(i)){deferred.add(n);continue}
+   deferred.delete(n);
+   const recipe=task.opening.replays?.[n];
+   if(recipe)(message.structureReplay??={})[n]=recipe
+ }
+ if(deferred.size||message.deferProofLines)message.deferProofLines=[...deferred];
  if(confirmations.length)message.confirmations=confirmations;
  task.opening.required=required;
- worker.postMessage(message)
+ if(task.single)submitProofSearch(task,message);
+ else worker.postMessage(message)
 }
 // A new implicit premise may only become apparent in the worker's
 // provisional derivation. Add that proof and its ancestors, then retry.

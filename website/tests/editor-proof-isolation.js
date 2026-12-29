@@ -57,7 +57,7 @@ async function checked(stage,expected){
  packets.length=0
 }
 try{
- select(7);q('#run').click();await checked('Cold manual check',[5]);
+ select(7);q('#checkEdit').click();await checked('Cold Check edit',[5]);
  assert(badges()[1]==='confirmed'&&badges().filter(s=>s==='confirmed').length===1,
    'A cold check changed another verdict '+badges());
  const mark=all('.nbProofStart')[1];mark.scrollIntoView({block:'center'});await wait(80);
@@ -70,7 +70,15 @@ try{
  await until(()=>all(panel+'.fitchCode').some(n=>n.textContent.includes('Q[a]')),25000);
  assert(fitch.flat().join()==='5','Fitch replay escaped the proof '+JSON.stringify(fitch));
  q(panel+'.leoFitchClose').click();await until(()=>!q('.leoFitchDialog'));
- select(1);q('#run').click();await checked('Whole manuscript outside the proof',[3,5,8]);
+ // Keep the notebook caret in the middle proof. A full pass must
+ // execute both neighbours and the already confirmed proof itself.
+ q('.nbHit[data-line="7"]').click();
+ await until(()=>q('.nbType')?.dataset.line==='7');
+ q('#run').click();await checked('Recheck all inside a proof',[3,5,8]);
+ assert(badges().every(s=>s==='confirmed'),'Full check was restricted by the caret '+badges());
+ q('.nbType')?.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));
+ await until(()=>!q('.nbType'));
+ select(1);q('#run').click();await checked('Recheck all outside a proof',[3,5,8]);
  assert(badges().every(s=>s==='confirmed'),'Whole manuscript '+badges());
  edit(4,'Proof. Suppose P(a). Conclude P(a). Conclude P(a). QED.');
  edit(7,'Conclude Q(a). Conclude Q(a). QED.');
@@ -126,13 +134,13 @@ try{
  next.items.add(new File(['// @displays v1 '+JSON.stringify(settings)+'\n'+pending],'Pending.ada',{type:'text/plain'}));
  upload.files=next.files;await upload.onchange({target:upload});
  await until(()=>idle()&&all('.nbProofStart').length===3);
- select(8);q('#run').click();await checked('Unconfirmed prerequisite',[7]);
+ select(8);q('#checkEdit').click();await checked('Unconfirmed prerequisite',[7]);
  assert(badges().join()==='unchecked,dependent,unchecked','Expected a pending citation '+badges());
- select(6);q('#run').click();await checked('Check just the prerequisite',[5]);
+ select(6);q('#checkEdit').click();await checked('Check just the prerequisite',[5]);
  assert(badges().join()==='confirmed,dependent,unchecked','Checked a dependent proof '+badges());
- select(8);q('#run').click();await checked('Reuse confirmed premise',[7]);
+ select(8);q('#checkEdit').click();await checked('Reuse confirmed premise',[7]);
  assert(badges().join()==='confirmed,confirmed,unchecked','Failed to reuse the confirmed premise '+badges());
- return {cold:true,fitch:true,outside:true,manual:true,leoManual:true,automatic:true,cancel:true,dependency:true}
+ return {cold:true,fitch:true,inside:true,outside:true,manual:true,leoManual:true,automatic:true,cancel:true,dependency:true}
 }finally{
  Worker.prototype.terminate=terminate;
  Worker.prototype.postMessage=post;

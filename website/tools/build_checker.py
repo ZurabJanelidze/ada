@@ -333,6 +333,13 @@ def install_verified_replays(html, *, publication=False, kernel=KERNELS[-1]):
     html = once(html, marker, marker + ',...(item.replayLines?[item.replayLines]:[])')
     marker = 'def _reuse_proof(A, request, recipe):'
     html = once(html, marker, _SAVED_OPERATIONS + marker)
+    if not publication:
+        # A focused check can omit proofs that consumed fresh variable
+        # names. Only retry an unambiguous proposal on a new kernel branch.
+        helper = Path(__file__).with_name('scoped_replay.py').read_text(encoding='utf-8')
+        html = once(html, marker, helper + '\n\n' + marker)
+        expression = '_valid_saved_operations(recipe) and _reuse_proof(A, request, recipe)'
+        html = once(html, expression, expression.replace('_reuse_proof', '_reuse_scoped_proof'))
     replay_guard = kernel_guard('57', kernel)
     marker = "                   prefix=item['alias']+'.', exact=item.get('python', False))"
     html = once(html, marker, marker + """

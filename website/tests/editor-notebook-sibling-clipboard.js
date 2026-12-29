@@ -77,8 +77,7 @@ transfer('paste',foreign);
 assert(view.state.doc.line(8).text===proof(2),'Lost a reference across display settings');
 select();assert(transfer('copy')===visible(2),'The new theory should display x and #2');
 const pasted=source();
-// Inside a proof Run checks only that proof. Leave it before checking the full fixture.
-await focus(2);q('#run').click();await until(idle,30000);
+q('#run').click();await until(idle,30000);
 await until(()=>document.querySelectorAll('.nbVerdict[data-state="confirmed"]').length===2,20000);
 assert(source()===pasted,'Checking a pasted proof changed the manuscript');
 return {siblings:true,backwards:true,partial:true,plain:true,combined:true,otherTheory:true,confirmed:2};

@@ -118,10 +118,7 @@ const unchecked=await inspect('ProofStart',0);
 check(unchecked,outer,'pending');
 assert(unchecked.some(r=>r.text.includes('Keep the two conditions')&&r.state==='note'),'Comment treated as a deduction');
 await close();
-// Inside a proof Run intentionally checks only that argument. Move the
-// caret to Formulators so all three proofs receive fresh verdicts.
-q('.nbHit[data-line="2"]').click();
-await until(()=>q('.nbType')?.dataset.line==='2');
+// Recheck all should update every proof directly after closing Fitch.
 q('#run').click();
 await until(()=>idle()&&all('.nbVerdict[data-state="confirmed"]').length===2&&q('.nbVerdict[data-state="invalid"]')&&visible(),30000);
 

@@ -196,7 +196,8 @@ function runOneProof(single){
  }
  running=task;busy(true);
  summary('waiting',(find?'Searching for a proof of ':'Checking the proof of ')+currentNums().text(resultLabel(meta[i]))+'…');
- submitProofSearch(task,oneProofPayload(task));
+ const packet=oneProofPayload(task,true);
+ if(packet)submitProofSearch(task,packet);
  setVerification(activity(i))
 }
 function failedOneProof(detail){
@@ -210,7 +211,7 @@ function failedOneProof(detail){
 }
 // Restore only worker-issued handles. If none are available, read the
 // necessary prefix, counting and searching just the selected proof.
-function oneProofPayload(task){
+function oneProofPayload(task,opening=false){
  const plan=checkingPlan(task),layout=task.layout=localLayout(task.meta,plan);
  const {single}=task,u=layout.units.find(unit=>unit.claim===single.i);
  const base=currentBase();
@@ -235,7 +236,13 @@ function oneProofPayload(task){
  let end=0;
  for(const i of selected)for(const k of layout.units[i].at)end=Math.max(end,k+1);
  task.prefixEdits=selected;
- return checkPayload(task,false,{...plan,lines:plan.lines.slice(0,end),numbers:plan.numbers.slice(0,end)})
+ const prefix={...plan,lines:plan.lines.slice(0,end),numbers:plan.numbers.slice(0,end)};
+ // A cold Confirm needs the same prerequisite evidence as Check edit.
+ if(opening&&!single.find&&!single.automatic&&!task.boolean){
+   sendOpeningEdit(task,prefix);
+   return
+ }
+ return checkPayload(task,false,prefix)
 }
 function scopeOneProof(task,message){
  const indices=message.proofGroups[0][0],plan=task.layout.plan;

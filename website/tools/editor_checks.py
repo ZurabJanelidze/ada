@@ -195,7 +195,10 @@ afterSearchToggle.onclick=()=>{
    finishResult(original.done,original.m);return''')
     html = once(html, '   sent=null;received=null;\n   if(done.proposal)',
                 '''   sent=null;received=null;
-   if(done.single){runOneProof(done.single);return}
+   if(done.single){
+     if(done.single.restarted)return failedOneProof('The verification context expired. Please check this proof again.');
+     runOneProof({...done.single,restarted:true});return
+   }
    if(done.proposal)''')
     # Filling an ellipsis edits the draft before finishResult reaches
     # localSave. Keep the just-checked base so only the changed conclusions

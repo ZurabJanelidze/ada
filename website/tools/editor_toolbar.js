@@ -249,6 +249,7 @@ function arrangeEditorTools(){
  proofStatus.append($('#proofTimes'),$('#openOutput'),$('#proofNavigation'));
  $('#run svg').replaceWith(icon('list-checks'));
  $('#checkEdit').setAttribute('aria-label','Check edit');
+ $('#checkEdit').title='Inside a proof, check only that proof. Elsewhere, check pending edits and affected results. · '+editShortcut;
  const tools=el('div','proofActions');
  tools.append($('#computeAllProofs'),$('#run'),$('#checkEdit'),$('#stopCompute'));
  proof.append(tools,proofStatus);

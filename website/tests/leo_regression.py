@@ -29,7 +29,7 @@ WORKER = (
 NOTEBOOK = (
     'leo-on-demand', 'leo-passive', 'leo-complexity',
     'leo-discharge', 'notebook-fitch-views', 'leo-sequencing', 'leo-implicit',
-    'leo-equality', 'leo-local-definitions', 'find-proof-written', 'proof-isolation', 'proof-exit',
+    'leo-equality', 'leo-local-definitions', 'find-proof-written', 'proof-isolation', 'proof-replay', 'proof-exit',
     'leo-observation-search', 'leo-compounds', 'notebook-this-shows',
     'notebook-proof-commands', 'notebook-goals-insert', 'notebook-depth-aliases',
     'leo-expression-reading', 'leo-authored', 'notebook-leo-ink', 'leo-fast-proof',

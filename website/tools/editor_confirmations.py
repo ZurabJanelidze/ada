@@ -94,13 +94,17 @@ def install(html, *, standalone=False):
                 'result.update(_python_theory(events,numbers,audit,rows,options,imports,copies=copies))')
     # Split at the same fixed markers as the standalone publication worker.
     marker = "        if local and 'rows' in output and any(not output['rows'][i].get('restored') for i in cache.restored):"
+    # A one-proof check also sets local.first to force a fresh attempt.
+    # Validate expiry only for the handles it sent. Receipt-backed rows
+    # have already passed _resume_rows and carry resumed, not restored.
+    handles = marker.replace('for i in cache.restored', "for i, _, _ in local['restore']")
     html = once(html, marker, """        if publishing:
             output['reusedImports'] = getattr(cache, 'reused_imports', 0)
             if 'pythonTheory' in output:
                 output['bodies'] = module_bodies(output.pop('pythonTheory'), _session['lines'],
                     _session['numbers'], count=len(_session['imports']), boolean=False, headings=data['headings'])
             return json.dumps(output, ensure_ascii=True)
-""" + marker)
+""" + handles)
     marker = 'import json,gc\nimport ada'
     html = once(html, marker, marker + '\n' + (HERE/'python_archive.py').read_text().replace('\\', '\\\\') + '\nfrom ada_editor_engine import _resume_confirmations')
     js = (HERE/'editor_confirmations.js').read_text()

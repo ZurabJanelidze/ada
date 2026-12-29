@@ -7591,7 +7591,7 @@ def check_document(raw):
                 output['bodies'] = module_bodies(output.pop('pythonTheory'), _session['lines'],
                     _session['numbers'], count=len(_session['imports']), boolean=False, headings=data['headings'])
             return json.dumps(output, ensure_ascii=True)
-        if local and 'rows' in output and any(not output['rows'][i].get('restored') for i in cache.restored):
+        if local and 'rows' in output and any(not output['rows'][i].get('restored') for i, _, _ in local['restore']):
             return json.dumps(dict(expired=True))
         if _look_ahead:
             rows=output.get('rows',())
@@ -137104,11 +137104,117 @@ def _saved_derivation(A, request, recipe, choice_refs):
                 return value
         raise ValueError('The recorded witness does not follow from a known existential here.')
     try:
-        if _valid_saved_operations(recipe) and _reuse_proof(A, request, recipe):
+        if _valid_saved_operations(recipe) and _reuse_scoped_proof(A, request, recipe):
             return request
     except (ValueError, TypeError, KeyError, IndexError, RecursionError, ada._SearchLimit):
         pass
     raise ValueError('The recorded steps do not prove this goal here. Check this step again.')
+
+
+def _reuse_scoped_proof(A, request, recipe):
+    try:
+        if _reuse_proof(A, request, recipe):
+            return True
+    except ValueError:
+        pass
+    adjusted = _scoped_replay(A, request, recipe)
+    return adjusted is not None and _reuse_proof(A, request, adjusted)
+
+
+def _scoped_replay(A, request, recipe):
+    """Propose a local spelling adjustment. Only the caller's strict replay can accept it."""
+    if not _valid_saved_operations(recipe):
+        return None
+
+    # Restrict recovery to restatements and applications with no new
+    # declarations, abstractions, output witnesses or nested proof scopes.
+    expressions = {}
+    for op in recipe:
+        if op[0] == 'restate' and ada.isSta(op[1]):
+            expressions[op[1]] = None
+        elif (op[0] == 'apply' and ada.isInf(op[1]) and not op[3]
+              and all(isinstance(v, str) for v in op[2])):
+            expressions[op[1]] = None
+            for value in op[2]:
+                expressions[value] = None
+        else:
+            return None
+
+    # A nested proof sees the parent as it was at entry. Only collect
+    # proof-local declarations and facts, never the theory's vocabulary.
+    local, facts = set(), set()
+    frame, limit = A, len(A._steps)
+    while frame._parent is not None and frame._theme != 'theory':
+        for i in range(limit):
+            kind, statement = frame._steps[i]
+            if kind == 'assumption':
+                local.update(ada.contextTokens(statement))
+            facts.update(ada.components(statement))
+        limit, frame = frame._context.limit, frame._parent
+    if not local:
+        return None
+
+    # The kernel appends a positive numeric subscript before the first
+    # slot. Keep the complete arity. A pair of possible locals is ambiguous.
+    def spelling(token):
+        return re.fullmatch(r'([^\[\]₀-₉]+)([₁-₉][₀-₉]*)?((?:\[\])*)', token)
+
+    candidates = {}
+    for token in local:
+        match = spelling(token)
+        if match and token in A._fixed_tokens and token not in frame._fixed_tokens:
+            candidates.setdefault((match[1], match[3]), []).append(token)
+
+    used, changes = set(), {}
+    for text in expressions:
+        nodes = expressions[text] = ada._expressionStructure(text)
+        if not nodes:
+            return None
+        for node in nodes:
+            token = node.token
+            used.add(token)
+            if token in A._fixed_tokens:
+                continue
+            match = spelling(token)
+            if not match or not match[2]:
+                continue
+            options = candidates.get((match[1], match[3]))
+            if not options:
+                continue
+            if len(options) != 1:
+                return None
+            # A declaration inside the stored formula owns its own spelling.
+            if node.bare and node.parent is not None and ada._fixedSemanticToken(nodes[node.parent].token):
+                return None
+            changes[token] = options[0]
+    targets = set(changes.values())
+    if not changes or len(targets) != len(changes) or not targets.isdisjoint(used):
+        return None
+
+    def rename(text):
+        nodes = expressions[text]
+        replacements = {i: changes[n.token] for i, n in enumerate(nodes) if n.token in changes}
+        return str(ada._renderExpressionTokens(nodes, replacements)) if replacements else text
+
+    # Each adjusted name must occur in the exact requested expression or
+    # in a matching visible proof rule. A suffix alone supplies no evidence.
+    anchored = set(ada.reservedTokens(request))
+    adjusted = []
+    for op in recipe:
+        value = rename(op[1])
+        if op[0] == 'restate':
+            adjusted.append(['restate', value])
+        else:
+            if value != op[1]:
+                if value not in facts:
+                    return None
+                anchored.update(ada.reservedTokens(value))
+            adjusted.append(['apply', value, list(map(rename, op[2])), [], *op[4:]])
+    if not targets.issubset(anchored):
+        return None
+    if adjusted[-1][0] == 'restate' and adjusted[-1][1] != request:
+        return None
+    return adjusted
 
 
 def _reuse_proof(A, request, recipe):
@@ -149721,7 +149827,7 @@ function fitchControls(page,proof,view,group,scope,entries,range){
  function justification(e){
    const {step,at}=e,r=results.get(step.n);
    if(step.comment||step.cmd==='goal'||step.cmd==='qed'||step.cmd==='assume'||r?.kind==='assume')return '';
-   if(!r&&verdict?.state==='confirmed')return 'Confirmed by the saved proof certificate.';
+   if(fitchSavedStep(step,r,verdict))return 'Confirmed by the saved proof certificate.';
    const tmp=el('div');
    fitchReason(tmp,group,scope,step,at,results,verdict,true);
    const rule=tmp.querySelector('.fitchRule')?.textContent;
@@ -150107,11 +150213,15 @@ function leoFitchRange(group,row,ordinal){
  }
  return {from,to,base:mark.visibleIn.length}
 }
+function fitchSavedStep(step,r,verdict){
+ return !r&&verdict?.state==='confirmed'&&!step.comment&&!step.waiting&&!step.malformed
+}
 function fitchLineStatus(box,step,r,verdict){
  const end=step.cmd==='qed'&&!step.argumentMarker;
  const bad=step.malformed||r?.status==='miss'||r?.status==='error'||end&&verdict?.state==='invalid';
  const note=step.comment||step.announcement||r?.status==='note';
- const valid=!step.waiting&&(verifiedResult(r)||!r&&verdict?.state==='confirmed');
+ const saved=fitchSavedStep(step,r,verdict);
+ const valid=!step.waiting&&verifiedResult(r)||saved;
  const state=bad?'invalid':note?'note':valid?'confirmed':'pending';
  let tag=box.querySelector('.fitchLineStatus');
  if(!tag){
@@ -150121,7 +150231,8 @@ function fitchLineStatus(box,step,r,verdict){
  tag.dataset.state=state;
  tag.textContent={invalid:'Error',note:'Note',confirmed:'Confirmed',pending:'Unchecked'}[state];
  tag.title=bad?(step.malformed||r?.message||verdict?.message||'Open this line for details.'):
-   note?step.cmd==='goal'?'Goal to prove. It supplies no evidence.':'Explanatory text':valid?'Verified by [ADA]':r?.provisional||r?.dependencies?.length?'Depends on an unproved result.':'Awaiting verification.';
+   note?step.cmd==='goal'?'Goal to prove. It supplies no evidence.':'Explanatory text':
+   saved?'Confirmed by the saved proof certificate.':valid?'Verified by [ADA]':r?.provisional||r?.dependencies?.length?'Depends on an unproved result.':'Awaiting verification.';
  box.classList.toggle('invalid',!!bad);
  return state
 }
@@ -150254,15 +150365,23 @@ function fitchSavedReading(view,group,range,page,entries,refresh){
  let pending=null,report;
  return (results,verdict)=>{
    if(verdict?.state!=='confirmed'||view.state.doc!==doc)return;
-   const missing=r=>!r||r.deferred||r.status==='idle';
-   if(!entries.some(e=>(!e.step.comment||e.step.cmd==='goal')&&!e.step.argumentContinuation&&missing(results.get(e.step.n))))return;
+   // A check of a different theorem leaves placeholders for this proof.
+   // Remove them only from this view's map so the line, its reason and
+   // its expanded details all fall back to the same saved confirmation.
+   for(const [n,row] of results){
+     if(!row||row.status==='idle'||row.deferred&&row.status!=='error'&&row.status!=='miss')results.delete(n)
+   }
+   if(!entries.some(e=>(!e.step.comment||e.step.cmd==='goal')&&!e.step.argumentContinuation&&!results.has(e.step.n)))return;
    if(pending&&report===lastResult)return;
    if(report!==lastResult){pending=null;report=lastResult}
    const cached=languageTranslation(doc,group);
    if(cached&&cached.m&&cached.doc===doc){
      for(const {at,step} of leoFitchCommands(cached.plan,group,range).lines){
        const row=cached.m.rows[at];
-       if(row&&!row.gap&&(row.status==='ok'||row.status==='note')&&missing(results.get(step.n)))results.set(step.n,row)
+       // Isolated translation cannot establish the preceding proofs.
+       // Never replace a real check or attach a provisional result here.
+       if(!results.has(step.n)&&row&&!row.gap&&!row.deferred&&(verifiedResult(row)||row.status==='note'))
+         results.set(step.n,row)
      }
      return
    }
@@ -150476,7 +150595,7 @@ function buildFitch(view,group,pos,range){
 
      const populate=()=>{
        if(!box.open||panel.childNodes.length)return;
-       if(!r&&verdict?.state==='confirmed'&&!step.comment&&!step.waiting)
+       if(fitchSavedStep(step,r,verdict))
          panel.append(el('strong','fitchRule','Confirmed by the saved proof certificate.'));
        else fitchReason(panel,group,scope,step,at,results,verdict)
      };
@@ -150728,7 +150847,8 @@ function runOneProof(single){
  }
  running=task;busy(true);
  summary('waiting',(find?'Searching for a proof of ':'Checking the proof of ')+currentNums().text(resultLabel(meta[i]))+'…');
- submitProofSearch(task,oneProofPayload(task));
+ const packet=oneProofPayload(task,true);
+ if(packet)submitProofSearch(task,packet);
  setVerification(activity(i))
 }
 function failedOneProof(detail){
@@ -150742,7 +150862,7 @@ function failedOneProof(detail){
 }
 // Restore only worker-issued handles. If none are available, read the
 // necessary prefix, counting and searching just the selected proof.
-function oneProofPayload(task){
+function oneProofPayload(task,opening=false){
  const plan=checkingPlan(task),layout=task.layout=localLayout(task.meta,plan);
  const {single}=task,u=layout.units.find(unit=>unit.claim===single.i);
  const base=currentBase();
@@ -150767,7 +150887,13 @@ function oneProofPayload(task){
  let end=0;
  for(const i of selected)for(const k of layout.units[i].at)end=Math.max(end,k+1);
  task.prefixEdits=selected;
- return checkPayload(task,false,{...plan,lines:plan.lines.slice(0,end),numbers:plan.numbers.slice(0,end)})
+ const prefix={...plan,lines:plan.lines.slice(0,end),numbers:plan.numbers.slice(0,end)};
+ // A cold Confirm needs the same prerequisite evidence as Check edit.
+ if(opening&&!single.find&&!single.automatic&&!task.boolean){
+   sendOpeningEdit(task,prefix);
+   return
+ }
+ return checkPayload(task,false,prefix)
 }
 function scopeOneProof(task,message){
  const indices=message.proofGroups[0][0],plan=task.layout.plan;
@@ -173296,6 +173422,7 @@ function arrangeEditorTools(){
  proofStatus.append($('#proofTimes'),$('#openOutput'),$('#proofNavigation'));
  $('#run svg').replaceWith(icon('list-checks'));
  $('#checkEdit').setAttribute('aria-label','Check edit');
+ $('#checkEdit').title='Inside a proof, check only that proof. Elsewhere, check pending edits and affected results. · '+editShortcut;
  const tools=el('div','proofActions');
  tools.append($('#computeAllProofs'),$('#run'),$('#checkEdit'),$('#stopCompute'));
  proof.append(tools,proofStatus);
@@ -180670,13 +180797,14 @@ function focusedPrefix(task,unit){
  return {...plan,lines:plan.lines.slice(0,end),numbers:plan.numbers.slice(0,end)}
 }
 function dispatchFocusedCheck(task,force){
- if(task.pythonReplay||force?.uniformOnly)return false;
+ // Recheck all starts a fresh pass over the entire manuscript. Only
+ // incremental checks use the caret to select a single proof.
+ if(task.fullCheck||task.pythonReplay||force?.uniformOnly)return false;
  const {layout}=task;
  const unit=proofAtLine(layout,checkCaretLine())||
    (!force&&proofAtLine(layout,proofEdits.get(editor.state.doc)));
  if(!unit)return false;
  task.focusClaim=unit.claim;
- task.fullCheck=false;
  busy(true);
  const base=currentBase();
  if(base&&base.worker===worker&&sent&&sent.importSet===importSet&&sent.boolean===active.boolean){
@@ -181429,7 +181557,10 @@ function finishResult(done,m){
  if(done.revision!==revision||done.importSet!==importSet)return;
  if(m.expired){
    sent=null;received=null;
-   if(done.single){runOneProof(done.single);return}
+   if(done.single){
+     if(done.single.restarted)return failedOneProof('The verification context expired. Please check this proof again.');
+     runOneProof({...done.single,restarted:true});return
+   }
    if(done.proposal){acceptProposal(done,{});return}
    requestCheck(done.manual);return
  }
@@ -193873,20 +194004,22 @@ async function sendOpeningEdit(task,prefix){
  }
  // While writing a proof, an absent receipt leaves its claim pending.
  // Never expand a dependency into a second check or retry that proof.
- if(task.focusClaim!=null){
+ const view=currentProofView();
+ if(!view||task.focusClaim!=null&&!task.manual&&!task.single){
    const packet=checkPayload(task,false,prefix);
    if(confirmations.length){
      const restored=new Set(confirmations.flatMap(([at])=>at.map(k=>String(prefix.numbers[k]))));
-     packet.deferProofLines=packet.deferProofLines.filter(n=>!restored.has(n));
+     packet.deferProofLines=(packet.deferProofLines||[]).filter(n=>!restored.has(n));
      packet.confirmations=confirmations
    }
-   worker.postMessage(packet);
+   if(task.single)submitProofSearch(task,packet);
+   else worker.postMessage(packet);
    return
  }
  // A file can travel to a computer with no receipts. Leave independent
  // paragraphs out of the check and retain their statements as ordinary
  // unproved claims. Only the worker can discharge a required premise.
- const view=currentProofView(),parents=units.map(()=>new Set());
+ const parents=units.map(()=>new Set());
  const byNumber=new Map(),candidates=new Map(),needed=new Set(prefixEdits);
  view.children.forEach((children,i)=>{
    for(const j of children)parents[j].add(i)
@@ -193896,9 +194029,9 @@ async function sendOpeningEdit(task,prefix){
    const row=layout.meta[u.claim];
    for(const k of u.at)byNumber.set(String(prefix.numbers[k]),u.index);
    if(valid.has(u.index))continue;
-   if(view.states[u.index]==='confirmed'&&theoremWords.has(row.cmd)&&row.proofGroup?.attached&&row.proofGroup.closed)
+   if(!prefixEdits.has(u.index)&&view.states[u.index]==='confirmed'&&theoremWords.has(row.cmd)&&row.proofGroup?.attached&&row.proofGroup.closed)
      candidates.set(u.index,u.body.map(k=>String(prefix.numbers[k])));
-   else needed.add(u.index)
+   else if(task.focusClaim==null&&!task.single)needed.add(u.index)
  }
  // An edit can introduce a citation that was absent from the old graph.
  for(const u of layout.units)if(u.head<prefix.lines.length&&!valid.has(u.index)){
@@ -193907,19 +194040,27 @@ async function sendOpeningEdit(task,prefix){
      return '@'+n
    })
  }
- task.opening={prefix,confirmations,parents,candidates,byNumber,needed};
+ task.opening={prefix,confirmations,parents,candidates,byNumber,needed,replays:view.replayLines};
  postOpeningEdit(task)
 }
 function postOpeningEdit(task){
  const {prefix,confirmations,parents,candidates,needed}=task.opening;
  const required=reach(parents,needed),message=checkPayload(task,false,prefix);
  const deferred=new Set(message.deferProofLines);
- for(const [i,body] of candidates)if(!required.has(i))
-   for(const n of body)deferred.add(n);
- if(deferred.size)message.deferProofLines=[...deferred];
+ // Only the requested proof may search. For a prerequisite lacking a
+ // receipt, replay its stored operations in the current kernel context.
+ for(const [at] of confirmations)for(const k of at)deferred.delete(String(prefix.numbers[k]));
+ for(const [i,body] of candidates)for(const n of body){
+   if(!required.has(i)){deferred.add(n);continue}
+   deferred.delete(n);
+   const recipe=task.opening.replays?.[n];
+   if(recipe)(message.structureReplay??={})[n]=recipe
+ }
+ if(deferred.size||message.deferProofLines)message.deferProofLines=[...deferred];
  if(confirmations.length)message.confirmations=confirmations;
  task.opening.required=required;
- worker.postMessage(message)
+ if(task.single)submitProofSearch(task,message);
+ else worker.postMessage(message)
 }
 // A new implicit premise may only become apparent in the worker's
 // provisional derivation. Add that proof and its ancestors, then retry.

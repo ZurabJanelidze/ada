@@ -84,13 +84,14 @@ function focusedPrefix(task,unit){
  return {...plan,lines:plan.lines.slice(0,end),numbers:plan.numbers.slice(0,end)}
 }
 function dispatchFocusedCheck(task,force){
- if(task.pythonReplay||force?.uniformOnly)return false;
+ // Recheck all starts a fresh pass over the entire manuscript. Only
+ // incremental checks use the caret to select a single proof.
+ if(task.fullCheck||task.pythonReplay||force?.uniformOnly)return false;
  const {layout}=task;
  const unit=proofAtLine(layout,checkCaretLine())||
    (!force&&proofAtLine(layout,proofEdits.get(editor.state.doc)));
  if(!unit)return false;
  task.focusClaim=unit.claim;
- task.fullCheck=false;
  busy(true);
  const base=currentBase();
  if(base&&base.worker===worker&&sent&&sent.importSet===importSet&&sent.boolean===active.boolean){
