@@ -8,12 +8,13 @@ function nbPrintedRows(regions,inkOnly=false){
    for(const line of region.lines||[]){
      const row={page,x:line.x,y:line.y,h:line.h,glyphs:[],points:[]};
      rows.push(row);
+     const shift=region.draftOffset||0;
      for(const text of line.ink){
        // Keep all five letters for alignment with nearby punctuation.
        // Only the two outside edges become visible caret stops.
-       if(text.proofMark){row.glyphs.push({...text,row});continue}
+       if(text.proofMark){row.glyphs.push({...text,base:text.base+shift,row});continue}
        if(text.wordmark){
-         for(const s of text.wordmark)row.glyphs.push({...text,s,row});
+         for(const s of text.wordmark)row.glyphs.push({...text,base:text.base+shift,s,row});
          continue
        }
        const clip=text.parentNode.localName==='svg'?text.parentNode:null;
@@ -30,7 +31,7 @@ function nbPrintedRows(regions,inkOnly=false){
        const dx=clip?Number(clip.getAttribute('x')):0;
        const w=clip?Number(clip.getAttribute('width')):Infinity;
        const size=Number(text.getAttribute('font-size'));
-       const base=Number(text.getAttribute('y'))+(clip?Number(clip.getAttribute('y')):0);
+       const base=shift+Number(text.getAttribute('y'))+(clip?Number(clip.getAttribute('y')):0);
        const n=text.getNumberOfChars();
        let at=0;
        for(const s of text.textContent){
@@ -235,6 +236,16 @@ function nbAlignInk(ink,value,source,runs){
      const mark=ink.shift();mark.from=mark.to=0
    }
  }
+ // Match the closing square as a single glyph, independently of an
+ // unrecognised prefix. Otherwise the alignment can assign letters of
+ // “QED.” to the last glyph of the prefix, even to a lone list bullet.
+ if(ink.at(-1)?.proofMark==='end'){
+   const end=value.match(/(?<![^\s.])QED\.\s*$/i);
+   if(end){
+     while(chars.length&&chars.at(-1).from>=end.index)chars.pop();
+     chars.push({s:'□',from:end.index,to:end.index+4})
+   }
+ }
  if(ink.some(g=>g.proofMark==='open'||g.proofMark==='close')){
    const markers=leoArgumentFragments(value,true).filter(part=>part.argumentMarker);
    let j=chars.length;
@@ -276,7 +287,9 @@ function nbCaretMap(regions,value,source=value,runs){
      if(g.proofMark==='end'){
        const prev=row.glyphs.at(-2);
        const at=value.match(/(?<![^\s.])QED\.\s*$/i)?.index??value.length;
-       const x=!prev||prev.proofMark==='start'?row.x:prev.right+row.h*.23*Math.max(0,at-prev.to);
+       const bullet=prev&&/[•∙]/.test(prev.s)&&/^ *-+ $/.test(value.slice(0,at));
+       const gap=bullet ? .38 : .23*Math.max(0,at-(prev?.to??at));
+       const x=!prev||prev.proofMark==='start'?row.x:prev.right+row.h*gap;
        mark(Math.min(x,g.x),at);
        continue
      }

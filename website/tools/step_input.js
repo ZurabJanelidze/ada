@@ -18,7 +18,10 @@ function numericStepSites(rows,step){
  const offset=step.offset||0;
  for(const hit of referenceSites(scope,k))if(hit.kind==='number'||
      hit.kind==='mark'&&!step.completes&&/^(?:Step|Assumption|Conclusion|Argument|Goal)\s+\d/i.test(hit.raw))
-   add(hit.target,hit.from-offset,hit.to-offset);
+   {
+   const shift=leoCitationOffset(step,hit,offset);
+   add(hit.target,hit.from-shift,hit.to-shift)
+ }
  if(text.includes('@'))for(const m of text.matchAll(/(?<![\p{L}\p{N}_@\\])@\d+(?:\.\d+)+(?![\p{L}\p{N}_]|\.[\p{L}\p{N}_])/gu)){
    const entry=citationOptions(scope,k,m[0]).find(e=>e.ref===m[0]);
    add(entry,m.index,m.index+m[0].length,true)
@@ -485,7 +488,7 @@ function breakBeforeStep(tr){
  if(head!==line.to||tr.newDoc.sliceString(head,tr.newSelection.main.head)!=='\n')return;
  const hit=line.text.match(pendingRolePrefix);
  if(!hit)return;
- const row=structure(doc).rows[line.number-1],step=row.steps?.at(-1)||row;
+ const row=structure(doc).rows[line.number-1],step=row.steps&&leoSourceSteps(row).at(-1)||row;
  if(!step.mark?.role||step.mark.from!==0||(step.raw??line.text.trim())!==hit[1])return;
  if(hit.index===0)return []; // The label already starts its own line.
  const from=line.from+hit.index+1,insert='\n'+hit[1]+' ';

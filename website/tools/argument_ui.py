@@ -12,6 +12,17 @@ def install(html, once):
    if(leoDepthCommand.test(raw)&&structure(state.doc).rows[line.number-1]?.paragraph)return false
  }
 ''' + anchor)
+    # Cursors and text ranges follow the physical clauses. Look up checked
+    # results and reference scope with the matching logical step index.
+    html = once(html, "const index=g.steps.findIndex(s=>s.from>=pos);",
+                "const index=g.steps.indexOf(leoSourceSteps(g).find(s=>s.from>=pos));")
+    html = once(html, " return row.steps?.find(t=>pos>=t.from&&(pos<=t.to||t===row.steps.at(-1)&&!t.raw.endsWith('.')))",
+                """ const steps=row.steps&&leoSourceSteps(row);
+ return leoDetachedAt(row,pos)??steps?.find(t=>pos>=t.from&&(pos<=t.to||t===steps.at(-1)&&!t.raw.endsWith('.')))""")
+    html = once(html, "pos<row.steps.at(-1)?.to", "pos<leoSourceSteps(row).at(-1)?.to")
+    html = once(html, "row.steps?.findLastIndex(s=>s.from<pos)??-1", "leoStepIndexAt(row,pos,true)")
+    html = once(html, "Math.max(0,row.steps.findLastIndex(s=>s.from<=pos))",
+                "leoStepIndexAt(row,pos,false,true)")
     anchor = 'class LineNo extends GutterMarker{'
     html = once(html, anchor, js + '\n' + anchor)
     html = once(html, '</head>', '<style>\n' + css + '</style>\n</head>')

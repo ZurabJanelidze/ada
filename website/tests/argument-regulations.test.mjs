@@ -217,3 +217,23 @@ test('Leo reads round role labels on either side of a proof line without adding 
  assert.equal(steps[4].cmd,'qed');
  assert.ok(!read('Proof. Assume P(Goal). Conclude P(Goal). QED.').rows[3].steps.some(s=>s.mark))
 });
+
+test('Compound prose stays in manuscript order and has matching publication and editor proof plans',async()=>{
+ const verify=reader('reader-model'),display=reader('reader-display');
+ for(const proof of [
+   'Proof. We get P(p) by assuming P(p) since Assumption 1. QED.',
+   'Proof. Assuming P(p), our goal is to prove P(p) (Goal 1). Prove Goal 1. QED.'
+ ]){
+   const editor=read(proof),checked=await verify(proof),book=await display(proof);
+   for(const model of [checked,book]){
+     assert.deepEqual(Array.from(model.verification.numbers),editor.numbers);
+     assert.deepEqual(Array.from(model.verification.lines).slice(4),editor.lines.slice(4));
+     assert.deepEqual(Array.from(model.rows[3].fragments),editor.rows[3].steps.map(s=>s.raw))
+   }
+   if(proof.includes('since')){
+     const runs=book.blocks.flatMap(b=>b.runs||[]),words=runs.map(r=>r.text||r.tex||'').join('');
+     assert.ok(words.indexOf('We get')>=0&&words.indexOf('We get')<words.indexOf('by assuming')&&words.indexOf('by assuming')<words.indexOf('since'),words);
+     assert.ok(runs.some(r=>r.reasonFor===editor.rows[3].steps[2].n),JSON.stringify(runs).slice(-1050))
+   }
+ }
+});

@@ -49,6 +49,7 @@ function etProseRange(doc,i,at,bounds){
 // belong to the enclosing sentence, not to its editable expression.
 function etSentenceRange(rows,i,step){
  const row=rows[i],s=step||row,base=step?.from??row.line.from;
+ if(step?.compound)return {from:base+step.compound.bodyFrom,to:base+step.compound.bodyTo};
  let raw=step?.raw??row.line.text;
  if(s.mark)raw=raw.slice(0,s.mark.from)+' '.repeat(s.mark.to-s.mark.from)+raw.slice(s.mark.to);
  let end=raw.trimEnd().replace(/\.$/,'').trimEnd().length;
@@ -120,9 +121,10 @@ function etTarget(position){
  const {doc,selection}=editor.state;
  const at=Number.isInteger(position)?Math.min(doc.length,Math.max(0,position)):selection.main.head;
  const line=doc.lineAt(at),i=line.number-1,{rows}=structure(doc),row=rows[i];
- let step=row.steps?.findLast(s=>s.from<=at)??row.steps?.[0];
+ const inOrder=leoSourceSteps(row);
+ let step=leoDetachedAt(row,at)??inOrder?.findLast(s=>s.from<=at)??inOrder?.[0];
  // A hollow end mark is part of the last printed deduction.
- if(step?.cmd==='qed'&&row.steps.length>1)step=row.steps.at(-2);
+ if(step?.cmd==='qed'&&row.steps.length>1)step=inOrder.at(-2);
  const s=step||row,prose=proseBounds(line,at);
  let range,caption;
  if(prose){

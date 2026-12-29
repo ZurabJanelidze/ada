@@ -128,7 +128,7 @@ function leoAuthored(unit,entries=active.displays?.leoAuthored){
 }
 function leoKeepsWords(group,step){
  if(!step||active.displays?.writer!=='leo')return false;
- if(leoAuthored(step))return true;
+ if(step.compound||leoAuthored(step))return true;
  if(!group?.leo)return false;
  return group.manualDepth||step.argumentProse||step.argumentContinuation||
    !!step.stamp&&!!active.displays.leoWording?.[step.stamp]&&

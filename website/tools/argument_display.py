@@ -35,6 +35,10 @@ def install(html, once, *, editor=False):
 
     # The proof range supplies the italic heading even when an author
     # explicitly types “Proof.”. Keep its source row and all later offsets.
+    # Reassemble the manuscript in physical order. A later assumption can
+    # precede its conclusion in the checker, even on this same line.
+    anchor = '   for(const step of row.steps){\n     const offset=step.from-row.line.from;'
+    change(anchor, anchor.replace('row.steps', 'leoSourceSteps(row)'))
     anchor = '     // A bare QED is an end marker. Keep source offsets and the preceding sentence intact.'
     change(anchor, """     if(step.argumentMarker==='header'){at=offset+step.raw.length;continue}
 """ + anchor)
@@ -44,6 +48,32 @@ def install(html, once, *, editor=False):
         anchor = " const first=group.steps.find(s=>!s.sectionMarker&&(!s.comment||s.announcement)&&"
         change(anchor, anchor.replace('s=>', "s=>s.argumentMarker!=='header'&&"))
     else:
+        # Detached reasons are manuscript text between clauses. In the wiki
+        # carry their destination through the rich-text renderer so only the
+        # Fitch view can regroup them with their own conclusion.
+        anchor = '   for(const step of leoSourceSteps(row)){'
+        change(anchor, r"""   const reasons=row.steps.filter(s=>s.compound?.detached);
+   function argumentGap(from,to){
+     const plainGap=(a,b)=>plain(manuscript(raw.slice(a,b)));
+     let gap='';
+     for(const s of reasons){
+       const c=s.compound,base=s.from-row.line.from;
+       const a=base+c.reasonFrom,b=base+c.reasonTo;
+       if(a<from||b>to)continue;
+       const end=b+(/^[.,;]/.test(raw.slice(b,to))?1:0);
+       gap+=plainGap(from,a)+'\\adareason{'+s.n+'}{'+(c.reasonFrom<0?'before':'after')+'}{'+plainGap(a,end)+'}';
+       from=end
+     }
+     return gap+plainGap(from,to)
+   }
+""" + anchor)
+        change('     value+=plain(manuscript(raw.slice(at,offset)));', '     value+=argumentGap(at,offset);')
+        change('   return (value+plain(manuscript(raw.slice(at)))).trim()', '   return (value+argumentGap(at,raw.length)).trim()')
+        anchor = "       }else if(cmd==='adadest'){"
+        change(anchor, """       }else if(cmd==='adareason'){
+         const reasonFor=group(),placement=group();
+         scan(group(),{...style,reasonFor,placement})
+""" + anchor)
         # Wiki proof drawers remove the italic heading. Attach it to the
         # first body row so a standalone “Proof.” creates no empty paragraph.
         anchor = "     const first=row.proofGroup.steps.find(s=>!(s.cmd==='assume'"
@@ -96,4 +126,15 @@ def install(html, once, *, editor=False):
         # Do not borrow a paragraph indent from the previously printed row.
         anchor = '       if(!block||block.kind!==region.block.kind)return this.refresh();'
         change(anchor, anchor.replace(')return', '||block.indent!==region.block.indent)return'))
+    # A justification can refer to evidence and a rule on opposite
+    # sides of the conclusion. Project each citation independently.
+    change('if(hit.target)add(hit.from-shift,hit.to-shift,targetOf(scope,hit.target)',
+           'if(hit.target)add(hit.from-leoCitationOffset(r,hit,shift),hit.to-leoCitationOffset(r,hit,shift),targetOf(scope,hit.target)')
+    if editor:
+        change('for(const hit of citations)mark(hit.from-shift,hit.to-hit.from,',
+               'for(const hit of citations)mark(hit.from-(visible?leoCitationOffset(row,hit,shift):shift),hit.to-hit.from,')
+        change('const from=base+hit.from-shift,source=hit.raw;',
+               'const from=base+hit.from-leoCitationOffset(r,hit,shift),source=hit.raw;')
+        change('add(hit.to-(r.offset||0),scope[hit.target.index]);',
+               'add(hit.to-leoCitationOffset(r,hit,r.offset||0),scope[hit.target.index]);')
     return html

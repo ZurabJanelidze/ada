@@ -7,7 +7,22 @@ function leoFitchInk(entry,result){
  source.ink={step:entry.step,result};
  node.classList.add('leoReading');
  if(node.classList.contains('commentWords'))node.classList.add('leoIgnored');
- else drawDisplayWords(node)
+ else drawDisplayWords(node);
+ // A reason separated by an intervening assumption has no contiguous
+ // manuscript range in this half-sentence. Join it only in Fitch.
+ const c=entry.step.compound;
+ if(c?.detached&&!node.parentElement.querySelector('.leoDetached')){
+   const why=el('span','leoReading leoDetached');
+   let at=c.reasonFrom;
+   for(const [from,to] of leoReasonInk(c)){
+     why.append(c.reason.slice(at-c.reasonFrom,from-c.reasonFrom),
+       el('span','leoInstruction',c.reason.slice(from-c.reasonFrom,to-c.reasonFrom)));
+     at=to
+   }
+   why.append(c.reason.slice(at-c.reasonFrom));
+   if(c.reasonFrom<0)node.before(why,' ');
+   else node.after(' ',why)
+ }
 }
 
 function leoProofSourceMarks(scope,step,marks=[]){
@@ -23,6 +38,22 @@ function leoProofSourceMarks(scope,step,marks=[]){
  return marks
 }
 
+// Only the connective and rule are instructions. Substitution values
+// and their parameters are mathematical expressions.
+function leoReasonInk(c){
+ const ranges=[],terms=[];
+ for(const input of c.justification?.inputs||[]){
+   if(input.from>=0)terms.push([input.from,input.to]);
+   if(input.parameterFrom>=0)terms.push([input.parameterFrom,input.parameterTo])
+ }
+ let at=c.reasonFrom;
+ for(const [a,b] of terms.sort((x,y)=>x[0]-y[0])){
+   if(at<c.reasonFrom+a)ranges.push([at,c.reasonFrom+a]);
+   at=c.reasonFrom+b
+ }
+ if(at<c.reasonTo)ranges.push([at,c.reasonTo]);
+ return ranges
+}
 function leoFitchMarks({text,marks,ink:{step,result},leoOffset=at=>at}){
  const extra=[];
  const paint=(from,to,cls)=>{if(from>=0&&to>from)extra.push({from,to,cls})};
@@ -30,7 +61,12 @@ function leoFitchMarks({text,marks,ink:{step,result},leoOffset=at=>at}){
  const ignore=(from,to)=>paint(from,to,'leoIgnored');
  const start=text.length-text.trimStart().length;
  const goal=step.cmd==='goal'&&leoGoalLead(text);
- if(goal){
+ if(step.compound){
+   const c=step.compound;
+   keyword(leoOffset(c.leadFrom),leoOffset(c.leadTo));
+   if(c.prefix)keyword(leoOffset(c.prefixFrom),leoOffset(c.prefixTo));
+   if(c.reason&&!c.detached)for(const [from,to] of leoReasonInk(c))keyword(leoOffset(from),leoOffset(to))
+ }else if(goal){
    const word=goal.match(leoGoalWord);
    const prefix=goal.slice(0,word.index);
    // A prefatory aside does not become part of the instruction.
@@ -43,7 +79,7 @@ function leoFitchMarks({text,marks,ink:{step,result},leoOffset=at=>at}){
      keyword(start,start+lead.length)
    }
  }
- if(step.referenceEnd||/^By\b/.test(text)){
+ if(!step.compound&&(step.referenceEnd||/^By\b/.test(text))){
    const bridge=text.match(/,\s*(we obtain|it follows that)\s+/i);
    if(bridge)keyword(bridge.index,bridge.index+bridge[0].length)
  }

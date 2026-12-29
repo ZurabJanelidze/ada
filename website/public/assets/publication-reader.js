@@ -668,11 +668,11 @@
     const parts=proofParts(row,runs,commands),kept=parts.filter(p=>!uses(p));
     if(kept.length===parts.length)return [block];
     if(!kept.length){excerpts.set(row.i,null);return []}
-    const ids=new Set(kept.map(p=>p.id||row.steps.at(-1)));
-    const fragments=proofFragments(row);
+    const fragments=row.fragments||proofFragments(row);
+    // Retain the author's clause order for excerpts of the printed proof.
     // Never fall back to displaying an unabridged line in a Fitch detail.
     const line=fragments.length===row.steps.length?
-      fragments.filter((_,i)=>ids.has(row.steps[i])).join(' '):'';
+      kept.map(p=>fragments[row.steps.indexOf(p.id||row.steps.at(-1))]).join(' '):'';
     excerpts.set(row.i,line||null);
     return [{...block,row:{...row,line,fragments},runs:kept.flatMap(p=>p.runs)}]
   }
@@ -697,6 +697,26 @@
       }
       const parts=proofParts(row,runs,commands);
       const last=row.steps.at(-1);
+      // Only Fitch follows the checker's ordering. The manuscript and its
+      // pagination continue to use the order in which clauses were written.
+      if(row.fragments){
+        const owners=new Map(parts.map(p=>[p.id,p]));
+        for(const part of parts){
+          part.runs=part.runs.filter(r=>{
+            const owner=r.reasonFor&&owners.get(r.reasonFor);
+            if(!owner||owner===part)return true;
+            (owner[r.placement]??=[]).push(r);
+            return false
+          })
+        }
+        for(const p of parts){
+          if(p.before)p.runs.unshift(...p.before,{text:' '});
+          if(p.after)p.runs.push({text:' '},...p.after)
+        }
+        const order=new Map(row.steps.map((id,i)=>[id,i]));
+        const rank=p=>order.get(p.id||last)??row.steps.length;
+        parts.sort((a,b)=>rank(a)-rank(b))
+      }
       const fragments=row.fragments||proofFragments(row);
       const separated=fragments.length===row.steps.length;
       for(const p of parts){
@@ -712,7 +732,8 @@
         const close=p.id&&/^QED\b/.test(cmd);
         const premise=/^(Assume|Let)\b/i.test(cmd);
         const index=row.steps.indexOf(id),number=row.stepLabels?.[index];
-        const source=separated?fragments[index]:row.line;
+        const fragment=separated?fragments[index]:row.line;
+        const source=[p.before?.map(r=>r.text||r.tex).join(''),fragment,p.after?.map(r=>r.text||r.tex).join('')].filter(Boolean).join(' ');
         const line={...p,number,premise,open,source,note,sibling,exits};
         if(open)scopes.push(line);
         if(close)line.start=scopes.pop();
@@ -721,7 +742,7 @@
         line.rule=note?'Comment':end?'End of proof':close?'Subproof conclusion':named?'Named subproof':
           premise?(/^Let\b/i.test(cmd)?'Arbitrary choice':'Assumption'):
           /^Introduce\b/i.test(cmd)?'Definition':/^Notation\b/i.test(cmd)?'Formulators':
-          /^(Prove|Compute)\b/i.test(cmd)?'Proof request':'Conclusion';
+          /^Goal\b/i.test(cmd)?'Goal':/^(Prove|Compute)\b/i.test(cmd)?'Proof request':'Conclusion';
         lines.push(line)
       }
     }

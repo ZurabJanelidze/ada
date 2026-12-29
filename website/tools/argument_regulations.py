@@ -8,7 +8,8 @@ def install(html, once):
         html = once(html, old, new)
 
     point = 'function proofSentences(text,hardBreak){'
-    change(point, Path(__file__).with_suffix('.js').read_text(encoding='utf-8') + '\n' +
+    change(point, '\n'.join(Path(__file__).with_name(name+'.js').read_text(encoding='utf-8')
+                            for name in ('argument_regulations','leo_reasons','leo_compounds')) + '\n' +
            'function proofSentences(text,hardBreak,regulations=false){')
     change(' add(text.length,hardBreak);\n return out',
            ' add(text.length,hardBreak);\n if(regulations)leoTrailingRole(text,out);\n return out')
@@ -48,6 +49,7 @@ def install(html, once):
    const first=parts.find(row=>row.some(s=>!s.comment))?.find(s=>!s.comment);
    if(first?.text==='Proof.')first.argumentMarker='header'
    leoArgumentEntries(parts);
+   leoExpandCompounds(parts);
    manualDepth=parts.some(row=>row.some(s=>s.argumentMarker));
    legacyDepth=!manualDepth&&parts.some(row=>row.some(s=>!s.comment&&
      (closeLead.test(s.text)||leoRecapLead.test(s.text)||nextLead.test(s.text)||siblingLead.test(s.text)||/^(?:\[[\d.]+\]\s*)?Let\b/i.test(s.text))))
@@ -67,6 +69,22 @@ def install(html, once):
    const leading=raw.slice(0,raw.length-raw.trimStart().length);
    const replacement=leading+regulation.phrase;
    offset+=replacement.length-raw.length;
+   if(item.compound){
+     const c=item.compound,ref=c.justification?.references?.[0];
+     c.padding=leading.length;
+     offset=ref?leading.length+ref.commandFrom-c.reasonFrom-ref.from:
+       replacement.lastIndexOf(item.text.slice(c.bodyFrom,c.bodyTo))-c.bodyFrom;
+     if(c.detached)for(const t of squareTags(c.reason,true)){
+       if(t.num)tags.push({...t,from:c.reasonFrom+t.from,to:c.reasonFrom+t.to})
+     }
+     for(const t of tags){
+       const detached=t.from<0||t.to>item.text.length;
+       const literal=detached?c.reason.slice(t.from-c.reasonFrom,t.to-c.reasonFrom):item.text.slice(t.from,t.to);
+       const at=replacement.indexOf(literal);
+       if(at>=0)t.argumentOffset=at-t.from
+     }
+     tags.sort((a,b)=>a.from+(a.argumentOffset??offset)-b.from-(b.argumentOffset??offset))
+   }
    if(regulation.referenceEnd)for(const t of tags){
      if(t.from<leading.length+regulation.referenceEnd)t.argumentOffset='Conclude by '.length-'By '.length
    }
@@ -116,6 +134,7 @@ def install(html, once):
     change("||cmd==='qed'&&item!==group.parts[", "||cmd==='qed'&&!item.argumentMarker&&item!==group.parts[")
     change(' if(mark?.custom||mark?.title){', r""" if(group.leo){
    step.argumentInput=true;
+   if(item.compound){step.compound=item.compound;step.argumentProse=true}
    if(goal){
      step.announcement=goal;
      step.waiting=!item.complete;

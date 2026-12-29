@@ -26,7 +26,7 @@ function nbWritingPlace(edit,text,at){
      for(const piece of headingPieces(text)){
        if(piece.latex!==undefined||piece.ada!==undefined||piece.literal)continue;
        const body=text.slice(piece.from,piece.to);
-       for(const p of commentSpans(body,visualEnv(edit.key)))
+       for(const p of commentSpans(body,edit.context?.inside?(edit.proofEnv??=visualEnv(edit.key)):visualEnv(edit.key)))
          atoms.push({from:piece.from+p.from,to:piece.from+p.to-(p.stop?1:0),mode:'expressions'})
      }
    }

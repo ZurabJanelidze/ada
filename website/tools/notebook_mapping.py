@@ -107,7 +107,14 @@ def mapping_patch(html, once):
      // A partially typed expression may have no printable form yet.
      // Keep that row editable without dropping the surrounding document.
      lines.length=first;
-     lines.push('\\adacomment{'+escape(row.line.text.trim())+'}')
+     if(squareProofs&&row.paragraph){
+       // Even if the expression cannot be printed yet, its enclosing
+       // commands still own the squares. Only the body falls back to text.
+       let body=row.line.text;
+       if(row.steps?.[0]?.argumentMarker==='header')body=body.replace(nbOpener,'');
+       if(squareEnding(row))body=body.replace(/(?<![^\s.])QED\.\s*$/i,'');
+       writeStep(i,Math.min(10,1.5*(row.depth||1)),escape(body.trim()))
+     }else lines.push('\\adacomment{'+escape(row.line.text.trim())+'}')
    }
    // A chapter also emits counters and may append a generated inheritance
    // summary in a separate group. Only commands can own source blocks.

@@ -38,6 +38,17 @@ const argumentGutter=gutter({
  lineMarkerChange:u=>u.docChanged||u.transactions.some(t=>t.effects.some(e=>e.is(visualRefresh)))
 });
 
+// Query the typed order, then return the original index expected by the
+// checker and its per-step results. Do not reorder row.steps in place.
+function leoDetachedAt(row,pos){
+ return row.steps?.find(s=>s.compound?.detached&&s.from+s.compound.reasonFrom<=pos&&pos<=s.from+s.compound.reasonTo)
+}
+function leoStepIndexAt(row,pos,strict=false,first=false){
+ if(!row.steps?.length)return -1;
+ const steps=leoSourceSteps(row);
+ const step=leoDetachedAt(row,pos)??steps.findLast(s=>strict?s.from<pos:s.from<=pos)??(first&&steps[0]);
+ return row.steps.indexOf(step)
+}
 function leoShiftGlyph(direction){
  const open=direction==='open';
  const glyph=el('span','argumentShift',open?'▪':'▫');
@@ -194,6 +205,14 @@ function argumentHelp(){
    ['Conclusion starters','Start a sentence with '+leoArgumentRules.conclude.join(', ')+
      '. Capitalize the starter. A full stop advances the proof step even when its role stays the same.',
      'Then P(a).'],
+   ['Compound sentences','Combine an assumption with a conclusion or a goal. Leo keeps your words on the page and puts the assumption first in Fitch.',
+     'Assuming that P(a), we get Q(a) by Axiom 1.2.'],
+   ['Reversing the order','An assumption can follow the conclusion. A reason belongs to the conclusion, even when the assumption comes between them.',
+     'We get Q(a) by assuming P(a) since Axiom 1.2.'],
+   ['Reasons and substitutions','Give a rule and the expression to put in place of each input. Leo also understands “replacing x by a” and “with x = a”. A method alone guides proof search.',
+     'We obtain Q(a) by substituting a for x in Axiom 1.2.'],
+   ['A goal with an assumption','The goal can come first or last. Ask for its proof in a separate sentence.',
+     '(Goal 1) Our goal is to prove Q(a) based on the assumption that P(a). Prove Goal 1.'],
    ['Proof. ■   QED. □','Type Proof. or \\proof to start a proof. Type QED. or \\qed at depth 1 to continue on a normal line. Leo marks the start with a filled square and the end with a hollow square.',
      'Proof. Assume P(a). Conclude P(a). QED.'],
    ['\\+ ▪   \\- ▫','A proof starts at depth 1. Type \\+ or \\subproof to enter a subargument and \\-, \\qed or QED. to leave it. The small squares mark these changes, and the boxes in the margin show the depth in reading order.',

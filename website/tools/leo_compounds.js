@@ -1,0 +1,190 @@
+// A sentence has a manuscript order and a proof order. Keep the actual
+// spans in both. No expression is ever copied into a second assumption.
+function leoSourceSteps(row){
+ const steps=row.steps;
+ return steps?.some((s,i)=>i&&s.from<steps[i-1].from)?steps.slice().sort((a,b)=>a.from-b.from):steps
+}
+
+// A paired cue is required. In particular, “if”, “then” and “for any”
+// inside a statement must stay in the statement reader.
+function leoLeadPattern(...variants){
+ return new RegExp('^(?:'+variants.map(v=>v.source).join('|')+')\\b','i')
+}
+const leoClauseLeads=[
+ ['assume',leoLeadPattern(
+   /(?:(?:by|on|upon|while|after|when|also)\s+)?(?:assuming|supposing|presuming)(?:\s+(?:also|further|now|that))?(?:\s+that)?/,
+   /(?:if\s+)?we\s+(?:(?:further|also|now)\s+)?(?:assume|suppose)(?:\s+that)?/,
+   /(?:assume|suppose|consider|granted|provided)(?:\s+(?:also|further|moreover|now))?(?:\s+that)?/,
+   /(?:working\s+)?(?:under|with|on|from|given|based\s+on|starting\s+from|subject\s+to|making|using|taking)\s+(?:(?:an?|the|our|this|additional|further)\s+)*(?:assumption|hypothesis|premise|supposition|condition)(?!\s+\d+\b)(?:\s+(?:that|of))?/,
+   /(?:by\s+)?taking\s+(?:it\s+)?as\s+given(?:\s+that)?/,
+   /(?:by\s+)?taking(?=\s+\S[^,;]*?\s+as\s+(?:given|an?\s+(?:assumption|hypothesis|premise))\b)/,
+   /(?:given|if\s+we\s+are\s+given)(?:\s+that)?/,/let/,/case(?:\s+\d+(?=:))?/
+ )],
+ ['goal',leoLeadPattern(
+   /(?:(?:our|my|the|a|this)\s+)?(?:(?:next|new|current|remaining)\s+)?(?:goal|aim|objective)\s+(?:here\s+)?(?:is|will\s+be)(?:\s+now)?(?:\s+to)?(?:\s+(?:show|prove|establish|obtain|derive|demonstrate|verify|deduce|conclude|check))?(?:\s+that)?/,
+   /(?:we|i)\s+(?:now\s+)?(?:want|wish|aim|try|would\s+like|need|seek|intend|hope)(?:\s+to)?(?:\s+(?:show|prove|establish|obtain|derive|demonstrate|verify|deduce|conclude|check))?(?:\s+that)?/,
+   /(?:(?:it\s+)?remains\s+|in\s+order\s+)?to\s+(?:show|prove|establish)(?:\s+that)?/
+ )],
+ ['conclude',leoLeadPattern(
+   /(?:(?:then|thus|therefore|hence|so|consequently|accordingly|as\s+a\s+result|in\s+particular|now|finally)[,:]?\s+)?we\s+(?:(?:can|may|now|also|then|thus|immediately|therefore|hence|directly|clearly|must|necessarily)\s+)*(?:get|obtain|have|deduce|infer|derive|find|see|conclude|know|notice|observe|establish|arrive\s+at|show)(?:\s+that)?/,
+   /(?:then\s+|thus\s+|hence\s+|therefore\s+|so\s+)?it\s+(?:(?:now|then|therefore|immediately|clearly)\s+)*(?:follows(?:\s+directly)?|is\s+(?:clear|evident|immediate))(?:\s+that)?/,
+   /(?:this|that|which)\s+(?:(?:then|now|also|immediately)\s+)?(?:gives(?:\s+us)?|yields|implies|entails|means|establishes|leads\s+to)(?:\s+that)?/,
+   /the\s+(?:conclusion|result|consequence)\s+is(?:\s+that)?/,
+   /(?:notice|observe|conclude|deduce|infer|then|thus|hence|therefore|consequently|so)(?:\s+that)?/
+ )],
+ ['reason',leoLeadPattern(
+   /by|using|via|from|since|because|through|as\s+(?:a\s+(?:result|consequence)\s+of|in)/,
+   /(?:according|due|owing|thanks)\s+to|(?:based|relying)\s+on|(?:as\s+)?(?:it\s+)?follows\s+from/,
+   /in\s+(?:view|light|consequence)\s+of|on\s+(?:account|the\s+basis)\s+of|with\s+the\s+(?:help|aid)\s+of/,
+   /applying|invoking|appealing\s+to|substituting|replacing|instantiating|speciali[sz]ing|citing|restating/
+ )]
+];
+const leoClauseLabel=/^(?:\((?:Assumption|Conclusion|Goal)(?:\s+\d+)?\)|\[[\d.]*\])\s*/;
+function leoClauseAt(source,mask,start){
+ let from=start;
+ const label=source.slice(from).match(leoClauseLabel);
+ if(label)from+=label[0].length;
+ const tail=mask.slice(from);
+ for(const [role,pattern] of leoClauseLeads){
+   const m=pattern.exec(tail);
+   if(!m||!/^([\s,:]|$)/.test(tail.slice(m[0].length)))continue;
+   const leadTo=from+m[0].length;
+   const bodyFrom=leadTo+(mask.slice(leadTo).match(/^\s*[:,]?\s*/)[0].length);
+   return {start,role,leadFrom:from,leadTo,bodyFrom}
+ }
+}
+// When several citations move relative to the conclusion, a single
+// shift cannot describe both of them (e.g. "Since A, we get B by C").
+function leoCitationOffset(step,hit,offset){
+ const c=step.compound,refs=c?.justification?.references;
+ if(!refs||refs.length<2)return offset;
+ const ref=refs.find(r=>r.commandFrom+c.padding<=hit.from&&hit.from<r.commandTo+c.padding);
+ return ref?c.padding+ref.commandFrom-(c.reasonFrom+ref.from):offset
+}
+function leoCompoundClauses(source){
+ const first=source.match(/^\s*/)[0].length;
+ if(!/^[A-Z]/.test(source.slice(first).replace(leoClauseLabel,'')))return;
+ const start=source.slice(first).replace(leoClauseLabel,'');
+ // Preserve the inverse of Leo's own direct deduction template. In
+ // particular "By Assumption 1, we obtain ..." can apply an inference.
+ if(/^By (?:Assumption|Conclusion|Step) \d+(?:#\d+)?, (?:we obtain|it follows that) /.test(start)||
+    /^We have shown\b/.test(start))return;
+ const mask=leoReasonMask(source);
+ const head=leoClauseAt(source,mask,first);
+ if(!head)return;
+ const clauses=[head];
+ // Scan only top-level word starts. In a reason, e.g. "by replacing x
+ // by y in Axiom 1", the second "by" belongs to the same justification.
+ for(const gap of mask.matchAll(/(?:\s+|[,;]\s*)(?:and\s+)?/gi)){
+   const start=gap.index+gap[0].length,prev=clauses.at(-1);
+   if(start<=prev.bodyFrom||start>=mask.length)continue;
+   const next=leoClauseAt(source,mask,start);
+   if(!next||next.role===prev.role)continue;
+   const lead=mask.slice(next.leadFrom,next.leadTo);
+   const before=mask.slice(prev.bodyFrom,gap.index).trimEnd();
+   if(!before||!before.replace(/[,;]+$/,'').trim())continue;
+   const boundary=/[,;]\s*$/.test(mask.slice(Math.max(0,gap.index-1),start))||/[,;]/.test(gap[0]);
+   if(next.role==='conclude'){
+     // Preserve language-level conditionals and quantifier bodies.
+     if(/^then\b/i.test(lead)&&(/\bif\b/i.test(before)||!boundary&&prev.role!=='assume'))continue;
+     if(/\bif\b.*\bthen$/i.test(before))continue;
+     if(/^we\s+have\b/i.test(lead)&&/\bfor\s+(?:any|all|every|each)\b/i.test(before))continue;
+     if(!boundary&&/^(?:so|thus|which|that|hence|therefore|consequently|notice|observe|infer)\b/i.test(lead))continue
+   }
+   if(next.role==='goal'&&/^(?:in\s+order\s+)?to\s+/i.test(lead)&&!boundary)continue;
+   if(next.role==='assume'&&/^(?:given|granted|provided|consider|let|case)\b/i.test(lead)&&!boundary)continue;
+   if(next.role==='reason'&&prev.role==='assume'&&!boundary&&
+      !clauses.some(c=>c.role==='conclude'||c.role==='goal'))continue;
+   if(prev.role==='reason'&&next.role==='assume'&&/^given\b/i.test(lead))continue;
+   // Never reinterpret explicit checker syntax as prose.
+   if(prev===head&&/^Conclude\b/.test(mask.slice(head.leadFrom))&&
+      /^(?:by|as in|from)\b/i.test(before))return;
+   prev.stop=gap.index;
+   clauses.push(next)
+ }
+ if(clauses.length<2)return;
+ const roles=clauses.map(c=>c.role);
+ const n=role=>roles.filter(v=>v===role).length;
+ const pair=roles.join(' ')==='reason conclude reason';
+ if(n('reason')>1&&!pair||n('goal')>1||n('conclude')>1||!n('goal')&&!n('conclude'))return;
+ // Leave simple goal announcements with search hints and explicit
+ // search/deduction commands to their established readers.
+ if(clauses.length===2&&roles[1]==='reason'){
+   const lead=source.slice(head.leadFrom,head.leadTo);
+   const why=source.slice(clauses[1].start).trimEnd();
+   if(roles[0]==='goal'||/^Conclude(?:\s+that)?$/i.test(lead)&&/^(?:as in|from)\b/i.test(why)||
+      /^by\s+(?:using\b|(?:citation|application of inference|closure of argument|introduction via equality)\.?\s*$)/i.test(why))return
+ }
+ for(const [j,c] of clauses.entries()){
+   c.end=source.slice(0,clauses[j+1]?.start??source.length).trimEnd().length;
+   let piece=source.slice(c.bodyFrom,c.stop??c.end).trimEnd().replace(/[.,;]$/,'').trimEnd()
+     .replace(/\s*\((?:Goal|Assumption|Conclusion)(?:\s+\d+)?\)$/,'').trimEnd().replace(/\.$/,'');
+   if(c.role==='assume'&&/\btaking$/i.test(source.slice(c.leadFrom,c.leadTo)))
+     piece=piece.replace(/\s+as\s+(?:given|an?\s+(?:assumption|hypothesis|premise))$/i,'');
+   if(!piece)return;
+   c.bodyTo=c.bodyFrom+piece.length
+ }
+ return clauses
+}
+function leoExpandCompounds(parts){
+ for(const row of parts){
+   for(let i=row.length-1;i>=0;i--){
+     const item=row[i];
+     if(item.comment||item.argumentMarker||item.argumentContinuation||item.argumentList||item.argumentText||item.bullet)continue;
+     const source=item.text,clauses=leoCompoundClauses(source);
+     if(!clauses)continue;
+     const reasons=clauses.filter(c=>c.role==='reason'),why=reasons.at(-1);
+     const prefix=reasons.length===2&&reasons[0];
+     const target=clauses.find(c=>c.role==='conclude')||clauses.find(c=>c.role==='goal');
+     const ordered=clauses.filter(c=>c.role!=='reason').sort((a,b)=>(b.role==='assume')-(a.role==='assume'));
+     const entries=ordered.map(c=>{
+       let {start,end}=c;
+       const reason=c===target&&why;
+       const detached=reason&&Math.abs(clauses.indexOf(c)-clauses.indexOf(reason))>1;
+       if(reason&&!detached){start=Math.min(start,reason.start);end=Math.max(end,reason.end)}
+       if(prefix)start=prefix.start;
+       const compound={role:c.role,leadFrom:c.leadFrom-start,leadTo:c.leadTo-start,
+         bodyFrom:c.bodyFrom-start,bodyTo:c.bodyTo-start};
+       if(prefix)Object.assign(compound,{prefix:source.slice(prefix.leadFrom,prefix.bodyTo),
+         prefixFrom:prefix.leadFrom-start,prefixTo:prefix.bodyTo-start});
+       if(reason)Object.assign(compound,{reason:source.slice(reason.leadFrom,reason.bodyTo),
+         reasonFrom:reason.leadFrom-start,reasonTo:reason.bodyTo-start,detached});
+       return {...item,text:source.slice(start,end),from:item.from+start,to:item.from+end,compound}
+     });
+     row.splice(i,1,...entries)
+   }
+ }
+}
+function leoCompoundPhrase(item){
+ const c=item.compound,role=c.role;
+ const body=item.text.slice(c.bodyFrom,c.bodyTo),lead=item.text.slice(c.leadFrom,c.leadTo);
+ if(role==='assume'&&/^let$/i.test(lead))return {role,phrase:'Let '+body};
+ if(role==='assume')return {role,phrase:'Assume '+body.replace(/^the Law of Excluded Middle\b/,'Law of Excluded Middle')};
+ if(role==='goal'){
+   const goal={goal:body,explicit:false};
+   if(c.reason){
+     goal.hint=c.reason.replace(/^(?:by\s+(?:using\s+)?|using\s+|from\s+)/i,'');
+     goal.from=c.reasonTo-goal.hint.length
+   }
+   return {goal,phrase:'Goal '+body}
+ }
+ if(c.reason){
+   // “Since P(a), we obtain Q(a) by Rule” contains both evidence
+   // and an inference. Keep the two source ranges distinct.
+   const reason=leoReasonCommand(c.prefix?c.prefix+' '+c.reason:c.reason,body);
+   if(c.prefix){
+     const shift=c.prefix.length+1;
+     for(const ref of reason.references||[]){
+       const delta=ref.from<shift?c.reasonFrom-c.prefixFrom:shift;
+       ref.from-=delta;ref.to-=delta
+     }
+     for(const arg of reason.inputs||[]){
+       for(const key of ['from','to','parameterFrom','parameterTo'])if(key in arg)arg[key]-=shift
+     }
+   }
+   c.justification=reason;
+   return {role,phrase:reason.phrase||'Conclude '+body,error:reason.error}
+ }
+ const direct=/\b(?:conclude|thus|directly)\b/i.test(lead);
+ return {role,phrase:(direct?'Conclude ':'Then ')+body}
+}

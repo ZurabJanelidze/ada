@@ -82,13 +82,23 @@ def notebook_editor(html, once, online=False):
                 "nbInput(tr)&&!tr.isUserEvent('input.notebook.paste')")
     html = once(html, "$('#undo').onclick=()=>{undo(editor);editor.focus()};$('#redo').onclick=()=>{redo(editor);editor.focus()};",
                 "$('#undo').onclick=()=>nbHistoryControl(false);$('#redo').onclick=()=>nbHistoryControl(true);")
+    # Keep interactive typing off the synchronous proof-planning path,
+    # including small notebooks. Explicit checks and pastes stay immediate.
+    html = once(html, "return update?.state.doc.lines>=120&&update.transactions.some(tr=>",
+                "return update&&(update.state.doc.lines>=120||leoArgumentInput())&&update.transactions.some(tr=>")
+    html = once(html, "base&&!running&&!queued&&after.length>=120&&(onPaper||",
+                "base&&!running&&!queued&&(onPaper||after.length>=120&&")
+    html = once(html, "},onPaper?240:100);", "},onPaper?460:100);")
+    html = once(html, "},notebookTyping(update)?300:110)", "},notebookTyping(update)?520:110)")
+    html = once(html, "autoTimer=setTimeout(checkAfterEdit,180);",
+                "autoTimer=setTimeout(checkAfterEdit,notebookTyping(update)?540:180);")
     css = path.with_suffix('.css').read_text(encoding='utf-8')
     js = '\n'.join(p.read_text(encoding='utf-8') for p in
                    (path.with_name('notebook_structure.js'), path.with_name('notebook_raw.js'), path.with_name('notebook_typing.js'),
                     path.with_name('notebook_modes.js'), path.with_name('notebook_latex.js'),
                     path.with_name('notebook_caret.js'), path.with_name('notebook_selection.js'),
                     path.with_name('notebook_completions.js'),
-                    path.with_name('notebook_suggestions.js'), path.with_suffix('.js')))
+                    path.with_name('notebook_suggestions.js'), path.with_name('notebook_draft.js'), path.with_suffix('.js')))
     anchor = " const node=el('span','fitchSentence'),raw=step.raw,marks=[];"
     html = once(html, anchor, anchor + '\n node.onclick=e=>fitchReference(e,node,scope,step);')
     # Use the same proof-local destinations on paper and while typing.

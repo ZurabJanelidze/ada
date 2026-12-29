@@ -155,7 +155,7 @@ function nbCopySelection(doc,edit,from,to){
  const env=visualEnv(i,'',doc),ctx=row.paragraph&&stepContext(rows,row.paragraph);
  // Use the same protected spans and premise wording as the page, including
  // nested conditions, parallel subproofs and both directions of an iff.
- for(const step of row.steps?.slice().reverse()||[null]){
+ for(const step of row.steps?leoSourceSteps(row).slice().reverse():[null]){
    if(leoKeepsWords(row.paragraph,step))continue;
    const unit=readerUnit(rows,i,step,ctx);
    if(!unit)continue;
@@ -266,7 +266,8 @@ function nbPastedSource(doc,first,text,range){
    const i=first+j,row=rows[i];
    if(!row.cmd||row.cluster||row.cmd==='notation'||isRoot(row.cmd)||isComment(lines[j]))continue;
    if(row.steps){
-     for(const step of row.steps.slice().reverse()){
+     for(const step of leoSourceSteps(row).slice().reverse()){
+       if(step.compound)continue;
        const a=step.from-row.line.from;
        lines[j]=lines[j].slice(0,a)+recover(step.raw,row,step,i)+lines[j].slice(a+step.raw.length)
      }
@@ -395,7 +396,7 @@ class Notebook{
    dialog.addEventListener('close',()=>{if(!this.inspecting)this.refresh()},options);
    pane.addEventListener('keydown',event=>this.keys(event),options);
    document.addEventListener('selectionchange',()=>{
-     if(this.edit&&document.activeElement===this.edit.node&&!this.moving)this.paint()
+     if(this.edit&&document.activeElement===this.edit.node&&!this.moving&&!this.draftTick)this.paint()
    },options);
    this.info=$('#nbProgress');
    this.info.textContent='Preparing pages…'
@@ -440,13 +441,16 @@ class Notebook{
    this.live?.close();
    this.version++;
    this.observer.disconnect();this.visibility?.disconnect();this.listeners.abort();
-   clearTimeout(this.timer);cancelAnimationFrame(this.marginTick);
+   this.workerReading=false;this.reading(false);
+   cancelAnimationFrame(this.categoryFrame);
+   clearTimeout(this.timer);cancelAnimationFrame(this.marginTick);cancelAnimationFrame(this.draftTick);
    this.finish(false);this.info.textContent='';
    $('#shortcut').replaceChildren(...this.hints)
  }
  resize(){
    if(this!==notebook)return;
-   const zoom=$('#nbZoom').value,fit=Math.max(.4,(this.pane.clientWidth-12)/595.28);
+   this.paneWidth=this.pane.clientWidth;
+   const zoom=$('#nbZoom').value,fit=Math.max(.4,(this.paneWidth-12)/595.28);
    const scale=zoom==='auto'?Math.min(fit,1.42):zoom==='fit'?fit:Number(zoom);
    // Keep the same point on the sheet under the centre while zooming.
    // The gaps between pages have a fixed height in screen pixels.
@@ -466,11 +470,52 @@ class Notebook{
      if(this.edit)this.paint(true)
    }
  }
+ reading(busy,worker=false){
+   if(worker)this.workerReading=busy;
+   else{
+     this.paperReading=busy;
+     if(busy)this.lastInput=this.doc
+   }
+   busy=!!(this.workerReading||this.paperReading);
+   const badge=document.getElementById('adaChatToggle');
+   if(!badge||busy===this.readingNow)return;
+   this.readingNow=busy;
+   badge.toggleAttribute('data-reading',busy);
+   if(busy)badge.setAttribute('aria-description','Leo is reading your changes');
+   else badge.removeAttribute('aria-description')
+ }
+ // Coalesce a burst of input into at most one local paint per frame.
+ // Version, owner, document and region must still agree after awaiting
+ // cached formula metrics. No late paint may overwrite a later edit.
+ draft(edit){
+   if(!leoArgumentInput()||edit.field||this!==notebook||this.edit!==edit)return false;
+   this.reading(true);
+   const r=edit.region;
+   if(this.places.get(edit.key)?.length!==1||r.draftOffset||this.doc.lines!==(this.draftLines??this.mapped?.lines))return false;
+   const block=nbDraftBlock(edit);
+   if(!block)return false;
+   this.refresh(this.doc.lines>100?640:310);
+   const v=this.version,doc=this.doc;
+   const current=()=>this===notebook&&active===this.owner&&this.edit===edit&&edit.region===r&&
+     this.doc===doc&&this.version===v;
+   this.draftTick=requestAnimationFrame(async()=>{
+     this.draftTick=0;
+     if(!current())return;
+     try{
+       const pages=await notebookPaper({blocks:[block],nbLine:r,leoSpacing:true,acknowledgements:[]});
+       if(!current())return;
+       const next=pages[0]?.regions[0];
+       if(!next||pages.length!==1)return this.refresh();
+       this.updateLine(r,next,true)
+     }catch{if(current())this.refresh()}
+   });
+   return true
+ }
  refresh(delay=0,paragraph=false){
    if(this!==notebook)return;
    document.getElementById('editorSplash')?.waitForNotebook();
    this.live?.schedule();
-   clearTimeout(this.timer);
+   clearTimeout(this.timer);cancelAnimationFrame(this.draftTick);this.draftTick=0;
    const v=++this.version;
    this.timer=setTimeout(()=>{this.timer=null;this.render(v,paragraph)},delay)
  }
@@ -580,12 +625,12 @@ class Notebook{
        // Page breaks and reference links still need a complete layout.
        // Allow longer pauses between words on an unchanged sheet.
        this.refresh(this.pages.length>4&&region.h===region.baseHeight?1250:480)
-     }else this.mount(pages);
+     }else{this.mount(pages);this.reading(false)}
      this.info.textContent=''
    }catch(err){
      if(!current())return;
      if(paragraph)return this.refresh();
-     this.info.textContent='Layout unavailable';
+     this.reading(false);this.info.textContent='Layout unavailable';
      this.pane.querySelector('.nbNotice')?.remove();
      const error=el('div','nbNotice','Could not lay out this draft. '+err.message+' ');
      error.append(nbButton('Edit source','Return to source',()=>setLanguage('source')));
@@ -594,7 +639,7 @@ class Notebook{
      console.error('Notebook layout',err)
    }
  }
- updateLine(r,next){
+ updateLine(r,next,draft=false){
    if(next.block.temporary){
      next.element.replaceChildren();
      for(const line of next.lines)line.ink=[]
@@ -618,12 +663,12 @@ class Notebook{
      }
    }
    this.attach(this.edit);
-   this.updateMargins()
+   if(!draft)this.updateMargins()
  }
  mount(pages){
    const edit=this.edit,scroll=this.pane.scrollTop;
    this.moving=true;
-   this.pages=pages;this.mapped=this.doc;this.places=new Map();
+   this.draftLines=null;this.pages=pages;this.mapped=this.doc;this.places=new Map();
    this.visibility?.disconnect();this.nearby.clear();this.sheets=new Map();
    const fragment=document.createDocumentFragment();
    for(const [index,page] of pages.entries()){
@@ -924,8 +969,8 @@ class Notebook{
    // In a paired proof the reader can fall back to an implicit conclusion.
    // Flag an unknown starter before a known expression, never the closing
    // sentinel, an expression on its own, or a partial first sentence.
-   const first=row.steps?.[0]?.argumentMarker==='header'&&row.steps[1];
-   const body=first?.cmd==='conclude'&&!first.comment&&!leoStarter(first.raw)&&
+   const first=row.steps?.[0]?.argumentMarker==='header'&&leoSourceSteps(row)[1];
+   const body=first?.cmd==='conclude'&&!first.comment&&!first.compound&&!leoStarter(first.raw)&&
      first.raw.match(/^\p{L}+[,:]?\s+(.+\.)$/u)?.[1];
    const context=body&&(this.edit?.key===i?this.edit.context:nbContext(this.doc,i));
    if(body&&nbIsExpression(body,context)&&!nbIsExpression(first.raw,context)||
@@ -948,10 +993,10 @@ class Notebook{
  }
  margins(all=false){
    const state=editor.state;
-   // A frame can arrive before the new pages after Enter or Backspace.
-   // Keep the old pages and their own margins together until mount()
-   // replaces both. The new line numbers address different regions.
-   if(this.mapped?.lines!==state.doc.lines)return;
+   // An end-of-line Enter already has a provisional baseline with
+   // rebased targets. For any other change to the line count, wait
+   // for matching pages before attaching the new controls.
+   if(this.mapped?.lines!==state.doc.lines&&this.draftLines!==state.doc.lines)return;
    const rows=structure(state.doc).rows;
    const view=proofRecord?.doc===state.doc?proofRecord.view:null;
    if(this.marginLayout!==view?.layout||!this.marginUnits){
@@ -1219,9 +1264,12 @@ class Notebook{
    const hint=name?'Auto · '+name:'Auto';
    if(modes.dataset.detected!==detected||mode!==prior){
      modes.dataset.detected=detected;
-     compact.options[0].text=this.pane.clientWidth<330?'Auto':hint;
+     compact.options[0].text=this.paneWidth<330?'Auto':hint;
      modes.firstChild.title=hint+' — '+nbModes.auto[1];
-     if(filter)commandReference?.filterCategory(this.referenceCategory)
+     if(filter&&!this.categoryFrame)this.categoryFrame=requestAnimationFrame(()=>{
+       this.categoryFrame=0;
+       if(this===notebook)commandReference?.filterCategory(this.referenceCategory)
+     })
    }
  }
  writingPlace(edit,a,b){
@@ -1410,6 +1458,10 @@ class Notebook{
      const [left,right]=nbWordmarkSelection(edit,a,b);
      if(a!==left||b!==right){a=left;b=right;nbSelect(edit.node,a,b)}
    }
+   if(!scroll&&edit.paintedMap===edit.map&&edit.savedSelection?.[0]===a&&edit.savedSelection?.[1]===b&&
+      !this.selection.head&&edit.marks?.length===1&&edit.marks[0].classList.contains('nbCaret')&&
+      edit.marks[0].isConnected&&a===b)return;
+   edit.paintedMap=edit.map;
    edit.savedSelection=[a,b];
    edit.map.releaseUnless(b,edit.node.textContent);
    edit.firstPrintedLine=edit.map.point(b).row===edit.map.rows[0];
@@ -1648,11 +1700,29 @@ class Notebook{
      return
    }
    if(!inside)return;
-   const paired=/(?:^|\s)QED\.\s*$/.test(previous)&&/QED\.\s*$/.test(tail);
+   const paired=/(?<![^\s.])QED\.\s*$/.test(previous)&&/QED\.\s*$/.test(tail);
+   if(paired){
+     // A hash or // consumes the rest of its source line. Give the
+     // protected end its own line before turning the body into a comment.
+     const body=text.replace(/QED\.\s*$/,'').trimEnd();
+     const heading=body.match(nbOpener)?.[0]||'',comment=body.slice(heading.length);
+     if(/^\s*(?:#|\/\/)/.test(comment)){
+       const prefix=heading?'Proof.\n':'',raw=prefix+comment+'\nQED.';
+       const caret=Math.min(at-heading.length,comment.length);
+       this.finish(false);
+       this.writeParagraph(line,raw,prefix.length+caret,paste);
+       this.start(key+Number(!!heading),Math.max(0,caret-(comment.length-nbCommentBody(comment).length)));
+       this.refresh();return true
+     }
+   }
    if(closer&&(!paste||!closer.index)&&!previous.slice(0,at).endsWith(closer[0])){
      const before=left.slice(0,closer.index);
      const marker=leoArgumentFragments(before+'\\qed',true).at(-1);
-     if(marker?.argumentMarker==='close'&&marker.from===before.length){
+     // An incomplete parenthesis can hide the typed command from the
+     // expression scanner. At the protected right boundary the command
+     // still belongs to the proof. Leave quoted or escaped input alone.
+     const atBoundary=paired&&/^\s*QED\.\s*$/.test(tail)&&!before.endsWith('\\');
+     if(atBoundary||marker?.argumentMarker==='close'&&marker.from===before.length){
        const {rows}=structure(this.doc),group=rows[key]?.paragraph;
        if(leoDepthAt(rows,key,before)===1){
          this.leaveProof(edit,line,before,paired?tail.replace(/QED\.\s*$/,''):tail,group);
@@ -1794,6 +1864,7 @@ class Notebook{
    }
    edit.previous=node.textContent;
    edit.dirty=true;
+   if(!paste&&this.draft(edit))return;
    this.updateMargins();
    this.refresh(0,this.doc.lines>40&&!field)
  }
@@ -1845,11 +1916,13 @@ class Notebook{
    const at=key+parts.length-1;
    this.finish(false);
    this.writeParagraph(line,insert,insert.length,paste);
+   const placed=splitProof&&at===key+1&&nbSplitBaseline(this,edit,after);
    this.start(at,Math.max(0,nbEditingText(nbPartLine(this.doc,at).text,nbContext(this.doc,at)).length-tail));
    // The first deduction may follow several comments. There is no
    // parsed proof yet to restore this writing context from on Enter.
    if(this.edit?.key===at&&edit.context.inside&&parts.slice(0,-1).every(s=>!s.trim()||isComment(s)))
      this.edit.context.inside=true;
+   if(placed&&this.edit?.key===at&&this.draft(this.edit))return;
    this.refresh()
  }
  enter(edit,soft=false){
@@ -1909,6 +1982,7 @@ class Notebook{
  // Always use the current document. A recent edit can move the hidden
  // proof before the next page layout has replaced the old hit targets.
  nextVisibleLine(key,direction){
+   if(leoArgumentInput()||active.displays.writer==='ada')return key+direction;
    const {rows}=structure(this.doc),{hidden}=observationOmissions(rows);
    let i=key+direction;
    while(rows[i]&&hidden.has(rows[i]))i+=direction;

@@ -239,7 +239,10 @@ function movedInspection(input,shape){
 let structureTimer,structureWorker;
 function stopStructureWorker(){
  const session=structureWorker;
- if(session){clearTimeout(session.timer);session.engine.terminate();structureWorker=null}
+ if(session){
+   clearTimeout(session.timer);session.engine.terminate();structureWorker=null;
+   if(session.reader===notebook)session.reader?.reading(false,true)
+ }
 }
 function scheduleStructure(delay=650){
  clearTimeout(structureTimer);
@@ -271,6 +274,10 @@ function scanStructure(){
  }
  const session=structureWorker,{engine}=session;
  clearTimeout(session.timer);session.busy=true;
+ // Associate the signal with the open notebook only. A late reply from
+ // an old draft must never clear activity on a different manuscript.
+ session.reader=notebook?.lastInput===doc?notebook:null;
+ session.reader?.reading(true,true);
  function fail(){
    if(session!==structureWorker)return;
    stopStructureWorker();
@@ -287,6 +294,8 @@ function scanStructure(){
    if(m.kind==='failed'||m.importError){fail();return}
    if(m.kind!=='result')return;
    session.busy=false;
+   if(session.reader===notebook)session.reader?.reading(false,true);
+   session.reader=null;
    if(current())showStructureReport(structureReport(shape,m.rows||[],kernelVersion,true),layout,true,input);
    session.timer=setTimeout(()=>{if(session===structureWorker)stopStructureWorker()},30000)
  };

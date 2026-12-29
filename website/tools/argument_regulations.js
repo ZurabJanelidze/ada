@@ -14,7 +14,8 @@ function leoStarter(text){
  return ''
 }
 function leoArgumentStarter(text){
- return leoArgumentInput()?leoStarter(text):''
+ if(!leoArgumentInput())return '';
+ return leoStarter(text)||(/^[A-Z]/.test(text)&&leoClauseAt(text,text,0)?.role)||''
 }
 function leoProofHeading(text){
  return /^\s*Proof\.(?:\s|$)/.test(text)
@@ -113,9 +114,11 @@ function leoDepthAt(rows,i,left){
    if(group?row.paragraph!==group:row.paragraph?.closed||!row.paragraph&&row.line.text.trim()&&!isComment(row.line.text))break;
    if(row.argumentDepths?.length){depth=row.argumentDepths.at(-1);break}
  }
- for(const [j,part] of leoArgumentFragments(left,true).entries()){
+ const row=rows[i];
+ for(const part of leoArgumentFragments(left,true)){
    if(part.argumentMarker==='open')depth++;
-   if(part.argumentMarker==='close'||rows[i]?.steps?.[j]?.closesMarker&&part.complete&&part.text===rows[i].steps[j].raw)
+   if(part.argumentMarker==='close'||part.complete&&row?.steps?.some(s=>
+        s.closesMarker&&s.from===row.line.from+part.from&&s.raw===part.text))
      depth=Math.max(1,depth-1)
  }
  return depth
@@ -236,6 +239,7 @@ function leoArgumentRow(row,group,items){
 function leoArgumentPhrase(masked,group,item,mark){
  const text=masked.trimStart();
  if(!text||item.comment||item.argumentMarker||item.argumentContinuation)return;
+ if(item.compound)return leoCompoundPhrase(item);
  const goal=leoGoalDeclaration(masked,mark);
  if(goal)return {goal,error:!goal.goal?'Give a statement for the goal.':''};
  if(/^(?:QED|Introduce|Notation|Formulators|Prove|Compute|Goal|Now|We\s+(?:prove|can\s+let|have\s+shown)|This\s+(?:proves|completes))\b/i.test(text)||
@@ -277,7 +281,7 @@ function leoArgumentPhrase(masked,group,item,mark){
    if(/^(?:Assume|Let|Conclude|Then|Therefore|Hence|So)\s*[:,]\s*/.test(text))
      return {role,phrase:text.replace(/^([A-Za-z]+)\s*[:,]\s*/,'$1 ')};
    if(/^(?:This\s+(?:yields|gives)|We\s+(?:have|obtain))\b/.test(text))return {role};
-   const request=/^(?:Notice(?:\s+that)?|It\s+(?:follows|is\s+clear|is\s+evident)(?:\s+that)?|We\s+(?:see|know|find|deduce|notice)(?:\s+that)?|This\s+(?:shows|implies|means)(?:\s+that)?|This|We|It)\b[,:]?\s*/.exec(text);
+   const request=/^(?:Notice(?:\s+that)?|It\s+(?:follows|is\s+clear|is\s+evident)(?:\s+that)?|We\s+(?:see|know|find|deduce|notice|get|infer|derive|observe)(?:\s+that)?|This\s+(?:shows|implies|means)(?:\s+that)?|This|We|It)\b[,:]?\s*/.exec(text);
    if(request)return normal('Then',text.slice(request[0].length));
    return {role}
  }

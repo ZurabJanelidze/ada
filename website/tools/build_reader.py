@@ -158,6 +158,9 @@ async function readPublication({raw, ancestors}, {EditorState, StateEffect}) {
   return {blocks,counts,verification,cover:active.cover,title:active.title,notes:active.displays.explanations||[],external:readingLinks,
     rows:rows.map(r=>({num:r.n,stamp:r.stamp,visible:nums.stamp(r),cmd:r.cmd,name:r.name,
       depth:r.depth,line:r.line.text,cluster:r.cluster?.kind,steps:r.steps?.map(s=>s.n),
+      // A single full stop can finish several steps in a compound sentence.
+      // Keep exact source excerpts indexed by the checker's step order.
+      fragments:r.steps?.some(s=>s.compound)?r.steps.map(s=>s.raw):undefined,
       stepLabel:r.depth&&!r.steps?stepDisplay(rows,r):undefined,stepLabels:r.steps?.map(s=>stepDisplay(rows,s))}))};
 }
 window.addEventListener('message',async function accept(event){

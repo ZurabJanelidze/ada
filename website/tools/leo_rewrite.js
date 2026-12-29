@@ -9,7 +9,7 @@ const leoReadings=[
 ];
 function leoWriteStep(step,style){
  const raw=step.raw;
- if(style==='original'||step.comment||step.argumentMarker||step.argumentContinuation||
+ if(style==='original'||step.compound||step.comment||step.argumentMarker||step.argumentContinuation||
     step.waiting||step.malformed||step.next||step.easy||step.namedProof||step.choice||step.completes||
     step.sibling||step.fill)return raw;
  const first=step.mark&&step.mark.from===0?step.mark.to:0;
@@ -87,7 +87,7 @@ function leoReadingBlocks({rows,group,doc}){
      if(at<to)runs.push({text:text.slice(at,to)});
      at=to
    }
-   for(const s of row.steps){
+   for(const s of leoSourceSteps(row)){
      const start=s.from-row.line.from;
      literal(start);
      if(s.argumentMarker){

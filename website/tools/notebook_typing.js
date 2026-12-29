@@ -363,6 +363,11 @@ function nbEntry(text,context={},original='',mode='auto'){
  // A preference changed while filling a statement or a deduction must
  // never convert the surrounding command to a comment or a new assertion.
  const preference=protectedLead||first?.labelled||context.opening||first?.cmd==='qed'?'auto':mode;
+ // The closing command survives a temporary loss of the first verb,
+ // including an implied opening supplied by the notebook itself.
+ const paired=inside&&leoArgumentInput()&&(mode==='auto'||mode==='deductions')&&
+   /(?<![^\s.])QED\.\s*$/.test(original)&&/(?<![^\s.])QED\.\s*$/.test(text)&&!isComment(original);
+ if(paired&&!opener)return result(text,'proof','deductions');
  // Include an unfinished marker while typing so Auto never wraps the
  // list or a subargument in display braces or a comment prefix.
  const argumentEntry=inside&&leoArgumentInput()&&(mode==='auto'||mode==='deductions')&&
@@ -384,13 +389,10 @@ function nbEntry(text,context={},original='',mode='auto'){
    if(/^ *#/.test(plain))return result(plain,'comment','comment');
    if(clusterMarker('# '+plain,true)?.proofPart)return result('# '+plain,'comment','comment');
    if(display&&mode==='auto')return result(nbDisplayLine(text),'expression','expressions');
-   const formal=argumentEntry||stepLead||first?.kind==='proof'||/^Introduce\b/i.test(plain)||
+   const formal=paired||argumentEntry||stepLead||first?.kind==='proof'||/^Introduce\b/i.test(plain)||
      (raw||mode==='deductions'||existingBare)&&bare;
    return result(formal?plain:'\t'+text,'proof',raw?'raw':plain.trim()?'deductions':'sections',opener[0].trimEnd())
  }
- // A partial word on the last line must not comment out the paired closing square.
- if(inside&&leoArgumentInput()&&mode==='auto'&&/(?:^|\s)QED\.\s*$/.test(original)&&
-    /(?:^|\s)QED\.\s*$/.test(text)&&!isComment(original)&&!isComment(text))return result(text,'proof','deductions');
  if(argumentEntry||stepLead&&!first)return result(text,'proof','deductions');
  // In Raw [ADA], keep native brackets and the exact order of the
  // components. A proof step goes directly to the ordinary checker. An
@@ -441,7 +443,9 @@ function nbEntry(text,context={},original='',mode='auto'){
 function nbPaste(text,edit,splitProof=false){
  nbReclassifyProse(edit);
  const rows=nbTeXParagraphs(text);
- for(let j=rows.length-2;j>=0;j--)if(/^[ \t]*Proof\.[ \t]*$/i.test(rows[j])&&rows[j+1]&&!nbTeXBlock(rows[j+1]))
+ // Only paste coalesces a separate heading with its body. A deliberate
+ // Enter directly after the opening square creates a new proof line.
+ for(let j=rows.length-2;!splitProof&&j>=0;j--)if(/^[ \t]*Proof\.[ \t]*$/i.test(rows[j])&&rows[j+1]&&!nbTeXBlock(rows[j+1]))
    rows.splice(j,2,'Proof. '+rows[j+1]);
  const out=[],theories=new Map();
  let context=edit.context,number=context.theory;

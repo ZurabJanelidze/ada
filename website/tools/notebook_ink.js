@@ -39,6 +39,11 @@ function nbLeoRoles(scope,row){
       step.comment&&!step.announcement)continue;
    const base=step.from-row.line.from;
    roles.fill(1,base,base+step.raw.length);
+   const c=step.compound;
+   if(c?.detached){
+     roles.fill(1,base+c.reasonFrom,base+c.reasonTo);
+     for(const [from,to] of leoReasonInk(c))roles.fill(2,base+from,base+to)
+   }
    const lead=step.mark&&!step.raw.slice(0,step.mark.from).trim()?step.mark.to:0;
    const skip=lead+step.raw.slice(lead).match(/^\s*/)[0].length;
    const marks=leoProofSourceMarks(scope,step);

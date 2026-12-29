@@ -33,7 +33,10 @@ function previewSites(scope,k){
    const part=/^#\d+/.exec(raw.slice(to))?.[0]||'';
    sites.push({target,part,from,to:to+part.length})
  }
- for(const hit of referenceSites(scope,k))add(hit.target,hit.from-offset,hit.to-offset);
+ for(const hit of referenceSites(scope,k)){
+   const shift=leoCitationOffset(r,hit,offset);
+   add(hit.target,hit.from-shift,hit.to-shift)
+ }
  for(const hit of visibleStepSites(scope,k,raw))
    if(!sites.some(s=>s.from<hit.to&&hit.from<s.to))add(hit.target,hit.from,hit.to);
  if(r.tags?.length){

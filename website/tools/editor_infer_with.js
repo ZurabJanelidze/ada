@@ -45,10 +45,10 @@ function selectedInputRequest(){
    const reading=nbPartLine(state.doc,i),prefix=edit.node.textContent.lastIndexOf(reading.text);
    if(prefix<0)return;
    const caret=nbSelection(edit.node)[1]-prefix;
-   const step=row.steps?.findLast(s=>reading.offset(s.from-line.from)<=caret);
+   const step=row.steps&&leoSourceSteps(row).findLast(s=>reading.offset(s.from-line.from)<=caret);
    pos=step?.from??line.from
  }
- const k=row.steps?.findLastIndex(s=>s.from<=pos)??-1,step=row.steps?.[k]||row;
+ const k=leoStepIndexAt(row,pos),step=row.steps?.[k]||row;
  if(step.cmd!=='conclude'||step.comment||step.waiting)return;
  const from=step.from??line.from,end=from+(step.raw??line.text).trimEnd().length;
  return inputRequest(state,i,k,from,end)
@@ -85,7 +85,7 @@ function completeInputs(update,rows){
  if(!typed)return;
  const line=state.doc.lineAt(end),i=line.number-1,row=rows[i];
  if(isComment(line.text)||!row||end<line.to&&!/\s/.test(state.sliceDoc(end,end+1)))return;
- const k=row.steps?.findLastIndex(s=>s.from<end)??-1,step=row.steps?.[k]||row;
+ const k=leoStepIndexAt(row,end,true),step=row.steps?.[k]||row;
  if(step.cmd!=='conclude'||step.comment||step.waiting&&mark==='.')return;
  const request=inputRequest(state,i,k,step.from??line.from,end);
  if(!request||request.resultFirst!==(mark===':'))return;
