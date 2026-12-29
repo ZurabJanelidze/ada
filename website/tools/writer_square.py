@@ -21,6 +21,8 @@ def install(html, once, *, editor=False):
     # The first visible step owns the opening, including when a proof
     # begins at a part heading. Preserve titles on named explicit arguments.
     anchor = ' const proofRanges=new Map();'
+    change('if(block&&!block.depth)proofRanges.set(argument.index,block.end)',
+           'if(block&&!block.depth&&!block.argumentBody)proofRanges.set(argument.index,block.end)')
     change(anchor, r""" const proofOpening=squareProofs?'\\adastartproof{}':'\\textit{Proof.} ';
 """ + anchor)
     point = "   if(row.cmd==='proof'&&!row.depth&&theoremWords.has(rows[i-1]?.cmd)&&"
@@ -32,6 +34,14 @@ def install(html, once, *, editor=False):
    if(squareProofs&&(first||i<=proofEnd))indent=Math.max(1.5,indent);""")
     point = r"step=cmd==='proof'&&caption==='Proof.'?'\\textit{Proof.}'"
     change(point, r"step=cmd==='proof'&&caption==='Proof.'?(squareProofs&&proofRanges.has(i)?' ':'\\textit{Proof.}')")
+    point = "   if(row.proofGroup?.attached){"
+    change(point, """   if(row.argumentBody){
+     const body=row.argumentBody;
+     const first=body.steps.find(s=>!s.comment||s.announcement);
+     if(first)proofRanges.set(first.physical,body.end);
+     return
+   }
+""" + point)
     # Dedicated runs keep the shapes independent of font support and
     # distinguish them from ordinary notation or black squares in comments.
     point = "       }else if(cmd==='adadest'){"

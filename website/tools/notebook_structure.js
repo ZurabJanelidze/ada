@@ -65,13 +65,14 @@ function nbShiftAfterEdit(rows,old,doc,delta){
    const row={...r,line:doc.line(i+1)};
    if(r.argumentMarkers)row.argumentMarkers=r.argumentMarkers.map(marker=>
      ({...marker,from:marker.from+delta,to:marker.to+delta}));
-   if(r.proofGroup||r.paragraph){
-     const source=r.proofGroup||r.paragraph;
+   if(r.proofGroup||r.argumentBody||r.paragraph){
+     const source=r.proofGroup||r.argumentBody||r.paragraph;
      if(!group||source.start!==group.start){
        group={...source,steps:[]};
        if(source.labels)group.labels=new Map()
      }
-     if(r.proofGroup)row.proofGroup=group;
+     if(r.argumentBody)row.argumentBody=group;
+     else if(r.proofGroup)row.proofGroup=group;
      else{
        row.paragraph=group;
        row.steps=[];

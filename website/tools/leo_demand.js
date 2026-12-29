@@ -39,10 +39,10 @@ function* leoReadingRows(rows,g,parts){
  // a pending confirmation or an undo snapshot if parsing is interrupted.
  const first=rows[g.start],frame={...first.cursor.top};
  frame.count--;
- if(!g.attached)frame.step--;
+ if(!g.attached&&g.argumentHead==null)frame.step--;
  const fresh={start:g.start,end:g.end,claim:g.claim,closed:g.closed,automatic:g.automatic,
    ops:first.ops,leo:!g.commandProof,manualDepth:g.manualDepth,steps:[],levels:[],seq:0,headings:0,
-   attached:g.attached,naming:g.naming,interrupted:g.interrupted,parts};
+   attached:g.attached,argumentHead:g.argumentHead,naming:g.naming,interrupted:g.interrupted,parts};
  const next=rows.slice(0,g.start);
  for(let i=g.start;i<=g.end;i++){
    const r=rows[i],c=r.cursor;
@@ -64,7 +64,7 @@ function* leoReadingRows(rows,g,parts){
 // so an untouched proof stays comparable before and after it is inspected.
 const leoPaperLayouts=new WeakMap();
 function leoDisplayLayout(rows){
- if(!leoArgumentInput()||!rows.some(r=>r.paragraph))return localLayout(rows,checkingPlan({meta:rows}));
+ if(!leoArgumentInput()||!rows.some(r=>r.paragraph||r.depth||r.cmd==='argument'))return localLayout(rows,checkingPlan({meta:rows}));
  let layout=leoPaperLayouts.get(rows);
  if(!layout){
    const plan=proofPlan(rows,true,undefined,true);

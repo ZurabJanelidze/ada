@@ -1123,9 +1123,12 @@ class Notebook{
        const row=rows[i],unit=units.get(i),claim=proofClaim(row);
        const check=checks[i]||'',status=check.status||check;
        const phase=activity?.index===i?activity.phase:null;
-       const verdict=verdicts[i],step=report?.structureLines[i],structureValue=claim?
+       const argument=row.argumentBody;
+       const pending=argument&&this.typingBatch&&this.edit?.key<=argument.end;
+       const verdict=argument?(pending?null:checkedArgument(argument)):verdicts[i];
+       const step=report?.structureLines[i],structureValue=claim?
          qualifiedBadge(reading?.theorems.get(i),view?.generated?.has(unit?.index)):gutterCode(step);
-       const code=claim?(verdict?.state||view?.states[unit?.index]||'missing'):'';
+       const code=argument?(verdict?.state||'unchecked'):claim?(verdict?.state||view?.states[unit?.index]||'missing'):'';
        const raw=row.line.text;
        const drafting=leoArgumentInput()&&this.edit?.key===i&&
          (row.paragraph||this.edit.context?.inside||nbProofDraft(raw));
@@ -1155,6 +1158,7 @@ class Notebook{
        const cert=endings?.get(i)?.index,proofSeal=cert!=null?proofCode(reading,view,cert):'';
        if(!r.left){
          r.left=el('div','nbSide nbLeft');r.right=el('div','nbSide nbRight');
+         r.right.onpointerenter=()=>offerArgumentCompile(this,r.right);
          r.page.element.append(r.left,r.right)
        }
        const score=theoryMarginScore(state.doc,i);
@@ -1166,7 +1170,7 @@ class Notebook{
        r.left.toggleAttribute('data-current',i===this.edit?.key);
        r.right.toggleAttribute('data-current',i===this.edit?.key&&!!this.edit.firstPrintedLine);
        const tex=nbTeXSource(raw)!==null;
-       const comment=!!row.cluster?.title||nbProseLine(raw);
+       const comment=nbMarginMark(row);
        // Hidden observations and inline citations have no proof region
        // on paper. Resolve the control from the underlying claim instead.
        const written=claim&&(!!row.proofGroup?.attached||!!(unit?.body.length&&!wholeRequest(view.layout,unit))||
@@ -1217,11 +1221,14 @@ class Notebook{
          const label=phase==='searching'?'Searching':'Checking';
          r.right.append(el('span','nbPhase',label+'…'))
        }else if(code){
-         const short={confirmed:'✓',dependent:'Pending'}[code]||(written&&!searchOnly?'Confirm':'Find proof');
+         const short={confirmed:'✓',dependent:'Pending'}[code]||(argument||written&&!searchOnly?'Confirm':'Find proof');
          const title=[short,proofBadgeLabels[code],verdict?.message].filter(Boolean).join(' · ');
          const b=nbButton(short,title,()=>{
            if(code==='confirmed'&&!draftNeedsCheck(r.key))inspectCheck(r.key+1);
-           else requestOneProof(r.key)
+           else if(argument){
+             this.flushTyping();
+             requestArgumentCheck(i)
+           }else requestOneProof(r.key)
          },'nbVerdict');
          b.dataset.state=code;r.right.append(b)
        }else if(phase==='confirmed'){
@@ -1691,7 +1698,7 @@ class Notebook{
      if(edit.composing)return;
      if(this.selection.head&&this.selection.beforeInput(e))return;
      const limits=nbProofSelection(edit);
-     if(e.inputType==='deleteContentBackward'&&this.cancelIndent(edit)){
+     if(e.inputType==='deleteContentBackward'&&this.backspacePrefix(edit)){
        e.preventDefault();return
      }
      if(limits&&e.inputType.startsWith('delete')){
@@ -2126,12 +2133,40 @@ class Notebook{
    const old=text.startsWith(nbLineIndent.repeat(2),start)?2:Number(text[start]===nbLineIndent);
    return {start,old}
  }
- cancelIndent(edit){
+ removeMargin(edit){
+   this.flushTyping();
+   const row=structure(this.doc).rows[edit.key];
+   if(!nbMarginMark(row))return false;
+   // Remove only the stored prefix. Sending the remaining words through
+   // ordinary input would immediately turn them back into a comment.
+   const {from,to}=row.line;
+   this.suggestions.close();
+   this.change(from,to,nbWithoutMargin(row),from);
+   edit.unmarkedDoc=this.doc;
+   edit.raw=this.doc.line(edit.key+1).text;
+   edit.original=nbPartLine(this.doc,edit.key).text;
+   edit.context=nbContext(this.doc,edit.key);
+   edit.word=null;
+   edit.dirty=true;
+   edit.navigating=false;
+   this.describe(edit);
+   nbSelect(edit.node,0);
+   this.updateMargins();
+   this.refresh();
+   return true
+ }
+ backspacePrefix(edit){
    if(edit.field||this.selection.head||edit.node.dataset.category==='latex')return false;
    const [a,b]=nbSelection(edit.node);
    if(a!==b)return false;
    const text=edit.node.textContent;
    if(b&&text[b-1]!==nbLineIndent&&text[b]!==nbLineIndent)return false;
+   if(!b&&text[0]!==nbLineIndent){
+     // A rapid second Backspace must not act on the previous comment's
+     // inset while the new layout is still pending.
+     if(edit.unmarkedDoc===this.doc)return false;
+     if(this.removeMargin(edit))return true
+   }
    const {start,old}=this.indentAt(edit,b);
    // Home, a click at the left edge and a freshly inserted Tab can put
    // the selection on opposite sides of the same invisible whitespace.
@@ -2172,6 +2207,26 @@ class Notebook{
    if(soft){
      this.suggestions.close();
      this.insertText(edit,nbSoftBreak);return
+   }
+   // The heading names the argument. Reuse the proof editor, including
+   // its protected opening and closing marks, on the following line.
+   if(leoArgumentInput()&&!edit.context.explicitComment&&/^\s*Argument\b.*\.\s*$/i.test(value)&&
+      nbSelection(edit.node).every(at=>at===value.length)){
+     this.flushTyping();
+     const key=edit.key,line=this.doc.line(key+1),row=structure(this.doc).rows[key];
+     if(!row.waiting&&(row.cmd==='argument'||row.cmd==='proof')){
+       if(row.argumentBody){
+         const start=nbFirstProofRow(row.argumentBody)??row.argumentBody.start;
+         this.start(start,0);
+         return
+       }
+       if(row.end<=key||!this.doc.sliceString(line.to,this.doc.line(row.end+1).to).trim()){
+         const pair='Proof. QED.';
+         this.finish(false);
+         this.writeParagraph(line,line.text+'\n'+pair,line.length+8);
+         this.start(key+1,7);this.refresh();return
+       }
+     }
    }
    if(edit.node.dataset.kind==='proof'&&!edit.context.explicitComment){
      const text=edit.node.textContent,role=text.match(pendingRolePrefix);
@@ -2242,13 +2297,6 @@ class Notebook{
    this.refresh()
  }
  join(edit,direction){
-   if(direction<0&&edit.context.explicitComment&&!edit.node.textContent){
-     // Backspace removes the margin marker before joining adjacent lines.
-     edit.context.explicitComment=false;
-     edit.original='';
-     this.input(edit);
-     return
-   }
    const first=edit.key+(direction<0?-1:0);
    if(first<0||first+1>=this.doc.lines)return;
    const target=this.nextVisibleLine(edit.key,direction);
@@ -2375,7 +2423,7 @@ class Notebook{
    }
    if(e.key.length===1&&!mod&&!e.altKey)return;
    const {key,field,node}=edit;
-   if(e.key==='Backspace'&&!mod&&!e.altKey&&this.cancelIndent(edit)){
+   if(e.key==='Backspace'&&!mod&&!e.altKey&&this.backspacePrefix(edit)){
      e.preventDefault();return
    }
    if(limits){

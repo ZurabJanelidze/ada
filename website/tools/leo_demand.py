@@ -14,7 +14,7 @@ def install(html, once):
     catalogue = read('manuscript_syntax') + '\n' + read('leo_catalogue') + '\n' + read('leo_compounds').split('function leoCompoundLabels(')[0]
     source = read('leo_demand') + '\n' + read('leo_requests').replace(
         '/* LEO_CLAUSE_LIBRARY */', json.dumps(catalogue, ensure_ascii=False))
-    source += '\n' + read('leo_bridge')
+    source += '\n' + read('leo_bridge') + '\n' + read('leo_argument_result')
     anchor = 'function paragraphAt(doc,start,claim,ops,leo=leoArgumentInput()){'
     # Keep the background reader out of the publication export sandbox.
     variable, source = source.split('function leoPaper(doc){', 1)
@@ -41,6 +41,22 @@ def install(html, once):
  if(leoArgumentInput())leoPaperDocs.add(tr.newDoc);''')
     # Editing never initiates a reading. All requests cross this boundary.
     change(' completeConclusion(update,after);',' if(!leoArgumentInput())completeConclusion(update,after);')
+    # Argument confirmation reports the author's deductions. Explicit
+    # compilation is the only request here that may write a result.
+    change(' if(m.pendingProof&&!m.importError&&insertConditionalProof(',
+           ' if(!done.argumentRequest&&m.pendingProof&&!m.importError&&insertConditionalProof(')
+    change('   if(!done.compared&&!done.single&&!m.importError&&fillSubproofResults(',
+           '   if(!done.argumentRequest&&!done.compared&&!done.single&&!m.importError&&fillSubproofResults(')
+    change('   if(!m.importError&&startTheoremProof(done,m))return',
+           '   if(!done.argumentRequest&&!m.importError&&startTheoremProof(done,m))return')
+    change('   requestCheck(done.manual);return\n }\n if(!done.argumentRequest&&m.pendingProof',
+           '   requestCheck(done.manual,done.argumentRequest);return\n }\n if(!done.argumentRequest&&m.pendingProof')
+    change(' if(m.localLayout&&m.localRaw){\n   localSave(m);',
+           ' rememberArgumentChecks(done,m.rows);\n if(m.localLayout&&m.localRaw){\n   localSave(m);')
+    anchor = ' renderSourceProofs(m.rows);renderProof();\n if(done.single){'
+    change(anchor, ''' renderSourceProofs(m.rows);renderProof();
+ if(done.argumentRequest?.compile)writeArgumentResult(done.argumentRequest,m.rows);
+ if(done.single){''')
     change('function dispatchCheck(){', '''function dispatchCheck(){
  if(prepareRequestedCheck())return;''')
     change("function stopCheck(msg='Check stopped. Your source is unchanged.',timedOut=null){",
@@ -108,6 +124,14 @@ def install(html, once):
    const g=row.paragraph;
    if(g?.unread&&(!focus||focus===g))leoPaperGroup(meta,g)
  }""")
+    anchor = '   if(!g){\n     let command=commandAt(meta,i);'
+    change(anchor, """   if(paper&&!g&&!r.argumentBody&&r.cmd!=='proof'&&r.cmd!=='prooflink'&&
+       (r.depth||meta[r.root]?.cmd==='argument')){
+     const raw=manuscriptCommandText(r.line.text.trim());
+     map.push({at:put(!raw||isComment(raw)?'':'Manuscript '+raw,r.n)});
+     continue
+   }
+""" + anchor)
     anchor = '   if(i===g.start){\n     context=stepContext(meta,g);'
     change(anchor, '''   if(focus&&g!==focus){
      // A one-proof translation uses declarations in their original scope.
@@ -117,7 +141,7 @@ def install(html, once):
    }
    if(paper){
      if(i===g.start){
-       block={g,begin:put('Proof',g.number),checks:[]};
+       block={g,begin:map[g.argumentHead]?.at??put('Proof',g.number),checks:[]};
        blocks.push(block)
      }
      const raw=manuscriptCommandText(r.line.text.trim());
@@ -127,6 +151,11 @@ def install(html, once):
      continue
    }
 ''' + anchor)
+    # Reuse the one-proof reader for an independent argument. Other
+    # bodies have no bearing on its result.
+    change(' const plan=checkingPlan(running),key=JSON.stringify(',
+           ''' running.languageGroup=argumentReadingFocus(meta,forceRequest);
+ const plan=checkingPlan(running),key=JSON.stringify(''')
     change(' const plan=proofPlan(task.meta,true);',
            ' const plan=proofPlan(task.meta,true,undefined,false,task.languageGroup);')
     change('if(proofBoundaryChanged(a,b))',

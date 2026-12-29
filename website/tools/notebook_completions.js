@@ -7,6 +7,7 @@ function nbCompletionCatalogue(){
  const list=[];
  // «…» marks the first selection. Empty markers place the caret in a slot.
  const snippets=new Map(Object.entries({
+   'Argument':'Argument.',
    'Theorem.':'Theorem. ',
    'Proof.':'Proof. ',
    'Proof of … by Argument …':'Proof of «» by Argument ',

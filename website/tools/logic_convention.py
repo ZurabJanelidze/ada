@@ -78,7 +78,7 @@ def install(html, once, *, editor=False):
 // Include replacement widgets touching either end of a math-only range.
 const sourceTail=Decoration.mark({tagName:'ada-colon',inclusive:true});
 function sourceColonDecorations(view){
- if(!active.displays.logicConvention)return Decoration.none;
+ if($('#source').dataset.language==='notebook'||!active.displays.logicConvention)return Decoration.none;
  const {doc,selection}=view.state,index=visualCatalogue(doc),ranges=[];
  const busy=new Set(view.hasFocus?selection.ranges.map(s=>doc.lineAt(s.head).number):[]);
  for(const visible of view.visibleRanges){
@@ -92,7 +92,9 @@ function sourceColonDecorations(view){
  }
  return Decoration.set(ranges,true)
 }
-""" + anchor)
+""" + anchor + """
+ // Hidden Source widgets must never format a Notebook edit.
+ if($('#source').dataset.language==='notebook')return Decoration.none;""")
     change('EditorView.decorations.of(visualDecorations),',
            'EditorView.decorations.of(visualDecorations),EditorView.outerDecorations.of(sourceColonDecorations),')
     anchor = '         for(const {from,to,tex,stop,words} of parts){'

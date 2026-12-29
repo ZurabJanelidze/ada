@@ -82,6 +82,13 @@ def install(html, once, *, editor=False):
         change(intro, intro + """;
          if(edits.at(-1).words)edits.at(-1).assertionEnd=assertionEnd""")
     change('   for(const [at,to] of separators){', "   if(env.writer!=='leo')for(const [at,to] of separators){")
+    # Standalone and inline {{expressions}} bypass readerSpans. The same
+    # handwritten grouping rule applies to them, including inside headings.
+    change('headingExpression(ada,env)', 'headingExpression(ada,literalNotation(env))')
+    change('const bounds=builtIn(root)?formulaRange(',
+           'const bounds=!env.preserveGrouping&&builtIn(root)?formulaRange(')
+    change('if(builtIn(m)){\n       // The outer argument delimiter',
+           'if(!env.preserveGrouping&&builtIn(m)){\n       // The outer argument delimiter')
     anchor = 'function readerSpans(text,marks,env,declaration=false){'
     # Install one complete reader, shared by the editor, PDF and Library.
     # Keep policy and ordering in JavaScript instead of patching its branches.

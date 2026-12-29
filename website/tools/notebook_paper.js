@@ -9,6 +9,15 @@ function notebookArtwork(make){
  return notebookBrand??=make().catch(()=>{notebookBrand=null;return null})
 }
 function nbRawAdvance(size){return size*.6}
+// Measure literal Unicode text in the same font the editable page uses.
+// No formula parser, operator catalogue or generated math image is needed.
+const nbFormulaFont='KaTeX_Math, KaTeX_Main, serif';
+function nbFormulaWidth(text,size){
+ const ctx=nbFormulaWidth.ctx??=document.createElement('canvas').getContext('2d');
+ ctx.font='italic '+size+'px '+nbFormulaFont;
+ ctx.fontKerning='none';
+ return ctx.measureText(text).width
+}
 async function notebookPaper(model,tick=async()=>{}){
  const sheets=new Map();
  const svg=(name,parent,attrs={})=>{
@@ -57,6 +66,11 @@ async function notebookPaper(model,tick=async()=>{}){
    // The compositor keeps “ QED” with the preceding word. SVG otherwise
    // collapses the leading space when the two words use separate nodes.
    if(s.startsWith(' '))node.style.whiteSpace='pre';
+   if(font==='NbFormula'){
+     node.setAttribute('font-family',nbFormulaFont);
+     node.setAttribute('font-style','italic');
+     node.setAttribute('data-notebook-mode','expressions')
+   }
    if(font==='NbRaw'){
      node.setAttribute('font-family','"Courier New", Courier, monospace');
      node.setAttribute('x',Array.from(s,(_,i)=>x+i*nbRawAdvance(size)).join(' '))

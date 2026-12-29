@@ -27,13 +27,20 @@ function readerSpans(text,marks,env,declaration=false,unit){
  return writerReading(text,marks,env,unit,owner)
 }
 
-// Explicit grouping belongs to the author. Infix templates both consume
-// parentheses and introduce their own. Keep user-defined math templates.
+// In a handwritten formula, neither simplify grouping by precedence nor
+// insert a new pair. A manuscript can declare the same logical symbols
+// itself. Keep its other display templates, including binder notation.
+const literalEnvironments=new WeakMap();
 function literalNotation(env){
- if(!env?.firstOrder?.size)return env;
+ if(!env?.chosen?.size)return env;
+ if(literalEnvironments.has(env))return literalEnvironments.get(env);
  const chosen=new Set(env.chosen);
- for(const token of env.firstOrder)if(connectiveRank.has(token)||token==='¬[]')chosen.delete(token);
- return {...env,chosen}
+ for(const token of chosen){
+   if(/^(?:\[\]\s*[≠∧∨⇒⇔]\s*\[\]|¬\s*\[\])$/.test(token))chosen.delete(token)
+ }
+ const literal={...env,chosen,preserveGrouping:true};
+ literalEnvironments.set(env,literal);
+ return literal
 }
 
 function writerReading(text,marks,env,unit,owner){
@@ -90,7 +97,7 @@ const retainedSpellings=[
 ];
 function allowedSpelling(source,word){
  const raw=source.trim(),value=word.trim();
- if(!raw)return ['','if',',',', then','then'].includes(value);
+ if(!raw)return ['','if',',',', then','then'].includes(value.toLowerCase());
  if(/^(?:[(\s]+|[)\s]+)$/.test(raw))return !value;
  if(/^(?:,|and|∧)$/i.test(raw))return value===','||value==='and';
  if(/^(?:∨|or)$/i.test(raw))return value==='or';

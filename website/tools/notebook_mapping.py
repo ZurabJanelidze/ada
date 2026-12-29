@@ -30,10 +30,8 @@ def mapping_patch(html, once):
     # PDF, TeX, proof source and checker keep their existing representations.
     html = once(html, ' function renderPart(part,raw){', r''' function renderPart(part,raw){
    if(notebook&&part.nbRaw!==undefined)return '\\nbraw{'+escape(part.nbRaw)+'}';''')
-    for builder in ('commentSpans', 'headingSpans'):
-        original = 'publicationProseSpans(text,' + builder + '(text,visualEnv(i)))'
-        html = once(html, original,
-                    'notebook?nbRawSpans(text,' + original + ',true):' + original)
+    anchor = ' function headingText(text,i,moving){'
+    html = once(html, anchor, anchor + '\n   if(notebook)return nbTextLine(text,plain,escape,renderPart);')
     html = once(html, '   for(const part of publicationSpans(raw,parts.concat(spans)',
                 '''   if(notebook){
      spans=nbRawSpans(raw,spans);
@@ -72,8 +70,22 @@ def mapping_patch(html, once):
                 '   if(result&&showSourceReading(result,row)&&!result.provisional&&!(notebook&&nbRawRanges(body).length)){')
     html = once(html, "       else if(cmd==='textit')scan(group(),{...style,italic:true});",
                 '''       else if(cmd==='nbraw'&&notebook)scan(group(),{...style,nbRaw:true});
+       else if(cmd==='nbformula'&&notebook)scan(group(),{...style,nbFormula:true});
        else if(cmd==='textit')scan(group(),{...style,italic:true});''')
 
+    anchor = "   if(row.paragraph||intuition.test(row.line.text)){"
+    html = once(html, anchor, r'''   if(notebook&&row.paragraph?.argumentHead!=null){
+     const words=nbArgumentText(row,squareEnding(row),text=>nbTextLine(text,plain,escape,renderPart));
+     writeStep(i,Math.min(10,row.depth*1.5),words);
+     return
+   }
+''' + anchor)
+    # An untitled argument has a single numbered heading. A named
+    # argument keeps the usual chapter label and title on separate lines.
+    anchor = "       add('chapter',runs,{id,label:back?'':unnumbered?label:label+' '+chapter});"
+    html = once(html, anchor, """       if(notebook&&!back&&label==='Argument'&&runs.length===1&&runs[0].text===label)
+         add('chapter',[{text:label+' '+chapter}],{id,label:''});
+       else """ + anchor.lstrip())
     # Keep check state in the margin, leaving literal references intact
     # while they are being typed. The download still reports unfinished work.
     html = once(html, 'const manuscript=s=>s.replace(', 'const manuscript=s=>notebook?s:s.replace(')

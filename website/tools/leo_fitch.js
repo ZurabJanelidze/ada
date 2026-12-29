@@ -128,7 +128,7 @@ async function openLeoFitch(i,ordinal){
  if(!leoArgumentInput()||document.querySelector('.leoFitchDialog[open]'))return;
  const doc=editor.state.doc,rows=structure(doc).rows,row=rows[i];
  if(!row)return;
- let group=row.paragraph||row.proofGroup;
+ let group=row.paragraph||row.proofGroup||row.argumentBody;
  if(group?.unread){
    const request=leoRequest(doc);
    if(!await readRequestedProofs(rows,[group],request.current)||!request.current())return;

@@ -27,6 +27,18 @@ function nbPasteLayout(data){
  return layout&&nbPlainLayout(layout)===plain.replace(/\r\n?/g,'\n')?layout:plain
 }
 const nbEmptyComment=/^ *#[ \t]*$/;
+// The tab protects a literal leading hash after the margin hash is erased.
+const nbLeadingHash=/^ *\t#/;
+function nbMarginMark(row){
+ const raw=row.line.text;
+ return !!row.cluster?.title||nbProseLine(raw)&&!nbLeadingHash.test(raw)
+}
+function nbWithoutMargin(row){
+ const raw=row.line.text;
+ if(row.cluster?.title)return notebookRead(raw);
+ const body=tabComment.test(raw)?raw.replace(tabComment,''):nbCommentBody(raw);
+ return body.startsWith('#')?'\t'+body:body
+}
 function nbCommentBody(line){
  return line.replace(/^ *#[ \t]*/,'')
 }
@@ -240,6 +252,7 @@ function nbContext(doc,i){
    explicitComment:!!row.cluster?.proofPart||/^ *#/.test(row.line.text)&&nbProseLine(row.line.text),
    argumentContinuation:row.steps?.[0]?.argumentContinuation||
      !!prior&&!isComment(prior.line.text)&&nbContinuedArgument(prior.line.text),
+   argumentBody:group?.argumentHead!=null,
    afterClaim:!!prior&&proofClaim(prior),opening,explicitOpener,inside:!!(ongoing||explicit),argument:!!(row?.depth&&!group||rows[row?.root]?.cmd==='argument'),
    theory:rows[row?.root]?.stamp,
    get pins(){return names??=nbPins(doc,i)},
@@ -266,6 +279,7 @@ function nbCommentInput(edit){
  nbReclassifyProse(edit);
  if(edit.paragraphMode==='latex'||nbTeXSource(edit.original)!==null)return;
  const text=node.textContent;
+ if(nbLeadingHash.test(edit.raw)&&text.startsWith('#'))return;
  let body;
  if(context.explicitComment){
    // The optional space after the marker is a source separator.
@@ -369,6 +383,8 @@ function nbEntry(text,context={},original='',mode='auto'){
  return entry
 }
 function nbParagraphEntry(text,context,original,mode){
+ if(nbLeadingHash.test(original)&&text.startsWith('#'))
+   return {line:'\t'+text,kind:'comment',category:'comment',prefix:''};
  if(context.explicitComment){
    // Separate a literal leading # from the marker in the saved manuscript.
    // This also prevents a quoted command from becoming a statement on Enter.
@@ -414,6 +430,10 @@ function nbParagraphEntry(text,context,original,mode){
  const paired=inside&&nbManuscriptStyle()&&(mode==='auto'||mode==='deductions')&&
    /(?<![^\s.])QED\.\s*$/.test(original)&&/(?<![^\s.])QED\.\s*$/.test(text)&&!isComment(original);
  if(paired&&!opener)return result(text,'proof','deductions');
+ // A paragraph between an argument's squares remains a deduction while
+ // its words are incomplete. An explicit # still creates a comment.
+ if(context.argumentBody&&(mode==='auto'||mode==='deductions')&&!opener&&!isComment(original))
+   return result(text,'proof','deductions');
  // Include an unfinished marker while typing so Auto never wraps the
  // list or a subargument in display braces or a comment prefix.
  const argumentEntry=inside&&nbManuscriptStyle()&&(mode==='auto'||mode==='deductions')&&

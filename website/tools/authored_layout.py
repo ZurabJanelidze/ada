@@ -25,6 +25,7 @@ def install(html, once):
  function visibleRuns(unit,env,declaration,from,parts){''')
     anchor = ' function commentText(text,i){'
     html = once(html, anchor, anchor + '''
+   if(notebook)return nbTextLine(text,prose,escape,renderPart);
    return authoredLayout(rows[i],null,()=>commentRuns(text,i))
  }
  function commentRuns(text,i){''')

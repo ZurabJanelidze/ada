@@ -44,6 +44,30 @@ test('text classification works without loading the interpretation or proof engi
  }
 });
 
+test('the Notebook shows expressions and raw ADA without any writer or proof engine',()=>{
+ const html=readFileSync(new URL('../src/editor/ADA_Editor_v133.html',import.meta.url),'utf8');
+ const scanner=html.slice(html.indexOf('const commentMath='),html.indexOf('function commentSpans('))+
+   html.slice(html.indexOf('function* headingPieces('),html.indexOf('function headingLabel('));
+ const {nbTextLine,nbInlineAtoms}=runInNewContext(
+   scanner+read('notebook_raw')+read('notebook_text')+'\n;({nbTextLine,nbInlineAtoms})');
+ const identity=x=>x;
+ const show=text=>nbTextLine(text,identity,identity,()=>assert.fail('unexpected TeX'));
+ for(const expr of ['X(x) ∨ Y(y))⇒ Z(z)','(X(x) ∨ Y(y))⇒ Z(z)','((X(x) ∨ Y(y)))','(X(x) ∨ Y(y)⇒ Z(z)']){
+   const expected='\\nbformula{'+expr+'}';
+   assert.equal(show('{{'+expr+'}}'),expected);
+   assert.equal(show('Given {{'+expr+'}}.'),'Given '+expected+'.');
+   assert.equal(show(expr),expr);
+   assert.equal(nbInlineAtoms(expr)[0].mode,'expressions')
+ }
+ assert.equal(show('Given {{[x]:[y]}}.'),'Given \\nbraw{[x]:[y]}.')
+});
+
+test('Leo can keep explicit grouping when rewriting an assumption',()=>{
+ const write=runInNewContext(read('leo_rewrite')+'\n;leoWriteStep');
+ const expr='(X(x) ∨ Y(y))⇒ Z(z)';
+ assert.equal(write({cmd:'assume',raw:'Assume '+expr+'.'},'leo'),'Suppose that '+expr+'.')
+});
+
 test('a delayed clause response has no editor access and is ignored if the request is obsolete',async()=>{
  const js=read('leo_requests');
  assert.doesNotMatch(js,/\b(?:editor|notebook|document|window|active)\s*(?:\.|\?\.)/);

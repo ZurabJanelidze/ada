@@ -11,11 +11,23 @@ function cancelRequestedReading(){
  requestedReading?.abort();
  requestedReading=null
 }
+function argumentReadingFocus(rows,request){
+ const row=rows[request?.argumentHead];
+ // A local argument may depend on earlier proofs in its parent theory.
+ // A standalone argument owns a complete, independent scope.
+ return row?.cmd==='argument'?row.argumentBody:null
+}
 function prepareRequestedCheck(){
+ if(forceRequest?.argumentHead!=null&&forceRequest.doc!==editor.state.doc){
+   queued=false;forceRequest=false;busy(false);setVerification();
+   summary('dirty','The argument changed. Confirm the current version when ready.');
+   return true
+ }
  if(!leoArgumentInput())return false;
  if(requestedReading)return true;
  const request=leoRequest(editor.state.doc),rows=structure(request.doc).rows;
- const groups=unreadProofs(rows);
+ const focus=argumentReadingFocus(rows,forceRequest);
+ const groups=focus?(focus.unread?[focus]:[]):unreadProofs(rows);
  if(!groups.length)return false;
  const controller=requestedReading=new AbortController();
  const intent=forceRequest;

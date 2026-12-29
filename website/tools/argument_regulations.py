@@ -71,6 +71,47 @@ def install(html, once):
          }
        }''')
     change('group=paragraphAt(doc,i,-1,stack.at(-1).ops)', 'group=paragraphAt(doc,i,-1,stack.at(-1).ops,leo)')
+    # In a prose argument the closing QED is a sentence in the last
+    # paragraph. The last physical row need not be a QED command.
+    change("r.cmd!=='proof'||data.rows[r.end]?.cmd==='qed'",
+           "r.cmd!=='proof'||r.argumentBody?.closed||data.rows[r.end]?.cmd==='qed'")
+    for limit in ('i', 'line.number-1'):
+        change("r.end>="+limit+"||rows[r.end]?.cmd!=='qed'||rows[r.end]?.waiting",
+               "r.end>="+limit+"||!(r.argumentBody?.closed??(rows[r.end]?.cmd==='qed'&&!rows[r.end]?.waiting))")
+    change("t.end>=(inside?i:rows.length)||rows[t.end]?.cmd!=='qed'",
+           "t.end>=(inside?i:rows.length)||!t.argumentBody?.closed&&rows[t.end]?.cmd!=='qed'")
+    # An Argument heading already opens the kernel frame. Use the same
+    # paragraph reader as a theorem proof, without manufacturing a theorem,
+    # a second frame or a Proof-of link. Keep older line-command blocks
+    # with explicit nested headings and declarations on their native path.
+    point = '   r.cursor={top:{...stack.at(-1)},root,closed,section,maxDigits}'
+    change(point, point + r"""
+   if(leo&&(cmd==='argument'||cmd==='proof'&&/^\s*Argument\b/i.test(line.text))){
+     const body=paragraphAt(doc,i+1,-1,frame.ops,leo);
+     if(body&&!body.interrupted){
+       group=body;
+       body.argumentHead=i;
+       r.argumentBody=body;
+       r.end=body.end
+     }
+   }""")
+    change('if(g&&(!g.closed||g.automatic||start<=g.end))start=g.attached?g.claim:g.start;',
+           """if(g&&(!g.closed||g.automatic||start<=g.end))start=g.attached?g.claim:(g.argumentHead??g.start);
+   else if(leo&&!r.paragraph&&(r.cmd==='argument'||r.cmd==='proof'))start=prev;""")
+    point = '     maxDigits=addParagraphRow(group,line,stack.at(-1),root,section,maxDigits,closed,stack.length-1,rows);'
+    change(point, """     const heading=rows[group.argumentHead];
+     const nested=heading?.cmd==='proof';
+     maxDigits=addParagraphRow(group,line,stack.at(-1),root,section,maxDigits,closed,stack.length-1-Number(nested),rows);
+     if(heading&&group.closed&&i===group.end){
+       if(nested)stack.pop();
+       else{root=-1;closed=true}
+       rows[i].cursor={top:{...stack.at(-1)},root,closed,section,maxDigits};
+       rows[i].afterTheory=atTheory()
+     }""")
+    change("   group.stamp=group.attached?rows[group.claim].stamp:(frame.stamp||section||1)+'.'+(++frame.step)",
+           """   const heading=rows[group.argumentHead];
+   if(heading){group.number=heading.n;group.stamp=heading.stamp}
+   else group.stamp=group.attached?rows[group.claim].stamp:(frame.stamp||section||1)+'.'+(++frame.step)""")
     change('      (goalLead.test(line.text)||', r"""      (leo&&(leoProofHeading(line.text)||/^\s*(?:Consider\b|Case\b|\\\+|\\subproof(?![\p{L}\p{M}\p{N}_])|∵)/u.test(line.text))||goalLead.test(line.text)||""")
     change('||proofSentences(line.text,false).length>1||implicitProse(doc,i)',
            '||leo||proofSentences(line.text,false).length>1||implicitProse(doc,i)')
@@ -248,6 +289,14 @@ def install(html, once):
     change("       const at=put(text,step.n);",
            "       const at=put(leoArgumentCommand(step,text,lines.at(-1),numbers.at(-1)),step.n);")
     # Mark finished Leo arguments, including those with explicit boundaries.
+    change('block={g,begin:put(g.interrupted', 'block={g,begin:map[g.argumentHead]?.at??put(g.interrupted')
+    if 'function localLayout(meta,plan){' in html:
+        point = '   const r=meta[i],cell=map[i],block=cell.block;'
+        change(point, point + """
+   if(r.argumentBody&&map[r.argumentBody.start]?.block)continue;""")
+        change("     const part=add(rows[0]??i,'proof',at,rows);",
+               """     if(g.argumentHead!=null)rows.unshift(g.argumentHead);
+     const part=add(rows[0]??i,meta[g.argumentHead]?.cmd||'proof',at,rows);""")
     # The worker always checks the literal sequence before trying alternatives.
     anchor = "plan.lines[begin]='Proof !checking @'+task.meta[g.claim].n"
     change(anchor, anchor + '+leoBoundaryHint(g)')
@@ -256,6 +305,13 @@ def install(html, once):
         change(anchor, anchor[:-1] + '+leoBoundaryHint(g);')
         change('   if(g.naming||keepOrder){', '   if(g.naming||keepOrder||leoBoundaryHint(g)){')
     if 'function projectResult(m,plan){' in html:
+        point = '   if(!g.closed&&projected[g.end]){'
+        change(point, """   if(g.argumentHead!=null){
+     const written=g.steps.some(s=>!s.comment&&!s.argumentMarker&&s.cmd!=='qed'&&!s.waiting);
+     const state=!written||!g.closed?'missing':valid?'confirmed':'invalid';
+     projected[g.argumentHead].argumentVerdict={state,message:written?message:'Write the argument before confirming it.'}
+   }
+""" + point)
         change('   const results=cell.steps.map(({step,at,previous,finish})=>{',
                """   const results=cell.steps.map(({step,at,previous,finish,fragment})=>{
      if(fragment)return {step,result:{status:'idle'}};""")

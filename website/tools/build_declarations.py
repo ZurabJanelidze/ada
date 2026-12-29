@@ -112,7 +112,7 @@ function parseManuscript(body, imports, displays, withProofs, ancestors, scans, 
     scans?.set(body,{imports,rows});
     const {claims,counts}=publicationClaims(rows);
     const unfinished=rows.some(r=>unfinishedLine(r)||r.paragraph&&!r.paragraph.closed||
-      r.cmd==='proof'&&rows[r.end]?.cmd!=='qed');
+      r.cmd==='proof'&&!r.argumentBody?.closed&&rows[r.end]?.cmd!=='qed');
     return {counts,stamps:claims.map(c=>c.stamp),unfinished};
   }
 

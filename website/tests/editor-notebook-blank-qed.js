@@ -53,7 +53,10 @@ assert(getSelection().focusOffset===box().textContent.indexOf('QED.')&&caret().l
  'End reached the closing square');
 assert(!press('Delete')&&!press('ArrowRight',true),'Closing could be erased or selected');
 press('ArrowRight');assert(box().dataset.line==='6','Could not navigate below the proof');
-press('Backspace');assert(view.state.doc.toString()===lines.join('\n'),'Joined a comment into the closing marker');
+press('Backspace');lines[5]='Afterwards.';
+assert(view.state.doc.toString()===lines.join('\n')&&box().dataset.line==='6'&&getSelection().focusOffset===0,
+ 'Backspace should remove only the margin marker below the proof');
+press('Backspace');assert(view.state.doc.toString()===lines.join('\n')&&square(),'Joined text into the closing marker');
 press('ArrowLeft');assert(box().dataset.line==='5','Could not return to the proof');
 select(box().textContent.indexOf('QED.'));press('Enter');
 lines.splice(4,1,'Conclude P(a). ','QED.');

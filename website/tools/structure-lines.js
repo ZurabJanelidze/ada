@@ -13,7 +13,7 @@ function structureLayout(meta,plan){
      // A declaration with no uses still counts. A title alone is not a
      // manuscript on which to award a positive theory badge.
      if(!['theory','argument','inherit','proof','prooflink','qed'].includes(r.cmd))content=true;
-     if(r.cmd==='proof'&&meta[r.end]?.cmd!=='qed')incomplete=true;
+     if(r.cmd==='proof'&&!r.argumentBody?.closed&&meta[r.end]?.cmd!=='qed')incomplete=true;
      lines[i]={at:r.waiting?-1:cell.at};
      continue
    }

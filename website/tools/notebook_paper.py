@@ -101,15 +101,16 @@ def paper_patch(html, once):
      if(paper&&to>begin+10)paper.rule(pg,begin,base-1,to-6,base-1,.68,'#adadad',true);""")
 
     # A literal command in Raw mode is editable text, not the imprint.
-    change("if(!literal&&s.includes('[ADA]'))", "if(!literal&&font!=='NbRaw'&&s.includes('[ADA]'))")
+    change("if(!literal&&s.includes('[ADA]'))", "if(!literal&&font!=='NbRaw'&&font!=='NbFormula'&&s.includes('[ADA]'))")
     # Keep literal [ADA] runs in the compositor, with the same fixed
     # advance for line wrapping, painting and caret hit testing.
     change('     if(!run.text){out.push(run);continue}',
-           '     if(!run.text||paper&&run.nbRaw){out.push(run);continue}')
+           '     if(!run.text||paper&&(run.nbRaw||run.nbFormula)){out.push(run);continue}')
     change(' function width(font,size,s){', ''' function width(font,size,s){
+   if(paper&&font==='NbFormula')return nbFormulaWidth(s,size);
    if(paper&&font==='NbRaw')return nbRawAdvance(size)*Array.from(s).length;''')
     change("     const font='R'+(r.bold||head||style.bold?",
-           "     const font=paper&&r.nbRaw?'NbRaw':'R'+(r.bold||head||style.bold?")
+           "     const font=paper&&r.nbRaw?'NbRaw':paper&&r.nbFormula?'NbFormula':'R'+(r.bold||head||style.bold?")
 
     # Measure and draw an individual paragraph between complete layouts.
     # Use the exact same line breaking and math promotion rules as the book.

@@ -198,7 +198,7 @@ function syncLeoRewrite(){
 // the reader uses. The examples are input, ready to copy into a proof.
 function argumentHelp(){
  return {title:'Argument regulations',items:[
-   ['Rewrite with Leo','Leo reads your proof as you type. To ask him to rewrite it, choose Rewrite with Leo under View or press '+leoRewriteKeys+'.'],
+   ['Rewrite with Leo','Choose Confirm to check your writing. To ask Leo to rewrite it, choose Rewrite with Leo under View or press '+leoRewriteKeys+'.'],
    ['Assumption starters','Start a sentence with '+leoArgumentRules.assume.join(', ')+
      '. Capitalize the starter. The assumption continues until a conclusion or a subargument begins.',
      'Suppose that P(a).'],

@@ -10,8 +10,6 @@ def install(html, once):
     # Comments already identify inline formulas, explicit displays and prose.
     # Use the exact same spans as the regular comment renderer.
     parts = 'publicationProseSpans(text,commentSpans(text,visualEnv(i)))'
-    if 'notebook?nbRawSpans(text,' + parts in html:
-        parts = 'notebook?nbRawSpans(text,' + parts + ',true):' + parts
     change('   for(const part of ' + parts + '){',
            '   const env=visualEnv(i),ordered=' + parts.replace('visualEnv(i)', 'env') + ''';
    if(env?.convention===3){
@@ -78,7 +76,7 @@ def install(html, once):
         # Match the width and face of an inline native expression when
         # measuring and centering its standalone counterpart.
         change("         const font='R'+(r.bold||r.heading||style.bold?",
-               "         const font=paper&&r.nbRaw?'NbRaw':'R'+(r.bold||r.heading||style.bold?")
+               "         const font=paper&&r.nbRaw?'NbRaw':paper&&r.nbFormula?'NbFormula':'R'+(r.bold||r.heading||style.bold?")
     change('         parts.push({img:r.img,formula:r.tex,link,w});total+=w',
            '''         parts.push({img:r.img,formula:r.tex,link,w,a:size*im.above,d:size*im.below});total+=w''')
     change('     if(line.w+(line.w?space:0)+total<=maxWidth+.01)return false;',

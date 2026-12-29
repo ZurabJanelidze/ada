@@ -12,7 +12,10 @@ function leoClauseWorker(){
 }
 
 function unreadProofs(rows){
- return rows.flatMap(row=>row.proofGroup?.unread?[row.proofGroup]:[])
+ return rows.flatMap(row=>{
+   const group=row.proofGroup||row.argumentBody;
+   return group?.unread?[group]:[]
+ })
 }
 async function readRequestedProofs(rows,groups,current,signal){
  if(!groups.length)return current();

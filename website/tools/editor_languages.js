@@ -112,6 +112,8 @@ function setLanguage(mode,refresh=false){
    languageJob?.terminate();languageJob=null;
    delete source.dataset.language;
    pane.hidden=true;pane.replaceChildren();
+   // Source decorations were suspended while the Notebook held focus.
+   editor.dispatch({effects:visualRefresh.of(visualRevision)});
    editor.requestMeasure();
    if(!dialog.open&&!output.open)editor.focus();
    return

@@ -542,6 +542,17 @@ def install(html, once, *, goals=True):
         code = install_equality(code, once)
         from leo_local_definitions import install as local_definitions
         code = local_definitions(code, once)
+    # Root arguments have no parent frame to supply a natural-language
+    # reading at QED. Require a literal round trip in the outer scope.
+    if goals and 'def _present_step(' in code:
+        point = "    if row.get('language') and display != value:"
+        code = once(code, point, """    if ending is not None and ending.parent is None and not ending.theory:
+        scope = _LineRefs()
+        scope.bind(tuple(visible.values()))
+        words = _result_words(display,scope,literal=True)
+        if words:
+            row['displayLanguage'] = words
+""" + point)
     if goals and 'def _language_rows(' in code:
         code = reading_trace(code, once)
     compile(code, 'ada_editor_engine.py', 'exec')

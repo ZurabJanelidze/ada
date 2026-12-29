@@ -14,7 +14,7 @@ function proofAtLine(layout,line){
  if(!row)return;
  const g=row.paragraph;
  if(g?.attached)return layout.units.find(u=>u.claim===g.claim);
- if(g||row.cmd==='proof'||row.depth){
+ if(g||row.argumentBody||row.cmd==='proof'||row.depth){
    const cell=layout.plan.map[line],at=cell?.block?.begin??cell?.at;
    return layout.units[layout.owner[at]]
  }
@@ -88,7 +88,7 @@ function dispatchFocusedCheck(task,force){
  // incremental checks use the caret to select a single proof.
  if(task.fullCheck||task.pythonReplay||force?.uniformOnly)return false;
  const {layout}=task;
- const unit=proofAtLine(layout,checkCaretLine())||
+ const unit=proofAtLine(layout,force?.argumentHead??checkCaretLine())||
    (!force&&proofAtLine(layout,proofEdits.get(editor.state.doc)));
  if(!unit)return false;
  task.focusClaim=unit.claim;
@@ -121,6 +121,11 @@ function scopeFocusedCheck(task,message,plan){
  const allowed=new Set(unit.at.map(k=>String(task.layout.plan.numbers[k])));
  message.searchLines=(message.searchLines||[]).filter(n=>allowed.has(n));
  for(const n of Object.keys(message.replayLines||{}))if(!allowed.has(n))delete message.replayLines[n];
+ if(task.argumentRequest){
+   message.searchLines=[];
+   message.retry=false;
+   return
+ }
  if(task.manual&&!task.plan){
    message.searchLines=unit.at.filter(k=>/^(Prove|Compute|Similarly)\b/i.test(task.layout.plan.lines[k].trimStart()))
      .map(k=>String(task.layout.plan.numbers[k]))
@@ -201,7 +206,9 @@ function extendPrefix(task,m,received){
  // Its results are not the action the author requested. Keep the saved
  // statuses, origins and dependency edges on both sides of the target.
  for(const u of task.layout.units){
-   if(task.prefixEdits.has(u.index)||!proofClaim(task.meta[u.claim]))continue;
+   if(task.prefixEdits.has(u.index))continue;
+   const row=task.meta[u.claim];
+   if(!proofClaim(row)&&!row.argumentBody)continue;
    for(const k of u.at)rows[k]={kind:'blank',status:'idle',message:'',trace:'',value:'',
      scope:rows[k].scope,deferred:true}
  }

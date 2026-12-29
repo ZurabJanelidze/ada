@@ -82,7 +82,7 @@ def install(html, once):
    }
    if(store.insertSteps&&group?.leo&&group.steps.some(s=>s.cmd==='prove')&&
       startInsertion(done,m,new Set(group.steps.map(s=>s.physical))))return
- }else if(!done.single&&!m.importError){
+ }else if(!done.single&&!done.argumentRequest&&!m.importError){
    const batch=done.fullCheck,selected=""")
     from leo_fitch import install as fitch
     from leo_demand import install as on_demand
@@ -122,6 +122,11 @@ function syncAutoRecheck(){
                 '''let autoEditRequest=false;
 function requestCheck(manual=false,force=false,pythonReplay=false,uniformOnly=false,autoEdit=false){
  autoEditRequest=autoEdit;''')
+    html = once(html, ' forceRequest=force?{uniformOnly,pythonReplay:',
+                ' forceRequest=force?.argumentHead!=null?force:force?{uniformOnly,pythonReplay:')
+    html = once(html, ' running.fullCheck=!!force&&running.manual&&!running.pythonReplay;',
+                ''' running.fullCheck=!!force&&force.argumentHead==null&&running.manual&&!running.pythonReplay;
+ if(force?.argumentHead!=null){running.argumentRequest=force;running.seconds=0}''')
     html = once(html, 'importSet,manual:manualRequest,seconds:manualRequest?',
                 'importSet,manual:manualRequest,autoEdit:autoEditRequest,seconds:manualRequest?')
     html = once(html, ' if(changeReader){\n   docMaps=new WeakMap();', """ if(changeReader){

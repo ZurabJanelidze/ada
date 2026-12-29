@@ -18,18 +18,8 @@ function nbWritingPlace(edit,text,at){
  }
  const part=edit.fragments.parts.find(p=>at>=p.from&&at<=p.to);
  if(part)return part;
- // Use the same boundaries as the printer for unmarked applications
- // such as R(a,b) in a sentence. Do not re-typeset explicit TeX here.
  if((base==='comment'||base==='deductions'||base==='sections')&&/[()=≠∈]/.test(text)){
-   if(!edit.fragments.atoms){
-     const atoms=edit.fragments.atoms=[];
-     for(const piece of headingPieces(text)){
-       if(piece.latex!==undefined||piece.ada!==undefined||piece.literal)continue;
-       const body=text.slice(piece.from,piece.to);
-       for(const p of commentSpans(body,edit.context?.inside?(edit.proofEnv??=visualEnv(edit.key)):visualEnv(edit.key)))
-         atoms.push({from:piece.from+p.from,to:piece.from+p.to-(p.stop?1:0),mode:'expressions'})
-     }
-   }
+   edit.fragments.atoms??=nbInlineAtoms(text);
    const atom=edit.fragments.atoms.find(p=>p.from<at&&at<p.to);
    if(atom)return atom
  }
