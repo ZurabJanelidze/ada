@@ -3,7 +3,7 @@
 (() => {
   'use strict';
   // This hidden marker measures only its own column (including an open
-  // proof drawer). Nothing is inserted in a formula or a citation.
+  // proof drawer). The underlying runs and link targets never change.
   if(!customElements.get('ada-leo-fit'))customElements.define('ada-leo-fit',class extends HTMLElement{
     connectedCallback(){
       const parent=this.parentElement;
@@ -22,6 +22,13 @@
     fit(parent){
       if(!parent.clientWidth)return;
       parent.style.wordSpacing=parent.style.textAlignLast='';
+      const labels=parent.querySelectorAll('abbr[data-leo-step]');
+      for(const label of labels){
+        if(!label.title)continue;
+        label.textContent=label.dataset.leoStep;
+        label.removeAttribute('title');
+        label.removeAttribute('aria-label')
+      }
       const style=getComputedStyle(parent),em=parseFloat(style.fontSize);
       const rect=parent.getBoundingClientRect();
       const col=parent.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight);
@@ -54,31 +61,81 @@
         }
         return count
       }
-      let reduce=0;
-      for(const item of parent.querySelectorAll(':scope>ada-colon,:scope>.formula')){
-        const colon=item.localName==='ada-colon',box=item.getBoundingClientRect();
-        if(colon&&box.width>=col-.5){item.dataset.layout='wrap';continue}
-        if(!colon&&box.left>rect.left+em*2)continue;
-        const before=()=>edge(item.previousSibling);
-        if(!before())continue;
-        const tail=item.nextSibling;
-        const stop=tail?.nodeType===Node.TEXT_NODE&&tail.data.match(/^[.,;:!?]+/);
-        let punctuation=0;
-        if(stop){
-          range.setStart(tail,0);range.setEnd(tail,stop[0].length);
-          punctuation=range.getBoundingClientRect().width
+      const items=parent.querySelectorAll(':scope>ada-colon,:scope>.formula');
+      function fitFormulas(){
+        parent.style.wordSpacing='';
+        let reduce=0;
+        for(const item of items){
+          const colon=item.localName==='ada-colon',box=item.getBoundingClientRect();
+          if(colon&&box.width>=col-.5){item.dataset.layout='wrap';continue}
+          // A final period can wrap alone even when the formula fits.
+          if(!colon&&box.left>rect.left+em*2&&(!labels.length||box.right<right-em))continue;
+          const before=()=>edge(item.previousSibling);
+          if(!before())continue;
+          const tail=item.nextSibling;
+          const stop=tail?.nodeType===Node.TEXT_NODE&&tail.data.match(/^[.,;:!?]+/);
+          let punctuation=0;
+          if(stop){
+            range.setStart(tail,0);range.setEnd(tail,stop[0].length);
+            punctuation=range.getBoundingClientRect().width
+          }
+          const spill=()=>before().right+em*.25-reduce+box.width+punctuation-right;
+          const over=spill();
+          if(!reduce&&over>0&&over<=Math.min(em*.7,col*.02)&&box.width<=Math.min(em*14,col*.38)){
+            const n=gaps(before());
+            if(n>=2&&(over+.25)/n<=em*.05){
+              reduce=(over+.25)/n;parent.style.wordSpacing=-reduce+'px';
+              if(spill()>.2){parent.style.wordSpacing='';reduce=0}
+            }
+          }
+          if(colon)item.dataset.layout=spill()>.2?'display':'inline'
         }
-        const spill=()=>before().right+em*.25-reduce+box.width+punctuation-right;
-        const over=spill();
-        if(!reduce&&over>0&&over<=Math.min(em*.7,col*.02)&&box.width<=Math.min(em*14,col*.38)){
-          const n=gaps(before());
-          if(n>=2&&(over+.25)/n<=em*.05){
-            reduce=(over+.25)/n;parent.style.wordSpacing=-reduce+'px';
-            if(spill()>.2){parent.style.wordSpacing='';reduce=0}
+        return reduce
+      }
+      // Measure after normal word spacing has had its chance. A shorter
+      // caption must save a line or bring a wrapped line up to the margin.
+      // Use actual text fragments, ignoring KaTeX's hidden accessibility copy.
+      function room(label){
+        const line=label.getClientRects()[0];
+        if(!line)return Infinity;
+        let x=line.right;
+        for(let n=label.closest('a')||label;n;n=n.nextSibling){
+          if(n.nodeType===Node.TEXT_NODE)range.selectNodeContents(n);
+          else if(n.matches?.('.display'))break;
+          for(const box of (n.nodeType===Node.TEXT_NODE?range:n).getClientRects()){
+            if(!box.width||!box.height)continue;
+            if(box.top>=line.bottom)return right-x;
+            x=Math.max(x,box.right)
           }
         }
-        if(colon)item.dataset.layout=spill()>.2?'display':'inline'
+        return Infinity
       }
+      let reduce=fitFormulas(),changed=false;
+      const colons=labels.length&&parent.querySelector(':scope>ada-colon');
+      for(const label of labels){
+        const height=parent.offsetHeight;
+        if(height<2.5*em)break;
+        const full=label.dataset.leoStep,space=room(label);
+        const choices=full.startsWith('Assumption')?['Assump.','A.']:['Conc','C.'];
+        let best=full;
+        for(const name of choices){
+          label.textContent=full.replace(/^\w+/,name);
+          if(colons)reduce=fitFormulas();
+          if(height-parent.offsetHeight>em){best=label.textContent;break}
+          const gap=room(label);
+          if(best===full&&Number.isFinite(space)&&gap>=-.5&&gap<=em&&gap<space-1)best=label.textContent
+        }
+        if(label.textContent!==best){
+          label.textContent=best;
+          if(colons)reduce=fitFormulas()
+        }
+        if(best!==full){
+          changed=true;
+          label.title=full;
+          label.setAttribute('aria-label',full)
+        }
+      }
+      if(changed&&!colons)reduce=fitFormulas();
       // Only justify a near-full last line. Proof ends have their own
       // floated marker at the right edge, and displays remain centered.
       const last=parent.lastChild;
@@ -96,7 +153,7 @@
   const authorLink = (id,stamp='') => 'publication.html?id='+encodeURIComponent(id)+(stamp?'#item-'+encodeURIComponent(stamp):'');
   const label = r => r.kind+(r.visible?' '+r.visible:'');
   const originsURL=new URL('reader-origins.js?v=11',document.currentScript.src);
-  const displayURL=new URL('reader-display.js?v=12',document.currentScript.src);
+  const displayURL=new URL('reader-display.js?v=13',document.currentScript.src);
   // The checker pins the original reader. All wiki editions share one
   // display reader for proof labels, with notation chosen per edition.
   const hasWriterSettings=displays=>!!displays?.writer||[1,2,3].includes(displays?.logicConvention);
@@ -776,7 +833,7 @@
     }
     const fit=leo?'<ada-leo-fit hidden></ada-leo-fit>':'';
     const paragraphTag=b=>(b.firstIndent?'<p class="firstIndent">':'<p>')+fit;
-    function prose(runs,interactive=true){
+    function prose(runs,interactive=true,proof=false){
       if(interactive&&item.extends?.length&&runs[0]?.text?.startsWith('Extends [')){
         const tag=/^Extends \[([\w-]{1,128})\] (all|\d+\.\d+) · (.+)$/.exec(plain(runs));
         if(tag&&item.extends.includes(tag[1])){
@@ -806,6 +863,11 @@
           const tail=r.block&&runs[i+1]?.text?.match(/^[,.:;?!]+$/)?.[0];
           if(tail){tex+=tail;i++}
           text+=math(tex,r.block);
+        }else if(leo&&proof&&r.text&&(r.stepMark||r.link&&steps.has(target.get(r.link)))&&
+            /^\(?(?:Assumption|Conclusion) \d+(?:#\d+)?\)?$/.test(r.text)){
+          // Match only numbered manuscript marks and resolved local links.
+          text+=esc(r.text).replace(/(?:Assumption|Conclusion) \d+(?:#\d+)?/,caption=>
+            '<abbr data-leo-step="'+caption+'">'+caption+'</abbr>')
         }else if(r.text)text+=esc(r.text);
         else if(r.quad)text+=' ';
         else if(r.qed)text+=' ∎';
@@ -825,19 +887,19 @@
     // edit the shared typesetting runs or the downloadable manuscript.
     function proofProse(e,runs,last,interactive=true){
       const badge=interactive&&last&&generated.has(e.stamp);
-      if(!badge&&(!leo||!last))return prose(runs,interactive);
+      if(!badge&&(!leo||!last))return prose(runs,interactive,true);
       const tail=runs.at(-1),qed=tail?.text?.match(/\bQED\.?\s*$/i);
       let body,mark;
       if(qed){
-        body=prose([...runs.slice(0,-1),{...tail,text:tail.text.slice(0,qed.index)}],interactive);
+        body=prose([...runs.slice(0,-1),{...tail,text:tail.text.slice(0,qed.index)}],interactive,true);
         mark=esc(qed[0].trim())
       }else if(tail?.qed||tail?.tex==='\\square'){
-        body=prose(runs.slice(0,-1),interactive);
-        mark=prose([tail],interactive)
+        body=prose(runs.slice(0,-1),interactive,true);
+        mark=prose([tail],interactive,true)
       }else{
         // A compact automatic proof can have an implicit closing step.
-        if(!badge)return prose(runs,interactive);
-        body=prose(runs)+' ';
+        if(!badge)return prose(runs,interactive,true);
+        body=prose(runs,interactive,true)+' ';
         mark='QED'
       }
       let certificate='';

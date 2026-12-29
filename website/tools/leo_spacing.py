@@ -1,4 +1,4 @@
-"""Fit near-full lines without changing words, letters or formula sizes."""
+"""Fit near-full lines with measured word spacing and shorter proof labels."""
 
 
 def install(html, once):
@@ -11,7 +11,8 @@ def install(html, once):
            "const model={blocks,leoSpacing:active.displays.writer==='leo',generated,title:name,")
     anchor = '   style.proofEnd=!!b.runs.at(-1)?.leoEnd;'
     change(anchor, anchor + """
-   style.leo=model.leoSpacing&&style.autoDisplay&&style.justify;""")
+   style.leo=model.leoSpacing&&style.autoDisplay&&style.justify;
+   style.leoLabels=style.leo&&b.kind!=='comment';""")
     # Short last lines stay ragged. Never stretch the gap before a proof
     # square: only the preceding words may share the spare measure.
     change('     line.extra=style.justify&&justify&&spread>0&&spread<=size*.34?spread:0;',
@@ -19,10 +20,23 @@ def install(html, once):
      const limit=justify ? .34 : .075;
      line.extra=style.justify&&(justify||near)&&spread>0&&spread<=size*limit?spread:0;''')
     change('   commit();end();\n   if(reserve&&rows.length)rows.at(-1).proofEnd=reserve;',
-           '''   commit();
+           '''   commit(true);
    if(style.leo&&line.parts.length)line.w+=reserve;
    end();
    if(reserve&&rows.length)rows.at(-1).proofEnd=reserve;''')
+    # A number stays attached to its semantic label, including when the
+    # incoming label itself would otherwise fall across the line break.
+    anchor = '     const chunks=r.text.split(/(\\n|[^\\S\\n]+)/u);'
+    change(anchor, r'''     if(style.leoLabels&&(r.stepMark||link!=null)){
+       const label=/^(\(?)(Assumption|Conclusion)( \d+\)?\.?)$/.exec(r.text);
+       if(label){
+         const forms=label[2]==='Assumption'?['Assump.','A.']:['Conc','C.'];
+         add({text:r.text,font,size:em,link,w:width(font,em,r.text),
+              shorter:forms.map(name=>label[1]+name+label[3])});
+         continue
+       }
+     }
+''' + anchor)
     # Use the same calculation in the early display pass and final pass.
     # Shrink only ordinary interword gaps, at most once on any given line.
     anchor = '   function commit(){\n     if(!word.parts.length)return;'
@@ -39,6 +53,34 @@ def install(html, once):
      if(pending)space-=amount;
      line.tight=true;
      return true
+   }
+   // Try ordinary spacing first. Only change the local ink if the next
+   // word or intact formula actually fits. A failed trial must not affect
+   // later lines, the other measuring pass, or the reference target.
+   function fitInline(w,over,incoming=[],last=false){
+     if(over<=.01||tighten(w,over))return true;
+     if(!style.leoLabels||!line.w)return false;
+     const remaining=maxWidth-line.inset-line.w;
+     // Already close enough for the normal justification of a running
+     // line. Prefer the full name unless a formula or the ending fits.
+     if(incoming.length&&!last&&!incoming.some(p=>p.formula)&&
+        remaining<=Math.min(size,line.spaces*size*.075))return false;
+     const labels=[...line.parts,...incoming].filter(p=>p.shorter).reverse();
+     for(let level=0;level<2;level++)for(const p of labels){
+       const text=p.shorter[level];
+       if(!text)continue;
+       const next=width(p.font,p.size,text),saved=p.w-next;
+       if(saved<=0)continue;
+       const pending=incoming.includes(p);
+       // Do not exchange a small gap for an even larger one.
+       if(saved-over>=remaining)continue;
+       if(saved<over-.01&&!tighten(pending?w-saved:w,over-saved))continue;
+       p.text=text;p.w=next;p.shorter[level]=null;
+       if(pending)word.w-=saved;
+       else line.w-=saved;
+       return true
+     }
+     return false
    }
    // If a short expression still overflows, move its short verbal lead
    // with it. A colon, a complete list or an equivalence keeps its own
@@ -73,14 +115,14 @@ def install(html, once):
      space=pending;
      return true
    }
-''' + anchor)
+''' + anchor.replace('commit()', 'commit(last=false)'))
     change('     const overflow=line.inset+line.w+(line.w?space:0)+word.w>maxWidth+.01;',
            '''     const over=line.inset+line.w+(line.w?space:0)+word.w-maxWidth;
-     const overflow=over>.01&&(word.parts.some(p=>p.block)||!tighten(word.w,over))&&
+     const overflow=over>.01&&(word.parts.some(p=>p.block)||!fitInline(word.w,over,word.parts,last))&&
        !(style.leo&&wrapLead());''')
     change('     if(line.inset+line.w+(line.w?space:0)+total+closing<=maxWidth+.01)return false;',
            '''     const over=line.inset+line.w+(line.w?space:0)+total+closing-maxWidth;
-     if(over<=.01||tighten(total,over))return false;''')
+     if(fitInline(total,over))return false;''')
 
     # At the first line box of the bottom-up TeX scan, any formula
     # markers below it have already been read. Measure without rightskip

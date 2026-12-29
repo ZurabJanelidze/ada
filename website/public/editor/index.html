@@ -140949,7 +140949,7 @@ function givenInputCount(index,target,i,prefix,explicit,facts){
 function premiseLabel(words,length){
  const node=el('span','givenWords');
  node.dataset.sourceLength=String(length);
- if(/^(?:for any|for all|for some|there is some|there exists|there does not exist|such that|if|then|and|or|iff|is false|it is false that|true|false)$/i.test(words.trim())){
+ if(/^(?:for any|for all|for every|for some|there is some|there exists?|there does not exist|there do not exist|such that|if|then|and|or|iff|is false|it is false that|true|false)$/i.test(words.trim())){
    node.append(el('span',proseClass('inferenceWord',words.trim()),words));
    return node
  }
@@ -141159,7 +141159,7 @@ function logicalNotation(text,masked,marks,env,unit){
  const leo=env.writer==='leo',iris=env.writer==='iris';
  const grouped=env.groupedConjunction===true;
  const law=leo&&unit&&masked.includes('Law of Excluded Middle');
- if(!law&&!(leo&&masked.includes(','))&&!/[∀∃¬∧∨⇒⇔⊤⊥]|\b(?:for|if|iff|implies|and|or|there|false|truth|true|contradiction|we)\b/i.test(masked))return [];
+ if(!law&&!(leo&&/,|(?:^|\s)\(/.test(masked))&&!/[∀∃¬∧∨⇒⇔⊤⊥]|\b(?:for|if|iff|implies|and|or|there|false|truth|true|contradiction|we)\b/i.test(masked))return [];
  const edits=[],groups=[],clauses=[];
  const spelling={forall:'For any',exists:'There is some',not:'It is false that'};
  // In grouped theories ∧ constructs one assertion. The word "and" still
@@ -141534,6 +141534,74 @@ function logicalNotation(text,masked,marks,env,unit){
  function between(t,value){
    words(t.from,t.to,(/\s/.test(text[t.from-1])?'':' ')+value+(/\s/.test(text[t.to])?'':' '))
  }
+ // Parentheses that delimit an assertion have done their job once the
+ // surrounding words mark its boundaries. Leave tuples, raw input and
+ // custom notation alone. This runs only at a prose boundary, never on
+ // the operands of a symbolic expression.
+ function assertion(a){
+   const body=unwrap(a);
+   if(body===a||!body.length)return a;
+   const head=body[0];
+   if(!isBinder(head.kind)&&head.kind!=='if'&&body.some(t=>t.kind===','))return a;
+   if(!hasLogic(body)){
+     if(!/[=≠≤≥<>]|\p{L}[\p{L}\p{N}′_]*\(/u.test(take(body))||
+        /[\[\]{}$\\]/.test(take(body))||env.tokens.some(t=>t.startsWith('(')&&t.endsWith(')')))return a
+   }
+   return body
+ }
+ // Walk only operators whose scope is the entire remaining assertion.
+ // Retain the source ranges of the names and matrix so that the Notebook
+ // can edit them individually, even through several pairs of parentheses.
+ function quantifiedOpening(a,capital){
+   let body=assertion(a),negations=0,negative=false;
+   const prefix=[];
+   while(body.length&&prefix.length+negations<64){
+     const head=body[0],kind=head.kind;
+     if(isBinder(kind)&&(!head.symbol||body.length===3)){
+       const b=binder(body);
+       if(!b||kind==='exists'&&uniquePredicate(b))return false;
+       const universal=kind==='forall';
+       if(kind==='nexists')negations++;
+       const plural=b.names.some(t=>t.kind===','||t.kind==='and');
+       const negated=!universal&&negations>0;
+       const phrase=universal?(plural?'for all':'for every'):
+         negated?(plural?'there do not exist':'there does not exist'):
+         plural?'there exist':'there exists';
+       prefix.push({names:b.names,universal,phrase:
+         'it is false that '.repeat(negations-Number(negated))+phrase});
+       negative||=negations>0;
+       negations=0;
+       body=assertion(universal&&b.body[0].kind==='have'?b.body.slice(1):b.body);
+       continue
+     }
+     // An English prefix negates the whole clause. A symbolic sign in
+     // ¬P(x) ⇒ Q(x), or a postfix in P(x) iff Q(x) is false, does not.
+     if(kind==='not'&&(!head.symbol||connective(body)<0&&body.at(-1).kind!=='negative')){
+       negations++;body=assertion(body.slice(1));continue
+     }
+     if(body.at(-1).kind==='negative'&&kind!=='if'&&!isBinder(kind)&&connective(body)<0){
+       negations++;body=assertion(body.slice(0,-1));continue
+     }
+     break
+   }
+   if(!body.length||!prefix.length||prefix.length+negations>=64)return false;
+   if(!negative&&!negations&&prefix.every(t=>t.universal===prefix[0].universal))return false;
+   let cursor=first(a),join='';
+   for(const {names,universal,phrase} of prefix){
+     const start=cursor===first(a);
+     const label=start&&capital?phrase[0].toUpperCase()+phrase.slice(1):phrase;
+     // A visible quantifier prefix takes priority over implicit inputs
+     // (in particular, "The following always holds").
+     edits.push({from:cursor,to:first(names),words:join+label+' ',writer:true,
+       logicProseEnd:start?end(a):undefined});
+     cursor=end(names);
+     join=universal?', ':' such that '
+   }
+   words(cursor,first(body),join+'it is false that '.repeat(negations));
+   words(end(body),end(a),'');
+   outer(body,false);
+   return true
+ }
  // Join a flat list of premises, leaving declarations, argument lists,
  // mixed connectives and witness/output lists alone.
  function joinPremises(a){
@@ -141553,9 +141621,19 @@ function logicalNotation(text,masked,marks,env,unit){
    if(law&&a.length===1&&a[0].kind==='atom'&&take(a)==='Law of Excluded Middle')
      return writerLawClause(unit,a[0],role,edits);
    const premiseList=leo&&role==='premise'&&a.some(t=>t.kind===',');
-   if(!a.length||depth>64||!premiseList&&!hasLogic(a))return;
+   if(!a.length||depth>64)return;
+   const logical=hasLogic(a);
    const next=(b,r,cap=false)=>outer(b,cap,r,depth+1);
    const head=a[0],k=head.kind,lead=word=>capital?word:word.toLowerCase();
+   if(leo&&a.length===1&&group(head)&&(role==='root'||!logical)){
+     const body=assertion(a);
+     if(body!==a){
+       words(first(a),first(body),'');
+       words(end(body),end(a),'');
+       return next(body,role,capital)
+     }
+   }
+   if(!premiseList&&!logical)return;
    if(a.length===1&&group(head)&&role==='root')return next(head.children,'root',capital);
    if(k==='have'){
      const body=a.slice(1),split=connective(body);
@@ -141641,8 +141719,12 @@ function logicalNotation(text,masked,marks,env,unit){
        for(const side of [left,right]){
          const body=unwrap(side);
          const child=body[connective(body)]?.kind;
-         if(child==='conjunction'&&(body!==side||op==='iff')||
-            body!==side&&(child==='and'||child===','))nested(side,true);
+         // A symbolic operand is delimited by the words on either side.
+         // Preserve actual sublists of components, not the declaration
+         // comma in “for any w, …” or an inner quantified condition.
+         const clause=isBinder(body[0]?.kind)||body[0]?.kind==='if'||directlyNegated(body);
+         const list=body!==side&&(child==='and'||child===',')&&(!leo||!clause);
+         if(list||!leo&&child==='conjunction'&&(body!==side||op==='iff'))nested(side,true);
          else next(side,'operand')
        }
        return
@@ -141681,9 +141763,12 @@ function logicalNotation(text,masked,marks,env,unit){
      law&&unit.step?.cmd==='assume'&&a[0]?.kind==='atom'&&a.some(t=>t.kind===',')&&
      /\b(?:Assume|Suppose)(?:\s+that)?$/i.test(before);
    try{
-     // Iris starts with the whole formula. The same symbolic renderer
-     // delegates any higher-order binder back to its own prose span.
-     if(iris&&!premise&&hasLogic(a))nested(a);
+     if(leo&&!premise&&quantifiedOpening(a,capital))continue;
+     // A parenthesized formula introduced by a colon or "let" is already
+     // the object of the preceding prose. A conditional here should read
+     // “Now let P ⇒ Q” without a second verbal lead.
+     const introduced=leo&&a.length===1&&group(a[0])&&/(?:\blet|:)$/i.test(before);
+     if((iris||introduced)&&!premise&&hasLogic(a))nested(a);
      else outer(a,capital,premise?'premise':'root')
    }catch{edits.length=saved}
  }
@@ -141842,7 +141927,12 @@ function outerColonTails(raw,from,spans,marks,env,equivalences){
  for(const [a,b,c,d] of equivalences){
    if(a<from||!symbolic(a,b)||!symbolic(c,d))continue;
    let start=a,end=d;
-   while(start>from&&raw[start-1]==='('&&raw[end]===')'){start--;end++}
+   // A verbal quantifier may already own the adjacent parentheses.
+   // Never split its replacement in the middle to box the equivalence.
+   while(start>from&&raw[start-1]==='('&&raw[end]===')'&&
+         !spans.some(s=>s.from<start&&start<=s.to||s.from<=end&&end<s.to)){
+     start--;end++
+   }
    if(/[.,;]/.test(raw[end]||''))end++;
    // The first operand may already be the tail of a literal or
    // generated colon. Extend that group, never create overlapping boxes.
@@ -142393,7 +142483,7 @@ function writerCitations(s,env,edits,phrase){
  }
  const conditional=leo&&(/^(?:if |for (?:any|all) |there |\bwe have )/i.test(raw.slice(result))||
    edits.some(e=>e.from===result&&e.law)||
-   edits.some(e=>e.from===result&&/^(?:if |for any |there )/i.test(e.words||'')));
+   edits.some(e=>e.from===result&&/^(?:if |for (?:any|all|every) |there |it is false that )/i.test(e.words||'')));
  const consequence=conditional?phrase.consequenceClause:phrase.consequence;
  const contradiction=leo&&raw.slice(result)==='contradiction.';
  if(contradiction)replace(delimiter,raw.length,phrase.consequenceAbsurd);
@@ -168990,7 +169080,16 @@ function latexDocument(notify=()=>{},forPDF=false,notebook=false,nativeRow=null)
    if(role!=='introduce'&&role!=='definition')return text;
    return text.replace(/^(\(?(?:[A-Za-z_]\w*\.)?)(?:Definition(?:\s+\((?:Axiom|Theorem)\))?|Introduce)(?=\s+\d+(?:\.\d+)+\)?$)/i,'$1'+citationLabels[role])
  }
+ function proofTermTeX(label,full){
+   if(forPDF||active.displays.writer!=='leo'||!label)return full;
+   const role=label.match(/^\(?(Assumption|Conclusion) \d+\)?\.?$/)?.[1];
+   if(!role)return full;
+   const choices=role==='Assumption'?['Assump.','A.']:['Conc','C.'];
+   // Each alternative carries the same destination and part number.
+   return '\\adaproofterm{'+full+'}'+choices.map(s=>'{'+full.replace(role,s)+'}').join('')
+ }
  function printedStepMark(label){
+   if(!forPDF)return proofTermTeX(label,plain(label));
    // Mark the label run so Fitch can move it into the margin without
    // pattern matching the author's formulas or text.
    return forPDF?'\\adaproofmark{'+plain(label)+'}':plain(label)
@@ -169003,7 +169102,8 @@ function latexDocument(notify=()=>{},forPDF=false,notebook=false,nativeRow=null)
      const part=raw.slice(to).match(/^#\d+/)?.[0]||'';
      const local=numbered&&!target.prefix&&stepDisplay(rows,target);
      const text=local||nums.citation(target,caption??printedCitation(target,raw.slice(from,to)));
-     out.push({from,to:to+part.length,ref:link(target,plain(text+(active.displays.showPartNumbers===false?'':displayedPart(target,part))),part)})
+     const ref=link(target,plain(text+(active.displays.showPartNumbers===false?'':displayedPart(target,part))),part);
+     out.push({from,to:to+part.length,ref:proofTermTeX(local,ref)})
    }
    // Use the original citation sites when possible. Derive fresh sites
    // for the readable version of an old margin reference or proof hint.
@@ -169484,12 +169584,22 @@ function latexDocument(notify=()=>{},forPDF=false,notebook=false,nativeRow=null)
     \unpenalty
   \else\ifnum\lastnodetype=11 \unskip
   \else\ifnum\lastnodetype=12 \unkern
-  \else\ifnum\lastnodetype=1 \setbox\ada@line=\lastbox\ada@checkline\ada@pair=\z@
+  \else\ifnum\lastnodetype=1 \setbox\ada@line=\lastbox\ada@checkline\global\advance\ada@cost\tw@\ada@pair=\z@
   \else\ifnum\lastnodetype=2 \setbox\ada@line=\lastbox\ada@pair=\z@
   \else\let\ada@next\relax
   \fi\fi\fi\fi\fi
   \ada@next}
-\def\ada@measure{%
+\newcount\ada@term
+\newcount\ada@candidate
+\newcount\ada@cost
+\newcount\ada@best
+\newcommand{\adaproofterm}[3]{%
+  \global\advance\ada@term\@ne
+  \mbox{\ifcsname ada@term@\the\ada@term\endcsname
+    \ifnum\csname ada@term@\the\ada@term\endcsname=\@ne #2\else #3\fi
+  \else #1\fi}}
+\def\ada@trialpar{%
+  \global\ada@term=\z@ \global\ada@cost=\z@
   \global\ada@lastdisplay=\m@ne
   \global\ada@first=\z@ \global\ada@id=\z@
   \setbox\ada@trialbox=\vbox{%
@@ -169497,6 +169607,32 @@ function latexDocument(notify=()=>{},forPDF=false,notebook=false,nativeRow=null)
     \hbadness=\@M\hfuzz=\maxdimen\ada@pair=\z@
     \noindent\ignorespaces\ada@body\par
     \global\ada@filllastfalse\let\ada@checkline\ada@lastline\ada@scan}%
+  % Two units per line, one more for a pending display.
+  \ifnum\ada@first>\z@ \global\advance\ada@cost\@ne\fi}
+\def\ada@tryterms#1{%
+  \ada@candidate=\ada@term
+  \loop
+    \ifnum\ada@best>\tw@
+      \unless\ifcsname ada@term@\the\ada@candidate\endcsname
+        \expandafter\def\csname ada@term@\the\ada@candidate\endcsname{#1}%
+        \ada@trialpar
+        \ifnum\ada@cost<\ada@best
+          \ada@best=\ada@cost
+        \else
+          \expandafter\let\csname ada@term@\the\ada@candidate\endcsname\@undefined
+        \fi
+      \fi
+    \fi
+    \advance\ada@candidate\m@ne
+  \ifnum\ada@candidate>\z@ \repeat}
+\def\ada@measure{%
+  \ada@trialpar
+  \ifnum\ada@term>\z@ \ifnum\ada@cost>\tw@
+    \ada@best=\ada@cost
+    \ada@tryterms{1}\ada@tryterms{2}%
+    % Restore the formula and last-line measurements after a rejected trial.
+    \ada@trialpar
+  \fi\fi
   \ifnum\ada@first>\z@
     \expandafter\let\csname ada@show@\the\ada@first\endcsname\@empty
     \expandafter\ada@measure
@@ -169603,7 +169739,7 @@ function latexDocument(notify=()=>{},forPDF=false,notebook=false,nativeRow=null)
   \let\adalist\ada@list
   \long\def\ada@body{#1}%
   \ada@measure
-  \global\ada@id=\z@
+  \global\ada@id=\z@ \global\ada@term=\z@
   \ifada@filllast\parfillskip=\z@ plus -1fil\relax\fi
   \noindent\ignorespaces\ada@body\par}
 \newcommand{\adaprinttitle}[1]{\begingroup\ada@typeset{#1}\endgroup}
@@ -170616,6 +170752,7 @@ async function pdfBook(model,tick,paper=null){
    style.firstIndent=b.firstIndent?1.5*bodySize:0;
    style.proofEnd=!!b.runs.at(-1)?.leoEnd;
    style.leo=model.leoSpacing&&style.autoDisplay&&style.justify;
+   style.leoLabels=style.leo&&b.kind!=='comment';
    return {pad,style}
  }
  function sectionStyle(b,inTheory){
@@ -170728,6 +170865,34 @@ async function pdfBook(model,tick,paper=null){
      line.tight=true;
      return true
    }
+   // Try ordinary spacing first. Only change the local ink if the next
+   // word or intact formula actually fits. A failed trial must not affect
+   // later lines, the other measuring pass, or the reference target.
+   function fitInline(w,over,incoming=[],last=false){
+     if(over<=.01||tighten(w,over))return true;
+     if(!style.leoLabels||!line.w)return false;
+     const remaining=maxWidth-line.inset-line.w;
+     // Already close enough for the normal justification of a running
+     // line. Prefer the full name unless a formula or the ending fits.
+     if(incoming.length&&!last&&!incoming.some(p=>p.formula)&&
+        remaining<=Math.min(size,line.spaces*size*.075))return false;
+     const labels=[...line.parts,...incoming].filter(p=>p.shorter).reverse();
+     for(let level=0;level<2;level++)for(const p of labels){
+       const text=p.shorter[level];
+       if(!text)continue;
+       const next=width(p.font,p.size,text),saved=p.w-next;
+       if(saved<=0)continue;
+       const pending=incoming.includes(p);
+       // Do not exchange a small gap for an even larger one.
+       if(saved-over>=remaining)continue;
+       if(saved<over-.01&&!tighten(pending?w-saved:w,over-saved))continue;
+       p.text=text;p.w=next;p.shorter[level]=null;
+       if(pending)word.w-=saved;
+       else line.w-=saved;
+       return true
+     }
+     return false
+   }
    // If a short expression still overflows, move its short verbal lead
    // with it. A colon, a complete list or an equivalence keeps its own
    // display rules. Move destination anchors along with their words.
@@ -170761,10 +170926,10 @@ async function pdfBook(model,tick,paper=null){
      space=pending;
      return true
    }
-   function commit(){
+   function commit(last=false){
      if(!word.parts.length)return;
      const over=line.inset+line.w+(line.w?space:0)+word.w-maxWidth;
-     const overflow=over>.01&&(word.parts.some(p=>p.block)||!tighten(word.w,over))&&
+     const overflow=over>.01&&(word.parts.some(p=>p.block)||!fitInline(word.w,over,word.parts,last))&&
        !(style.leo&&wrapLead());
      if(style.autoDisplay){
        const p=word.parts.reduce((prev,item)=>item.formula&&(!prev||item.w>prev.w)?item:prev,null);
@@ -170826,7 +170991,7 @@ async function pdfBook(model,tick,paper=null){
      }
      // Leave the natural inter-word spacing in lists that already fit.
      const over=line.inset+line.w+(line.w?space:0)+total+closing-maxWidth;
-     if(over<=.01||tighten(total,over))return false;
+     if(fitInline(total,over))return false;
      if(colon&&total>maxWidth+.01){end();return false}
      let wide=0,waiting=false;
      for(const p of parts){
@@ -170896,6 +171061,15 @@ async function pdfBook(model,tick,paper=null){
        continue
      }
      if(!r.text)continue;
+     if(style.leoLabels&&(r.stepMark||link!=null)){
+       const label=/^(\(?)(Assumption|Conclusion)( \d+\)?\.?)$/.exec(r.text);
+       if(label){
+         const forms=label[2]==='Assumption'?['Assump.','A.']:['Conc','C.'];
+         add({text:r.text,font,size:em,link,w:width(font,em,r.text),
+              shorter:forms.map(name=>label[1]+name+label[3])});
+         continue
+       }
+     }
      const chunks=r.text.split(/(\n|[^\S\n]+)/u);
      const qed=style.autoDisplay&&chunks.at(-1)==='QED'&&chunks.at(-2)===' ';
      if(qed)chunks.splice(-2);
@@ -170925,7 +171099,7 @@ async function pdfBook(model,tick,paper=null){
      }
    }
    if(reserve&&word.parts.length)word.w+=reserve;
-   commit();
+   commit(true);
    if(style.leo&&line.parts.length)line.w+=reserve;
    end();
    if(reserve&&rows.length)rows.at(-1).proofEnd=reserve;

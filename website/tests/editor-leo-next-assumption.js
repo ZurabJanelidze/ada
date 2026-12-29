@@ -30,7 +30,9 @@ function check(text,where){
  const ink=compact(text);
  assert(ink.includes('(Assumption1)SupposethatH(a).(Assumption2)SupposethatP(x).'),
    where+' lost a numbered assumption or kept its redundant inputs '+ink);
- assert(ink.includes('ByAssumption1,weobtainH(a).'),where+' lost the citation '+ink);
+ // Only the print compositor may shorten the linked step's label.
+ const citation=where==='Notebook'?/By(?:Assumption|Assump\.|A\.)1,weobtainH\(a\)\./:/ByAssumption1,weobtainH\(a\)\./;
+ assert(citation.test(ink),where+' lost the citation '+ink);
  assert(!ink.includes('Letxbearbitrary')&&ink.includes('SupposethatX(x).'),
    where+' failed to elide a standalone declaration '+ink);
  assert(ink.includes('SupposethatK(a).SupposethatY(y).'),

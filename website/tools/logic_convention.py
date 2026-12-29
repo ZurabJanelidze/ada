@@ -130,7 +130,7 @@ function sourceColonDecorations(view){
            ranges.push(m.from===m.to?Decoration.widget({widget,side:-1}).range(m.from):
              Decoration.replace({widget}).range(m.from,m.to))
          }''')
-    change(" if(words==='. '){", """ if(/^(?:for any|for all|for some|there is some|there exists|there does not exist|such that|if|then|and|or|iff|is false|it is false that|true|false)$/i.test(words.trim())){
+    change(" if(words==='. '){", """ if(/^(?:for any|for all|for every|for some|there is some|there exists?|there does not exist|there do not exist|such that|if|then|and|or|iff|is false|it is false that|true|false)$/i.test(words.trim())){
    node.append(el('span',proseClass('inferenceWord',words.trim()),words));
    return node
  }
@@ -220,4 +220,6 @@ function sourceColonDecorations(view){
     css += '\n' + (assets / 'colon-fit.css').read_text(encoding='utf-8')
     change('</head>', '<style data-editor-only>\n' + css + '</style>\n</head>')
     from leo_spacing import install as leo_spacing
-    return leo_spacing(writers(html, once, editor=True), once)
+    from leo_labels_tex import install as leo_labels_tex
+    html = leo_spacing(writers(html, once, editor=True), once)
+    return leo_labels_tex(html, once)

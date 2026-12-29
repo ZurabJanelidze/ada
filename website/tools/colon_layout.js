@@ -112,7 +112,12 @@ function outerColonTails(raw,from,spans,marks,env,equivalences){
  for(const [a,b,c,d] of equivalences){
    if(a<from||!symbolic(a,b)||!symbolic(c,d))continue;
    let start=a,end=d;
-   while(start>from&&raw[start-1]==='('&&raw[end]===')'){start--;end++}
+   // A verbal quantifier may already own the adjacent parentheses.
+   // Never split its replacement in the middle to box the equivalence.
+   while(start>from&&raw[start-1]==='('&&raw[end]===')'&&
+         !spans.some(s=>s.from<start&&start<=s.to||s.from<=end&&end<s.to)){
+     start--;end++
+   }
    if(/[.,;]/.test(raw[end]||''))end++;
    // The first operand may already be the tail of a literal or
    // generated colon. Extend that group, never create overlapping boxes.

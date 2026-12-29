@@ -420,7 +420,7 @@ function writerCitations(s,env,edits,phrase){
  }
  const conditional=leo&&(/^(?:if |for (?:any|all) |there |\bwe have )/i.test(raw.slice(result))||
    edits.some(e=>e.from===result&&e.law)||
-   edits.some(e=>e.from===result&&/^(?:if |for any |there )/i.test(e.words||'')));
+   edits.some(e=>e.from===result&&/^(?:if |for (?:any|all|every) |there |it is false that )/i.test(e.words||'')));
  const consequence=conditional?phrase.consequenceClause:phrase.consequence;
  const contradiction=leo&&raw.slice(result)==='contradiction.';
  if(contradiction)replace(delimiter,raw.length,phrase.consequenceAbsurd);

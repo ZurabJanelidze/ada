@@ -36,7 +36,8 @@ test(writer+' keeps each grouped assertion together and distinguishes component 
   for(const renderAll of [false,true]){
     const [statement,proof,flat,mixed,nested,lists]=await read(source,writer,{renderAll});
     const iff=writer==='iris'?'⇔':'iff';
-    assert.ok(text(statement).includes('('+strip(left)+')'+iff+'('+strip(right)+')'),text(statement));
+    const side=s=>writer==='leo'?strip(s):'('+strip(s)+')';
+    assert.ok(text(statement).includes(side(left)+iff+side(right)),text(statement));
     for(const expr of [left,right]){
       assert.ok(proof.runs.some(r=>r.tex&&strip(r.tex).includes(strip(expr))),text(proof))
     }

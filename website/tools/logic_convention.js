@@ -76,7 +76,7 @@ function logicalNotation(text,masked,marks,env,unit){
  const leo=env.writer==='leo',iris=env.writer==='iris';
  const grouped=env.groupedConjunction===true;
  const law=leo&&unit&&masked.includes('Law of Excluded Middle');
- if(!law&&!(leo&&masked.includes(','))&&!/[∀∃¬∧∨⇒⇔⊤⊥]|\b(?:for|if|iff|implies|and|or|there|false|truth|true|contradiction|we)\b/i.test(masked))return [];
+ if(!law&&!(leo&&/,|(?:^|\s)\(/.test(masked))&&!/[∀∃¬∧∨⇒⇔⊤⊥]|\b(?:for|if|iff|implies|and|or|there|false|truth|true|contradiction|we)\b/i.test(masked))return [];
  const edits=[],groups=[],clauses=[];
  const spelling={forall:'For any',exists:'There is some',not:'It is false that'};
  // In grouped theories ∧ constructs one assertion. The word "and" still
@@ -451,6 +451,74 @@ function logicalNotation(text,masked,marks,env,unit){
  function between(t,value){
    words(t.from,t.to,(/\s/.test(text[t.from-1])?'':' ')+value+(/\s/.test(text[t.to])?'':' '))
  }
+ // Parentheses that delimit an assertion have done their job once the
+ // surrounding words mark its boundaries. Leave tuples, raw input and
+ // custom notation alone. This runs only at a prose boundary, never on
+ // the operands of a symbolic expression.
+ function assertion(a){
+   const body=unwrap(a);
+   if(body===a||!body.length)return a;
+   const head=body[0];
+   if(!isBinder(head.kind)&&head.kind!=='if'&&body.some(t=>t.kind===','))return a;
+   if(!hasLogic(body)){
+     if(!/[=≠≤≥<>]|\p{L}[\p{L}\p{N}′_]*\(/u.test(take(body))||
+        /[\[\]{}$\\]/.test(take(body))||env.tokens.some(t=>t.startsWith('(')&&t.endsWith(')')))return a
+   }
+   return body
+ }
+ // Walk only operators whose scope is the entire remaining assertion.
+ // Retain the source ranges of the names and matrix so that the Notebook
+ // can edit them individually, even through several pairs of parentheses.
+ function quantifiedOpening(a,capital){
+   let body=assertion(a),negations=0,negative=false;
+   const prefix=[];
+   while(body.length&&prefix.length+negations<64){
+     const head=body[0],kind=head.kind;
+     if(isBinder(kind)&&(!head.symbol||body.length===3)){
+       const b=binder(body);
+       if(!b||kind==='exists'&&uniquePredicate(b))return false;
+       const universal=kind==='forall';
+       if(kind==='nexists')negations++;
+       const plural=b.names.some(t=>t.kind===','||t.kind==='and');
+       const negated=!universal&&negations>0;
+       const phrase=universal?(plural?'for all':'for every'):
+         negated?(plural?'there do not exist':'there does not exist'):
+         plural?'there exist':'there exists';
+       prefix.push({names:b.names,universal,phrase:
+         'it is false that '.repeat(negations-Number(negated))+phrase});
+       negative||=negations>0;
+       negations=0;
+       body=assertion(universal&&b.body[0].kind==='have'?b.body.slice(1):b.body);
+       continue
+     }
+     // An English prefix negates the whole clause. A symbolic sign in
+     // ¬P(x) ⇒ Q(x), or a postfix in P(x) iff Q(x) is false, does not.
+     if(kind==='not'&&(!head.symbol||connective(body)<0&&body.at(-1).kind!=='negative')){
+       negations++;body=assertion(body.slice(1));continue
+     }
+     if(body.at(-1).kind==='negative'&&kind!=='if'&&!isBinder(kind)&&connective(body)<0){
+       negations++;body=assertion(body.slice(0,-1));continue
+     }
+     break
+   }
+   if(!body.length||!prefix.length||prefix.length+negations>=64)return false;
+   if(!negative&&!negations&&prefix.every(t=>t.universal===prefix[0].universal))return false;
+   let cursor=first(a),join='';
+   for(const {names,universal,phrase} of prefix){
+     const start=cursor===first(a);
+     const label=start&&capital?phrase[0].toUpperCase()+phrase.slice(1):phrase;
+     // A visible quantifier prefix takes priority over implicit inputs
+     // (in particular, "The following always holds").
+     edits.push({from:cursor,to:first(names),words:join+label+' ',writer:true,
+       logicProseEnd:start?end(a):undefined});
+     cursor=end(names);
+     join=universal?', ':' such that '
+   }
+   words(cursor,first(body),join+'it is false that '.repeat(negations));
+   words(end(body),end(a),'');
+   outer(body,false);
+   return true
+ }
  // Join a flat list of premises, leaving declarations, argument lists,
  // mixed connectives and witness/output lists alone.
  function joinPremises(a){
@@ -470,9 +538,19 @@ function logicalNotation(text,masked,marks,env,unit){
    if(law&&a.length===1&&a[0].kind==='atom'&&take(a)==='Law of Excluded Middle')
      return writerLawClause(unit,a[0],role,edits);
    const premiseList=leo&&role==='premise'&&a.some(t=>t.kind===',');
-   if(!a.length||depth>64||!premiseList&&!hasLogic(a))return;
+   if(!a.length||depth>64)return;
+   const logical=hasLogic(a);
    const next=(b,r,cap=false)=>outer(b,cap,r,depth+1);
    const head=a[0],k=head.kind,lead=word=>capital?word:word.toLowerCase();
+   if(leo&&a.length===1&&group(head)&&(role==='root'||!logical)){
+     const body=assertion(a);
+     if(body!==a){
+       words(first(a),first(body),'');
+       words(end(body),end(a),'');
+       return next(body,role,capital)
+     }
+   }
+   if(!premiseList&&!logical)return;
    if(a.length===1&&group(head)&&role==='root')return next(head.children,'root',capital);
    if(k==='have'){
      const body=a.slice(1),split=connective(body);
@@ -558,8 +636,12 @@ function logicalNotation(text,masked,marks,env,unit){
        for(const side of [left,right]){
          const body=unwrap(side);
          const child=body[connective(body)]?.kind;
-         if(child==='conjunction'&&(body!==side||op==='iff')||
-            body!==side&&(child==='and'||child===','))nested(side,true);
+         // A symbolic operand is delimited by the words on either side.
+         // Preserve actual sublists of components, not the declaration
+         // comma in “for any w, …” or an inner quantified condition.
+         const clause=isBinder(body[0]?.kind)||body[0]?.kind==='if'||directlyNegated(body);
+         const list=body!==side&&(child==='and'||child===',')&&(!leo||!clause);
+         if(list||!leo&&child==='conjunction'&&(body!==side||op==='iff'))nested(side,true);
          else next(side,'operand')
        }
        return
@@ -598,9 +680,12 @@ function logicalNotation(text,masked,marks,env,unit){
      law&&unit.step?.cmd==='assume'&&a[0]?.kind==='atom'&&a.some(t=>t.kind===',')&&
      /\b(?:Assume|Suppose)(?:\s+that)?$/i.test(before);
    try{
-     // Iris starts with the whole formula. The same symbolic renderer
-     // delegates any higher-order binder back to its own prose span.
-     if(iris&&!premise&&hasLogic(a))nested(a);
+     if(leo&&!premise&&quantifiedOpening(a,capital))continue;
+     // A parenthesized formula introduced by a colon or "let" is already
+     // the object of the preceding prose. A conditional here should read
+     // “Now let P ⇒ Q” without a second verbal lead.
+     const introduced=leo&&a.length===1&&group(a[0])&&/(?:\blet|:)$/i.test(before);
+     if((iris||introduced)&&!premise&&hasLogic(a))nested(a);
      else outer(a,capital,premise?'premise':'root')
    }catch{edits.length=saved}
  }

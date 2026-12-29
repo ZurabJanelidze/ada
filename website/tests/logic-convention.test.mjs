@@ -568,3 +568,93 @@ test('Leo recovers arbitrary inputs from the next assumption in the same proof s
   assert.match(await read('[1.1.1] Let x be arbitrary. Assume P(x).'),/Letxbearbitrary/);
   assert.match(await read(open+'Assume P(x).','anna'),/Letx,P\(\)/)
 });
+
+for(const renderAll of [false,true])test('Leo reads the opening quantifiers and negations in prose, renderAll='+renderAll,async()=>{
+  const cases=[
+    ['∀(x)(∃(y)(∀(z)(∃(t)(P(x,y) ⇒ Q(z,t)))))',
+     'For every x, there exists y such that for every z, there exists t such that if P(x,y), then Q(z,t)'],
+    ['∃(y)(∀(x)(P(x) ∨ Q(y)))','There exists y such that for every x, P(x) or Q(y)'],
+    ['For any x, we have (there is some y such that (for any z, we have (P(x,y) iff Q(z))))',
+     'For every x, there exists y such that for every z, P(x,y) iff Q(z)'],
+    ['For any x, P(), we have (there exists y such that P(y) implies P(x))',
+     'For all x, P(), there exists y such that if P(y), then P(x)'],
+    ['For any x, y, there does not exist a, b such that R(x,y) implies R(a,b)',
+     'For all x, y, there do not exist a, b such that if R(x,y), then R(a,b)'],
+    ['∀(x)(¬(∃(y)(P(x,y) ⇒ Q(y))))','For every x, there does not exist y such that if P(x,y), then Q(y)'],
+    ['¬(∀(x)(∃(y)(P(x) ∨ Q(y))))','It is false that for every x, there exists y such that P(x) or Q(y)'],
+    ['¬(∃(x)(∀(y)(¬(R(x,y)))))','There does not exist x such that for every y, it is false that R(x,y)'],
+    ['(for any x, there exists y such that Q(x,y)) is false','It is false that for every x, there exists y such that Q(x,y)'],
+    ['For any x, we have P(x) is false','For every x, it is false that P(x)'],
+    ['∀(x)(∃(y)(¬(P(x) ⇒ Q(y))))','For every x, there exists y such that it is false that if P(x), then Q(y)'],
+    // Stop at the first binary operation. Neither operand extends the prefix.
+    ['∀(x)(∃(y)(¬(P(x)) ⇒ Q(y)))','For every x, there exists y such that if ¬P(x), then Q(y)'],
+    ['∀(x)(∃(y)(P(x) iff Q(y) is false))','For every x, there exists y such that P(x) iff ¬Q(y)'],
+    ['∀(x)(∃(y)(P(x) ⇒ ∀(z)(∃(a)(R(z,a)))))','For every x, there exists y such that if P(x), then ∀z∃a R(z,a)'],
+    ['∀(x)(∃(y)(P(x) ∧ Q(y)))','For every x, there exists y such that P(x) ∧ Q(y)'],
+    ['∀(x)(∃(y)(R(x,y))) ⇒ Q(a)','If ∀x∃y R(x,y), then Q(a)'],
+    ['¬(∃(x)(R(x))) ⇔ ∀(x)(¬(R(x)))','¬∃x R(x) iff ∀x¬R(x)'],
+    ['∀(x)(P(x) ⇒ Q(x))','For any x, if P(x), then Q(x)']
+  ];
+  const source=cases.map(([body],i)=>'Theorem 1.'+(i+1)+'. '+body+'.').join('\n');
+  const raw=file(source,{writer:'leo',renderAll,groupedConjunction:true});
+  const book=await display(raw),statements=content(book);
+  for(const [i,[input,expected]] of cases.entries())
+    assert.equal(statements[i],strip('Theorem '+(i+1)+'. '+expected+'.'),input);
+  const opening=book.blocks.find(b=>b.kind==='paragraph').runs;
+  assert.equal(opening.map(p=>p.tex??p.text??'').join(''),'Theorem 1. '+cases[0][1]+'.');
+  assert.deepEqual(Array.from(opening).filter(p=>p.tex).map(p=>p.tex),['x','y','z','t','P(x,y)','Q(z,t)']);
+  assert.equal(JSON.stringify(book.verification),JSON.stringify((await verify(raw)).verification))
+});
+
+test('Leo preserves opening scope after a proof verb or citation without rewriting commentary',async()=>{
+  const clause='∀(x)(∃(y)(R(x,y) ⇒ S(x)))';
+  const note='For any x, there exists y such that R(x,y).';
+  const source=['# '+note,'Theorem 1.1. '+clause+'.',
+    '[1.1.1] Assume '+clause+'. Conclude by [1.1.1]: '+clause+'. QED.'].join('\n');
+  const raw=file(source,{writer:'leo',renderAll:true});
+  const model=await display(raw),proof=content(model,'proof').join('');
+  const spoken='for every x, there exists y such that if R(x,y), then S(x).';
+  assert.ok(proof.includes(strip('Suppose that '+spoken+' By Assumption 1, it follows that '+spoken)),proof);
+  assert.equal(content(model,'comment')[0],strip(note));
+  assert.equal(JSON.stringify(model.verification),JSON.stringify((await verify(raw)).verification));
+  const anna=await display(file(source,{writer:'anna',renderAll:true}));
+  assert.match(content(anna)[0],/Foranyx,∃y/);
+  assert.doesNotMatch(content(anna,'proof').join(''),/forevery/i)
+});
+
+for(const renderAll of [true,false])test('Leo removes only boundary parentheses in generated proof steps, renderAll='+renderAll,async()=>{
+  // Parentheses on a binder after "and" and on a grouped conclusion
+  // used to survive in the generated proof of uniqueness of an equal term.
+  const term='(w = a) ∧ ∀(d)((d = a) ⇒ (d = w))';
+  const source=[
+    'Theorem 1.1. Z(a).',
+    'Conclude a = a and (for any t, we have (t = a implies t = a)).',
+    'Conclude (('+term+')).',
+    'Conclude (¬(P(a) ⇒ Q(a))).',
+    'Conclude if (x = y) then (P(y)).',
+    'Conclude (F(x,y)).',
+    'Conclude F((P(x) implies Q(x))). QED.',
+    '# (P(x) iff Q(x))'
+  ].join('\n');
+  const raw=file(source,{writer:'leo',renderAll,groupedConjunction:true});
+  const model=await display(raw),proof=content(model,'proof').join('');
+  assert.ok(proof.includes(strip('Thus a=a and ∀t(t=a ⇒ t=a).')),proof);
+  assert.ok(proof.includes(strip('Thus (w=a) ∧ ∀d((d=a) ⇒ (d=w)).')),proof);
+  assert.ok(proof.includes(strip('Thus ¬(P(a) ⇒ Q(a)).')),proof);
+  assert.ok(proof.includes(strip('Thus if x=y, then P(y).')),proof);
+  assert.ok(proof.includes(strip('Thus F(x,y).')),proof);
+  assert.ok(proof.includes(strip('Thus F((P(x) ⇒ Q(x))).')),proof);
+  assert.equal(content(model,'comment')[0],strip('(P(x) iff Q(x))'));
+  assert.equal(JSON.stringify(model.verification),JSON.stringify((await verify(raw)).verification))
+});
+
+test('a labelled or colon-introduced formula keeps its space and loses only its outer delimiters',async()=>{
+  const raw=file(['Theorem 1.1. P(a).',
+    'Assume P(x) is false. Conclude P(x). We have shown: (if P(x) is false then P(x)).',
+    'Now let (¬(P(p)) ⇒ Q(q)). Conclude P(a). QED.'
+  ].join('\n'),{writer:'leo',renderAll:true,groupedConjunction:true});
+  const book=await display(raw);
+  const proof=book.blocks.filter(b=>b.kind==='proof').flatMap(b=>b.runs.map(r=>r.tex??r.text??'')).join('');
+  assert.ok(proof.includes('We have shown: \\neg P(x)\\Rightarrow P(x).'),proof);
+  assert.ok(proof.includes('Now let \\neg P(p)\\Rightarrow Q(q).'),proof)
+});
