@@ -214,6 +214,137 @@ def _statement(source, refs, notation=False, cite=False, *, introducing=False):
 '''
 
 
+# The older standalone publication workers retain their exact source. A
+# shared interactive worker also supports older, explicitly chosen kernels.
+READING_V61 = r'''
+_ARGUMENT_SPLIT = getattr(ada, '__version__', None) == '61'
+_ARGUMENT_CONNECTOR = re.compile(r'and|or|if|then|iff|implies|[⇒⇔∧∨=≠∈∉⊂⊆⊃⊇≤≥<>+×⋅÷]\ufe00?', re.I)
+_ARGUMENT_LANGUAGE = re.compile(_ARGUMENT_MARK.pattern + r'|\b(?:holds|is\s+true)\b', re.I)
+
+
+def _argument_word_ranges(text):
+    """Split on top-level spaces only. Never read inside a literal or an input."""
+    start = 0
+    stack = []
+    for mark in re.finditer(r'[(){}\[\]⟨⟩$]|\s+', text):
+        c = mark[0]
+        if stack and c == stack[-1]:
+            stack.pop()
+        elif stack and stack[-1] == '$':
+            continue
+        elif c == '$':
+            stack.append('$')
+        elif c in _ARGUMENT_OPEN:
+            stack.append(_ARGUMENT_OPEN[c])
+        elif not stack and c.isspace():
+            yield start, mark.start()
+            start = mark.end()
+    yield start, len(text)
+
+
+def _argument_patterns(words, refs, vocabulary):
+    # A fixed phrase belongs only to the occurrence that matches. A declaration
+    # of “() is red” does not protect the first “is” in “x is blue and y is red”
+    # or the prefix of “x is redder”. Allow the reader's optional articles.
+    if not vocabulary:
+        for name in refs.names:
+            parts = name.split('[]')
+            for i, part in enumerate(parts):
+                literal = _ARTICLE.sub('', part.strip()).split() if '[]' in name else part.split()
+                if literal:
+                    vocabulary.setdefault(literal[0], []).append((literal, i > 0, i < len(parts)-1))
+    for i, word in enumerate(words):
+        for literal, before, after in vocabulary.get(word, ()):
+            if before and i == 0:
+                continue
+            end = i + 1
+            for w in literal[1:]:
+                if ((before or after) and end < len(words) and words[end] != w
+                        and words[end].lower() in ('a', 'an', 'the')):
+                    end += 1
+                if end >= len(words) or words[end] != w:
+                    break
+                end += 1
+            else:
+                if not after or end < len(words):
+                    yield from range(i-before, end+after)
+
+
+def _argument_parts(text, refs, vocabulary, *, single):
+    """Return the checking phrase and its disjoint literal spans, if needed."""
+    # Quantified declarations need the binder reader's lexical scope.
+    # A complete conditional with no binder can use the ordinary blocks.
+    plain_if = (single and re.match(r'if\s', text, re.I) and re.search(r'\bthen\s', text, re.I)
+                and not re.search(r'\b(?:for|there|given)\b', text, re.I))
+    if (not text or _ARGUMENT_LEAD.match(text) and not plain_if or _FALSE_PREFIX.match(text) or _ALIAS.match(text)):
+        return text, None
+    spans = list(_argument_word_ranges(text))
+    words = [text[a:b] for a,b in spans]
+    if len(words) == 1 and (single or not _ARGUMENT_WORD.fullmatch(text)):
+        return text, None
+    protected = set(_argument_patterns(words, refs, vocabulary))
+    starts = {a:i for i,(a,b) in enumerate(spans)}
+    ends = {b:i for i,(a,b) in enumerate(spans)}
+    for match in _ARGUMENT_LANGUAGE.finditer(text):
+        if match.start() in starts and match.end() in ends:
+            protected.update(range(starts[match.start()], ends[match.end()] + 1))
+    keep = [i in protected or not _ARGUMENT_WORD.fullmatch(word)
+            and not (word == 'a' and i and words[i-1].lower() in ('is', 'as', 'not')
+                     and i+1 < len(words) and _ARGUMENT_WORD.fullmatch(words[i+1]))
+            for i, word in enumerate(words)]
+    if all(keep):
+        return text, None
+    if not any(keep):
+        if _ARGUMENT_NEGATIVE.search(text):
+            raise ValueError('Give the negative assertion explicitly, for example “P(x) is false”.')
+        if len(words) == 1 and (refs.argument_input == 'let' or text[0].isupper()):
+            return text, None
+        return '', None
+    # Preserve each expression intact. Unknown prose in the middle delimits
+    # two statement blocks, unless a logical connective already joins them.
+    runs, parts = [], []
+    for i, used in enumerate(keep):
+        if not used:
+            if _ARGUMENT_NEGATIVE.fullmatch(words[i]):
+                raise ValueError('Write the negation as “P(x) is false” or “¬P(x)”.')
+            continue
+        if not i or not keep[i-1]:
+            start = spans[i][0]
+            if runs:
+                if re.search(r'\bbecause\b', text[runs[-1][1]:start], re.I):
+                    raise ValueError('Separate the assertions with a comma or a semicolon, '
+                                     'or declare the formulator first.')
+                join = (_ARGUMENT_CONNECTOR.fullmatch(words[i]) or _ARGUMENT_CONNECTOR.fullmatch(last)
+                        or words[i].lower() in ('is', 'holds'))
+                parts.append(' ' if join else ', ')
+        if i+1 == len(words) or not keep[i+1]:
+            end = spans[i][1]
+            last = words[i]
+            runs.append((start, end))
+            parts.append(text[start:end])
+    # Do not detach the operands of a relation or a declared operator.
+    if (runs[0][0] and not re.match(r'[\w(\[{⟨@¬∀∃]', parts[0]) or
+            runs[-1][1] < len(text) and not re.search(r"[\w)\]}⟩′']$", parts[-1])):
+        return text, None
+    result = ''.join(parts)
+    return result, runs if len(runs) > 1 or text.find(result) != runs[0][0] else None
+
+
+'''
+
+
+def expression_boundaries(code, once):
+    anchor = 'def _argument_sentence(source, refs, cite, introducing):'
+    code = once(code, anchor, READING_V61 + anchor)
+    code = once(code, '    vocabulary = set()', '    vocabulary = {} if _ARGUMENT_SPLIT else set()')
+    old = '            phrase = _argument_phrase(piece, refs, vocabulary, single=not commas)'
+    return once(code, old, '''            if _ARGUMENT_SPLIT:
+                phrase, runs = _argument_parts(piece, refs, vocabulary, single=not commas)
+            else:
+                runs = None
+                phrase = _argument_phrase(piece, refs, vocabulary, single=not commas)''')
+
+
 def goal_entries(code, once):
     """Record targets in their lexical argument, without supplying evidence.
 
@@ -266,13 +397,26 @@ def reading_trace(code, once):
     code = once(code, '                if refs.argument_input and kind == "assume":',
                 """                refs.reading_row = row if refs.argument_input else None
                 if refs.argument_input and kind == "assume":""")
-    point = '            phrase = _argument_phrase(piece, refs, vocabulary, single=not commas)'
+    code = once(code, '                        frame.refs.argument_input = refs.argument_input',
+                """                        frame.refs.argument_input = refs.argument_input
+                        frame.refs.reading_row = refs.reading_row""")
+    point = '                phrase = _argument_phrase(piece, refs, vocabulary, single=not commas)'
     return once(code, point, point + """
             if phrase != piece and refs.reading_row is not None:
                 # Keep the full piece to disambiguate repeated occurrences.
                 skipped = refs.reading_row.setdefault('ignoredProse', [])
-                if not skipped or skipped[-1] != (piece, phrase):
-                    skipped.append((piece, phrase))""")
+                entry = (piece, phrase)
+                if runs:
+                    # Browser offsets count UTF-16 code units. Carry positions
+                    # through repetitions and mathematical alphabet characters.
+                    units = 0
+                    offsets = [0]
+                    for char in piece:
+                        units += 1 + (ord(char) > 0xffff)
+                        offsets.append(units)
+                    entry += ([(offsets[a], offsets[b]) for a, b in runs],)
+                if not skipped or skipped[-1] != entry or source.count(piece) > 1:
+                    skipped.append(entry)""")
 
 
 def install(html, once, *, goals=True):
@@ -335,8 +479,9 @@ def install(html, once, *, goals=True):
     code = once(code, r"text=src[i].strip().replace('∧\ufe00', '∧')",
                 r"text=src[i].strip().removesuffix('\ufe01').replace('∧\ufe00', '∧')")
     if goals:
+        code = expression_boundaries(code, once)
         code = goal_entries(code, once)
-    if 'def _language_rows(' in code:
+    if goals and 'def _language_rows(' in code:
         code = reading_trace(code, once)
     compile(code, 'ada_editor_engine.py', 'exec')
     return before + tag + code + '</script>' + after

@@ -54,8 +54,10 @@ function etSentenceRange(rows,i,step){
  let end=raw.trimEnd().replace(/\.$/,'').trimEnd().length;
  let start=s.next||0;
  start+=raw.slice(start).match(/^\s*/)[0].length;
- const words=raw.slice(start),lead=notebookLead(words);
- start+=lead?.prefix.length||0;
+ const words=raw.slice(start),leo=!!step?.argumentInput;
+ const lead=leo&&(words.match(/^By .+?, (?:we obtain|it follows that) /)?.[0]||
+   step.leoLead||words.match(leoRecapLead)?.[1]||words.match(/^-+ /)?.[0]);
+ start+=lead&&words.startsWith(lead)?lead.length:notebookLead(words,leo)?.prefix.length||0;
  start+=raw.slice(start).match(/^\s*(?:[:,]\s*)?/)[0].length;
  if(/^(?:assume|conclude|conclusion)$/i.test(s.cmd))
    start+=raw.slice(start).match(/^(?:that\s+)?(?:we\s+are\s+given\s+)?/i)[0].length;
@@ -85,6 +87,35 @@ function etSentenceRange(rows,i,step){
  return {from:base+start,to:base+Math.max(start,end)}
 }
 
+// Retain original coordinates through the tree parser. Prose between
+// expressions is a gap owned by their parent, never a formulator name.
+// Exclude leading and trailing prose from the editable range altogether.
+function etProofRange(rows,step,range){
+ if(!step?.argumentInput||range.readOnly)return range;
+ const gaps=leoProofGaps(rows,step,null,range);
+ if(!gaps.length&&!step.raw.includes(';'))return range;
+ const start=range.from-step.from,chars=step.raw.slice(start,range.to-step.from).split('');
+ for(const {from,to,split} of gaps){
+   chars.fill(' ',from-start,to-start);
+   if(split)chars[from-start]=',';
+   // An entire aside between two list separators has no empty operand.
+   let a=from-start-1,b=to-start;
+   while(a>=0&&/\s/.test(chars[a]))a--;
+   while(b<chars.length&&/\s/.test(chars[b]))b++;
+   if(/[,;]/.test(chars[a])&&/[,;]/.test(chars[b]))chars[b]=' '
+ }
+ // Leo's statement separators behave like commas outside explicit ADA.
+ let square=0;
+ for(let i=0;i<chars.length;i++){
+   if(chars[i]==='[')square++;
+   else if(chars[i]===']'&&square)square--;
+   else if(chars[i]===';'&&!square)chars[i]=','
+ }
+ const mask=chars.join(''),left=mask.match(/^[\s,;]*/)[0].length,end=mask.replace(/[\s,;]+$/,'').length;
+ if(left>=end)return {...range,from:range.to,readOnly:true};
+ return {...range,from:range.from+left,to:range.from+end,mask:mask.slice(left,end)}
+}
+
 function etTarget(position){
  const {doc,selection}=editor.state;
  const at=Number.isInteger(position)?Math.min(doc.length,Math.max(0,position)):selection.main.head;
@@ -107,7 +138,8 @@ function etTarget(position){
      ['proof','prooflink','inherit','qed'].includes(s.cmd)){
    range={from:at,to:at,readOnly:true}
  }else{
-   range=etSentenceRange(rows,i,step);
+   range=etProofRange(rows,step,etSentenceRange(rows,i,step));
+   if(step?.argumentInput)range.leoProof=true;
    if(step||row.depth){
      caption=stepSourceLabel(rows,s)||({assume:'Assumption',conclude:'Conclusion'})[s.cmd]||'Proof step'
    }else if(row.cmd&&row.stamp){

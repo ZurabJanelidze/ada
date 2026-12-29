@@ -60,10 +60,18 @@ function etOpen(position){
  if(target.readOnly&&!target.text){blink('Choose a statement, proof step or inline expression.');return}
  const saved=edit&&(document.activeElement===edit.node?nbSelection(edit.node):edit.savedSelection||nbSelection(edit.node));
  const entries=etLibrary(target),tokens=[...entries.keys()];
+ if(target.leoProof&&/\p{L}{2,}/u.test(target.text)){
+   // Reuse the recognised surface spelling for a slot, including optional
+   // articles (“x is a group” can instantiate the pin “() is group”).
+   const body=target.mask??target.text,aliases=new Set();
+   leoProtectPins(body,leoReadingWords(body),nbPins(target.doc,target.line),aliases);
+   tokens.push(...aliases)
+ }
  const shelf=etShelves.get(active)||new Map();etShelves.set(active,shelf);
  const grouped=active.displays?.groupedConjunction===true&&target.mode!=='latex'&&!tokens.includes('[] ∧ []');
  const parse=text=>etParse(text,tokens,target.mode,grouped);
- let root=target.fresh?etSlot():parse(target.text);
+ let root=target.fresh?etSlot():target.mask&&target.mask!==target.text?
+   etManuscript(parse(target.mask),target.text):parse(target.text);
  let selected=target.fresh?[]:etNearest(root,target.position);
  const undo=[],redo=[];
  let changed=false,dirty=false,drag=null,wrap=false;

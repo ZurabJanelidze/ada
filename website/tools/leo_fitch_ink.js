@@ -1,5 +1,5 @@
 // Preserve the manuscript and the normal reference hit targets. Add colour
-// ranges only on the final projected reading, after label renumbering.
+// ranges before display projection so the ink travels with the words.
 function leoFitchInk(entry,result){
  if(!leoArgumentInput()||entry.reading.hidden)return;
  const node=entry.box.querySelector('.fitchSentence .visualWords'),source=outputWords.get(node);
@@ -10,13 +10,12 @@ function leoFitchInk(entry,result){
  else drawDisplayWords(node)
 }
 
-function leoFitchMarks(text,marks,{step,result}){
+function leoFitchMarks({text,marks,ink:{step,result},leoOffset=at=>at}){
  const extra=[];
  const paint=(from,to,cls)=>{if(from>=0&&to>from)extra.push({from,to,cls})};
  const keyword=(from,to)=>paint(from,to,'leoInstruction');
  const ignore=(from,to)=>paint(from,to,'leoIgnored');
  const start=text.length-text.trimStart().length;
- let end=start;
  const goal=step.cmd==='goal'&&leoGoalLead(text);
  if(goal){
    const word=goal.match(leoGoalWord);
@@ -24,38 +23,37 @@ function leoFitchMarks(text,marks,{step,result}){
    // A prefatory aside does not become part of the instruction.
    const subject=prefix.match(/(?:\b(?:we|i|our|my|the)\s+)?$/i);
    const from=prefix.length-subject[0].length;
-   ignore(start,from);keyword(from,goal.length);end=goal.length
+   ignore(start,from);keyword(from,goal.length)
  }else{
-   const lead=step.leoLead||text.match(leoRecapLead)?.[1]||leoStarter(text);
+   const lead=step.leoLead||text.match(leoRecapLead)?.[1]||(leoStarter(text)&&text.slice(start).match(/^[a-z]+/i)[0]);
    if(lead&&text.startsWith(lead,start)){
-     end=start+lead.length;keyword(start,end)
+     keyword(start,start+lead.length)
    }
  }
  if(step.referenceEnd||/^By\b/.test(text)){
    const bridge=text.match(/,\s*(we obtain|it follows that)\s+/i);
    if(bridge)keyword(bridge.index,bridge.index+bridge[0].length)
  }
- // Take the actual discarded edges from the interpreter. Repeated words
- // inside the retained formula, names and citation labels are untouched.
- let cursor=end;
- for(const [piece,retained] of result?.ignoredProse||[]){
-   const pos=text.indexOf(piece,cursor);
-   if(pos<0)continue;
-   cursor=pos+piece.length;
-   if(!retained){ignore(pos,cursor);continue}
-   const keep=pos+piece.indexOf(retained);
-   ignore(pos,keep);ignore(keep+retained.length,cursor)
- }
- // Until there is a reading, distinguish ordinary surrounding prose from
- // symbolic applications. Checked phrasing always wins, including names
- // such as "is a group" which are part of a declared formulator.
- if(!result?.value&&!result?.ignoredProse&&/[()[\]]/.test(text)){
-   for(const w of text.matchAll(/\p{L}[\p{L}\p{M}]+/gu)){
-     const a=w.index,b=a+w[0].length;
-     if(a<end||marks.some(m=>m.from<b&&a<m.to)||/[\w[(]/u.test(text[b]||'')||
-        /[[(]/.test(text[a-1]||'')||!/(?:^|[\s,;])$/u.test(text.slice(Math.max(0,a-1),a)))continue;
-     if(!/^(?:Truth|Contradiction)$/i.test(w[0]))ignore(a,b)
-   }
- }
+ const rows=structure(editor.state.doc).rows;
+ for(const {from,to} of leoProofGaps(rows,step,result))ignore(leoOffset(from),leoOffset(to));
  return marks.concat(extra)
+}
+
+// Typesetting replaces a formula with a single DOM node. Split before
+// rendering, even in "render all" mode, so TeX cannot swallow orange prose.
+function leoFitchSpans(text,marks,env){
+ const barriers=marks.filter(m=>m.cls==='leoIgnored'||m.cls==='leoInstruction').sort((a,b)=>a.from-b.from);
+ if(!barriers.length)return readerSpans(text,marks,env);
+ const spans=[];
+ let offset=0;
+ function read(end){
+   if(end<=offset||!text.slice(offset,end).trim())return;
+   const local=marks.filter(m=>m.from<end&&m.to>offset).map(m=>({...m,
+     from:Math.max(0,m.from-offset),to:Math.min(m.to,end)-offset}));
+   for(const s of readerSpans(text.slice(offset,end),local,env))
+     spans.push({...s,from:offset+s.from,to:offset+s.to})
+ }
+ for(const {from,to} of barriers){read(from);offset=Math.max(offset,to)}
+ read(text.length);
+ return spans
 }

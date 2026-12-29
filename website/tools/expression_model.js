@@ -80,6 +80,19 @@ function etInsert(root,path,node){
  return etPosition(replace(root,0))
 }
 
+// Restore literal gaps only after parsing. This keeps every branch edit,
+// swap and undo anchored to the original spelling and whitespace.
+function etManuscript(node,raw){
+ let at=node.from;
+ const gaps=node.children.map(child=>{
+   const gap=raw.slice(at,child.from);
+   at=child.to;
+   return gap
+ });
+ gaps.push(raw.slice(at,node.to));
+ return {...node,gaps,children:node.children.map(child=>etManuscript(child,raw))}
+}
+
 function etParse(text,tokens=[],mode='ada',grouped=false){
  const pairs=new Map(),stack=[],close={'(':')','[':']','{':'}','⟨':'⟩'};
  function make(from,to,kind,label,children=[],token){

@@ -16,11 +16,20 @@ def install(html, once):
    leoLead:text.endsWith(tail)?text.slice(0,text.length-tail.length).trimEnd():token});""")
     change("   step.argumentInput=true;", """   step.argumentInput=true;
    if(regulation?.leoLead)step.leoLead=regulation.leoLead;""")
-    change(" appendMarkedText(node,text,marks,spans)\n}",
-           " appendMarkedText(node,text,source.ink?leoFitchMarks(text,marks,source.ink):marks,spans)\n}")
+    # Add ink in source coordinates. The existing projections must move
+    # colour ranges together with labels, citations and component numbers.
+    change('   node.append(displayWords(first+gap+last,kept,step.physical))',
+           """   const words=displayWords(first+gap+last,kept,step.physical);
+   outputWords.get(words).leoOffset=pos;
+   node.append(words)""")
+    change(' const {text,marks}=heading?source:nums.project(source.text,source.marks,parts,nums.rows[i]);',
+           """ const ranges=source.ink?leoFitchMarks(source):source.marks;
+ const {text,marks}=heading?source:nums.project(source.text,ranges,parts,nums.rows[i]);""")
+    point = ' const spans=readerSpans(text,marks,env,marks.some(m=>/^kw\\s+notation/.test(m.cls)));'
+    change(point, ' const spans=source.ink?leoFitchSpans(text,marks,env):' + point.split('=', 1)[1])
     start = 'function buildFitch(view,group,pos){' 
     helpers = '\n'.join(root.with_name(name + '.js').read_text(encoding='utf-8') for name in
-                        ['leo_fitch_languages', 'leo_fitch_search', 'leo_fitch_controls', 'leo_fitch_ink', 'leo_fitch'])
+                        ['leo_fitch_languages', 'leo_fitch_search', 'leo_fitch_controls', 'leo_reading', 'leo_fitch_ink', 'leo_fitch'])
     change(start, helpers + '\n' + start.replace('pos)', 'pos,range)'))
     change(' const meta=structure(view.state.doc).rows,scope=stepContext(meta,group);',
            ' const meta=structure(view.state.doc).rows,scope=group.numbered?meta:stepContext(meta,group);')

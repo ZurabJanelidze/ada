@@ -180,6 +180,67 @@ console.log(JSON.stringify({lines, numbers, source:rows.map(row=>row.line.text).
                     self.successful(rows)
                     self.assertEqual(rows[2]['value'], '[P[]][p][Q[]][P[p]][Q[p]]')
                     self.assertEqual(rows[3]['value'], '[P[p]][Q[p]]')
+                    row = run(engine, *START, leo('Assume x besides y'))[-1]
+                    self.assertEqual(row['value'], '[x][y]' if kernel == '61' else '[x besides y]')
+
+
+class ExpressionBoundaries(TestCase):
+    @classmethod
+    def setUpClass(cls):
+        worker = runtime((ROOT / 'public/editor/index.html').read_text(), kernel='61')
+        cls.engine = worker.__enter__()
+        cls.addClassCleanup(worker.__exit__, None, None, None)
+
+    def assume(self, phrase, names=NAMES):
+        return run(self.engine, 'Theory Test', names, 'Proof', leo('Assume ' + phrase))[-1]
+
+    def test_only_the_matching_occurrence_is_pinned(self):
+        plain = self.assume('x is red')
+        self.assertEqual(plain['value'], '[x]')
+        self.assertEqual(plain['ignoredProse'], [('x is red', 'x')])
+        names = NAMES + ', () is red, () is group'
+        for phrase, expected in [('x is red', '[x][[x] is red]'),
+                                 ('x is a group', '[x][[x] is group]'),
+                                 ('[x is red]', '[x is red]')]:
+            row = self.assume(phrase, names)
+            self.assertEqual(row['value'], expected)
+            self.assertNotIn('ignoredProse', row)
+        mixed = 'x is blue and y is red'
+        row = self.assume(mixed, names)
+        self.assertEqual(row['value'], '[x][y][[y] is red]')
+        self.assertEqual(row['ignoredProse'], [(mixed, 'x and y is red', [(0, 1), (10, 22)])])
+        self.assertEqual(self.assume('x is redder', names)['value'], '[x]')
+
+    def test_internal_prose_is_a_boundary_with_utf16_source_offsets(self):
+        for phrase, value, kept, spans in [
+            ('𝑥 besides 𝑦', '[𝑥][𝑦]', '𝑥, 𝑦', [(0, 2), (11, 13)]),
+            ('F(p, q) alongside Q(q)', '[F[p][q]][Q[q]]', 'F(p, q), Q(q)', [(0, 7), (18, 22)]),
+            ('initially i is red', '[i]', 'i', [(10, 11)]),
+            ('x is red and y is blue', '[x][y]', 'x and y', [(0, 1), (9, 14)]),
+        ]:
+            with self.subTest(phrase=phrase):
+                row = self.assume(phrase)
+                self.assertEqual(row['value'], value)
+                self.assertEqual(row['ignoredProse'], [(phrase, kept, spans)])
+        repeated = self.assume('x is red, x is red')
+        self.assertEqual(repeated['ignoredProse'], [('x is red', 'x')] * 2)
+
+    def test_keep_logic_and_reject_ambiguous_prose(self):
+        for phrase in ['P(p) is false', 'P(p) or Q(q)', 'if P(p) then Q(q)']:
+            with self.subTest(phrase=phrase):
+                direct = run(self.engine, *START, 'Assume ' + phrase)[-1]
+                read = self.assume(phrase)
+                self.assertEqual(read['status'], 'ok')
+                self.assertEqual(read['value'], direct['value'])
+                self.assertNotIn('ignoredProse', read)
+        for phrase, kept in [('if P(p) then Q(q) clearly', 'if P(p) then Q(q)'),
+                             ('p clearly = q', 'p = q')]:
+            row = self.assume(phrase)
+            self.assertEqual(row['status'], 'ok')
+            self.assertEqual(row['value'], self.assume(kept)['value'])
+            self.assertEqual(row['ignoredProse'][0][:2], (phrase, kept))
+        for phrase in ['x is not red', 'P(p) because Q(q)', 'P(p) cannot hold']:
+            self.assertEqual(self.assume(phrase)['status'], 'error')
 
 
 if __name__ == '__main__':
