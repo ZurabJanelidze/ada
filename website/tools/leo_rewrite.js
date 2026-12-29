@@ -160,21 +160,37 @@ function leoRewriteOptions(){
  }}
 }
 
+// Look at the changed characters, not just the command at the start of
+// the step. Typing the last letter of "iff" counts, renaming x in ∀(x)
+// does not. Delimiters and punctuation belong to the layout, not to the
+// choice between a word and a symbol.
+function editedLogic(text,from=0,to=text.length){
+ if(to<=from)return false;
+ for(const token of text.matchAll(manuscriptLogicTokens)){
+   if(token.index>=to)break;
+   if(token.index+token[0].length>from&&/^[a-z∀∃¬∧∨⇒⇔⊤⊥]/i.test(token[0]))return true
+ }
+ return false
+}
+
 // Human input is read, never composed. Positions move with the manuscript,
 // including when earlier steps change number. A matching source fingerprint
 // prevents a replacement proof inheriting the old proof's presentation.
 function leoRememberInput(tr){
  const settings=active.displays,prior=settings.leoAuthored;
- if(!leoArgumentInput()&&!prior)return;
+ leoBeforeEdit(tr).words=prior;
  const restore=tr.effects.findLast(e=>e.is(leoRestoreWords)&&e.value.owner===active.id);
  if(restore){
    if(restore.value.words)settings.leoAuthored=restore.value.words;
    else delete settings.leoAuthored;
    return
  }
- const written=leoArgumentInput()&&(nbInput(tr)||
-   ['input.type','input.complete','input.paste','input.drop','input.leoRewrite','input.expressionTree','delete']
-     .some(event=>tr.isUserEvent(event)));
+ // Match actual input events, never engine insertions such as
+ // input.compute or input.proof. The rewrite chooser commits the precise
+ // reading that was previewed, including any author-supplied notation.
+ const written=nbInput(tr)||tr.annotation(Transaction.userEvent)==='input'||
+   ['input.type','input.complete','input.paste','input.drop','input.replace','input.leoRewrite','input.expressionTree','delete']
+     .some(event=>tr.isUserEvent(event));
  if(!written&&!prior)return;
  const entries={},changes=tr.changes,doc=tr.newDoc,before=tr.startState.doc;
  for(const [pos,key] of Object.entries(prior||{})){
@@ -183,11 +199,11 @@ function leoRememberInput(tr){
    if(start<doc.length&&changes.mapPos(+pos+1,-1)>start)entries[start]=key
  }
  if(written){
-   const {rows}=structure(doc),old=structure(before).rows;
+   const {rows}=changedStructure(tr),old=structure(before).rows;
    const rewrite=tr.isUserEvent('input.leoRewrite');
-   const remember=unit=>{
+   const remember=(unit,notationOnly=false)=>{
      if(!unit.comment&&!unit.argumentMarker&&unit.cmd!=='qed'&&!unit.cluster)
-       entries[unit.from??unit.line.from]=leoWordingKey(unit)
+       entries[unit.from??unit.line.from]=(notationOnly?'notation:':'')+leoWordingKey(unit)
    };
    changes.iterChangedRanges((a,b,from,to)=>{
      const last=doc.lineAt(to).number;
@@ -207,18 +223,27 @@ function leoRememberInput(tr){
            delete entries[start];continue
          }
          const past=previous.steps?.find(s=>s.from<=a&&s.to>=a)??(!previous.paragraph&&previous);
+         const text=unit.raw??row.line.text;
+         let notationOnly=false;
          if(past){
-           const text=unit.raw??row.line.text,was=past.raw??previous.line.text;
+           const was=past.raw??previous.line.text;
            // A newline next to a generated sentence is not a rewrite.
            if(was===text&&a===b)continue;
-           // Keep the already printed words when just the formula inside
-           // a generated sentence is edited. Newly typed prose owns its
-           // wording from the first character, even before it has a stamp.
-           if(!leoKeepsWords(previous.paragraph,past)&&past.cmd===unit.cmd&&
-              a>(past.from??previous.line.from)&&b<(past.to??previous.line.to)&&
-              was.split(/\s/,1)[0]===text.split(/\s/,1)[0])continue
+           const origin=past.from??previous.line.from,owner=manuscriptAuthorship(past,prior);
+           if(!owner&&!leoKeepsWords(previous.paragraph,past)&&past.cmd===unit.cmd&&
+              a>origin&&b<(past.to??previous.line.to)&&
+              was.split(/\s/,1)[0]===text.split(/\s/,1)[0]){
+             // Preserve a generated introduction on a formula edit. If
+             // the author chose a connective or binder, pin the notation
+             // independently of the introduction (e.g. "Thus ...").
+             if(!editedLogic(text,from-start,to-start)&&!editedLogic(was,a-origin,b-origin))continue;
+             notationOnly=true
+           }else if(owner==='notation'&&a>origin&&past.cmd===unit.cmd)notationOnly=true
          }
-         remember(unit)
+         // Track notation even when the author is using an older writer
+         // or selects Leo only after entering a formula.
+         if(!leoArgumentInput()&&!editedLogic(text))continue;
+         remember(unit,notationOnly)
        }
      }
    })

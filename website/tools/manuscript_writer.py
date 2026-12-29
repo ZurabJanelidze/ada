@@ -126,7 +126,9 @@ def install(html, once, *, editor=False):
         anchor = 'function languageControls(toolbar){'
         change(anchor, """function writerLiveVerdicts(rows){
  if(!editor?.state||structure(editor.state.doc).rows!==rows)return null;
- return editor.state.field(theoremBadges,false)?.verdicts||null
+ const badges=editor.state.field(theoremBadges,false);
+ if(badges?.draft)return proofRecord?.doc===editor.state.doc?savedVerdicts(proofRecord.view):[];
+ return badges?.verdicts||null
 }
 """ + anchor)
         anchor = ' const displays=copyDisplays(d.displays),cover=copyCover(d.cover);'

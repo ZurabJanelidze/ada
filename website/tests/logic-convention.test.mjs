@@ -660,3 +660,27 @@ test('a labelled or colon-introduced formula keeps its space and loses only its 
   assert.ok(proof.includes('We have shown: \\neg P(x)\\Rightarrow P(x).'),proof);
   assert.ok(proof.includes('Now let \\neg P(p)\\Rightarrow Q(q).'),proof)
 });
+
+test('authored notation survives legacy writer settings without changing checker input',async()=>{
+  // This is a saved .ada fixture. Positions include the Theory line.
+  const statement='Theorem 1.1. P(x) ∨ Q(x).';
+  const nested='Theorem 1.2. If P(a) then (Q(a) implies R(a)).';
+  const generated='Theorem 1.3. P(x) ∨ Q(x).';
+  const source=[statement,nested,generated].join('\n');
+  const pos='Theory 1 (Logic).\n'.length;
+  const spelling=runInNewContext(readFileSync(new URL('../tools/writer_profiles.js',import.meta.url),'utf8')+'\nleoWordingKey');
+  const leoAuthored={[pos]:'notation:'+spelling({raw:statement}),[pos+statement.length+1]:spelling({raw:nested})};
+  for(const profile of [{writer:'leo'},{logicConvention:1},{logicConvention:2},{logicConvention:3}]){
+    const options={...profile,renderAll:true},plain=file(source,options);
+    const marked=file(source,{...options,leoAuthored}),model=await display(marked);
+    const [first,second,third]=content(model);
+    assert.ok(first.includes('P(x)∨Q(x)'),first);
+    assert.ok(second.includes('implies')&&!second.includes('⇒'),second);
+    assert.ok(third.includes('P(x)orQ(x)'),third);
+    const expected=JSON.stringify((await verify(plain)).verification);
+    for(const book of [model,await verify(marked)])assert.equal(JSON.stringify(book.verification),expected);
+    // A different statement at this position must not inherit the choice.
+    const replaced=await display(marked.replace('P(x) ∨ Q(x)','P(y) ∨ Q(y)'));
+    assert.ok(content(replaced)[0].includes('P(y)orQ(y)'))
+  }
+});

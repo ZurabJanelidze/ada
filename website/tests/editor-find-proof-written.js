@@ -28,25 +28,27 @@ async function open(name,source){
  const mode=q('#languageMode');mode.value='notebook';mode.dispatchEvent(new Event('change'));
  await until(()=>badge()&&text()===source,20000)
 }
-async function find(name,body){
+async function find(name,body,target=0){
  const source='Theory 1 ('+name+').\n'+body;
+ const result=()=>document.querySelectorAll('.nbVerdict')[target];
  budget(8);
  await open(name,source);
- await until(()=>badge().dataset.state==='missing',10000);
+ await until(()=>result()?.dataset.state==='missing',10000);
  assert(q('#insertSteps').getAttribute('aria-checked')==='false','Step insertion unexpectedly enabled');
- badge().click();
+ result().click();
  await until(idle,30000);
- await until(()=>badge()?.dataset.state==='confirmed'||text()!==source,10000);
+ await until(()=>result()?.dataset.state==='confirmed'||text()!==source,10000);
  const written=text(),proof=written.slice(source.length).trim();
  assert(written.startsWith(source+'\n')&&proof.endsWith('QED.')&&!/\b(?:the )?(?:proof|rest) is easy\b/i.test(proof),
         'Find proof kept a compact request instead of the checked argument');
- await until(()=>badge()?.dataset.state==='confirmed'&&q('.nbProofStart'),10000);
+ await until(()=>result()?.dataset.state==='confirmed'&&document.querySelectorAll('.nbProofStart').length>target,10000);
+ if(target)assert(badge().dataset.state==='unchecked','Searching for symmetry rechecked reflexivity');
  // Open only the resulting manuscript in a new document. Its justification
  // must survive without the previous worker's result or another search.
  budget(0);
  await open(name+' written',written);
  q('#run').click();await until(idle,30000);
- await until(()=>badge()?.dataset.state==='confirmed',10000);
+ await until(()=>result()?.dataset.state==='confirmed',10000);
  assert(text()===written&&q('#limit').value==='0','Rechecking the text changed the proof');
  return proof
 }
@@ -58,6 +60,17 @@ for(const [name,body] of [
  ['Symmetry','Theorem 1.1. For any x, y, if x=y then y=x.']
 ]){
  results.push([name,await find(name,body)])
+}
+// The hypotheses of the unquantified theorem must introduce the same
+// inputs as its written proof. Keep the preceding author's typo verbatim.
+for(const spelling of ['arbirary','arbitrary']){
+ const proof=await find('Implicit symmetry '+spelling,[
+   'Theorem (reflexivity of equality) 1.1. For any x, we have x=x.',
+   'Proof. Let x be '+spelling+'. Suppose F(x). Then F(x). This proves x=x. QED.',
+   'Theorem (symmetry of equality) 1.2. If x=y, then y=x.'
+ ].join('\n'),1);
+ assert(/\bx\s*=\s*y\b/.test(proof)&&/\by\s*=\s*x\b/.test(proof),'Lost shared equality inputs');
+ results.push(['Implicit symmetry '+spelling,proof])
 }
 // Replacing a search shorthand must preserve the surrounding text.
 const claim='Theory 1 (Retry).\nTheorem 1.1. For any x, y, if x=y then y=x.';

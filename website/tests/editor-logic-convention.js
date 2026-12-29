@@ -69,6 +69,8 @@ function mode(value){
   select.value=value;select.dispatchEvent(new Event('change',{bubbles:true}))
 }
 await upload(original,'Original.ada');
+// Source must be visible before the focus test. New documents open in Notebook.
+mode('source');
 await until(()=>source().includes('foranyy'));
 chooseFirst();await close('#dsCancel');
 assert(!source().includes('∀'),'Cancel applied the convention');

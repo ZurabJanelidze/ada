@@ -73,5 +73,6 @@ try{
 // Genuine proof changes still invalidate the affected check.
 hit(14).click();getSelection().selectAllChildren(field());write('Proof. Conclude P(a). QED.');
 assert(view.state.doc.line(14).text==='Conclude P(a). QED.','Did not change the final deduction');
+hit(13).click();
 await until(()=>states().join()==='confirmed,confirmed,confirmed,review');
 return {confirmed:4,comments:true,blanks:true,invalidated:1};

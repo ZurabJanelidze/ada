@@ -12,6 +12,13 @@ const open=name=>{
   return panel
 };
 await until(()=>id('showSymbols')&&id('stopCompute').disabled&&!id('editorSplash'),30000);
+assert(accessible(id('monitorChip'))&&id('monitorChip').nextElementSibling===id('saveTheory'),
+  'Activity monitor missing beside Save .ada in the initial view');
+// The notebook is the initial view. The symbol palette and its controls
+// below belong to the Source toolbar.
+const mode=id('languageMode');
+mode.value='source';mode.dispatchEvent(new Event('change',{bubbles:true}));
+await until(()=>accessible(id('showSymbols')));
 const source=document.querySelector('.cm-content');
 const editor=source.cmView?.view||source.cmView?.rootView?.view||source.cmTile?.root?.view;
 const doc=editor.state.doc;
@@ -47,7 +54,7 @@ function layout(){
   if(box(id('openOutput')).width>100)
     assert(accessible(id('checkStatus')),'Proof status hidden despite available space');
   for(const name of ['searchEngine','limit','duration','computeAllProofs','run','stopCompute','openOutput',
-      'prevUnproved','nextUnproved',...menus,'showSymbols','formulators','tokens','expression',
+      'prevUnproved','nextUnproved',...menus,'monitorChip','showSymbols','formulators','tokens','expression',
       'renderAll','undo','redo','fold','unfold','display']){
     const b=id(name);
     assert(accessible(b),'Control unavailable '+name);
@@ -69,10 +76,10 @@ for(const name of jumps.slice(1)){
 }
 press(document.activeElement,'Escape');
 assert(choices.hidden&&document.activeElement===proof,'Escape should restore focus to Proof');
-const hosted=!!id('library-editions')&&/^https?:$/.test(location.protocol);
-assert(!!id('argumentMapper')===hosted,'Only the Lab editor can open the argument mapper');
+const mapper=!!id('localDrafts')||!!id('library-editions')&&/^https?:$/.test(location.protocol);
+assert(!!id('argumentMapper')===mapper,'The Lab and standalone editors provide the argument mapper');
 for(const [menu,items] of Object.entries({
-  theoryMenu:['editCover','theoryComplexity','importFolder',...(hosted?['argumentMapper']:[]),'depGraph'],viewMenu:['displaySettings','headings','axiomsFirst'],
+  theoryMenu:['editCover','theoryComplexity','importFolder',...(mapper?['argumentMapper']:[]),'depGraph'],viewMenu:['displaySettings','headings','axiomsFirst'],
   helpMenu:['guide','examples'],exportMenu:['exportPDF','exportLatex'],
   proofOptions:[...jumps,'proofKernel','improveProof','badgeSaturated','assignBadges','checkAfterSearch','autoRecheck','insertSteps','showInferredInputs','deleteProofs']
 })){

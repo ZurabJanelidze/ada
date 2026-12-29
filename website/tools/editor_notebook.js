@@ -1213,7 +1213,7 @@ class Notebook{
          const short={confirmed:'✓',dependent:'Pending'}[code]||(written&&!searchOnly?'Confirm':'Find proof');
          const title=[short,proofBadgeLabels[code],verdict?.message].filter(Boolean).join(' · ');
          const b=nbButton(short,title,()=>{
-           if(code==='confirmed')inspectCheck(r.key+1);
+           if(code==='confirmed'&&!draftNeedsCheck(r.key))inspectCheck(r.key+1);
            else requestOneProof(r.key)
          },'nbVerdict');
          b.dataset.state=code;r.right.append(b)
@@ -1733,6 +1733,7 @@ class Notebook{
    // refresh. Keep the distinction between typed and inferred comments.
    this.trackProofComment();
    this.edit=null;
+   scheduleProofExit();
    if(edit.field&&edit.dirty&&active===this.owner){
      this.writing=true;
      try{
@@ -1914,7 +1915,9 @@ class Notebook{
        this.change(current.from,current.to,part.visible,current.from+at,false,transactions)
      }
      this.writing=true;
-     if(transactions.length)editor.update(transactions);
+     // Use the same pre-paint authorship hook as a single edit. Bypassing
+     // dispatch here loses the author's notation after a typing burst.
+     if(transactions.length)editor.dispatch(transactions);
      if(!pendingWord)edit.word={...word,doc:this.doc};
      edit.raw=this.doc.line(edit.key+1).text;
      this.lastInput=this.doc

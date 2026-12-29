@@ -105,8 +105,8 @@ def install(html, once):
 ''' + anchor)
     change(' const plan=proofPlan(task.meta,true);',
            ' const plan=proofPlan(task.meta,true,undefined,false,task.languageGroup);')
-    change('if(proofBoundaryChanged(a,b))changed.add(i)',
-           'if(layout.paper?a?.closed!==b?.closed:proofBoundaryChanged(a,b))changed.add(i)')
+    change('if(proofBoundaryChanged(a,b))',
+           'if(layout.paper?a?.closed!==b?.closed:proofBoundaryChanged(a,b))')
     change(" const title=book.workerReading?'Reading manuscript structure':",
            " const title=book.clauseReading?'Leo is reading this proof':book.workerReading?'Reading manuscript structure':")
     change(' queueTyping(edit,visible,pos){',' queueTyping(edit,visible,pos){\n   leoCancelReading();')
@@ -124,4 +124,39 @@ def install(html, once):
            ' leoPaperGroup(rows,row.paragraph);\n const inOrder=leoSourceSteps(row);\n let step=leoDetachedAt(row,at)')
     change(' // Step offsets refer to the original text, before Let, labels and citations',
            ' leoPaperGroup(structure(state.doc).rows,row.paragraph);\n // Step offsets refer to the original text, before Let, labels and citations')
+    # Defer presentation of a proof edit independently of automatic checking.
+    marker = "const theoremBadges=StateField.define({"
+    change(marker, read('proof_drafts') + '\n' + marker)
+    change("   if(!tr.docChanged&&!checked&&folds===foldedRanges(tr.startState)",
+           """   const pending=tr.effects.find(e=>e.is(draftUpdate));
+   if(pending&&current.draft&&!checked&&!tr.docChanged){
+     const rows=structure(tr.newDoc).rows;
+     return {...theoremBadgeSet(rows,folds,pending.value,tr.newDoc),draft:{...current.draft,prior:null}}
+   }
+   if(!tr.docChanged&&!checked&&folds===foldedRanges(tr.startState)""")
+    change("   let verdicts=checked?checked.value:current.verdicts;",
+           """   if(!checked&&tr.docChanged){
+     const held=draftBadges(current,tr,rows,folds);
+     if(held)return held
+   }
+   let verdicts=checked?checked.value:current.verdicts;""")
+    change("   return theoremBadgeSet(rows,folds,verdicts,tr.newDoc)",
+           """   const next=theoremBadgeSet(rows,folds,verdicts,tr.newDoc);
+   if(current.draft&&!checked&&!tr.docChanged)next.draft=current.draft;
+   return next""")
+    change(" saveTimer=setTimeout(()=>save(),350)", " saveTimer=setTimeout(saveAfterTyping,350)")
+    change("   if(update.selectionSet&&!update.docChanged&&running)cancelOtherAutoCheck(update.state);",
+           """   if(update.selectionSet&&!update.docChanged&&running)cancelOtherAutoCheck(update.state);
+   if(update.selectionSet||update.docChanged||update.focusChanged)scheduleProofExit();""")
+    change(" if(!proofRecord)return;\n const owner=active,doc=editor.state.doc;",
+           """ if(!proofRecord||editor.state.field(theoremBadges).draft)return;
+ const owner=active,doc=editor.state.doc;""")
+    change(" queueProofRefresh(update);", """ const holding=update.state.field(theoremBadges).draft;
+ queueProofRefresh(update);""")
+    change("&&!creation&&localEdit(update,after)", "&&!creation&&!holding&&localEdit(update,after)")
+    change(" if(autoRecheckEnabled()&&!applying){\n   autoTimer=setTimeout(checkAfterEdit,notebookTyping(update)?540:180);",
+           """ if(!holding&&autoRecheckEnabled()&&!applying){
+   autoTimer=setTimeout(checkAfterEdit,notebookTyping(update)?540:180);""")
+    change("if(b===action&&b.dataset.state!=='confirmed'){requestOneProof(i);return}",
+           "if(b===action&&(b.dataset.state!=='confirmed'||draftNeedsCheck(i))){requestOneProof(i);return}")
     return html

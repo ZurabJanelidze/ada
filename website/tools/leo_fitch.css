@@ -68,7 +68,8 @@ dialog.leoFitchDialog::backdrop{background:#10203366;backdrop-filter:blur(3px)}
 .fitchLegend .leoKey:before{width:7px;height:7px;border-radius:50%;background:currentColor;border:0}
 .fitchLegend .leoExpression,.fitchStep[data-origin=user] .fitchSentence .leoReading,
 .fitchStep[data-origin=user] .fitchSentence .leoReading :is(.visualFormula,.punct,.op){color:var(--leo-expression)}
+.fitchStep[data-origin=user] .fitchSentence .leoReading .inferenceWord{color:var(--leo-expression)!important}
 .fitchLegend .leoInstruction,
-.fitchStep[data-origin=user] .fitchSentence .leoReading :is(.kw,.proofWord,.inferenceWord,.ref,.citation,.stepNumber,.lineName,.label,.leoInstruction){color:var(--leo-instruction)!important}
+.fitchStep[data-origin=user] .fitchSentence .leoReading :is(.kw,.proofWord,.ref,.citation,.stepNumber,.lineName,.label,.leoInstruction){color:var(--leo-instruction)!important}
 .fitchLegend .leoIgnored,.fitchStep[data-origin=user] .fitchSentence .leoReading.leoIgnored,
 .fitchStep[data-origin=user] .fitchSentence .leoReading .leoIgnored{color:var(--leo-ignored)!important}

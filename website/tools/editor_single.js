@@ -275,7 +275,7 @@ function markAwaitingCheck(items,state='unchecked',parents=[]){
      if(origin!==true)putStrategy(view,u.index,origin)
    }
  }
- invalidateProofs(view,affected);
+ suspendProofDependents(view,affected);
  for(const i of affected)view.states[i]=state;
  if(parents.length){
    const claims=new Set(parents.map(t=>t.claim));

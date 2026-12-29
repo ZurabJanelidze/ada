@@ -144,7 +144,7 @@ function selectPendingProofs(layout,selected){
  const affected=reach(saved.children,Array.from(selected,i=>matches.get(i)));
  for(const u of layout.units){
    const i=u.index,old=matches.get(i);
-   if(!affected.has(old)||saved.states[old]!=='dependent'||!saved.generated?.has(old)||
+   if(!affected.has(old)||saved.states[old]!=='dependent'||saved.suspended?.has(old)||!saved.generated?.has(old)||
       statements.has(i)||proofs.has(i)||!layout.meta[u.claim].proofGroup?.closed)continue;
    selected.add(i)
  }
@@ -210,18 +210,54 @@ function extendPrefix(task,m,received){
  delete m.pythonTheory;delete m.pythonTheoryError;
  projectResult(m,plan)
 }
+// A proof which already passed is temporarily blocked when a prerequisite
+// loses its proof. A new, unverified citation may also be Pending, but must
+// never acquire a confirmation just because its prerequisites were checked.
+function suspendProofDependents(view,edited,affected){
+ if(!edited.size)return;
+ for(const i of affected||reach(view.children,edited)){
+   if(edited.has(i)){
+     view.suspended?.delete(i);
+     const state=view.states[i];
+     if(state&&state!=='unchecked')view.states[i]='review'
+   }else if(view.states[i]==='confirmed'){
+     view.states[i]='dependent';
+     (view.suspended??=new Set()).add(i)
+   }
+ }
+}
+function resumeProofDependents(view){
+ if(!view.suspended?.size)return;
+ // Keep a result pending while ANY outstanding prerequisite can reach it.
+ // Walk the graph once, including indirect and shared dependencies.
+ const roots=[];
+ view.states.forEach((state,i)=>{
+   if(state&&state!=='confirmed'&&!view.suspended.has(i))roots.push(i)
+ });
+ const blocked=reach(view.children,roots);
+ for(const i of view.suspended){
+   if(view.states[i]==='dependent'&&blocked.has(i))continue;
+   if(view.states[i]==='dependent')view.states[i]='confirmed';
+   view.suspended.delete(i)
+ }
+}
 // Only the display record may retain saved verdicts from beyond the
 // prefix. Placeholder rows are never premises or successful proof steps.
 function keepDeferredStatuses(base,view){
  const deferred=new Set();
  for(const u of base.layout.units)if(base.raw.rows[u.head].deferred)deferred.add(u.index);
- if(!deferred.size)return;
+ if(!deferred.size&&!base.blocked?.size)return;
  const saved=currentProofView();
  if(!saved)return;
  for(const i of deferred)view.states[i]=saved.states[i];
  saved.children.forEach((children,i)=>{
    for(const j of children)if(deferred.has(j))view.children[i].add(j)
- })
+ });
+ for(const i of saved.suspended||[]){
+   if((deferred.has(i)||base.blocked?.has(i))&&view.states[i]==='dependent')
+     (view.suspended??=new Set()).add(i)
+ }
+ resumeProofDependents(view)
 }
 function displayVerdicts(rows,meta){
  const view=rows.some(r=>r.deferred)&&currentProofView();

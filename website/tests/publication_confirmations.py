@@ -22,8 +22,11 @@ def main():
   db:confirmationStorage
 };
 """
+        startup = 'const openingEditor=startLibraryEditor();'
+        if html.count(startup) != 1:
+            raise AssertionError('Expected a single editor bootstrap for the confirmation test')
         page.write_text(html.replace('<head>', '<head><script src="../assets/reader-model.js"></script>')
-                        .replace('\nstartLibraryEditor()', '\n'+hook+'\nstartLibraryEditor()'))
+                        .replace(startup, hook + startup))
         result = subprocess.run([sys.executable, '-B', str(ROOT/'tools/preview_test.py'), str(page),
                                 str(site/'test.png'), '1440', '920', str(ROOT/'tests/editor-confirmations.js')],
                                 stdout=subprocess.PIPE, text=True, timeout=150)

@@ -86,7 +86,16 @@ def install(html, *, standalone=False):
  restoreDisplayStatus(view,record,fresh);
 """ + html[end:]
     html = once(html, '   for(const set of children)set.clear()\n }\n return view',
-                '   view.independent.clear();\n   for(const set of children)set.clear()\n }\n return view')
+                '   view.independent.clear();view.suspended?.clear();\n   for(const set of children)set.clear()\n }\n return view')
+    # A change to a statement invalidates its uses. A proof-only change
+    # suspends those uses while the same statement awaits confirmation.
+    html = once(html, 'const diff=compareLocal(base.layout,layout),{matches,statements,proofs,removed}=diff;',
+                'const diff=draftComparison(base,layout),{matches,statements,proofs,removed}=diff;')
+    html = once(html, 'const next=new Map(),changed=new Set([...statements,...proofs]);',
+                'const next=new Map(),changed=new Set(statements);')
+    html = once(html, '   if(proofBoundaryChanged(a,b))changed.add(i)',
+                """   if(base.suspended?.has(prior))(view.suspended??=new Set()).add(i);
+   if(proofBoundaryChanged(a,b))proofs.add(i)""")
     start = html.index(' // The seal includes physical command addresses.')
     end = html.index(' projectOrigins(base,view,diff);', start)
     html = html[:start] + """ invalidateProofs(view,changed);

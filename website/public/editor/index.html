@@ -2646,14 +2646,50 @@ footer :is(#saveStatus,#location,#shortcut,#engine){min-width:0;text-overflow:el
  #source .toolbar .ic{width:23px}
 }
 
+/* The two readouts use fixed columns so a spike never shifts Save .ada. */
+#editorHeader .documentActions #monitorChip{
+ display:grid;grid-template-columns:56px 68px;grid-template-rows:13px 11px;
+ gap:0 7px;align-content:center;align-items:center;justify-items:stretch;
+ flex:none;padding:0 7px;border:1px solid var(--line);border-radius:7px;
+ background:#fff8fb;color:var(--ada-navy,#0a0733);font:600 10.5px/1 system-ui;
+ font-variant-numeric:tabular-nums;letter-spacing:-.02em
+}
+#editorHeader #monitorChip:hover,#editorHeader #monitorChip[aria-expanded=true]{
+ border-color:#db8eaf;background:#fce6f0
+}
+#editorHeader #monitorChip:focus-visible{outline:2px solid var(--ada-pink,#d51a5c)}
+#editorHeader #monitorChip .lmReadout{display:flex;justify-content:space-between;align-items:baseline}
+#editorHeader #monitorChip .lmReadout b{font-weight:700}
+#editorHeader #monitorChip .lmTrace{width:100%;height:11px;color:var(--ada-pink,#d51a5c)}
+#editorHeader #monitorChip .lmRates{
+ grid-area:1/2/3/3;display:grid;grid-template-columns:11px 1fr;column-gap:3px;
+ align-items:center;line-height:12px;padding-left:5px;border-left:1px solid var(--line)
+}
+#monitorChip .lmRates svg{width:11px;height:11px;stroke-width:2.8;color:#bd1251}
+#monitorChip .lmRates svg:last-of-type{color:#6042a7}
+#monitorChip .lmRates b{font-weight:550;text-align:right;font-size:10px}
+@media(max-width:1330px){
+ #editorHeader .documentActions #monitorChip{grid-template-columns:56px}
+ #editorHeader #monitorChip .lmRates{display:none}
+}
+@media(max-width:990px){
+ #editorHeader .documentActions #monitorChip{grid-template-columns:36px;padding-inline:4px}
+ #editorHeader #monitorChip .lmReadout{font-size:0;justify-content:center}
+ #editorHeader #monitorChip .lmReadout b{font-size:10px}
+}
+@media(max-width:550px){
+ #editorHeader .documentActions{display:flex}
+}
+@media print{#editorHeader #monitorChip{display:none!important}}
+
 /* A movable instrument stays usable while typing or running a proof. */
 #labMonitor{
- --lm-cpu:#62efd0;--lm-sent:#ff97cb;--lm-received:#8ac8ff;--lm-dim:#aac0cc;
+ --lm-cpu:#ff80b5;--lm-sent:#ff80b5;--lm-received:#bbaaff;--lm-dim:#c2bdd9;
  position:fixed;z-index:1450;right:18px;top:142px;width:min(365px,calc(100vw - 12px));
  max-height:calc(100dvh - 12px);overflow:auto;overscroll-behavior:contain;
- background:radial-gradient(ellipse at 0 0,#154354,transparent 65%),#102331;
- color:#f7faff;box-shadow:0 18px 46px #041b3040,0 2px 7px #041b3030;
- border:1px solid #294959;border-radius:17px;box-sizing:border-box;
+ background:radial-gradient(ellipse at 0 0,#322054,transparent 65%),#0a0733;
+ color:#fffbfe;box-shadow:0 18px 46px #170d3240,0 2px 7px #170d3230;
+ border:1px solid #463364;border-radius:17px;box-sizing:border-box;
  font:500 12px/1.35 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
  font-variant-numeric:tabular-nums;letter-spacing:0;color-scheme:dark
 }
@@ -2662,35 +2698,35 @@ footer :is(#saveStatus,#location,#shortcut,#engine){min-width:0;text-overflow:el
 #labMonitor .lmRow{justify-content:space-between}
 #labMonitor .lmTop{
  position:sticky;top:0;z-index:1;touch-action:none;user-select:none;cursor:grab;
- background:#102735;border-bottom:1px solid #ffffff14;padding:10px 12px 10px 16px;
+ background:#171143;border-bottom:1px solid #ffffff14;padding:10px 12px 10px 16px;
  font-size:15px;gap:5px
 }
 #labMonitor .lmTop:active{cursor:grabbing}
 #labMonitor .lmSignal{display:flex;color:var(--lm-cpu);margin-right:3px}
 #labMonitor .lmSignal svg{width:21px;height:21px}
 #labMonitor .lmLive{color:var(--lm-cpu);font-size:11px;margin:0 auto 0 5px;display:flex;align-items:center;gap:6px}
-#labMonitor .lmLive:before{content:"";width:6px;height:6px;background:currentColor;border-radius:50%;box-shadow:0 0 8px #62efd08c}
+#labMonitor .lmLive:before{content:"";width:6px;height:6px;background:currentColor;border-radius:50%;box-shadow:0 0 8px #ff80b58c}
 #labMonitor button{
  cursor:pointer;display:inline-flex;align-items:center;justify-content:center;flex:none;box-sizing:border-box;
- color:#c9dce3;background:none;box-shadow:none;border:none;outline-offset:1px;border-radius:7px;
+ color:#dfdaef;background:none;box-shadow:none;border:none;outline-offset:1px;border-radius:7px;
  height:27px;min-width:27px;padding:3px;font:600 11px system-ui
 }
 #labMonitor button:hover,#labMonitor [data-id=info][aria-expanded=true]{background:#ffffff1a;color:white}
 #labMonitor button:focus-visible{outline:2px solid var(--lm-cpu)}
 #labMonitor .lmBody{padding:15px 18px 7px}
 #labMonitor .lmHeading{font-size:13px;color:white;gap:2px}
-#labMonitor .lmTabs{margin-left:auto;display:flex;border-radius:8px;padding:2px;background:#03192480}
+#labMonitor .lmTabs{margin-left:auto;display:flex;border-radius:8px;padding:2px;background:#08052280}
 #labMonitor .lmTabs button{height:23px;padding:2px 9px}
-#labMonitor .lmTabs button[aria-pressed=true]{background:#305265;color:#fff}
-#labMonitor [data-id=details]{font-size:12px;line-height:1.55;padding:10px 11px;margin:8px 0;background:#071d29aa;border-radius:8px;color:#cde3ec}
+#labMonitor .lmTabs button[aria-pressed=true]{background:#56346d;color:#fff}
+#labMonitor [data-id=details]{font-size:12px;line-height:1.55;padding:10px 11px;margin:8px 0;background:#090829aa;border-radius:8px;color:#e1dcec}
 #labMonitor .lmMetric{margin-top:4px;color:var(--lm-dim);text-align:right}
-#labMonitor .lmMetric b{font-weight:500;color:#edf7fb}
-#labMonitor output{display:block;color:#f5fcff;line-height:1.22;font-size:24px;font-weight:600;letter-spacing:-.035em}
+#labMonitor .lmMetric b{font-weight:500;color:#f7effc}
+#labMonitor output{display:block;color:#fffbff;line-height:1.22;font-size:24px;font-weight:600;letter-spacing:-.035em}
 #labMonitor output[data-id=cpu]{font-size:42px;color:var(--lm-cpu)}
 #labMonitor .lmPlot{position:relative;margin:6px 0 3px;
  background:repeating-linear-gradient(90deg,#ffffff0b 0 1px,transparent 1px 16.666%)}
 #labMonitor .lmPlot svg{width:100%;height:68px;display:block;overflow:visible}
-#labMonitor .lmPlot span{position:absolute;top:3px;left:3px;font-size:10px;color:var(--lm-dim);text-shadow:1px 1px #102331}
+#labMonitor .lmPlot span{position:absolute;top:3px;left:3px;font-size:10px;color:var(--lm-dim);text-shadow:1px 1px #0a0733}
 #labMonitor .lmSub,#labMonitor [data-id=session]{color:var(--lm-dim);font-size:11px}
 #labMonitor .lmServer{margin-top:16px;padding-top:15px;border-top:1px solid #ffffff25}
 #labMonitor .lmVolumes{display:grid;grid-template-columns:1fr 1fr;margin:12px 0 9px}
@@ -2698,7 +2734,7 @@ footer :is(#saveStatus,#location,#shortcut,#engine){min-width:0;text-overflow:el
 #labMonitor .lmChannel b{font-size:12px;gap:3px}
 #labMonitor .sent{color:var(--lm-sent)}
 #labMonitor .received{color:var(--lm-received);padding-left:16px;border-left:1px solid #ffffff20}
-#labMonitor .lmFoot{color:#c8dce6;font-size:11px;margin-top:10px;padding-top:5px;border-top:1px solid #ffffff18}
+#labMonitor .lmFoot{color:#d8d2eb;font-size:11px;margin-top:10px;padding-top:5px;border-top:1px solid #ffffff18}
 #labMonitor [data-id=mini]{display:none}
 #labMonitor.lmCompact .lmBody,#labMonitor.lmCompact .lmLive,#labMonitor.lmCompact strong{display:none}
 #labMonitor.lmCompact [data-id=mini]{display:block;white-space:pre-wrap;font-size:12px;margin-right:auto}
@@ -2709,9 +2745,9 @@ footer :is(#saveStatus,#location,#shortcut,#engine){min-width:0;text-overflow:el
 }
 @media print{#labMonitor{display:none!important}}
 #labMonitor .lmPlot svg{cursor:crosshair}
-#labMonitor .lmProbe{position:absolute;inset:0 auto 0 0;border-left:1px solid #def7fd99;pointer-events:none}
-#labMonitor .lmProbe b{position:absolute;top:6px;left:3px;background:#031927ed;color:white;
- padding:4px 7px;font-size:10px;white-space:pre;border-radius:5px;box-shadow:0 1px 6px #00162455}
+#labMonitor .lmProbe{position:absolute;inset:0 auto 0 0;border-left:1px solid #e8e1ff99;pointer-events:none}
+#labMonitor .lmProbe b{position:absolute;top:6px;left:3px;background:#130d34ed;color:white;
+ padding:4px 7px;font-size:10px;white-space:pre;border-radius:5px;box-shadow:0 1px 6px #0a072a55}
 #labMonitor .lmProbe.lmFlip b{left:auto;right:4px}
 </style>
 <style data-editor-only>
@@ -5636,8 +5672,9 @@ dialog.leoFitchDialog::backdrop{background:#10203366;backdrop-filter:blur(3px)}
 .fitchLegend .leoKey:before{width:7px;height:7px;border-radius:50%;background:currentColor;border:0}
 .fitchLegend .leoExpression,.fitchStep[data-origin=user] .fitchSentence .leoReading,
 .fitchStep[data-origin=user] .fitchSentence .leoReading :is(.visualFormula,.punct,.op){color:var(--leo-expression)}
+.fitchStep[data-origin=user] .fitchSentence .leoReading .inferenceWord{color:var(--leo-expression)!important}
 .fitchLegend .leoInstruction,
-.fitchStep[data-origin=user] .fitchSentence .leoReading :is(.kw,.proofWord,.inferenceWord,.ref,.citation,.stepNumber,.lineName,.label,.leoInstruction){color:var(--leo-instruction)!important}
+.fitchStep[data-origin=user] .fitchSentence .leoReading :is(.kw,.proofWord,.ref,.citation,.stepNumber,.lineName,.label,.leoInstruction){color:var(--leo-instruction)!important}
 .fitchLegend .leoIgnored,.fitchStep[data-origin=user] .fitchSentence .leoReading.leoIgnored,
 .fitchStep[data-origin=user] .fitchSentence .leoReading .leoIgnored{color:var(--leo-ignored)!important}
 
@@ -141686,7 +141723,7 @@ function upgradeDisplayImports(list){
 // Formula notation is inherited by profile. The numeric field survives
 // only as a compatibility hint for older editions of the Lab.
 const manuscriptWriters=Object.freeze({
- leo:{name:'Leo',proofEnd:'square',lang:'en',notation:3,help:'Leo keeps your wording. When he writes, he omits repeated inputs, specialisations and part numbers. He numbers sections and items within each section.',sample:'Suppose that P. By Lemma 2, we obtain Q.',
+ leo:{name:'Leo',proofEnd:'square',lang:'en',notation:3,help:'Leo keeps your wording and your choice of words or symbols for quantifiers and connectives. When he writes, he omits repeated inputs, specialisations and part numbers. He numbers sections and items within each section.',sample:'Suppose that P. By Lemma 2, we obtain Q.',
    implicit:{enabled:true,exceptTokens:[]},
    reading:{showSpecialisations:false,showPartNumbers:false,showTheoryNumbers:false,
      numberSections:true,numberSubsections:false,nestItemNumbers:true},
@@ -141756,7 +141793,7 @@ function readWriterSettings(result,data){
  // proof text, or as a way to bypass the reader or change a verdict.
  if(data.leoAuthored&&typeof data.leoAuthored==='object'){
    const entries=Object.entries(data.leoAuthored).filter(([pos,key])=>
-     /^(?:0|[1-9][0-9]{0,8})$/.test(pos)&&typeof key==='string'&&/^[a-z0-9]{1,8}\.[a-z0-9]{1,8}$/.test(key));
+     /^(?:0|[1-9][0-9]{0,8})$/.test(pos)&&typeof key==='string'&&/^(?:notation:)?[a-z0-9]{1,8}\.[a-z0-9]{1,8}$/.test(key));
    if(entries.length)result.leoAuthored=Object.fromEntries(entries)
  }
  const id=manuscriptWriter(data);
@@ -141801,13 +141838,18 @@ function leoWordingKey(step){
  }
  return (h>>>0).toString(36)+'.'+(b>>>0).toString(36)
 }
-function leoAuthored(unit,entries=active.displays?.leoAuthored){
+// A user can change a formula inside generated prose. In that case keep
+// the author's notation without revealing the underlying proof command.
+function manuscriptAuthorship(unit,entries=active.displays?.leoAuthored){
  const key=entries?.[unit?.from??unit?.line?.from];
- return !!key&&key===leoWordingKey(unit)
+ if(!key||!unit)return;
+ const fingerprint=leoWordingKey(unit);
+ if(key===fingerprint)return 'words';
+ if(key==='notation:'+fingerprint)return 'notation'
 }
-function leoKeepsWords(group,step){
+function leoKeepsWords(group,step,authorship=manuscriptAuthorship(step)){
  if(!step||active.displays?.writer!=='leo')return false;
- if(step.compound||leoAuthored(step))return true;
+ if(step.compound||authorship==='words')return true;
  if(!group?.leo)return false;
  return group.manualDepth||step.argumentProse||step.argumentContinuation||
    !!step.stamp&&!!active.displays.leoWording?.[step.stamp]&&
@@ -142062,7 +142104,7 @@ function copyDisplays(data){
  }
  return copy
 }
-function hasDisplays(data){return data&&(!!data.depthClasses||!!data.observationUses||data.groupedConjunction===true||[1,2,3].includes(data.logicConvention)||data.definitionParagraphs||!!data.localGraphs||!!data.dependence||!!data.clusterDependence||!!data.subclusterDependence||!data.enabled||data.showSpecialisations===false||data.showPartNumbers===false||data.showTheoryNumbers===false||!!data.numberSections||!!data.numberSubsections||!!data.nestItemNumbers||!!data.headingLevels||!!data.textSize||!!data.renderAll||!!data.textStyles||!!data.latexUnpinned?.length||!!data.implicitPremises?.length||data.entries.length>0||!!data.explanations?.length)}
+function hasDisplays(data){return data&&(!!data.depthClasses||!!data.observationUses||data.groupedConjunction===true||[1,2,3].includes(data.logicConvention)||!!data.leoAuthored||data.definitionParagraphs||!!data.localGraphs||!!data.dependence||!!data.clusterDependence||!!data.subclusterDependence||!data.enabled||data.showSpecialisations===false||data.showPartNumbers===false||data.showTheoryNumbers===false||!!data.numberSections||!!data.numberSubsections||!!data.nestItemNumbers||!!data.headingLevels||!!data.textSize||!!data.renderAll||!!data.textStyles||!!data.latexUnpinned?.length||!!data.implicitPremises?.length||data.entries.length>0||!!data.explanations?.length)}
 function saveDisplays(data=active.displays){
  const next=displayData(data);
  if(!next){
@@ -142273,7 +142315,7 @@ function later(){
  clearTimeout(saveTimer);pendingSave=true;$('#saveStatus').textContent='Editing…';
  const writing=savingFiles.get(active.id);
  if(writing){writing.allowSave=true;$('#saveTheory').disabled=false}
- saveTimer=setTimeout(()=>save(),350)
+ saveTimer=setTimeout(saveAfterTyping,350)
 }
 function flushDraft(){
  commitInput();
@@ -149141,7 +149183,9 @@ function leoFitchMarks({text,marks,ink:{step,result},leoOffset=at=>at}){
  return marks.concat(extra)
 }
 function leoFitchSpans(text,marks,env,step){
- return leoSeparatedSpans(text,marks,env,leoKeepsWords(null,step)?leoLiteralSpans:readerSpans)
+ const group=structure(editor.state.doc).rows[step.physical]?.paragraph;
+ const keep=manuscriptAuthorship(step)||leoKeepsWords(group,step);
+ return leoSeparatedSpans(text,marks,env,keep?leoLiteralSpans:readerSpans)
 }
 
 // Keep the original checker addresses, citation scope and argument object.
@@ -149387,7 +149431,9 @@ function nbLeoRoles(scope,row){
      marks.push({...m,from:m.from+skip,to:m.to+skip});
    for(const {from,to,cls} of marks){
      if(cls==='leoIgnored')roles.fill(3,base+from,base+to);
-     else if(/\b(?:kw|proofWord|inferenceWord|ref|citation|stepNumber|lineName|label|leoInstruction)\b/.test(cls))
+     // An inference word (e.g. "or") belongs to the assertion. Only
+     // mark it green if the clause reader also marks an instruction.
+     else if(/\b(?:kw|proofWord|ref|citation|stepNumber|lineName|label|leoInstruction)\b/.test(cls))
        roles.fill(2,base+from,base+to)
    }
  }
@@ -149654,7 +149700,7 @@ class TheoremBadge extends WidgetType{
      if(!b||!node.isConnected)return;
      const doc=view.state.doc,r=structure(doc).rows[i];
      if(!proofClaim(r))return;
-     if(b===action&&b.dataset.state!=='confirmed'){requestOneProof(i);return}
+     if(b===action&&(b.dataset.state!=='confirmed'||draftNeedsCheck(i))){requestOneProof(i);return}
      if(b.hasAttribute('aria-expanded')){
        const keyboard=document.activeElement===b;
        changeFold(view,i+1);
@@ -149857,7 +149903,7 @@ function markAwaitingCheck(items,state='unchecked',parents=[]){
      if(origin!==true)putStrategy(view,u.index,origin)
    }
  }
- invalidateProofs(view,affected);
+ suspendProofDependents(view,affected);
  for(const i of affected)view.states[i]=state;
  if(parents.length){
    const claims=new Set(parents.map(t=>t.claim));
@@ -150002,13 +150048,180 @@ function theoremBadgeSet(rows,folds,verdicts,doc){
  }
  return {verdicts,decorations:Decoration.set(items)}
 }
+// A draft holds the last displayed verdicts, never proof evidence. The
+// checker, exports and saves continue to use the exact current document.
+function draftBadges(current,tr,rows,folds){
+ if(applying||running||queued||!current.verdicts.length||
+    proofRecord?.owner!==active||proofRecord.importSet!==importSet)return;
+ const paper=languageMode==='notebook';
+ if(paper&&!nbInput(tr)&&!notebook?.edit&&!tr.isUserEvent('undo')&&!tr.isUserEvent('redo'))return;
+ if(!paper&&(languageMode!=='source'||!tr.isUserEvent('input')&&!tr.isUserEvent('delete')&&
+    !tr.isUserEvent('undo')&&!tr.isUserEvent('redo')))return;
+ // A paragraph can span many physical lines and nested subarguments.
+ // Only hold an edit confined to the same attached proof on both sides.
+ const before=tr.startState.doc,after=tr.newDoc,old=structure(before).rows;
+ const offset=after.lines-before.lines;
+ let group;
+ tr.changes.iterChangedRanges((a,b,c,d)=>{
+   const prev=old[before.lineAt(a).number-1]?.paragraph,next=rows[after.lineAt(c).number-1]?.paragraph;
+   if(!prev?.attached||!next?.attached||prev.claim!==next.claim||prev.start!==next.start||
+      prev.end+offset!==next.end||before.lineAt(b).number-1>prev.end||after.lineAt(d).number-1>next.end||
+      group!==undefined&&group!==next)group=null;
+   else group=next
+ });
+ if(!group||!current.verdicts[group.claim])return;
+ if(!paper&&old[before.lineAt(tr.startState.selection.main.head).number-1]?.paragraph?.claim!==group.claim)return;
+ const prev=current.draft;
+ const draft={paper,claim:group.claim,start:group.start,end:group.end,
+   prior:prev&&prev.claim!==group.claim?before:prev?.prior};
+ if(!offset)return {draft,verdicts:current.verdicts,decorations:current.decorations.map(tr.changes)};
+ const verdicts=moveDraftBadges(current.verdicts,group.end,offset);
+ return {...theoremBadgeSet(rows,folds,verdicts,after),draft}
+}
+function moveDraftBadges(verdicts,end,delta){
+ if(!delta||verdicts.length<=end-delta+1)return verdicts;
+ const moved=verdicts.slice(0,end-delta+1);
+ moved.length=end+1;
+ return moved.concat(verdicts.slice(end-delta+1))
+}
+function insideProofDraft(draft){
+ if(draft.paper!==(languageMode==='notebook'))return false;
+ const line=draft.paper?notebook?.edit?.key:checkCaretLine();
+ return Number.isInteger(line)&&line>=draft.start&&line<=draft.end
+}
+// Let a move between two fields of the same proof finish before reading
+// the destination. Never run the projection in an input or blur handler.
+let draftJob;
+const draftUpdate=StateEffect.define();
+function scheduleProofExit(){
+ if(!editor)return;
+ const draft=editor.state.field(theoremBadges,false)?.draft;
+ if(!draft||draftJob?.draft===draft)return;
+ const doc=editor.state.doc,owner=active,imports=importSet;
+ const job=draftJob={draft};
+ function current(){
+   return draftJob===job&&active===owner&&importSet===imports&&editor.state.doc===doc&&
+     editor.state.field(theoremBadges).draft===draft
+ }
+ function finish(){
+   if(!current())return;
+   draftJob=null;
+   if(running||queued)return;
+   if(insideProofDraft(draft)){
+     // The next proof was edited before the previous idle task ran.
+     // Publish only the snapshot taken between the two edits.
+     if(!draft.prior)return;
+     const prior=editProofView(draft.prior,structure(draft.prior).rows);
+     const verdicts=moveDraftBadges(savedVerdicts(prior),draft.end,doc.lines-draft.prior.lines);
+     editor.dispatch({effects:draftUpdate.of(verdicts)});
+     return
+   }
+   const view=currentProofView();
+   if(!view)return;
+   showProofView(view);
+   if(autoRecheckEnabled()&&!running&&!queued&&!confirmedManuscript())checkAfterEdit()
+ }
+ queueMicrotask(()=>{
+   if(!current())return;
+   if(!draft.prior&&insideProofDraft(draft)){draftJob=null;return}
+   whenProofIdle(doc,current,finish)
+ })
+}
+function draftNeedsCheck(i){
+ if(!editor.state.field(theoremBadges).draft)return false;
+ const view=currentProofView(),unit=view?.layout.units.find(u=>u.claim===i);
+ return !!unit&&view.states[unit.index]!=='confirmed'
+}
+
+// Large papers can have thousands of lines. Compare their existing text
+// indexes and traverse numeric citation edges off the input thread. Never
+// send a proof request, parse the other arguments or read worker evidence.
+const draftComparisons=new WeakMap(),draftTasks=new WeakMap();
+function draftComparison(base,layout){
+ const cached=draftComparisons.get(layout);
+ if(cached?.previous===base.layout&&cached.children===base.children){
+   draftComparisons.delete(layout);
+   return cached.diff
+ }
+ return compareLocal(base.layout,layout)
+}
+function draftIndex({plan,units,owner,meta}){
+ const rows=[];
+ for(const u of units){
+   const {stamp,name,cmd,waiting,depth,hidden,root}=meta[u.claim];
+   rows[u.claim]={stamp,name,cmd,waiting,depth,hidden,root}
+ }
+ return {plan:{lines:plan.lines,numbers:plan.numbers},owner,meta:rows,
+   units:units.map(({index,head,body,kind,claim})=>({index,head,body,kind,claim}))}
+}
+function compareDraft(doc){
+ const base=proofRecord?.base;
+ if(doc.lines<120||!base||proofRecord.doc===doc||editViews.get(doc)?.base===base||!leoArgumentInput())return;
+ const layout=leoDisplayLayout(structure(doc).rows);
+ if(!layout.paper)return;
+ const {layout:previous,children}=leoDisplayBase(base,layout);
+ if(draftTasks.has(layout))return draftTasks.get(layout);
+ const task=new Promise(resolve=>{
+   let worker,url,timeout;
+   function stop(){
+     clearTimeout(timeout);
+     worker?.terminate();
+     if(url)URL.revokeObjectURL(url);
+     resolve()
+   }
+   const source=[theoryHeading,localReferences,localPairs,compareLocal,reach].join('\n')+
+     '\nonmessage=({data:{previous,layout,children}})=>{'+
+     'const diff=compareLocal(previous,layout);'+
+     'if(!diff.removed.size&&!diff.statements.size&&previous.units.length===layout.units.length)'+
+     'diff.affected=reach(children,diff.proofs);postMessage(diff)}';
+   try{
+     url=URL.createObjectURL(new Blob([source],{type:'text/javascript'}));
+     worker=new Worker(url);
+     worker.onmessage=({data:diff})=>{
+       if(proofRecord?.base===base&&doc===editor.state.doc)
+         draftComparisons.set(layout,{previous,children,diff});
+       stop()
+     };
+     worker.onerror=e=>{e.preventDefault();stop()};
+     worker.onmessageerror=stop;
+     timeout=setTimeout(stop,1800);
+     worker.postMessage({type:'proof-draft-comparison',previous:draftIndex(previous),layout:draftIndex(layout),children})
+   }catch{stop()}
+ });
+ draftTasks.set(layout,task);
+ return task
+}
+function whenProofIdle(doc,current,finish){
+ const idle=fn=>window.requestIdleCallback?requestIdleCallback(fn,{timeout:300}):setTimeout(fn,16);
+ idle(()=>{
+   if(!current())return;
+   const task=compareDraft(doc);
+   if(task)task.then(()=>idle(()=>{if(current())finish()}));
+   else finish()
+ })
+}
+function saveAfterTyping(){
+ if(!editor?.state.field(theoremBadges,false)?.draft){save();return}
+ const id=saveTimer,doc=editor.state.doc,owner=active;
+ whenProofIdle(doc,()=>id===saveTimer&&pendingSave&&active===owner&&editor.state.doc===doc,()=>save())
+}
+
 const theoremBadges=StateField.define({
  create:state=>theoremBadgeSet(structure(state.doc).rows,foldedRanges(state),[]),
  update(current,tr){
    const checked=tr.effects.find(e=>e.is(proofVerdicts));
    const folds=foldedRanges(tr.state);
+   const pending=tr.effects.find(e=>e.is(draftUpdate));
+   if(pending&&current.draft&&!checked&&!tr.docChanged){
+     const rows=structure(tr.newDoc).rows;
+     return {...theoremBadgeSet(rows,folds,pending.value,tr.newDoc),draft:{...current.draft,prior:null}}
+   }
    if(!tr.docChanged&&!checked&&folds===foldedRanges(tr.startState)&&!tr.effects.some(e=>e.is(visualRefresh)))return current;
    const rows=(tr.docChanged?changedStructure(tr):structure(tr.newDoc)).rows;
+   if(!checked&&tr.docChanged){
+     const held=draftBadges(current,tr,rows,folds);
+     if(held)return held
+   }
    let verdicts=checked?checked.value:current.verdicts;
    if(tr.docChanged&&!checked&&verdicts.length&&!metadataOnly(tr)){
      const moves=commentMove(tr);
@@ -150017,7 +150230,7 @@ const theoremBadges=StateField.define({
        verdicts=[];
        for(const [from,to] of moves)if(saved[from])verdicts[to]=saved[from]
      }else if(proofRecord?.owner===active&&proofRecord.importSet===importSet&&
-              verdicts.some(v=>v?.state==='confirmed')){
+              verdicts.some(v=>v?.state==='confirmed'||v?.state==='dependent')){
        if(nbHistoryStates.has(tr))
          return {verdicts,decorations:current.decorations.map(tr.changes)};
        verdicts=savedVerdicts(editProofView(tr.newDoc,rows))
@@ -150032,7 +150245,9 @@ const theoremBadges=StateField.define({
        })
      }
    }
-   return theoremBadgeSet(rows,folds,verdicts,tr.newDoc)
+   const next=theoremBadgeSet(rows,folds,verdicts,tr.newDoc);
+   if(current.draft&&!checked&&!tr.docChanged)next.draft=current.draft;
+   return next
  },
  provide:f=>EditorView.decorations.from(f,value=>value.decorations)
 });
@@ -150802,9 +151017,22 @@ function rewriteWithLeo(){
 
 // Restore authorship with the same undo event as the corresponding text.
 const leoRestoreWords=StateEffect.define();
+// In a burst CodeMirror can ask for an inverse while building the next
+// word's state, before dispatch, or after the whole batch is committed.
+// Share one snapshot per transaction and fill it in commit order. Never
+// retain the transaction or the document in the undo history.
+const leoWordSnapshots=new WeakMap();
+function leoBeforeEdit(tr){
+ let snapshot=leoWordSnapshots.get(tr);
+ if(!snapshot){
+   snapshot={owner:active.id,words:active.displays.leoAuthored};
+   leoWordSnapshots.set(tr,snapshot)
+ }
+ return snapshot
+}
 const leoWordHistory=invertedEffects.of(tr=>{
- if(!tr.docChanged||!active?.displays||!leoArgumentInput()&&!active.displays.leoAuthored)return [];
- return [leoRestoreWords.of({owner:active.id,words:active.displays.leoAuthored})]
+ if(!tr.docChanged||!active?.displays)return [];
+ return [leoRestoreWords.of(leoBeforeEdit(tr))]
 });
 
 class LineNo extends GutterMarker{
@@ -153808,21 +154036,37 @@ function leoRewriteOptions(){
  }}
 }
 
+// Look at the changed characters, not just the command at the start of
+// the step. Typing the last letter of "iff" counts, renaming x in ∀(x)
+// does not. Delimiters and punctuation belong to the layout, not to the
+// choice between a word and a symbol.
+function editedLogic(text,from=0,to=text.length){
+ if(to<=from)return false;
+ for(const token of text.matchAll(manuscriptLogicTokens)){
+   if(token.index>=to)break;
+   if(token.index+token[0].length>from&&/^[a-z∀∃¬∧∨⇒⇔⊤⊥]/i.test(token[0]))return true
+ }
+ return false
+}
+
 // Human input is read, never composed. Positions move with the manuscript,
 // including when earlier steps change number. A matching source fingerprint
 // prevents a replacement proof inheriting the old proof's presentation.
 function leoRememberInput(tr){
  const settings=active.displays,prior=settings.leoAuthored;
- if(!leoArgumentInput()&&!prior)return;
+ leoBeforeEdit(tr).words=prior;
  const restore=tr.effects.findLast(e=>e.is(leoRestoreWords)&&e.value.owner===active.id);
  if(restore){
    if(restore.value.words)settings.leoAuthored=restore.value.words;
    else delete settings.leoAuthored;
    return
  }
- const written=leoArgumentInput()&&(nbInput(tr)||
-   ['input.type','input.complete','input.paste','input.drop','input.leoRewrite','input.expressionTree','delete']
-     .some(event=>tr.isUserEvent(event)));
+ // Match actual input events, never engine insertions such as
+ // input.compute or input.proof. The rewrite chooser commits the precise
+ // reading that was previewed, including any author-supplied notation.
+ const written=nbInput(tr)||tr.annotation(Transaction.userEvent)==='input'||
+   ['input.type','input.complete','input.paste','input.drop','input.replace','input.leoRewrite','input.expressionTree','delete']
+     .some(event=>tr.isUserEvent(event));
  if(!written&&!prior)return;
  const entries={},changes=tr.changes,doc=tr.newDoc,before=tr.startState.doc;
  for(const [pos,key] of Object.entries(prior||{})){
@@ -153831,11 +154075,11 @@ function leoRememberInput(tr){
    if(start<doc.length&&changes.mapPos(+pos+1,-1)>start)entries[start]=key
  }
  if(written){
-   const {rows}=structure(doc),old=structure(before).rows;
+   const {rows}=changedStructure(tr),old=structure(before).rows;
    const rewrite=tr.isUserEvent('input.leoRewrite');
-   const remember=unit=>{
+   const remember=(unit,notationOnly=false)=>{
      if(!unit.comment&&!unit.argumentMarker&&unit.cmd!=='qed'&&!unit.cluster)
-       entries[unit.from??unit.line.from]=leoWordingKey(unit)
+       entries[unit.from??unit.line.from]=(notationOnly?'notation:':'')+leoWordingKey(unit)
    };
    changes.iterChangedRanges((a,b,from,to)=>{
      const last=doc.lineAt(to).number;
@@ -153855,18 +154099,27 @@ function leoRememberInput(tr){
            delete entries[start];continue
          }
          const past=previous.steps?.find(s=>s.from<=a&&s.to>=a)??(!previous.paragraph&&previous);
+         const text=unit.raw??row.line.text;
+         let notationOnly=false;
          if(past){
-           const text=unit.raw??row.line.text,was=past.raw??previous.line.text;
+           const was=past.raw??previous.line.text;
            // A newline next to a generated sentence is not a rewrite.
            if(was===text&&a===b)continue;
-           // Keep the already printed words when just the formula inside
-           // a generated sentence is edited. Newly typed prose owns its
-           // wording from the first character, even before it has a stamp.
-           if(!leoKeepsWords(previous.paragraph,past)&&past.cmd===unit.cmd&&
-              a>(past.from??previous.line.from)&&b<(past.to??previous.line.to)&&
-              was.split(/\s/,1)[0]===text.split(/\s/,1)[0])continue
+           const origin=past.from??previous.line.from,owner=manuscriptAuthorship(past,prior);
+           if(!owner&&!leoKeepsWords(previous.paragraph,past)&&past.cmd===unit.cmd&&
+              a>origin&&b<(past.to??previous.line.to)&&
+              was.split(/\s/,1)[0]===text.split(/\s/,1)[0]){
+             // Preserve a generated introduction on a formula edit. If
+             // the author chose a connective or binder, pin the notation
+             // independently of the introduction (e.g. "Thus ...").
+             if(!editedLogic(text,from-start,to-start)&&!editedLogic(was,a-origin,b-origin))continue;
+             notationOnly=true
+           }else if(owner==='notation'&&a>origin&&past.cmd===unit.cmd)notationOnly=true
          }
-         remember(unit)
+         // Track notation even when the author is using an older writer
+         // or selects Leo only after entering a formula.
+         if(!leoArgumentInput()&&!editedLogic(text))continue;
+         remember(unit,notationOnly)
        }
      }
    })
@@ -154122,13 +154375,14 @@ function edited(update){
    })
  }
  if(theoremPunctuation(update,after))return;
+ const holding=update.state.field(theoremBadges).draft;
  queueProofRefresh(update);
  trackRequests(update,after);
  leoQueueReading(update,after);
  trackProofEdits(update,after,cut);
  trackTheoremPeriod(update,after,cut);
  completeConclusion(update,after);
- if(!applying&&!running?.plan&&!running?.proposal&&!running?.polish&&!running?.batch&&!forceRequest?.batch&&!creation&&localEdit(update,after))return;
+ if(!applying&&!running?.plan&&!running?.proposal&&!running?.polish&&!running?.batch&&!forceRequest?.batch&&!creation&&!holding&&localEdit(update,after))return;
  if(!applying&&!running?.plan&&cut===Infinity){
    if(lastResult){
      const {rows,meta}=lastResult;
@@ -154142,7 +154396,7 @@ function edited(update){
  }
  showProofProgress();
  revision++;clearProof('Edited',cut,after);clearTimeout(autoTimer);
- if(autoRecheckEnabled()&&!applying){
+ if(!holding&&autoRecheckEnabled()&&!applying){
    autoTimer=setTimeout(checkAfterEdit,notebookTyping(update)?540:180);
    if(!running&&!queued)$('#stopCompute').disabled=editor.state.field(verification)?.phase!=='checking'
  }
@@ -156689,6 +156943,10 @@ function writerBoundSpelling(earlier,closing,protectedNames=new Set()){
  return result
 }
 
+// Use the same word boundaries for notation edits and writer output.
+// matchAll gives each scan its own cursor, including during a preview.
+const manuscriptLogicTokens=/[\x01()[\]{}⟨⟩:;,.∀∃¬∧∨⇒⇔⊤⊥]|(?<![\p{L}\p{M}\p{N}_])(?:it\s+is\s+(?:false|not\s+true)\s+that|for\s+(?:any|all|some)|there\s+(?:is\s+some|exists|does\s+not\s+exist)|we\s+have|such\s+that|is\s+false|if|then|iff|implies|and|or|truth|true|false|contradiction)(?![\p{L}\p{M}\p{N}_])/giu;
+
 function logicalNotation(text,masked,marks,env,unit){
  const leo=env.writer==='leo',iris=env.writer==='iris';
  const grouped=env.groupedConjunction===true;
@@ -156723,7 +156981,6 @@ function logicalNotation(text,masked,marks,env,unit){
  const native=new Set();
  for(const token of env.firstOrder||[])native.add(displayName(token));
  for(const token of ['⊤','⊥'])if(!env.tokens.includes(token))native.add(token);
- const lex=/[\x01()[\]{}⟨⟩:;,.∀∃¬∧∨⇒⇔⊤⊥]|(?<![\p{L}\p{M}\p{N}_])(?:it\s+is\s+(?:false|not\s+true)\s+that|for\s+(?:any|all|some)|there\s+(?:is\s+some|exists|does\s+not\s+exist)|we\s+have|such\s+that|is\s+false|if|then|iff|implies|and|or|truth|true|false|contradiction)(?![\p{L}\p{M}\p{N}_])/giu;
  const close={'(':')','[':']','{':'}','⟨':'⟩'};
  let list=[],start=0,opaque=0;
  function literal(stop){
@@ -156737,7 +156994,7 @@ function logicalNotation(text,masked,marks,env,unit){
    if(list.length)clauses.push(list);
    list=[]
  }
- for(const m of clean.matchAll(lex)){
+ for(const m of clean.matchAll(manuscriptLogicTokens)){
    const raw=m[0],from=m.index,to=from+raw.length;
    if(raw==='['){opaque++;continue}
    if(opaque){if(raw===']')opaque--;continue}
@@ -158409,7 +158666,9 @@ function leoSeparatedSpans(text,marks,env,readSpan){
 }
 
 function readerSpans(text,marks,env,declaration=false,unit){
- if(env?.writer==='leo'&&unit&&!declaration&&leoKeepsWords(unit.rows[unit.i]?.paragraph,unit.step||unit.rows[unit.i]))
+ const subject=unit&&(unit.step||unit.rows[unit.i]);
+ const authorship=manuscriptAuthorship(subject);
+ if(env?.writer==='leo'&&subject&&!declaration&&leoKeepsWords(unit.rows[unit.i]?.paragraph,subject,authorship))
    return unit.step?leoSeparatedSpans(text,unit.step.unread?leoPaperMarks(text,marks,env):marks,env,leoLiteralSpans):leoLiteralSpans(text,marks,env);
  const situation=unit&&env?.writer?writerSituation(unit,marks,env):null;
  if(env?.writer==='ada'&&unit)return situation?.native?[situation.native]:[];
@@ -158423,7 +158682,7 @@ function readerSpans(text,marks,env,declaration=false,unit){
  if(!env)return details;
  let edits=declaration?[]:premiseEdits(text,marks,env,null,unit?.step,unit?.rows?.[unit.i]?.paragraph).filter(e=>!details.some(d=>d.from<e.to&&e.from<d.to)).concat(details);
  let masked=expressionMask(text,marks);
- if(!declaration&&[1,2,3].includes(env.convention)){
+ if(!authorship&&!declaration&&[1,2,3].includes(env.convention)){
    const logic=logicalNotation(text,masked,marks,env,unit);
    if(logic.length){
      // In a symbolic subformula retain its binders. Elsewhere the existing
@@ -161281,6 +161540,7 @@ function extensions(){return [EditorState.transactionFilter.of(typeRankReference
    }
    if(languageMode==='notebook')notebookUpdate(update);
    if(update.selectionSet&&!update.docChanged&&running)cancelOtherAutoCheck(update.state);
+   if(update.selectionSet||update.docChanged||update.focusChanged)scheduleProofExit();
    if(update.docChanged)document.querySelector('.leoFitchDialog[open]')?.close();
    if(update.docChanged||update.selectionSet)chosenProof=null;
    listenForTheorem(update);
@@ -162868,6 +163128,12 @@ function packDisplayStatus(view,record){
  for(const u of units)for(const [j,k] of u.at.entries())
    if(/^(?:Prove|Compute|Similarly)\b/i.test(plan.lines[k]))commands.push([u.index,j,String(plan.numbers[k])]);
  const status={keys,declarations,local,commands,seal:proofFingerprint([record.seal,keys,declarations,local,commands])};
+ // Persist the distinction between a suspended confirmation and an
+ // unverified pending citation. Older records have no such confirmations.
+ if(view.suspended?.size){
+   status.suspended=[...view.suspended].filter(i=>view.states[i]==='dependent');
+   status.suspensionSeal=proofFingerprint([status.seal,status.suspended])
+ }
  const updated={...record,status};
  return headerJSON(updated).length<=2000000?updated:record
 }
@@ -162911,6 +163177,10 @@ function restoreDisplayStatus(view,record,fresh){
    if(i<states.length&&j<states.length)children[i].add(j)
  }
  for(const i of reach(graph,stale))if(i<states.length&&i<keys.length)changed.add(i);
+ if(portable&&sameContext&&sameSize&&Array.isArray(status.suspended)&&
+    status.suspensionSeal===proofFingerprint([status.seal,status.suspended])){
+   view.suspended=new Set(status.suspended.filter(i=>Number.isInteger(i)&&states[i]==='dependent'))
+ }
  invalidateProofs(view,changed);
  if(!sameContext)reviewInheritedUses(view,status.declarations);
  if(!portable||!record.replayLines||record.checkContext!==proofCheckContext(record.seal)||
@@ -162926,7 +163196,10 @@ function restoreDisplayStatus(view,record,fresh){
  }
  if(Object.keys(steps).length)view.replayLines=steps
 }
-function projectDisplayStatus(base,view,{matches}){
+function projectDisplayStatus(base,view,{matches,proofs,affected}){
+ // A proof may also have changed its closing boundary on the main thread.
+ if(affected)for(const i of proofs)if(!affected.has(i)){affected=null;break}
+ suspendProofDependents(view,proofs,affected);
  const steps={},prefixes=new Map();
  for(const [i,old] of matches){
    if(view.states[i]!=='confirmed')continue;
@@ -163008,7 +163281,8 @@ function newProofView(layout){
 }
 function invalidateProofs(view,changed){
  for(const i of reach(view.children,changed)){
-   if(view.states[i]==='dependent'&&!changed.has(i))continue;
+   if(view.states[i]==='dependent'&&!changed.has(i)&&!view.suspended?.has(i))continue;
+   view.suspended?.delete(i);
    if(view.states[i]&&view.states[i]!=='unchecked')view.states[i]='review'
  }
 }
@@ -163032,7 +163306,7 @@ function readProofView(layout,record){
  readOrigins(view,record,fresh);readStrategies(view,record);
  if(record.checkContext!==proofCheckContext(seal)){
    view.states=states.map(s=>['confirmed','invalid','dependent'].includes(s)?'review':s);
-   view.independent.clear();
+   view.independent.clear();view.suspended?.clear();
    for(const set of children)set.clear()
  }
  return view
@@ -163041,8 +163315,8 @@ function proofBoundaryChanged(a,b){
  return a?.closed!==b?.closed||!!a?.steps.some(s=>s.waiting&&!s.comment)!==!!b?.steps.some(s=>s.waiting&&!s.comment)
 }
 function projectProofView(base,layout){
- const diff=compareLocal(base.layout,layout),{matches,statements,proofs,removed}=diff;
- const next=new Map(),changed=new Set([...statements,...proofs]);
+ const diff=draftComparison(base,layout),{matches,statements,proofs,removed}=diff;
+ const next=new Map(),changed=new Set(statements);
  const view={layout,context:base.context,declarations:base.declarations,independent:new Set(),states:[],children:layout.units.map(()=>new Set())};
  for(const [i,old] of matches)next.set(old,i);
  for(const u of layout.units){
@@ -163051,7 +163325,8 @@ function projectProofView(base,layout){
    if(prior==null)continue;
    for(const child of base.children[prior])if(next.has(child))view.children[i].add(next.get(child));
    const a=base.layout.meta[base.layout.units[prior].claim].proofGroup,b=r.proofGroup;
-   if(layout.paper?a?.closed!==b?.closed:proofBoundaryChanged(a,b))changed.add(i)
+   if(base.suspended?.has(prior))(view.suspended??=new Set()).add(i);
+   if(layout.paper?a?.closed!==b?.closed:proofBoundaryChanged(a,b))proofs.add(i)
  }
  // Withdraw dependents even when their prerequisite was removed outright.
  for(const i of reach(base.children,removed))if(next.has(i))changed.add(next.get(i));
@@ -166878,7 +167153,7 @@ class Notebook{
          const short={confirmed:'✓',dependent:'Pending'}[code]||(written&&!searchOnly?'Confirm':'Find proof');
          const title=[short,proofBadgeLabels[code],verdict?.message].filter(Boolean).join(' · ');
          const b=nbButton(short,title,()=>{
-           if(code==='confirmed')inspectCheck(r.key+1);
+           if(code==='confirmed'&&!draftNeedsCheck(r.key))inspectCheck(r.key+1);
            else requestOneProof(r.key)
          },'nbVerdict');
          b.dataset.state=code;r.right.append(b)
@@ -167398,6 +167673,7 @@ class Notebook{
    // refresh. Keep the distinction between typed and inferred comments.
    this.trackProofComment();
    this.edit=null;
+   scheduleProofExit();
    if(edit.field&&edit.dirty&&active===this.owner){
      this.writing=true;
      try{
@@ -167579,7 +167855,9 @@ class Notebook{
        this.change(current.from,current.to,part.visible,current.from+at,false,transactions)
      }
      this.writing=true;
-     if(transactions.length)editor.update(transactions);
+     // Use the same pre-paint authorship hook as a single edit. Bypassing
+     // dispatch here loses the author's notation after a typing burst.
+     if(transactions.length)editor.dispatch(transactions);
      if(!pendingWord)edit.word={...word,doc:this.doc};
      edit.raw=this.doc.line(edit.key+1).text;
      this.lastInput=this.doc
@@ -169944,7 +170222,9 @@ function badgeControls(){
 }
 function writerLiveVerdicts(rows){
  if(!editor?.state||structure(editor.state.doc).rows!==rows)return null;
- return editor.state.field(theoremBadges,false)?.verdicts||null
+ const badges=editor.state.field(theoremBadges,false);
+ if(badges?.draft)return proofRecord?.doc===editor.state.doc?savedVerdicts(proofRecord.view):[];
+ return badges?.verdicts||null
 }
 // Reuse an ordinary reading or the editor's isolated, search-free structure
 // scan. No transcript is ever fed back as source, a proof or a verdict.
@@ -171413,8 +171693,8 @@ function createCommandReference(footer){
  return {view,help,changed,chooseCategory,filterCategory}
 }
 
-// Counters run on real request and worker events. Sampling is only needed
-// while the floating instrument is open and this tab is visible.
+// One sampler for the toolbar and floating monitor. Both use this tab's
+// existing counters, without polling the server or waking idle workers.
 function labPerformanceControl(){
  const paths={
    pulse:'M2 12h5l3-8 4 16 3-8h5',close:'M6 6l12 12M18 6 6 18',min:'M5 16h14',
@@ -171427,9 +171707,22 @@ function labPerformanceControl(){
  const trigger=button('Performance monitor',null,toggle);
  trigger.insertAdjacentHTML('afterbegin',glyph('pulse'));
  trigger.type='button';trigger.id='performanceMonitor';
- trigger.setAttribute('aria-controls','labMonitor');trigger.setAttribute('aria-expanded','false');
- trigger.onmousedown=e=>e.preventDefault();
- let panel,ui,timer,previous,drag,range=60,history=[],resetAt=0,base={};
+ const meter=el('button');
+ meter.id='monitorChip';meter.type='button';meter.onclick=toggle;
+ meter.setAttribute('aria-label','Performance monitor');
+ meter.innerHTML='<span class="lmReadout">CPU <b>…</b></span>'+
+   '<svg class="lmTrace" aria-hidden="true" viewBox="0 0 56 11" preserveAspectRatio="none">'+
+     '<path fill="currentColor" opacity=".12"/><path stroke="currentColor" stroke-width="1.35" stroke-linejoin="round" fill="none"/>'+
+     '<circle cx="54" r="1.6" fill="currentColor"/></svg>'+
+   '<span class="lmRates">'+glyph('up')+'<b></b>'+glyph('down')+'<b></b></span>';
+ const [percent,sent,received]=meter.querySelectorAll('b');
+ const [fill,line,dot]=meter.querySelector('.lmTrace').children;
+ for(const b of [trigger,meter]){
+   b.setAttribute('aria-controls','labMonitor');b.setAttribute('aria-expanded','false');
+   b.onmousedown=e=>e.preventDefault()
+ }
+ $('#saveTheory').before(meter);
+ let panel,ui,timer,previous,drag,opener,range=60,history=[],resetAt=0,base={};
  function makePanel(){
    panel=el('section');panel.id='labMonitor';panel.hidden=true;
    panel.setAttribute('aria-label','Lab performance in this tab');
@@ -171485,7 +171778,7 @@ function labPerformanceControl(){
      ui.min.innerHTML=glyph(compact?'restore':'min');
      ui.min.setAttribute('aria-label',ui.min.title=compact?'Expand':'Minimise');
      if(!compact)draw();
-     fit()
+     if(!panel.hidden)fit()
    };
    ui.short.onclick=ui.long.onclick=e=>{
      range=e.currentTarget===ui.long?300:60;
@@ -171507,11 +171800,7 @@ function labPerformanceControl(){
    panel.onkeydown=e=>{
      if(e.key==='Escape'){e.preventDefault();e.stopPropagation();toggle()}
    };
-   window.addEventListener('resize',()=>{if(!panel.hidden)fit()});
-   document.addEventListener('visibilitychange',()=>{
-     if(panel.hidden)return;
-     if(document.hidden)clearInterval(timer);else begin()
-   })
+   window.addEventListener('resize',()=>{if(!panel.hidden)fit()})
  }
  function position(x,y){
    panel.style.left=Math.max(6,Math.min(innerWidth-panel.offsetWidth-6,x))+'px';
@@ -171523,16 +171812,18 @@ function labPerformanceControl(){
  }
  function toggle(e){
    if(!panel)makePanel();
+   if(e?.currentTarget===meter&&panel.classList.contains('lmCompact')){
+     ui.min.click();
+     if(!panel.hidden)return
+   }
    const opening=panel.hidden;
    panel.hidden=!opening;
-   trigger.setAttribute('aria-expanded',String(opening));
+   for(const b of [trigger,meter])b.setAttribute('aria-expanded',String(opening));
    if(opening){
+     opener=e?.currentTarget===meter?meter:$('#viewMenu');
      begin();fit();
      if(!e?.detail)ui.min.focus({preventScroll:true})
-   }else{
-     clearInterval(timer);history=[];previous=null;
-     if(panel.contains(document.activeElement))$('#viewMenu').focus({preventScroll:true})
-   }
+   }else if(panel.contains(document.activeElement))opener.focus({preventScroll:true})
  }
  function size(n){
    const units=['B','kB','MB','GB','TB'];
@@ -171550,7 +171841,7 @@ function labPerformanceControl(){
  function begin(){
    clearInterval(timer);previous=take();
    history=window.adaLabHistory.series(previous.at,resetAt);
-   ui.details.textContent='One busy worker counts as one core. '+
+   if(ui)ui.details.textContent='One busy worker counts as one core. '+
      (previous.mainSupported?'Long tasks are editor tasks lasting at least 50 ms. Their time is included in the estimate. ':'This browser reports worker activity only. ')+
      'Worker time can include waits. Exact process CPU is available in the system monitor. '+
      'Totals count Lab API request and response bodies in this tab, excluding page assets and headers. Downloads use compressed sizes when supplied.';
@@ -171560,13 +171851,31 @@ function labPerformanceControl(){
  function sample(){
    const now=take(),ms=now.at-previous.at;
    if(ms<=0)return;
-   const main=Math.min(1,(now.mainMs-previous.mainMs)/ms);
-   const cpu=Math.round(100*((now.busyMs-previous.busyMs)/ms+main));
+   const main=Math.max(0,Math.min(1,(now.mainMs-previous.mainMs)/ms));
+   const cpu=Math.round(100*(Math.max(0,now.busyMs-previous.busyMs)/ms+main));
    history.push({at:now.at,cpu,main:Math.round(main*100),
-     sent:(now.sent-previous.sent)*1000/ms,received:(now.received-previous.received)*1000/ms});
+     sent:Math.max(0,now.sent-previous.sent)*1000/ms,received:Math.max(0,now.received-previous.received)*1000/ms});
    previous=now;
    while(history.length>301||history[0].at<now.at-300000)history.shift();
    draw()
+ }
+ function drawMeter(cpu,up,down){
+   // Keep the button's geometry fixed and leave its DOM alone at idle.
+   const details='CPU estimate '+cpu+' · Sent '+up+' · Received '+down;
+   const label='Performance monitor · '+details;
+   if(meter.title!==label){
+     meter.title=label;
+     meter.setAttribute('aria-description',details);
+     percent.textContent=cpu;sent.textContent=up;received.textContent=down
+   }
+   const points=history.slice(-19),peak=Math.max(100,...points.map(p=>p.cpu));
+   const y=p=>(9-7*Math.min(1,(p?.cpu||0)/peak)).toFixed(1);
+   const path=points.length>1?'M'+points.map((p,i)=>(54*i/(points.length-1)).toFixed(1)+' '+y(p)).join('L'):
+     'M0 '+y(points[0])+'H54';
+   if(line.getAttribute('d')===path)return;
+   line.setAttribute('d',path);
+   fill.setAttribute('d',path+'V11H0Z');
+   dot.setAttribute('cy',y(points.at(-1)))
  }
  function inspect(graph){
    const probe=graph.parentNode.querySelector('.lmProbe');
@@ -171600,6 +171909,8 @@ function labPerformanceControl(){
  function draw(){
    const now=previous,last=history.at(-1),amount=key=>Math.max(0,now[key]-(base[key]||0));
    const cpu=last?last.cpu+'%':'…',up=size(last?.sent||0)+'/s',down=size(last?.received||0)+'/s';
+   drawMeter(cpu,up,down);
+   if(!panel||panel.hidden)return;
    ui.mini.textContent='CPU ~'+cpu+'   ↑ '+up+'   ↓ '+down;
    if(panel.classList.contains('lmCompact'))return;
    ui.cpu.textContent=cpu;
@@ -171621,6 +171932,10 @@ function labPerformanceControl(){
    ui.trafficScale.textContent=peak>1?'Peak '+size(peak)+'/s':'';
    chart(ui.load,['cpu'],points,capacity);chart(ui.traffic,['sent','received'],points,peak)
  }
+ document.addEventListener('visibilitychange',()=>{
+   if(document.hidden)clearInterval(timer);else begin()
+ });
+ begin();
  return trigger
 }
 
@@ -172074,7 +172389,9 @@ function savedVerdicts(view){
  view.states.forEach((state,i)=>{
    if(!state)return;
    const message=state==='review'?'The proof or a prerequisite changed. Check it again.':
-     state==='dependent'?'Waiting for verification. Click to check this proof.':
+     state==='dependent'?(view.suspended?.has(i)?
+       'Already checked. Confirmation returns when the earlier proofs are confirmed.':
+       'Waiting for verification. Click to check this proof.'):
      state==='unchecked'?'No check is recorded.':'Saved result. Use Recheck all for a fresh check.';
    verdicts[view.layout.units[i].claim]={state,message}
  });
@@ -172116,7 +172433,7 @@ function notebookTyping(update){
 }
 function queueProofRefresh(update){
  clearTimeout(proofRefreshTimer);
- if(!proofRecord)return;
+ if(!proofRecord||editor.state.field(theoremBadges).draft)return;
  const owner=active,doc=editor.state.doc;
  proofRefreshTimer=setTimeout(()=>{
    if(owner!==active||doc!==editor.state.doc)return;
@@ -178593,7 +178910,7 @@ function selectPendingProofs(layout,selected){
  const affected=reach(saved.children,Array.from(selected,i=>matches.get(i)));
  for(const u of layout.units){
    const i=u.index,old=matches.get(i);
-   if(!affected.has(old)||saved.states[old]!=='dependent'||!saved.generated?.has(old)||
+   if(!affected.has(old)||saved.states[old]!=='dependent'||saved.suspended?.has(old)||!saved.generated?.has(old)||
       statements.has(i)||proofs.has(i)||!layout.meta[u.claim].proofGroup?.closed)continue;
    selected.add(i)
  }
@@ -178659,18 +178976,54 @@ function extendPrefix(task,m,received){
  delete m.pythonTheory;delete m.pythonTheoryError;
  projectResult(m,plan)
 }
+// A proof which already passed is temporarily blocked when a prerequisite
+// loses its proof. A new, unverified citation may also be Pending, but must
+// never acquire a confirmation just because its prerequisites were checked.
+function suspendProofDependents(view,edited,affected){
+ if(!edited.size)return;
+ for(const i of affected||reach(view.children,edited)){
+   if(edited.has(i)){
+     view.suspended?.delete(i);
+     const state=view.states[i];
+     if(state&&state!=='unchecked')view.states[i]='review'
+   }else if(view.states[i]==='confirmed'){
+     view.states[i]='dependent';
+     (view.suspended??=new Set()).add(i)
+   }
+ }
+}
+function resumeProofDependents(view){
+ if(!view.suspended?.size)return;
+ // Keep a result pending while ANY outstanding prerequisite can reach it.
+ // Walk the graph once, including indirect and shared dependencies.
+ const roots=[];
+ view.states.forEach((state,i)=>{
+   if(state&&state!=='confirmed'&&!view.suspended.has(i))roots.push(i)
+ });
+ const blocked=reach(view.children,roots);
+ for(const i of view.suspended){
+   if(view.states[i]==='dependent'&&blocked.has(i))continue;
+   if(view.states[i]==='dependent')view.states[i]='confirmed';
+   view.suspended.delete(i)
+ }
+}
 // Only the display record may retain saved verdicts from beyond the
 // prefix. Placeholder rows are never premises or successful proof steps.
 function keepDeferredStatuses(base,view){
  const deferred=new Set();
  for(const u of base.layout.units)if(base.raw.rows[u.head].deferred)deferred.add(u.index);
- if(!deferred.size)return;
+ if(!deferred.size&&!base.blocked?.size)return;
  const saved=currentProofView();
  if(!saved)return;
  for(const i of deferred)view.states[i]=saved.states[i];
  saved.children.forEach((children,i)=>{
    for(const j of children)if(deferred.has(j))view.children[i].add(j)
- })
+ });
+ for(const i of saved.suspended||[]){
+   if((deferred.has(i)||base.blocked?.has(i))&&view.states[i]==='dependent')
+     (view.suspended??=new Set()).add(i)
+ }
+ resumeProofDependents(view)
 }
 function displayVerdicts(rows,meta){
  const view=rows.some(r=>r.deferred)&&currentProofView();

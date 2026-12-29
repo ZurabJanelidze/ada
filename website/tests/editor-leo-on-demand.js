@@ -144,7 +144,11 @@ try{
  const saved=await download();
  await focus(8);getSelection().collapse(field().firstChild,3);
  type('also ');source[7]='We also get Q(a).';
- await until(()=>states()===edited&&readings.length);
+ await until(()=>readings.length);
+ await wait(750);
+ assert(states()===confirmed,'Typing inside the proof changed a confirmation');
+ await focus(10);
+ await until(()=>states()===edited);
  verify('editing after Run',[1],true);
  const changed=await download();
  readings.length=0;

@@ -164,5 +164,6 @@ const content=type().firstChild,at=content.textContent.indexOf('P(a)');
 getSelection().setBaseAndExtent(content,at,content,at+1);
 write('Q');
 assert(read(10)==='Conclude Q(a). QED.','Did not change the deduction');
+hit(7).click();
 await until(()=>states().join(',')==='confirmed,review,confirmed,confirmed,confirmed');
 return {...result,typedMarker:true,literalHash:true,proofComment:true,commentEdits:true}

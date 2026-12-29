@@ -78,5 +78,7 @@ function leoFitchMarks({text,marks,ink:{step,result},leoOffset=at=>at}){
  return marks.concat(extra)
 }
 function leoFitchSpans(text,marks,env,step){
- return leoSeparatedSpans(text,marks,env,leoKeepsWords(null,step)?leoLiteralSpans:readerSpans)
+ const group=structure(editor.state.doc).rows[step.physical]?.paragraph;
+ const keep=manuscriptAuthorship(step)||leoKeepsWords(group,step);
+ return leoSeparatedSpans(text,marks,env,keep?leoLiteralSpans:readerSpans)
 }

@@ -397,7 +397,20 @@ function rewriteWithLeo(){
 
 // Restore authorship with the same undo event as the corresponding text.
 const leoRestoreWords=StateEffect.define();
+// In a burst CodeMirror can ask for an inverse while building the next
+// word's state, before dispatch, or after the whole batch is committed.
+// Share one snapshot per transaction and fill it in commit order. Never
+// retain the transaction or the document in the undo history.
+const leoWordSnapshots=new WeakMap();
+function leoBeforeEdit(tr){
+ let snapshot=leoWordSnapshots.get(tr);
+ if(!snapshot){
+   snapshot={owner:active.id,words:active.displays.leoAuthored};
+   leoWordSnapshots.set(tr,snapshot)
+ }
+ return snapshot
+}
 const leoWordHistory=invertedEffects.of(tr=>{
- if(!tr.docChanged||!active?.displays||!leoArgumentInput()&&!active.displays.leoAuthored)return [];
- return [leoRestoreWords.of({owner:active.id,words:active.displays.leoAuthored})]
+ if(!tr.docChanged||!active?.displays)return [];
+ return [leoRestoreWords.of(leoBeforeEdit(tr))]
 });

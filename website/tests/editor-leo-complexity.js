@@ -83,9 +83,11 @@ await wait(1200);
 assert(!scans.length,'Editing a proof started a full manuscript scan '+scans);
 assert(margin(4)==='C– D–'&&q('.nbRight[data-line="4"] .nbTheoryScore').title.includes('Theory → Complexity'),
  'Scores should invite a refresh instead of measuring in the background. Got '+margin(4));
+assert(state(2)==='confirmed'&&state(4)==='confirmed','A pause inside this proof changed a confirmation');
 const next=await chart();
 assert(next[0].c===initial[0].c&&next[1].c>initial[1].c,'The wrong proof changed complexity');
-assert(state(2)==='confirmed'&&state(4)==='review','Measuring changed confirmation status');
+// Leaving the proof and reading its scores finish independently.
+await until(()=>state(2)==='confirmed'&&state(4)==='review');
 await confirm(4);
 assert(JSON.stringify(await chart())===JSON.stringify(next)&&raw()===edited,'Stale scores or changed text after reconfirming');
 Worker.prototype.postMessage=post;

@@ -26,9 +26,15 @@ def install(html, once, *, editor=False):
            }
          }""")
     anchor = ' const situation=unit&&env?.writer?writerSituation(unit,marks,env):null;'
-    change(anchor, ''' if(env?.writer==='leo'&&unit&&!declaration&&leoKeepsWords(unit.rows[unit.i]?.paragraph,unit.step||unit.rows[unit.i]))
+    change(anchor, ''' const subject=unit&&(unit.step||unit.rows[unit.i]);
+ const authorship=manuscriptAuthorship(subject);
+ if(env?.writer==='leo'&&subject&&!declaration&&leoKeepsWords(unit.rows[unit.i]?.paragraph,subject,authorship))
    return unit.step?leoSeparatedSpans(text,marks,env,leoLiteralSpans):leoLiteralSpans(text,marks,env);
 ''' + anchor)
+    # The old numbered conventions and current writers share this gate.
+    # Keep ordinary math templates and layout, including the colon fitter.
+    anchor = ' if(!declaration&&[1,2,3].includes(env.convention)){'
+    change(anchor, anchor.replace('!declaration', '!authorship&&!declaration'))
     anchor = 'function writerOmitDeclaration(rows,step,env){'
     change(anchor, anchor + "\n if(leoKeepsWords(rows[step.physical]?.paragraph,step))return false;")
     if editor:

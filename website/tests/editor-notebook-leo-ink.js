@@ -128,4 +128,34 @@ for(const pinned of [false,true]){
    await toggle(false)
  }
 }
-return {defaultOff:true,live:true,pinned:true,typeset:true,commentary:true,selection:true}
+// A word that is part of the proposition is mathematical ink, even
+// though the source tokenizer also knows its role as a logical operator.
+const mode=q('#languageMode'),upload=q('#upload'),files=new DataTransfer();
+const source=['Theory 1 (Ink).','Formulators 1.1. x, y, X(), Y().',
+ 'Theorem 1.2. If X(x) or Y(y) then X(x) or Y(y).',
+ 'Proof. Suppose X(x) or Y(y). Then X(x) or Y(y). QED.'].join('\n');
+files.items.add(new File(['// @displays v1 {"writer":"leo","enabled":true,"renderAll":true,"entries":[]}\n'+source],'Ink.ada',{type:'text/plain'}));
+upload.files=files.files;await upload.onchange({target:upload});await until(idle);
+mode.value='notebook';mode.dispatchEvent(new Event('change'));
+await until(()=>q('.nbProofStart')&&q('.nbHit[data-line="4"]'));
+q('.nbHit[data-line="4"]').click();await until(()=>field()?.dataset.line==='4');
+await toggle(true);
+const para=()=>all('.nbPaper>svg>g').find(g=>g.textContent.replace(/\s/g,'').includes('SupposeX(x)orY(y)'));
+await until(()=>para()&&ink(para()).fills.includes(green));
+const printed=ink(para());
+for(const lead of ['Suppose','Then']){
+ const formula='X(x)orY(y)',start=printed.text.indexOf(lead+formula);
+ assert(start>=0&&printed.fills.slice(start,start+lead.length).every(c=>c===green),lead+' lost instruction colour');
+ const at=start+lead.length;
+ assert(printed.fills.slice(at,at+formula.length).every(c=>c===pink),'Split expression colour after '+lead)
+}
+const mark=q('.nbProofStart');mark.scrollIntoView({block:'center'});await wait(80);
+const rect=mark.getBoundingClientRect(),clientX=rect.left+rect.width/2,clientY=rect.top+rect.height/2;
+document.elementFromPoint(clientX,clientY).dispatchEvent(new MouseEvent('dblclick',{clientX,clientY,detail:2,button:0,bubbles:true,cancelable:true}));
+const user='.leoFitchDialog[open] .fitchStep[data-origin=user] .leoReading ';
+const matches=word=>all(user+'span').filter(n=>n.textContent===word);
+await until(()=>matches('or').length===2,12000);
+assert(matches('or').every(n=>getComputedStyle(n).color===pink),'Fitch treated or as an instruction');
+for(const lead of ['Suppose','Then'])assert(getComputedStyle(matches(lead)[0]).color===green,lead+' lost Fitch instruction colour');
+assert(raw()===source,'Colouring changed the disjunction');
+return {defaultOff:true,live:true,pinned:true,typeset:true,commentary:true,selection:true,notebookOr:true,fitchOr:true}

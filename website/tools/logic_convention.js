@@ -72,6 +72,10 @@ function writerBoundSpelling(earlier,closing,protectedNames=new Set()){
  return result
 }
 
+// Use the same word boundaries for notation edits and writer output.
+// matchAll gives each scan its own cursor, including during a preview.
+const manuscriptLogicTokens=/[\x01()[\]{}⟨⟩:;,.∀∃¬∧∨⇒⇔⊤⊥]|(?<![\p{L}\p{M}\p{N}_])(?:it\s+is\s+(?:false|not\s+true)\s+that|for\s+(?:any|all|some)|there\s+(?:is\s+some|exists|does\s+not\s+exist)|we\s+have|such\s+that|is\s+false|if|then|iff|implies|and|or|truth|true|false|contradiction)(?![\p{L}\p{M}\p{N}_])/giu;
+
 function logicalNotation(text,masked,marks,env,unit){
  const leo=env.writer==='leo',iris=env.writer==='iris';
  const grouped=env.groupedConjunction===true;
@@ -106,7 +110,6 @@ function logicalNotation(text,masked,marks,env,unit){
  const native=new Set();
  for(const token of env.firstOrder||[])native.add(displayName(token));
  for(const token of ['⊤','⊥'])if(!env.tokens.includes(token))native.add(token);
- const lex=/[\x01()[\]{}⟨⟩:;,.∀∃¬∧∨⇒⇔⊤⊥]|(?<![\p{L}\p{M}\p{N}_])(?:it\s+is\s+(?:false|not\s+true)\s+that|for\s+(?:any|all|some)|there\s+(?:is\s+some|exists|does\s+not\s+exist)|we\s+have|such\s+that|is\s+false|if|then|iff|implies|and|or|truth|true|false|contradiction)(?![\p{L}\p{M}\p{N}_])/giu;
  const close={'(':')','[':']','{':'}','⟨':'⟩'};
  let list=[],start=0,opaque=0;
  function literal(stop){
@@ -120,7 +123,7 @@ function logicalNotation(text,masked,marks,env,unit){
    if(list.length)clauses.push(list);
    list=[]
  }
- for(const m of clean.matchAll(lex)){
+ for(const m of clean.matchAll(manuscriptLogicTokens)){
    const raw=m[0],from=m.index,to=from+raw.length;
    if(raw==='['){opaque++;continue}
    if(opaque){if(raw===']')opaque--;continue}

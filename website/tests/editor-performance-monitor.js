@@ -10,6 +10,19 @@ const work=window.adaLabWork,traffic=window.adaLabTraffic;
 assert(traffic.snapshot().offline&&!traffic.snapshot().requests,'Local file tried to contact the Lab');
 assert(work.snapshot().busyMs>=0&&work.snapshot().active>=0,'Missing workload counters');
 const panel=()=>q('#labMonitor'),item=k=>q('#labMonitor [data-id="'+k+'"]');
+const meter=q('#monitorChip'),readout=q('#monitorChip .lmReadout b');
+assert(meter?.nextElementSibling===q('#saveTheory')&&meter.getClientRects().length,'Toolbar monitor is missing or misplaced');
+const header=q('#editorHeader');
+assert(header.scrollWidth<=header.clientWidth+1&&meter.getBoundingClientRect().right<=innerWidth,'Monitor overflows the toolbar');
+await until(()=>readout.textContent.endsWith('%'),4000);
+assert(!panel()&&meter.getAttribute('aria-expanded')==='false','Toolbar instantiated the floating panel eagerly');
+meter.click();
+assert(!panel().hidden&&item('cpu').textContent===readout.textContent&&
+ meter.getAttribute('aria-expanded')==='true','Toolbar did not open the performance monitor');
+item('min').click();meter.click();
+assert(!panel().hidden&&!panel().classList.contains('lmCompact'),'Toolbar did not expand the minimised panel');
+item('min').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));
+assert(panel().hidden&&document.activeElement===meter,'Keyboard close did not restore toolbar focus');
 function open(){
  q('#viewMenu').click();
  assert(q('#performanceMonitor')?.getClientRects().length,'Missing Performance monitor under View');
@@ -34,6 +47,10 @@ try{
  await until(()=>item('sent').textContent==='2.5 kB',4000);
  assert(item('received').textContent==='10.0 kB'&&item('status').textContent.includes('7 requests'),'Incorrect traffic summary');
  assert(parseFloat(item('cpu').textContent)>100&&item('workers').textContent==='2 active workers','Incorrect concurrent worker estimate');
+ const rates=[...meter.querySelectorAll('.lmRates b')];
+ assert(readout.textContent===item('cpu').textContent&&rates[0].textContent===item('sentRate').textContent&&
+   rates[1].textContent===item('receivedRate').textContent,'Panel and toolbar report different samples');
+ assert(meter.querySelector('.lmTrace path').getAttribute('d')?.endsWith('Z'),'Missing CPU sparkline');
  bytes=4500;clock=2070;
  await until(()=>item('sent').textContent==='4.5 kB',4000);
  for(const plot of ['traffic','load']){
@@ -46,9 +63,13 @@ try{
  assert(!probe.hidden&&probe.textContent.includes('%'),'Historical value not available on hover');
  item('reset').click();
  assert(item('sent').textContent==='0 B'&&item('received').textContent==='0 B','Reset did not clear displayed totals');
+ item('close').click();
+ bytes+=340;clock+=120;
+ await until(()=>parseFloat(rates[0].textContent)>0&&parseFloat(readout.textContent)>0,4000);
+ assert(panel().hidden&&meter.getAttribute('aria-expanded')==='false','Closing the monitor also stopped its toolbar display');
  assert(view.state.doc===original,'Opening a monitor changed the document')
-}finally{item('close').click();window.adaLabWork=work;window.adaLabTraffic=traffic}
+}finally{if(!panel().hidden)item('close').click();window.adaLabWork=work;window.adaLabTraffic=traffic}
 open();await wait(1500);
 const r=panel().getBoundingClientRect();
 assert(r.left>=0&&r.right<=innerWidth+1&&r.bottom<=innerHeight+1&&panel().scrollWidth<=panel().clientWidth+1,'Monitor exceeded the viewport');
-return {live:true,offline:true,graph:true,peak:true,reset:true,compact:true,workers:work.snapshot().active,bounds:[r.width,r.height]}
+return {live:true,toolbar:true,offline:true,graph:true,peak:true,reset:true,compact:true,workers:work.snapshot().active,bounds:[r.width,r.height]}

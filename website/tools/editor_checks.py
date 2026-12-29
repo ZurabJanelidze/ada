@@ -340,7 +340,7 @@ def live_checks(html):
     # the suffix here briefly offers Confirm on every later theorem.
     marker = '     }else{\n       const old=structure(tr.startState.doc).rows;\n       let first=changedFrom(tr);'
     html = once(html, marker, '''     }else if(proofRecord?.owner===active&&proofRecord.importSet===importSet&&
-              verdicts.some(v=>v?.state==='confirmed')){
+              verdicts.some(v=>v?.state==='confirmed'||v?.state==='dependent')){
        verdicts=savedVerdicts(editProofView(tr.newDoc,rows))
 ''' + marker)
     html = once(html, '   }else setProofView(projectProofView(proofRecord.base,layout),false)',
@@ -488,9 +488,13 @@ def live_checks(html):
      }
      target.verdict={state:deferred?'unchecked':valid?""")
     html = once(html, "state==='unchecked'?'No check is recorded.':",
-                "state==='dependent'?'Waiting for verification. Click to check this proof.':\n     state==='unchecked'?'No check is recorded.':")
+                """state==='dependent'?(view.suspended?.has(i)?
+       'Already checked. Confirmation returns when the earlier proofs are confirmed.':
+       'Waiting for verification. Click to check this proof.'):
+     state==='unchecked'?'No check is recorded.':""")
     html = once(html, "if(view.states[i]&&view.states[i]!=='unchecked')view.states[i]='review'",
-                """if(view.states[i]==='dependent'&&!changed.has(i))continue;
+                """if(view.states[i]==='dependent'&&!changed.has(i)&&!view.suspended?.has(i))continue;
+   view.suspended?.delete(i);
    if(view.states[i]&&view.states[i]!=='unchecked')view.states[i]='review'""")
     # Preserve the exact steps for each successful command separately from
     # the expression viewer. A new search never consults a previous solution.

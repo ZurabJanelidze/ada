@@ -132,7 +132,7 @@ try{
   q('#run').click();await checked('Repeated assertions',claimLines);
   assert(confirmed(),'Repeated statements failed to check '+states());
   edit(6,'Conclude P(a). QED.');await wait(450);
-  assert(states().join()==='review,review,confirmed,review,confirmed,review',
+  assert(states().join()==='review,dependent,confirmed,dependent,confirmed,dependent',
     'An independently proved repetition lost its confirmation '+states());
   return {proof:[7],statement:affected,reopened:affected,repeated:true}
 }finally{

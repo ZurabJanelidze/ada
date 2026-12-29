@@ -50,7 +50,8 @@ assert(shown.includes('Forany')&&shown.includes('besuchthat')&&shown.includes('C
 change('notebook');await until(()=>hit(6));check();
 const details=()=>assert(/Concludeby(?:Assumption|Assump\.|A\.)1#4withH\(\):H\(b\)\./.test(ink()),'Hidden citation details '+ink());
 details();
-const prior=source(),click=HTMLAnchorElement.prototype.click;
+const click=HTMLAnchorElement.prototype.click;
+async function download(){
 let file;
 HTMLAnchorElement.prototype.click=function(){
  if(this.download.endsWith('.ada'))file=fetch(this.href).then(r=>r.text());
@@ -60,7 +61,9 @@ try{
  q('#file').click();all('#pop button').find(b=>b.textContent.includes('Download source')).click();
  await until(()=>file)
 }finally{HTMLAnchorElement.prototype.click=click}
-const saved=await file;
+return file
+}
+const prior=source(),saved=await download();
 assert(saved.endsWith(prior),'File changed the source');
 await open(saved);await until(()=>hit(6));check();details();
 assert(source()===prior,'Reopening changed the source');
@@ -76,4 +79,77 @@ await wait(140);await select(2);
 assert(view.state.doc.line(4).text==='Proof. '+pasted,'Pasting injected words '+view.state.doc.line(4).text);
 await select(4);
 assert(field().textContent==='Proof. '+pasted,'Pasting changed editable words '+field().textContent);
-return {notebook:true,source:true,paste:true,save:true,inputs:true,specialisations:true,parts:true}
+
+// Start with a generated manuscript. A user may choose equivalent notation
+// within a statement or proof without exposing its underlying commands.
+const original=['Theory 1 (Notation).','# Start.',
+ 'Theorem 1.1. P(x) or Q(x).',
+ 'Theorem 1.2. For any x, we have P(x) implies Q(x).',
+ 'Theorem 1.3. If P(a) then (Q(a) ⇒ R(a)).',
+ 'Theorem 1.4. ∀(z)(∃(t)(P(z) ⇒ Q(t))).',
+ 'Assume P(z) or Q(z). Conclude R(z) or S(z). QED.'].join('\n');
+const docWith=profile=>'// @displays v1 '+JSON.stringify(profile)+'\n'+original;
+await open(docWith(settings));await until(()=>hit(7));
+async function disjunction(n){
+ await select(n);
+ const node=field(),at=node.textContent.indexOf(' or ')+1;
+ assert(at>0,'No disjunction in '+node.textContent);
+ getSelection().setBaseAndExtent(node.firstChild,at,node.firstChild,at+2);
+ type('∨');
+ // Navigate without waiting for the deferred typing batch.
+ await select(2)
+}
+await disjunction(3);await disjunction(7);
+const preserved=()=>ink().includes('P(x)∨Q(x)')&&ink().includes('SupposethatP(z)∨Q(z).ThusR(z)orS(z).');
+await until(preserved);
+change('source');await until(()=>mode.value==='source');
+function replace(n,word,insert,userEvent){
+ const line=view.state.doc.line(n),at=line.text.indexOf(word);
+ assert(at>=0,'Missing '+word+' in '+line.text);
+ view.dispatch({changes:{from:line.from+at,to:line.from+at+word.length,insert},userEvent})
+}
+replace(4,'For any x, we have P(x) implies Q(x)','∀(x)(P(x) implies Q(x))','input.paste');
+replace(5,'⇒','implies','input.replace');
+replace(7,' or ',' ∨ ','input');
+view.dispatch({selection:{anchor:0}});
+const mixed=()=>ink().includes('P(x)∨Q(x)')&&ink().includes('∀x(P(x)impliesQ(x))')&&
+ ink().includes('IfP(a)then(Q(a)impliesR(a))')&&ink().includes('Foreveryz,thereexiststsuchthatifP(z),thenQ(t)')&&
+ ink().includes('SupposethatP(z)∨Q(z).ThusR(z)∨S(z).');
+change('notebook');await until(mixed);
+const edited=source(),again=await download();
+await open(again);await until(mixed);
+assert(source()===edited,'Notation changed on reopening');
+let latex;
+try{
+ HTMLAnchorElement.prototype.click=function(){
+   if(this.download.endsWith('.tex'))latex=fetch(this.href).then(r=>r.text());
+   else click.call(this)
+ };
+ q('#exportLatex').click();await until(()=>latex,30000)
+}finally{HTMLAnchorElement.prototype.click=click}
+const printed=(await latex).split('\n').filter(s=>/^\\ada(?:proof)?step\{/.test(s)).join('\n');
+assert(printed.includes('\\forall')&&printed.includes('implies')&&printed.match(/\\lor\b/g)?.length===3,'LaTeX lost user notation '+printed);
+// History contains one entry per word, even when the full burst was
+// delivered to the editor in one update. Retain earlier symbols on undo.
+await open(docWith(settings));await until(()=>hit(7));await select(7);
+const start=field().textContent.indexOf('S(z).')+4;
+assert(start>3,'Missing generated conclusion');
+getSelection().collapse(field().firstChild,start);
+type(' ∨ T(z) and U(z)');
+await select(2);
+const burst=()=>ink().includes('S(z)∨T(z)');
+await until(()=>burst()&&ink().includes('T(z)andU(z)'));
+for(const id of ['undo','undo','redo','redo']){
+ q('#'+id).click();
+ await wait(120);
+ assert(burst(),'Lost disjunction on '+id+' in '+ink())
+}
+assert(ink().includes('T(z)andU(z)'),'Lost the end of the typing burst');
+// Numbered conventions in older files must also respect human input.
+for(const logicConvention of [1,2,3]){
+ await open(docWith({enabled:true,entries:[],renderAll:true,logicConvention}));
+ await until(()=>hit(7));await disjunction(3);
+ await until(()=>ink().includes('P(x)∨Q(x)'));
+ assert(source()===original.replace('P(x) or Q(x)','P(x) ∨ Q(x)'),'Legacy setting changed a different formula')
+}
+return {notebook:true,source:true,paste:true,save:true,inputs:true,specialisations:true,parts:true,mixed:true,legacy:true,latex:true,history:true}

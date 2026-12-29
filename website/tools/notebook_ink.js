@@ -55,7 +55,9 @@ function nbLeoRoles(scope,row){
      marks.push({...m,from:m.from+skip,to:m.to+skip});
    for(const {from,to,cls} of marks){
      if(cls==='leoIgnored')roles.fill(3,base+from,base+to);
-     else if(/\b(?:kw|proofWord|inferenceWord|ref|citation|stepNumber|lineName|label|leoInstruction)\b/.test(cls))
+     // An inference word (e.g. "or") belongs to the assertion. Only
+     // mark it green if the clause reader also marks an instruction.
+     else if(/\b(?:kw|proofWord|ref|citation|stepNumber|lineName|label|leoInstruction)\b/.test(cls))
        roles.fill(2,base+from,base+to)
    }
  }

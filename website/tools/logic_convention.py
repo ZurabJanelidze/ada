@@ -35,7 +35,7 @@ def install(html, once, *, editor=False):
     # Older files, and unknown future choices, retain their authored spelling.
     change(' if(data.renderAll)result.renderAll=true;',
            ' if(data.renderAll)result.renderAll=true;\n if([1,2,3].includes(data.logicConvention))result.logicConvention=data.logicConvention;')
-    change('data.definitionParagraphs||!!data.localGraphs', '[1,2,3].includes(data.logicConvention)||data.definitionParagraphs||!!data.localGraphs')
+    change('data.definitionParagraphs||!!data.localGraphs', '[1,2,3].includes(data.logicConvention)||!!data.leoAuthored||data.definitionParagraphs||!!data.localGraphs')
     change('return active.displays?.implicitPremises?.length||active.displays?.renderAll',
            'return [1,2,3].includes(active.displays?.logicConvention)||active.displays?.implicitPremises?.length||active.displays?.renderAll')
     change(' const all=!!active.displays.renderAll;\n if(!g)return all?{tokens:[],',

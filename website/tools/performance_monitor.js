@@ -1,5 +1,5 @@
-// Counters run on real request and worker events. Sampling is only needed
-// while the floating instrument is open and this tab is visible.
+// One sampler for the toolbar and floating monitor. Both use this tab's
+// existing counters, without polling the server or waking idle workers.
 function labPerformanceControl(){
  const paths={
    pulse:'M2 12h5l3-8 4 16 3-8h5',close:'M6 6l12 12M18 6 6 18',min:'M5 16h14',
@@ -12,9 +12,22 @@ function labPerformanceControl(){
  const trigger=button('Performance monitor',null,toggle);
  trigger.insertAdjacentHTML('afterbegin',glyph('pulse'));
  trigger.type='button';trigger.id='performanceMonitor';
- trigger.setAttribute('aria-controls','labMonitor');trigger.setAttribute('aria-expanded','false');
- trigger.onmousedown=e=>e.preventDefault();
- let panel,ui,timer,previous,drag,range=60,history=[],resetAt=0,base={};
+ const meter=el('button');
+ meter.id='monitorChip';meter.type='button';meter.onclick=toggle;
+ meter.setAttribute('aria-label','Performance monitor');
+ meter.innerHTML='<span class="lmReadout">CPU <b>…</b></span>'+
+   '<svg class="lmTrace" aria-hidden="true" viewBox="0 0 56 11" preserveAspectRatio="none">'+
+     '<path fill="currentColor" opacity=".12"/><path stroke="currentColor" stroke-width="1.35" stroke-linejoin="round" fill="none"/>'+
+     '<circle cx="54" r="1.6" fill="currentColor"/></svg>'+
+   '<span class="lmRates">'+glyph('up')+'<b></b>'+glyph('down')+'<b></b></span>';
+ const [percent,sent,received]=meter.querySelectorAll('b');
+ const [fill,line,dot]=meter.querySelector('.lmTrace').children;
+ for(const b of [trigger,meter]){
+   b.setAttribute('aria-controls','labMonitor');b.setAttribute('aria-expanded','false');
+   b.onmousedown=e=>e.preventDefault()
+ }
+ $('#saveTheory').before(meter);
+ let panel,ui,timer,previous,drag,opener,range=60,history=[],resetAt=0,base={};
  function makePanel(){
    panel=el('section');panel.id='labMonitor';panel.hidden=true;
    panel.setAttribute('aria-label','Lab performance in this tab');
@@ -70,7 +83,7 @@ function labPerformanceControl(){
      ui.min.innerHTML=glyph(compact?'restore':'min');
      ui.min.setAttribute('aria-label',ui.min.title=compact?'Expand':'Minimise');
      if(!compact)draw();
-     fit()
+     if(!panel.hidden)fit()
    };
    ui.short.onclick=ui.long.onclick=e=>{
      range=e.currentTarget===ui.long?300:60;
@@ -92,11 +105,7 @@ function labPerformanceControl(){
    panel.onkeydown=e=>{
      if(e.key==='Escape'){e.preventDefault();e.stopPropagation();toggle()}
    };
-   window.addEventListener('resize',()=>{if(!panel.hidden)fit()});
-   document.addEventListener('visibilitychange',()=>{
-     if(panel.hidden)return;
-     if(document.hidden)clearInterval(timer);else begin()
-   })
+   window.addEventListener('resize',()=>{if(!panel.hidden)fit()})
  }
  function position(x,y){
    panel.style.left=Math.max(6,Math.min(innerWidth-panel.offsetWidth-6,x))+'px';
@@ -108,16 +117,18 @@ function labPerformanceControl(){
  }
  function toggle(e){
    if(!panel)makePanel();
+   if(e?.currentTarget===meter&&panel.classList.contains('lmCompact')){
+     ui.min.click();
+     if(!panel.hidden)return
+   }
    const opening=panel.hidden;
    panel.hidden=!opening;
-   trigger.setAttribute('aria-expanded',String(opening));
+   for(const b of [trigger,meter])b.setAttribute('aria-expanded',String(opening));
    if(opening){
+     opener=e?.currentTarget===meter?meter:$('#viewMenu');
      begin();fit();
      if(!e?.detail)ui.min.focus({preventScroll:true})
-   }else{
-     clearInterval(timer);history=[];previous=null;
-     if(panel.contains(document.activeElement))$('#viewMenu').focus({preventScroll:true})
-   }
+   }else if(panel.contains(document.activeElement))opener.focus({preventScroll:true})
  }
  function size(n){
    const units=['B','kB','MB','GB','TB'];
@@ -135,7 +146,7 @@ function labPerformanceControl(){
  function begin(){
    clearInterval(timer);previous=take();
    history=window.adaLabHistory.series(previous.at,resetAt);
-   ui.details.textContent='One busy worker counts as one core. '+
+   if(ui)ui.details.textContent='One busy worker counts as one core. '+
      (previous.mainSupported?'Long tasks are editor tasks lasting at least 50 ms. Their time is included in the estimate. ':'This browser reports worker activity only. ')+
      'Worker time can include waits. Exact process CPU is available in the system monitor. '+
      'Totals count Lab API request and response bodies in this tab, excluding page assets and headers. Downloads use compressed sizes when supplied.';
@@ -145,13 +156,31 @@ function labPerformanceControl(){
  function sample(){
    const now=take(),ms=now.at-previous.at;
    if(ms<=0)return;
-   const main=Math.min(1,(now.mainMs-previous.mainMs)/ms);
-   const cpu=Math.round(100*((now.busyMs-previous.busyMs)/ms+main));
+   const main=Math.max(0,Math.min(1,(now.mainMs-previous.mainMs)/ms));
+   const cpu=Math.round(100*(Math.max(0,now.busyMs-previous.busyMs)/ms+main));
    history.push({at:now.at,cpu,main:Math.round(main*100),
-     sent:(now.sent-previous.sent)*1000/ms,received:(now.received-previous.received)*1000/ms});
+     sent:Math.max(0,now.sent-previous.sent)*1000/ms,received:Math.max(0,now.received-previous.received)*1000/ms});
    previous=now;
    while(history.length>301||history[0].at<now.at-300000)history.shift();
    draw()
+ }
+ function drawMeter(cpu,up,down){
+   // Keep the button's geometry fixed and leave its DOM alone at idle.
+   const details='CPU estimate '+cpu+' · Sent '+up+' · Received '+down;
+   const label='Performance monitor · '+details;
+   if(meter.title!==label){
+     meter.title=label;
+     meter.setAttribute('aria-description',details);
+     percent.textContent=cpu;sent.textContent=up;received.textContent=down
+   }
+   const points=history.slice(-19),peak=Math.max(100,...points.map(p=>p.cpu));
+   const y=p=>(9-7*Math.min(1,(p?.cpu||0)/peak)).toFixed(1);
+   const path=points.length>1?'M'+points.map((p,i)=>(54*i/(points.length-1)).toFixed(1)+' '+y(p)).join('L'):
+     'M0 '+y(points[0])+'H54';
+   if(line.getAttribute('d')===path)return;
+   line.setAttribute('d',path);
+   fill.setAttribute('d',path+'V11H0Z');
+   dot.setAttribute('cy',y(points.at(-1)))
  }
  function inspect(graph){
    const probe=graph.parentNode.querySelector('.lmProbe');
@@ -185,6 +214,8 @@ function labPerformanceControl(){
  function draw(){
    const now=previous,last=history.at(-1),amount=key=>Math.max(0,now[key]-(base[key]||0));
    const cpu=last?last.cpu+'%':'…',up=size(last?.sent||0)+'/s',down=size(last?.received||0)+'/s';
+   drawMeter(cpu,up,down);
+   if(!panel||panel.hidden)return;
    ui.mini.textContent='CPU ~'+cpu+'   ↑ '+up+'   ↓ '+down;
    if(panel.classList.contains('lmCompact'))return;
    ui.cpu.textContent=cpu;
@@ -206,5 +237,9 @@ function labPerformanceControl(){
    ui.trafficScale.textContent=peak>1?'Peak '+size(peak)+'/s':'';
    chart(ui.load,['cpu'],points,capacity);chart(ui.traffic,['sent','received'],points,peak)
  }
+ document.addEventListener('visibilitychange',()=>{
+   if(document.hidden)clearInterval(timer);else begin()
+ });
+ begin();
  return trigger
 }

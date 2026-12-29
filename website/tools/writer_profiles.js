@@ -7,7 +7,7 @@
 // Formula notation is inherited by profile. The numeric field survives
 // only as a compatibility hint for older editions of the Lab.
 const manuscriptWriters=Object.freeze({
- leo:{name:'Leo',proofEnd:'square',lang:'en',notation:3,help:'Leo keeps your wording. When he writes, he omits repeated inputs, specialisations and part numbers. He numbers sections and items within each section.',sample:'Suppose that P. By Lemma 2, we obtain Q.',
+ leo:{name:'Leo',proofEnd:'square',lang:'en',notation:3,help:'Leo keeps your wording and your choice of words or symbols for quantifiers and connectives. When he writes, he omits repeated inputs, specialisations and part numbers. He numbers sections and items within each section.',sample:'Suppose that P. By Lemma 2, we obtain Q.',
    implicit:{enabled:true,exceptTokens:[]},
    reading:{showSpecialisations:false,showPartNumbers:false,showTheoryNumbers:false,
      numberSections:true,numberSubsections:false,nestItemNumbers:true},
@@ -77,7 +77,7 @@ function readWriterSettings(result,data){
  // proof text, or as a way to bypass the reader or change a verdict.
  if(data.leoAuthored&&typeof data.leoAuthored==='object'){
    const entries=Object.entries(data.leoAuthored).filter(([pos,key])=>
-     /^(?:0|[1-9][0-9]{0,8})$/.test(pos)&&typeof key==='string'&&/^[a-z0-9]{1,8}\.[a-z0-9]{1,8}$/.test(key));
+     /^(?:0|[1-9][0-9]{0,8})$/.test(pos)&&typeof key==='string'&&/^(?:notation:)?[a-z0-9]{1,8}\.[a-z0-9]{1,8}$/.test(key));
    if(entries.length)result.leoAuthored=Object.fromEntries(entries)
  }
  const id=manuscriptWriter(data);
@@ -122,13 +122,18 @@ function leoWordingKey(step){
  }
  return (h>>>0).toString(36)+'.'+(b>>>0).toString(36)
 }
-function leoAuthored(unit,entries=active.displays?.leoAuthored){
+// A user can change a formula inside generated prose. In that case keep
+// the author's notation without revealing the underlying proof command.
+function manuscriptAuthorship(unit,entries=active.displays?.leoAuthored){
  const key=entries?.[unit?.from??unit?.line?.from];
- return !!key&&key===leoWordingKey(unit)
+ if(!key||!unit)return;
+ const fingerprint=leoWordingKey(unit);
+ if(key===fingerprint)return 'words';
+ if(key==='notation:'+fingerprint)return 'notation'
 }
-function leoKeepsWords(group,step){
+function leoKeepsWords(group,step,authorship=manuscriptAuthorship(step)){
  if(!step||active.displays?.writer!=='leo')return false;
- if(step.compound||leoAuthored(step))return true;
+ if(step.compound||authorship==='words')return true;
  if(!group?.leo)return false;
  return group.manualDepth||step.argumentProse||step.argumentContinuation||
    !!step.stamp&&!!active.displays.leoWording?.[step.stamp]&&

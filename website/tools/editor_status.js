@@ -37,6 +37,12 @@ function packDisplayStatus(view,record){
  for(const u of units)for(const [j,k] of u.at.entries())
    if(/^(?:Prove|Compute|Similarly)\b/i.test(plan.lines[k]))commands.push([u.index,j,String(plan.numbers[k])]);
  const status={keys,declarations,local,commands,seal:proofFingerprint([record.seal,keys,declarations,local,commands])};
+ // Persist the distinction between a suspended confirmation and an
+ // unverified pending citation. Older records have no such confirmations.
+ if(view.suspended?.size){
+   status.suspended=[...view.suspended].filter(i=>view.states[i]==='dependent');
+   status.suspensionSeal=proofFingerprint([status.seal,status.suspended])
+ }
  const updated={...record,status};
  return headerJSON(updated).length<=2000000?updated:record
 }
@@ -80,6 +86,10 @@ function restoreDisplayStatus(view,record,fresh){
    if(i<states.length&&j<states.length)children[i].add(j)
  }
  for(const i of reach(graph,stale))if(i<states.length&&i<keys.length)changed.add(i);
+ if(portable&&sameContext&&sameSize&&Array.isArray(status.suspended)&&
+    status.suspensionSeal===proofFingerprint([status.seal,status.suspended])){
+   view.suspended=new Set(status.suspended.filter(i=>Number.isInteger(i)&&states[i]==='dependent'))
+ }
  invalidateProofs(view,changed);
  if(!sameContext)reviewInheritedUses(view,status.declarations);
  if(!portable||!record.replayLines||record.checkContext!==proofCheckContext(record.seal)||
@@ -95,7 +105,10 @@ function restoreDisplayStatus(view,record,fresh){
  }
  if(Object.keys(steps).length)view.replayLines=steps
 }
-function projectDisplayStatus(base,view,{matches}){
+function projectDisplayStatus(base,view,{matches,proofs,affected}){
+ // A proof may also have changed its closing boundary on the main thread.
+ if(affected)for(const i of proofs)if(!affected.has(i)){affected=null;break}
+ suspendProofDependents(view,proofs,affected);
  const steps={},prefixes=new Map();
  for(const [i,old] of matches){
    if(view.states[i]!=='confirmed')continue;
