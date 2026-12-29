@@ -196,6 +196,10 @@ class NbLivePreview{
  async update(force=false){
    clearTimeout(this.timer);
    if(this.book.owner!==active){this.close();return}
+   if(this.book.typingBatch){
+     if(!force)return this.schedule();
+     this.book.flushTyping()
+   }
    const doc=this.book.doc,files=nbTeXFiles.get(active);
    if(files!==this.files)this.attachments.refresh();
    let tex;

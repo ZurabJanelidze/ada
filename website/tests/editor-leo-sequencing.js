@@ -56,7 +56,7 @@ for(const [i,{text,verb,assumption}] of cases.entries()){
    // Its name can vary. Both sides must use the very same bound x.
    const equation=result.match(/\[\[([^\[\]]+)\[\]\]\[\1\[(x'*)\]\]:\[\1\[\2\]\]\]/);
    assert(equation&&equation[2]===input[1],'Expected reflexivity of the assumed input in '+why);
-   const action=verb==='conclude'?/\bConclude\s+\[\[/:/\b(?:Compute|Prove)\s+\[\[/;
+   const action=/\b(?:Compute|Prove)\s+\[\[/;
    assert(action.test(result),'Unexpected inference command in '+why)
  }else{
    assert(given.replace(/'/g,'').split(/\s+/).some((value,j,t)=>value===assumption&&t[j-1]==='Assume'),

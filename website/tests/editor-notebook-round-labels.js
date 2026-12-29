@@ -40,8 +40,11 @@ type('a).');await expect('Proof. (Assumption 1) Suppose P(a).',4);
 await enter(5);
 type('P(a) (Goal)');await expect('P(a) (Goal 1)',5);
 type('.');await expect('P(a) (Goal 1).',5);
-const goal=all('.nbPaper>svg>g').find(g=>g.textContent.replace(/\s/g,'').includes('P(a)(Goal1)'));
-const parts=kind=>[...goal.querySelectorAll('[data-leo="'+kind+'"]')].map(n=>n.textContent).join('').replace(/\s/g,'');
+// The fast draft is painted before background reading finishes. Wait
+// for the newly typeset line, then check the roles independently.
+const goal=()=>all('.nbPaper>svg>g').find(g=>g.textContent.replace(/\s/g,'').includes('P(a)(Goal1)'));
+await until(()=>goal()?.querySelector('[data-leo]'),3000);
+const parts=kind=>[...goal().querySelectorAll('[data-leo="'+kind+'"]')].map(n=>n.textContent).join('').replace(/\s/g,'');
 assert(parts('expression').startsWith('P(a)')&&parts('instruction').includes('(Goal1)'),
   'The first word of a labelled goal must remain an expression');
 await enter(6);

@@ -78,7 +78,9 @@ def install(html, once):
     change('function fitchReason(panel,group,scope,step,at,results,verdict){',
            'function fitchReason(panel,group,scope,step,at,results,verdict,brief=false){')
     anchor = " }else if(step.cmd==='qed'){\n   const status=verdict?.state,invalid=status==='invalid';"
-    change(anchor, """ }else if(r.reflexivity){
+    change(anchor, """ }else if(r.fromDischarge){
+   explain('Subargument conclusion','Restates the inference established by the preceding subargument.')
+ }else if(r.reflexivity){
    explain('Reflexivity','Both sides of the equality are the same.')
  }else if(r.substitution){
    const {source,from,to,equality,reflexive,reverse}=r.substitution;

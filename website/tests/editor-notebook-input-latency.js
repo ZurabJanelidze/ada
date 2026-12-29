@@ -89,7 +89,15 @@ function history(redo){
  check(key.defaultPrevented,'The notebook did not handle history')
 }
 await edit(prose,'illustrate');
-type('briefly ');history(false);
+const beforeBurst=view.state.doc;
+type('briefly explain and ');
+check(view.state.doc===beforeBurst,'A word boundary forced a synchronous proof update');
+check(field().textContent.includes('briefly explain and illustrate'),'A multi-word burst lost input');
+history(false);
+check(field().textContent.includes('briefly explain illustrate'),'Undo grouped two words');
+history(false);
+check(field().textContent.includes('briefly illustrate'),'Second undo lost the first word');
+history(false);
 await until(()=>focused(prose)&&field().textContent===reading(prose));
 saved('Undoing the last word');
 history(true);
@@ -110,7 +118,9 @@ saved('Reopening the notebook');
 const closing=proof;
 await edit(closing,'We can');
 const statement='We first suppose we have any x and then conclude x=x.';
+const pending=view.state.doc;
 type(statement);
+check(pending===view.state.doc,'Proof input dispatched a document update in mid-burst');
 field().dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));
 await until(()=>focused(closing+1));
 lines.splice(closing-1,0,statement);

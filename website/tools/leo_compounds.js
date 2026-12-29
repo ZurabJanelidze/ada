@@ -82,14 +82,27 @@ function leoCitationOffset(step,hit,offset){
  const ref=refs.find(r=>r.commandFrom+c.padding<=hit.from&&hit.from<r.commandTo+c.padding);
  return ref?c.padding+ref.commandFrom-(c.reasonFrom+ref.from):offset
 }
+// "From P we can conclude Q" may introduce a hypothetical premise. A
+// reference or a named rule remains evidence, as does "From P, by ...".
+function leoHypotheticalPair(source,clauses){
+ if(clauses.length!==2)return false;
+ const [first,last]=clauses;
+ if(first.role!=='reason'||last.role!=='conclude'||
+    !/^from$/i.test(source.slice(first.leadFrom,first.leadTo))||
+    !/\b(?:can|may|could)\s+(?:(?:also|now|then|directly)\s+)*(?:conclude|infer|deduce|derive|obtain|establish|show)\b/i.test(source.slice(last.leadFrom,last.leadTo)))return false;
+ const premise=source.slice(first.bodyFrom,first.stop).replace(/[,;]\s*$/,'').trim();
+ if(/^(?:@|\[|(?:[A-Za-z_]\w*\.)?(?:assumption|conclusion|step|goal|argument|observation|lemma|theorem|proposition|corollary|axiom|definition|rule|the)\s)/i.test(premise))return false;
+ return /[=∈∉⊆≠<>→↔∧∨⇒⇔¬$]|\p{L}\w*\(|^\p{L}[\p{N}′']*$|^\{\{/u.test(premise)
+}
+const leoSequentialConclusion=/\bthen\b.*\bconclude\b/i;
 function leoCompoundClauses(source){
  const first=source.match(/^\s*/)[0].length;
  if(!/^[A-Z]/.test(source.slice(first).replace(leoClauseLabel,'')))return;
  const start=source.slice(first).replace(leoClauseLabel,'');
  // Preserve the inverse of Leo's own direct deduction template. In
  // particular "By Assumption 1, we obtain ..." can apply an inference.
- if(/^By (?:Assumption|Conclusion|Step) \d+(?:#\d+)?, (?:we obtain|it follows that) /.test(start)||
-    /^(?:We have shown|Prove)\b/i.test(start))return;
+ const directTemplate=/^By (?:Assumption|Conclusion|Step) \d+(?:#\d+)?, (?:we obtain|it follows that) /.test(start);
+ if(/^(?:We have shown|Prove)\b/i.test(start))return;
  const mask=leoReasonMask(source);
  const head=leoClauseAt(source,mask,first);
  if(!head)return;
@@ -129,15 +142,18 @@ function leoCompoundClauses(source){
    prev.stop=gap.index;
    clauses.push(next)
  }
+ if(directTemplate&&clauses.length===2)return;
  if(clauses.length<2){
    // A writer may stop after the first clause or put its conclusion in
    // the next sentence. The same opening must still mean an assumption.
    // Leave plain Assume, Let and the other native instructions untouched.
    const lead=source.slice(head.leadFrom,head.leadTo);
    const observation=head.role==='conclude'&&/^(?:we|i)\s+.+\s+have(?:\s+that)?$/i.test(lead);
-   if(!observation&&(head.role!=='assume'||!/\b(?:assume|suppose|presume|consider)\b/i.test(lead)||
+   const sequential=head.role==='conclude'&&leoSequentialConclusion.test(lead);
+   if(!observation&&!sequential&&(head.role!=='assume'||!/\b(?:assume|suppose|presume|consider)\b/i.test(lead)||
       /^(?:assume|suppose|consider)(?:\s+that)?$/i.test(lead)))return
  }
+ if(leoHypotheticalPair(source,clauses))clauses[0].role='assume';
  const roles=clauses.map(c=>c.role);
  const n=role=>roles.filter(v=>v===role).length;
  const pair=roles.join(' ')==='reason conclude reason';
@@ -190,7 +206,7 @@ function leoExpandCompounds(parts){
    }
  }
 }
-function leoCompoundPhrase(item,group){
+function leoCompoundPhrase(item,group,rows){
  const c=item.compound,role=c.role;
  const body=item.text.slice(c.bodyFrom,c.bodyTo),lead=item.text.slice(c.leadFrom,c.leadTo);
  if(role==='assume'&&/^let$/i.test(lead))return {role,phrase:'Let '+body};
@@ -205,16 +221,16 @@ function leoCompoundPhrase(item,group){
  }
  if(c.reason){
    if(!c.prefix&&/^(?:by|using|via)\s+(?:the\s+)?substitution$/i.test(c.reason)){
-     const prior=group.steps.findLast(s=>!s.comment&&s.cmd!=='goal');
-     if(prior&&/^(?:conclude|prove|compute)$/.test(prior.cmd)&&
-        group.steps.some(s=>s.cmd==='assume'&&s.raw.includes('='))){
+     // An equality can be a conclusion or one component of a premise.
+     // The worker checks actual available evidence in this scope.
+     if(group.steps.some(s=>/^(?:assume|conclude|prove|compute)$/.test(s.cmd)&&s.line.text.includes('='))){
        c.justification={kind:'substitution',references:[],inputs:[]};
        return {role,phrase:'Conclude that '+body+' by substitution'}
      }
    }
    // “Since P(a), we obtain Q(a) by Rule” contains both evidence
    // and an inference. Keep the two source ranges distinct.
-   const reason=leoReasonCommand(c.prefix?c.prefix+' '+c.reason:c.reason,body);
+   const reason=leoReasonCommand(c.prefix?c.prefix+' '+c.reason:c.reason,body,group,rows);
    if(c.prefix){
      const shift=c.prefix.length+1;
      for(const ref of [...reason.references||[],...reason.terms||[]]){
@@ -228,6 +244,9 @@ function leoCompoundPhrase(item,group){
    c.justification=reason;
    return {role,phrase:reason.phrase||'Conclude '+body,error:reason.error}
  }
- const direct=/\b(?:conclude|thus|directly)\b/i.test(lead);
+ // A sequence can leave the derivation implicit. Keep explicit direct
+ // commands and the strict inverse of Leo's own "We conclude" wording.
+ const direct=/\b(?:thus|directly)\b/i.test(lead)||
+   /\bconclude\b/i.test(lead)&&!leoSequentialConclusion.test(lead);
  return {role,phrase:(direct?'Conclude ':'Then ')+body}
 }

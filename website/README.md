@@ -85,6 +85,21 @@ python3 -B tools/preview_test.py 'public/editor/index.html?new=1&example=0000000
 
 The learning archive links the six learning pages locally. It includes the standalone proof editor, proof strategies and the manual’s Python examples beside the matching v60 kernel. Extract the ZIP before opening `manual.html`.
 
+### Checking Leo’s proof reader
+
+Run the reader, verification and notebook regressions after rebuilding the editor.
+
+~~~sh
+python3 -B tools/build_editor.py
+python3 -B tests/leo_regression.py
+~~~
+
+The reader tests compare an explicit deduction with twelve rewrites, including every ordering of an assumption, a conclusion and its reason. They check the inputs, witnesses, citations and source spans. To exercise the larger local corpus, set `LEO_MANUSCRIPTS` to the folder containing the ten manuscript editions listed in `tests/leo-manuscripts.test.mjs`. Without it the tests use the examples in the repository.
+
+The verification tests use fresh theories and compare the explicit and inferred nested arguments. They check the exported Python evidence and reject altered claims, wrong labels, missing premises and use of local facts outside their scope. Proof search is disabled for the complete rewrites. A separate case exercises search on an incomplete proof.
+
+Leo tries the written structure first. A conclusion can restate a discharged inference without replaying its proof. If an attached proof fails and has no explicit depth changes, the checker can try balanced subarguments suggested by its assumptions and requested inferences. Every candidate must pass the regular checker, including the link to the stated theorem. The automatic pass has limits of 32 attempts and 650 ms per check, and considers proofs of at most 65 interior commands. Use `\+` and `\-` to specify the structure explicitly. Leo leaves the manuscript wording intact.
+
 ## Meet the team
 
 Open **The Lab → Meet the team** or **Proof → Meet the team** in the hosted editor. The page has seven shareable portraits, for example [Anna](https://ada-library.pages.dev/team#anna). Select a portrait or use the arrow keys to move between profiles. The large portraits react to touch or a pointer. **Pause animations** controls the whole gallery and motion starts paused when the browser requests reduced motion. Expand **One theorem, seven perspectives** for a worked example.

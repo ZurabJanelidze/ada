@@ -246,7 +246,16 @@ class NotebookSuggestions{
    window.addEventListener('resize',()=>this.position(),options);
    options.signal.addEventListener('abort',()=>{this.close();box.remove()})
  }
+ // Avoid laying out a transient menu on top of every new glyph.
+ // A keyboard command can request the current suggestions immediately.
+ schedule(edit){
+   this.close();
+   this.waiting=edit;
+   this.timer=setTimeout(()=>this.update(edit),85)
+ }
  close(){
+   clearTimeout(this.timer);
+   this.waiting=null;
    const edit=this.active;
    if(!edit)return;
    edit.node.removeAttribute('aria-activedescendant');
@@ -336,6 +345,7 @@ class NotebookSuggestions{
    if(item.continuation||completesLead.test(insert))this.update(edit)
  }
  keys(e){
+   if(this.waiting&&['ArrowUp','ArrowDown','Tab','Escape'].includes(e.key))this.update(this.waiting);
    if(!this.current()||this.box.hidden||e.altKey||e.ctrlKey||e.metaKey||e.shiftKey)return false;
    if(!['ArrowUp','ArrowDown','Escape','Tab'].includes(e.key))return false;
    e.preventDefault();e.stopPropagation();

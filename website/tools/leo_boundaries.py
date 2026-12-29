@@ -1,6 +1,6 @@
 """Leo's optional scope recovery. Embedded in the Python checking worker.
 
-The reader alone marks the headers of eligible attached proofs. All source
+The reader marks attached Leo proofs. Explicit scopes are never moved. All source
 addresses, references and claims stay unchanged. A candidate adds only
 balanced Proof and QED commands. A successful guess goes back through the
 ordinary strict document check, including the final theorem/argument link.
@@ -9,12 +9,136 @@ ordinary strict document check, including the final theorem/argument link.
 _LEO_CHECKING = re.compile(r'Proof !checking @(\d+(?:\.\d+)*)\ufe02\Z', re.I)
 
 
-def _leo_candidates(commands, start, end):
-    """Prefer one local discharge. Also try nested and sibling arguments."""
+def _leo_attached(frame, lines):
+    """Resolve the owning reader even inside manually nested arguments."""
+    while frame is not None and frame.parent is not None:
+        if frame.header is not None and _LEO_CHECKING.fullmatch(lines[frame.header]):
+            return True
+        frame = frame.parent
+    return False
+
+
+def _leo_restatement(frame, lines, rows, index, goal):
+    """Classify a restatement without supplying any new evidence.
+
+    The child has already closed. Its exported inference is a statement
+    of the parent. Its assumptions are not. Compare under the parent's
+    current pins, including on a change of the child's bound names.
+    """
+    if not _leo_attached(frame, lines) or ada.contextTokens(goal):
+        return None
+    parts = ada.components(goal)
+    fixed = frame.arg._fixed_tokens
+    if not parts or ada._missing_components(parts, (), fixed, known=frame.arg._evidence()):
+        return None
+    for at in range(index-1, -1, -1):
+        previous = rows[at]
+        kind = previous['kind']
+        if kind in ('comment', 'blank', 'goal'):
+            continue
+        value = previous.get('value')
+        if (value and previous.get('status') == 'ok' and
+                not ada._missing_components(parts, ada.components(value), fixed)):
+            return 'discharge' if kind == 'qed' else 'repeat'
+        break
+    # A non-adjacent citation still needs an intermediate reference in Fitch.
+    return 'earlier'
+
+
+def _leo_guided(commands, rows, target, deadline):
+    """Reduce completed branches against the inferences the writer requests.
+
+    Each reduction wraps a suffix of open assumptions around the latest
+    conclusion. A following request can need several discharges (nesting)
+    or several independent facts (siblings). Look ahead at a branch change
+    so a sibling need not be recapitulated before the next one starts.
+    This only proposes delimiters. The resulting argument is checked anew.
+    """
+    steps = [i for i, cmd in commands.items() if cmd not in ('goal', 'comment', 'blank')]
+
+    def statement(row):
+        return row.get('value') or row.get('requestedExpression') or row.get('targetValue') or ''
+
+    def inferences(value, depth=0):
+        if depth >= 4 or ':' not in value:
+            return
+        for part in ada.components(value):
+            if monotonic() >= deadline:
+                return
+            if not ada.isInf(part):
+                continue
+            left, right = ada._inference_parts(part)
+            if left and right:
+                yield len(ada.components(left)), part
+                yield from inferences(right, depth + 1)
+
+    # Record only outstanding requests. A known fact is never an invitation
+    # to insert a delimiter. The theorem's own outer premises belong to the
+    # surrounding argument and need no extra closure.
+    wants = {i:list(inferences(statement(rows[i]))) for i in steps
+             if commands[i] != 'assume' and rows[i]['status'] != 'ok'}
+    expected = list(inferences(statement(target)))
+    if len(ada.components(statement(target))) == 1:
+        expected = expected[1:]
+    pending, plan, released = [], [], set()
+    for n, i in enumerate(steps):
+        if monotonic() >= deadline:
+            return ()
+        value = statement(rows[i])
+        if commands[i] == 'assume':
+            # A repeated local name in a sibling was still in scope on
+            # the flat pass. Estimate its new declaration for matching
+            # here. Only the worker can add it during actual checking.
+            if released:
+                local = dict.fromkeys(t for t in ada.nonContTokens(value) if t in released)
+                value = ''.join('[' + t + ']' for t in local) + value
+                released.difference_update(ada.contextTokens(value))
+            pending.append((i, value, len(ada.components(value))))
+            continue
+        if not pending or not value:
+            continue
+        following = steps[n + 1] if n + 1 < len(steps) else None
+        if following is None or commands[following] == 'assume':
+            options = [pair for k in wants if k > i for pair in wants[k]] + expected
+        else:
+            options = wants.get(following, ())
+        while pending and options:
+            for count, requested in options:
+                if monotonic() >= deadline:
+                    return ()
+                # One inference may discharge several written premises.
+                for k in range(len(pending)-1, -1, -1):
+                    count -= pending[k][2]
+                    if count <= 0:
+                        break
+                if count:
+                    continue
+                premise = ''.join(a[1] for a in pending[k:])
+                candidate = premise + ':' + value
+                # The writer's F and the kernel's equality binder need not
+                # have the same spelling. Keep ambient names rigid.
+                if candidate != requested and not ada.evidenceEquivalence(
+                        candidate, requested, ada.nonContTokens(candidate) + ada.nonContTokens(requested)):
+                    continue
+                plan.extend(((pending[k][0], 'Proof'), (i+1, 'QED')))
+                released.update(ada.contextTokens(premise))
+                del pending[k:]
+                value = '[' + requested + ']'
+                break
+            else:
+                break
+    return tuple(sorted(plan, key=lambda pair:(pair[0], pair[1] == 'Proof')))
+
+
+def _leo_candidates(commands, start, end, guided=()):
+    """Try the matching tree first, then local, nested and sibling alternatives."""
     assume = [i for i in range(start, end) if commands[i] == 'assume']
     finishes = [i + 1 for i in range(start, end)
                 if commands[i] in ('conclude', 'prove', 'compute', 'deduce')]
     seen = set()
+    if guided:
+        seen.add(guided)
+        yield guided
     for first in reversed(range(len(finishes))):
         close = finishes[first]
         openings = [i for i in assume if i < close - 1]
@@ -140,14 +264,17 @@ def _leo_probe(run, lines, numbers, options, memory=None):
                 or run.rows[link]['status'] == 'ok'):
             continue
         commands = {k:_parse(lines[k].removesuffix('\ufe01'))[0] for k in range(proof+1, link-1)}
+        if 'assume' not in commands.values():
+            continue
         if any(cmd not in ('assume', 'conclude', 'prove', 'compute', 'deduce', 'goal', 'comment', 'blank')
                for cmd in commands.values()):
             continue
         # The original suffix and all of its mutations are held by the
         # same rollback log used by the worker for provisional checking.
+        guided = _leo_guided(commands, run.rows, run.rows[claim], deadline)
         original = run.undo(proof, True)
         try:
-            for choice in _leo_candidates(commands, proof+1, link-1):
+            for choice in _leo_candidates(commands, proof+1, link-1, guided):
                 if attempts >= 32 or monotonic() >= deadline:
                     break
                 attempts += 1

@@ -6,8 +6,9 @@ const leoArgumentRules=Object.freeze({
 });
 function leoBoundaryHint(g){
  if(!g.leo||!g.closed||g.naming||g.interrupted||
-    g.steps.some(s=>s.open||s.close||s.exits||s.namedProof||s.malformed||
-      s.waiting&&!s.comment||s.argumentMarker&&s.argumentMarker!=='header'))return '';
+    g.steps.some(s=>s.namedProof||s.malformed||s.waiting&&!s.comment))return '';
+ // Mark the enclosing proof so its prose readings have identical command
+ // streams. The worker excludes manual scopes from boundary recovery.
  return g.steps.some(s=>s.cmd==='assume')?'\uFE02':''
 }
 function leoArgumentInput(displays=active?.displays){
@@ -242,10 +243,10 @@ function leoArgumentRow(row,group,items){
 }
 // These commands already have precise meanings (including witness, hint,
 // completion and closing syntax). Leave their readers in charge.
-function leoArgumentPhrase(masked,group,item,mark){
+function leoArgumentPhrase(masked,group,item,mark,rows){
  const text=masked.trimStart();
  if(!text||item.comment||item.argumentMarker||item.argumentContinuation)return;
- if(item.compound)return leoCompoundPhrase(item,group);
+ if(item.compound)return leoCompoundPhrase(item,group,rows);
  const recap=masked.match(leoRecapLead);
  if(recap){
    const tail=masked.slice(recap[0].length).replace(/^\s*:?\s*/,'');
@@ -305,6 +306,9 @@ function leoArgumentPhrase(masked,group,item,mark){
 function leoArgumentCommand(step,text){
  if(!step.argumentInput||!/^\s*(?:Assume|Conclude|Prove|Let|Compute|Goal)\s+/i.test(text))return text;
  if(step.choice||step.rest||step.easy)return text;
+ // Unqualified “by Conclusion 1” can cite a rule or repeat its
+ // established value. Explicit “applying” and “restating” stay strict.
+ if(step.compound?.justification?.localApplication)return text+'\uFE01';
  if(text.includes(';')||/\b(?:for every|there (?:do not )?exist|the Law of Excluded Middle|always holds)\b/i.test(text))return text+'\uFE01';
  // Keep plain formulator applications and known logical phrases on the
  // established path. An unknown word around a formula requests the scoped

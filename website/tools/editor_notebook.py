@@ -84,6 +84,19 @@ def notebook_editor(html, once, online=False):
                 "nbInput(tr)&&!tr.isUserEvent('input.notebook.paste')")
     html = once(html, "$('#undo').onclick=()=>{undo(editor);editor.focus()};$('#redo').onclick=()=>{redo(editor);editor.focus()};",
                 "$('#undo').onclick=()=>nbHistoryControl(false);$('#redo').onclick=()=>nbHistoryControl(true);")
+    html = once(html, '       verdicts=savedVerdicts(editProofView(tr.newDoc,rows))',
+                """       if(nbHistoryStates.has(tr))
+         return {verdicts,decorations:current.decorations.map(tr.changes)};
+       verdicts=savedVerdicts(editProofView(tr.newDoc,rows))""")
+    html = once(html, """function transactionCut(tr){
+ if(metadataOnly(tr))return Infinity;
+ return firstChange(structure(tr.startState.doc).rows,changedStructure(tr).rows)
+}""", """const transactionCuts=new WeakMap();
+function transactionCut(tr){
+ if(!transactionCuts.has(tr))transactionCuts.set(tr,metadataOnly(tr)?Infinity:
+   firstChange(structure(tr.startState.doc).rows,changedStructure(tr).rows));
+ return transactionCuts.get(tr)
+}""")
     # Keep interactive typing off the synchronous proof-planning path,
     # including small notebooks. Explicit checks and pastes stay immediate.
     html = once(html, "return update?.state.doc.lines>=120&&update.transactions.some(tr=>",

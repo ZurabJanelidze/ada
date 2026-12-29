@@ -302,6 +302,18 @@ def live_checks(html):
 ''' + marker)
     html = once(html, '   }else setProofView(projectProofView(proofRecord.base,layout),false)',
                 '   }else setProofView(editProofView(doc,meta,layout),false)')
+    # Avoid rebuilding a full plan while retrieving a projection already
+    # calculated by the transaction, including autosave and idle checking.
+    html = once(html, 'const meta=structure(doc).rows,layout=localLayout(meta,checkingPlan({meta}));\n   if(proofRecord.importSet!==importSet){',
+                '''const meta=structure(doc).rows;
+   if(proofRecord.importSet!==importSet){
+     const layout=localLayout(meta,checkingPlan({meta}));''')
+    html = once(html, '}else setProofView(editProofView(doc,meta,layout),false)',
+                '}else setProofView(editProofView(doc,meta),false)')
+    html = once(html, '     const layout=localLayout(after,checkingPlan({meta:after}));\n     const job=localChanges(base,layout);',
+                '''     const cached=editViews.get(doc);
+     const layout=cached?.view.layout.meta===after?cached.view.layout:localLayout(after,checkingPlan({meta:after}));
+     const job=localChanges(base,layout);''')
     html = once(html, ' trackProofEdits(update,after,cut);', ' trackRequests(update,after);\n trackProofEdits(update,after,cut);')
     html = once(html, 'function restoreProofs(){', 'function restoreProofs(){\n editedRequests.clear();')
     html = once(html, 'function recordCheckedProofs(base){', 'function recordCheckedProofs(base){\n editedRequests.clear();')

@@ -91,7 +91,7 @@ test('Sequencing and modal verbs compose with the assumption and conclusion cues
  for(const lead of ['Assume','We can assume we are given','We first suppose we have any',
       'First, suppose we have','Let us first assume that','We may first suppose that we are given']){
    for(const [end,command] of [['then','Prove'],['then derive','Prove'],['then deduce that','Prove'],
-     ['then conclude','Conclude'],['we then conclude that','Conclude'],['then we can conclude that','Conclude'],
+     ['then conclude','Prove'],['we then conclude that','Prove'],['then we can conclude that','Prove'],
      ['then our goal is to prove','Goal']]){
      const sentence=lead+' x and '+end+' x=x.';
      const {lines,steps}=read(sentence);
@@ -134,4 +134,28 @@ test('A typo suggests a unique earlier result without lending its proof',()=>{
  assert.match(line,/^!citation-error .*Did you mean “reflexivity of equality”\?$/);
  assert.doesNotMatch(line,/@2/);
  assert.doesNotMatch(symmetrySteps('We clearly have y=y by symmetry of equality.')[0],/Did you mean|@2/)
+});
+
+test('A hypothetical premise is different from an assertion used as evidence',()=>{
+ for(const cue of ['we can conclude','we can deduce that','one could infer','we may derive']){
+   const s='Let x be any. From F(x) '+cue+' F(x). Therefore, x=x.';
+   const {lines,steps}=read(s);
+   assert.equal(lines[0],'Let x be arbitrary',s);
+   assert.equal(lines[1],'Assume F(x)',s);
+   assert.equal(lines[2],cue==='we can conclude'?'Conclude F(x)':'Prove F(x)',s);
+   assert.equal(lines[3],'Prove x=x',s);
+   assert.deepEqual(steps.map(s=>s.compound.role),['assume','conclude']);
+ }
+ for(const s of ['From F(x) we get F(x).','Since F(x), we can conclude F(x).',
+   'From Axiom 1.2 we can conclude Q(a).','From Step 3, we can conclude Q(a).',
+   'From P(a), we can conclude Q(a) by Axiom 1.2.',
+   'From x=x, by substitution we get y=x.']){
+   assert.ok(!read(s).lines.some(l=>l.startsWith('Assume ')),s)
+ }
+ for(const lead of ['Then conclude','We then conclude that','Then we can conclude']){
+   assert.deepEqual(read('Suppose x. '+lead+' x=x.').lines,['Assume x','Prove x=x'],lead)
+ }
+ assert.deepEqual(read('Assume x and then directly conclude x=x.').lines,['Assume x','Conclude x=x']);
+ assert.deepEqual(read('Assume x. Conclude x=x.').lines,['Assume x','Conclude x=x']);
+ assert.deepEqual(read('Assume x. This shows that x=x.').lines,['Assume x','Conclude x=x'])
 });

@@ -251,6 +251,28 @@ def install_leo_boundaries(html):
     code = (Path(__file__).with_name('leo_boundaries.py')).read_text(encoding='utf-8')
     marker = 'def run_document(lines, numbers, boolean=False,'
     html = once(html, marker, code + '\n\n' + marker)
+    # In an attached Leo proof, an unhinted conclusion may be a
+    # restatement of a fact or of a discharged inference. All spelling
+    # variants must keep the same command identity. Use ordinary kernel
+    # evidence at the current depth, never the closed child's local facts.
+    point = 'if rest and not ada.contextTokens(goal) and not ada._missing_components('
+    indent = html[html.rfind('\n', 0, html.index(point))+1:html.index(point)]
+    condition = [
+        "leo_repeat = None",
+        "if (not rest and not hint_text and not similar and choice is None",
+        "        and '_saved_operations' not in row and not row.get('checkedSteps')):",
+        "    leo_repeat = _leo_restatement(frame, lines, rows, index, goal)",
+        "if leo_repeat or rest and not ada.contextTokens(goal) and not ada._missing_components(",
+    ]
+    html = once(html, point, ('\n'+indent).join(condition))
+    point = "row['alreadyKnown'] = True"
+    steps = [
+        point,
+        "if leo_repeat:",
+        "    row.update(directCitation=leo_repeat != 'earlier', fromDischarge=leo_repeat == 'discharge',",
+        "               checkedSteps=[['restate', str(goal)]])",
+    ]
+    html = once(html, point, ('\n'+indent+'    ').join(steps))
     marker = 'def _parse(source):'
     html = once(html, marker, marker + r"""
     if source.endswith('\ufe02') and _LEO_CHECKING.fullmatch(source):

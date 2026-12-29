@@ -111,23 +111,44 @@ def _checked_equality(A, body, refs, row):
         return result
 
     facts = A._available()
+    # A cited source is binding. Otherwise both “x=y, P(x)” and
+    # “P(x), x=y” supply the same ingredients. Consider only established
+    # statements in this argument, newest first, without searching proofs.
+    added = False
     if 'from' in fields:
-        source = assertion(fields['from'])
+        supplied = fields['from']
+        statement = (_word_citation(supplied, refs)
+                     if re.fullmatch(_REF, supplied) or _WORD_SELECTION.match(supplied)
+                     else _statement(supplied, refs, cite=True))
+        sources = list(ada.components(statement))
+        if not all(sources) or ada.contextTokens(statement) or len(sources) not in (1, 2):
+            raise ValueError('Cite a statement, optionally together with the equality used to rewrite it.')
+        if len(sources) == 2:
+            # Two explicit operands constrain both the rewrite and its source.
+            # Do not borrow a third fact even if it would establish the target.
+            if not all(available(s, base) for s in sources) or not any(sides(s) for s in sources):
+                raise ValueError('Cite an established statement and the equality to use on it.')
+            facts = sources
+        else:
+            source, = sources
+            added = not available(source, base)
+            if added:
+                pair = sides(source)
+                if not pair or pair[0] != pair[1]:
+                    raise ValueError('First establish the statement after “from”, or cite an earlier proof line.')
+                reflexive(base, source)
     else:
-        source = next((f for f in reversed(facts) if f and not ada._isDeclarationToken(f)), None)
-        if not source:
+        sources = list(dict.fromkeys(f for f in reversed(facts) if f and not ada._isDeclarationToken(f)))
+        if not sources:
             raise ValueError('Give the statement to substitute into after “from”.')
-    added = not available(source, base)
-    if added:
-        pair = sides(source)
-        if not pair or pair[0] != pair[1]:
-            raise ValueError('First establish the statement after “from”, or cite an earlier proof line.')
-        reflexive(base, source)
 
     detail = re.fullmatch(r'substitution(?:\s+(with|of)\s+(.+))?', fields['by'], re.I)
     option = (detail[1] or '').lower()
     replacement = None
+    paired = 'from' in fields and len(sources) == 2
     if option == 'with':
+        if paired:
+            raise ValueError('Give the equality only once, in the pair or after “with”.')
         equation = assertion(detail[2])
         if not sides(equation) or not available(equation, A):
             raise ValueError('Cite an equality already established in this argument.')
@@ -138,15 +159,21 @@ def _checked_equality(A, body, refs, row):
             raise ValueError('Give one replacement expression after “of”.')
         replacement = terms[0]
 
-    for equation in reversed(facts):
+    # Index only orientations that can actually occur in the target.
+    # Prefer a direct use to constructing the symmetric equality.
+    rewrites = []
+    for equation in dict.fromkeys(reversed(facts)):
         pair = sides(equation)
         if not pair or not all(pair) or pair[0] == pair[1]:
             continue
         for reverse in (False, True):
             old, new = pair[::-1] if reverse else pair
-            if replacement is not None and new != replacement:
-                continue
-            if old not in source or new not in target:
+            if new in target and (replacement is None or new == replacement):
+                rewrites.append((reverse, equation, pair, old, new))
+    rewrites.sort(key=lambda r: r[0])
+    for source in sources:
+        for reverse, equation, pair, old, new in rewrites:
+            if old not in source or paired and source == equation:
                 continue
             spans = _substitution_context(source, target, old, new, fixed)
             if not spans:
@@ -174,7 +201,7 @@ def _checked_equality(A, body, refs, row):
             except ValueError:
                 continue
             shown = fields.get('from', '')
-            if not shown or '@' in shown:
+            if not shown or paired or '@' in shown:
                 shown = _result_words(ada._state(source), refs)
             row['substitution'] = {
                 'source': shown, 'from': wording(old), 'to': wording(new),

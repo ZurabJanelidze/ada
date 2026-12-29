@@ -298,6 +298,9 @@ function nbPastedSource(doc,first,text,range){
 // edits use CodeMirror's joinable changes, with the same history time and
 // a marker so the Notebook filters still handle references and labels.
 const nbWordPart=StateEffect.define();
+// Intermediate history states are never drawn. Only the final state
+// needs a projection of the saved dependency graph.
+const nbHistoryStates=new WeakSet();
 function nbContinuation(tr){return tr.effects?.some(e=>e.is(nbWordPart))}
 function nbInput(tr){return tr.isUserEvent?.('input.notebook')||nbContinuation(tr)}
 function joinManuscriptHistory(tr,adjacent){
@@ -320,9 +323,9 @@ function nbWordInput(edit,doc,event){
  const letters=inserted?text.slice(start,end):event?.data;
  if(!letters||/[\r\n]/.test(letters))return null;
  const space=/^\s+$/.test(letters);
- const join=inserted&&prior?.doc===doc&&prior.end===start&&
-   !(prior.space&&prior.hasWord&&!space);
- return {join,time:join?prior.time:Date.now(),hasWord:!space||!!(join&&prior.hasWord),
+ const contiguous=inserted&&prior?.doc===doc&&prior.end===start;
+ const join=contiguous&&!(prior.space&&prior.hasWord&&!space);
+ return {contiguous,join,time:join?prior.time:Date.now(),hasWord:!space||!!(join&&prior.hasWord),
    space:/\s$/.test(letters),end}
 }
 function nbHistoryControl(redoing){
@@ -1199,10 +1202,11 @@ class Notebook{
    }
    this.refresh()
  }
- change(from,to,insert,anchor,paste=false){
+ change(from,to,insert,anchor,paste=false,transactions=null){
    this.writing=true;
    try{
-     const prior=this.doc.sliceString(from,to);
+     let state=transactions?.at(-1)?.state||editor.state;
+     const prior=state.doc.sliceString(from,to);
      let left=0,end=insert.length;
      // Repeated letters and identical labels can have several equivalent
      // diffs. Use the actual insertion point for undo and linked references.
@@ -1219,9 +1223,13 @@ class Notebook{
        const join=word?.join;
        // A click in the middle of a paragraph moves the native caret.
        // Record that position in the shared history before the first edit.
-       if(word&&!join&&editor.state.selection.main.head!==from+left)
-         editor.dispatch({selection:{anchor:from+left},annotations:Transaction.addToHistory.of(false)});
-       const tr=editor.state.update({changes:{from:from+left,to,insert:insert.slice(left,end)},
+       if(word&&!join&&state.selection.main.head!==from+left){
+         const move=state.update({selection:{anchor:from+left},annotations:Transaction.addToHistory.of(false)});
+         if(transactions)transactions.push(move);
+         else editor.dispatch(move);
+         state=move.state
+       }
+       const tr=state.update({changes:{from:from+left,to,insert:insert.slice(left,end)},
          selection:{anchor},userEvent:paste?'input.notebook.paste':join?undefined:'input.notebook',
          annotations:word?Transaction.time.of(word.time):undefined,
          effects:join?nbWordPart.of(true):undefined});
@@ -1229,6 +1237,7 @@ class Notebook{
        // A composition owns the editable text until it commits. Apply the
        // final spelling and its references together on compositionend.
        if(renamed&&this.edit?.composing)return;
+       if(transactions){transactions.push(tr);return renamed}
        editor.dispatch(tr);
        if(word&&this.edit&&tr.docChanged&&tr.newDoc===this.doc)this.edit.word={...word,doc:this.doc};
        return renamed
@@ -1562,10 +1571,13 @@ class Notebook{
        if(logo)nbSelect(node,logo.to)
      }
      edit.pendingWord=edit.typing&&!field?nbWordInput(edit,this.doc,event):null;
-     if(!edit.pendingWord?.join)this.flushTyping();
+     if(!edit.pendingWord?.contiguous)this.flushTyping();
      edit.word=null;
      try{this.input(edit)}finally{edit.typing=false;edit.pendingWord=null}
-     if(this.edit===edit)this.suggestions.update(edit)
+     if(this.edit===edit){
+       if(this.typingBatch)this.suggestions.schedule(edit);
+       else this.suggestions.update(edit)
+     }
    };
    node.addEventListener('compositionend',()=>{edit.composing=false;node.oninput()});
    node.onblur=e=>{
@@ -1804,38 +1816,61 @@ class Notebook{
    this.start(key+1,0);
    this.refresh()
  }
- // During ordinary typing on long manuscripts, keep a single word in the
- // browser input. Its spelling is already projected to canonical source.
- // Commit it as one normal history event before actions that need the doc.
+ // The native input owns the current paragraph during a burst. Preserve
+ // each word's history transaction, but notify the manuscript, proof
+ // planner, storage and view just once, including on an immediate Enter.
  flushTyping(){
    const batch=this.typingBatch;
    if(!batch)return;
    this.typingBatch=null;
    clearTimeout(batch.timer);
-   const {edit,visible,pos,word}=batch;
+   if(batch.idle!=null)cancelIdleCallback(batch.idle);
+   const {edit,word}=batch;
    if(this.edit!==edit||active!==this.owner||edit.key>=this.doc.lines)return;
    const line=this.doc.line(edit.key+1);
    if(line.text!==edit.raw)return;
    const {typing,pendingWord}=edit;
-   edit.typing=true;edit.pendingWord=word;
+   const transactions=[];
+   edit.typing=true;
    try{
-     this.writeParagraph(line,visible,pos);
+     // Linked references and structural edits bypass queueTyping. All
+     // these snapshots are of the same line at the same source offset.
+     for(const part of [...batch.words,batch]){
+       edit.pendingWord=part.word;
+       if(transactions.length)nbHistoryStates.add(transactions.at(-1));
+       const doc=transactions.at(-1)?.newDoc||this.doc;
+       const current=doc.line(edit.key+1);
+       const at=Math.max(0,Math.min(part.visible.length,part.pos));
+       this.change(current.from,current.to,part.visible,current.from+at,false,transactions)
+     }
+     this.writing=true;
+     if(transactions.length)editor.update(transactions);
+     if(!pendingWord)edit.word={...word,doc:this.doc};
      edit.raw=this.doc.line(edit.key+1).text;
      this.lastInput=this.doc
    }finally{
+     this.writing=false;
      edit.typing=typing;edit.pendingWord=pendingWord
    }
    this.live?.schedule()
  }
  queueTyping(edit,visible,pos){
    const prior=this.typingBatch;
-   const word={...edit.pendingWord,join:prior?prior.word.join:edit.pendingWord.join};
-   const batch=this.typingBatch={edit,visible,pos,word};
+   const words=prior?.words||[];
+   if(prior&&!edit.pendingWord.join)
+     words.push({visible:prior.visible,pos:prior.pos,word:prior.word});
+   const word={...edit.pendingWord,join:prior&&edit.pendingWord.join?prior.word.join:edit.pendingWord.join};
+   const batch=this.typingBatch={edit,visible,pos,word,words};
    clearTimeout(prior?.timer);
+   if(prior?.idle!=null)cancelIdleCallback(prior.idle);
    // A save queued by the preceding word must not interrupt this one.
    clearTimeout(saveTimer);pendingSave=true;
    clearTimeout(autoTimer);
-   batch.timer=setTimeout(()=>this.flushTyping(),220);
+   const commit=()=>{if(this.typingBatch===batch)this.flushTyping()};
+   batch.timer=setTimeout(()=>{
+     if(typeof requestIdleCallback==='function')batch.idle=requestIdleCallback(commit,{timeout:160});
+     else commit()
+   },220);
    edit.word={...edit.pendingWord,doc:this.doc};
    edit.dirty=true;edit.previous=edit.node.textContent;
    if(this.draft(edit))return true;
@@ -1849,7 +1884,7 @@ class Notebook{
      !converted&&!running&&!queued&&leoArgumentInput()&&!edit.folds.length&&
      !/[\n\r\\{}\[\]$]/.test(node.textContent.slice(Math.max(0,edit.pendingWord.end-1),edit.pendingWord.end))&&
      !/#\d|\b(?:Step|Assumption|Conclusion|Goal)\s*(?:\d|\.)|\b(?:Proof|QED)\.$/i.test(node.textContent.slice(0,edit.pendingWord.end));
-   if(!defer)this.flushTyping();
+   if(!defer||this.typingBatch?.words.length>=32)this.flushTyping();
    // Native word deletion, IME and replacement can span a gap even when
    // both ends of the selection are visible. Keep unseen text intact.
    if(edit.folds.length){

@@ -152,7 +152,18 @@ def _propose_inputs(A, body, refs, B, named, annotation):
 
 
 def _checked_conclusion(A, body, refs, B, named, annotation, *, report=None):
-    """Try the written deduction first. Infer only an omitted input list."""
+    """Resolve a labelled result, then try the stated operation and omitted inputs."""
+    # A previously applied inference may return another inference or
+    # simply a fact. Its label alone doesn't tell the reader which.
+    # A bare local citation can repeat precisely that checked value.
+    if annotation and getattr(refs, 'argument_input', False):
+        local = re.fullmatch(r'by\s+(@\d+(?:\.\d+)+)', body, re.I)
+        if local:
+            try:
+                return _explicit_conclusion(A, 'as in ' + local[1], refs, B, named, annotation)
+            except ValueError:
+                pass  # only an application of that same label remains
+
     try:
         return _explicit_conclusion(A, body, refs, B, named, annotation)
     except ValueError:

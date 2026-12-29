@@ -65,7 +65,7 @@ def _language_rows(records, checked, visible, *, fitch=False):
             extra = ('displayValue', 'factParts')
         elif fitch and kind in ('compute', 'prove'):
             extra = ('displayValue', 'trace', 'commands', 'sourceSteps', 'proofLines', 'pythonProof',
-                     'proofReadings', 'proofNumbersByStep', 'proofMode', 'proofOrigin', 'directCitation', 'hintRefs')
+                     'proofReadings', 'proofNumbersByStep', 'proofMode', 'proofOrigin', 'directCitation', 'fromDischarge', 'hintRefs')
         else:
             extra = ()
         for field in extra:

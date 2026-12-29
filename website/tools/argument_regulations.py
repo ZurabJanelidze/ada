@@ -7,6 +7,13 @@ def install(html, once):
         nonlocal html
         html = once(html, old, new)
 
+    # In equality substitution 'with Assumption 1' names the equality,
+    # whereas in ordinary applications 'with' starts a list of inputs.
+    point = "       if(['with','calling','that'].includes(word))formula=true;"
+    change(point, r"""       if(word==='with'&&r.compound?.justification?.kind==='substitution'&&
+          /^\s+(?:Assumption|Conclusion|Step)\s+\d+\b/i.test(s.slice(at+marker[0].length)))formula=false;
+       else if(['with','calling','that'].includes(word))formula=true;""")
+    change('function newStep(group,item,physical,ops){', 'function newStep(group,item,physical,ops,rows){')
     point = '     entries=chooseCitation(entries,prefix);'
     change(point, point+"""
      if(!entries.length&&!token&&r.compound?.justification?.kind==='application'&&
@@ -64,10 +71,16 @@ def install(html, once):
     # The raw step always remains an exact physical source slice. Apply any
     # replacement only to the checking line and account for the changed lead
     # length when resolving square labels and references.
+    point = r" const letText=original.replace(/\.$/,'').trimEnd();"
+    change(point, r''' const letRaw=original.replace(/\.$/,'').trimEnd();
+ const letText=group.leo&&/^Let\s+/i.test(letRaw)?letRaw.replace(/\s+be\s+any$/i,' be arbitrary'):letRaw;''')
     change(' const body=item.text.slice(next);',
-           """ const body=(item.argumentText??item.text).slice(next);""")
+           r""" // The comma or semicolon belongs to the manuscript. For label
+ // recognition the preceding clause ends immediately before it.
+ const clause=(item.argumentText??item.text).slice(next);
+ const body=item.compound?clause.replace(/[,;]$/,' '):clause;""")
     point = r" const original=raw.trim().replace(/\s+\.$/,'.');"
-    change(point, r""" const regulation=group.leo&&leoArgumentPhrase(raw,group,item,mark);
+    change(point, r""" const regulation=group.leo&&leoArgumentPhrase(raw,group,item,mark,rows);
  const goal=regulation?.goal;
  if(item.argumentError||regulation?.error)malformed=item.argumentError||regulation.error;
  if(regulation?.phrase){
@@ -177,7 +190,7 @@ def install(html, once):
      group.headings++;
      group.steps.push(fragment);r.steps.push(fragment);continue
    }
-   const step=newStep(group,item,r,group.ops);""")
+   const step=newStep(group,item,r,group.ops,rows);""")
     point = ' r.cursor={top:{...frame},root,closed,section,maxDigits:Math.max(maxDigits,n.length)};'
     change(point, ' if(group.leo)leoArgumentRow(r,group,items);\n' + point)
     change("""   for(const step of r.steps){
@@ -204,7 +217,7 @@ def install(html, once):
     change("if(step.cmd==='qed'&&/^QED$/i.test(text)&&g.attached",
            "if(!step.argumentMarker&&step.cmd==='qed'&&/^QED$/i.test(text)&&g.attached")
     change("       const at=put(text,step.n);", "       const at=put(leoArgumentCommand(step,text),step.n);")
-    # Mark only finished, attached Leo arguments with no user-set depth.
+    # Mark finished Leo arguments, including those with explicit boundaries.
     # The worker always checks the literal sequence before trying alternatives.
     anchor = "plan.lines[begin]='Proof !checking @'+task.meta[g.claim].n"
     change(anchor, anchor + '+leoBoundaryHint(g)')

@@ -250,7 +250,9 @@ function scheduleStructure(delay=650){
 }
 function scanStructure(){
  if(!editor||liveStructure()||!editor.state.doc.length)return;
- if(running||queued||structureWorker?.busy){scheduleStructure();return}
+ // A native draft is already newer than the last committed document.
+ // Its commit will schedule a fresh scan. Never show a late result over it.
+ if(notebook?.typingBatch||running||queued||structureWorker?.busy){scheduleStructure();return}
  // A background badge scan must not initiate proof verification of an
  // uncertified local file. Preparation reschedules it when a scope is ready.
  if(typeof inheritanceJob!=='undefined'&&inheritanceJob&&
@@ -264,7 +266,7 @@ function scanStructure(){
  const options=structureScanOptions(plan),input=inspectionInput(plan,shape,options);
  const moved=movedInspection(input,shape);
  if(moved){showStructureReport(moved,layout,true,input);return}
- const current=()=>owner===active&&doc===editor.state.doc&&imports===importSet&&!liveStructure();
+ const current=()=>!notebook?.typingBatch&&owner===active&&doc===editor.state.doc&&imports===importSet&&!liveStructure();
  if(structureWorker?.imports!==imports)stopStructureWorker();
  const reuse=!!structureWorker;
  if(!reuse){
