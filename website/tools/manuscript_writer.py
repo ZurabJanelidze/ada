@@ -23,9 +23,12 @@ def install(html, once, *, editor=False):
     html = html.replace('active.displays.implicitPremises?.length','usesInputRules()')
     change('const all=!!active.displays.renderAll,convention=active.displays.logicConvention;',
            'const all=!!active.displays.renderAll,{logicConvention:convention,writer,uniqueExistence}=active.displays;')
+    change(' const all=!!active.displays.renderAll,{logicConvention:convention,writer,uniqueExistence}=active.displays;',
+           ''' const all=!!active.displays.renderAll,{logicConvention:convention,writer,uniqueExistence}=active.displays;
+ const groupedConjunction=(prefix?importList().find(t=>t.alias+'.'===prefix)?.displays:active.displays)?.groupedConjunction===true;''')
     for start in ['if(!g)return all||convention?{convention,tokens:',
                   'g.env.set(key,all||chosen.size||g.implicit||convention?{convention,tokens,']:
-        change(start, start.replace('{convention,', '{convention,writer,uniqueExistence,'))
+        change(start, start.replace('{convention,', '{convention,writer,uniqueExistence,groupedConjunction,'))
     change('return {raw,marks,base:step?.from??row.line.from}',
            'return {raw,marks,base:step?.from??row.line.from,rows,i,step,ctx}')
     change('const defining=/^(?:definition|axiom|assume|assumption|suppose)$/.test(role);',
@@ -35,6 +38,22 @@ def install(html, once, *, editor=False):
          if(/^(?:Assume|Suppose)/i.test(bare[2]))return;
          if(bare[3])""")
     change("/^(?:Assume|Suppose)/i.test(bare[2])?'We define: ':'We always have: '", "'We always have: '")
+    # Reading the assumption and mapping its component numbers must
+    # agree about declarations that the next hypothesis makes implicit.
+    change("function premiseEdits(text,marks,env,onAssumption){",
+           "function premiseEdits(text,marks,env,onAssumption,step,group){")
+    anchor = '   const used=occurrences(facts);'
+    change(anchor, anchor + """
+   if(proof&&used.size<declared.size&&names.length===declared.size&&candidates.size===declared.size&&
+      (!bare||facts.some(([a,b])=>!renameHead(renameToken(clean.slice(a,b).trim()))))&&
+      writerRecoverable(step,group,declared,used,env))for(const t of declared)used.add(t);""")
+    change('premiseEdits(text,marks,env).filter(e=>!details.some(',
+           'premiseEdits(text,marks,env,null,unit?.step,unit?.rows?.[unit.i]?.paragraph).filter(e=>!details.some(')
+    anchor = 'premiseEdits(raw,marks,env,(total,kept)=>{inputs=total;hidden=total-kept})'
+    change(anchor,anchor[:-1]+',target,(prefix?importedSource.get(prefix):index.rows)?.[i]?.paragraph)')
+    if editor:
+        change("premiseEdits(step.raw,marks,visualEnv(i,'',doc))",
+               "premiseEdits(step.raw,marks,visualEnv(i,'',doc),null,step,row.paragraph)")
     # A universally quantified result can have no explicit hypothesis.
     # Reuse the premise parser's name, scope and free-occurrence analysis.
     anchor = '   function equivalence(body){'
@@ -122,12 +141,11 @@ def install(html, once, *, editor=False):
         change('find(s=>s.announcement||!s.comment||rows[s.physical].cluster);',
                'find(s=>(s.announcement||!s.comment||rows[s.physical].cluster));')
     anchor = 'const first=row.proofGroup.steps.find(s=>'
-    change(anchor, anchor + '''!(s===row.proofGroup.steps[0]&&s.cmd==='assume'&&
-       rows[s.physical].steps?.length===1&&row.proofGroup.closed&&active.displays.writer==='leo'&&
-       writerProofInputs(row,row.proofGroup.steps,visualEnv(s.physical)))&&''')
+    change(anchor, anchor + '''!(s.cmd==='assume'&&active.displays.writer==='leo'&&
+       writerOmitDeclaration(rows,s,visualEnv(s.physical)))&&''')
     anchor = '   const first=proofRanges.has(i),row=rows[i];'
     change(anchor, anchor + '''
-   if(!words.trim()&&row.steps?.length===1&&row.steps[0].cmd==='assume'&&active.displays.writer==='leo')return;''')
+   if(!words.trim()&&row.steps?.length&&row.steps.every(t=>t.cmd==='assume')&&active.displays.writer==='leo')return;''')
     from writer_square import install as square
     html = square(html, once, editor=editor)
     if editor:

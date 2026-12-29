@@ -28,7 +28,7 @@ function check(raw){
     axioms:counts.axioms,theorems:counts.theorems,confirmed:counts.theorems,stamps,complete:true},
     python:{...fixturePython(raw),boolean:false,kernel}};
 }
-async function fixture(t){
+async function fixture(t,baseDisplays){
   const env=makeEnv(),db=env.DB;
   t.after(()=>db.close());
   async function call(path,cookie,data,status=200){
@@ -44,13 +44,16 @@ async function fixture(t){
   const author=await register('author'),other=await register('another');
   async function publish(cookie,body,alias,imports=[]){
     const cover={title:alias,author:cookie===author?'First author':'Second author',address:'Stellenbosch',abstract:alias+' summary',msc:'03B10'};
-    const raw=(imports.length?'// @imports '+JSON.stringify(imports)+'\n':'')+'// @cover v1 '+JSON.stringify(cover)+'\n'+body;
+    const displays=alias==='Base'?baseDisplays:undefined;
+    const raw=(imports.length?'// @imports '+JSON.stringify(imports)+'\n':'')+
+      (displays?'// @displays v1 '+JSON.stringify(displays)+'\n':'')+'// @cover v1 '+JSON.stringify(cover)+'\n'+body;
     const structureReport={structure:'S',saturationVersion:60,saturationKernel:'60',saturationBadge:alias==='Base'?'S2I1':'S0I0',
       structureLines:structureShape(body).lines.map((line,i)=>line&&({value:'S',saturationBadge:alias==='Base'&&i===6?'S2I1':'S0I0',
         ...(line.steps?{steps:line.steps.map(step=>step==null?null:'S')}:{})}))};
     const {draft}=await call('drafts',cookie,{raw,title:alias,structureReport},201);
     const {publication}=await call('publications',cookie,{...check(raw),draftId:draft.id,revision:1,summary:cover.abstract},201);
-    return {alias,source:body,title:alias,publicationId:publication.id,parents:imports.map(p=>p.alias),filename:alias+'.ada',inherited:true};
+    return {alias,source:body,title:alias,publicationId:publication.id,parents:imports.map(p=>p.alias),filename:alias+'.ada',
+      inherited:true,...(displays?{displays}:{})};
   }
   const a=await publish(author,base,'Base'),b=await publish(other,child,'Child',[a]);
   const c=await publish(other,grandchild,'Top',[a,b]);
@@ -76,6 +79,22 @@ test('split permissions, coverage, required metadata and review isolation',async
   for(const action of ['next','check','commit'])await call(path+'/'+job+'/'+action,other,{},404);
   await call(path+'/'+job+'/commit',author,{},409);
   assert.equal(db.prepare('SELECT COUNT(*) FROM publications').first('COUNT(*)'),3);
+});
+
+test('parts retain grouped conjunctions without switching the grammar of older dependents',async t=>{
+  const {path,author,call,start,next}=await fixture(t,{enabled:true,entries:[],groupedConjunction:true});
+  const {job,total}=await start(),target=path+'/'+job;
+  const chain=[];
+  for(let i=0;i<total;i++){
+    const {edition:{id,raw}}=await next(job);
+    const local=JSON.parse(raw.match(/^\/\/ @displays v1 (.+)$/m)?.[1]||'{}');
+    assert.equal(local.groupedConjunction===true,i<2);
+    const imports=fixtureImports(raw);
+    assert.deepEqual(imports.map(item=>item.displays?.groupedConjunction===true),chain);
+    chain.push(i<2);
+    await call(target+'/check',author,{id,...check(raw)});
+  }
+  await call(target+'/commit',author,{},201);
 });
 
 test('commit the entire checked tree once and preserve drafts, histories, credits, ownership and replay',async t=>{

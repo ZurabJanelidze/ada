@@ -110,7 +110,8 @@
       warnings.push('This browser cannot match local files to their published inheritors.');
       return;
     }
-    async function digest(source) {
+    async function digest(source, displays) {
+      if (displays?.groupedConjunction === true) source = '// @displays v1 {"groupedConjunction":true}\n' + source;
       const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(source));
       options.signal?.throwIfAborted();
       return Array.from(new Uint8Array(bytes), b => b.toString(16).padStart(2, '0')).join('');
@@ -123,7 +124,7 @@
     }
     // Most drafts have changed. Skip hashing their (possibly large)
     // imported sources unless the draft body itself has a public match.
-    const hash = await digest(file.source);
+    const hash = await digest(file.source, file.displays);
     const candidates = editions.filter(p => (!options.publicationId || options.publicationId === p.id) &&
       (p.manuscriptHash === hash || p.previousSources?.some(prior => prior.hashes.includes(hash))));
     if (!candidates.length) return;
@@ -139,7 +140,7 @@
       if (!Array.isArray(original) || original.length !== parents.length ||
           original.some((id, i) => !families.has(id) || families.get(id) !== families.get(parents[i]))) return;
       const pool = item.publicationId ? editions.filter(p => p.id === item.publicationId) : editions;
-      const p = match(pool, await digest(normalize(item.source)), original);
+      const p = match(pool, await digest(normalize(item.source), item.displays), original);
       if (!p || aliases.has(item.alias)) return;
       aliases.set(item.alias, p.id);
     }

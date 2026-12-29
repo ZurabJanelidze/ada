@@ -589,7 +589,7 @@ def build(editor, theories, output):
     boot = "<script>startADAEditor(ADAEditorModules)</script>"
     html = replace_once(html, boot, f'<script type="application/json" id="library-editions">{data}</script>\n'
                         f'<script src="../assets/checker-version.js?v=20"></script>\n'
-                        f'<script src="../assets/contexts.js?v=30"></script>\n'
+                        f'<script src="../assets/contexts.js?v=31"></script>\n'
                         f'<script src="../assets/edition-stats.js?v=23"></script>\n'
                         f'<script src="../assets/cloud-editor.js?v=56"></script>\n{boot}')
     html = style_pdf(style_latex(html, replace_once), replace_once)
@@ -637,7 +637,8 @@ def build(editor, theories, output):
     html = notebook_editor(html, replace_once, online=True)
     from step_numbers import proof_steps
     html = proof_steps(html, replace_once)
-    html = kernel_picker(editor_fresh_names.apply(html, kernel=KERNELS[-1]))
+    from grouped_conjunction import apply as grouped_parser
+    html = kernel_picker(grouped_parser(editor_fresh_names.apply(html, kernel=KERNELS[-1])))
     from build_checker import install_verified_replays
     html = install_verified_replays(html)
     from editor_search_rewrite import install as install_search_rewrites
@@ -654,6 +655,8 @@ def build(editor, theories, output):
     from editor_premise_modules import install as install_premise_modules
     html = install_premise_modules(html)
     from logic_convention import install as logic_display
+    from conjunction_plan import manuscript
+    html = manuscript(html, editor=True)
     html = logic_display(html, replace_once, editor=True)
     from editor_complexity import install as complexity_view
     html = complexity_view(html)

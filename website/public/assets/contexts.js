@@ -27,7 +27,8 @@
       if (id!=null) seen.add(id);
       const source = item.source.replace(/^\uFEFF/,'').replace(/\r\n?/g,'\n');
       const boolean = !!item.useBoolean;
-      pending.push(digest(source).then(manuscriptHash=>({id,manuscriptHash,boolean})));
+      const body = item.displays?.groupedConjunction===true ? '// @displays v1 {"groupedConjunction":true}\n'+source : source;
+      pending.push(digest(body).then(manuscriptHash=>({id,manuscriptHash,boolean})));
     }
     return Promise.all(pending);
   }

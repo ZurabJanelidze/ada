@@ -202,6 +202,8 @@ function inspectSnapshot() {
       'tools/writer_square.py','tools/writer_square_source.py','tools/writer_square_tex.py',
       'tests/editor-source-leo-square.js','tests/editor-leo-square.js','tests/publication-leo-square.js',
       'tools/leo_spacing.py','tests/editor-leo-spacing.js','tests/editor-leo-observations.js',
+      'tests/editor-leo-next-assumption.js','tests/editor-grouped-conjunction.js','tests/grouped-conjunction.test.mjs',
+      'tools/conjunction_plan.py','tools/grouped_conjunction.py','tests/editor_grouped_conjunction.py',
       'tools/paragraph_indent.py','tests/editor-paragraph-indent.js',
       'tests/editor-leo-settings.js','tests/editor-leo-law.js','tests/editor-reference-preview.js',
       'tests/editor-notebook-caret.js','tests/editor-notebook-raw-spacing.js',

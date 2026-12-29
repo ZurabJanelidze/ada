@@ -61,7 +61,8 @@ function etOpen(position){
  const saved=edit&&(document.activeElement===edit.node?nbSelection(edit.node):edit.savedSelection||nbSelection(edit.node));
  const entries=etLibrary(target),tokens=[...entries.keys()];
  const shelf=etShelves.get(active)||new Map();etShelves.set(active,shelf);
- const parse=text=>etParse(text,tokens,target.mode);
+ const grouped=active.displays?.groupedConjunction===true&&target.mode!=='latex'&&!tokens.includes('[] ∧ []');
+ const parse=text=>etParse(text,tokens,target.mode,grouped);
  let root=target.fresh?etSlot():parse(target.text);
  let selected=target.fresh?[]:etNearest(root,target.position);
  const undo=[],redo=[];
@@ -254,7 +255,8 @@ function etOpen(position){
    notice('Added to this session. Select it to insert.')
  }
  const logic=[
-   ['∧','and','[] ∧ []'],['∨','or','[] ∨ []'],['¬','not','¬[]'],['⇒','implies','[] ⇒ []'],
+   ...(grouped?[['∧','Grouped conjunction','[] ∧ []'],['and','List components',null]]:[['∧','and','[] ∧ []']]),
+   ['∨','or','[] ∨ []'],['¬','not','¬[]'],['⇒','implies','[] ⇒ []'],
    ['⇔','iff','[] ⇔ []'],['∀','for any','∀[][]'],['∃','there exists','∃[][]'],[',','list',null]
  ];
  const vocab=new Map();
@@ -289,7 +291,7 @@ function etOpen(position){
    section('My branches',g=>{for(const [name,n] of shelf)if(matches(name))add(g,name,n,'Saved for this session')});
    section('Logic',g=>{
      for(const [glyph,name,token] of logic)if(matches(glyph+' '+name))
-       add(g,glyph,token?etForm(token):parse('□, □'),name,glyph)
+       add(g,glyph,token?etForm(token):parse(glyph==='and'?'□ and □':'□, □'),name,glyph)
    },'etLogic');
    for(const category of ['In this expression','In this theory','Inherited','Local names']){
      const found=items.filter(d=>d.category===category&&matches(spelling(d.token)+' '+(d.description||'')));

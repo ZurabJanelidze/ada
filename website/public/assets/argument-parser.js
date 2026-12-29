@@ -1731,7 +1731,7 @@ function importData(item){
    if(/^[A-Za-z_]\w*$/.test(key)&&!Object.hasOwn(names,key))names[key]=r.n
  }
  if(localOnly)return {rows,labels};
- const {lines,numbers,proofs=[]}=item.python?{lines:rows.map(r=>r.clean),numbers:rows.map(r=>r.n)}:proofImport(rows,!!item.replayLines||item.keepProofOrder);
+ const {lines,numbers,proofs=[]}=item.python?{lines:rows.map(r=>r.clean),numbers:rows.map(r=>r.n)}:proofImport(rows,!!item.replayLines||item.keepProofOrder,item.displays?.groupedConjunction===true);
  return {title:item.title,alias:item.alias,python:!!item.python,branch:item.branch,names,labels,lines,numbers,rows,proofs,
    ...(!item.python&&item.replayLines?{replayLines:item.replayLines}:{})}
 }
@@ -2707,7 +2707,7 @@ function announcedGoalKey(scope,goal){
  return scope+'\n'+goal.trim().replace(/\s+/g,' ').replace(/\s*([(),])\s*/g,'$1')
    .replace(/^(?:If|For any|For all|There exists|There is some|We have)\b/i,w=>w.toLowerCase())
 }
-function proofPlan(meta){
+function proofPlan(meta,grouped=active.displays?.groupedConjunction===true){
  const lines=[],numbers=[],map=[],blocks=[];
  const put=(text,n)=>{numbers.push(n);return lines.push(text)-1};
  let context,block,announced;
@@ -2809,6 +2809,9 @@ function proofPlan(meta){
    if(i===g.end&&g.closed&&g.attached){
      block.link=put('Proof of @'+meta[g.claim].n+' by @'+g.number,g.number+'.0')
    }
+ }
+ if(grouped)for(const [i,line] of lines.entries()){
+   if(line.includes('∧')&&!isComment(line))lines[i]=line.replaceAll('∧','∧\uFE00')
  }
  return {lines,numbers,map,blocks}
 }

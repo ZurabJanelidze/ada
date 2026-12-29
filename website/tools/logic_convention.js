@@ -74,15 +74,18 @@ function writerBoundSpelling(earlier,closing,protectedNames=new Set()){
 
 function logicalNotation(text,masked,marks,env,unit){
  const leo=env.writer==='leo',iris=env.writer==='iris';
+ const grouped=env.groupedConjunction===true;
  const law=leo&&unit&&masked.includes('Law of Excluded Middle');
  if(!law&&!(leo&&masked.includes(','))&&!/[∀∃¬∧∨⇒⇔⊤⊥]|\b(?:for|if|iff|implies|and|or|there|false|truth|true|contradiction|we)\b/i.test(masked))return [];
  const edits=[],groups=[],clauses=[];
  const spelling={forall:'For any',exists:'There is some',not:'It is false that'};
- const symbolic={'∧':'and','∨':'or','⇒':'implies','⇔':'iff','¬':'not','∀':'forall','∃':'exists','⊤':'true','⊥':'false'};
+ // In grouped theories ∧ constructs one assertion. The word "and" still
+ // separates components, even inside an otherwise symbolic expression.
+ const symbolic={'∧':grouped?'conjunction':'and','∨':'or','⇒':'implies','⇔':'iff','¬':'not','∀':'forall','∃':'exists','⊤':'true','⊥':'false'};
  const named={'for any':'forall','for all':'forall','for some':'exists','there exists':'exists',
    'there is some':'exists','there does not exist':'nexists','it is false that':'not',
    'it is not true that':'not','is false':'negative','we have':'have','such that':'such'};
- const binary={and:'\\land ',or:'\\lor ',implies:'\\Rightarrow ',iff:'\\Leftrightarrow '};
+ const binary={conjunction:'\\land ',and:grouped?'\\textrm{ and }':'\\land ',or:'\\lor ',implies:'\\Rightarrow ',iff:'\\Leftrightarrow '};
  const chars=masked.split('');
  // A name like “and” in a title, a proof command and a cited rule's
  // printed label are not part of the assertion.
@@ -217,7 +220,7 @@ function logicalNotation(text,masked,marks,env,unit){
    for(let i=1;i<a.length-1;i++){
      const k=a[i].kind;
      if(!a[i].symbol&&(isBinder(k)||k==='if'||k==='not'))break;
-     const rank=['iff','implies',',','or','and'].indexOf(k);
+     const rank=['iff','implies',',','or','and','conjunction'].indexOf(k);
      if(rank>=0&&rank<best){best=rank;index=i}
    }
    return index
@@ -284,7 +287,7 @@ function logicalNotation(text,masked,marks,env,unit){
    const matrix=b.body.slice(1),content=unwrap(matrix);
    if(!content.length||matrix.length!==1||!group(matrix[0]))return false;
    const split=connective(content);
-   if(split<1||!['iff','and','or'].includes(content[split].kind))return false;
+   if(split<1||!['iff','and','or','conjunction'].includes(content[split].kind))return false;
    // Reuse the normal free-use and shadowing checks on this local binder.
    const from=first(a),start=first(matrix),stop=end(a);
    const universal=premiseEdits(take(a)+'.',[],{...env,universalFrom:0})
@@ -294,10 +297,12 @@ function logicalNotation(text,masked,marks,env,unit){
    if(!left.length||!right.length||embeddedBinder(content))return false;
    const lhs=formula(left),rhs=formula(right);
    if(!lhs||!rhs||lhs.length+rhs.length>16000)return false;
-   return [{from,to:start,words:'',logicProseEnd:stop,writer:true},
-     {from:start,to:end(left),tex:'('+lhs},
+   const matrixEdits=op.kind==='conjunction'?
+     [{from:start,to:stop,tex:parens(lhs+binary.conjunction+rhs)}]:
+     [{from:start,to:end(left),tex:'('+lhs},
      {from:end(left),to:first(right),words:' '+op.kind+' ',writer:true},
-     {from:first(right),to:stop,tex:rhs+')'},
+     {from:first(right),to:stop,tex:rhs+')'}];
+   return [{from,to:start,words:'',logicProseEnd:stop,writer:true},...matrixEdits,
      {from:stop,to:stop,words:manuscriptWriters.leo.phrases.nestedUniversal,writer:true}]
  }
  function embeddedBinder(a){
@@ -349,7 +354,7 @@ function logicalNotation(text,masked,marks,env,unit){
      const value=sub(b),split=connective(b);
      if(isBinder(b[0].kind)&&!b[0].symbol)return parens(value);
      const child=b[0].kind==='if'?'implies':b[split]?.kind;
-     if(child==='iff'||child==='implies'||op===','&&child==='or')return parens(value);
+     if(child==='iff'||child==='implies'||op===','&&child==='or'||op==='iff'&&child==='conjunction')return parens(value);
      return value
    }
    if(k==='if'){
@@ -380,7 +385,7 @@ function logicalNotation(text,masked,marks,env,unit){
    const i=connective(a);
    if(i>0){
      const op=a[i].kind;
-     return side(a.slice(0,i),op)+(binary[op]||binary.and)+side(a.slice(i+1),op)
+     return side(a.slice(0,i),op)+(binary[op]||(grouped?', ':binary.and))+side(a.slice(i+1),op)
    }
    if(k==='not')return negate(a.slice(1));
    if(a.at(-1).kind==='negative')return negate(a.slice(0,-1));
@@ -407,7 +412,7 @@ function logicalNotation(text,masked,marks,env,unit){
    }
    return atom(a,slots)
  }
- function nested(a){
+ function nested(a,wrap=false){
    // Prose delimits the whole assertion. Consume its grouping in the
    // source range, but leave groups *inside* the formula to formula().
    let body=a;
@@ -419,7 +424,8 @@ function logicalNotation(text,masked,marks,env,unit){
    // Give each spoken inference its own text span. The enclosing
    // formula stays symbolic on both sides and child inferences start fresh.
    const prose=[];
-   let tex=formula(body,0,prose);
+   const render=pieces=>wrap?parens(formula(body,0,pieces)):formula(body,0,pieces);
+   let tex=render(prose);
    if(!tex||tex.length>16384)throw Error('Unsupported display');
    if(prose.length){
      if(tex==='\0')return spoken(prose[0]);
@@ -435,7 +441,7 @@ function logicalNotation(text,masked,marks,env,unit){
        for(const phrase of prose)spoken(phrase);
        return
      }
-     tex=formula(body)
+     tex=render(null)
    }
    edits.push({from:first(a),to:end(a),tex})
  }
@@ -532,6 +538,7 @@ function logicalNotation(text,masked,marks,env,unit){
    const i=connective(a);
    if(i>0){
      const t=a[i],op=t.kind,left=a.slice(0,i),right=a.slice(i+1);
+     if(op==='conjunction')return nested(a);
      if((op==='implies'||op==='iff')&&!['root','matrix'].includes(role)){
        return nested(a)
      }
@@ -547,6 +554,16 @@ function logicalNotation(text,masked,marks,env,unit){
      if(op==='iff'&&unit&&left.length&&right.length)
        (unit.equivalences??=[]).push([first(left),end(left),first(right),end(right)]);
      if(t.symbol)between(t,op);
+     if(grouped){
+       for(const side of [left,right]){
+         const body=unwrap(side);
+         const child=body[connective(body)]?.kind;
+         if(child==='conjunction'&&(body!==side||op==='iff')||
+            body!==side&&(child==='and'||child===','))nested(side,true);
+         else next(side,'operand')
+       }
+       return
+     }
      next(left,'operand');next(right,'operand');return
    }
    if(leo&&directlyNegated(a))return nested(a);

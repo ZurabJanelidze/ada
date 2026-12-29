@@ -80,7 +80,7 @@ function etInsert(root,path,node){
  return etPosition(replace(root,0))
 }
 
-function etParse(text,tokens=[],mode='ada'){
+function etParse(text,tokens=[],mode='ada',grouped=false){
  const pairs=new Map(),stack=[],close={'(':')','[':']','{':'}','⟨':'⟩'};
  function make(from,to,kind,label,children=[],token){
    let start=from;
@@ -258,6 +258,14 @@ function etParse(text,tokens=[],mode='ada'){
    }
    if(op){
      if(op.key===',')return list(a,b,commas);
+     if(grouped&&!native&&(op.key==='and'||op.key==='∧')){
+       // ∧ is n-ary. Only the separators in this group belong to the
+       // node. Replacing a child must retain every original delimiter.
+       const cuts=top.filter(t=>t.key===op.key&&a<t.from&&t.to<b);
+       const parts=split(a,b,cuts);
+       if(op.key==='and')return make(a,b,'list','and',parts);
+       return make(a,b,'logic','∧',parts,'[]'+' ∧ []'.repeat(cuts.length))
+     }
      const label=symbolic[op.key]||op.key,kind='∧∨⇒⇔'.includes(label)?'logic':'call';
      return make(a,b,kind,label,[next(a,op.from),next(op.to,b)],'[]'+text.slice(op.from,op.to)+'[]')
    }

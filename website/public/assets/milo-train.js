@@ -62,7 +62,7 @@ globalThis.adaMiloTrain=(()=>{
      };
      const cancel=()=>done(null);
      try{
-       worker=new Worker(new URL('reader-origins.js?v=9',originScript));
+       worker=new Worker(new URL('reader-origins.js?v=10',originScript));
        worker.onmessage=event=>done(event.data);
        worker.onerror=worker.onmessageerror=cancel;
        signal.addEventListener('abort',cancel,{once:true});

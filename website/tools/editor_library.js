@@ -465,7 +465,7 @@ async function pickParent(reload=''){
    // An unpinned snapshot may still match an older edition. Offer that
    // edition as well as the latest choices, leaving selection to the author.
    if(unlinked&&globalThis.crypto?.subtle){
-     const hash=await inheritedDigest(previous.source);
+     const hash=await inheritedDigest(previous.source,previous.displays);
      if(!present())return;
      for(const p of catalogue)if(inheritedVersions(p).includes(hash))legacy.add(p.id)
    }
@@ -982,7 +982,7 @@ async function startLibraryEditor(){
      const key=libraryRoute.get('example');
      if(key)incoming=await manualExample(key);
      if(!incoming){
-       incoming={title:'Untitled theory',source:'Theory 1 (Untitled theory).\n'};
+       incoming={title:'Untitled theory',displays:{enabled:true,entries:[],templateSyntax:'latex',groupedConjunction:true},source:'Theory 1 (Untitled theory).\n'};
        if(key)blink('Reopen the example from the manual or open its saved .ada file.')
      }
    }else{

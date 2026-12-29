@@ -284,3 +284,17 @@ test('invalid files, cancellation, and unsupported extensions produce clear outc
   await assert.rejects(api.published('root', [], options), {name:'AbortError'});
   assert.equal(requests.length, 0);
 });
+
+test('local matching distinguishes the grouped language in the manuscript and its imports', async () => {
+  const header = '// @displays v1 {"groupedConjunction":true}\n';
+  const displays = {writer:'leo', groupedConjunction:true};
+  const editions = ['base','child'].map((id, i) => row(id, i ? ['base'] : [], {
+    manuscriptHash:hash(header + source(id))
+  }));
+  const {api} = setup(editions);
+  const local = async (config, prefix) => (await api.local(ada([item('base', [], {displays:config})],
+    prefix + source('child')), editions)).documents[0].id;
+  assert.equal(await local(displays, header), 'child');
+  assert.equal(await local(displays, ''), 'file:root');
+  assert.equal(await local({writer:'leo'}, header), 'file:root');
+});

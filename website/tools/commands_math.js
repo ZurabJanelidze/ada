@@ -47,7 +47,7 @@ const commandMath = [
   ]},
   {title:'Symbolic logic',items:[
     ['¬(…)','Negate a complete assertion. The parentheses show that the entire conjunction is assumed in deriving a contradiction.','¬(P(a) ∧ Q(a))','negation not is false'],
-    ['… ∧ …','In the logical reading, join the two assertions as components of one statement. A theory can also declare this symbol for a different operation.','P(a) ∧ Q(a)','and conjunction'],
+    ['… ∧ …','In new theories, ∧ groups the assertions into one inference with no premises. An unparenthesised chain forms a single group. Use the word “and” to list separate components. Older theories keep the flat reading. A declared operation takes precedence.','P(a) ∧ Q(a)','and conjunction'],
     ['… ∨ …','Express a logical alternative. To use it by cases, show that each side leads to the desired assertion.','P(a) ∨ Q(a)','or disjunction'],
     ['… ⇒ …','Express an implication between filled assertions. In the example, evidence for P(a) lets you infer Q(a).','P(a) ⇒ Q(a)','implies if then implication'],
     ['… ⇔ …','Express both directions of a logical implication. The first goes left to right and the second goes right to left.','P(a) ⇔ Q(a)','iff equivalence biconditional'],

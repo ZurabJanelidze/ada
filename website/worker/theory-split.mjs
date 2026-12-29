@@ -96,7 +96,8 @@ async function stage(db,job,out,book,api){
     SELECT id,?,?,?,?,?,?,?,?,?,?,?,?,? FROM theory_splits WHERE id=? AND receipt IS NULL
     ON CONFLICT(job,position) DO NOTHING RETURNING id`)
     .bind(out.position,out.id,out.oldId,api.uid(),Number(out.version.slice(1)),+!!out.newSeries,
-      book.cover.title,book.cover.abstract,stored,JSON.stringify(ancestors),JSON.stringify(deferred?null:parents),await api.digest(book.body),structure,job);
+      book.cover.title,book.cover.abstract,stored,JSON.stringify(ancestors),JSON.stringify(deferred?null:parents),
+      await api.manuscriptHash(book.body,book.displays),structure,job);
   const blocks=sourceBlocks(db,out.id,{stored,parts});
   return {statements:[insert,...blocks],raw,ancestors};
 }

@@ -99,7 +99,8 @@ def render(*, local=False):
     html = notebook_editor(html, once)
     from step_numbers import proof_steps
     html = proof_steps(html, once)
-    html = kernel_picker(editor_fresh_names.apply(html, kernel=KERNELS[-1]))
+    from grouped_conjunction import apply as grouped_parser
+    html = kernel_picker(grouped_parser(editor_fresh_names.apply(html, kernel=KERNELS[-1])))
     from build_checker import install_verified_replays
     html = install_verified_replays(html)
     from editor_search_rewrite import install as install_search_rewrites
@@ -112,6 +113,8 @@ def render(*, local=False):
         from local_confirmations import install as local_confirmations
         html = local_confirmations(html)
     from logic_convention import install as logic_display
+    from conjunction_plan import manuscript
+    html = manuscript(html, editor=True)
     html = logic_display(html, once, editor=True)
     from editor_complexity import install as complexity_view
     html = complexity_view(html, standalone=True)

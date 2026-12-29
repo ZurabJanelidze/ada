@@ -17,6 +17,10 @@ const displayKey = row => row.stamp.split('.')[0] + ':' + row.visible;
 // A proof paragraph may grow by any number of lines. Compare the public
 // declarations themselves and the numbers used to cite them, in source order.
 export function editionChanges(before, after, scans) {
+  const grouped = m => m.displays?.groupedConjunction === true;
+  if (grouped(before) !== grouped(after)) {
+    return publish('Changing how ∧ groups assertions can change the meaning of existing results.');
+  }
   // Both manuscripts have a Theory heading. Its displayed number changes
   // as soon as the theory prefix is shown or hidden. This is conclusive
   // even without expanding the two inherited citation tables.
@@ -30,7 +34,7 @@ export function editionChanges(before, after, scans) {
   const identicalImports = (before.imports?.length || 0)===(after.imports?.length || 0) &&
     (before.imports || []).every((item,i)=>{
       const next=after.imports[i];
-      return item.alias===next.alias && item.source===next.source &&
+      return item.alias===next.alias && item.source===next.source && grouped(item)===grouped(next) &&
         (before.ancestors?.[i] ?? item.publicationId)===(after.ancestors?.[i] ?? next.publicationId);
     });
   if (before.body===after.body && identicalImports &&

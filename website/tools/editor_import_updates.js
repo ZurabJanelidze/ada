@@ -2,7 +2,10 @@
 // Only the public history of that exact ID may authorize a replacement.
 // Cache addresses, authorship and the editable child text stay separate.
 const refreshedImports=new WeakSet();
-async function inheritedDigest(source){
+async function inheritedDigest(source,displays){
+ // Match the publication service. Only the grammar changes the meaning
+ // of the same source, so changing writers leaves this identity intact.
+ if(displays?.groupedConjunction===true)source='// @displays v1 {"groupedConjunction":true}\n'+source;
  const bytes=new TextEncoder().encode(source);
  const hash=await crypto.subtle.digest('SHA-256',bytes);
  return Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('')
@@ -64,7 +67,7 @@ async function inspectInheritance(items,editions,{ids,refresh=false}={}){
      record.problem='Only published theories can be inherited when publishing.';
      continue
    }
-   const hash=await inheritedDigest(item.source),id=ids?.[i]||item.publicationId;
+   const hash=await inheritedDigest(item.source,item.displays),id=ids?.[i]||item.publicationId;
    const matches=id?[byId.get(id)]:editions.filter(p=>inheritedVersions(p).includes(hash));
    const p=matches[0],parents=(item.parents||[]).map(alias=>aliases.get(alias));
    if(!p||!inheritedVersions(p).includes(hash)||item.publicationId&&item.publicationId!==p.id)
@@ -103,7 +106,7 @@ async function inspectInheritance(items,editions,{ids,refresh=false}={}){
 async function restorePrerequisite(records,editions,{want,have},signal){
  const entry=await publishedEdition(want.id,signal);
  const pack=await decodeSource(entry.raw);
- if(entry.id!==want.id||pack.boolean||pack.imports.length||await inheritedDigest(pack.source)!==want.manuscriptHash)
+ if(entry.id!==want.id||pack.boolean||pack.imports.length||await inheritedDigest(pack.source,pack.displays)!==want.manuscriptHash)
    throw Error('The published copy changed. Review the inherited theories again.');
  const next=records.map(({item,p})=>{
    if(p?.id!==have.id)return item;
@@ -146,7 +149,7 @@ async function currentInheritance(items,source,editions,signal){
    const entry=await publishedEdition(p.id,signal);
    const pack=await decodeSource(entry.raw),ids=p.ancestors||p.parents;
    requireMatch(entry.manuscriptHash===p.manuscriptHash&&sameLineage(entry.ancestors||entry.parents,ids)&&
-     !pack.boolean&&await inheritedDigest(pack.source)===p.manuscriptHash);
+     !pack.boolean&&await inheritedDigest(pack.source,pack.displays)===p.manuscriptHash);
    return {pack,dependencies:await identify(pack.imports,ids)}
  }
  async function install({item,p},added=false){

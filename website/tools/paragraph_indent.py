@@ -53,8 +53,7 @@ def install(html, once, *, editor=False):
  }
  if(!row.steps.some(s=>s.cmd!=='qed'&&!s.sectionMarker))return false;
  const first=group.steps.find(s=>!s.sectionMarker&&(!s.comment||s.announcement)&&
-   !(s===group.steps[0]&&s.cmd==='assume'&&rows[s.physical].steps.length===1&&group.closed&&
-     writerProofInputs(rows[group.claim],group.steps,visualEnv(s.physical,'',doc))));
+   !(s.cmd==='assume'&&writerOmitDeclaration(rows,s,visualEnv(s.physical,'',doc))));
  return first&&first.physical<i
 }
 """ + anchor)

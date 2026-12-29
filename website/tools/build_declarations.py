@@ -267,6 +267,8 @@ def build(editor_path=EDITOR, output_path=SITE / "worker" / "declarations.mjs"):
     # with the same proof scope and sibling numbering as the editor.
     numbering = Path(__file__).with_name("step_numbers.js").read_text(encoding="utf-8")
     plan = numbering[:numbering.index("function stepTagLabel(")] + import_references(editor_ranges(html, PROOF_RANGES))
+    from conjunction_plan import commands
+    plan = commands(plan)
     plan = once(plan, "function addParagraphRow(", "function addProofRow(")
     plan = once(plan, "const s=EditorState.create({doc:item.python?item.source:sectionHeadings(item.source)});",
                 "const doc=manuscript(item.python?item.source:sectionHeadings(item.source),item.displays);")

@@ -8,6 +8,9 @@ function writerImplications(s,env,edits){
  if(opening?.cmd!=='assume'||opening!==step&&(!s.confirmed||step.cmd!=='conclude'||!body.startsWith('Conclude by [')))return;
  const source=opening.raw;
  if(!source.includes('implies')&&!source.includes('⇒'))return;
+ // The rewrites below address the two implications as independent
+ // components. A grouped ∧ asserts a single result instead.
+ if(env.groupedConjunction&&(source.includes('∧')||body.includes('∧')))return;
  const phrases=manuscriptWriters[env.writer].phrases;
  const start=source.match(/^(?:\[[\d.]+\]\s*)?(?:Assume |Let (.+?) be such that )/u);
  if(!start)return;
@@ -40,8 +43,9 @@ function writerImplications(s,env,edits){
  const matches=(list,op)=>{
    const values=list.map(d=>shape(d,op));
    const joint=values.length>1?'('+values.join(' ∧ ')+')':values[0];
-   return assertion.startsWith('if '+values.join(', ')+' then ')||
-     assertion.startsWith('we have '+joint+' ⇒ ')||assertion.startsWith(joint+' ⇒ ')
+   if(assertion.startsWith('if '+values.join(', ')+' then '))return true;
+   if(env.groupedConjunction&&values.length>1)return false;
+   return assertion.startsWith('we have '+joint+' ⇒ ')||assertion.startsWith(joint+' ⇒ ')
  };
  const [a,b,c,d]=directions;
  const properPair=(x,y)=>x.binder===y.binder&&x.left===y.right&&x.right===y.left&&x.left!==x.right;

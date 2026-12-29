@@ -29,6 +29,11 @@ const uid = () => crypto.randomUUID();
 const hex = bytes => Array.from(new Uint8Array(bytes), n => n.toString(16).padStart(2, '0')).join('');
 const secret = size => hex(crypto.getRandomValues(new Uint8Array(size)));
 const digest = async text => hex(await crypto.subtle.digest('SHA-256', utf8.encode(text)));
+// Only the conjunction grammar affects the meaning of the same body.
+// Preserve every legacy fingerprint and ignore purely visual settings.
+const groupedHeader = '// @displays v1 {"groupedConjunction":true}\n';
+const manuscriptHash = (body, displays) =>
+  digest(displays?.groupedConjunction === true ? groupedHeader + body : body);
 
 class Problem extends Error {
   constructor(status, message) { super(message); this.status = status; }
@@ -566,14 +571,14 @@ async function unpack(header, snapshots) {
 const fingerprints = new Map();
 async function fingerprint(env, url, edition) {
   if (!fingerprints.has(edition.id)) {
-    const { body, boolean } = splitFile(await asset(env, url, edition));
-    fingerprints.set(edition.id, { hash: await digest(body), boolean });
+    const { body, boolean, displays } = splitFile(await asset(env, url, edition));
+    fingerprints.set(edition.id, { hash: await manuscriptHash(body, displays), boolean });
   }
   return fingerprints.get(edition.id);
 }
 const unverified = 'Every inherited theory must match a published edition. Reload it using Inherit theory.';
 async function resolveImport(env, url, item) {
-  const hash = await digest(item.source);
+  const hash = await manuscriptHash(item.source, item.displays);
   const id = item.publicationId;
   requireValue(id == null || (typeof id === 'string' && id.length <= 64 && id), unverified, 422);
   // Legacy files lack IDs. Resolve these by exact body digest, never by display
@@ -690,10 +695,12 @@ async function validatePublication(env, url, raw, snapshots, staged) {
       /^[a-z_]\w*$/i.test(item.alias) && !records.has(item.alias) &&
       (item.parents === undefined || Array.isArray(item.parents)), 'Invalid inherited theory data.', 422);
     safeMetadata(item);
+    // Imported bodies cannot carry the grammar marker as a comment.
+    requireValue(!item.source.startsWith(groupedHeader),unverified,422);
     // During a split a prerequisite may be a private, server-built
     // snapshot awaiting the same atomic commit as this manuscript.
     const pending = staged?.get(item.publicationId);
-    if (pending) requireValue(await digest(item.source)===pending.hash,unverified,422);
+    if (pending) requireValue(await manuscriptHash(item.source,item.displays)===pending.hash,unverified,422);
     const matched = pending || await resolveImport(env, url, item);
     const claimed = (item.parents || []).map(alias => records.get(alias));
     let valid;
@@ -729,7 +736,7 @@ async function validatePublication(env, url, raw, snapshots, staged) {
   requireValue(ancestors.length === records.size, 'An inherited edition appears twice.', 422);
   const mismatch=await unrelatedEdition(env.DB,changes);
   if (mismatch) throw new Problem(422,'A prerequisite of '+mismatch.alias+' does not belong to the required publication history.');
-  return { ancestors, parents: ancestors.filter(id => !indirect.has(id)), hash: await digest(body),
+  return { ancestors, parents: ancestors.filter(id => !indirect.has(id)), hash: await manuscriptHash(body,displays),
     cover, body, imports:list, displays, proofs:manuscript.proofs, extensions:await extensionSources(env,url,body) };
 }
 
@@ -1223,7 +1230,7 @@ async function publicationContext(db, url, id) {
     for (const [i,item] of embedded.entries()) {
       requireValue(typeof item.source==='string' && (!item.publicationId || item.publicationId===ancestors[i]),
         unavailable,404);
-      ancestorBodies.push({manuscriptHash:await digest(item.source), boolean:!!item.useBoolean});
+      ancestorBodies.push({manuscriptHash:await manuscriptHash(item.source,item.displays), boolean:!!item.useBoolean});
     }
   }
   return json({context:{
@@ -1271,13 +1278,13 @@ async function pythonImports(db,id) {
   const manuscript=splitFile(raw), ancestors=JSON.parse(row.ancestors);
   const items=await unpack(manuscript.imports);
   requireValue(!manuscript.boolean&&items.length===ancestors.length&&
-    await digest(manuscript.body)===row.manuscript_hash,missing,404);
+    await manuscriptHash(manuscript.body,manuscript.displays)===row.manuscript_hash,missing,404);
   const chain=[];
   for (const [i,item] of items.entries()) {
     requireValue(item?.inherited===true&&!item.python&&!item.useBoolean&&item.branch==null&&
       item.boundAncestors===undefined&&typeof item.source==='string'&&
       (item.publicationId==null||item.publicationId===ancestors[i]),missing,404);
-    chain.push({id:ancestors[i],manuscriptHash:await digest(item.source)});
+    chain.push({id:ancestors[i],manuscriptHash:await manuscriptHash(item.source,item.displays)});
   }
   chain.push({id,manuscriptHash:row.manuscript_hash});
   const bytes=await storedPython(db,id,row.payload_hash), kernel=reportKernel(report);
@@ -1574,7 +1581,7 @@ async function route(request, env) {
     requireValue(user,'Sign in as the author to split this theory.',401);
     const {theorySplit}=await import('./theory-split.mjs');
     return theorySplit(request,env,url,user,split.slice(1),{
-      input,json,rate,uid,timestamp,digest,requireValue,Problem,checkerVersions,workspaceBody,
+      input,json,rate,uid,timestamp,digest,manuscriptHash,requireValue,Problem,checkerVersions,workspaceBody,
       fileHeaders,effectiveCover,validateCover,safeMetadata,splitFile,savedManuscript,
       proofDetails,validatePublication,publicationProofs,editionFiles,draftStructure
     });

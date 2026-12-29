@@ -137,8 +137,15 @@ function writerSameClaim(a,b){
 function writerUniversalFormula(formula,declared){
  if(!formula||/[$\\{}\x60"]/.test(formula)||!writerSplit(formula,/[()[\]]/g).length)return false;
  if(renameBinders(formula).some(b=>declared.has(b.token)))return false;
- for(const match of formula.matchAll(/[∀∃]\s*\(([^()]*)\)/gu))
-   if(declared.has(renameToken(match[1].trim())))return false;
+ // Symbolic binders can list several names, including P() and R(,).
+ // A comma inside a formulator is part of its arity.
+ for(const match of formula.matchAll(/[∀∃]/gu)){
+   const names=formula.slice(match.index+1).match(/^\s*\(((?:[^()]|\([,\s]*\))*)\)/u)?.[1];
+   if(!names)return false;
+   const bound=[];
+   renameList(names,0,names.length,d=>bound.push(d.token));
+   if(!bound.length||bound.some(t=>declared.has(t)))return false
+ }
  return true
 }
 // Keep the original variable list as a mathematical span. It has its
@@ -162,6 +169,46 @@ function writerLawClause(unit,{from,to},role,edits){
  const article=leading?'The ':'the ';
  edits.push({from,to,words:article+'Law of Excluded Middle holds',writer:true,law:true})
 }
+// A declaration can be read from the hypotheses immediately surrounding
+// it. Use the parser's next step and scope, irrespective of line breaks,
+// the name of the hypothesis, or whether the proof has been confirmed.
+function writerRecoverable(step,group,declared,used,env){
+ if(env?.writer!=='leo'||!env.implicit||step?.cmd!=='assume'||!group||
+    step.hidden||step.waiting||step.malformed||step.comment)return false;
+ const at=step.index-group.start;
+ if(group.steps[at-1]!==step)return false;
+ let previous=step,next;
+ for(let i=at;;i++){
+   next=group.steps[i];
+   if(next?.cmd!=='assume'||next.hidden||next.comment||next.waiting||next.malformed||
+      String(next.open?next.path.slice(0,-1):next.path)!==String(previous.visibleIn))return false;
+   // Leo groups consecutive declarations in one paragraph. They have
+   // no assertion of their own, so test the combined list together.
+   if(!step.arbitrary||next.physical!==step.physical||!next.arbitrary||
+      next.mark||next.name||next.tags?.length)break;
+   const extra=writerDeclarationTokens(next);
+   if(!extra?.length||extra.some(t=>declared.has(t)))return false;
+   if(previous===step)declared=new Set(declared);
+   for(const t of extra)declared.add(t);
+   previous=next
+ }
+ const raw=next.raw.replace(/^\[[\d.]+\]\s*/,'');
+ const local=raw.match(/^Let (.+?) be such that /i);
+ if(local){
+   const names=writerSplit(local[1],/[()[\]]|,|\band\b/gi);
+   if(!names.length||names.some(n=>!renameHead(renameToken(n))||declared.has(renameToken(n))))return false
+ }else if(!/^(?:Assume|Suppose) /i.test(raw))return false;
+ const given=writerGiven(next).replace(/^(?:furthermore|further|moreover),?\s+/i,'');
+ if(!writerUniversalFormula(given,declared))return false;
+ // A declaration in the next list is not an application of the old name.
+ const facts=writerSplit(given,/[()[\]]|,|\band\b/gi);
+ if(facts.some(f=>declared.has(renameToken(writerUnwrap(f)))))return false;
+ const seen=new Set(used);
+ for(const hit of displayApplications(given,[...env.pins,...declared],declared))seen.add(hit.token);
+ for(const t of declared)if(!seen.has(t)||env.pins.has(t)||!shortInput(env.implicit,t))return false;
+ return true
+}
+
 function writerPrefix(s,env,edits,phrase){
  const {raw,body,from,step,claim,confirmed,steps,index}=s;
  const leo=env.writer==='leo',branch=leo&&confirmed&&writerBranch(steps,index,claim,env);
@@ -186,8 +233,13 @@ function writerPrefix(s,env,edits,phrase){
  const opening=edits.find(e=>e.from===lead&&e.to>lead&&e.words);
  const word=raw.slice(lead).match(/^(?:Assume|Suppose) (?:that |we are given )?/i);
  const law=leo&&body.match(/^Let ([\p{L}\p{N}_′]+(?:\([, ]*\))?(?:,\s*[\p{L}\p{N}_′]+(?:\([, ]*\))?)*) be such that Law of Excluded Middle\.$/u);
+ if(law&&opening?.words.trim()===phrase.supposition.trim()){
+   writerReplace(edits,from,raw.length,phrase.lawOnly);
+   return
+ }
  if(law&&confirmed&&claim&&citationBody(claim).s.includes('if Law of Excluded Middle then ')){
-   writerFrame(edits,from,raw.length,from+'Let '.length,law[1],phrase.lawAssumption);return
+   writerFrame(edits,from,raw.length,from+'Let '.length,law[1],phrase.lawAssumption);
+   return
  }
  const lower=w=>w[0].toLowerCase()+w.slice(1);
  if(opening||word){
@@ -200,7 +252,7 @@ function writerPrefix(s,env,edits,phrase){
    writerReplace(edits,branch?from:lead,opening?.to??lead+word[0].length,words)
  }else if(branch&&/^let /i.test(raw.slice(lead)))writerReplace(edits,from,lead+4,phrase[branch]+'let ')
 }
-// An arbitrary declaration is implicit only when it repeats the entire
+// A proof can also start by repeating the entire
 // outer list the reader already inferred in the attached statement.
 // Use the same free-occurrence and pin checks on the closing assertion,
 // which can spell out equivalences as pairs of implications.
@@ -217,6 +269,25 @@ function writerProofInputs(claim,steps,env){
  if(implicit&&implicit.to>=head[0].trimEnd().length&&
     steps.some(t=>t.cmd==='conclude'&&!t.close&&!t.hidden&&!t.waiting&&!t.comment))return list
 }
+function writerDeclarationTokens(step){
+ const list=step.raw.match(/^Let (.+?) be arbitrary\.$/i)?.[1];
+ if(!list)return;
+ const tokens=writerSplit(list,/[()[\]]|,|\band\b/gi).map(renameToken);
+ if(tokens.length&&tokens.every(renameHead)&&new Set(tokens).size===tokens.length)return tokens
+}
+// Elide an entire standalone declaration only if no label or citation
+// needs that line. The heading and paragraph layout use this same test.
+function writerOmitDeclaration(rows,step,env){
+ if(env?.writer!=='leo'||!env.implicit||step.cmd!=='assume'||step.mark||step.name||
+    step.tags?.length||step.hidden||step.waiting||step.malformed)return false;
+ const tokens=writerDeclarationTokens(step);
+ const group=rows[step.physical]?.paragraph;
+ if(!tokens||!group)return false;
+ const {steps}=group;
+ if(!(step===steps[0]&&group.closed&&writerProofInputs(rows[group.claim],steps,env))&&
+    !writerRecoverable(step,group,new Set(tokens),new Set(),env))return false;
+ return !writerCitedStep({steps,step,rows,i:step.physical,next:steps[step.index-group.start]})
+}
 function writerClosingInputs(s,env){
  if(s?.kind!=='recap'||env.writer!=='leo'||!s.step.close||s.next?.cmd!=='qed'||
     s.step.mark||s.step.name||s.step.tags?.length||!s.claim)return;
@@ -226,7 +297,7 @@ function writerClosingInputs(s,env){
  const list=tail.match(/^for (?:any|all) (.+?),\s*we have\s+/i)?.[1];
  if(list&&list===writerProofInputs(s.claim,s.steps,env))return start
 }
-function writerArbitrary(s,edits){
+function writerArbitrary(s,edits,env){
  const {raw,confirmed,claim,step,prev,next}=s;
  if(!confirmed||step.mark||step.name)return;
  const match=t=>!t?.mark&&!t?.name&&t?.cmd==='assume'&&t.raw.match(/^Let (\p{L}[₀-₉′]*) be arbitrary\.$/u)?.[1];
@@ -236,6 +307,7 @@ function writerArbitrary(s,edits){
  function pair(a,b){
    const x=match(a),y=match(b);
    if(!x||!y||x===y||a.physical!==b.physical||String(b.path.slice(0,-1))!==String(a.path))return false;
+   if(writerOmitDeclaration(s.rows,a,env)||writerOmitDeclaration(s.rows,b,env))return false;
    return statement.includes('∀('+x+')(∀('+y+')(')||statement.includes('for any '+x+', '+y+',')||statement.startsWith('For any '+x+', '+y+',')
  }
  if(pair(prev,step))writerReplace(edits,0,4,'');
@@ -402,7 +474,7 @@ function writerCitations(s,env,edits,phrase){
 // Cache only within the parsed paragraph, whose step identities change
 // with the manuscript. A bare @address may bypass the citation parser.
 const writerCitedSteps=new WeakMap();
-function writerCitedClosing(s){
+function writerCitedStep(s){
  if(s.next?.cmd==='qed')return false;
  const {steps,step,rows,i}=s;
  let cited=writerCitedSteps.get(steps);
@@ -487,7 +559,7 @@ function writerRecap(s,env,edits,phrase){
    const visible=t=>!t.hidden&&!t.comment&&
      (typeof observationOmissions!=='function'||!observationOmissions(s.rows).hidden.has(t));
    if(visible(prev)&&(next?.cmd==='qed'&&writerSameClaim(value,citationBody(claim).s)||
-      writerRepeatedClosing(s,value,visible,env))&&!writerCitedClosing(s)){
+      writerRepeatedClosing(s,value,visible,env))&&!writerCitedStep(s)){
      writerReplace(edits,0,raw.length,'');return
    }
  }
@@ -526,7 +598,7 @@ function writeSituation(s,env,edits){
    if(have&&!edits.some(e=>e.from<edit.from&&e.to>have.index))edit.words='that '+edit.words
  }
  if(!step)return;
- if(kind==='supposition'&&s.index===0&&s.rows[s.i].paragraph.closed&&writerProofInputs(s.claim,s.steps,env)){
+ if(kind==='supposition'&&writerOmitDeclaration(s.rows,step,env)){
    writerReplace(edits,0,raw.length,'');return
  }
  if(kind==='recap'){
@@ -546,7 +618,7 @@ function writeSituation(s,env,edits){
    }
  }
  if(env.writer==='leo'){
-   if(kind==='supposition')writerArbitrary(s,edits);
+   if(kind==='supposition')writerArbitrary(s,edits,env);
    writerImplications(s,env,edits)
  }
 }

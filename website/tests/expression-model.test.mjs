@@ -94,3 +94,14 @@ test('local edits retain literal TeX control sequences and groups',()=>{
  assert.deepEqual(shape(t),['∈',['\\frac','x',['F()','y']],'A']);
  intact(etInsert(t,[0,1,0],etForm('b')),'\\frac{x}{F(b)} \\in A')
 });
+
+test('a grouped conjunction is a single node at each level, distinct from an and list',()=>{
+ const tree=s=>intact(etParse(s,tokens,'ada',true),s);
+ const p=['P()','p'],q=['Q()','q'],r=['R()','r'];
+ const three=tree('P(p) ∧ Q(q) ∧ R(r)');
+ assert.deepEqual(shape(three),['∧',p,q,r]);
+ assert.deepEqual(shape(tree('(P(p) ∧ Q(q)) ∧ R(r)')),['∧',['∧',p,q],r]);
+ assert.deepEqual(shape(tree('P(p) ∧ (Q(q) ∧ R(r))')),['∧',p,['∧',q,r]]);
+ assert.deepEqual(shape(tree('P(p) and Q(q) ∧ R(r)')),['and',p,['∧',q,r]]);
+ intact(etInsert(three,[1],tree('F(t) ∧ G(t)')),'P(p) ∧ (F(t) ∧ G(t)) ∧ R(r)')
+});

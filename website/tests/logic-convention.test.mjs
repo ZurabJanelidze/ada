@@ -451,9 +451,14 @@ test('Leo inherits implicit inputs from the statement at both ends of a proof',a
     assert.match(proof,/Hencethefollowingalwaysholds:/);
     assert.doesNotMatch(proof,/bearbitrary|forany|F\(\)|G\(\)/i);
     assert.match((await read(source,'anna')).join(''),/bearbitrary/);
+    // A changed statement disables the closing shortcut. The next
+    // assumption still supplies the opening list independently.
+    const other=(await read(source.replace('F(a) ⇔ G(b)','∀(a)(F(a)) ⇔ G(b)'))).join('');
+    assert.doesNotMatch(other,/bearbitrary/);
+    assert.match(other,/foranya,b,F/);
     for(const altered of [source.replace(opening,'[1.1.1] '+opening),
         source.replace('Let a,','Let u,'),source.replaceAll('a, b,','a, b, u,'),
-        source.replaceAll('a, b,','a, a, b,'),source.replace('F(a) ⇔ G(b)','∀(a)(F(a)) ⇔ G(b)')]){
+        source.replaceAll('a, b,','a, a, b,')]){
       assert.match((await read(altered)).join(''),/bearbitrary/,altered)
     }
   }
@@ -500,3 +505,66 @@ test('Leo closes nested arguments without repeating the visible derivation',asyn
   ])assert.match(await read(altered),/Henceif/,altered)
 });
 
+
+test('Leo omits arbitrary inputs after excluded middle only when the next premise supplies them',async()=>{
+  const names='p, q, P(), Q()',law='Law of Excluded Middle';
+  const claim='Theorem 1.1. For any '+names+', if '+law+' then (P(p) ⇔ Q(q)).';
+  const opening='[1.1.1] Let '+names+' be such that '+law+'.';
+  const source=claim+'\n'+opening+' [1.1.2] Assume P(p) iff Q(q). Conclude by [1.1.2]#1: P(p) ⇒ Q(q). QED.';
+  async function read(text,writer='leo',confirmed=true){
+    const raw=file(text,{writer,renderAll:true,writerProofs:proofHint(text,confirmed?['1.1']:[])});
+    const book=await display(raw);
+    assert.equal(JSON.stringify(book.verification),JSON.stringify((await verify(raw)).verification));
+    return content(book,'proof').join('')
+  }
+  const short='(Assumption1)AssumetheLawofExcludedMiddle.(Assumption2)Supposethat';
+  const prose=await read(source);
+  assert.ok(prose.includes(short+'P(p)iffQ(q).'),prose);
+  assert.match(prose,/ByAssumption2/);
+  assert.ok((await read(source.replace('P(p) iff Q(q)','P(p) ⇒ Q(q)'))).includes(short));
+  for(const premise of ['P(p)','P(p) iff Q(p)','P(p,q) iff Q(q)','P(p) iff Q(qq)',
+      'for any q, we have (P(p) iff Q(q))','∀(p,q)(P(p) iff Q(q))','∀(P())(P(p) iff Q(q))']){
+    const full=await read(source.replace('P(p) iff Q(q)',premise));
+    assert.ok(full.includes('andletp,q,P(),Q()bearbitrary.'),premise+' '+full)
+  }
+  for(const text of [source.replace(' [1.1.2] Assume','\n[1.1.2] Assume'),
+      source.replace('For any p, q,','For any p, r,'),
+      source.replace('then (P(p) ⇔ Q(q))','then P(p)')])
+    assert.ok((await read(text)).includes(short),text);
+  assert.match(await read(source.replace('Assume P(p)','Let P() be such that P(p)')),/andletp,q,P/);
+  assert.match(await read(source,'anna'),/Letp,q,P\(\),Q\(\)/);
+  assert.ok((await read(source,'leo',false)).includes(short))
+});
+
+test('Leo recovers arbitrary inputs from the next assumption in the same proof scope',async()=>{
+  async function read(steps,writer='leo'){
+    const raw=file('Theorem 1.1. If H(a) then H(a).\n'+steps+' Conclude H(a). QED.',{writer,renderAll:true});
+    const book=await display(raw);
+    assert.equal(JSON.stringify(book.verification),JSON.stringify((await verify(raw)).verification));
+    return content(book,'proof').join('')
+  }
+  const open='[1.1.1] Let x, P() be such that H(a). ';
+  const short='(Assumption1)SupposethatH(a).';
+  for(const next of ['Assume P(x).','Suppose that P(x).','Assume moreover, P(x).',
+    'Let z be such that F(z) and P(x).',
+    'Assume for any z, if F(z) then P(x).','\n[1.1.2] Assume P(x).']){
+    const prose=await read(open+next);
+    assert.ok(prose.includes(short),next+' '+prose);
+    assert.ok(prose.includes('P(x)'),next+' '+prose)
+  }
+  const partial=await read('Let x, y, R(,) be such that F(x). Assume R(x,y).');
+  assert.match(partial,/SupposethatF\(x\)\.SupposethatR\(x,y\)/);
+  const nested=await read('Assume H(a). Let x, P() be arbitrary.\nAssume P(x).');
+  assert.doesNotMatch(await read('Let x be arbitrary. Let y be arbitrary. Assume R(x,y).'),/bearbitrary/);
+  assert.match(nested,/SupposethatH\(a\)\.SupposethatP\(x\)/);
+  for(const next of ['Assume P(y).','Assume P(x,y).','Assume P(xx).','Assume F(x).',
+    'Let x be such that P(x).','Assume for any x, we have P(x).','Assume ∃(P())(P(x)).',
+    'Assume P(), P(x).','Conclude H(a). Assume P(x).','Assume H(a). Assume P(x).',
+    'Now assume P(x).']){
+    const prose=await read(open+next);
+    assert.ok(prose.includes('Letx,P()bearbitrary'),next+' '+prose)
+  }
+  assert.match(await read('Let x be arbitrary. Assume P(x). Conclude by @3.1: H(a).'),/Letxbearbitrary/);
+  assert.match(await read('[1.1.1] Let x be arbitrary. Assume P(x).'),/Letxbearbitrary/);
+  assert.match(await read(open+'Assume P(x).','anna'),/Letx,P\(\)/)
+});

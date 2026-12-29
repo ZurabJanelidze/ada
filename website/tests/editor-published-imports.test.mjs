@@ -144,3 +144,13 @@ test('thirty inherited editions are resolved in one request with ordered prerequ
   const shuffled=[...items.slice(0,-1),{...items.at(-1),parents:[...items.at(-1).parents].reverse()}];
   assert.equal((await api.lookup(shuffled)).at(-1),null);
 });
+
+test('a changed language requires a different publication identity, independent of the writer',async()=>{
+  const grouped={...base,displays:{writer:'leo',groupedConjunction:true}};
+  const revised={...first,manuscriptHash:hash('// @displays v1 {"groupedConjunction":true}\n'+source)};
+  const api=editor([revised]);
+  assert.deepEqual(ids(await api.lookup([grouped])),['first']);
+  assert.deepEqual(ids(await api.lookup([base])),[null]);
+  assert.deepEqual(ids(await editor().lookup([grouped])),[null]);
+  assert.deepEqual(ids(await editor().lookup([{...base,displays:{writer:'leo'}}])),['first']);
+});

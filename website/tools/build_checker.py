@@ -318,6 +318,8 @@ def engine_parts(editor_path, kernel="53"):
         from editor_fresh_names import apply
         from editor_kernels import index_history
         html = index_history(apply(html, kernel=kernel))
+    from grouped_conjunction import apply as grouped_parser
+    html = grouped_parser(html)
     if kernel in ('57', '58', '59', '60'):
         html = install_verified_replays(html, publication=True, kernel=kernel)
 

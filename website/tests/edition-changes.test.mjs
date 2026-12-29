@@ -33,6 +33,15 @@ test('updates follow declarations across comments, proof edits and presentation 
   accepted({body:source.replace('P(a).\nAxiom', 'P(a).\nThis means that the input holds.\nAxiom')});
 });
 
+test('updating the same edition cannot reinterpret an existing conjunction',()=>{
+  const legacy={body:source.replace('P(a).','P(a) ∧ Q(a).')};
+  const grouped={...legacy,displays:{groupedConjunction:true}};
+  denied(grouped,/∧/,legacy);
+  denied(legacy,/∧/,grouped);
+  accepted({...grouped,displays:{...grouped.displays,writer:'anna'}},grouped);
+  accepted({...legacy,displays:{groupedConjunction:false}},legacy)
+});
+
 test('all declaration kinds can be added without changing prior numbers', () => {
   for (const name of ['Theorem','Lemma','Proposition','Corollary']) {
     accepted({body:source+'\n'+name+' 1.6. Q(a).\nConclude by Theorem 1.4. QED.'});

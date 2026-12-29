@@ -288,7 +288,8 @@ def declarations(html, verification=False):
     else:
         html = install_step_numbers(html, once)
     html = step_print(html, once, verification=verification)
-    code = import_references(editor_ranges(html, RANGES))
+    from conjunction_plan import manuscript
+    code = manuscript(import_references(editor_ranges(html, RANGES)))
     # The Library resolves every inherited snapshot in dependency order.
     # Its edition IDs supersede any ID in the uploaded file.
     code = once(code, "return checkLineage(data.map(d=>{", "return checkLineage(data.map((d,index)=>{")

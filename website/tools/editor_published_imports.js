@@ -49,7 +49,7 @@ async function publishedImportIdentities(items,signal){
    // share the parent's ancestry, but a missing parent blocks its children.
    for(const [i,item] of items.entries()){
      if(!eligible(item)||aliases.has(item.alias))continue;
-     const hash=await inheritedDigest(item.source);
+     const hash=await inheritedDigest(item.source,item.displays);
      if(lookup.signal.aborted)return items.map(()=>null);
      const p=item.publicationId==null?byHash.get(hash):byId.get(item.publicationId);
      if(!p||lineages.has(p.id)||!completePublishedImport(p))continue;

@@ -465,6 +465,32 @@ test('only public source snapshots can be inherited across accounts', async t =>
   assert.deepEqual(grandchild.publication.ancestors, [parent.id, child.publication.id]);
 });
 
+test('grouped and legacy copies of the same text have distinct inherited identities',async t=>{
+  const {call,register,save,publish}=client(t);
+  const cookie=await register(), displays={enabled:true,entries:[],groupedConjunction:true};
+  const grouped='// @displays v1 '+JSON.stringify(displays)+'\n'+logicSource;
+  const submit=async(raw,title)=>publish(cookie,await save(cookie,raw,title));
+  const {publication:legacy}=await submit(logicSource,'Legacy');
+  const {publication:current}=await submit(grouped,'Grouped');
+  const hash=body=>createHash('sha256').update(body).digest('hex');
+  const marked=hash('// @displays v1 {"groupedConjunction":true}\n'+logicSource);
+  const fingerprint=async p=>(await call('publications/'+p.id)).publication.manuscriptHash;
+  assert.equal(await fingerprint(legacy),hash(logicSource));
+  assert.equal(await fingerprint(current),marked);
+  const [item]=asImport({...current,raw:grouped},'Base');
+  for(const invalid of [item,{...item,publicationId:legacy.id,displays},
+      {...item,source:'// @displays v1 {"groupedConjunction":true}\n'+logicSource}]){
+    assert.equal((await submit(encoded([invalid]),'Mismatch')).status,422);
+  }
+  const copy={...item,displays:{...displays,writer:'leo'}};
+  const child=await submit(encoded([copy],true),'Child');
+  assert.equal(child.status,201,child.error);
+  assert.deepEqual(child.publication.parents,[current.id]);
+  const modules=await call('publications/'+child.publication.id+'/python-imports');
+  assert.deepEqual(modules.chain,[{id:current.id,manuscriptHash:marked},
+    {id:child.publication.id,manuscriptHash:hash(manuscript)}]);
+});
+
 test('new publications reject the removed Boolean add-on and preserve private drafts',async t=>{
   const {call,register,save,publish,env:{DB}}=client(t);
   const cookie=await register(), draft=await save(cookie);

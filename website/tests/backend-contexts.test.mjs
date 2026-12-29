@@ -163,3 +163,11 @@ test('unmarked network contexts are legacy only, even if the digest matches',asy
   active={...record,kernel:'60'};
   assert.deepEqual(await get('60'),[{...plan,kernel:'60',length:2}]);
 });
+
+test('a changed conjunction grammar invalidates the saved proof context, a changed writer does not',async()=>{
+  const {remember,resolve} = browser();
+  const modern = {...parent,displays:{writer:'leo',groupedConjunction:true}};
+  await remember([modern],false,plan);
+  assert.deepEqual(await resolve([parent],false),[]);
+  assert.deepEqual(await resolve([{...modern,displays:{writer:'ada',groupedConjunction:true}}],false),result(1));
+});
