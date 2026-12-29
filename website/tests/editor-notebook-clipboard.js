@@ -122,7 +122,8 @@ const expected=initial.replace(canonical,canonical.replace(' Conclude as','\nCon
 assert(stored()===expected,'A multiline paste changed the proof. '+source());
 assert(buffer().textContent.includes('Assumption 1#1'),'Pasted paragraph exposed internal selector');
 const pasted=source();
-q('#run').click();await until(idle,30000);
+// Inside a proof Run checks only that proof. Leave it before checking the full fixture.
+await focus(2);q('#run').click();await until(idle,30000);
 await until(()=>document.querySelectorAll('.nbVerdict[data-state="confirmed"]').length===4,20000);
 assert(source()===pasted,'Checking a pasted proof changed its source');
 // A polished proof has its own labels. Copying it must use the same
@@ -150,6 +151,7 @@ await focus(6);select();transfer('paste',written);
 const rewritten=source().slice(source().indexOf(theorem)+theorem.length,source().indexOf('# '+literal));
 assert(rewritten.includes('Conclude F(x).')&&rewritten.includes('by [1.4.1]#4 with F(): F(y).')&&!/[₀-₉]/.test(rewritten),
  'Pasting changed the variables in the polished proof. '+rewritten);
-q('#run').click();await until(idle,30000);
+// Inside a proof Run checks only that proof. Leave it before checking the full fixture.
+await focus(2);q('#run').click();await until(idle,30000);
 await until(()=>document.querySelectorAll('.nbVerdict[data-state="confirmed"]').length===4,20000);
 return {polishedPaste:true,copy:true,cut:true,paste:true,assumption:true,expanded:true,partial:true,multipleDigits:true,opener:true,multiline:true,polished:true,declarationOrder:true,confirmed:4};

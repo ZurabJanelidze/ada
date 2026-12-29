@@ -10,7 +10,7 @@ globalThis.ADAArgumentParser = function parseArguments(body, imports=[], display
 // and Assume). Classify the words the author actually wrote, within the
 // syntax spans already identified by the editor.
 
-const tabComment=/^ *\t/;
+const tabComment=/^[ \u2003]*\t/;
 // Accept older bare Reserve: lines as shorthand for the same comment.
 const reserveStart=/^\s*(?:(?:#|\/\/)\s*)?Reserve\s*:\s*/i;
 const isComment=text=>tabComment.test(text)||/^\s*(?:#|\/\/)/.test(text)||reserveStart.test(text);
@@ -659,6 +659,16 @@ function goalAnnouncement(text,lead=text.match(goalLead)){
  }
  return {goal:body.slice(lead[0].length).trim()}
 }
+function leoCommandKey(step){
+ let h=2166136261,b=5381;
+ for(const c of step.raw??step.line.text){
+   const n=c.codePointAt(0);
+   h=Math.imul(h^n,16777619);b=Math.imul(b,33)^n
+ }
+ return (h>>>0).toString(36)+'.'+(b>>>0).toString(36)
+}
+// A user can change a formula inside generated prose. In that case keep
+// the author's notation without revealing the underlying proof command.
 // Leo's input catalogue is shared by the editor, workers and command
 // reference. Words in a clause are read independently of its position.
 // A leading reason starts a new entry even after a series of assumptions.
@@ -816,6 +826,12 @@ const leoSentenceTemplates={
 
 // Leo reads an argument in two passes. Physical fragments keep their exact
 // source spans. Only the first fragment owns the statement sent for checking.
+// Manual line starts and indentation occupy space in the Notebook
+// buffer, but are not commands or additional proof steps.
+function manuscriptCommandText(text){
+ if(!/[\u200a\u2003]/.test(text))return text;
+ return text.replace(/^[\u2003]+/gm,'').replace(/[ \t]*\u200a[\u2003 \t\u200a]*/g,' ').trim()
+}
 function leoBoundaryHint(g){
  if(!g.leo||!g.closed||g.naming||g.interrupted||
     g.steps.some(s=>s.namedProof||s.malformed||s.waiting&&!s.comment))return '';
@@ -1132,9 +1148,19 @@ function leoArgumentPhrase(masked,group,item,mark,rows){
 }
 // Restrict the extra language pass to commands that can need it. Ordinary
 // proofs retain their serialized commands and saved confirmation identities.
-function leoArgumentCommand(step,text){
+function leoArgumentCommand(step,text,prior,address){
  if(!step.argumentInput||!/^\s*(?:Assume|Conclude|Prove|Let|Compute|Goal)\s+/i.test(text))return text;
  if(step.choice||step.rest||step.easy)return text;
+ // In “Assuming A or B, we get C by A or B”, the repeated formula
+ // names the local inference. Let the kernel check its application,
+ // including the evidence for each alternative. Leave reiterations alone.
+ const c=step.compound;
+ if(c?.justification?.kind==='citation'&&!c.prefix&&/^by\s/i.test(c.reason)&&address!=null){
+   const match=/^Conclude that (.+) from (.+)$/.exec(text);
+   if(match&&match[1]!==match[2]&&prior?.replace(/\uFE01$/,'')==='Assume '+match[2]&&
+      /[∨⇒⇔]|\b(?:or|implies|iff)\b/i.test(match[2]))
+     return 'Conclude by @'+address+': '+match[1]
+ }
  // Unqualified “by Conclusion 1” can cite a rule or repeat its
  // established value. Explicit “applying” and “restating” stay strict.
  if(step.compound?.implicitConclusion||step.compound?.justification?.localApplication)return text+'\uFE01';
@@ -2132,7 +2158,8 @@ function paragraphAt(doc,start,claim,ops,leo=leoArgumentInput()){
  return {start,end,claim,closed,automatic,parts,ops,leo,manualDepth,steps:[],levels:[],seq:0,headings:0,attached:claim>=0,interrupted:!closed&&end<doc.lines-1}
 }
 
-function structure(doc,exact=false,base=null,start=0,leo=!exact&&leoArgumentInput()){
+function structure(doc,exact=false,base=null,start=0,leo=!exact&&leoArgumentInput(),settings=active?.displays){
+ const commandProofs=leo&&Array.isArray(settings?.commandProofs)&&settings.commandProofs.length?new Set(settings.commandProofs):null;
  if(docMaps.has(doc))return docMaps.get(doc);
  let group=null;
  if(start&&!exact){
@@ -2271,6 +2298,15 @@ function structure(doc,exact=false,base=null,start=0,leo=!exact&&leoArgumentInpu
      if(next>=doc.lines||!explicitProof.test(doc.line(next+1).text.trim())||leo&&leoProofHeading(doc.line(next+1).text)){
        r.proofBadge=true;
        group=paragraphAt(doc,i+1,i,frame.ops,leo);
+       // A migrated manuscript can mix classic command paragraphs with
+       // new Leo prose. Opt in by exact statement and proof text only.
+       if(commandProofs&&group?.closed&&!group.manualDepth){
+         const raw=Array.from({length:group.end-i+1},(_,j)=>doc.line(i+j+1).text).join('\n');
+         if(commandProofs.has(leoCommandKey({raw:manuscriptCommandText(raw)}))){
+           if(!group.unread)group=paragraphAt(doc,i+1,i,frame.ops,false);
+           if(group)group.commandProof=true
+         }
+       }
        if(group){
          if(cmd==='introduce')group.naming=true;
          r.end=group.end;r.proofGroup=group
@@ -3029,7 +3065,7 @@ function checkedText(row,i,rows){
 
 function importData(item){
  const doc=manuscript(item.python?item.source:sectionHeadings(item.source),item.displays);
- let rows=structure(doc,!!item.python,null,0,!item.python&&leoArgumentInput(item.displays||{})).rows;
+ let rows=structure(doc,!!item.python,null,0,!item.python&&leoArgumentInput(item.displays||{}),item.displays||{}).rows;
  if(item.branch){
    const selected=rows.findIndex((r,i)=>r.cmd==='theory'&&r.root===i&&r.stamp===item.branch);
    const include=new Set();
@@ -4008,7 +4044,7 @@ const preparedCommands=new WeakMap();
 function commandAt(rows,index){
  const row=rows[index];
  if(row.hidden)return '';
- if(!preparedCommands.has(row))preparedCommands.set(row,resolveSquareSteps(rows,index));
+ if(!preparedCommands.has(row))preparedCommands.set(row,manuscriptCommandText(resolveSquareSteps(rows,index)));
  return preparedCommands.get(row)
 }
 // Expand only a completed paragraph sentence, after resolving labels and
@@ -4217,7 +4253,7 @@ function proofPlan(meta,grouped=active.displays?.groupedConjunction===true){
        }
        cell.steps.push({step,at:finish[0],finish})
      }else{
-       const at=put(leoArgumentCommand(step,text),step.n);
+       const at=put(leoArgumentCommand(step,text,lines.at(-1),numbers.at(-1)),step.n);
        cell.steps.push({step,at,previous});block.checks.push(at)
      }
    }

@@ -67,6 +67,12 @@ function usesInputRules(){
  return !!(manuscriptWriters[d.writer]?.implicit||d.implicitPremises?.length)
 }
 function readWriterSettings(result,data){
+ // A grammar choice for unchanged, imported command paragraphs. It
+ // carries no proof text or verdict. Both readers use the same verifier.
+ if(Array.isArray(data.commandProofs)){
+   const keys=data.commandProofs.filter(key=>typeof key==='string'&&/^[a-z0-9]{1,8}\.[a-z0-9]{1,8}$/.test(key));
+   if(keys.length)result.commandProofs=[...new Set(keys)]
+ }
  // This is a presentation preference. The checker never uses it.
  if(data.leoWording&&typeof data.leoWording==='object'){
    const choices=Object.entries(data.leoWording).filter(([stamp,value])=>
@@ -77,7 +83,7 @@ function readWriterSettings(result,data){
  // proof text, or as a way to bypass the reader or change a verdict.
  if(data.leoAuthored&&typeof data.leoAuthored==='object'){
    const entries=Object.entries(data.leoAuthored).filter(([pos,key])=>
-     /^(?:0|[1-9][0-9]{0,8})$/.test(pos)&&typeof key==='string'&&/^(?:notation:)?[a-z0-9]{1,8}\.[a-z0-9]{1,8}$/.test(key));
+     /^(?:0|[1-9][0-9]{0,8})$/.test(pos)&&typeof key==='string'&&/^(?:(?:notation|writer):)?[a-z0-9]{1,8}\.[a-z0-9]{1,8}$/.test(key));
    if(entries.length)result.leoAuthored=Object.fromEntries(entries)
  }
  const id=manuscriptWriter(data);
@@ -129,11 +135,12 @@ function manuscriptAuthorship(unit,entries=active.displays?.leoAuthored){
  if(!key||!unit)return;
  const fingerprint=leoWordingKey(unit);
  if(key===fingerprint)return 'words';
+ if(key==='writer:'+fingerprint)return 'writer';
  if(key==='notation:'+fingerprint)return 'notation'
 }
 function leoKeepsWords(group,step,authorship=manuscriptAuthorship(step)){
  if(!step||active.displays?.writer!=='leo')return false;
- if(step.compound||authorship==='words')return true;
+ if(step.compound||authorship==='words'||authorship==='writer')return true;
  if(!group?.leo)return false;
  return group.manualDepth||step.argumentProse||step.argumentContinuation||
    !!step.stamp&&!!active.displays.leoWording?.[step.stamp]&&

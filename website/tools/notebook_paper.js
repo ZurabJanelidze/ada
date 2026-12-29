@@ -35,7 +35,7 @@ async function notebookPaper(model,tick=async()=>{}){
    paper.block=block;paper.field=field;
    drawing=activeLine=null
  }
- function line(pg,x,y,w,h,size,baseline,inset=0){
+ function line(pg,x,y,w,h,size,baseline,inset=0,manual){
    const {field,block}=paper;
    if(!field&&!block)return;
    const {root,regions}=sheets.get(pg);
@@ -48,6 +48,7 @@ async function notebookPaper(model,tick=async()=>{}){
    part.h=y+h-part.y;
    // Keep the full paragraph clickable while placing an empty caret at the text start.
    activeLine={x:x+inset,y,w:w-inset,h,baseline,ink:[]};
+   if(manual)activeLine.manual=manual;
    part.lines.push(activeLine);
    drawing=part.element
  }

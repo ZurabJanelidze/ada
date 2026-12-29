@@ -55,7 +55,7 @@ function reviewInheritedUses(view,prior){
  if(view.replayLines)for(const u of view.layout.units)if(!view.independent.has(u.index))
    for(const k of u.at)delete view.replayLines[view.layout.plan.numbers[k]]
 }
-function restoreDisplayStatus(view,record,fresh){
+function restoreDisplayStatus(view,record,fresh,paper){
  const {states,layout,children}=view,{keys,codes,edges,status}=record;
  const sameContext=record.context===view.context;
  const portable=Array.isArray(status?.keys)&&status.keys.length===keys.length&&
@@ -74,8 +74,9 @@ function restoreDisplayStatus(view,record,fresh){
  let aligned=true;
  for(let i=0;i<Math.max(states.length,keys.length);i++){
    if(i<states.length&&states[i])states[i]=proofStates[codes[i]]||states[i];
-   if(i>=states.length||i>=keys.length||!aligned||
-      fresh[i]!==keys[i]&&(!portable||normalized[i]!==status.keys[i])){
+   const matches=paper?paper.same.has(i)||paper.edited.has(i):
+     fresh[i]===keys[i]||portable&&normalized[i]===status.keys[i];
+   if(i>=states.length||i>=keys.length||!aligned||!matches){
      stale.add(i);
      if(!sameSize||!localStatement(layout.units[i])||portable&&status.keys[i]?.[0]!=='L')aligned=false;
    }else if(portable&&states[i]==='confirmed'&&status.local[i]==='1')view.independent.add(i)
@@ -91,7 +92,11 @@ function restoreDisplayStatus(view,record,fresh){
    view.suspended=new Set(status.suspended.filter(i=>Number.isInteger(i)&&states[i]==='dependent'))
  }
  invalidateProofs(view,changed);
+ if(paper)suspendProofDependents(view,paper.edited);
  if(!sameContext)reviewInheritedUses(view,status.declarations);
+ // A physical manuscript line can expand to several formal commands.
+ // Their old offsets cannot safely be mapped from an outline.
+ if(paper)return;
  if(!portable||!record.replayLines||record.checkContext!==proofCheckContext(record.seal)||
     sameContext&&sameSize&&fresh.every((key,i)=>key===keys[i]))return;
  const steps={};

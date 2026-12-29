@@ -304,3 +304,24 @@ test('Two top-level in clauses identify replacement, old term and source in that
    ['Conclude from P(y,y) by substitution of y with F(x) at occurrence 1']);
  assert.deepEqual(read('Substitute x in Axiom 1.2.').lines,['conclude by @3 with x'])
 });
+
+test('A disjunction just assumed can be the cited inference, without changing repetitions',()=>{
+ for(const expression of ['P(a) or Q(b)','P(a) or Q(a)']){
+   assert.deepEqual(read('If we assume '+expression+', then we get R(a) by '+expression+'.').lines,
+     ['Assume '+expression,'Conclude by @5.1: R(a)']);
+   assert.deepEqual(read('Suppose '+expression+'. Then '+expression+' by '+expression+'.').lines,
+     ['Assume '+expression,'Conclude that '+expression+' from '+expression])
+ }
+});
+test('Visual line breaks and alignment preserve the formal proof and its line numbers',()=>{
+ const code=source=>{
+   const model=ADAArgumentParser(source,[],{writer:'leo'});
+   const {lines,numbers}=model.proofPlan(model.rows);
+   return {lines,numbers}
+ };
+ const proof='Proof. Let x be arbitrary. Suppose F(x). Conclude F(x). So x=x. QED.';
+ const ordinary='Theory 1 (Line breaks).\nTheorem 1.1. For any x, we have x=x.\n'+proof;
+ const laidOut=ordinary.replace('Theorem','\u2003Theorem').replace('we have ','we have\u200a\u2003\u2003')
+   .replace('Let x','\u2003Let x').replace(' Conclude','\u200a\u2003\u2003Conclude').replace(' QED','\u200aQED');
+ assert.deepEqual(code(laidOut),code(ordinary))
+});

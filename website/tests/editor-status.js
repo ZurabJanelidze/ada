@@ -56,7 +56,8 @@ assert(saved.status.local.endsWith('011'),'Missing actual import use '+summary()
 assert(saved.edges.some(([i,...r])=>i===4&&r.includes(5)),'Missing indirect dependency '+summary());
 const changed=child.indexOf('R(a). QED.');
 cm.dispatch({changes:{from:changed,to:changed+1,insert:'S'},userEvent:'input.type'});
-await verify('edited','----rrc');
+// Only the proof changed. Its dependent waits for reconfirmation.
+await verify('edited','----rdc');
 get('undo').click();
 await verify('undo','----ccc');
 await open(file('# Added in a text editor.\n'+child,saved));

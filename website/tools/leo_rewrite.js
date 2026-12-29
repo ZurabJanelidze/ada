@@ -203,7 +203,7 @@ function leoRememberInput(tr){
    const rewrite=tr.isUserEvent('input.leoRewrite');
    const remember=(unit,notationOnly=false)=>{
      if(!unit.comment&&!unit.argumentMarker&&unit.cmd!=='qed'&&!unit.cluster)
-       entries[unit.from??unit.line.from]=(notationOnly?'notation:':'')+leoWordingKey(unit)
+       entries[unit.from??unit.line.from]=(rewrite?'writer:':notationOnly?'notation:':'')+leoWordingKey(unit)
    };
    changes.iterChangedRanges((a,b,from,to)=>{
      const last=doc.lineAt(to).number;

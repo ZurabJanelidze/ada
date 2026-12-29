@@ -197,8 +197,12 @@ function nbSyncCustomLabels(doc,edit,input,renamed){
 // buffer, then apply only complete substitutions inside the selection.
 function nbCopySelection(doc,edit,from,to){
  const text=edit.node.textContent;
+ // A click on Leo's prose edits the printed reading. Recover the author's
+ // spelling for complete substitutions (e.g. “or” from ∨), leaving literal
+ // words, partial selections and edits still being typed untouched.
+ if(edit.leo?.text===text)return nbLeoSlice(edit,from,to);
  let selected=text.slice(from,to);
- if(edit.leo||edit.field||!active.displays.implicitPremises?.length||!/\b(?:Let|Assume|For\s+(?:any|all))\s/i.test(selected))return selected;
+ if(edit.field||active.displays.writer==='leo'||!active.displays.implicitPremises?.length||!/\b(?:Let|Assume|For\s+(?:any|all))\s/i.test(selected))return selected;
  const i=edit.key,{rows}=structure(doc),row=rows[i];
  if(row.cluster||row.cmd==='notation'||isComment(row.line.text))return selected;
  const reading=nbPartLine(doc,i),prefix=text.lastIndexOf(reading.text);
@@ -410,7 +414,7 @@ function nbKeepEmptyLines(model,doc,rows,hidden,edit){
      block.runs.push(prior.runs.pop());
      delete prior.proofEndSource
    }
-   merged.push(block)
+   merged.push(nbManualRuns(block,row.line.text))
  }
  if(merged)model.blocks=merged.concat(blocks.slice(at))
 }
@@ -419,7 +423,7 @@ class Notebook{
    this.pane=pane;
    const shortcut=$('#shortcut');
    this.hints=Array.from(shortcut.childNodes);
-   shortcut.textContent='Proof. starts a proof  ·  Tab accepts a suggestion  ·  Esc dismisses it';
+   shortcut.textContent='Shift+Enter starts a new line  ·  Tab indents, centers or accepts a suggestion  ·  Esc dismisses it';
    this.mode=$('#nbMode').value;
    this.book=el('div','nbBook');
    this.pages=[];this.places=new Map();this.version=0;this.scale=1;
@@ -496,7 +500,8 @@ class Notebook{
  }
  // Inference recovers free names in order of first use. An exact paste
  // back into the same paragraph can also preserve the author's original
- // declaration order. Only the displayed wording goes on the clipboard.
+ // declaration order in legacy abbreviated readings. Leo copies the
+ // original already, so never replay his generated prose over a paste.
  rememberCopy(key,plain,editable){
    this.lastCopy=plain===editable?null:{manuscript:active,key,plain,editable};
    return plain
@@ -664,7 +669,8 @@ class Notebook{
        }
        const indent=proof?Math.min(10,1.5*(rows[i]?.depth||1)):0;
        const runs=endMark?[{break:true},endMark]:[{text:text||'·'}];
-       model.blocks.splice(at,0,{kind:proof?'proof':'comment',temporary:!text,editingEnd:!!endMark,nbFrom:i,nbTo:i,indent,firstIndent,runs})
+       const block={kind:proof?'proof':'comment',temporary:!text,editingEnd:!!endMark,nbFrom:i,nbTo:i,indent,firstIndent,runs};
+       model.blocks.splice(at,0,nbManualRuns(block,text))
      }
      if(single){
        const block=model.blocks.find(b=>b.nbFrom===region.key);
@@ -1670,13 +1676,13 @@ class Notebook{
      if(a===b)return;
      const from=Math.min(a,b),to=Math.max(a,b);
      const plain=nbCopySelection(this.doc,edit,from,to);
-     e.clipboardData.setData('text/plain',this.rememberCopy(key,plain,node.textContent.slice(from,to)));
+     nbCopyLayout(e.clipboardData,this.rememberCopy(key,plain,edit.leo?plain:node.textContent.slice(from,to)));
      e.preventDefault();
      if(e.type==='cut')this.insertText(edit,'')
    };
    node.onpaste=e=>{
      nbProofSelection(edit);
-     e.preventDefault();this.insertText(edit,e.clipboardData.getData('text/plain'),true)
+     e.preventDefault();this.insertText(edit,nbPasteLayout(e.clipboardData),true)
    };
    node.ondrop=e=>{e.preventDefault();nbProofSelection(edit);this.insertText(edit,e.dataTransfer.getData('text/plain'),true)};
    node.onbeforeinput=e=>{
@@ -1696,7 +1702,7 @@ class Notebook{
      if(!field&&(e.inputType==='historyUndo'||e.inputType==='historyRedo')){
        e.preventDefault();this.history(e.inputType==='historyRedo')
      }else if(e.inputType==='insertParagraph'||e.inputType==='insertLineBreak'){
-       e.preventDefault();this.enter(edit)
+       e.preventDefault();this.enter(edit,e.inputType==='insertLineBreak')
      }else if(/^deleteContent(Backward|Forward)$/.test(e.inputType)&&
          this.deleteAcrossMarks(edit,e.inputType==='deleteContentBackward'?-1:1)){
        e.preventDefault()
@@ -1857,7 +1863,10 @@ class Notebook{
    // words. A typed space takes the place of this separator.
    if(paired){
      const base=text.replace(/QED\.\s*$/,'');
-     const next=base.trimEnd()+(base.trim()?' ':'')+'QED.';
+     // An empty continuation or a line indent is a separator in its
+     // own right. Do not consume it while maintaining the closing box.
+     const stem=base.replace(/[^\S\u200a\u2003]+$/,'');
+     const next=stem+(stem&&!/\s$/.test(stem)?' ':'')+'QED.';
      if(next!==text){
        node.textContent=next;
        nbSelect(node,Math.min(at,next.length-4))
@@ -2122,6 +2131,22 @@ class Notebook{
    if(placed&&this.edit?.key===at&&this.draft(this.edit))return;
    this.refresh()
  }
+ lineIndent(edit,backward){
+   this.flushTyping();
+   const {node}=edit,text=node.textContent,[a,b]=nbSelection(node);
+   // Wrapping adapts to page width. A deliberate break or the start of
+   // the paragraph fixes the line being aligned, even after repagination.
+   const opener=edit.context.opening||edit.context.explicitOpener||node.dataset.kind==='proof';
+   const start=text.slice(0,b).lastIndexOf(nbSoftBreak)+1||
+     (opener&&text.match(nbOpener)?.[0].length)||0;
+   const old=text.startsWith(nbLineIndent.repeat(2),start)?2:Number(text[start]===nbLineIndent);
+   const level=backward?Math.max(0,old-1):(old+1)%3;
+   if(old===level||this.selection.head||this.touchesFold(edit,start,start+old))return;
+   const move=p=>p<start?p:Math.max(p,start+old)+level-old;
+   node.textContent=text.slice(0,start)+nbLineIndent.repeat(level)+text.slice(start+old);
+   nbSelect(node,move(a),move(b));
+   this.input(edit,true)
+ }
  enter(edit,soft=false){
    const value=edit.node.textContent;
    if(!edit.field&&(nbTeXOpen(value)||soft&&(edit.mode==='latex'||nbTeXBlock(value)||nbTeXSource(edit.original)!==null))){
@@ -2134,6 +2159,10 @@ class Notebook{
      if(['abstract','address','acknowledgements'].includes(edit.field))this.insertText(edit,'\n');
      else this.nextField(edit,1);
      return
+   }
+   if(soft){
+     this.suggestions.close();
+     this.insertText(edit,nbSoftBreak);return
    }
    if(edit.node.dataset.kind==='proof'&&!edit.context.explicitComment){
      const text=edit.node.textContent,role=text.match(pendingRolePrefix);
@@ -2279,6 +2308,12 @@ class Notebook{
      }
    }
    if(edit.field)return false;
+   if(/[\u200a\u2003]/.test(text)){
+     const [a,b]=nbSelection(node),at=dir<0?a-1:a;
+     if(a===b&&(text[at]===nbSoftBreak||text[at]===nbLineIndent)){
+       nbSelect(node,at,at+1);this.insertText(edit,'');return true
+     }
+   }
    // A click on the right edge of a bullet can land on either side of
    // its separator. Keep the hyphens editable in both cases, including
    // with a mobile keyboard that sends beforeinput without a keydown.
@@ -2354,7 +2389,9 @@ class Notebook{
      if(!e.shiftKey&&edit.local?.close){this.setMode('auto');return}
      const direction=e.shiftKey?-1:1;
      if(field)this.nextField(edit,direction);
-     else{
+     else if(edit.mode!=='latex'&&nbTeXSource(edit.original)===null&&!nbTeXOpen(node.textContent)){
+       this.suggestions.close();this.lineIndent(edit,e.shiftKey)
+     }else{
        const i=this.nextVisibleLine(key,direction);
        if(i<0)this.start('title');
        else if(i<this.doc.lines)this.start(i,null,'navigate');

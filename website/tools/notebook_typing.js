@@ -1,5 +1,23 @@
 // Notebook edits one logical manuscript line at a time. The saved file still
 // uses the source editor's own comments, structural headings and commands.
+// One manuscript row may contain several independently aligned lines.
+// Neither of these whitespace characters splits a CodeMirror paragraph.
+const nbSoftBreak='\u200a',nbLineIndent='\u2003';
+const nbLayoutClipboard='application/x-ada-notebook-lines';
+function nbPlainLayout(text){
+ return text.replaceAll(nbSoftBreak,'\n').replaceAll(nbLineIndent,'\t')
+}
+function nbCopyLayout(data,text){
+ const plain=nbPlainLayout(text);
+ data.setData('text/plain',plain);
+ // Carry only the same selected characters, preserving the difference
+ // between a soft and a paragraph break on a Notebook-to-Notebook paste.
+ if(text!==plain)data.setData(nbLayoutClipboard,text)
+}
+function nbPasteLayout(data){
+ const plain=data.getData('text/plain'),layout=data.getData(nbLayoutClipboard);
+ return layout&&nbPlainLayout(layout)===plain.replace(/\r\n?/g,'\n')?layout:plain
+}
 const nbEmptyComment=/^ *#[ \t]*$/;
 function nbCommentBody(line){
  return line.replace(/^ *#[ \t]*/,'')
@@ -152,7 +170,7 @@ function notebookWrite(text,originalLine=''){
 // A paragraph proof already has a printed "Proof." in the PDF. Require that
 // same opener when writing in Notebook. Store only the deduction sentences so
 // the source parser, citations, checker and PDF keep their ordinary meanings.
-const nbOpener=/^\s*Proof\.\s*/i;
+const nbOpener=/^[^\S\u200a\u2003]*Proof\.[^\S\u200a\u2003]*/i;
 const nbExtraProofSpace=/^([ \t]*Proof\.)[ \t\u00a0]{2,}/i;
 // Before the first deduction, the opener is stored as a tab-prefixed
 // draft. A # comment quoting exactly the same words is ordinary prose.
@@ -355,7 +373,12 @@ function nbEntry(text,context={},original='',mode='auto'){
    const mark=original.match(/^ *\/\/[ \t]*/)?.[0]||'# ';
    return result(mark+text,'comment','comment')
  }
- if(!text.trim())return result('','comment','comment');
+ if(!text.trim()){
+   // A new line can have a visible indent or an empty continuation
+   // before its first word. Preserve it across blur, save and undo.
+   if(/[\u200a\u2003]/.test(text))return result(text,inside?'proof':'comment',inside?'deductions':'comment');
+   return result('','comment','comment')
+ }
  if(isComment(text)&&first?.cmd!=='reserve')return result(text,'comment','comment');
  const existingBare=original.trim()&&!isComment(original)&&!previous;
  const protectedLead=previous&&first&&!display&&!tabComment.test(original)&&(

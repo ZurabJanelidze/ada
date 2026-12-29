@@ -1,5 +1,11 @@
 // Leo reads an argument in two passes. Physical fragments keep their exact
 // source spans. Only the first fragment owns the statement sent for checking.
+// Manual line starts and indentation occupy space in the Notebook
+// buffer, but are not commands or additional proof steps.
+function manuscriptCommandText(text){
+ if(!/[\u200a\u2003]/.test(text))return text;
+ return text.replace(/^[\u2003]+/gm,'').replace(/[ \t]*\u200a[\u2003 \t\u200a]*/g,' ').trim()
+}
 function leoBoundaryHint(g){
  if(!g.leo||!g.closed||g.naming||g.interrupted||
     g.steps.some(s=>s.namedProof||s.malformed||s.waiting&&!s.comment))return '';
@@ -316,9 +322,19 @@ function leoArgumentPhrase(masked,group,item,mark,rows){
 }
 // Restrict the extra language pass to commands that can need it. Ordinary
 // proofs retain their serialized commands and saved confirmation identities.
-function leoArgumentCommand(step,text){
+function leoArgumentCommand(step,text,prior,address){
  if(!step.argumentInput||!/^\s*(?:Assume|Conclude|Prove|Let|Compute|Goal)\s+/i.test(text))return text;
  if(step.choice||step.rest||step.easy)return text;
+ // In “Assuming A or B, we get C by A or B”, the repeated formula
+ // names the local inference. Let the kernel check its application,
+ // including the evidence for each alternative. Leave reiterations alone.
+ const c=step.compound;
+ if(c?.justification?.kind==='citation'&&!c.prefix&&/^by\s/i.test(c.reason)&&address!=null){
+   const match=/^Conclude that (.+) from (.+)$/.exec(text);
+   if(match&&match[1]!==match[2]&&prior?.replace(/\uFE01$/,'')==='Assume '+match[2]&&
+      /[∨⇒⇔]|\b(?:or|implies|iff)\b/i.test(match[2]))
+     return 'Conclude by @'+address+': '+match[1]
+ }
  // Unqualified “by Conclusion 1” can cite a rule or repeat its
  // established value. Explicit “applying” and “restating” stay strict.
  if(step.compound?.implicitConclusion||step.compound?.justification?.localApplication)return text+'\uFE01';

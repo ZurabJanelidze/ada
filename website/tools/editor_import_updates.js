@@ -6,6 +6,8 @@ async function inheritedDigest(source,displays){
  // Match the publication service. Only the grammar changes the meaning
  // of the same source, so changing writers leaves this identity intact.
  if(displays?.groupedConjunction===true)source='// @displays v1 {"groupedConjunction":true}\n'+source;
+ if(displays?.writer==='leo'&&Array.isArray(displays.commandProofs)&&displays.commandProofs.length)
+   source='// @commandProofs '+JSON.stringify(displays.commandProofs)+'\n'+source;
  const bytes=new TextEncoder().encode(source);
  const hash=await crypto.subtle.digest('SHA-256',bytes);
  return Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('')

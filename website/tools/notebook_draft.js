@@ -15,8 +15,8 @@ function nbDraftBlock(edit,split){
     !edit.context.explicitComment&&!isComment(value)))return;
  const bounds=proof&&nbProofBounds(edit);
  const open=!!bounds?.from&&split?.from==null,close=bounds&&bounds.to<value.length&&split?.to==null;
- const before=proof?old.replace(nbOpener,'').replace(/(?<![^\s.])QED\.\s*$/i,'').trimEnd():old;
- const body=proof?value.slice(split?.from??bounds?.from??0,split?.to??bounds?.to).trimEnd():value;
+ const before=proof?old.replace(nbOpener,'').replace(/(?<![^\s.])QED\.\s*$/i,'').replace(/[ \t]+$/,''):old;
+ const body=proof?value.slice(split?.from??bounds?.from??0,split?.to??bounds?.to).replace(/[ \t]+$/,''):value;
  let from=0,to=before.length,end=body.length;
  while(from<to&&from<end&&before[from]===body[from])from++;
  while(to>from&&end>from&&before[to-1]===body[end-1]){to--;end--}
@@ -81,7 +81,7 @@ function nbDraftBlock(edit,split){
  if(!placed&&insert)addText(insert);
  if(!body)runs.splice(Number(open),runs.length,{break:true});
  if(close)runs.push({text:' QED',leoEnd:true});
- return {...b,runs,temporary:false,nbBlank:false,nbFrom:edit.key,nbTo:edit.key}
+ return nbManualRuns({...b,runs,temporary:false,nbBlank:false,nbFrom:edit.key,nbTo:edit.key},body)
 }
 // Reserve one new baseline immediately on Enter within a proof.
 // Keep subsequent hit targets attached to their actual manuscript lines.

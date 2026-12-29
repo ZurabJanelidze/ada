@@ -129,6 +129,10 @@ try{
 }finally{HTMLAnchorElement.prototype.click=click}
 const printed=(await latex).split('\n').filter(s=>/^\\ada(?:proof)?step\{/.test(s)).join('\n');
 assert(printed.includes('\\forall')&&printed.includes('implies')&&printed.match(/\\lor\b/g)?.length===3,'LaTeX lost user notation '+printed);
+const printedLines=printed.split('\n');
+assert([0,1,2,4].every(i=>printedLines[i].includes('\\(')&&!printedLines[i].includes('\\adaexpr{')),
+ 'A typed formula can still be promoted to display '+printed);
+assert(printedLines[3].includes('\\adaexpr{'),'Lost automatic layout on a writer-composed statement');
 // History contains one entry per word, even when the full burst was
 // delivered to the editor in one update. Retain earlier symbols on undo.
 await open(docWith(settings));await until(()=>hit(7));await select(7);

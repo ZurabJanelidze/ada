@@ -23,8 +23,13 @@ def install(html, once):
        const name=leoSuggestedCitation(val,options,prefix);
        if(name)return [{error:'No earlier result called “'+val+'” is visible. Did you mean “'+name+'”?'}]
      }""")
+    # The worker has no display library. Use the same manuscript key
+    # routine in the structural reader and the UI.
+    source = Path(__file__).with_name('writer_profiles.js').read_text(encoding='utf-8')
+    key = source[source.index('function leoWordingKey('):source.index('function manuscriptAuthorship(')]
+    key = key.replace('function leoWordingKey(', 'function leoCommandKey(')
     point = 'function proofSentences(text,hardBreak){'
-    change(point, '\n'.join(Path(__file__).with_name(name+'.js').read_text(encoding='utf-8')
+    change(point, key + '\n'.join(Path(__file__).with_name(name+'.js').read_text(encoding='utf-8')
                             for name in ('leo_catalogue','argument_regulations','leo_reasons','leo_compounds')) + '\n' +
            'function proofSentences(text,hardBreak,regulations=false){')
     change(' add(text.length,hardBreak);\n return out',
@@ -41,17 +46,30 @@ def install(html, once):
     change("text[p+1]!=='.'&&closeLead.test(text.slice(start,p))&&",
            "text[p+1]!=='.'&&(closeLead.test(text.slice(start,p))||regulations&&leoRecapLead.test(text.slice(start,p)))&&")
     change('function structure(doc,exact=false,base=null,start=0){',
-           'function structure(doc,exact=false,base=null,start=0,leo=!exact&&leoArgumentInput()){')
+           '''function structure(doc,exact=false,base=null,start=0,leo=!exact&&leoArgumentInput(),settings=active?.displays){
+ const commandProofs=leo&&Array.isArray(settings?.commandProofs)&&settings.commandProofs.length?new Set(settings.commandProofs):null;''')
+    change("preparedCommands.set(row,resolveSquareSteps(rows,index))",
+           "preparedCommands.set(row,manuscriptCommandText(resolveSquareSteps(rows,index)))")
+    change(r"const tabComment=/^ *\t/;", r"const tabComment=/^[ \u2003]*\t/;")
     # Use the manuscript's own reader even when it is imported by another writer.
     point = '   r.theory=atTheory();'
     change(point, point + '\n   if(leo&&!r.depth&&theoremWords.has(cmd))r.leoClaim=true;')
     change(' const s=resolvedCommand(rows,i);',
            ' let s=resolvedCommand(rows,i);\n if(row.leoClaim)s=leoClaimInputs(s);')
     change('expandNamingProofs(s.doc,item.displays),!!item.python).rows;',
-           'expandNamingProofs(s.doc,item.displays),!!item.python,null,0,!item.python&&leoArgumentInput(item.displays||{})).rows;')
+           'expandNamingProofs(s.doc,item.displays),!!item.python,null,0,!item.python&&leoArgumentInput(item.displays||{}),item.displays||{}).rows;')
     change('function paragraphAt(doc,start,claim,ops){',
            'function paragraphAt(doc,start,claim,ops,leo=leoArgumentInput()){')
-    change('group=paragraphAt(doc,i+1,i,frame.ops)', 'group=paragraphAt(doc,i+1,i,frame.ops,leo)')
+    change('group=paragraphAt(doc,i+1,i,frame.ops);', '''group=paragraphAt(doc,i+1,i,frame.ops,leo);
+       // A migrated manuscript can mix classic command paragraphs with
+       // new Leo prose. Opt in by exact statement and proof text only.
+       if(commandProofs&&group?.closed&&!group.manualDepth){
+         const raw=Array.from({length:group.end-i+1},(_,j)=>doc.line(i+j+1).text).join('\\n');
+         if(commandProofs.has(leoCommandKey({raw:manuscriptCommandText(raw)}))){
+           if(!group.unread)group=paragraphAt(doc,i+1,i,frame.ops,false);
+           if(group)group.commandProof=true
+         }
+       }''')
     change('group=paragraphAt(doc,i,-1,stack.at(-1).ops)', 'group=paragraphAt(doc,i,-1,stack.at(-1).ops,leo)')
     change('      (goalLead.test(line.text)||', r"""      (leo&&(leoProofHeading(line.text)||/^\s*(?:Consider\b|Case\b|\\\+|\\subproof(?![\p{L}\p{M}\p{N}_])|∵)/u.test(line.text))||goalLead.test(line.text)||""")
     change('||proofSentences(line.text,false).length>1||implicitProse(doc,i)',
@@ -227,7 +245,8 @@ def install(html, once):
            "if(step.open&&!step.namedProof&&!step.argumentMarker)block.checks.push(put('Proof',step.n+'.0'));")
     change("if(step.cmd==='qed'&&/^QED$/i.test(text)&&g.attached",
            "if(!step.argumentMarker&&step.cmd==='qed'&&/^QED$/i.test(text)&&g.attached")
-    change("       const at=put(text,step.n);", "       const at=put(leoArgumentCommand(step,text),step.n);")
+    change("       const at=put(text,step.n);",
+           "       const at=put(leoArgumentCommand(step,text,lines.at(-1),numbers.at(-1)),step.n);")
     # Mark finished Leo arguments, including those with explicit boundaries.
     # The worker always checks the literal sequence before trying alternatives.
     anchor = "plan.lines[begin]='Proof !checking @'+task.meta[g.claim].n"

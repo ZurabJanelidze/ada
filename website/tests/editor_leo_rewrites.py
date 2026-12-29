@@ -314,6 +314,28 @@ class LeoRewrites(TestCase):
                 self.assertEqual(operations(recipe), case.operations)
                 self.assertIn(case.evidence, list(evidence(recipe)))
 
+    def test_disjunction_as_local_rule(self):
+        # Prove the inference itself. The two branches are assumptions,
+        # so neither an imported fact nor a proof search is necessary.
+        claim = ('For any x, y, z, X(), Y(), Z() if (X(x) implies Z(z)), '
+                 '(Y(y) implies Z(z)) then ((X(x) or Y(y)) implies Z(z))')
+        body = ('Assume we are given (X(x) implies Z(z)), (Y(y) implies Z(z)). '
+                'If we assume X(x) ∨ Y(y), then we get Z(z) by X(x) ∨ Y(y).')
+        examples = [Invalid('symbol', claim, body), Invalid('word', claim, body.replace('∨', 'or')),
+                    Invalid('missing second branch', claim, body.replace('(Y(y) implies', '(X(x) implies'))]
+        for case, _, plan in plans(examples):
+            with self.subTest(case=case.name):
+                result = self.check(plan)
+                rows = result['rows']
+                if case.name == 'missing second branch':
+                    self.assertFalse(rows[1].get('provedBy'))
+                    continue
+                self.assertEqual(rows[1].get('provedBy'), '@3', rows[1])
+                self.assertTrue(all(r['status'] == 'ok' and not r.get('pending') and
+                                    not r.get('provisional') for r in rows))
+                self.assertIn('Conclude by @3.2: Z(z)', plan['lines'])
+                self.assertIn('pythonTheory', result)
+
     def test_invalid_derivations(self):
         for case, _, plan in plans(INVALID):
             with self.subTest(proof=case.name):

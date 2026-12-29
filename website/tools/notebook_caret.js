@@ -6,7 +6,7 @@ function nbPrintedRows(regions,inkOnly=false){
  for(const region of regions){
    const page=region.page;
    for(const line of region.lines||[]){
-     const row={page,x:line.x,y:line.y,h:line.h,glyphs:[],points:[]};
+     const row={page,x:line.x,y:line.y,h:line.h,manual:line.manual,glyphs:[],points:[]};
      rows.push(row);
      const shift=region.draftOffset||0;
      for(const text of line.ink){
@@ -293,6 +293,11 @@ function nbAlignInk(ink,value,source,runs){
 function nbCaretMap(regions,value,source=value,runs){
  const rows=nbPrintedRows(regions),ink=rows.flatMap(r=>r.glyphs);
  nbAlignInk(ink,value,source,runs);
+ // Manual breaks span two caret positions but have no glyph. Keep
+ // those offsets independent of both the ink and natural line wraps,
+ // including adjacent blank lines before the proof's end marker.
+ const starts=[value.match(nbOpener)?.[0].length||0];
+ for(let at=value.indexOf(nbSoftBreak);at>=0;at=value.indexOf(nbSoftBreak,at+1))starts.push(at+1);
  const stops=new Map(),edges=[],wordmarks=[];
  let lastAt=0,pinned;
  for(const row of rows){
@@ -303,6 +308,9 @@ function nbCaretMap(regions,value,source=value,runs){
      if(!stops.has(at)||g&&g.from!==g.to)stops.set(at,p);
      lastAt=at
    }
+   const manual=row.manual,start=manual&&starts[manual.index];
+   const aligned=start==null?null:start+manual.indent;
+   if(aligned!=null&&(manual.index||manual.indent))mark(row.x,aligned);
    for(const g of row.glyphs){
      if(g.from==null)continue;
      if(g.wordmark){
@@ -313,7 +321,7 @@ function nbCaretMap(regions,value,source=value,runs){
        continue
      }
      if(g.proofMark==='start'){
-       mark(row.x,value.match(nbOpener)?.[0].length??g.to);
+       mark(row.x,aligned??(starts[0]||g.to));
        continue
      }
      if(g.proofMark==='end'){
@@ -331,7 +339,7 @@ function nbCaretMap(regions,value,source=value,runs){
    row.points.sort((a,b)=>a.at-b.at);
  }
  const end=rows.at(-1),last=end.points.at(-1);
- const space=value.match(/\s+$/)?.[0].length||0;
+ const space=value.match(/[^\S\u200a\u2003]+$/)?.[0].length||0;
  if(space){
    for(let i=1;i<=space;i++){
      const x=end.glyphs.at(-1)?.proofMark==='start'?end.x:last.x+end.h*.23*i;

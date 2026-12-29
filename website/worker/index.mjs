@@ -29,11 +29,15 @@ const uid = () => crypto.randomUUID();
 const hex = bytes => Array.from(new Uint8Array(bytes), n => n.toString(16).padStart(2, '0')).join('');
 const secret = size => hex(crypto.getRandomValues(new Uint8Array(size)));
 const digest = async text => hex(await crypto.subtle.digest('SHA-256', utf8.encode(text)));
-// Only the conjunction grammar affects the meaning of the same body.
+// Include opt-in grammar settings that affect the reading of the body.
 // Preserve every legacy fingerprint and ignore purely visual settings.
 const groupedHeader = '// @displays v1 {"groupedConjunction":true}\n';
-const manuscriptHash = (body, displays) =>
-  digest(displays?.groupedConjunction === true ? groupedHeader + body : body);
+const manuscriptHash = (body, displays) => {
+  if (displays?.groupedConjunction === true) body = groupedHeader + body;
+  if (displays?.writer === 'leo' && Array.isArray(displays.commandProofs) && displays.commandProofs.length)
+    body = '// @commandProofs ' + JSON.stringify(displays.commandProofs) + '\n' + body;
+  return digest(body);
+};
 
 class Problem extends Error {
   constructor(status, message) { super(message); this.status = status; }

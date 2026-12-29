@@ -115,7 +115,7 @@ class NotebookSelection{
      if(at<b)text+=nbCopySelection(this.book.doc,part,at,b);
      lines.push(text)
    }
-   e.clipboardData.setData('text/plain',lines.join('\n'));
+   nbCopyLayout(e.clipboardData,lines.join('\n'));
    if(e.type==='cut')this.replace('')
  }
  beforeInput(e){
@@ -123,7 +123,7 @@ class NotebookSelection{
    const type=e.inputType;
    if(type.startsWith('delete')){e.preventDefault();this.replace('');return true}
    if(type==='insertText'||type==='insertReplacementText'||type==='insertParagraph'||type==='insertLineBreak'){
-     e.preventDefault();this.replace(e.data??'\n');return true
+     e.preventDefault();this.replace(type==='insertLineBreak'?nbSoftBreak:e.data??'\n');return true
    }
    return false
  }

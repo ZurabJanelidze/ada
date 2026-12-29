@@ -289,7 +289,11 @@ def declarations(html, verification=False):
     if verification:
         # The checker reads the input grammar without loading any presentation rules.
         point = " const result={enabled:data.enabled,templateSyntax:'latex',entries};"
-        html = once(html, point, point+"\n if(data.writer==='leo')result.writer='leo';")
+        html = once(html, point, point+"""
+ if(data.writer==='leo'){
+   result.writer='leo';
+   if(Array.isArray(data.commandProofs))result.commandProofs=data.commandProofs
+ }""")
     else:
         from argument_display import install as argument_display
         html = argument_display(html, once)

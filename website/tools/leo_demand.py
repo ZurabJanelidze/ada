@@ -62,21 +62,39 @@ def install(html, once):
            ''' const meta=structure(editor.state.doc).rows,layout=leoDisplayLayout(meta);
  const view=readProofView(layout,active.proofs);''')
     change(' const fresh=proofKeys(layout);\n restoreDisplayStatus(view,record,fresh);',
-           ''' const bound=leoSavedDisplay(layout,record)&&record.context===view.context&&
-   record.checkContext===proofCheckContext(seal)&&keys.length===states.length;
- if(bound){
-   view.originalRecord=record;
+           ''' const sameKernel=record.checkContext===proofCheckContext(seal);
+ const bound=leoSavedDisplay(layout,record)&&record.context===view.context&&keys.length===states.length;
+ // Previewing a different kernel must not replace the author's saved
+ // record with a set of review flags. Only a check or an edit replaces it.
+ if(bound||!sameKernel)view.originalRecord=record;
+ if(bound&&sameKernel){
    if(Array.isArray(record.paperReceipts))view.receiptKeys=record.paperReceipts;
    if(record.replayLines)view.replayLines=record.replayLines
  }
+ const paper=!bound&&leoPaperComparison(layout,record);
  const fresh=bound?keys:proofKeys(layout);
- restoreDisplayStatus(view,record,fresh);''')
+ if(paper)for(const i of paper.same)fresh[i]=keys[i];
+ restoreDisplayStatus(view,record,fresh,paper);''')
+    change('   view.independent.clear();view.suspended?.clear();', '''   view.independent.clear();view.suspended?.clear();
+   if(codes.includes('c'))view.savedKernel=kernelChoices.find(([key])=>proofCheckContext(seal,key)===record.checkContext)?.[0];''')
+    change("   const message=state==='review'?", """   const message=state==='review'&&view.savedKernel?
+     'Saved under ADA '+view.savedKernel+'. Switch back to that proof kernel or check under ADA '+kernelVersion+'.':
+     state==='review'?""")
+    change(" const msg=total?n+' of '+total+' confirmed · '", """ const msg=view.savedKernel?'Saved under ADA '+view.savedKernel+' · Using ADA '+kernelVersion:
+   total?n+' of '+total+' confirmed · '""")
     change(' const data=packProofs(view);', ''' const data=view.originalRecord||packProofs(view);
- if(view.originalRecord)delete view.originalRecord;
+ if(view.originalRecord){
+   delete view.originalRecord;
+   if(view.savedKernel&&!data.paperSource&&leoSavedDisplay(view.layout,data))
+     data.paperSource=proofFingerprint([data.seal,leoDisplaySource(view.layout)])
+ }
  else if(data&&leoArgumentInput()){
    data.paperSource=proofFingerprint([data.seal,leoDisplaySource(view.layout)]);
-   leoReceiptKeys(view,data)
+   leoReceiptKeys(view,data);
+   leoIndexPaper(view,data)
  }''')
+    change(' if(data&&!view.replayLines&&active.proofs?.replayLines&&data.seal===active.proofs.seal&&',
+           ' if(data&&data.checkContext===proofCheckContext(data.seal)&&!view.replayLines&&active.proofs?.replayLines&&data.seal===active.proofs.seal&&')
     # Never let a display-only plan escape into checking or publication.
     anchor = "function proofPlan(meta,editing=false,grouped=active.displays?.groupedConjunction===true){"
     change(anchor,anchor[:-2]+""",paper=false,focus=null){
@@ -91,12 +109,12 @@ def install(html, once):
      map.push({at:put('',r.n)});
      continue
    }
-   if(paper&&g.paper){
+   if(paper){
      if(i===g.start){
        block={g,begin:put('Proof',g.number),checks:[]};
        blocks.push(block)
      }
-     const raw=r.line.text.trim();
+     const raw=manuscriptCommandText(r.line.text.trim());
      const at=put(!raw||isComment(raw)&&!reserveStart.test(raw)?'':'Manuscript '+raw,g.number+'.'+(i-g.start+1));
      block.checks.push(at);
      map.push({at,block,steps:[{at}]});

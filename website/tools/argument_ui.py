@@ -133,4 +133,5 @@ function requestCheck(manual=false,force=false,pythonReplay=false,uniformOnly=fa
      }else if(automatic&&!running){busy(false);setVerification()}
    }
    docMaps=new WeakMap();""")
-    return html
+    from manual_lines import install as manual_lines
+    return manual_lines(html, once)

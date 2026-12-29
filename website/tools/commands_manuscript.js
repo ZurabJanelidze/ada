@@ -101,6 +101,9 @@ const commandManuscript = [
      'a precedes b.','bare expression standalone']
   ]},
   {title:'Comments and headings',items:[
+    ['Shift+Enter · new line in Notebook',
+     'Keep the same paragraph and margin number. Press Tab once to indent the current line, twice to center it as a display, or a third time to return to ordinary text. Shift+Tab steps back. If a suggestion is open, press Esc to dismiss it first. Lines you write keep their layout when Leo reads them.',
+     'Shift+Enter','manual line break wrap display inline alignment paragraph indentation'],
     ['Tab · comment',
      'At the start of a Source line press Tab to write printed prose. Enter starts the next line and Shift+Tab removes the leading tab. In Notebook simply type ordinary prose.',
      '\tWe now reverse the arrow.','paragraph text note Notebook'],

@@ -168,4 +168,6 @@ def install(html, once, *, editor=False):
                'const from=base+hit.from-leoCitationOffset(r,hit,shift),source=hit.raw;')
         change('add(hit.to-(r.offset||0),scope[hit.target.index]);',
                'add(hit.to-leoCitationOffset(r,hit,r.offset||0),scope[hit.target.index]);')
+        from authored_layout import install as authored_layout
+        html = authored_layout(html, once)
     return html

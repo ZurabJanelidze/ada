@@ -23,9 +23,12 @@ function leoPaperMarks(text,marks,env){
 function leoPaperGroup(rows,g){
  if(!g?.unread)return;
  // Explicit actions (Fitch, tree, check) can overtake an idle job.
- const parts=g.parts.map(row=>row.map(item=>({...item})));
- leoArgumentEntries(parts);
- leoExpandCompounds(parts);
+ const parts=g.commandProof?g.parts.map((_,j)=>proofSentences(rows[g.start+j].line.text,g.start+j+1<rows.length)):
+   g.parts.map(row=>row.map(item=>({...item})));
+ if(!g.commandProof){
+   leoArgumentEntries(parts);
+   leoExpandCompounds(parts)
+ }
  // Explicit requests must see every clause before returning.
  const reading=leoReadingRows(rows,g,parts);
  while(!reading.next().done){}
@@ -38,7 +41,7 @@ function* leoReadingRows(rows,g,parts){
  frame.count--;
  if(!g.attached)frame.step--;
  const fresh={start:g.start,end:g.end,claim:g.claim,closed:g.closed,automatic:g.automatic,
-   ops:first.ops,leo:true,manualDepth:g.manualDepth,steps:[],levels:[],seq:0,headings:0,
+   ops:first.ops,leo:!g.commandProof,manualDepth:g.manualDepth,steps:[],levels:[],seq:0,headings:0,
    attached:g.attached,naming:g.naming,interrupted:g.interrupted,parts};
  const next=rows.slice(0,g.start);
  for(let i=g.start;i<=g.end;i++){
@@ -61,7 +64,7 @@ function* leoReadingRows(rows,g,parts){
 // so an untouched proof stays comparable before and after it is inspected.
 const leoPaperLayouts=new WeakMap();
 function leoDisplayLayout(rows){
- if(!leoArgumentInput()||!rows.some(r=>r.paragraph?.paper))return localLayout(rows,checkingPlan({meta:rows}));
+ if(!leoArgumentInput()||!rows.some(r=>r.paragraph))return localLayout(rows,checkingPlan({meta:rows}));
  let layout=leoPaperLayouts.get(rows);
  if(!layout){
    const plan=proofPlan(rows,true,undefined,true);
@@ -89,11 +92,59 @@ function leoReceiptKeys(view,record){
 }
 // Bind an existing display verdict to the exact manuscript that produced it.
 function leoDisplaySource(layout){
- return proofFingerprint([active.displays.groupedConjunction===true,layout.meta.map(r=>r.line.text)])
+ const source=[active.displays.groupedConjunction===true,layout.meta.map(r=>r.line.text)];
+ const commands=layout.meta.flatMap((r,i)=>r.proofGroup?.commandProof?[i]:[]);
+ if(commands.length)source.push(commands);
+ return proofFingerprint(source)
+}
+// A checked plan contains commands. A newly opened notebook contains only
+// manuscript rows. Index both by the same unparsed text, separately for
+// the statement and its proof. Never use this index for kernel replay.
+function leoPaperKeys(layout){
+ const paper=layout.paper?layout:leoDisplayLayout(layout.meta);
+ if(!paper.paper||paper.units.length!==layout.units.length||
+    paper.units.some((u,i)=>u.claim!==layout.units[i].claim))return;
+ const {plan,meta}=paper,grouped=active.displays.groupedConjunction===true;
+ return paper.units.map(u=>{
+   const r=meta[u.claim],line=plan.lines[u.head];
+   const head=theoryHeading(r,line)?'Theory':line;
+   const claim=proofFingerprint([grouped,u.kind,r.stamp,r.name,head]);
+   const body=proofFingerprint([r.proofGroup?.closed,!!r.proofGroup?.commandProof,u.body.map(k=>plan.lines[k])]);
+   return [claim,body]
+ })
+}
+function leoIndexPaper(view,record){
+ const paperKeys=leoPaperKeys(view.layout);
+ if(!paperKeys)return;
+ const paperSeal=proofFingerprint([record.seal,paperKeys]);
+ if(headerJSON({...record,paperKeys,paperSeal,replayLines:view.replayLines}).length<=2000000)
+   Object.assign(record,{paperKeys,paperSeal})
+}
+function leoPaperComparison(layout,record){
+ const {paperKeys,seal,paperSeal,keys}=record;
+ if(!layout.paper||!Array.isArray(paperKeys)||paperKeys.length!==keys.length||
+    paperSeal!==proofFingerprint([seal,paperKeys]))return;
+ const current=leoPaperKeys(layout);
+ if(!current)return;
+ const edited=new Set(),same=new Set();
+ current.forEach(([claim,body],i)=>{
+   const old=paperKeys[i];
+   if(!Array.isArray(old)||old[0]!==claim)return;
+   if(old[1]===body)same.add(i);
+   else if(keys.length===current.length&&theoremWords.has(layout.units[i].kind))edited.add(i)
+ });
+ return {same,edited}
 }
 function leoSavedDisplay(layout,record){
  if(!layout.paper)return false;
- if(record.paperSource)return record.paperSource===proofFingerprint([record.seal,leoDisplaySource(layout)]);
+ if(!record.paperSource&&layout.meta.some(r=>r.proofGroup?.commandProof))return false;
+ if(record.paperSource){
+   if(record.paperSource===proofFingerprint([record.seal,leoDisplaySource(layout)]))return true;
+   // Some text editors append a final newline to older one-key files.
+   if(!record.paperKeys&&!layout.meta.at(-1)?.line.text&&!layout.meta.at(-1)?.paragraph)
+     return record.paperSource===proofFingerprint([record.seal,leoDisplaySource({meta:layout.meta.slice(0,-1)})]);
+   return false
+ }
  const saved=active.displays.writerProofs;
  if(!Array.isArray(saved?.confirmed)||saved.source!==depthDisplaySource(layout.meta))return false;
  const confirmed=new Set(saved.confirmed);
@@ -130,7 +181,7 @@ function leoQueueReading(update,rows){
  leoCancelReading();
  if(applying||!leoArgumentInput()||!update.docChanged)return;
  const doc=update.state.doc,line=proofEdits.get(doc),g=rows[line]?.paragraph;
- if(!g?.unread)return;
+ if(!g?.unread||g.commandProof)return;
  const job=leoJob={owner:active,book:notebook};
  const current=()=>leoJob===job&&active===job.owner&&editor?.state.doc===doc&&leoArgumentInput()&&
    docMaps.get(doc)?.rows===rows&&g.unread;
