@@ -8,7 +8,13 @@ def install(html, once):
     anchor = r'\newcount\ada@id'
     html = once(html, anchor, anchor + r"""
 \newcount\ada@lastdisplay
-\newcommand{\adaproofsquare}{\hbox{\(\square\)}}
+% Draw the two proof marks on the same baseline, flush to the text margins.
+\newcommand{\adaoutline}[2]{\begingroup\fboxsep=0pt\fboxrule=#2em%
+  \raisebox{#2em}{\fbox{\rule{0pt}{#1em}\rule{#1em}{0pt}}}\endgroup}
+\newcommand{\adaproofsquare}{\hbox{\adaoutline{.54}{.055}}}
+\newcommand{\adastartproof}[1]{\makebox[0pt][l]{\hspace*{-\leftskip}\rule{.65em}{.65em}}}
+\newcommand{\adadepthopen}[1]{\makebox[.56em]{\raisebox{.07em}{\rule{.36em}{.36em}}}}
+\newcommand{\adadepthclose}[1]{\makebox[.56em]{\raisebox{.07em}{\adaoutline{.27}{.045}}}}
 \newcommand{\adaendproof}[1]{%
   \ifada@trial\ifvmode\global\ada@lastdisplay=\ada@id\fi\fi
   \ifnum\ada@lastdisplay=\ada@id\else

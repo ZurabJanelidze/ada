@@ -24,19 +24,31 @@ function checkIndent(xs,where){
 }
 if(location.pathname.endsWith('/publication.html')){
  const model=await adaPublicationView(raw,[]);
- const printed=model.blocks.filter(b=>b.kind==='proof').map(b=>b.runs.map(r=>r.text||'').join(''));
- assert(printed.filter(p=>p.startsWith('Proof.')).length===3&&!printed.some(p=>p.trim()==='Proof.'||
-    p.includes('Proof. Proof.')),'Wiki duplicated a typed proof header '+printed);
+ const runs=model.blocks.filter(b=>b.kind==='proof').flatMap(b=>b.runs);
+ assert(runs.filter(r=>r.leoStart).length===3&&!runs.some(r=>r.text?.includes('Proof.')),
+   'Wiki lost or duplicated a typed proof header');
+ assert(runs.filter(r=>r.leoShift).map(r=>r.leoShift).join()==='open,close','Missing wiki depth changes');
  q('#content').innerHTML='<div class="wrap reading published-work"><div id="chapter-label"></div><div id="theory-contents"></div><div id="reading-status"></div><div id="reading-tools"></div><section id="article"></section></div>';
  showPublication({id:'test',raw},model);
  q('[data-tool="proof"]').click();
  const proof=all('.drawer[data-kind="proof"] p');
- assert(proof[0]?.textContent.trim()==='Suppose that','Repeated wiki list preamble');
+ assert(/^■\s*Suppose that$/.test(proof[0]?.textContent.trim()),'Repeated wiki list preamble');
  const bullets=proof.map(p=>p.querySelector('.katex-html .mord')).filter(n=>n?.textContent==='∙');
  checkIndent(bullets.map(n=>n.getBoundingClientRect().left),'Wiki');
- assert(/∵.*∴.*□/.test(proof.at(-1).textContent),'Missing scope symbols or square in published proof');
+ assert(/▪.*▫.*□/.test(proof.at(-1).textContent),'Missing scope symbols or square in published proof');
+ const marks=all('.drawer .leoShift');
+ assert(marks.length===2&&marks.every(n=>getComputedStyle(n).textAlign==='center'&&
+   getComputedStyle(n).verticalAlign==='middle'),'Misaligned wiki scope symbols');
+ q('[data-tool="fitch"]').click();
+ assert(all('.fitchProof .leoShift').map(n=>n.textContent).join('')==='▪▫','Missing scope symbols in Fitch view');
+ for(const button of all('[data-tool="proof"]').slice(1)){
+   button.click();
+   const panel=button.closest('.entry').querySelector('.drawer');
+   assert(panel.querySelectorAll('.leoProofStart').length===1&&!panel.textContent.includes('Proof.')&&
+     panel.textContent.includes('Suppose'),'Lost proof text or repeated a typed opening')
+ }
  const other=await adaPublicationView(edition('anna'),[]);
- assert(!other.blocks.some(b=>b.runs?.some(r=>/\\(?:because|therefore|bullet)/.test(r.tex))),
+ assert(!other.blocks.some(b=>b.runs?.some(r=>r.leoShift||r.leoStart||/\\(?:because|therefore|bullet)/.test(r.tex))),
    'Interpreted argument controls for another writer');
  return {wiki:true}
 }
@@ -61,9 +73,9 @@ async function download(id){
 const tex=await (await download('#exportLatex')).text();
 const proof=tex.split('\n').filter(s=>s.startsWith('\\adaproofstep{'));
 assert(proof[0]?.endsWith('Suppose that}'),'Repeated TeX list preamble '+proof[0]);
-assert(proof.some(p=>p.includes('\\(\\because\\)')&&p.includes('\\(\\therefore\\)')&&
+assert(proof.some(p=>p.includes('\\adadepthopen{}')&&p.includes('\\adadepthclose{}')&&
   p.endsWith('\\adaendproof{}}')),'Wrong TeX proof ending '+proof);
-assert(proof.join('').match(/Proof\./g)?.length===3&&!proof.at(-1).includes('\\adaindent'),
+assert(proof.join('').match(/\\adastartproof\{\}/g)?.length===3&&!proof.at(-1).includes('\\adaindent'),
   'Repeated heading or indented first line after explicit proof header '+proof);
 const items=proof.filter(line=>line.includes('\\(\\bullet\\)'));
 assert(items.map(line=>line.match(/\{([\d.]+)\}/)?.[1]).join()==='3,4.5,3'&&
@@ -78,14 +90,17 @@ for(const page of pdf.getPages()){
    ops+=await new Response(data.stream().pipeThrough(new DecompressionStream('deflate'))).text()
  }
 }
-// These five glyphs are the only single-character formulas in this proof.
-// Compare their font and glyph id, independent of PDF font subsetting.
-const signs=[...ops.slice(ops.indexOf('<50726f6f662e>')).matchAll(
-  /\/(Math\d+) [\d.]+ Tf\n1 0 0 1 ([\d.]+) [\d.]+ Tm <([a-f0-9]+)> Tj\nET/gi)].slice(0,5);
+// All three openings share the text margin. The inner pair have the
+// same outside width even though the exit is a stroked rectangle.
+const starts=[...ops.matchAll(/q 0 g 71 ([\d.]+) 7\.15 7\.15 re f Q/g)];
+assert(starts.length===3,'Expected three PDF proof openings, got '+starts.length);
+assert(/q 0 g [\d.]+ [\d.]+ 3\.96 3\.96 re f Q/.test(ops)&&
+  /q 0 G 0\.5 w [\d.]+ [\d.]+ 3\.47 3\.47 re S Q/.test(ops),'Wrong PDF depth signs');
+const signs=[...ops.slice(starts[0].index,starts[1].index).matchAll(
+  /\/(Math\d+) [\d.]+ Tf\n1 0 0 1 ([\d.]+) [\d.]+ Tm <([a-f0-9]+)> Tj\nET/gi)].slice(0,3);
 const ids=signs.map(m=>m[1]+'-'+m[3]);
-assert(signs.length===5&&new Set(ids.slice(0,3)).size===1&&new Set(ids).size===3,
-  'Wrong number or order of PDF markers '+ids);
-checkIndent(signs.slice(0,3).map(m=>Number(m[2])),'PDF');
+assert(signs.length===3&&new Set(ids).size===1,'Invalid bullet glyphs '+ids);
+checkIndent(signs.map(m=>Number(m[2])),'PDF');
 const mode=q('#languageMode');
 mode.value='notebook';mode.dispatchEvent(new Event('change'));
 const hit=n=>q('.nbHit[data-line="'+n+'"]');
@@ -93,11 +108,20 @@ await until(()=>hit(last)||q('.nbNotice'),30000);
 assert(!q('.nbNotice'),q('.nbNotice')?.innerText);
 const groups=all('.nbPaper>svg>g');
 hit(last).scrollIntoView({block:'center'});await wait(75);
-assert(groups.some(g=>g.textContent==='Proof.Supposethat'),'Repeated notebook list preamble');
-assert(groups.map(g=>g.textContent).join('').match(/Proof\./g)?.length===3,'Repeated Notebook heading');
+assert(groups.some(g=>g.querySelector('.nbProofStart')&&g.textContent==='Supposethat'),'Repeated notebook list preamble');
+const openings=all('.nbPaper .nbProofStart');
+assert(openings.length===3&&openings.every(n=>n.x.baseVal.value===71)&&!groups.some(g=>g.textContent.includes('Proof.')),
+ 'Misplaced or repeated Notebook heading');
 checkIndent(groups.filter(g=>g.textContent.startsWith('∙')).map(g=>
   g.querySelector('text').getBoundingClientRect().left),'Notebook');
-assert(groups.some(g=>/∵.*∴/.test(g.textContent)),'Missing Notebook scope signs');
+const open=q('.nbDepthOpen'),close=q('.nbDepthClose');
+assert(open&&close&&!groups.some(g=>/[∵∴]/.test(g.textContent)),'Missing Notebook scope signs');
+const size=n=>n.width.baseVal.value+Number(n.getAttribute('stroke-width'));
+const mid=n=>n.y.baseVal.value+n.height.baseVal.value/2;
+const baseline=+open.parentElement.querySelector('text').getAttribute('y');
+assert(Math.abs(size(open)-size(close))<.01&&size(open)<size(openings[0])&&
+  Math.abs(mid(open)-mid(close))<.01&&Math.abs(mid(open)+2.75-baseline)<.01,'Depth symbols are not centered');
+assert(open.getAttribute('fill')==='black'&&close.getAttribute('fill')==='none','Wrong depth fills');
 assert(groups.some(g=>g.textContent.includes('Leave\\+and\\-here.')),'Changed commentary');
 assert(view.state.doc.toString()===source,'Display altered the manuscript');
 return {notebook:true,tex:true,pdf:true}

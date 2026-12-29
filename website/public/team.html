@@ -160,11 +160,15 @@
     <details open>
      <summary><h3>Argument regulations</h3></summary>
      <div>
+      <p>When you write, Leo reads your statements and proof steps as written. Your input lists, specialisations and part numbers remain visible. If Leo cannot interpret a step, the Notebook flags it in the margin. Click the warning to review the sentence.</p>
       <p>In Notebook or Source, place the cursor in a proof or its theorem and choose <strong>View → Rewrite with Leo</strong>. Compare the available wordings before clicking <strong>Apply</strong>. Leo offers a rewrite only if he can read it back as the same formal argument, preserving references, labels and proof search hints.</p>
       <p><strong>Start an assumption</strong> with “Assume”, “Suppose”, “Consider”, “Let” or “Case”. Continue stating assumptions until a conclusion or subargument begins. <strong>Start a conclusion</strong> with “Then”, “Notice”, “Therefore”, “Hence”, “This”, “We”, “It”, “So”, “Conclude”, “Thus”, “Deduce”, “Similarly” or “By”. The initial capital matters.</p>
       <p>In “Suppose that <var>P</var>(<var>x</var>)”, Leo can infer <var>x</var> and the one-place formulator <var>P</var>() from their use. Names already in scope keep their meanings. Declare any ambiguous names explicitly.</p>
       <p><strong>Separate components</strong> with commas or semicolons. The comma inside <var>R</var>(<var>x</var>, <var>y</var>) belongs to that expression. A full stop advances the checker’s step number even when two assumptions or conclusions share a line.</p>
-      <p><strong>Open a subargument</strong> with <code>\+</code> (∵) and return to the enclosing argument with <code>\-</code> (∴). A proof starts at depth 1. Boxed numbers in the margin track the depth, including several changes on one line.</p>
+      <p><strong>Start a proof</strong> with <code>Proof.</code> or <code>\proof</code>. The Notebook places your cursor between a black square on the left and a hollow square on the right. You can leave a comment between a result and its proof.</p>
+      <p><strong>Open a subargument</strong> with <code>\+</code> or <code>\subproof</code> (▪) and return one level with <code>\-</code>, <code>\qed</code> or <code>QED.</code> (▫). A proof starts at depth 1. At that depth, <code>\qed</code> or <code>QED.</code> ends the proof and moves the cursor and any following text to a new paragraph. Boxed numbers in the margin track each change in depth.</p>
+      <p><strong>Double-click a black square</strong> to inspect the proof or subargument in Fitch style. Each line shows its check status. <strong>Visible</strong> shows the Notebook lines in white. <strong>Hidden</strong> isolates what Leo inferred while reading, including implicit inputs. <strong>Searched</strong> shows both, together with the proof steps found for requests such as “Then …”. The extra steps appear in gray.</p>
+      <p>Turn on <strong>Reason</strong> to see how each conclusion follows. Choose <strong>Notebook</strong>, <strong>[ADA]</strong> or <strong>Python</strong> to read the same argument in a different form. These choices leave the manuscript unchanged. The crossed-out hollow square beside a result lets you remove its proof after confirmation.</p>
       <p><strong>List the components</strong> by pressing <kbd>Enter</kbd> and typing <code>-</code> followed by a space. Use <code>--</code> and a space for a sublist. Each bullet supplies one component. Press <kbd>Backspace</kbd> just after the bullet to reveal the hyphens, then delete them to leave the list.</p>
      </div>
     </details>
@@ -256,8 +260,8 @@
       <p>He adjusts word spacing a little to fill a nearly complete line or keep a short formula beside its introduction. Short lines stay short. When a shorter label improves the fit, he tries “Assump.” before “A.” and “Conc” before “C.”. The number and the link stay the same.</p>
       <p>After a colon at the outer level, Leo tries to keep the next continuous expression on the same line. His second choice is a centred display. If it is too wide even for that, it begins on a fresh line where it can wrap. In a comment this applies only to the formula immediately after the colon.</p>
       <p>When both sides of “iff” are symbolic, he tries to fit the whole equivalence together, even without a colon. If it needs a display, both sides go into the same display.</p>
-      <p>Leo keeps any final witness and places a hollow square at the right margin of the last proof line in place of “QED”.</p>
-      <blockquote class="leoEnd"><span>Thus <var>f</var>(<var>a</var>) ≤ <var>f</var>(<var>c</var>).</span><span aria-label="End of proof" role="img">□</span></blockquote>
+      <p>Leo marks the start of a proof with a filled square at the left margin. He keeps any final witness and places a hollow square at the right margin of the last proof line.</p>
+      <blockquote class="leoEnd"><span><span role="img" aria-label="Start of proof">■</span> &nbsp; Thus <var>f</var>(<var>a</var>) ≤ <var>f</var>(<var>c</var>).</span><span aria-label="End of proof" role="img">□</span></blockquote>
      </div>
     </details>
    </div>

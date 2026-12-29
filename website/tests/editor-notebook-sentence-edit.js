@@ -97,7 +97,7 @@ assert(read()===source,'Conditional universal lost the original inputs');
 // must not turn the entire paragraph into prose or duplicate “Proof.”.
 await point(9,'Suppose',3);
 assert(document.execCommand('insertText',false,'z'),'Cannot type at the proof opening');
-await state(s=>s.includes('Proof.SupzposethatP(p).ThusP(p).'),'Lost the proof opening');
+await state(s=>q('.nbProofStart')&&s.includes('SupzposethatP(p).ThusP(p).'),'Lost the proof opening');
 assert(view.state.doc.line(9).text==='Supzpose that P(p). Conclude P(p). QED.','Saved the generated Proof heading');
 assert(document.execCommand('delete',false),'Cannot undo opening-word insertion');
 await state(s=>s===original,'Opening word did not recover');

@@ -52,6 +52,8 @@ async function confirm(n,cancel=false){
   const button=remove(n);
   assert(button?.getAttribute('aria-label')?.toLowerCase().includes('proof')&&!button.disabled,
     'Missing accessible proof control on line '+n);
+  const square=button.querySelector('svg[aria-hidden=true] path[fill=none]');
+  assert(square&&square.getAttribute('d').includes('Z M'),'Missing crossed-out QED square');
   button.click();
   assert(q('#dialog').open&&popup('Delete proof')&&popup('Cancel'),'Missing proof confirmation for line '+n);
   assert(source()===original,'Changed the text before confirmation');

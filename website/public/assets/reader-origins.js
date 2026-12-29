@@ -811,7 +811,18 @@ function leoArgumentStarter(text){
 function leoProofHeading(text){
  return /^\s*Proof\.(?:\s|$)/.test(text)
 }
+const leoDepthCommand=/^\\(?:[+-]|(?:subproof|qed)(?![\p{L}\p{M}\p{N}_]))/u;
 function leoArgumentFragments(text,hardBreak){
+ // A protected closing square still terminates the paragraph while
+ // its preceding sentence is being written. Never complete that unfinished
+ // sentence on behalf of the author.
+ const ending=!isComment(text)&&text.match(/(?<=\s)QED\.\s*$/);
+ if(ending&&ending.index&&text.slice(0,ending.index).trim()&&
+    !text.slice(0,ending.index).trimEnd().endsWith('.')){
+   const prior=leoArgumentFragments(text.slice(0,ending.index),false);
+   prior.push({from:ending.index,to:ending.index+4,text:'QED.',comment:false,complete:true});
+   return prior
+ }
  if(isComment(text)||!/[\\∵∴]|^\s*-/.test(text))return proofSentences(text,hardBreak,true);
  const parts=[];
  let start=0,depth=0,math='';
@@ -835,16 +846,32 @@ function leoArgumentFragments(text,hardBreak){
    if('([{⟨'.includes(c)){depth++;continue}
    if(')]}⟩'.includes(c)){depth=Math.max(0,depth-1);continue}
    if(depth)continue;
-   const token=c==='\\'&&text[i-1]!=='\\'&&['+','-'].includes(text[i+1])?text.slice(i,i+2):
+   const token=c==='\\'&&text[i-1]!=='\\'?text.slice(i).match(leoDepthCommand)?.[0]:
      c==='∵'||c==='∴'?c:'';
    if(!token)continue;
    sentence(i,true);
-   const open=token==='\\+'||token==='∵';
+   const open=token==='\\+'||token==='\\subproof'||token==='∵';
    parts.push({from:i,to:i+token.length,text:token,complete:true,argumentMarker:open?'open':'close'});
    start=i+token.length;i=start-1
  }
  sentence(text.length,hardBreak);
  return parts
+}
+// The live line may already contain a newly inserted control, while the
+// saved row may also contain later depth changes. Count only its prefix.
+function leoDepthAt(rows,i,left){
+ const group=rows[i]?.paragraph;
+ let depth=1;
+ for(let j=i-1;j>=0;j--){
+   const row=rows[j];
+   if(group?row.paragraph!==group:row.paragraph?.closed||!row.paragraph&&row.line.text.trim()&&!isComment(row.line.text))break;
+   if(row.argumentDepths?.length){depth=row.argumentDepths.at(-1);break}
+ }
+ for(const part of leoArgumentFragments(left,true)){
+   if(part.argumentMarker==='open')depth++;
+   if(part.argumentMarker==='close')depth=Math.max(1,depth-1)
+ }
+ return depth
 }
 // Full stops split sentences in proofSentences (which protects reference
 // numbers and nested expressions). Soft lines and list items do not consume
@@ -902,7 +929,7 @@ function leoArgumentEntries(parts){
  for(const row of parts){
    if(!row.length)finish();
    for(const item of row){
-     if(item.comment||item.argumentMarker){finish();continue}
+     if(item.comment||item.argumentMarker||/^QED\.?$/i.test(item.text)){finish();continue}
      const text=item.content??item.text;
      if(!item.bullet&&(leoStarter(text)||commandPattern.test(text)||nextLead.test(text)||
          siblingLead.test(text)||/^(?:Step\b|\[[\d.]*\]|\((?:Assumption|Conclusion|Argument)\b)/.test(text)))finish();
@@ -1211,7 +1238,7 @@ function structure(doc,exact=false,base=null,start=0,leo=!exact&&leoArgumentInpu
    const line=doc.line(i+1),beforeRoot=root;
    if(group&&i>group.end)group=null;
    if(!group&&!exact&&stack.length===1&&rows[root]?.cmd!=='argument'&&
-      (leo&&(leoProofHeading(line.text)||/^\s*(?:Consider\b|Case\b|\\\+|∵)/.test(line.text))||goalLead.test(line.text)||/^\s*(?:Now\s+(?:let|assume)|Let|Assume|Suppose|We\s+prove|We\s+can\s+let)\b/i.test(line.text))){
+      (leo&&(leoProofHeading(line.text)||/^\s*(?:Consider\b|Case\b|\\\+|\\subproof(?![\p{L}\p{M}\p{N}_])|∵)/u.test(line.text))||goalLead.test(line.text)||/^\s*(?:Now\s+(?:let|assume)|Let|Assume|Suppose|We\s+prove|We\s+can\s+let)\b/i.test(line.text))){
      if(/^\s*(?:Now\s+(?:let|assume)|Let|Suppose|We\s+prove|We\s+can\s+let)\b/i.test(line.text)||leo||proofSentences(line.text,false).length>1||implicitProse(doc,i))
        group=paragraphAt(doc,i,-1,stack.at(-1).ops,leo)
    }

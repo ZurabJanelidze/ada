@@ -60,6 +60,8 @@ class NotebookSelection{
  }
  extend(anchor,part,at){
    const {book}=this,edit=book.edit;
+   const limits=nbProofBounds(part);
+   if(limits)at=Math.max(limits.from,Math.min(at,limits.to));
    if(part===edit){
      this.clear();nbSelect(edit.node,anchor,at);book.paint(true);return
    }
@@ -136,6 +138,14 @@ class NotebookSelection{
  }
  replace(value,paste=false){
    const {book}=this,doc=book.doc,[lo,hi]=this.bounds();
+   // Multi-paragraph copying may include a complete proof. Editing such
+   // a range must not silently erase either boundary of that proof.
+   for(const [part,from,to] of this.segments()){
+     const limits=nbProofBounds(part);
+     if(limits&&(from<limits.from||to>limits.to)){
+       blink('Select the steps inside the proof or use Delete proof in the margin.');return
+     }
+   }
    const omitted=observationOmissions(structure(doc).rows);
    for(let i=lo.key;i<=hi.key;i++){
      if(omitted.has(i)||omitted.proofs.has(i)||(!book.places.has(i)&&doc.line(i+1).text.trim())){

@@ -7,7 +7,7 @@ def install(html, once, *, editor=False):
         html = once(html, old, new)
 
     anchor = ' const situation=unit&&env?.writer?writerSituation(unit,marks,env):null;'
-    change(anchor, ''' if(env?.writer==='leo'&&unit?.step&&leoKeepsWords(unit.rows?.[unit.i]?.paragraph,unit.step))
+    change(anchor, ''' if(env?.writer==='leo'&&unit&&!declaration&&leoKeepsWords(unit.rows[unit.i]?.paragraph,unit.step||unit.rows[unit.i]))
    return visualSpans(text,expressionMask(text,marks),env,marks);
 ''' + anchor)
     anchor = 'function writerOmitDeclaration(rows,step,env){'
@@ -15,6 +15,16 @@ def install(html, once, *, editor=False):
     if editor:
         anchor = "if(step.cmd!=='assume'||step.waiting||selection.ranges.some(s=>s.from<=step.to&&step.from<=s.to))continue;"
         change(anchor, anchor.replace('step.waiting||', 'step.waiting||leoKeepsWords(row.paragraph,step)||'))
+    # Account for visible inputs at the cited assumption. On the citing
+    # side, retain an author's explicit # selector even with Leo selected.
+    anchor = ' if(!counts||counts.i!==i||counts.raw!==raw||counts.prefix!==prefix){'
+    change(anchor, ''' const keep=!prefix&&leoKeepsWords(index.rows[i]?.paragraph,target);
+ if(!counts||counts.i!==i||counts.raw!==raw||counts.prefix!==prefix||counts.keep!==keep){''')
+    anchor = '   if(env?.implicit){\n     const marks=target.mark?'
+    change(anchor, anchor.replace('if(env?.implicit)', 'if(env?.implicit&&!keep)'))
+    change('counts={i,raw,prefix,inputs,hidden};','counts={i,raw,prefix,inputs,hidden,keep};')
+    anchor = "active.displays.showPartNumbers===false?'':displayedPart(target,part)"
+    change(anchor, "active.displays.showPartNumbers===false&&!leoKeepsWords(rows[r.physical]?.paragraph,r)?'':displayedPart(target,part)")
     # “Suppose that” can now end a physical line before its first item.
     # Keep the final word in the matched prefix, including before a colon.
     anchor = ' const word=raw.slice(lead).match(/^(?:Assume|Suppose) (?:that |we are given )?/i);'
@@ -67,8 +77,7 @@ def install(html, once, *, editor=False):
     anchor = '     let rendered=unit?visible(unit,env,false,0,links(ctx,step.index,text))'
     change(anchor, r"""     if(step.argumentMarker==='open'||step.argumentMarker==='close'){
        // These are transitions, never a proof heading or a closing square.
-       const symbol=step.argumentMarker==='open'?'\\because':'\\therefore';
-       value+='\\('+symbol+'\\)';
+       value+=step.argumentMarker==='open'?'\\adadepthopen{}':'\\adadepthclose{}';
        at=offset+step.raw.length;
        continue
      }

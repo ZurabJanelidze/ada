@@ -30,11 +30,11 @@ def install(html, once):
            '''     const near=style.leo&&line.spaces>=2&&spread*line.spaces<=size;
      const limit=justify ? .34 : .075;
      line.extra=style.justify&&(justify||near)&&spread>0&&spread<=size*limit?spread:0;''')
-    change('   commit();end();\n   if(reserve&&rows.length)rows.at(-1).proofEnd=reserve;',
+    change('   commit();end();\n   if(style.leoStart){',
            '''   commit(true);
    if(style.leo&&line.parts.length)line.w+=reserve;
    end();
-   if(reserve&&rows.length)rows.at(-1).proofEnd=reserve;''')
+   if(style.leoStart){''')
     # A number stays attached to its semantic label, including when the
     # incoming label itself would otherwise fall across the line break.
     anchor = '     const chunks=r.text.split(/(\\n|[^\\S\\n]+)/u);'

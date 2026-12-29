@@ -1,0 +1,54 @@
+dialog.leoFitchDialog{width:min(860px,94vw);max-width:96vw;max-height:88dvh;padding:0;color:var(--ink);background:#fff;border:1px solid #d8e1e8;border-radius:14px;box-shadow:0 24px 90px #10273a40;overflow:auto}
+dialog.leoFitchDialog::backdrop{background:#10203366;backdrop-filter:blur(3px)}
+.leoFitchDialog .fitchBlock{container-type:inline-size;padding:0 22px 22px;white-space:normal}
+.leoFitchDialog .fitchPage{font:14px/1.5 system-ui,sans-serif;text-align:left}
+.leoFitchDialog .fitchPage>.fitchHeading{position:sticky;top:0;z-index:2;padding:16px 0 12px;border-bottom:1px solid var(--line);background:#fff}
+.leoFitchDialog .fitchHeading strong{font-size:17px}
+.leoFitchDialog .leoFitchClose{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:5px 12px;font-weight:600;color:var(--green);background:var(--mint);border:0;border-radius:7px;cursor:pointer}
+.leoFitchDialog .leoFitchClose svg{width:15px;height:15px}
+.fitchLegend{display:flex;align-items:center;gap:8px 18px;flex-wrap:wrap;margin:7px 0 13px;color:#455361;font:12px system-ui,sans-serif}
+.fitchLegend span{display:inline-flex;gap:6px;align-items:center}
+.fitchLegend span:before{content:"";width:13px;height:13px;border-radius:3px;border:1px solid #a8b5bd;background:#fff}
+.fitchStep[data-origin=user],.fitchStep[data-origin=user]>summary{background:#fff}
+.fitchStep[data-origin=ada],.fitchStep[data-origin=ada]>summary,.fitchLegend [data-origin=ada]:before{background:#e9e9e9}
+.fitchStep[data-origin]{border-radius:6px;margin:3px 0}
+.fitchStep[data-origin]>summary:is(:hover,:focus-visible){outline:1px solid #779aaa;outline-offset:-1px}
+.fitchLineStatus{display:inline-flex;align-items:center;gap:5px;color:#576472;white-space:nowrap;font:600 11.5px/1.5 system-ui,sans-serif}
+.fitchLineStatus:before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+.fitchLineStatus[data-state=confirmed]{color:#116245}
+.fitchLineStatus[data-state=invalid]{color:#a12832}
+.fitchDeclaration{display:block;margin:6px 0 0;overflow-wrap:anywhere}
+.leoFitchDialog .fitchStep>summary{cursor:pointer}
+@media(max-width:600px){
+ .leoFitchDialog .fitchBlock{padding:0 10px 12px}
+ .fitchPage .fitchStep>summary{flex-wrap:wrap;gap:4px 7px}
+ .fitchPage .fitchSentence{flex:1 1 calc(100% - 26px)}
+ .fitchPage .fitchLineStatus{margin-inline-start:auto}
+ .fitchPage .fitchNumber{margin-left:23px;font-size:11px}
+}
+.fitchPage [hidden]{display:none!important}
+.fitchControls,.fitchChoices{display:flex;align-items:center;gap:2px}
+.fitchControls{flex-wrap:wrap;gap:8px 14px;margin:13px 0 11px}
+.fitchChoices,.fitchControls .fitchReasonToggle{border-radius:9px;background:#edf2f5;border:1px solid #dbe4e9}
+.fitchChoices{padding:3px}
+.fitchControls button{margin:0;display:inline-flex;align-items:center;justify-content:center;gap:7px;border:0;border-radius:6px;padding:6px 11px;font:600 12.5px/1.3 system-ui,sans-serif;color:#435766;background:transparent;cursor:pointer}
+.fitchControls button:hover{color:#163f56;background:#fff}
+.fitchControls button:focus-visible{outline:2px solid #208877;outline-offset:1px}
+.fitchControls .fitchChoices button[aria-pressed=true]{background:#21556b;color:#fff;box-shadow:0 1px 3px #10273a30}
+.fitchControls .fitchReasonToggle{padding:9px 12px;background:white}
+.fitchControls .fitchReasonToggle:before{content:"";width:25px;height:14px;border-radius:8px;background:radial-gradient(circle at 7px center,white 4.5px,transparent 5.5px),#85959f}
+.fitchControls .fitchReasonToggle[aria-pressed=true]:before{background:radial-gradient(circle at 18px center,white 4.5px,transparent 5.5px),#177658}
+.fitchControls .fitchChoices:last-child{margin-inline-start:auto}
+.fitchStep[data-origin=search],.fitchStep[data-origin=search]>summary{background:#e9e9e9}
+.fitchProof .fitchSearch{border-color:#a1aab0}
+.fitchContent{min-width:0;overflow-wrap:anywhere}
+.fitchCode{display:block;font:13.5px/1.6 var(--mono);white-space:pre-wrap;user-select:text}
+.fitchReasonText{display:block;color:#435362;font:13px/1.5 system-ui,sans-serif;margin-top:3px}
+.fitchNotice{margin:14px 0 4px;font:14px/1.5 system-ui,sans-serif}
+@container (max-width:660px){
+ .fitchControls{gap:6px}
+ .fitchControls button{padding:6px 8px}
+ .fitchControls .fitchChoices:last-child{margin-inline-start:0}
+ .fitchPage .fitchStep>summary{flex-wrap:wrap;gap:4px 7px}
+ .fitchContent{flex:1 1 calc(100% - 26px)}
+}

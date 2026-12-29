@@ -160,6 +160,21 @@ async function notebookPaper(model,tick=async()=>{}){
      return sheet
    })
  }
+ function proofMark(pg,kind,x,y,w,stroke,base,size){
+   const opening=kind==='start',entry=kind==='open';
+   svg('rect',layer(pg),{class:opening?'nbProofStart':entry?'nbDepthOpen':'nbDepthClose',
+     x,y,width:w,height:w,'stroke-width':stroke,stroke:stroke?'black':'none',fill:stroke?'none':'black',
+     'aria-label':opening?'Start of proof':entry?'Enter subargument':'Leave subargument'});
+   if(!activeLine||!drawing)return;
+   if(opening){
+     // Include the margin mark in the hit area without shifting the text
+     // or shortening any of the continuation lines.
+     const region=sheets.get(pg).regions.at(-1);
+     region.w+=region.x-x;region.x=x
+   }
+   activeLine.ink.push({proofMark:kind,s:opening?'■':entry?'▪':'▫',
+     x:x-stroke/2,right:x+w+stroke/2,base,size})
+ }
  function square(pg,x,y,w,stroke){
    const end=paper.block?.proofEndSource,sheet=sheets.get(pg);
    const separate=Number.isInteger(end)&&activeLine&&drawing;
@@ -175,6 +190,6 @@ async function notebookPaper(model,tick=async()=>{}){
    sheet.regions.push({...box,element:host,lines:[line],size:sheet.regions.at(-1).size,
      block:{kind:'proofEnd',nbFrom:end,nbTo:end}})
  }
- const paper={begin,scope,line,text,rule,square,art,formula,graph,label,measure,finish};
+ const paper={begin,scope,line,text,rule,square,proofMark,art,formula,graph,label,measure,finish};
  return pdfBook(model,tick,paper)
 }

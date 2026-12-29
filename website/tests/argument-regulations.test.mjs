@@ -66,6 +66,24 @@ test('Leo keeps separate levels on the same line, never inside text or mathemati
  assert.ok(!read('Assume P(\\+). Conclude [P[∴]]. QED.').rows[3].argumentMarkers)
 });
 
+test('long commands enter and leave exactly one level and retain their spelling',()=>{
+ const proof='Proof. Assume P(p). \\subproof Case 1: Q(q). \\+ Assume P(p). Thus P(p).\n\\qed Conclude Q(q). \\- Therefore P(p). QED.';
+ const long=read(proof),short=read(proof.replace('\\subproof','\\+').replace('\\qed','\\-'));
+ assert.deepEqual(long.lines,short.lines);
+ assert.deepEqual(long.numbers,short.numbers);
+ assert.deepEqual(long.rows[3].argumentDepths,[1,2,3]);
+ assert.deepEqual(long.rows[4].argumentDepths,[2,1]);
+ assert.ok(long.rows[3].steps.some(s=>s.argumentMarker==='open'&&s.raw==='\\subproof'));
+ assert.ok(long.rows[4].steps.some(s=>s.argumentMarker==='close'&&s.raw==='\\qed'));
+ assert.ok(commands('\\qed Conclude P(p). QED.').some(s=>/depth 1/.test(s)));
+ assert.deepEqual(commands('\\subproof Assume P(p). Thus P(p). \\qed Then P(p). QED.'),
+   commands('\\+ Assume P(p). Thus P(p). \\- Then P(p). QED.'));
+ for(const lit of ['# \\subproof \\qed','Assume P(\\qed).','Assume $\\qed$ and {{\\subproof}}.',
+   'Assume \\qedhere \\subproofs \\qed1 \\subproof_ \\\\subproof \\\\qed.'])
+   assert.ok(!read('Assume P(p).\n'+lit+'\nThen P(p). QED.').rows[4].argumentMarkers,lit);
+ assert.ok(read(proof,'ada').rows.every(r=>!r.argumentMarkers))
+});
+
 test('physical lists share one checker address and preserve the nested statement',()=>{
  const p=read('Assume:\n- P(p)\n- Q(q)\n-- P(q)\n--- Q(p)\n- P(p).\nConclude P(p). QED.');
  assert.equal(p.lines[5],'Assume P(p); (Q(q); (P(q); Q(p))); P(p)\uFE01');

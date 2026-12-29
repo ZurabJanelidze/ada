@@ -56,7 +56,7 @@ function nbTexGroup(s,i,left='{',right='}'){
  return null
 }
 
-function nbLatex(text,final=false,prose=false,line=-1,original=''){
+function nbLatex(text,final=false,prose=false,line=-1,original='',argument=false){
  if(!/[\\$^_]/.test(text)||text.length>65536)return text;
  // A loaded manuscript may use x_1 as a literal name. Typing beyond
  // that name must not silently change its spelling in a checked proof.
@@ -104,6 +104,8 @@ function nbLatex(text,final=false,prose=false,line=-1,original=''){
      if(!name)return out+s.slice(start);
      i+=name.length;
      const cmd='\\'+name;
+     // A proof command is source, even when a TeX symbol has the same name.
+     if(argument&&slash&&(name==='qed'||name==='subproof')){out+=cmd;continue}
      if(name==='_'||name==='^'){
        // Bare underscores can belong to names or declaration patterns.
        // Leave multi-letter identifiers and embedded underscores intact.

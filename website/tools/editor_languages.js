@@ -1,5 +1,5 @@
-// The two read-only translations run separately and never post verdicts
-// to the editor and never runs a proof search.
+// Read-only translations run separately from the editor. They never post
+// verdicts or start a proof search.
 const languageChoices=[
  ['source','Source','Source','square-pen'],
  ['notebook','Notebook','Notebook','book-open'],
@@ -18,8 +18,17 @@ function openManuscriptView(){
  if(output.open)output.close();
  // A synchronous first load precedes the toolbar's setup microtask. Later
  // loads must replace the old notebook even when its mode is unchanged.
- if(!$('#languageMode'))queueMicrotask(()=>setLanguage(manuscriptView,true));
- else setLanguage(manuscriptView,true)
+ function show(){
+   try{
+     if(!$('#languageMode'))throw Error('The editor toolbar did not load.');
+     setLanguage(manuscriptView,true)
+   }catch(error){
+     document.getElementById('editorSplash')?.reveal();
+     throw error
+   }
+ }
+ if(!$('#languageMode'))queueMicrotask(show);
+ else show()
 }
 function newEditorDocument(){
  load({});
@@ -84,6 +93,9 @@ function languageControls(toolbar){
 function setLanguage(mode,refresh=false){
  const pane=$('#languageView');
  if(!pane||!editor||mode===languageMode&&!refresh)return;
+ const splash=document.getElementById('editorSplash');
+ if(mode==='notebook')splash?.waitForNotebook();
+ else splash?.reveal();
  if(languageMode==='notebook')closeNotebook();
  resetLanguagePaint();
  languageMode=mode;
@@ -108,49 +120,66 @@ function setLanguage(mode,refresh=false){
  }
  pane.setAttribute('aria-label',mode==='ada'?'Explicit [ADA] Fitch proof':'Python commands');
  $('#copyLanguage').disabled=true;
- const doc=editor.state.doc,owner=active,imports=importSet;
- const current=()=>editor.state.doc===doc&&owner===active&&imports===importSet;
- if(languageCache?.doc===doc&&languageCache.imports===imports&&languageCache.owner===owner){
-   paintLanguage(languageCache);return
- }
- languageCache=null;
+ const doc=editor.state.doc;
  pane.replaceChildren(el('p','languageStatus','Translating the manuscript and checking its written steps…'));
- if(languageJob)return;
  if(!doc.length){pane.firstChild.textContent='Write a theory or argument in Source first.';return}
- let task;
- function stop(){
-   task?.terminate();
-   if(languageJob===task)languageJob=null
- }
- function fail(reason){
-   if(task&&task!==languageJob)return;
-   stop();
-   if(!current()||languageMode==='source')return;
+ const result=languageTranslation(doc);
+ if(result===languageCache){paintLanguage(result);return}
+ const current=()=>editor.state.doc===doc&&languageMode===mode;
+ result.then(cache=>{
+   if(cache&&cache===languageCache&&current())paintLanguage(cache)
+ },error=>{
+   if(!current())return;
    const again=button('Return to source','square-pen',()=>setLanguage('source'));
-   pane.replaceChildren(el('p','languageStatus',reason||'Unable to translate this draft. Check the source and try again.'),again)
- }
- try{
-   const meta=structure(doc).rows,plan=checkingPlan({meta});
-   try{task=inPage?pageEngine():workerEngine()}catch{task=pageEngine()}
-   languageJob=task;
-   task.onerror=task.onmessageerror=()=>fail();
-   task.onmessage=({data:m})=>{
-     if(task!==languageJob)return;
-     if(!current()){stop();setLanguage('source');return}
-     if(m.kind==='ready'){
-       task.postMessage({id:'languages',pythonReplay:true,boolean:active.boolean,seconds:0,
-         searchLines:[],remembered:Array.from(proofMemory().recipes,([key,item])=>[key,item.value]),
-         ...searchFilters(),searchEngine:selectedSearchEngine(),lines:plan.lines,numbers:plan.numbers,imports:importPayload});return
-     }
-     if(m.kind==='failed'||m.importError){fail(m.importError||m.message);return}
-     if(m.kind!=='result')return;
-     if(m.rows?.length!==plan.lines.length){fail();return}
-     stop();
-     languageCache={doc,owner,imports,meta,plan,m};
-     paintLanguage(languageCache)
-   };
-   task.postMessage({packed,sources})
- }catch(error){fail(error.message)}
+   pane.replaceChildren(el('p','languageStatus',error.message),again)
+ })
+}
+
+// Both the full language tabs and a single Fitch proof require the same
+// incoming scope, kernel and addresses. Share an in-flight replay, too.
+function languageTranslation(doc){
+ const context={doc,owner:active,imports:importSet,selected:sources,boolean:active.boolean,report:lastResult};
+ const matches=item=>item&&Object.keys(context).every(k=>item[k]===context[k]);
+ if(matches(languageCache))return languageCache;
+ if(matches(languageJob))return languageJob.result;
+ languageJob?.terminate();languageCache=null;
+ const job=languageJob={...context};
+ job.result=new Promise((resolve,reject)=>{
+   let task;
+   function finish(error,cache){
+     task?.terminate();
+     if(languageJob===job)languageJob=null;
+     if(error)reject(error);else resolve(cache)
+   }
+   job.terminate=()=>finish();
+   const fail=reason=>finish(Error(reason||'Unable to translate this draft. Check the source and try again.'));
+   try{
+     const meta=structure(doc).rows,plan=checkingPlan({meta});
+     try{task=inPage?pageEngine():workerEngine()}catch{task=pageEngine()}
+     task.onerror=task.onmessageerror=()=>fail();
+     task.onmessage=({data:m})=>{
+       if(job!==languageJob)return;
+       if(doc!==editor.state.doc||active!==job.owner||importSet!==job.imports||
+          sources!==job.selected||active.boolean!==job.boolean){finish();return}
+       if(m.kind==='ready'){
+         try{
+           task.postMessage({id:'languages',pythonReplay:true,boolean:active.boolean,seconds:0,
+             searchLines:[],remembered:Array.from(proofMemory().recipes,([key,item])=>[key,item.value]),
+             ...structureScanOptions(plan),...searchFilters(),searchEngine:selectedSearchEngine(),
+             lines:plan.lines,numbers:plan.numbers,imports:importPayload})
+         }catch(error){finish(error)}
+         return
+       }
+       if(m.kind==='failed'||m.importError){fail(m.importError||m.message);return}
+       if(m.kind!=='result')return;
+       if(m.rows?.length!==plan.lines.length){fail();return}
+       languageCache={...context,meta,plan,m};
+       finish(null,languageCache)
+     };
+     task.postMessage({packed,sources})
+   }catch(error){finish(error)}
+ });
+ return job.result
 }
 
 // Map implicit openings and closings to the sentence that produced them.
@@ -222,7 +251,7 @@ function resetLanguagePaint(){
  languageObserver?.disconnect();
  languageObserver=null
 }
-function fitchCommands(host,rows,lines,numbers,source,locations,copy){
+function fitchCommands(host,rows,lines,numbers,source,locations,copy,slice){
  // Match headings by checker address since inherited claims may follow
  // their proofs in the replay. [ADA] always shows the complete proof.
  const headings=new Map();
@@ -233,7 +262,7 @@ function fitchCommands(host,rows,lines,numbers,source,locations,copy){
      if(label)headings.set(String(entry.n),label)
    }
  }
- const lazy=rows.length>240&&typeof IntersectionObserver==='function';
+ const lazy=!slice&&rows.length>240&&typeof IntersectionObserver==='function';
  if(lazy&&!languageObserver){
    languageObserver=new IntersectionObserver((entries,observer)=>{
      for(const {target,isIntersecting} of entries){
@@ -245,6 +274,7 @@ function fitchCommands(host,rows,lines,numbers,source,locations,copy){
    },{root:$('#languageView'),rootMargin:'700px 0px'})
  }
  function expression(value,templates){
+   if(slice)return document.createTextNode(value);
    if(!lazy)return colourExpression(value,templates);
    const code=el('code','explicitExpression',value);
    languageObserver.observe(code);
@@ -256,7 +286,8 @@ function fitchCommands(host,rows,lines,numbers,source,locations,copy){
  host.style.setProperty('--scopeWidth','min(23px,'+(32/maxDepth).toFixed(2)+'cqw)');
  const names={proof:'Proof',argument:'Argument',notation:'Formulators',axiom:'Axiom',assume:'Assume',
    definition:'Axiom-Definition',introduce:'Introduce',conclude:'Conclude',prooflink:'Proof link',qed:'QED'};
- for(const [k,r] of rows.entries()){
+ for(let k=slice?.from??0;k<(slice?.to??rows.length);k++){
+   const r=rows[k];
    const place=locations?.[k],line=lines[k],raw=place?.text?.trim()||line;
    if(line==='!end-draft'||!raw)continue;
    const number=String(numbers[k]);
@@ -293,7 +324,7 @@ function fitchCommands(host,rows,lines,numbers,source,locations,copy){
    }else{
      const short=el('span','explicitKind',label+(place?.name?' ('+place.name+')':''));
      body.append(short);
-     const templates=place&&!lazy?visualEnv(place.i)?.templates:null;
+     const templates=place&&!lazy&&!slice?visualEnv(place.i)?.templates:null;
      if(r.value)body.append(expression(r.value,templates));
      else if(r.kind==='prooflink')body.append(el('span','explicitNote',line.replace(/^Proof of /,'of ').replace(/@([\d.]+)/g,(_,n)=>cite(n))));
      else if(!['proof','qed'].includes(kind))body.append(el('span','explicitNote',raw));
@@ -314,8 +345,18 @@ function fitchCommands(host,rows,lines,numbers,source,locations,copy){
    if(['assume','notation','axiom','definition'].includes(r.kind)&&
       !['assume','notation','axiom','definition'].includes(rows[k+1]?.kind))row.classList.add('explicitPremises');
    row.append(ref,body);scopes.at(-1).append(row);
-   copy?.push('  '.repeat(depth)+address+'  '+Array.from(body.childNodes,n=>n.textContent).join('  '))
+   if(copy||slice){
+     const text=address+'  '+Array.from(body.childNodes,n=>n.textContent).join('  ');
+     copy?.push('  '.repeat(depth)+text);
+     slice?.commands.set(k,text)
+   }
  }
+}
+function languagePythonComment({plan,m},i,loc){
+ if(!loc||plan.lines[i]==='!end-draft')return;
+ const r=m.rows[i],text=loc.text.trim();
+ if((r.status==='idle'||r.kind==='comment')&&text)
+   return (text.startsWith('#')?'':'# ')+(!plan.lines[i]&&!isComment(text)?'Unfinished · ':'')+text.replace(/[\r\n]/g,' ')
 }
 function paintLanguage(cache){
  const {meta,plan,m}=cache,locations=manuscriptCommands(meta,plan);
@@ -330,9 +371,10 @@ function paintLanguage(cache){
    const before=new Map();let notes=[];
    for(const [i,loc] of locations.entries()){
      if(!loc||plan.lines[i]==='!end-draft')continue;
-     const r=m.rows[i],text=loc.text.trim();
+     const r=m.rows[i];
      if(r.status==='idle'||r.kind==='comment'){
-       if(text)notes.push((text.startsWith('#')?'':'# ')+(!plan.lines[i]&&!isComment(text)?'Unfinished · ':'')+text.replace(/[\r\n]/g,' '));
+       const note=languagePythonComment(cache,i,loc);
+       if(note)notes.push(note)
      }else if(notes.length){before.set(String(plan.numbers[i]),notes.join('\n'));notes=[]}
    }
    const code=(m.pythonTheory||'').replace(/^# @([\d.]+)$/gm,(s,n)=>before.has(n)?before.get(n)+'\n'+s:s)+notes.join('\n');

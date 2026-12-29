@@ -120,9 +120,9 @@ def install(html, once, *, editor=False):
         change("box.id='fcOmitInput';box.checked=", "box.id='fcOmitInput';box.disabled=!!inputPreset;box.checked=")
         change("   omit.title='Set this for all unpinned formulators in '",
                """   omit.disabled=!!inputPreset;
-   omit.title=inputPreset?'Leo omits repeated inputs. Choose a different writer to customise this.':'Set this for all unpinned formulators in '""")
+   omit.title=inputPreset?'Leo omits repeated inputs in his own writing. Your input lists stay visible.':'Set this for all unpinned formulators in '""")
         change("In the <b>Formulator catalogue</b>, select a theory and switch on <b>Omit repeated inputs</b>.",
-               "Leo omits repeated inputs automatically. For other writers, select a theory in the <b>Formulator catalogue</b> and switch on <b>Omit repeated inputs</b>.")
+               "Leo omits repeated inputs when he writes. Your input lists stay visible. For other writers, select a theory in the <b>Formulator catalogue</b> and switch on <b>Omit repeated inputs</b>.")
         anchor = 'function languageControls(toolbar){'
         change(anchor, """function writerLiveVerdicts(rows){
  if(!editor?.state||structure(editor.state.doc).rows!==rows)return null;

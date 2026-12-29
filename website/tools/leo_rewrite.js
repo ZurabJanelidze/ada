@@ -74,11 +74,13 @@ function leoCandidate(state,rows,group,style,expected){
  return {rows:parsed.rows,doc,group:next,changes}
 }
 function leoReadingBlocks({rows,group,doc}){
- const blocks=[];
+ const blocks=[],first=group.attached?nbFirstProofRow(group):null;
+ let opening=false;
  for(let i=group.start;i<=group.end;i++){
    const row=rows[i],text=row.line.text;
    if(!text.trim())continue;
    const runs=[],bullet=row.argumentMarkers?.find(m=>m.kind==='bullet');
+   if(i===first)opening=true;
    const env=visualEnv(i,'',doc);
    let at=0;
    function literal(to){
@@ -88,10 +90,14 @@ function leoReadingBlocks({rows,group,doc}){
    for(const s of row.steps){
      const start=s.from-row.line.from;
      literal(start);
-     if(s.argumentMarker||s.cmd==='qed'&&/^QED\.?$/i.test(s.raw)){
-       if(s.argumentMarker==='header')runs.push({text:'Proof.',italic:true});
-       else if(s.argumentMarker)runs.push({text:s.argumentMarker==='open'?'∵':'∴'});
-       else runs.push({leoEnd:true});
+     if(s.argumentMarker){
+       if(s.argumentMarker!=='header')runs.push({leoShift:s.argumentMarker});
+       at=start+s.raw.length;continue
+     }
+     if(s.cmd==='qed'&&!s.comment&&!s.waiting&&!s.malformed&&/^QED\b/i.test(s.raw)){
+       const witness=s.raw.replace(/^QED(?:\s+|\.?$)/i,'');
+       if(witness)runs.push({text:witness});
+       runs.push({leoEnd:true});
        at=start+s.raw.length;continue
      }
      if(bullet&&s.from===bullet.from){runs.push({text:'• '});at+=bullet.level+1}
@@ -104,7 +110,10 @@ function leoReadingBlocks({rows,group,doc}){
      }
    }
    literal(text.length);
-   blocks.push({kind:'proof',runs,indent:bullet?.level||0})
+   if(!runs.length)continue;
+   if(opening){runs.unshift({leoStart:true});opening=false}
+   if(runs.length===1&&runs[0].leoEnd&&blocks.length)blocks.at(-1).runs.push(runs[0]);
+   else blocks.push({kind:'proof',runs,indent:bullet?.level||0})
  }
  return blocks
 }
@@ -150,43 +159,69 @@ function leoRewriteOptions(){
  }}
 }
 
-// Human edits opt the affected proof out of automatic changes of wording.
-// Generated proofs and untouched manuscripts retain the normal Leo display.
-const leoOriginals=new WeakMap();
-function leoRememberInput(update){
- if(!leoArgumentInput()||!update.transactions.some(tr=>nbInput(tr)||
-   ['input.type','input.paste','input.leoRewrite','input.expressionTree','delete','undo','redo'].some(event=>tr.isUserEvent(event))))return;
- const doc=update.state.doc,{rows}=structure(doc),prior=update.startState.doc,old=structure(prior).rows;
- const rewrite=update.transactions.some(tr=>tr.isUserEvent('input.leoRewrite'));
- update.changes.iterChangedRanges((a,b,from,to)=>{
-   const last=doc.lineAt(to).number;
-   for(let i=doc.lineAt(from).number-1;i<last;i++){
-     const row=rows[i],group=row?.paragraph;
-     if(!group)continue;
-     if(rewrite){
-       for(const step of group.steps)if(step.stamp)(active.displays.leoWording??={})[step.stamp]=leoWordingKey(step);
-       i=group.end;continue
-     }
-     for(const step of row.steps){
-       if(!step.stamp||step.to<from||step.from>to)continue;
-       const previous=old[prior.lineAt(a).number-1];
-       const priorStep=previous.steps?.find(s=>s.from<=a&&s.to>=a);
-       let original=leoOriginals.get(active);
-       if(!original){original=new Map();leoOriginals.set(active,original)}
-       if(priorStep?.stamp===step.stamp&&!original.has(step.stamp)&&!leoKeepsWords(previous.paragraph,priorStep))
-         original.set(step.stamp,leoWordingKey(priorStep));
-       if(original.get(step.stamp)===leoWordingKey(step)){
-         if(active.displays.leoWording)delete active.displays.leoWording[step.stamp];
-         continue
+// Human input is read, never composed. Positions move with the manuscript,
+// including when earlier steps change number. A matching source fingerprint
+// prevents a replacement proof inheriting the old proof's presentation.
+function leoRememberInput(tr){
+ const settings=active.displays,prior=settings.leoAuthored;
+ if(!leoArgumentInput()&&!prior)return;
+ const restore=tr.effects.findLast(e=>e.is(leoRestoreWords)&&e.value.owner===active.id);
+ if(restore){
+   if(restore.value.words)settings.leoAuthored=restore.value.words;
+   else delete settings.leoAuthored;
+   return
+ }
+ const written=leoArgumentInput()&&(nbInput(tr)||
+   ['input.type','input.complete','input.paste','input.drop','input.leoRewrite','input.expressionTree','delete']
+     .some(event=>tr.isUserEvent(event)));
+ if(!written&&!prior)return;
+ const entries={},changes=tr.changes,doc=tr.newDoc,before=tr.startState.doc;
+ for(const [pos,key] of Object.entries(prior||{})){
+   if(+pos>=before.length)continue;
+   const start=changes.mapPos(+pos,1);
+   if(start<doc.length&&changes.mapPos(+pos+1,-1)>start)entries[start]=key
+ }
+ if(written){
+   const {rows}=structure(doc),old=structure(before).rows;
+   const rewrite=tr.isUserEvent('input.leoRewrite');
+   const remember=unit=>{
+     if(!unit.comment&&!unit.argumentMarker&&unit.cmd!=='qed'&&!unit.cluster)
+       entries[unit.from??unit.line.from]=leoWordingKey(unit)
+   };
+   changes.iterChangedRanges((a,b,from,to)=>{
+     const last=doc.lineAt(to).number;
+     for(let i=doc.lineAt(from).number-1;i<last;i++){
+       const row=rows[i],group=row?.paragraph;
+       if(rewrite&&group){
+         for(const step of group.steps)remember(step);
+         i=group.end;continue
        }
-       // Editing a formula inside a previously generated sentence should
-       // leave untouched generated words in place. A newly written command,
-       // including a pasted one, always gets its own wording.
-       if(priorStep&&!leoKeepsWords(previous.paragraph,priorStep)&&
-          priorStep.cmd===step.cmd&&priorStep.raw.split(/\s/,1)[0]===step.raw.split(/\s/,1)[0]&&
-          a>priorStep.from&&b<priorStep.to)continue;
-       (active.displays.leoWording??={})[step.stamp]=leoWordingKey(step)
+       const previous=old[before.lineAt(a).number-1];
+       for(const unit of row.steps||[row]){
+         const start=unit.from??row.line.from,end=unit.to??row.line.to;
+         if(start>to||end<from||end===start)continue;
+         // Erasing the just-typed letter in a generated phrase restores
+         // the previous projection as well as the hidden formal command.
+         if(notebook?.writing&&notebook.edit?.restoredPhrase&&notebook.edit.key===i){
+           delete entries[start];continue
+         }
+         const past=previous.steps?.find(s=>s.from<=a&&s.to>=a)??(!previous.paragraph&&previous);
+         if(past){
+           const text=unit.raw??row.line.text,was=past.raw??previous.line.text;
+           // A newline next to a generated sentence is not a rewrite.
+           if(was===text&&a===b)continue;
+           // Keep the already printed words when just the formula inside
+           // a generated sentence is edited. Newly typed prose owns its
+           // wording from the first character, even before it has a stamp.
+           if(!leoKeepsWords(previous.paragraph,past)&&past.cmd===unit.cmd&&
+              a>(past.from??previous.line.from)&&b<(past.to??previous.line.to)&&
+              was.split(/\s/,1)[0]===text.split(/\s/,1)[0])continue
+         }
+         remember(unit)
+       }
      }
-   }
- })
+   })
+ }
+ if(Object.keys(entries).length)settings.leoAuthored=entries;
+ else delete settings.leoAuthored
 }

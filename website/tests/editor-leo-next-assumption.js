@@ -52,7 +52,7 @@ await until(()=>q('.nbHit[data-line="10"]')||q('.nbNotice'),30000);
 assert(!q('.nbNotice'),q('.nbNotice')?.innerText);
 const paper=[...document.querySelectorAll('.nbPaper>svg>g')].map(n=>n.textContent).join('');
 check(paper,'Notebook');
-assert(compact(paper).includes('Proof.SupposethatX(x).'),'Notebook lost the proof heading '+paper);
+assert(q('.nbProofStart')&&compact(paper).includes('SupposethatX(x).'),'Notebook lost the proof heading '+paper);
 mode('source');
 const click=HTMLAnchorElement.prototype.click;
 let file;
@@ -68,7 +68,7 @@ assert(!tex.includes('be such that')&&(tex.match(/be arbitrary/g)||[]).length===
  'LaTeX mishandled the declarations '+tex);
 assert(tex.includes('Assumption 2')&&/\\adaref\{[\d.]+\}\{Assumption 1\}/.test(tex),
  'LaTeX lost a label or citation '+tex);
-assert((tex.match(/\\textit\{Proof\.\}/g)||[]).length===4&&
+assert((tex.match(/\\adastartproof\{\}/g)||[]).length===4&&
  (tex.match(/\\adaendproof\{\}/g)||[]).length===4,'LaTeX lost a proof heading or ending '+tex);
 unchanged();
 return {source:true,notebook:true,latex:true,numbered:true,nested:true,unrecoverable:true}

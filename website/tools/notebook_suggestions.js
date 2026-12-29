@@ -178,6 +178,14 @@ function nbSuggestionsFor(edit,at){
      add(item,tex,-1)
    }
  }
+ if(proof&&inside&&tex&&tex.length>1&&!native&&!edit.field&&leoArgumentInput()&&
+    (mode==='auto'||mode==='deductions')&&left.at(-tex.length-1)!=='\\'){
+   for(const label of ['\\subproof','\\qed']){
+     if(!label.startsWith(tex))continue;
+     add({label,match:label,insert:label==='\\qed'?label:label+' ',category:'deductions',topic:'Argument regulations',
+       description:label==='\\subproof'?'Start a subargument.':'Return one level, or leave the proof at depth 1.'},tex,-1)
+   }
+ }
  if(proof&&inside&&atStart&&!tex&&leoArgumentInput()&&(mode==='deductions'||mode==='auto')){
    for(const role of ['assume','conclude'])for(const starter of leoArgumentRules[role]){
      if(!starter.startsWith(part)||starter===part)continue;

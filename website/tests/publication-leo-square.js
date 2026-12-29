@@ -6,7 +6,9 @@ const source=['Theory 1 (Closing proofs).','Formulators 1.1. P(), a.',
  'Theorem 1.2. If P(a) then P(a).','Assume P(a). Conclude P(a). QED.',
  'Theorem 1.3. If P(a) then P(a).','Assume P(a).','Conclude P(a). QED.',
  'Theorem 1.4. If P(a) then P(a).','Assume P(a). Conclude P(a).','QED.',
- 'Theorem 1.5. Truth.','Suppose u. Introduce w₁ = u. QED w₁.'].join('\n');
+ 'Theorem 1.5. Truth.','Suppose u. Introduce w₁ = u. QED w₁.',
+ 'Theorem 1.6. P(a).','Proof 1.7.','Conclude 1.7.1. P(a).','QED.',
+ 'Theorem 1.8. If P(a) then P(a).','# Part: Forward direction','Assume P(a). Then P(a). QED.'].join('\n');
 const rawFor=writer=>'// @displays v1 '+JSON.stringify({writer,renderAll:true,enabled:true,entries:[]})+'\n'+source;
 async function render(writer){
  const raw=rawFor(writer),model=await adaPublicationView(raw,[]);
@@ -25,7 +27,7 @@ function open(n,mode){
  return entry.querySelector('.drawer')
 }
 const {snapshot,item,model}=await render('leo');
-for(const n of [2,3,4,5])for(const mode of ['proof','fitch']){
+for(const n of [2,3,4,5,6,8])for(const mode of ['proof','fitch']){
  const panel=open(n,mode),key=n+' '+mode;
  const mark=panel.querySelector('.leoSquare'),badge=panel.querySelector('.adaQedBadge');
  assert(mark&&panel.querySelectorAll('.leoSquare').length===1,'Missing or duplicate square '+key+' '+panel.textContent);
@@ -33,6 +35,14 @@ for(const n of [2,3,4,5])for(const mode of ['proof','fitch']){
  assert(mark.textContent==='□'&&!sentences.includes('QED'),'Wrong mark '+key+' '+sentences);
  const line=mark.closest('p,.fitchSentence').getBoundingClientRect(),box=mark.getBoundingClientRect();
  assert(Math.abs(line.right-box.right)<1&&box.width>5&&box.bottom<=line.bottom+1,'Unaligned square '+key+' '+JSON.stringify({box,line}));
+ const start=panel.querySelector('.leoProofStart');
+ assert(start?.textContent==='■'&&panel.querySelectorAll('.leoProofStart').length===1&&
+   !panel.textContent.includes('Proof.'),'Missing or duplicate opening '+key+' '+panel.textContent);
+ const left=start.closest('p,h5,.fitchSentence').getBoundingClientRect().left,first=start.getBoundingClientRect();
+ assert(Math.abs(first.left-left)<1&&Math.abs(first.width-box.width)<1&&Math.abs(first.height-box.height)<1,
+   'Opening does not match the closing square or the left margin '+key+' '+JSON.stringify({left,first,box}));
+ if(n===6)assert(panel.textContent.includes('Argument 7.'),'Lost the argument number '+key);
+ if(n===8)assert(panel.querySelector('h5')?.textContent.includes('Forward direction'),'Lost the heading '+key);
  assert(!!badge===(n===2),'Badge status changed '+key);
  if(badge){
    badge.click();
@@ -49,10 +59,10 @@ for(const n of [2,3,4,5])for(const mode of ['proof','fitch']){
  }
 }
 const plain=open(2,'code');
-assert(plain.textContent.includes('QED.')&&!plain.querySelector('.leoSquare'),'Changed source');
+assert(plain.textContent.includes('QED.')&&!plain.querySelector('.leoSquare,.leoProofStart'),'Changed source');
 assert(JSON.stringify(model.blocks)===snapshot&&item.raw===rawFor('leo'),'Changed the manuscript or shared runs');
 const excerpt=entry=>adaPublicationEntry(entry,'1.2','Theorem 1.2. If P(a) then P(a).').proof();
-assert(excerpt(item).includes('leoSquare'),'Missing Leo mark in the excerpt');
+assert(excerpt(item).includes('leoSquare')&&excerpt(item).includes('leoProofStart'),'Missing Leo mark in the excerpt');
 const anna=excerpt((await render('anna')).item);
-assert(!anna.includes('leoSquare')&&anna.includes('QED'),'Changed another writer');
+assert(!anna.includes('leoSquare')&&!anna.includes('leoProofStart')&&anna.includes('QED'),'Changed another writer');
 return {wiki:true,proof:true,fitch:true,manual:true,certificate:true,witness:true,comments:true}

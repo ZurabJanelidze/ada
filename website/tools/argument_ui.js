@@ -38,14 +38,21 @@ const argumentGutter=gutter({
  lineMarkerChange:u=>u.docChanged||u.transactions.some(t=>t.effects.some(e=>e.is(visualRefresh)))
 });
 
+function leoShiftGlyph(direction){
+ const open=direction==='open';
+ const glyph=el('span','argumentShift',open?'▪':'▫');
+ glyph.dataset.direction=direction;
+ glyph.title=open?'Start a subargument (\\+ or \\subproof)':'End a subargument (\\- or \\qed)';
+ glyph.setAttribute('aria-label',glyph.title);
+ return glyph
+}
 class ArgumentGlyph extends WidgetType{
  constructor(kind,level){super();this.kind=kind;this.level=level}
  eq(other){return this.kind===other.kind&&this.level===other.level}
  toDOM(){
-   const bullet=this.kind==='bullet',opening=this.kind==='open';
-   const mark=el('span',bullet?'argumentBullet':'argumentShift',bullet?'•':opening?'∵':'∴');
-   mark.title=bullet?'List level '+this.level+' · Backspace to edit the hyphens':
-     opening?'Start a subargument (\\+)':'End a subargument (\\-)';
+   if(this.kind!=='bullet')return leoShiftGlyph(this.kind);
+   const mark=el('span','argumentBullet','•');
+   mark.title='List level '+this.level+' · Backspace to edit the hyphens';
    mark.setAttribute('aria-label',mark.title);
    return mark
  }
@@ -84,7 +91,82 @@ function argumentBackspace(view){
    userEvent:'delete.backward',scrollIntoView:true});
  return true
 }
+// Plan one Source edit, shared by the macro keys and a typed final stop.
+// A temporary, equal-width depth token lets the reader see past a typed
+// QED to the existing proof trailer, with all source offsets unchanged.
+function leoSourceProofEdit(state,raw,literal=false){
+ const {doc,selection}=state,{head,empty}=selection.main;
+ if(!empty||selection.ranges.length!==1)return;
+ const line=doc.lineAt(head),i=line.number-1,from=head-raw.length;
+ if(isComment(line.text)||intuition.test(line.text)||inHeading(doc,head))return;
+ const left=doc.sliceString(line.from,from),right=doc.sliceString(head,line.to);
+ const open=raw==='Proof'||raw==='\\proof';
+ if(left.endsWith('\\'))return;
+ const source=state.changes(open&&left.trim()?{from,to:line.to}:
+   {from,to:head,insert:(open?'∵':'∴').padEnd(raw.length)}).apply(doc);
+ const {rows}=structure(source),row=rows[i],group=row.paragraph;
+ const first=nbFirstProofRow(group);
+ const inside=group?first<i||first===i&&!!left.trim():row.depth>0;
+ const changes=[];
+ function edit(start,to,insert,tail=''){
+   changes.unshift({from:start,to,insert:insert+tail});
+   return {changes,selection:{anchor:start+insert.length},scrollIntoView:true,
+     annotations:isolateHistory.of('full'),userEvent:'input.type'}
+ }
+ const prefix=left.trimEnd(),start=line.from+prefix.length;
+ if(open){
+   if(inside||prefix&&(!proofClaim(row)||!prefix.endsWith('.')))return;
+   const body=right.trim().replace(/(?:^|\s+)QED\.$/,'');
+   return edit(start,line.to,(prefix?'\n':'')+'Proof. ',(body?body+' ':'')+'QED.')
+ }
+ if(!inside||!leoArgumentFragments(row.line.text,true).some(s=>
+   s.argumentMarker==='close'&&s.from===from-line.from))return;
+ const depth=group?leoDepthAt(rows,i,left):row.depth;
+ if(depth>1){
+   if(literal)return edit(from,head,'\\qed',right&&!/^\s/.test(right)?' ':'');
+   return
+ }
+ // Reuse an existing end, including a witness, even if the author ends
+ // the proof several lines early. Preserve all intervening text.
+ let end='QED.',tail=right;
+ const old=group?.steps.find(s=>s.from>=head&&s.cmd==='qed'&&!s.argumentMarker&&!s.comment);
+ if(old){
+   end=old.raw;
+   if(old.physical===i)tail=right.slice(0,old.from-head).trimEnd()+right.slice(old.to-head);
+   else{
+     const last=rows[old.physical].line,before=doc.sliceString(last.from,old.from).trimEnd();
+     changes.push(before||doc.sliceString(old.to,last.to).trim()?
+       {from:last.from+before.length,to:old.to}:{from:last.from-1,to:last.to})
+   }
+ }else tail=right.replace(/(?:^|\s+)QED\.\s*$/,'');
+ return edit(start,line.to,(prefix?' ':'')+end+'\n',tail.trimStart())
+}
+function leoSourceProofMacro(view,raw){
+ const edit=leoSourceProofEdit(view.state,raw);
+ if(!edit)return false;
+ view.dispatch(edit);closeCompletion(view);return true
+}
+const leoSourceProofTyping=EditorState.transactionFilter.of(tr=>{
+ if(!tr.docChanged||languageMode!=='source'||!leoArgumentInput()||
+   !tr.isUserEvent('input.type')&&!tr.isUserEvent('input.paste'))return tr;
+ const state=tr.startState,{head,empty}=state.selection.main;
+ if(!empty||state.selection.ranges.length!==1)return tr;
+ const at=tr.newSelection.main.head,line=state.doc.lineAt(head);
+ if(at<=head)return tr;
+ if(tr.isUserEvent('input.type')&&at===head+1&&tr.newDoc.sliceString(head,at)==='.'){
+   const raw=state.doc.sliceString(line.from,head).match(/(?:^|\s)(Proof|QED)$|(?<=\.)(QED)$/)?.[0]?.trim();
+   if(raw)return leoSourceProofEdit(state,raw,true)||tr
+ }
+ // The empty template has one space. Insert a separator only when the
+ // first character of the proof would otherwise run into its closing Q.
+ if(head===line.to-4&&(line.text==='Proof. QED.'||line.text==='QED.'&&structure(state.doc).rows[line.number-1].paragraph)&&
+   tr.newDoc.sliceString(at,at+4)==='QED.'&&
+   !/\s/.test(tr.newDoc.sliceString(at-1,at)))
+   return [tr,{sequential:true,changes:{from:at,insert:' '},selection:{anchor:at}}];
+ return tr
+});
 const argumentControls=[
+ leoSourceProofTyping,
  argumentGutter,EditorView.decorations.of(argumentDecorations),
  EditorView.atomicRanges.of(view=>argumentDecorations(view,true)),
  Prec.highest(keymap.of([{key:'Backspace',run:argumentBackspace}]))
@@ -108,7 +190,9 @@ function argumentHelp(){
    ['Conclusion starters','Start a sentence with '+leoArgumentRules.conclude.join(', ')+
      '. Capitalize the starter. A full stop advances the proof step even when its role stays the same.',
      'Then P(a).'],
-   ['\\+ ∵   \\- ∴','A proof starts at depth 1. Type \\+ to enter a subargument and \\- to leave it. Boxes in the margin follow the depth in reading order.',
+   ['Proof. ■   QED. □','Type Proof. or \\proof to start a proof. Type QED. or \\qed at depth 1 to continue on a normal line. Leo marks the start with a filled square and the end with a hollow square.',
+     'Proof. Assume P(a). Conclude P(a). QED.'],
+   ['\\+ ▪   \\- ▫','A proof starts at depth 1. Type \\+ or \\subproof to enter a subargument and \\-, \\qed or QED. to leave it. The small squares mark these changes, and the boxes in the margin show the depth in reading order.',
      '\\+ Suppose that P(a). Then P(a). \\-','nested proof'],
    ['-   •   List items','Separate statements with a comma, a semicolon or a full stop. For a list, press Enter and type a hyphen and a space. Add a hyphen for each deeper level. Backspace at the bullet restores the hyphens.',
      'Suppose that\n- P(a),\n- Q(a).','bullet sublist separation rules']
@@ -123,9 +207,14 @@ function leoRewriteReading(blocks){
    const row=el('div','leoReadingRow');
    if(block.kind==='proofHeading')row.classList.add('leoHeading');
    if(block.firstIndent)row.classList.add('leoIndented');
-   if(block.indent)row.style.paddingLeft='min(25%,'+block.indent+'em)';
+   if(block.indent)row.style.paddingLeft='calc(1.5em + min(25%,'+block.indent+'em))';
    for(const run of block.runs){
-     if(run.leoEnd){row.append(el('span','leoEnd','□'));continue}
+     if(run.leoStart||run.leoEnd){
+       const mark=el('span',run.leoStart?'leoStart':'leoEnd',run.leoStart?'■':'□');
+       mark.setAttribute('aria-label',run.leoStart?'Start of proof':'End of proof');
+       row.append(mark);continue
+     }
+     if(run.leoShift){row.append(leoShiftGlyph(run.leoShift));continue}
      if(run.break){row.append(el('br'));continue}
      if(run.quad){row.append('\u2003');continue}
      if(run.tex===undefined&&!run.text)continue;
@@ -235,3 +324,10 @@ function rewriteWithLeo(){
  pick(Math.max(0,options.findIndex(o=>o.id===initial)));
  buttons[selected].focus({preventScroll:true})
 }
+
+// Restore authorship with the same undo event as the corresponding text.
+const leoRestoreWords=StateEffect.define();
+const leoWordHistory=invertedEffects.of(tr=>{
+ if(!tr.docChanged||!active?.displays||!leoArgumentInput()&&!active.displays.leoAuthored)return [];
+ return [leoRestoreWords.of({owner:active.id,words:active.displays.leoAuthored})]
+});

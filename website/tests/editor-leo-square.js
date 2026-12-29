@@ -46,7 +46,7 @@ const pdf=await window.PDFLib.PDFDocument.load(await (await download('pdf')).arr
 const body=tex.split('\\mainmatter').at(-1).split('\\backmatter')[0];
 const markers=body.match(/\\adaendproof\{\}|\\tag\*\{\\adaproofsquare\}/g)||[];
 assert(markers.length===5&&!body.includes('QED'),'LaTeX endings differ from Leo’s reading. '+body);
-assert(tex.includes('\\hskip .5em plus 1fill\\adaproofsquare')&&tex.includes('\\(\\square\\)'),'LaTeX needs a flush-right hollow square');
+assert(tex.includes('\\hskip .5em plus 1fill\\adaproofsquare')&&tex.includes('\\adaoutline{.54}{.055}'),'LaTeX needs a flush-right hollow square');
 function check(format,stroke,x,y,w,h,baseline){
  assert(stroke>0&&w>stroke&&Math.abs(w-h)<.02,'Invalid '+format+' square');
  assert(Math.abs(x+w+stroke/2-524.28)<.025,'Incorrect '+format+' right edge '+(x+w+stroke/2));
@@ -75,8 +75,10 @@ mode.value='notebook';mode.dispatchEvent(new Event('change'));
 await until(()=>q('.nbHit[data-line="18"]')||q('.nbNotice'),30000);
 assert(!q('.nbNotice'),q('.nbNotice')?.innerText);
 const groups=all('.nbPaper>svg>g');
-const proofs=groups.filter(g=>/^(Proof\.|\(Conclusion)/.test(g.textContent));
-const squares=all('.nbPaper rect.nbProofSquare');
+const proofs=groups.filter(g=>g.querySelector('.nbProofStart')&&!g.textContent.startsWith('Argument')||g.textContent.startsWith('(Conclusion'));
+const squares=all('.nbPaper rect.nbProofSquare'),openers=all('.nbPaper rect.nbProofStart');
+assert(openers.length===6&&openers.every(mark=>+mark.getAttribute('x')===71&&
+  Math.abs(+mark.getAttribute('width')-7.15)<.01&&mark.getAttribute('fill')==='black'),'Wrong proof openings');
 assert(squares.length===5&&proofs.length===6,'Wrong notebook endings '+groups.map(g=>g.textContent));
 assert(!groups.some(g=>g.textContent.includes('QED')),'Printed a QED in the notebook');
 assert(new Set([...proofs[0].querySelectorAll('text')].map(n=>n.getAttribute('y'))).size>1,'The first proof did not wrap');
@@ -88,10 +90,10 @@ squares.forEach((node,i)=>{
  check('Notebook',attr('stroke-width'),attr('x'),attr('y'),attr('width'),attr('height'),baseline);
  assert(Math.abs(pdfBaselines[i]-baseline)<.025,'PDF proof '+i+' ended at '+pdfBaselines[i]+' instead of '+baseline)
 });
-// A standalone QED borrows the preceding line's baseline, but remains
-// independently editable at the square in both proof syntaxes.
+// A standalone QED borrows the preceding line's baseline. Clicking it
+// opens the writing position before that command in both proof syntaxes.
 for(const [index,line] of [[1,8],[2,12]]){
- const square=squares[index];
+ const square=all('.nbPaper rect.nbProofSquare')[index];
  square.scrollIntoView({block:'center'});await wait(40);
  const box=square.getBoundingClientRect(),x=box.left+box.width/2,y=box.top+box.height/2;
  const target=document.elementFromPoint(x,y);
@@ -102,14 +104,11 @@ for(const [index,line] of [[1,8],[2,12]]){
  target.dispatchEvent(new PointerEvent('click',init));
  await until(()=>q('.nbType[data-line="'+line+'"]')===document.activeElement&&q('.nbCaret'));
  const caret=q('.nbCaret').getBoundingClientRect();
- assert(document.activeElement.textContent==='QED.'&&Math.abs(caret.x-x)<box.width,
-   'Could not edit the standalone QED on line '+line)
+ assert(document.activeElement.textContent==='QED.'&&getSelection().focusOffset===0&&caret.x<x-box.width,
+   'The standalone square became editable on line '+line);
+ const prevent=new KeyboardEvent('keydown',{key:'Delete',cancelable:true,bubbles:true});
+ document.activeElement.dispatchEvent(prevent);
+ assert(prevent.defaultPrevented,'Delete could reach the closing square on line '+line)
 }
 assert(view.state.doc.toString()===source,'The writer changed the manuscript');
-const expected=source.split('\n');
-expected[11]='qed.';
-getSelection().selectAllChildren(document.activeElement);
-assert(document.execCommand('insertText',false,'qed.'),'Could not edit the explicit closing command');
-await until(()=>view.state.doc.line(12).text==='qed.');
-assert(view.state.doc.toString()===expected.join('\n'),'Editing the proof square changed another line');
 return {notebook:squares.length,pdf:pdfBaselines.length,latex:markers.length};

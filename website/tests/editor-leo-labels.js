@@ -5,10 +5,10 @@ const idle=()=>q('#stopCompute')?.disabled;
 await until(()=>q('.cm-content')&&idle()&&!q('#editorSplash'),30000);
 for(const id of ['autoRecheck','insertSteps'])if(q('#'+id).getAttribute('aria-checked')==='true')q('#'+id).click();
 const cases=[
- ['Assume',1,'(Assumption 1)'],['Assume',41,'(Assump. 1)'],['Assume',47,'(A. 1)'],
+ ['Assume',1,'(Assumption 1)'],['Assume',46,'(Assump. 1)'],['Assume',50,'(A. 1)'],
  ['Assume',61,'(Assumption 1)',2],['Conclude',1,'(Conclusion 1)'],
- ['Conclude',51,'(Conc 1)'],['Conclude',53,'(C. 1)'],['Conclude',61,'(Conclusion 1)',2],
- ['By',13,'ByAssump. 1,'],['By',18,'ByA. 1,']
+ ['Conclude',54,'(Conc 1)'],['Conclude',58,'(C. 1)'],['Conclude',61,'(Conclusion 1)',2],
+ ['By',18,'ByAssump. 1,'],['By',22,'ByA. 1,']
 ];
 const list=['Theory 1 (Proof labels).','# Assumption 1 and Conclusion 1 are words in a comment.'];
 for(const [k,[cmd,n]] of cases.entries()){
@@ -52,7 +52,7 @@ for(const page of pdf.getPages()){
 const mode=q('#languageMode');mode.value='notebook';mode.dispatchEvent(new Event('change'));
 await until(()=>q('.nbHit[data-line="'+list.length+'"]')||q('.nbNotice'),30000);
 assert(!q('.nbNotice'),q('.nbNotice')?.innerText);
-const groups=all('.nbPaper>svg>g'),proofs=groups.filter(g=>g.textContent.startsWith('Proof.'));
+const groups=all('.nbPaper>svg>g'),proofs=groups.filter(g=>g.querySelector('.nbProofStart'));
 assert(proofs.length===cases.length,'Missing proofs');
 assert(groups.some(g=>g.textContent.includes('Assumption1andConclusion1')),'Comment changed');
 for(const [i,[,,label,lines=1]] of cases.entries()){

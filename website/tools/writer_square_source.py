@@ -1,21 +1,47 @@
-"""Render Leo's proof endings in the editable Source view."""
+"""Render Leo's proof boundaries in the editable Source view."""
 
 
 def install(html, once):
     html = once(html, '</head>', """<style data-editor-only>
+#editor .cm-line:has(.leoSourceStart){position:relative;background-image:none}
+#editor .cm-line:not(.nested):has(.leoSourceStart){padding-left:calc(var(--pad) + 1.5em)}
+#editor .leoSourceStart{position:absolute;top:0;left:var(--pad);font:inherit;text-indent:0;color:inherit}
 #editor .cm-line:has(.leoSourceSquare){position:relative;padding-right:calc(var(--pad) + 1.5em)}
 #editor .leoSourceSquare{position:absolute;bottom:0;right:var(--pad);font:inherit;color:inherit}
 </style>
 </head>""")
     marker = 'function visualDecorations(view){'
     html = once(html, marker, r"""class LeoSourceSquare extends WidgetType{
- eq(){return true}
+ constructor(start=false){super();this.start=start}
+ eq(other){return this.start===other.start}
  toDOM(){
-   const node=el('span','leoSourceSquare','□');
-   node.setAttribute('aria-label','End of proof');
+   const node=el('span',this.start?'leoSourceStart':'leoSourceSquare',this.start?'■':'□');
+   node.setAttribute('aria-label',this.start?'Start of proof':'End of proof');
    return node
  }
  ignoreEvent(){return false}
+}
+function leoSourceBeginning(state,rows,i,visible,ranges){
+ const {line,paragraph,steps,cmd,depth}=rows[i],from=line.from;
+ let width=0;
+ if(paragraph?.attached){
+   // An introductory note can belong to the parser's paragraph while
+   // remaining outside the proof. Begin at the first actual proof row.
+   if(nbFirstProofRow(paragraph)!==i)return;
+   const header=steps.find(s=>s.argumentMarker==='header');
+   if(header)width=header.to-from+line.text.slice(header.to-from).match(/^\s*/)[0].length
+ }else{
+   // Preserve the label and name of a numbered proof, and never touch
+   // named subarguments, references or a literal “Proof.” in a comment.
+   if(cmd!=='proof'||depth)return;
+   width=line.text.match(/^\s*Proof(?:\.\s*|\s+)/i)?.[0].length;
+   if(!width)return
+ }
+ if(!visibleProofMark(state,visible,from)||from+width>visible.to||
+    observationOmissions(rows).hidden.has(rows[i]))return;
+ const widget=new LeoSourceSquare(true);
+ ranges.push(width?Decoration.replace({widget}).range(from,from+width):
+   Decoration.widget({widget,side:-1}).range(from))
 }
 function leoSourceEnding(state,rows,i,visible,ranges){
  const row=rows[i],g=row.paragraph;
@@ -43,5 +69,8 @@ function leoSourceEnding(state,rows,i,visible,ranges){
 }
 """ + marker)
     marker = '     const end=qeds&&qeds.get(i);'
-    return once(html, marker, """     if(manuscriptWriters[active.displays.writer]?.proofEnd==='square')leoSourceEnding(view.state,rows,i,visible,ranges);
+    return once(html, marker, """     if(manuscriptWriters[active.displays.writer]?.proofEnd==='square'){
+       leoSourceBeginning(view.state,rows,i,visible,ranges);
+       leoSourceEnding(view.state,rows,i,visible,ranges)
+     }
 """ + marker)

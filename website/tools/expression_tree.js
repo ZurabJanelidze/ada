@@ -387,7 +387,41 @@ function etOpen(position){
 // The first press can reflow rendered mathematics and replace the hit
 // element. Keep its physical position until the second press is released.
 function etGestures(){
- let first;
+ let first,pending;
+ // Record the opening before a first click can reveal the Source command
+ // or move a paragraph. Only filled squares open an argument.
+ function proofAt(e){
+   if(!leoArgumentInput())return;
+   if(notebook){
+     const hit=e.target.closest('.nbHit[data-line]');
+     if(!hit)return;
+     const i=Number(hit.dataset.line)-1;
+     let ordinal=0;
+     // A long physical paragraph can continue on another sheet. Count
+     // openings across all its fragments, excluding the outer proof.
+     for(const region of notebook.places.get(i)||[]){
+       for(const mark of region.element.querySelectorAll('.nbProofStart,.nbDepthOpen')){
+         const n=mark.classList.contains('nbProofStart')?-1:ordinal++;
+         if(region.hit!==hit)continue;
+         const box=mark.getBoundingClientRect();
+         if(e.clientX>=box.left-1&&e.clientX<=box.right+1&&
+            e.clientY>=box.top-1&&e.clientY<=box.bottom+1)return [i,n]
+       }
+     }
+   }else if(languageMode==='source'){
+     const mark=e.target.closest('#editor .leoSourceStart,#editor .argumentShift[data-direction="open"]');
+     if(!mark)return;
+     const doc=editor.state.doc,pos=editor.posAtDOM(mark),i=doc.lineAt(pos).number-1;
+     if(mark.classList.contains('leoSourceStart'))return [i,-1];
+     const opens=structure(doc).rows[i].argumentMarkers?.filter(m=>m.kind==='open');
+     const ordinal=opens?.findIndex(m=>m.from<=pos&&pos<m.to);
+     if(ordinal>=0)return [i,ordinal]
+   }
+ }
+ function inspect(target){
+   if(target.proof)openLeoFitch(...target.proof);
+   else etOpen(target.pos)
+ }
  function place(e){
    if(!editor||dialog.open||e.button||e.shiftKey||e.metaKey||e.ctrlKey||e.altKey||document.querySelector('#expressionTreeDialog[open]'))return;
    if(notebook){
@@ -418,13 +452,22 @@ function etGestures(){
      e.preventDefault();e.stopImmediatePropagation();
      const release=ev=>{
        window.removeEventListener('pointerup',release,true);window.removeEventListener('pointercancel',release,true);
-       if(ev.type==='pointerup'&&editor.state.doc===last.doc&&Math.hypot(last.x-ev.clientX,last.y-ev.clientY)<8)
-         setTimeout(()=>{if(editor.state.doc===last.doc&&notebook===last.book)etOpen(last.pos)},0)
+       if(ev.type==='pointerup'&&editor.state.doc===last.doc&&Math.hypot(last.x-ev.clientX,last.y-ev.clientY)<8){
+         // A native dblclick can follow the paired pointer events. Open
+         // just once, even if the first click replaced the hit element.
+         pending=last;
+         setTimeout(()=>{
+           if(pending!==last)return;
+           pending=null;
+           if(editor.state.doc===last.doc&&notebook===last.book)inspect(last)
+         },0)
+       }
      };
      window.addEventListener('pointerup',release,true);window.addEventListener('pointercancel',release,true);
      return
    }
-   const init={time:performance.now(),doc:editor.state.doc,book:notebook,x:e.clientX,y:e.clientY};
+   const init={time:performance.now(),doc:editor.state.doc,book:notebook,x:e.clientX,y:e.clientY,proof:proofAt(e)};
+   if(init.proof){first=init;return}
    // Notebook.point sets the exact selection on pointerdown.
    if(notebook)window.addEventListener('pointerdown',event=>{
      if(event===e&&notebook===init.book&&notebook.edit&&!notebook.edit.field)
@@ -436,8 +479,11 @@ function etGestures(){
    }
  },true);
  window.addEventListener('dblclick',e=>{
-   const pos=place(e);if(!Number.isInteger(pos))return;
-   e.preventDefault();e.stopImmediatePropagation();first=null;etOpen(pos)
+   if(!editor||dialog.open||e.button||e.shiftKey||e.metaKey||e.ctrlKey||e.altKey||e.target.closest('dialog'))return;
+   const target=pending||{proof:proofAt(e)};
+   if(!target.proof&&!Number.isInteger(target.pos))target.pos=place(e);
+   if(!target.proof&&!Number.isInteger(target.pos))return;
+   e.preventDefault();e.stopImmediatePropagation();first=pending=null;inspect(target)
  },true)
 }
 etGestures();

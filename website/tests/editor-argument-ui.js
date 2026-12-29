@@ -5,6 +5,7 @@ const assert=(ok,message)=>{if(!ok)throw Error(message)};
 const idle=()=>q('#stopCompute')?.disabled;
 await until(()=>q('.cm-content')&&idle()&&!q('#editorSplash'),30000);
 if(q('#autoRecheck').getAttribute('aria-checked')==='true')q('#autoRecheck').click();
+q('#languageMode').value='source';q('#languageMode').dispatchEvent(new Event('change'));
 const cm=q('.cm-content'),view=cm.cmView?.view||cm.cmView?.rootView?.view||cm.cmTile?.root?.view;
 const lines=[
  'Theory 1 (Argument controls).',
@@ -35,8 +36,13 @@ function checkMargin(selector){
  assert(depths(5)==='1,2,1','Depth sequence on line 5, got '+depths(5));
  assert(depths(7)==='1'&&depths(8)==='1','List indentation changed proof depth')
 }
-await until(()=>glyphs()==='∵∴'&&bullets().length===2);
+await until(()=>glyphs()==='▪▫'&&bullets().length===2);
 checkMargin('.argumentGutter [data-line="$"]');
+const shifts=all('.cm-content .argumentShift');
+assert(shifts.every(n=>getComputedStyle(n).verticalAlign==='middle'),'Depth marks are not centred');
+assert(shifts.every(n=>n.getBoundingClientRect().height>2&&n.getBoundingClientRect().height<parseFloat(getComputedStyle(n).fontSize)),
+  'Depth markers should be small');
+assert(q('.leoSourceStart')?.textContent==='■'&&!cm.textContent.includes('Proof.'),'Duplicated Source proof header');
 assert(bullets()[1].getBoundingClientRect().left>bullets()[0].getBoundingClientRect().left,'Missing sublist indent');
 async function writer(name){
  q('#displaySettings').click();change('#dsLogicConvention',name);q('#dsApply').click();
@@ -54,7 +60,7 @@ await until(()=>!glyphs()&&!bullets().length&&!q('.argumentGutter .argumentDepth
 q('#showCommands').click();
 assert(!topics().includes('Argument regulations'),'Leo reference shown for another writer');
 q('#closeReference').click();
-await writer('leo');await until(()=>glyphs()==='∵∴'&&bullets().length===2);
+await writer('leo');await until(()=>glyphs()==='▪▫'&&bullets().length===2);
 
 const from=view.state.doc.line(8).from;
 view.focus();view.dispatch({selection:{anchor:from+3}});
@@ -69,7 +75,7 @@ const box=()=>q('.nbType'),paper=()=>all('.nbPaper>svg').map(n=>n.textContent).j
 await until(()=>q('.nbHit[data-line="8"]')||q('.nbNotice'),30000);
 assert(!q('.nbNotice'),q('.nbNotice')?.innerText);
 checkMargin('.nbRight[data-line="$"]');
-assert(paper().includes('∵')&&paper().includes('∴')&&paper().split(/[•∙]/).length===3,'Missing notebook glyphs '+paper());
+assert(q('.nbPaper .nbProofStart')&&q('.nbPaper .nbDepthOpen')&&q('.nbPaper .nbDepthClose')&&paper().split(/[•∙]/).length===3,'Missing notebook glyphs '+paper());
 q('.nbHit[data-line="5"]').click();
 await until(()=>box()?.dataset.line==='5');
 assert(box().textContent.startsWith('Proof. ')&&!box().textContent.includes('Proof. Proof.'),'Duplicated proof heading');
@@ -109,8 +115,8 @@ type('Consider P(a).');
 assert(stored(11)==='Consider P(a).'&&box().dataset.kind==='proof','New starter became prose');
 const original=view.state.doc.toString();
 change('#languageMode','source');
-await until(()=>glyphs()==='∵∴∵∴'&&bullets().length===2);
+await until(()=>glyphs()==='▪▫▪▫'&&bullets().length===2);
 change('#languageMode','notebook');
-await until(()=>paper().split(/[•∙]/).length===3&&paper().split('∵').length===3);
+await until(()=>paper().split(/[•∙]/).length===3&&all('.nbPaper .nbDepthOpen').length===2&&all('.nbPaper .nbDepthClose').length===2);
 assert(view.state.doc.toString()===original,'View change modified proof source');
 return {depths:true,source:true,notebook:true,writerSwitch:true,bulletEditing:true,commandHelp:true}

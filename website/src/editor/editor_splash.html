@@ -24,19 +24,65 @@ html[data-editor-loading] body>:not(#editorSplash){interactivity:inert}
 (() => {
  const splash=document.getElementById('editorSplash');
  const still=matchMedia('(prefers-reduced-motion: reduce)');
- let frame=0;
+ const loaded=document.readyState==='complete'?Promise.resolve():
+   new Promise(resolve=>window.addEventListener('load',resolve,{once:true}));
+ const paintFrame=()=>new Promise(resolve=>requestAnimationFrame(resolve));
+ let frame=0,generation=0,fade;
  function remove(){
    cancelAnimationFrame(frame);
    document.documentElement.removeAttribute('data-editor-loading');
    splash.remove()
  }
- // Give CodeMirror its first measurement and the requested section its
- // scroll position. Background verification need not finish before editing.
+ // A draft can be replaced by the requested publication or a deep link
+ // can switch to Source while the first notebook is still being laid out.
+ splash.waitForNotebook=()=>{
+   generation++;
+   fade?.cancel();fade=null
+ };
+ async function reveal(surface){
+   const ticket=++generation;
+   const current=()=>ticket===generation&&splash.isConnected&&(!surface||surface.isConnected);
+   try{
+     await loaded;
+     await paintFrame();
+     if(!current())return;
+     // Notebook images and fonts can be inserted after window.load. A
+     // failed image should never block access to the manuscript.
+     const ready=[document.fonts?.ready];
+     for(const image of document.querySelectorAll('img:not([loading="lazy"]),.nbPaper image')){
+       if(image.decode)ready.push(image.decode())
+     }
+     await Promise.allSettled(ready);
+     // Let the live page paint under the opaque portrait before fading
+     // it out. Background proof checks can continue while the user edits.
+     await paintFrame();
+     await paintFrame();
+     if(!current())return;
+     if(!still.matches&&splash.animate){
+       fade=splash.animate([{opacity:1},{opacity:0}],{
+         duration:420,easing:'cubic-bezier(.4,0,.2,1)',fill:'forwards'
+       });
+       await fade.finished
+     }
+   }catch(error){
+     // Cancelling an animation for a newer manuscript is expected.
+     if(current())console.warn('Editor transition skipped',error)
+   }finally{
+     if(current())remove()
+   }
+ }
+ splash.notebookReady=()=>{
+   const pane=document.getElementById('languageView');
+   if(!pane||pane.hidden||fade)return;
+   // A layout update may replace an individual sheet during the fade.
+   // Keep the transition bound to the active book, not its old sheet.
+   const book=pane.querySelector('.nbBook');
+   if(book&&(book.querySelector('.nbPaper')||pane.querySelector('.nbNotice')))reveal(book)
+ };
+ // For Source and startup failures there is no Notebook mount to await.
  splash.reveal=()=>{
-   requestAnimationFrame(()=>requestAnimationFrame(()=>{
-     if(!splash.isConnected||still.matches||!splash.animate){remove();return}
-     splash.animate([{opacity:1},{opacity:0}],{duration:140,easing:'ease-out'}).finished.then(remove,remove)
-   }))
+   splash.waitForNotebook();
+   reveal()
  };
  if(still.matches)return;
  const ctx=splash.querySelector('canvas').getContext('2d');

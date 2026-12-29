@@ -42,7 +42,7 @@ def _compact_language_rows(records, checked, rows):
         line.update(update)
 
 
-def _language_rows(records, checked, visible):
+def _language_rows(records, checked, visible, *, fitch=False):
     """One expression for every raw command, including implicit discharges."""
     result = []
     depth = 0
@@ -56,6 +56,19 @@ def _language_rows(records, checked, visible):
                               if r.get(key)), '')
         for field in ('resultKind', 'uses', 'target', 'provedBy', 'dependencies',
                       'pending', 'provisional', 'message'):
+            value = strict.get(field) or shown.get(field)
+            if value:
+                line[field] = value
+        # A reopened Fitch proof gets the same inferred inputs and search
+        # transcript as a live check. Never start a search for missing rows.
+        if fitch and kind == 'assume':
+            extra = ('displayValue', 'factParts')
+        elif fitch and kind in ('compute', 'prove'):
+            extra = ('displayValue', 'trace', 'commands', 'sourceSteps', 'proofLines', 'pythonProof',
+                     'proofReadings', 'proofNumbersByStep', 'proofMode', 'proofOrigin', 'directCitation', 'hintRefs')
+        else:
+            extra = ()
+        for field in extra:
             value = strict.get(field) or shown.get(field)
             if value:
                 line[field] = value
@@ -97,7 +110,7 @@ def _language_rows(records, checked, visible):
 
 def _language_view(run, numbers, checked, visible, options, imports, inherited):
     records = [getattr(step, 'event', None) for step in run.log]
-    rows = _language_rows(records, checked, visible)
+    rows = _language_rows(records, checked, visible, fitch=True)
     replay = _python_theory(records, numbers, checked, visible, options, imports)
     if 'pythonTheoryError' in replay:
         # Do not grant evidence to an unfinished line. Show commands for

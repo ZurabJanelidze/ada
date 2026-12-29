@@ -3,7 +3,10 @@
 #editor .argumentGutter .argumentDepths{max-width:min(21vw,14em);margin-right:.45em}
 #editor .cm-line.argumentList{padding-left:calc(var(--pad) + (var(--nest,0) + var(--bullet-level)) * 1.5em + 1em);text-indent:-1em!important}
 #editor .argumentBullet{display:inline-block;width:1em;text-indent:0;color:var(--green)}
-#editor .argumentShift{color:var(--green);font-family:math,serif}
+/* Keep the actual Unicode character for copying. Draw the two marks
+   with equal bounds, centred on the surrounding font's x-height. */
+:is(#editor,.leoReading) .argumentShift{display:inline-block;box-sizing:border-box;width:.92ex;height:.92ex;vertical-align:middle;overflow:hidden;text-indent:-10em;margin-inline:.12em;border:1px solid currentColor;color:var(--ink)}
+:is(#editor,.leoReading) .argumentShift[data-direction=open]{background:currentColor}
 .nbPaper .nbRight .argumentDepths{font-size:7px;max-width:100%;min-width:0}
 #editorHeader #rewriteWithLeo kbd{margin-left:auto;color:var(--sub);font:500 11px/1.2 system-ui;white-space:nowrap}
 
@@ -22,7 +25,8 @@
 .leoPreviewDetail{font-size:13px;color:var(--sub);padding:3px 0 14px}
 .leoPreviewBody{background:#fbfbfd;border:1px solid var(--line);border-radius:10px;overflow:auto;min-height:0;max-height:min(50dvh,475px)}
 .leoReading{font:17px/1.67 Georgia,'Times New Roman',serif;color:#20223a;padding:22px 28px;min-height:140px}
-.leoReadingRow{overflow-wrap:anywhere;display:flow-root}
+.leoReadingRow{overflow-wrap:anywhere;display:flow-root;position:relative;padding-left:1.5em}
+.leoReading .leoStart{position:absolute;top:0;left:0;text-indent:0}
 .leoReadingRow+.leoReadingRow{margin-top:.35em}
 .leoReading .katex{font-size:1.04em}
 .leoHeading{font-weight:bold}

@@ -1,0 +1,68 @@
+// Run with tools/preview_test.py. Keep automatic checking off to isolate
+// Leo's reading of a sentence from whether its inference is justified.
+const q=s=>document.querySelector(s),idle=()=>q('#stopCompute')?.disabled;
+const assert=(ok,message)=>{if(!ok)throw Error(message)};
+await until(()=>q('.cm-content')&&idle()&&!q('#editorSplash'),30000);
+if(q('#autoRecheck').getAttribute('aria-checked')==='true')q('#autoRecheck').click();
+const cm=q('.cm-content'),view=cm.cmView?.view||cm.cmView?.rootView?.view||cm.cmTile?.root?.view;
+const stored=n=>view.state.doc.line(n).text;
+const warning=n=>q('.nbLeft[data-line="'+n+'"] .nbWarning');
+const field=()=>q('.nbType'),active=n=>field()?.dataset.line===String(n);
+const upload=q('#upload'),mode=q('#languageMode');
+async function open(writer){
+ const files=new DataTransfer();
+ const meta='// @displays v1 '+JSON.stringify({writer,enabled:true,entries:[]})+'\n';
+ const source='Theory 1 (Reading).\nFormulators 1.1. a, P().\nTheorem 1.2. If P(a) then P(a).';
+ files.items.add(new File([meta+source],'Reading'+writer+'.ada',{type:'text/plain'}));
+ upload.files=files.files;await upload.onchange({target:upload});await until(idle);
+ mode.value='notebook';mode.dispatchEvent(new Event('change'));
+ await until(()=>q('.nbHit[data-line="3"]'));
+ q('#nbWrite').click();await until(()=>active(4))
+}
+function replace(text){
+ getSelection().selectAllChildren(field());
+ assert(document.execCommand('insertText',false,text),'Lost text focus')
+}
+async function quiet(n,text){
+ replace(text);await wait(110);
+ assert(!warning(n),'Unexpected warning for '+text+' '+warning(n)?.title)
+}
+async function enter(n){
+ field().dispatchEvent(new KeyboardEvent('keydown',{bubbles:true,cancelable:true,key:'Enter'}));
+ await until(()=>active(n)&&q('.nbHit[data-line="'+n+'"]'))
+}
+await open('leo');
+await quiet(4,'Proof.');
+assert(stored(4)==='Proof. QED.'&&getSelection().focusOffset===7,'Missing pair or misplaced cursor');
+function firstStep(text){
+ const node=field().firstChild;
+ getSelection().setBaseAndExtent(node,7,node,field().textContent.replace(/\s*QED\.$/,'').length);
+ assert(document.execCommand('insertText',false,text),'Could not edit paired proof')
+}
+document.execCommand('insertText',false,'Whence P(');
+await wait(110);assert(!warning(4),'Premature warning in paired proof');
+document.execCommand('insertText',false,'a).');
+await until(()=>warning(4)?.title.includes('Leo'));
+assert(stored(4)==='Proof. Whence P(a). QED.','An unread draft was rewritten');
+firstStep('assume P(a).');
+await until(()=>warning(4)?.title.includes('capital letter'));
+firstStep('Assume');await wait(110);assert(!warning(4),'Unfinished assumption flagged');
+firstStep('Assume P(a).');await wait(110);assert(!warning(4),'Corrected first sentence flagged');
+await enter(5);
+await quiet(5,'An explanatory sentence.');
+await quiet(5,'Whence P(a)');
+replace('Whence P(a).');
+await enter(6); // Do not give a queued margin repaint time to run first.
+await until(()=>warning(5)?.title.includes('comment'));
+assert(stored(5)==='# Whence P(a).','Lost the typed words');
+warning(5).click();await until(()=>active(5));
+assert(stored(5)==='# Whence P(a).','Warning click changed the manuscript');
+await quiet(5,'Then P(a).');
+assert(stored(5)==='Then P(a).','Corrected sentence still treated as commentary');
+await enter(6);
+await quiet(6,'# Whence P(a).');
+assert(stored(6)==='# Whence P(a).','Explicit comment changed');
+await enter(7);await quiet(7,'Conclude P(a). QED.');
+await until(()=>active(8));await quiet(8,'Whence P(a).');
+await open('');await quiet(4,'Proof. Whence P(a).');
+return {draft:true,parser:true,correctable:true,explicitComments:true,writerScope:true}

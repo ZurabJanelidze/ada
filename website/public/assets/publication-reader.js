@@ -858,7 +858,13 @@
           link=href
         }
         if(interactive&&r.dest&&steps.has(target.get(r.dest)))text+='<span class="step" id="'+esc(target.get(r.dest))+'"></span>';
-        if(typeof r.tex==='string'){
+        if(leo&&r.leoStart){
+          text+='<span class="leoProofStart" role="img" aria-label="Start of proof">■</span>'
+        }else if(leo&&r.leoShift){
+          text+=r.leoShift==='open'
+            ?'<span class="leoShift" role="img" aria-label="Start of subargument">▪</span>'
+            :'<span class="leoShift" role="img" aria-label="End of subargument">▫</span>'
+        }else if(typeof r.tex==='string'){
           let tex=r.tex;
           const tail=r.block&&runs[i+1]?.text?.match(/^[,.:;?!]+$/)?.[0];
           if(tail){tex+=tail;i++}
@@ -911,6 +917,12 @@
       if(leo)return body+'<span class="adaProofEnd leoProofEnd">'+certificate+
         '<span class="leoSquare" role="img" aria-label="End of proof">□</span></span>';
       return body+'<span class="adaProofEnd">'+mark+certificate+'</span>'
+    }
+    // The opening square belongs to the proof, before any step badge.
+    function proofStep(e,runs,value,last){
+      const badge=structureBadge(value,'Step');
+      if(badge&&runs[0]?.leoStart)return prose([runs[0]])+badge+proofProse(e,runs.slice(1),last);
+      return badge+proofProse(e,runs,last)
     }
     const subhead = runs => prose(runs).replace(/:\s*$/,'');
     const citation = e => '<a class="citation" href="#'+esc(e.id)+'"><span>'+esc(label(e))+'</span> '+esc(e.title)+'</a>';
@@ -1172,7 +1184,7 @@
               last=block.kind==='proofHeading'?'h5':'p';
               html+=last==='h5'?'<h5>':paragraphTag(block)
             }
-            html+=structureBadge(value,'Step')+proofProse(e,runs,i===lines.length-1)
+            html+=proofStep(e,runs,value,i===lines.length-1)
           }
           pane.innerHTML='<div class="math">'+html+'</'+last+'></div>';
         }
@@ -1203,8 +1215,8 @@
           const body=runs.filter(r=>!r.italic||r.text!=='Proof.');
           if(kind==='proofHeading')return '<h5>'+prose(body)+'</h5>';
           const parts=row?.structure?proofParts(row,body,proofCommands()):[{runs:body}];
-          return paragraphTag(e.proof[i])+parts.map(({runs,value},j)=>structureBadge(value,'Step')+
-            proofProse(e,runs,i===e.proof.length-1&&j===parts.length-1)).join('')+'</p>'
+          return paragraphTag(e.proof[i])+parts.map(({runs,value},j)=>
+            proofStep(e,runs,value,i===e.proof.length-1&&j===parts.length-1)).join('')+'</p>'
         }).join('')+'</div>';
       }else if(kind==='cites')panel.innerHTML=Array.from(e.cited,citation).join('');
       else panel.innerHTML='<dl>'+e.notes.map(n=>'<dt>'+esc(n.token)+'</dt><dd>'+esc(n.text||n.explanation||'')+'</dd>').join('')+'</dl>';

@@ -51,6 +51,7 @@ function nbLeoChanged(leo,text,caret,edit){
  if(edit?.beforePhrase?.text===text){
    const saved=edit.beforePhrase;
    edit.beforePhrase=null;
+   edit.restoredPhrase=true;
    return saved
  }
  if(!leo||text===leo.text)return leo;

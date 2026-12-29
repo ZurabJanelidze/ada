@@ -11,6 +11,7 @@ function nbPrintedRows(regions){
      for(const text of line.ink){
        // Keep all five letters for alignment with nearby punctuation.
        // Only the two outside edges become visible caret stops.
+       if(text.proofMark){row.glyphs.push({...text,row});continue}
        if(text.wordmark){
          for(const s of text.wordmark)row.glyphs.push({...text,s,row});
          continue
@@ -33,7 +34,7 @@ function nbPrintedRows(regions){
      }
      if(line.proofEnd){
        const {x,y,w}=line.proofEnd;
-       row.glyphs.push({s:'□',x,right:x+w,row,base:y+w,size:w})
+       row.glyphs.push({s:'□',x,right:x+w,row,base:y+w,size:w,proofMark:'end'})
      }
    }
    if(!region.lines?.length)rows.push({page,x:region.x,y:region.y,h:region.h||15,points:[],glyphs:[]})
@@ -193,9 +194,49 @@ function nbPrintedCharacters(value,source,runs){
  }
  return out.concat(nbCharacters(value.slice(at),at))
 }
+// A proof boundary stays in the editable reading for source offsets and
+// copying. Its square is outside the text that can be edited in Notebook.
+// Use the live wording as a keystroke can precede the next page layout.
+function nbProofBounds(edit){
+ if(!edit||edit.field||edit.context?.explicitComment||!leoArgumentInput())return;
+ const {node,context}=edit;
+ if(node.dataset?.kind!=='proof'&&!context?.opening&&!context?.inside&&!context?.explicitOpener)return;
+ const text=node.textContent;
+ const from=text.match(nbOpener)?.[0].length||0;
+ const to=text.match(/(?<![^\s.])QED\.\s*$/i)?.index??text.length;
+ if(from||to<text.length)return {from,to:Math.max(from,to)}
+}
+function nbProofSelection(edit,bounds=nbProofBounds(edit)){
+ if(!bounds||edit.composing)return;
+ const clamp=at=>Math.min(bounds.to,Math.max(bounds.from,at));
+ const [a,b]=nbSelection(edit.node);
+ if(a!==clamp(a)||b!==clamp(b))nbSelect(edit.node,clamp(a),clamp(b));
+ return bounds
+}
 function nbCaretMap(regions,value,source=value,runs){
  const rows=nbPrintedRows(regions),ink=rows.flatMap(r=>r.glyphs);
- nbAlign(nbPrintedCharacters(value,source,runs),ink);
+ const chars=nbPrintedCharacters(value,source,runs);
+ // Align the source commands with the ink before omitting the outer
+ // squares from the caret stops. Subargument marks remain editable.
+ if(ink[0]?.proofMark==='start'){
+   const opener=value.match(/^\s*Proof\./i)?.[0];
+   if(opener)chars.splice(0,6,{s:'■',from:opener.length-6,to:opener.length});
+   else{
+     // A part heading can own a generated opening without any editable prefix.
+     const mark=ink.shift();mark.from=mark.to=0
+   }
+ }
+ if(ink.some(g=>g.proofMark==='open'||g.proofMark==='close')){
+   const markers=leoArgumentFragments(value,true).filter(part=>part.argumentMarker);
+   let j=chars.length;
+   for(const {from,to,argumentMarker} of markers.reverse()){
+     while(j&&chars[j-1].from>=to)j--;
+     const end=j;
+     while(j&&chars[j-1].from>=from)j--;
+     if(end>j)chars.splice(j,end-j,{s:argumentMarker==='open'?'▪':'▫',from,to})
+   }
+ }
+ nbAlign(chars,ink);
  const stops=new Map(),edges=[],wordmarks=[];
  let lastAt=0,pinned;
  for(const row of rows){
@@ -215,6 +256,17 @@ function nbCaretMap(regions,value,source=value,runs){
        }else if(g.s===']')mark(g.right,g.to,g);
        continue
      }
+     if(g.proofMark==='start'){
+       mark(row.x,value.match(nbOpener)?.[0].length??g.to);
+       continue
+     }
+     if(g.proofMark==='end'){
+       const prev=row.glyphs.at(-2);
+       const at=value.match(/(?<![^\s.])QED\.\s*$/i)?.index??value.length;
+       const x=!prev||prev.proofMark==='start'?row.x:prev.right+row.h*.23*Math.max(0,at-prev.to);
+       mark(Math.min(x,g.x),at);
+       continue
+     }
      mark(g.x,g.from,g,true);mark(g.right,g.to,g)
    }
    if(!row.points.length)mark(row.x,lastAt);
@@ -224,7 +276,8 @@ function nbCaretMap(regions,value,source=value,runs){
  const space=value.match(/\s+$/)?.[0].length||0;
  if(space){
    for(let i=1;i<=space;i++){
-     const p={row:end,x:last.x+end.h*.23*i,at:value.length-space+i};
+     const x=end.glyphs.at(-1)?.proofMark==='start'?end.x:last.x+end.h*.23*i;
+     const p={row:end,x,at:value.length-space+i};
      p.index=edges.length;end.points.push(p);edges.push(p);stops.set(p.at,p)
    }
  }

@@ -136,7 +136,8 @@ def notebook_editor(html, once, online=False):
    }
    if(notebook&&nbProofDraft(row.line.text)){
      const text=row.line.text.trim(),opener=text.match(nbOpener)[0];
-     lines.push('\\adaproofstep{1.5}{\\textit{'+plain(opener.trim())+'} '+commentText(text.slice(opener.length),i)+'}');
+     const label=squareProofs?proofOpening:'\\textit{'+plain(opener.trim())+'} ';
+     lines.push('\\adaproofstep{1.5}{'+label+commentText(text.slice(opener.length),i)+'}');
      return
    }
    // A comment inserted between a claim and its first step is still

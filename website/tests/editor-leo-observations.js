@@ -93,7 +93,7 @@ try{
 const body=tex=>tex.split('\\mainmatter').at(-1).split('\\backmatter')[0];
 const tex=body(await file);
 check(tex,'LaTeX');
-assert((tex.match(/\\textit\{Proof\.\}/g)||[]).length===4&&
+assert((tex.match(/\\adastartproof\{\}/g)||[]).length===4&&
   (tex.match(/\\adaendproof\{\}/g)||[]).length===4,'Incorrect number of complete proofs '+tex);
 id('exportMenu').click();id('exportNativeTex').click();
 assert(body(id('nativeTexSource').value)===tex,'Full LaTeX differed from the export');

@@ -7,7 +7,7 @@
 // Formula notation is inherited by profile. The numeric field survives
 // only as a compatibility hint for older editions of the Lab.
 const manuscriptWriters=Object.freeze({
- leo:{name:'Leo',proofEnd:'square',lang:'en',notation:3,help:'Leo omits repeated inputs, specialisations and part numbers. He numbers sections and items within each section.',sample:'Suppose that P. By Lemma 2, we obtain Q.',
+ leo:{name:'Leo',proofEnd:'square',lang:'en',notation:3,help:'Leo keeps your wording. When he writes, he omits repeated inputs, specialisations and part numbers. He numbers sections and items within each section.',sample:'Suppose that P. By Lemma 2, we obtain Q.',
    implicit:{enabled:true,exceptTokens:[]},
    reading:{showSpecialisations:false,showPartNumbers:false,showTheoryNumbers:false,
      numberSections:true,numberSubsections:false,nestItemNumbers:true},
@@ -73,6 +73,13 @@ function readWriterSettings(result,data){
      /^\d+(?:\.\d+)*$/.test(stamp)&&typeof value==='string'&&/^[a-z0-9]{1,8}\.[a-z0-9]{1,8}$/.test(value));
    if(choices.length)result.leoWording=Object.fromEntries(choices)
  }
+ // Spelling is a presentation choice. Never interpret saved metadata as
+ // proof text, or as a way to bypass the reader or change a verdict.
+ if(data.leoAuthored&&typeof data.leoAuthored==='object'){
+   const entries=Object.entries(data.leoAuthored).filter(([pos,key])=>
+     /^(?:0|[1-9][0-9]{0,8})$/.test(pos)&&typeof key==='string'&&/^[a-z0-9]{1,8}\.[a-z0-9]{1,8}$/.test(key));
+   if(entries.length)result.leoAuthored=Object.fromEntries(entries)
+ }
  const id=manuscriptWriter(data);
  if(!id)return;
  result.writer=id;
@@ -109,14 +116,20 @@ function writerConfirmed(rows,claim){
 // A changed proof step cannot inherit the previous occupant's preference.
 function leoWordingKey(step){
  let h=2166136261,b=5381;
- for(const c of step.raw){
+ for(const c of step.raw??step.line.text){
    const n=c.codePointAt(0);
    h=Math.imul(h^n,16777619);b=Math.imul(b,33)^n
  }
  return (h>>>0).toString(36)+'.'+(b>>>0).toString(36)
 }
+function leoAuthored(unit,entries=active.displays?.leoAuthored){
+ const key=entries?.[unit?.from??unit?.line?.from];
+ return !!key&&key===leoWordingKey(unit)
+}
 function leoKeepsWords(group,step){
- if(!group?.leo||!step)return false;
+ if(!step||active.displays?.writer!=='leo')return false;
+ if(leoAuthored(step))return true;
+ if(!group?.leo)return false;
  return group.manualDepth||step.argumentProse||step.argumentContinuation||
    !!step.stamp&&!!active.displays.leoWording?.[step.stamp]&&
    active.displays.leoWording[step.stamp]===leoWordingKey(step)

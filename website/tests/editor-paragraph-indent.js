@@ -132,7 +132,7 @@ function starts(prefix){
 const x=starts('Theorem')[0],wrap=starts('Another'),indent=x+16.5;
 const same=(a,b)=>Math.abs(a-b)<.03;
 assert(wrap.length>2&&wrap.slice(1).every(n=>same(n,x)),'Indented wraps '+wrap);
-assert(same(starts('Thus')[0],starts('Proof.')[0]+16.5),'Wrong proof paragraph positions');
+assert(same(starts('Thus')[0],starts('Suppose')[0]+16.5),'Wrong proof paragraph positions');
 for(const word of [...flush,...indented])assert(same(starts(word)[0],indented.includes(word)?indent:x),'Wrong Notebook indent for '+word);
 for(const word of [...flush,...indented,'Thus'])assert(same(printed(word),starts(word)[0]),'PDF and Notebook disagree for '+word);
 assert(view.state.doc.toString()===source,'Indent changed manuscript');

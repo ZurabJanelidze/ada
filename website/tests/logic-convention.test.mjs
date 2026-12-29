@@ -447,7 +447,9 @@ test('Leo inherits implicit inputs from the statement at both ends of a proof',a
   for(const separator of [' ','\n']){
     const source=claim+'\n'+[opening,argument,recap].join(separator);
     const proof=(await read(source)).join('');
-    assert.match(proof,/^Proof\.\(Assumption1\)Supposethat/);
+    assert.match(proof,/^\(Assumption1\)Supposethat/);
+    const book=await display(file(source,{writer:'leo'}));
+    assert.equal(Array.from(book.blocks).flatMap(b=>b.runs||[]).filter(r=>r.leoStart).length,1);
     assert.match(proof,/Hencethefollowingalwaysholds:/);
     assert.doesNotMatch(proof,/bearbitrary|forany|F\(\)|G\(\)/i);
     assert.match((await read(source,'anna')).join(''),/bearbitrary/);

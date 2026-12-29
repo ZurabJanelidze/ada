@@ -190,7 +190,9 @@ function nbIffInputs(clause,pins){
  return [...left].filter(t=>right.has(t)).sort((a,b)=>displayArgs(a)-displayArgs(b))
 }
 function nbPastedSource(doc,first,text,range){
- if(!range)return text;
+ // Leo infers undeclared inputs while reading. Do not insert the inferred
+ // declarations into the author's text as part of a clipboard operation.
+ if(!range||leoArgumentInput())return text;
  // Only interpret the pasted part, even if the editor replaced a whole
  // paragraph containing other, already checked, proof steps.
  const start=text.startsWith(range.before)?range.before.length:0;
@@ -454,9 +456,11 @@ class Notebook{
    };
    try{
      const region=paragraph&&this.edit?.region;
+     const blankEnd=Number.isInteger(this.edit?.key)&&active.displays.writer==='leo'&&
+       /^\s*QED\.?\s*$/i.test(this.edit.node.textContent);
      // A separately written QED shares the last line's baseline. Compose
      // both together when the preceding paragraph grows or shrinks.
-     const single=region&&
+     const single=region&&!blankEnd&&
        Number.isInteger(region.key)&&region.hit&&region.block?.proofEndSource==null&&
        this.places.get(region.key)?.length===1&&this.mapped?.lines===doc.lines&&
        ['comment','proof','paragraph'].includes(region.block?.kind);
@@ -484,13 +488,24 @@ class Notebook{
        if(i==='author')model.author='·';
        else model[i]=[{text:'·'}]
      }
+     // While writing before a standalone QED, let the blank paragraph
+     // own the closing square. Reading still uses the last printed step's
+     // baseline, including when the author enters by clicking that square.
+     let endMark;
+     if(blankEnd){
+       const prior=model.blocks.find(b=>b.proofEndSource===i);
+       if(prior?.runs.at(-1)?.leoEnd){
+         endMark=prior.runs.pop();
+         delete prior.proofEndSource
+       }
+     }
      if(Number.isInteger(i)&&!model.blocks.some(b=>b.nbFrom===i||b.proofEndSource===i)){
        const after=model.blocks.findIndex(b=>b.nbFrom>i);
        let at=after;
        if(at<0)at=model.blocks.findLastIndex(b=>b.nbFrom!=null)+1;
        const text=this.edit.node.textContent;
        const leo=active.displays.writer==='leo',context=this.edit.context;
-       const proof=context.inside&&!context.explicitComment;
+       const proof=!!endMark||context.inside&&!context.explicitComment;
        let firstIndent=!leo||model.blocks[at-1]?.kind==='comment';
        if(proof){
          // Enter creates an empty line before it has a printable step.
@@ -501,7 +516,8 @@ class Notebook{
          firstIndent=prior?.kind==='proof'&&rows[prior.nbFrom]?.cmd!=='proof'
        }
        const indent=proof?Math.min(10,1.5*(rows[i]?.depth||1)):0;
-       model.blocks.splice(at,0,{kind:proof?'proof':'comment',temporary:!text,nbFrom:i,nbTo:i,indent,firstIndent,runs:[{text:text||'·'}]})
+       const runs=endMark?[{break:true},endMark]:[{text:text||'·'}];
+       model.blocks.splice(at,0,{kind:proof?'proof':'comment',temporary:!text,editingEnd:!!endMark,nbFrom:i,nbTo:i,indent,firstIndent,runs})
      }
      if(single){
        const block=model.blocks.find(b=>b.nbFrom===region.key);
@@ -542,6 +558,7 @@ class Notebook{
      const error=el('div','nbNotice','Could not lay out this draft. '+err.message+' ');
      error.append(nbButton('Edit source','Return to source',()=>setLanguage('source')));
      this.pane.prepend(error);
+     document.getElementById('editorSplash')?.notebookReady?.();
      console.error('Notebook layout',err)
    }
  }
@@ -668,6 +685,7 @@ class Notebook{
    this.moving=false;
    this.margins(true);
    if(this.pending){const action=this.pending;this.pending=null;action()}
+   document.getElementById('editorSplash')?.notebookReady?.()
  }
  hit(r){
    const hit=r.hit=el('div','nbHit');
@@ -824,7 +842,54 @@ class Notebook{
      'This line includes hidden proof text. Deleting it removes the entire line, including that text.'),actions);
    cancel.focus()
  }
+ // The saved # prefix alone cannot say whether the author typed it.
+ // Remember only automatic conversions witnessed in this Notebook. Do
+ // this before the next frame so a quick Enter cannot swallow a warning.
+ trackProofComment(){
+   const edit=this.edit;
+   if(!edit?.dirty||!edit.context?.inside||edit.composing||!leoArgumentInput())return;
+   const {key,context,original,raw,paragraphMode}=edit;
+   if(context.explicitComment||paragraphMode!=='auto'||!raw.startsWith('# ')||!raw.trimEnd().endsWith('.')){
+     this.proofComments?.delete(key);return
+   }
+   if(this.proofComments?.get(key)===raw)return;
+   const formerStep=original.trim()&&!isComment(original)&&!/^\s*QED\.\s*$/.test(original);
+   const missed=leoArgumentFragments(nbCommentBody(raw),false).some(part=>{
+     if(part.comment||!part.complete)return false;
+     if(formerStep||leoStarter(part.text))return true;
+     // A mistyped starter followed by an expression can turn a whole
+     // step into prose. Do not guess from an isolated symbol in a note.
+     const body=part.text.match(/^\p{L}+[,:]?\s+(.+)$/u)?.[1];
+     return body&&nbIsExpression(body,context)
+   });
+   if(missed)(this.proofComments??=new Map()).set(key,raw);
+   else this.proofComments?.delete(key)
+ }
+ proofReadingWarning(row,i){
+   if(!leoArgumentInput())return '';
+   const raw=row.line.text;
+   if(this.proofComments?.has(i)){
+     if(this.proofComments.get(i)===raw&&(row.depth||this.edit?.key===i&&this.edit.context?.inside))
+       return 'Leo read this as a comment. Click to edit it as a proof step. Try starting with “Assume” or “Then”.';
+     this.proofComments.delete(i)
+   }
+   const broken=row.steps?.find(s=>s.malformed&&!s.waiting&&!s.comment&&(s.argumentMarker||s.raw.endsWith('.')));
+   if(broken)return 'Leo could not read this step. '+broken.malformed;
+   // In a paired proof the reader can fall back to an implicit conclusion.
+   // Flag an unknown starter before a known expression, never the closing
+   // sentinel, an expression on its own, or a partial first sentence.
+   const first=row.steps?.[0]?.argumentMarker==='header'&&row.steps[1];
+   const body=first?.cmd==='conclude'&&!first.comment&&!leoStarter(first.raw)&&
+     first.raw.match(/^\p{L}+[,:]?\s+(.+\.)$/u)?.[1];
+   const context=body&&(this.edit?.key===i?this.edit.context:nbContext(this.doc,i));
+   if(body&&nbIsExpression(body,context)&&!nbIsExpression(first.raw,context)||
+      nbProofDraft(raw)&&leoArgumentFragments(raw.replace(nbOpener,'').replace(/\s*QED\.$/,''),false)
+       .some(s=>s.complete&&!s.comment&&!s.argumentMarker))
+     return 'Leo could not read the first proof step. After “Proof.”, try “Assume P(a).” or “Then P(a).”';
+   return ''
+ }
  updateMargins(all=false){
+   this.trackProofComment();
    // A completed check publishes all verdicts together, even when its
    // notification shares a frame with a local typing or scrolling update.
    this.allMargins||=all;
@@ -882,8 +947,11 @@ class Notebook{
        const verdict=verdicts[i],step=report?.structureLines[i],structureValue=claim?
          qualifiedBadge(reading?.theorems.get(i),view?.generated?.has(unit?.index)):gutterCode(step);
        const code=claim?(verdict?.state||view?.states[unit?.index]||'missing'):'';
-       const raw=row.line.text,missingStop=unfinishedLine(row);
-       const unfinishedProof=/^\s*Proof\.\s*$/i.test(raw)&&tabComment.test(raw);
+       const raw=row.line.text;
+       const drafting=leoArgumentInput()&&this.edit?.key===i&&
+         (row.paragraph||this.edit.context?.inside||nbProofDraft(raw));
+       const missingStop=!drafting&&unfinishedLine(row);
+       const unfinishedProof=!drafting&&/^\s*Proof\.\s*$/i.test(raw)&&tabComment.test(raw);
        const problem=/^(?:error|miss|open|preview|dependent)/.test(status)||code==='invalid'||code==='dependent';
        const issue=check.uniformity;
        const result=outputView.steps[i]?.data;
@@ -893,7 +961,9 @@ class Notebook{
        const message=/^Available provisionally\./.test(detail||'')&&problem?
          (code==='invalid'?'The proof does not establish this claim. Inspect the flagged deduction.':
           'This step needs a justification. Check the available premises and the cited result.'):detail;
+       const unread=problem||check.warning?'':this.proofReadingWarning(row,i);
        const reason=[
+         unread,
          missingStop?'Unfinished sentence. Check the final full stop and closing brackets.':'',
          unfinishedProof?'Write the first step after Proof. and end the proof with QED.':'',
          row.reserveWarning||'',
@@ -943,7 +1013,16 @@ class Notebook{
        if(badge)r.left.prepend(badge);
        if(reason){
          const warn=nbButton(null,'Line '+row.n+' · '+reason,()=>{
-           if(issue&&!problem)showUniformity([issue],null,check.warning);
+           if(unread){
+             this.start(r.key);
+             // A reopened automatic # looks like an intentional comment.
+             // Retry Auto on the next keystroke without editing the file.
+             if(this.edit?.key===i&&this.proofComments?.get(i)===raw){
+               this.edit.context.explicitComment=false;
+               this.edit.original='';
+               nbSelect(this.edit.node,0);this.paint(true)
+             }
+           }else if(issue&&!problem)showUniformity([issue],null,check.warning);
            else if(missingStop||unfinishedProof||row.reserveWarning)this.start(r.key);
            else inspectCheck(r.key+1)
          },'nbWarning');
@@ -969,7 +1048,10 @@ class Notebook{
        }
        if(removeLabel){
          const remove=nbButton(null,'Delete proof of '+removeLabel,()=>this.deleteProof(r),'nbRemoveProof');
-         remove.append(icon('trash-2'));
+         const crossed=document.createElementNS('http://www.w3.org/2000/svg','svg');
+         crossed.setAttribute('viewBox','0 0 16 16');crossed.setAttribute('aria-hidden','true');
+         crossed.innerHTML='<path fill="none" stroke="currentColor" stroke-width="1.5" d="M3 3H13V13H3Z M1 15L15 1"/>';
+         remove.append(crossed);
          remove.onmousedown=e=>e.preventDefault();
          r.right.append(remove)
        }
@@ -1268,6 +1350,10 @@ class Notebook{
  paint(scroll=false){
    const edit=this.edit;
    if(!edit?.map||document.activeElement!==edit.node)return;
+   nbProofSelection(edit);
+   // A standalone QED borrows a baseline only when reading. Wait for
+   // its writing line instead of flashing a caret at the right margin.
+   if(edit.region.block?.kind==='proofEnd')return;
    let [a,b]=nbSelection(edit.node);
    if(!edit.composing){
      const [left,right]=nbWordmarkSelection(edit,a,b);
@@ -1343,7 +1429,7 @@ class Notebook{
      edit.pendingWord=edit.typing&&!field?nbWordInput(edit,this.doc,event):null;
      edit.word=null;
      try{this.input(edit)}finally{edit.typing=false;edit.pendingWord=null}
-     this.suggestions.update(edit)
+     if(this.edit===edit)this.suggestions.update(edit)
    };
    node.addEventListener('compositionend',()=>{edit.composing=false;node.oninput()});
    node.onblur=e=>{
@@ -1363,6 +1449,7 @@ class Notebook{
    node.oncopy=node.oncut=e=>{
      if(!e.clipboardData||edit.composing)return;
      if(this.selection.head)return this.selection.copy(e);
+     if(e.type==='cut')nbProofSelection(edit);
      const [a,b]=nbSelection(node);
      if(a===b)return;
      const from=Math.min(a,b),to=Math.max(a,b);
@@ -1372,12 +1459,21 @@ class Notebook{
      if(e.type==='cut')this.insertText(edit,'')
    };
    node.onpaste=e=>{
+     nbProofSelection(edit);
      e.preventDefault();this.insertText(edit,e.clipboardData.getData('text/plain'),true)
    };
-   node.ondrop=e=>{e.preventDefault();this.insertText(edit,e.dataTransfer.getData('text/plain'),true)};
+   node.ondrop=e=>{e.preventDefault();nbProofSelection(edit);this.insertText(edit,e.dataTransfer.getData('text/plain'),true)};
    node.onbeforeinput=e=>{
      if(edit.composing)return;
      if(this.selection.head&&this.selection.beforeInput(e))return;
+     const limits=nbProofSelection(edit);
+     if(limits&&e.inputType.startsWith('delete')){
+       const [a,b]=nbSelection(node);
+       if(a===b&&(/Backward$/.test(e.inputType)&&limits.from&&a===limits.from||
+           /Forward$/.test(e.inputType)&&a===limits.to&&a<node.textContent.length)){
+         e.preventDefault();return
+       }
+     }
      if(!field&&(e.inputType==='historyUndo'||e.inputType==='historyRedo')){
        e.preventDefault();this.history(e.inputType==='historyRedo')
      }else if(e.inputType==='insertParagraph'||e.inputType==='insertLineBreak'){
@@ -1391,6 +1487,9 @@ class Notebook{
    };
    this.describe(edit);
    this.attach(edit,(fromPoint||navigating)&&projection);
+   if(edit.region.block?.kind==='proofEnd'){
+     offset=0;this.refresh()
+   }
    node.focus({preventScroll:true});
    if(field==='title'&&/^Untitled (document|theory)$/i.test(value))nbSelect(node,0,value.length);
    else{
@@ -1428,7 +1527,7 @@ class Notebook{
    edit.region?.left?.removeAttribute('data-current');
    if(edit.field)for(const b of this.pages[0].element.querySelectorAll('.nbCoverTools [data-current]'))
      b.removeAttribute('data-current');
-   if(print&&(edit.dirty||edit.region.temporary||!this.places.has(edit.key)||!edit.navigating&&this.omissions?.has(edit.key)))this.refresh()
+   if(print&&(edit.dirty||edit.region.temporary||edit.region.block?.editingEnd||!this.places.has(edit.key)||!edit.navigating&&this.omissions?.has(edit.key)))this.refresh()
  }
  convert(edit,text,final){
    const {field,context,original,mode,key}=edit;
@@ -1441,7 +1540,8 @@ class Notebook{
    const heading=!field&&notebookHeading(text);
    const prose=field?['title','abstract','acknowledgements'].includes(field):
      !!heading||category==='comment'||category==='expressions'&&/^\s*(?:\$|\\[([])/.test(text);
-   return nbLatex(text,final,prose,field?-1:key,edit.initial)
+   const argument=!field&&leoArgumentInput()&&(prose||context.inside||nbOpener.test(text));
+   return nbLatex(text,final,prose,field?-1:key,edit.initial,argument)
  }
  complete(edit){
    const value=edit.node.textContent;
@@ -1459,6 +1559,91 @@ class Notebook{
    blink('Click the paragraph to edit its omitted proof text.');
    return true
  }
+ // Proof delimiters are real manuscript commands, even while the body
+ // is empty. Only a live command can create or leave a pair. Reading a
+ // file, moving the caret and pasting a finished proof have no such effect.
+ proofCommand(edit,paste){
+   const {node,key,context,previous}=edit;
+   if(!leoArgumentInput()||edit.field||edit.composing||context.explicitComment||
+      edit.local||['raw','latex','expressions'].includes(edit.paragraphMode))return;
+   let text=node.textContent;
+   const [at,end]=nbSelection(node);
+   if(at!==end||text===previous)return;
+   const left=text.slice(0,at),tail=text.slice(at);
+   const opener=left.match(/(?:^|(?<=\s))(?:\\proof|Proof\.)$/);
+   const closer=left.match(/\\qed$|(?<![^\s.])QED\.$/);
+   const inside=context.inside||context.opening||context.explicitOpener||nbOpener.test(previous);
+   const line=this.doc.line(key+1);
+   if(!inside&&opener&&!isComment(text)&&(!paste||!opener.index)){
+     const head=left.slice(0,opener.index).trimEnd();
+     if(head&&!head.endsWith('.'))return;
+     const body=tail.trimStart().replace(/(?:^|\s)QED\.\s*$/,'').trimEnd();
+     const pair='Proof. '+(body?body+' ':'')+'QED.';
+     if(head){
+       const prefix=nbLeoChanged(edit.leo,head,head.length)?.source??head;
+       const raw=nbStoredSteps(this.doc,edit,nbEntry(prefix,context,edit.original,edit.paragraphMode).line).text;
+       this.finish(false);
+       this.writeParagraph(line,raw+'\n'+pair,raw.length+8);
+       this.start(key+1,7);this.refresh();return true
+     }
+     context.explicitOpener=context.inside=true;
+     context.opening=false;
+     node.textContent=pair;nbSelect(node,7);
+     return
+   }
+   if(!inside)return;
+   const paired=/(?:^|\s)QED\.\s*$/.test(previous)&&/QED\.\s*$/.test(tail);
+   if(closer&&(!paste||!closer.index)&&!previous.slice(0,at).endsWith(closer[0])){
+     const before=left.slice(0,closer.index);
+     const marker=leoArgumentFragments(before+'\\qed',true).at(-1);
+     if(marker?.argumentMarker==='close'&&marker.from===before.length){
+       const {rows}=structure(this.doc),group=rows[key]?.paragraph;
+       if(leoDepthAt(rows,key,before)===1){
+         this.leaveProof(edit,line,before,paired?tail.replace(/QED\.\s*$/,''):tail,group);
+         return true
+       }
+       if(closer[0]==='QED.'){
+         const head=before+'\\qed';
+         node.textContent=head+(paired&&tail.startsWith('QED.')?' ':'')+tail;
+         nbSelect(node,head.length);
+         return
+       }
+     }
+   }
+   // Keep the sentinel separate from the first letter and from unfinished
+   // words. A typed space takes the place of this separator.
+   if(paired){
+     const base=text.replace(/QED\.\s*$/,'');
+     const next=base.trimEnd()+(base.trim()?' ':'')+'QED.';
+     if(next!==text){
+       node.textContent=next;
+       nbSelect(node,Math.min(at,next.length-4))
+     }
+   }
+ }
+ leaveProof(edit,line,before,after,group){
+   const {key,context}=edit;
+   const head=before.trimEnd(),end=(head?head+' ':'')+'QED.';
+   const raw=nbLeoChanged(edit.leo,end,head.length)?.source??end;
+   const entry=nbEntry(raw,context,edit.original,'deductions');
+   const closed=nbStoredSteps(this.doc,edit,entry.line).text;
+   // Interpret the moved suffix in its new outside context. In particular
+   // “Assume” in ordinary prose cannot start a second implicit proof.
+   const following=nbEntry(after.trim(),{inside:false,get pins(){return context.pins}},'').line;
+   let insert=closed+'\n'+following,to=line.to;
+   // Closing early must not leave a second end marker further down. Keep
+   // subsequent manuscript text, including any comments, byte for byte.
+   const later=group?.steps.find(s=>s.physical>key&&s.cmd==='qed'&&!s.argumentMarker&&/^QED\.?$/i.test(s.raw));
+   if(later){
+     const last=this.doc.line(later.physical+1);
+     insert+=this.doc.sliceString(to,later.from).replace(/[ \t]+$/,'').replace(/\n$/,'');
+     to=last.to
+   }
+   this.finish(false);
+   this.change(line.from,to,insert,line.from+closed.length+1);
+   this.start(key+1,0);
+   this.refresh()
+ }
  input(edit,converted=false,paste=false,range=null){
    if(this.edit!==edit||active!==this.owner)return;
    const {node,field}=edit;
@@ -1474,6 +1659,7 @@ class Notebook{
      }
    }
    edit.navigating=false;edit.folds=[];
+   if(this.proofCommand(edit,paste))return;
    nbRemoveEmptyExpression(edit);
    nbTrackFragment(edit);
    nbCommentInput(edit);
@@ -1521,6 +1707,7 @@ class Notebook{
    }else{
      const line=this.doc.line(edit.key+1);
      if(line.text!==edit.raw){this.finish(false);this.refresh();return}
+     edit.restoredPhrase=false;
      if(edit.leo||edit.beforePhrase){
        edit.leo=nbLeoChanged(edit.leo,text,nbSelection(node)[1],edit);
        // While the opening verb is only partly written, this remains
@@ -1568,6 +1755,8 @@ class Notebook{
        pasted=node.textContent.slice(Math.min(...caret),Math.max(...caret))
    }
    const range=paste&&!field&&pasted===original?{before:edit.context.explicitOpener?before:before.replace(nbOpener,''),after}:null;
+   if(paste&&!field&&leoArgumentInput()&&/^\s*QED\.\s*$/.test(after)&&
+      (edit.context.inside||nbOpener.test(before)))pasted=pasted.replace(/(?:^|\s+)QED\.\s*$/,'');
    // A copied proof can replace the steps after an existing Proof. opener.
    if(paste&&!field&&/^\s*Proof\.\s*$/i.test(before)&&nbOpener.test(pasted))pasted=pasted.replace(nbOpener,'');
    if(paste&&!field&&(edit.paragraphMode==='latex'&&(!edit.original.trim()||isComment(edit.original))||nbTeXSource(edit.original)!==null||
@@ -1700,7 +1889,12 @@ class Notebook{
    }
    const a=this.doc.line(first+1),b=this.doc.line(first+2);
    const context=nbContext(this.doc,first);
-   const x=nbEditingText(a.text,context),y=nbEditingText(b.text,nbContext(this.doc,first+1));
+   const next=nbContext(this.doc,first+1);
+   const x=nbEditingText(a.text,context),y=nbEditingText(b.text,next);
+   // Joining two steps is fine. Do not join a claim to its opening or
+   // pull ordinary text from below the closing square into a proof.
+   if(nbProofBounds({context,node:{textContent:x}})?.to<x.length||
+      nbProofBounds({context:next,node:{textContent:y}})?.from)return;
    if(x&&y&&(nbTeXSource(a.text)!==null||nbTeXSource(b.text)!==null)){
      this.start(direction<0?first:first+1,direction<0?x.length:0);return
    }
@@ -1771,6 +1965,7 @@ class Notebook{
  }
  keys(e){
    if(e.defaultPrevented||e.isComposing||this.edit?.composing)return;
+   const limits=nbProofSelection(this.edit);
    if(this.selection.keys(e))return;
    if(this.suggestions.keys(e))return;
    const edit=this.edit,mod=e.ctrlKey||e.metaKey;
@@ -1788,6 +1983,19 @@ class Notebook{
      return
    }
    const {key,field,node}=edit;
+   if(limits){
+     const [a,b]=nbSelection(node);
+     const left=limits.from&&b===limits.from&&(e.key==='Backspace'||e.key==='ArrowLeft');
+     const right=limits.to<node.textContent.length&&b===limits.to&&(e.key==='Delete'||e.key==='ArrowRight');
+     if((left||right)&&(a===b||e.shiftKey)&&!e.isComposing){
+       e.preventDefault();
+       if(e.key.startsWith('Arrow')&&!e.shiftKey){
+         const i=this.nextVisibleLine(key,left?-1:1);
+         if(i>=0&&i<this.doc.lines)this.start(i,left?null:0,'navigate')
+       }
+       return
+     }
+   }
    if(e.key==='Escape'){e.preventDefault();this.finish();this.pane.focus({preventScroll:true});return}
    if(e.key==='Enter'){
      e.preventDefault();this.enter(edit,e.shiftKey);return

@@ -86,8 +86,7 @@ def opening_screen(html):
     anchor = " chooseView('source');\n}\n$('#tokens').onmousedown"
     html = replace_once(html, '()=>{load({});editor.focus();if(store.hints!==false)startCompletion(editor)}',
                         'newEditorDocument')
-    html = replace_once(html, anchor, " openManuscriptView();\n"
-                        " if(first)document.getElementById('editorSplash')?.reveal();\n}\n$('#tokens').onmousedown")
+    html = replace_once(html, anchor, " openManuscriptView();\n}\n$('#tokens').onmousedown")
     return replace_once(html, '<script>startADAEditor(ADAEditorModules)</script>',
                         """<script>try{startADAEditor(ADAEditorModules)}catch(error){
  document.getElementById('editorSplash')?.reveal();

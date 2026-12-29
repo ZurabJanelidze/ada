@@ -1,4 +1,4 @@
-"""Leo's end-of-proof mark in the shared manuscript and print compositor."""
+"""Leo's proof and depth marks in the shared manuscript and print compositor."""
 
 
 def install(html, once, *, editor=False):
@@ -18,6 +18,28 @@ def install(html, once, *, editor=False):
      (end.cmd==='qed'||row.paragraph.automatic&&end.easy)
  }
 """ + anchor)
+    # The first visible step owns the opening, including when a proof
+    # begins at a part heading. Preserve titles on named explicit arguments.
+    anchor = ' const proofRanges=new Map();'
+    change(anchor, r""" const proofOpening=squareProofs?'\\adastartproof{}':'\\textit{Proof.} ';
+""" + anchor)
+    point = "   if(row.cmd==='proof'&&!row.depth&&theoremWords.has(rows[i-1]?.cmd)&&"
+    change(point,r"   if(row.cmd==='proof'&&!row.depth&&(theoremWords.has(rows[i-1]?.cmd)||squareProofs&&/^\s*Proof\b/i.test(row.line.text))&&")
+    for body in ('words', 'title'):
+        change(r"(first?'\\textit{Proof.} ':'')+" + body, "(first?proofOpening:'')+" + body)
+    point = '   const first=proofRanges.has(i),row=rows[i];'
+    change(point, point + """
+   if(first&&squareProofs)indent=Math.max(1.5,indent);""")
+    point = r"step=cmd==='proof'&&caption==='Proof.'?'\\textit{Proof.}'"
+    change(point, r"step=cmd==='proof'&&caption==='Proof.'?(squareProofs&&proofRanges.has(i)?' ':'\\textit{Proof.}')")
+    # Dedicated runs keep the shapes independent of font support and
+    # distinguish them from ordinary notation or black squares in comments.
+    point = "       }else if(cmd==='adadest'){"
+    change(point, """       }else if(cmd==='adastartproof'){
+         group();runs.push({leoStart:true})
+       }else if(cmd==='adadepthopen'||cmd==='adadepthclose'){
+         group();runs.push({leoShift:cmd==='adadepthopen'?'open':'close'})
+""" + point)
     anchor = "     const rendered=unit?visible(unit,env,false,0,links(ctx,step.index,text))"
     change(anchor,anchor.replace('const rendered','let rendered'))
     anchor = "     // Render the legacy spelling after resolving references at their source offsets."
@@ -51,8 +73,9 @@ def install(html, once, *, editor=False):
     # Use a separate semantic run for the wiki and its proof badges.
     # In print, reserve space only when composing the very last word.
     change('   for(const run of runs){\n     if(run.tex!==undefined){',
-           '   for(const run of runs){\n     if(run.leoEnd)continue;\n     if(run.tex!==undefined){')
-    change('   return {pad,style}', '''   style.proofEnd=!!b.runs.at(-1)?.leoEnd;
+           '   for(const run of runs){\n     if(run.leoEnd||run.leoStart)continue;\n     if(run.tex!==undefined){')
+    change('   return {pad,style}', '''   style.leoStart=!!b.runs[0]?.leoStart;
+   style.proofEnd=!!b.runs.at(-1)?.leoEnd;
    return {pad,style}''')
     change('   const rows=[];\n   let line,word,space;',
            '''   const rows=[],reserve=style.proofEnd?size*1.35:0;
@@ -72,9 +95,34 @@ def install(html, once, *, editor=False):
        const parts=mathParts(r.img,link,Math.max(size,limit));''')
     change('   commit();end();return rows', '''   if(reserve&&word.parts.length)word.w+=reserve;
    commit();end();
+   if(style.leoStart){
+     if(!rows.length)end(false,true);
+     rows[0].leoStart=true
+   }
    if(reserve&&rows.length)rows.at(-1).proofEnd=reserve;
    return rows''')
-    change('   if(row.display)x+=(ww-row.w)/2;', '''   if(row.proofEnd){
+    anchor = '     if(r.dest!=null)add({dest:String(r.dest),w:0});'
+    change(anchor, """     if(r.leoShift){
+       add({leoShift:r.leoShift,size,w:.56*size});
+       continue
+     }
+""" + anchor)
+    # All dimensions describe the outer ink. An outlined square is
+    # inset by half its stroke so it matches the corresponding solid one.
+    anchor = ' function drawLine(row,x,ww,link){'
+    change(anchor, """ function proofMark(kind,x,baseline,size){
+   const start=kind==='start',side=size*(start?.65:.36),stroke=kind==='close'?size*.045:0;
+   const left=x+(start?0:.1*size)+stroke/2;
+   const top=baseline-(start?side:.43*size)+stroke/2,w=side-stroke;
+   if(paper)paper.proofMark(pg,kind,left,top,w,stroke,baseline,size);
+   else pg.ops.push('q '+(stroke?'0 G '+num(stroke)+' w ':'0 g ')+num(left)+' '+num(H-top-w)+' '+num(w)+' '+num(w)+(stroke?' re S Q':' re f Q'))
+ }
+""" + anchor)
+    change('     if(p.img!=null)drawFormula(p,x,baseline);',
+           """     if(p.leoShift)proofMark(p.leoShift,x,baseline,p.size);
+     else if(p.img!=null)drawFormula(p,x,baseline);""")
+    change('   if(row.display)x+=(ww-row.w)/2;', '''   if(row.leoStart)proofMark('start',L,baseline,bodySize);
+   if(row.proofEnd){
      const side=bodySize*.65,stroke=.6,left=x+ww-side+stroke/2,top=baseline-side+stroke/2;
      if(paper)paper.square(pg,left,top,side-stroke,stroke);
      else pg.ops.push('q 0 G '+num(stroke)+' w '+num(left)+' '+num(H-baseline+stroke/2)+' '+num(side-stroke)+' '+num(side-stroke)+' re S Q')

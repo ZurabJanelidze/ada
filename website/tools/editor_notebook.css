@@ -56,7 +56,8 @@
 #languageView .nbSide[data-current] .nbNumber{font-weight:750;color:var(--green)}
 #languageView .nbLeft button:is(.nbInsert,.nbDelete){opacity:0;pointer-events:none;flex:none;width:13px;height:13px;font:500 13px/1 system-ui;padding:0}
 #languageView .nbLeft:is(:hover,:focus-within,[data-current],[data-hover]) :is(.nbInsert,.nbDelete){opacity:1;pointer-events:auto}
-#languageView .nbRight button.nbRemoveProof{flex:none;width:13px;height:13px;padding:0;color:#74696c}
+#languageView .nbRight button.nbRemoveProof{flex:none;width:16px;height:16px;padding:0;color:#373a40}
+#languageView .nbSide.nbRight button.nbRemoveProof svg{width:14px;height:14px}
 #languageView .nbSide :is(.nbDelete,.nbRemoveProof) svg{display:block;width:10px;height:10px}
 #languageView .nbSide button:is(.nbDelete,.nbRemoveProof):is(:hover,:focus-visible){color:#af1840;background:#ffedf1}
 .nbCoverTools{position:absolute;top:0;left:4px;width:60px;font:500 8px/1.35 system-ui;color:#565462}

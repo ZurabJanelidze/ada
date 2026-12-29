@@ -4,6 +4,7 @@ const assert=(ok,message)=>{if(!ok)throw Error(message)};
 const idle=()=>q('#stopCompute')?.disabled;
 await until(()=>q('#rewriteWithLeo')&&idle()&&!q('#editorSplash'),30000);
 if(q('#autoRecheck').getAttribute('aria-checked')==='true')q('#autoRecheck').click();
+q('#languageMode').value='source';q('#languageMode').dispatchEvent(new Event('change'));
 const cm=q('.cm-content'),view=cm.cmView?.view||cm.cmView?.rootView?.view||cm.cmTile?.root?.view;
 const lines=[
  'Theory 1 (Rewriting).',
@@ -43,11 +44,13 @@ const alternative=choices.find(id=>id==='leo')||choices.find(id=>id!=='original'
 assert(current()==='original','Initial reading should preserve the wording typed');
 choice('original').click();
 const original=reading();
+assert(original.startsWith('■')&&original.endsWith('□')&&!original.includes('Proof.'),'Missing preview boundaries '+original);
 assert(original.includes('Assume')&&q('#applyLeoRewrite').textContent==='Keep wording','Missing original wording '+original);
 press(choice('original'),'ArrowRight');
 assert(selected().dataset.id!=='original','Arrow keys did not change the reading');
 choice(alternative).click();
 const other=reading();
+assert(other.startsWith('■')&&other.endsWith('□'),'Alternative lost proof markers');
 assert(other&&other!==original,'Duplicate or empty preview '+other);
 await close('#cancelLeoRewrite');
 assert(doc()===lines.join('\n')&&initial.eq(view.state.selection.main),'Cancel changed the text or selection');
@@ -69,12 +72,22 @@ const hit='.nbHit[data-line="5"]';
 await until(()=>q(hit),30000);q(hit).click();
 await until(()=>q('.nbType')?.dataset.line==='5');
 const before=q('.nbType').textContent;
-getSelection().setBaseAndExtent(q('.nbType').firstChild,1,q('.nbType').firstChild,4);
+getSelection().setBaseAndExtent(q('.nbType').firstChild,8,q('.nbType').firstChild,11);
 const mac=menu.getAttribute('aria-keyshortcuts').startsWith('Meta');
 press(q('.nbType'),'l',{code:'KeyL',metaKey:mac,ctrlKey:!mac,altKey:true});
 await until(()=>q('#dialog').open&&selected());
 assert(current()==='original'&&reading()===other,'Notebook preview differs');
 await close('#cancelLeoRewrite');
 await until(()=>document.activeElement===q('.nbType'));
-assert(q('.nbType').textContent===before&&getSelection().toString()===before.slice(1,4),'Lost the notebook selection');
-return {choices,preview:true,source:true,notebook:true,idempotent:true,restore:true}
+assert(q('.nbType').textContent===before&&getSelection().toString()===before.slice(8,11),'Lost the notebook selection');
+// An explicit heading and nested argument use different marks. The
+// transcript retains the raw delimiters even after inspecting a preview.
+mode.value='source';mode.dispatchEvent(new Event('change',{bubbles:true}));
+const nested='Proof. Assume P(a). \\+ Suppose P(a). Then P(a). \\- Conclude P(a). QED.';
+const {from,to}=view.state.doc.line(5);
+view.dispatch({changes:{from,to,insert:nested},selection:{anchor:from+8}});
+await open();choice('original').click();
+assert(!reading().includes('Proof.')&&reading().match(/[■▪▫□]/g)?.join('')==='■▪▫□','Wrong nested proof markers '+reading());
+await close('#cancelLeoRewrite');
+assert(view.state.doc.line(5).text===nested,'Preview changed proof markers');
+return {choices,preview:true,source:true,notebook:true,idempotent:true,restore:true,nesting:true}

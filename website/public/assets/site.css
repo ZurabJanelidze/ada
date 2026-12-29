@@ -252,7 +252,9 @@ summary::-webkit-details-marker{display:none}
    last line, with room for them to wrap together in a narrow column. */
 p:has(>.leoProofEnd){display:flow-root}
 .leoProofEnd{float:inline-end;display:inline-flex;align-items:center;text-indent:0;min-height:1lh;margin-inline-start:.6em}
-.leoProofEnd .leoSquare{font:1.1em/1 "Times New Roman",serif}
+.leoProofStart,.leoProofEnd .leoSquare{display:inline-block;font:1.2rem/1 "Times New Roman",serif;color:#000;text-indent:0}
+.leoProofStart{margin-inline-end:.25em}
+.leoShift{display:inline-block;font:1.1em/1 "Times New Roman",serif;color:#000;inline-size:.62em;vertical-align:middle;text-indent:0;text-align:center;text-align-last:center}
 .drawer pre{font:13px/1.7 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;margin:11px 0 0;user-select:text}
 .drawer dl{margin:0}
 .drawer dt{font:14px/1.45 var(--mono);color:var(--blue)}

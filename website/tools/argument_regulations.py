@@ -21,7 +21,7 @@ def install(html, once):
            'function paragraphAt(doc,start,claim,ops,leo=leoArgumentInput()){')
     change('group=paragraphAt(doc,i+1,i,frame.ops)', 'group=paragraphAt(doc,i+1,i,frame.ops,leo)')
     change('group=paragraphAt(doc,i,-1,stack.at(-1).ops)', 'group=paragraphAt(doc,i,-1,stack.at(-1).ops,leo)')
-    change('      (goalLead.test(line.text)||', r"""      (leo&&(leoProofHeading(line.text)||/^\s*(?:Consider\b|Case\b|\\\+|∵)/.test(line.text))||goalLead.test(line.text)||""")
+    change('      (goalLead.test(line.text)||', r"""      (leo&&(leoProofHeading(line.text)||/^\s*(?:Consider\b|Case\b|\\\+|\\subproof(?![\p{L}\p{M}\p{N}_])|∵)/u.test(line.text))||goalLead.test(line.text)||""")
     change('||proofSentences(line.text,false).length>1||implicitProse(doc,i)',
            '||leo||proofSentences(line.text,false).length>1||implicitProse(doc,i)')
     change('if(next>=doc.lines||!explicitProof.test(doc.line(next+1).text.trim()))',

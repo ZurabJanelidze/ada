@@ -1,0 +1,76 @@
+"""Use a single Fitch renderer for in-place and modal readings."""
+from pathlib import Path
+
+
+def install(html, once):
+    def change(old, new):
+        nonlocal html
+        html = once(html, old, new)
+
+    root = Path(__file__)
+    change('</head>', '<style>\n' + root.with_suffix('.css').read_text(encoding='utf-8') + '\n</style>\n</head>')
+    start = 'function buildFitch(view,group,pos){'
+    helpers = '\n'.join(root.with_name(name + '.js').read_text(encoding='utf-8') for name in
+                        ['leo_fitch_languages', 'leo_fitch_search', 'leo_fitch_controls', 'leo_fitch'])
+    change(start, helpers + '\n' + start.replace('pos)', 'pos,range)'))
+    change(' const meta=structure(view.state.doc).rows,scope=stepContext(meta,group);',
+           ' const meta=structure(view.state.doc).rows,scope=group.numbered?meta:stepContext(meta,group);')
+    change(" const title='Fitch proof'+(claim?", " const title=(range?.base?'Fitch subproof':'Fitch proof')+(claim?")
+    change(" const proof=el('div','fitchProof'),entries=[];", """ if(leoArgumentInput())page.append(fitchLegend());
+ const proof=el('div','fitchProof'),entries=[];""")
+    change(" const list=group.steps,depthOf=t=>t.cmd==='qed'?0:t.visibleIn.length;",
+           """ const list=group.steps,depthOf=t=>t.cmd==='qed'?0:Math.max(0,t.visibleIn.length-(range?.base||0));""")
+    change('   if(omitted.has(step))continue;\n   const depth=depthOf(step);',
+           """   if(range&&(at<range.from||at>=range.to)||omitted.has(step))continue;
+   if(step.argumentMarker){
+     if(step.argumentMarker==='close')scopes.length=Math.min(scopes.length,depthOf(step)+1);
+     continue
+   }
+   const depth=depthOf(step);""")
+    change('   entries.push({box,panel,step,at})',"""   const reading=group.numbered?{}:fitchReading(meta,scope,step);
+   entries.push({box,panel,step,at,reading})""")
+    change("   const matches=lastResult?.meta[group.start]?.paragraph===group;",
+           """   const matches=group.numbered?lastResult?.meta===meta:lastResult?.meta[group.start]?.paragraph===group;""")
+    change("     for(const {step,result} of latest[j]?.steps||[])results.set(step.n,result)",
+           """     if(group.numbered)results.set(meta[j].n,latest[j]);
+     else for(const {step,result} of latest[j]?.steps||[])results.set(step.n,result)""")
+    change("""   for(const {box,panel,step,at} of entries){
+     const r=results.get(step.n);""","""   savedReading?.(results,verdict);
+   for(const entry of entries){
+     const {box,panel,step,at}=entry;
+     const r=results.get(step.n);
+     fitchInterpretation(entry,r,verdict);""")
+    change("     box.classList.toggle('invalid',!!r&&['miss','error'].includes(r.status)||step.cmd==='qed'&&verdict?.state==='invalid');", "")
+    change("       fitchReason(panel,group,scope,step,at,results,verdict)", """       if(!r&&verdict?.state==='confirmed'&&!step.comment&&!step.waiting)
+         panel.append(el('strong','fitchRule','Confirmed by the saved proof certificate.'));
+       else fitchReason(panel,group,scope,step,at,results,verdict)""")
+    change('function fitchReason(panel,group,scope,step,at,results,verdict){',
+           'function fitchReason(panel,group,scope,step,at,results,verdict,brief=false){')
+    change(" if(r.provisional)panel.append(el('div','fitchPending',",
+           " if(brief)return;\n if(r.provisional)panel.append(el('div','fitchPending',")
+    change("   if(transcript)panel.append(writtenProof(transcript,r,step.physical,step,true));",
+           "   if(transcript&&!leoArgumentInput())panel.append(writtenProof(transcript,r,step.physical,step,true));")
+    change(" function refresh(){\n   const current=lastResult?.rows[group.claim];",
+           """ const controls=leoArgumentInput()?fitchControls(page,proof,view,group,scope,entries,range):null;
+ const savedReading=controls&&fitchSavedReading(view,group,range,page,entries,refresh);
+ function refresh(){""")
+    change(" }\n page.refreshOrigin=()=>{", """   controls?.(results,verdict);
+   if(range?.base){
+     const lines=entries.map(e=>e.box.querySelector('.fitchLineStatus').dataset.state).filter(s=>s!=='note');
+     const status=lines.includes('invalid')?'invalid':lines.length&&lines.every(x=>x==='confirmed')?'confirmed':'pending';
+     state.textContent=status==='confirmed'?'Confirmed':status==='invalid'?'Error':'Unchecked';
+     state.className='fitchStatus '+status
+   }
+ }
+ page.refreshOrigin=()=>{""")
+    change('   const badge=group.attached?proofCode(snapshot,source,index):',
+           '   const badge=group.attached&&!range?.base?proofCode(snapshot,source,index):')
+    change(' page.refresh=refresh;refresh();return wrapper',""" if(!entries.length||entries.every(e=>e.step.cmd==='qed'))
+   proof.prepend(el('p','fitchTip','No proof steps yet.'));
+ page.refresh=refresh;refresh();return wrapper""")
+    change(" for(const page of editor.dom.querySelectorAll('.fitchPage'))page.refresh()",
+           " for(const page of document.querySelectorAll('#editor .fitchPage, .leoFitchDialog .fitchPage'))page.refresh()")
+    change('   if(update.docChanged||update.selectionSet)chosenProof=null;',
+           """   if(update.docChanged)document.querySelector('.leoFitchDialog[open]')?.close();
+   if(update.docChanged||update.selectionSet)chosenProof=null;""")
+    return html

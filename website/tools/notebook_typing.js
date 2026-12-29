@@ -362,7 +362,8 @@ function nbEntry(text,context={},original='',mode='auto'){
  // Include an unfinished marker while typing so Auto never wraps the
  // list or a subargument in display braces or a comment prefix.
  const argumentEntry=inside&&leoArgumentInput()&&(mode==='auto'||mode==='deductions')&&
-   (/^ *(?:-+|\\(?:[+-]|$)|[∵∴])/.test(plain)||
+   (/^ *(?:-+|[∵∴])/.test(plain)||leoDepthCommand.test(plain.trimStart())||
+    plain.trimStart().startsWith('\\')&&['\\subproof','\\qed'].some(cmd=>cmd.startsWith(plain.trimStart()))||
      !first&&(context.argumentContinuation||context.inside&&!opener&&!isComment(original)&&
        !display&&nbIsExpression(plain,context)));
  const stepLead=inside&&(/^\s*(?:Step(?:\.|\s*:|[ \t]+\d+(?:\.\d+)*\.)|(?:Assumption|Conclusion)\.)/i.test(plain)||
@@ -383,6 +384,9 @@ function nbEntry(text,context={},original='',mode='auto'){
      (raw||mode==='deductions'||existingBare)&&bare;
    return result(formal?plain:'\t'+text,'proof',raw?'raw':plain.trim()?'deductions':'sections',opener[0].trimEnd())
  }
+ // A partial word on the last line must not comment out the paired closing square.
+ if(inside&&leoArgumentInput()&&mode==='auto'&&/(?:^|\s)QED\.\s*$/.test(original)&&
+    /(?:^|\s)QED\.\s*$/.test(text)&&!isComment(original)&&!isComment(text))return result(text,'proof','deductions');
  if(argumentEntry||stepLead&&!first)return result(text,'proof','deductions');
  // In Raw [ADA], keep native brackets and the exact order of the
  // components. A proof step goes directly to the ordinary checker. An
