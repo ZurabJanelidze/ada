@@ -87,6 +87,16 @@ function nbPartLine(doc,i,inverse=false){
  const raw=doc.line(i+1).text;
  const edits=/#\d/.test(raw)?partNumberEdits(doc,i,inverse):[];
  if(!inverse&&(raw.includes('[')||numericStepSyntax.test(raw)))edits.push(...stepLineEdits(doc,i));
+ // Project the first step's source indentation away before supplying
+ // "Proof. ". Keep the original positions for selections and citations.
+ if(!inverse&&(/^[ ]+\S/.test(raw)||nbExtraProofSpace.test(raw))){
+   const context=nbContext(doc,i);
+   if(context.opening)edits.push({from:0,to:raw.length-raw.trimStart().length,value:''});
+   else if(context.explicitOpener||nbProofDraft(raw)){
+     const gap=raw.match(nbExtraProofSpace);
+     if(gap)edits.push({from:gap[1].length,to:gap[0].length,value:' '})
+   }
+ }
  return stepProjection(raw,edits.sort((a,b)=>a.from-b.from))
 }
 // A pasted .ada citation already counts hidden declarations. Project
@@ -480,7 +490,7 @@ class Notebook{
        if(at<0)at=model.blocks.findLastIndex(b=>b.nbFrom!=null)+1;
        const text=this.edit.node.textContent;
        const leo=active.displays.writer==='leo',context=this.edit.context;
-       const proof=leo&&context.inside&&!context.explicitComment;
+       const proof=context.inside&&!context.explicitComment;
        let firstIndent=!leo||model.blocks[at-1]?.kind==='comment';
        if(proof){
          // Enter creates an empty line before it has a printable step.
@@ -497,8 +507,19 @@ class Notebook{
        const block=model.blocks.find(b=>b.nbFrom===region.key);
        if(!block||block.kind!==region.block.kind)return this.refresh();
        // A single-row layout cannot see the paragraph or heading above it.
-       block.firstIndent=region.block.firstIndent;
+       block.firstIndent=region.block.nbFirstIndent??region.block.firstIndent;
        model.blocks=[block];model.nbLine=region
+     }
+     // A new line after a result starts at the text margin, including
+     // after its notes or hidden proof. Leave the choice of paragraph
+     // style open until the author actually starts writing a paragraph.
+     if(Number.isInteger(i)&&!this.edit.context.inside&&!this.edit.context.explicitComment&&
+         'proof'.startsWith(this.edit.node.textContent.trimStart().toLowerCase())&&nbFollowsResult(rows,i,omissions.hidden)){
+       const block=model.blocks.find(b=>b.nbFrom===i);
+       if(block?.kind==='comment'){
+         block.nbFirstIndent=block.firstIndent;
+         block.firstIndent=false
+       }
      }
      const pages=await notebookPaper(model,tick);
      if(!current())return;
@@ -720,6 +741,35 @@ class Notebook{
    this.start(i+1,0);
    this.refresh()
  }
+ deleteProof(r){
+   const doc=this.doc,i=r.key,imports=importSet;
+   const current=()=>notebook===this&&active===this.owner&&this.doc===doc&&importSet===imports;
+   if(!current()||this.edit?.composing||this.places.get(i)?.[0]!==r||
+      this.mapped?.lines!==doc.lines||!batchAvailable())return;
+   const rows=structure(doc).rows,row=rows[i];
+   if(!proofClaim(row))return;
+   const {changes,claims}=allProofDeletions(doc,new Set([i]));
+   if(!changes.length||claims.size!==1||!claims.has(i)){
+     blink('No separate proof could be removed safely.');return
+   }
+   const label=displayNumbering(rows).citation(row,resultLabel(row));
+   showDialog('Delete the proof of '+label+'?');
+   const actions=el('div','headingActions proofActions');
+   const cancel=button('Cancel',null,closeDialog);
+   const remove=button('Delete proof','trash-2',()=>{
+     closeDialog();
+     if(!current()){blink('The manuscript changed. Select the proof again.');return}
+     if(!batchAvailable())return;
+     this.finish(false);
+     // Use the same history, reference updates and verification as the
+     // proof menu. Leave the selection on the surviving statement.
+     editor.dispatch({selection:{anchor:row.line.from},annotations:Transaction.addToHistory.of(false)});
+     if(removeProofSelection(changes))blink('Proof deleted. Undo restores it.')
+   },'batchDanger');
+   actions.append(el('span','grow'),cancel,remove);
+   body.append(el('p','','The statement and its comments will stay in the manuscript. Undo restores the proof.'),actions);
+   cancel.focus()
+ }
  deleteParagraph(r){
    const i=r.key;
    // Page layout can lag a line insertion, a deletion or an undo.
@@ -865,8 +915,13 @@ class Notebook{
        r.left.toggleAttribute('data-current',i===this.edit?.key);
        const tex=nbTeXSource(raw)!==null;
        const comment=!!row.cluster?.title||nbProseLine(raw);
-       const depths=argumentDepths(row);
-       const sig=JSON.stringify([i,row.n,tex,comment,structureValue,code,verdict?.message,reason,phase,cert,proofSeal,score?.key,depths]);
+       const depths=argumentDepths(row)??(leoArgumentInput()&&nbProofDraft(raw)?[1]:undefined);
+       // Hidden observations and inline citations have no proof region
+       // on paper. Resolve the control from the underlying claim instead.
+       const written=claim&&(!!row.proofGroup?.attached||!!(unit?.body.length&&!wholeRequest(view.layout,unit))||
+         !!inlineProofSpans(rows,i)?.length);
+       const removeLabel=written?displayNumbering(rows).citation(row,resultLabel(row)):'';
+       const sig=JSON.stringify([i,row.n,tex,comment,removeLabel,structureValue,code,verdict?.message,reason,phase,cert,proofSeal,score?.key,depths]);
        if(r.signature===sig)continue;
        r.signature=sig;
        r.left.replaceChildren();r.right.replaceChildren();
@@ -902,7 +957,6 @@ class Notebook{
          const label=phase==='searching'?'Searching':'Checking';
          r.right.append(el('span','nbPhase',label+'…'))
        }else if(code){
-         const written=!!row.proofGroup||unit?.body.length&&!wholeRequest(view.layout,unit)||inlineProofStart(rows,i)>=0;
          const short={confirmed:'✓',dependent:'Pending'}[code]||(written?'Confirm':'Find proof');
          const title=[short,proofBadgeLabels[code],verdict?.message].filter(Boolean).join(' · ');
          const b=nbButton(short,title,()=>{
@@ -912,6 +966,12 @@ class Notebook{
          b.dataset.state=code;r.right.append(b)
        }else if(phase==='confirmed'){
          const mark=el('span','nbVerified','✓');mark.title='Verified line '+row.n;r.right.append(mark)
+       }
+       if(removeLabel){
+         const remove=nbButton(null,'Delete proof of '+removeLabel,()=>this.deleteProof(r),'nbRemoveProof');
+         remove.append(icon('trash-2'));
+         remove.onmousedown=e=>e.preventDefault();
+         r.right.append(remove)
        }
        if(cert!=null&&proofSeal)r.right.append(proofUnitBadge(cert,proofSeal));
        if(score){
@@ -1418,6 +1478,15 @@ class Notebook{
    nbTrackFragment(edit);
    nbCommentInput(edit);
    let text=node.textContent;
+   if(!field&&!edit.composing&&!edit.context.explicitComment&&edit.paragraphMode!=='latex'){
+     const gap=text.match(nbExtraProofSpace);
+     if(gap){
+       const [a,b]=nbSelection(node),start=gap[1].length+1;
+       const offset=pos=>pos<=start?pos:start+Math.max(0,pos-gap[0].length);
+       node.textContent=text=gap[1]+' '+text.slice(gap[0].length);
+       nbSelect(node,offset(a),offset(b))
+     }
+   }
    if(!converted&&!edit.composing&&/[\\^_$]/.test(text)){
      const [a,b]=nbSelection(node);
      if(a===b){

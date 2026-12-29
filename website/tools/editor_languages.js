@@ -7,6 +7,26 @@ const languageChoices=[
  ['python','Python','Python commands','file']
 ];
 let languageMode='source',languageJob=null,languageCache=null;
+// Remember the writer's editing surface in this tab. A temporary trip to
+// a translation or a source-only tool does not change that choice.
+let manuscriptView=new URLSearchParams(location.search).get('view')==='source'?'source':'notebook';
+function selectLanguage(mode){
+ if(mode==='source'||mode==='notebook')manuscriptView=mode;
+ setLanguage(mode)
+}
+function openManuscriptView(){
+ if(output.open)output.close();
+ // A synchronous first load precedes the toolbar's setup microtask. Later
+ // loads must replace the old notebook even when its mode is unchanged.
+ if(!$('#languageMode'))queueMicrotask(()=>setLanguage(manuscriptView,true));
+ else setLanguage(manuscriptView,true)
+}
+function newEditorDocument(){
+ load({});
+ if(notebook){notebook.go(0);return}
+ editor.focus();
+ if(store.hints!==false)startCompletion(editor)
+}
 function badgeControls(){
  function toggle(id,label,detail){
    const b=button(label,null,null);
@@ -48,15 +68,15 @@ function languageControls(toolbar){
  const copy=button('Copy','copy',()=>copySourceProof(languageCache?.copy||'',
    languageMode==='python'?'Copy Python proof':'Copy statement'));
  copy.id='copyLanguage';copy.disabled=true;
- const back=button('Edit source','square-pen',()=>setLanguage('source'));
+ const back=button('Edit source','square-pen',()=>selectLanguage('source'));
  back.id='editLanguage';back.title='Return to editable source';
  title.replaceChildren(select);
  title.after(notebookTools());
  title.after(el('span','languageReadOnly','Read only'),copy,back);
- select.onchange=()=>setLanguage(select.value);
+ select.onchange=()=>selectLanguage(select.value);
  return languageChoices.map(([mode,short,long,glyph])=>{
    select.add(new Option(short,mode));
-   const b=button(long,glyph,()=>setLanguage(mode),'languageOption');
+   const b=button(long,glyph,()=>selectLanguage(mode),'languageOption');
    b.dataset.language=mode;b.setAttribute('aria-pressed',String(mode==='source'));
    return b
  })

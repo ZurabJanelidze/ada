@@ -56,8 +56,9 @@
 #languageView .nbSide[data-current] .nbNumber{font-weight:750;color:var(--green)}
 #languageView .nbLeft button:is(.nbInsert,.nbDelete){opacity:0;pointer-events:none;flex:none;width:13px;height:13px;font:500 13px/1 system-ui;padding:0}
 #languageView .nbLeft:is(:hover,:focus-within,[data-current],[data-hover]) :is(.nbInsert,.nbDelete){opacity:1;pointer-events:auto}
-#languageView .nbLeft .nbDelete svg{display:block;width:10px;height:10px}
-#languageView .nbLeft button.nbDelete:is(:hover,:focus-visible){color:#af1840;background:#ffedf1}
+#languageView .nbRight button.nbRemoveProof{flex:none;width:13px;height:13px;padding:0;color:#74696c}
+#languageView .nbSide :is(.nbDelete,.nbRemoveProof) svg{display:block;width:10px;height:10px}
+#languageView .nbSide button:is(.nbDelete,.nbRemoveProof):is(:hover,:focus-visible){color:#af1840;background:#ffedf1}
 .nbCoverTools{position:absolute;top:0;left:4px;width:60px;font:500 8px/1.35 system-ui;color:#565462}
 #languageView .nbCoverTools button[data-current]{color:var(--green);font-weight:750}
 #languageView .nbAdd{position:absolute;left:9px;width:54px;justify-content:end;padding:3px 4px;font:600 8px/1.3 system-ui;color:var(--green)}

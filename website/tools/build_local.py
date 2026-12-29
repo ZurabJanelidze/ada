@@ -84,8 +84,6 @@ def workspace(html):
     html = once(html, 'const examples=[', r"""const examples=[
  {title:'Transitivity',desc:'Use Find proof to derive the last statement from the three axioms.',
  source:'Theory 1 (Transitivity).\nFormulators 1.1. R(,), a, b, c.\nAxiom 1.2 (Transitivity). For any x, y, z, if R(x,y) and R(y,z) then R(x,z).\nAxiom 1.3. R(a,b).\nAxiom 1.4. R(b,c).\nTheorem 1.5. R(a,c).'},""")
-    html = once(html, '()=>{load({});editor.focus();if(store.hints!==false)startCompletion(editor)}',
-                'newLocalDocument')
     # All other editor declarations remain synchronous after the initial read.
     html = once(html, '"use strict";function startADAEditor(', '"use strict";async function startADAEditor(')
     html = once(html, 'try{startADAEditor(ADAEditorModules)}catch(error){',

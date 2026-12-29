@@ -149,6 +149,25 @@ function notebookWrite(text,originalLine=''){
 // same opener when writing in Notebook. Store only the deduction sentences so
 // the source parser, citations, checker and PDF keep their ordinary meanings.
 const nbOpener=/^\s*Proof\.\s*/i;
+const nbExtraProofSpace=/^([ \t]*Proof\.)[ \t\u00a0]{2,}/i;
+// Before the first deduction, the opener is stored as a tab-prefixed
+// draft. A # comment quoting exactly the same words is ordinary prose.
+function nbProofDraft(line){
+ return tabComment.test(line)&&nbOpener.test(line)
+}
+function nbFollowsResult(rows,i,hidden){
+ for(let j=i-1;j>=0;j--){
+   const row=rows[j];
+   if(hidden.has(row))continue;
+   if(row.cluster)return false;
+   if(row.line.text.trim()&&!isComment(row.line.text))
+     return proofClaim(row)||row.cmd==='conjecture'
+ }
+ return false
+}
+function nbFirstProofRow(group){
+ return group?.steps.find(s=>!s.comment||s.announcement||s.sectionMarker&&!s.sectionMarker.closing)?.physical
+}
 function nbContinuedArgument(text){
  return leoArgumentInput()&&/[,;:]\s*$/.test(text)
 }
@@ -157,13 +176,13 @@ function nbContext(doc,i){
  const group=row?.paragraph;
  // A goal announcement or part title can carry the first "Proof." even
  // though neither is a deduction. Later paragraphs resume without it.
- const first=group?.steps.find(s=>!s.comment||s.announcement||s.sectionMarker&&!s.sectionMarker.closing)?.physical;
+ const first=nbFirstProofRow(group);
  const explicitOpener=row.steps?.[0]?.argumentMarker==='header';
  const opening=group?.attached&&first===i&&!row.cluster&&!explicitOpener;
  let ongoing=group&&first!=null&&first<=i;
  // A trailing part heading or blank before the next theorem can still be
  // outside the parser's range while typing its first deduction.
- if(!ongoing){
+ if(!group){
    let part=false;
    for(let j=i-1;j>=0;j--){
      const p=rows[j],line=p.line.text;

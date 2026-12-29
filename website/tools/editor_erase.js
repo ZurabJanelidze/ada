@@ -53,7 +53,10 @@ function proofExtents(rows,onlyClaims){
    if(!proofClaim(r)||onlyClaims&&!onlyClaims.has(i))continue;
    const g=r.proofGroup;
    if(g?.attached){
-     for(let j=g.start;j<=g.end;j++){
+     // Leading notes belong to the statement. Keep them visible even
+     // when the observation's following proof is hidden.
+     const first=g.steps.find(s=>!s.comment||s.announcement||s.sectionMarker)?.physical??g.start;
+     for(let j=first;j<=g.end;j++){
        // A missing QED can make the reader include the next vocabulary
        // declaration. Never erase it or assume the text after it is proof.
        if(!g.closed&&rows[j].steps[0]?.cmd==='notation')break;
@@ -105,6 +108,15 @@ function proofExtents(rows,onlyClaims){
 function allProofDeletions(doc,onlyClaims=null){
  const rows=structure(doc).rows;
  const {removed,claims,skipped,changes}=proofExtents(rows,onlyClaims);
+ // Two claims can point at the same explicit argument. In a partial
+ // deletion remove only the selected links while another still needs it.
+ if(onlyClaims&&removed.size)for(const [i,row] of rows.entries()){
+   if(row.cmd!=='prooflink'||removed.has(i))continue;
+   const target=referenceSites(rows,i)[1]?.target;
+   if(!target||target.prefix||!removed.has(target.index))continue;
+   const argument=rows[target.index];
+   if(argument.cmd==='proof')for(let j=target.index;j<=argument.end;j++)removed.delete(j)
+ }
  // Paragraphs include their own headings, even before the first deduction.
  // The explicit proof layout lists only formal lines, so use its matched
  // QED to include local section markers without crossing into the theory.
@@ -113,7 +125,7 @@ function allProofDeletions(doc,onlyClaims=null){
    const selected=removed.has(i);
    if(!selected&&i>=explicitEnd)continue;
    if(selected&&r.cmd==='proof')explicitEnd=Math.max(explicitEnd,r.end);
-   const marker=clusterMarker(r.line.text);
+   const marker=clusterMarker(r.line.text,true);
    if(!marker&&(!selected||!r.line.text.trim()||isComment(r.line.text)))continue;
    // Preserve ordinary notes, but never turn a deleted heading into a note.
    const notes=!marker&&r.steps?.filter(s=>s.comment).map(s=>s.raw);

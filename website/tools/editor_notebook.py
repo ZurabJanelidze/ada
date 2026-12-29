@@ -133,6 +133,17 @@ def notebook_editor(html, once, online=False):
      }
      lines.push('\\adastep{0}{'+text.trim()+'}');
      return
+   }
+   if(notebook&&nbProofDraft(row.line.text)){
+     const text=row.line.text.trim(),opener=text.match(nbOpener)[0];
+     lines.push('\\adaproofstep{1.5}{\\textit{'+plain(opener.trim())+'} '+commentText(text.slice(opener.length),i)+'}');
+     return
+   }
+   // A comment inserted between a claim and its first step is still
+   // theory prose, even after the parser attaches the following proof.
+   if(notebook&&row.paragraph?.attached&&/^ *#/.test(row.line.text)&&!row.cluster&&i<nbFirstProofRow(row.paragraph)){
+     commentLine(nbCommentBody(row.line.text),i);
+     return
    }""")
     for module in ('expression_model', 'expression_target', 'expression_graph', 'expression_tree'):
         js += '\n' + path.with_name(module + '.js').read_text(encoding='utf-8')

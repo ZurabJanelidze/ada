@@ -11,8 +11,19 @@ def install(html, once):
            "const model={blocks,leoSpacing:active.displays.writer==='leo',generated,title:name,")
     anchor = '   style.proofEnd=!!b.runs.at(-1)?.leoEnd;'
     change(anchor, anchor + """
+   style.proofStart=(b.kind==='proof'||b.kind==='proofHeading')&&b.runs[0]?.italic&&b.runs[0].text==='Proof.';
    style.leo=model.leoSpacing&&style.autoDisplay&&style.justify;
    style.leoLabels=style.leo&&b.kind!=='comment';""")
+    # The space after the italic proof heading is one word space.
+    # Only gaps in the body participate in fitting and justification.
+    change('     if(line.w&&space){insert({gap:true,w:space});line.spaces++}',
+           '''     if(line.w&&space){
+       const fixed=style.proofStart&&!rows.length&&line.parts.length===1;
+       insert({gap:true,fixed,w:space});
+       if(!fixed)line.spaces++
+     }''')
+    change('     if(p.gap){x+=p.w+row.extra;continue}',
+           '     if(p.gap){x+=p.w+(p.fixed?0:row.extra);continue}')
     # Short last lines stay ragged. Never stretch the gap before a proof
     # square: only the preceding words may share the spare measure.
     change('     line.extra=style.justify&&justify&&spread>0&&spread<=size*.34?spread:0;',
@@ -44,8 +55,8 @@ def install(html, once):
      if(!style.leo||line.tight||!line.w||width>Math.min(size*14,maxWidth*.38)||
         over<=0||over>Math.min(size*.7,maxWidth*.02))return false;
      const ordinary=w=>w>=.2*size&&w<.5*size;
-     const gaps=line.parts.filter(p=>p.gap&&ordinary(p.w));
-     const pending=ordinary(space),count=gaps.length+Number(pending);
+     const gaps=line.parts.filter(p=>p.gap&&!p.fixed&&ordinary(p.w));
+     const pending=ordinary(space)&&!(style.proofStart&&!rows.length&&line.parts.length===1),count=gaps.length+Number(pending);
      if(count<2||over>size*.05*count)return false;
      const amount=over/count;
      for(const p of gaps)p.w-=amount;
@@ -106,11 +117,11 @@ def install(html, once):
      const pending=space;
      line.parts=parts.slice(0,cut);
      line.w=line.parts.reduce((sum,p)=>sum+p.w,0);
-     line.spaces=line.parts.filter(p=>p.gap).length;
+     line.spaces=line.parts.filter(p=>p.gap&&!p.fixed).length;
      end(true);
      for(const part of parts.slice(cut+1)){
        insert(part);
-       if(part.gap)line.spaces++
+       if(part.gap&&!part.fixed)line.spaces++
      }
      space=pending;
      return true

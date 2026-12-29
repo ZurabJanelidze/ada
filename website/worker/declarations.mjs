@@ -838,7 +838,10 @@ function leoArgumentRow(row,group,items){
    }else if(!depths.length&&!item.comment)depths.push(depth)
  }
  group.argumentDepth=depth;
- if(!items.length&&!row.line.text.trim())depths.push(depth);
+ // The parser also groups leading comments and blanks with the later
+ // proof. Only show depth once its first step or header has been reached.
+ if(!items.length&&!row.line.text.trim()&&(!group.attached||group.steps.some(s=>!s.comment||s.announcement)))
+   depths.push(depth);
  if(depths.length)row.argumentDepths=depths;
  if(markers.length)row.argumentMarkers=markers
 }

@@ -4,10 +4,6 @@ function inheritLocalDraft(d){
  const file=new File([theoryFile(d)],sourceName(d),{type:'text/plain'});
  readFolder([file],true).catch(error=>blink(error.message))
 }
-function newLocalDocument(){
- load({});editor.focus();
- if(store.hints!==false)startCompletion(editor)
-}
 function localTools(){
  const saves=$('#editorHeader .documentActions');
  const drafts=button('Local drafts','history',openDrafts);
@@ -16,7 +12,7 @@ function localTools(){
  const open=button('Open .ada','folder-open',chooseTheoryFile);
  open.id='localOpen';open.title='Open a theory from this device';
  open.setAttribute('aria-label','Open .ada');
- const fresh=button('New','file-plus',newLocalDocument);
+ const fresh=button('New','file-plus',newEditorDocument);
  fresh.id='localNew';fresh.title='Start a new document';
  fresh.setAttribute('aria-label','New document');
  saves.prepend(drafts,fresh,open);

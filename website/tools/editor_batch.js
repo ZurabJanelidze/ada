@@ -82,6 +82,26 @@ function proofGroupMark(code){
 function proofQuantity(n){
  return n+(n===1?' proof':' proofs')
 }
+function removeProofSelection(changes,all=false){
+ // One transaction, including folded proofs, preserves the undo boundary.
+ const tr=proofBatchEdit(changes,'proofs.remove');
+ if(!tr.docChanged){blink('No proofs were removed. The manuscript is unchanged.');return}
+ commitProofBatch(tr);
+ const next=currentProofView();
+ clearTimeout(proofRefreshTimer);
+ localBase=checkedMemory=null;
+ resetProofOutput();
+ if(next){
+   if(all&&!next.generated?.size&&
+      !next.layout.units.some(u=>u.body.length||isSearch(u.kind)||u.kind==='proof')){
+     const bare=newProofView(next.layout);
+     setProofView(bare)
+   }
+   showProofView(currentProofView(),true);save()
+ }
+ setVerification();busy(false);
+ return true
+}
 async function confirmProofDeletion(){
  if(!batchAvailable())return;
  const doc=editor.state.doc,owner=active,imports=importSet;
@@ -166,23 +186,7 @@ async function confirmProofDeletion(){
      if(!changes.length||actual.size!==selected.size||[...actual].some(i=>!selected.has(i))){
        blink('The selection changed. No proofs were removed.');return
      }
-     // One transaction, including folded proofs, preserves the undo boundary.
-     const tr=proofBatchEdit(changes,'proofs.remove');
-     if(!tr.docChanged){blink('No proofs were removed. The manuscript is unchanged.');return}
-     commitProofBatch(tr);
-     const next=currentProofView();
-     clearTimeout(proofRefreshTimer);
-     localBase=checkedMemory=null;
-     resetProofOutput();
-     if(next){
-       if(selected.size===claims.size&&!skipped&&!next.generated?.size&&
-          !next.layout.units.some(u=>u.body.length||isSearch(u.kind)||u.kind==='proof')){
-         const bare=newProofView(next.layout);
-         setProofView(bare)
-       }
-       showProofView(currentProofView(),true);save()
-     }
-     setVerification();busy(false);
+     if(!removeProofSelection(changes,selected.size===claims.size&&!skipped))return;
      blink('Selection deleted. Undo restores it.')
    }
  }

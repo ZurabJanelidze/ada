@@ -208,6 +208,7 @@ function inspectSnapshot() {
       'tools/argument_ui.js','tools/argument_ui.css','tools/argument_ui.py','tools/argument_display.py','tools/leo_rewrite.js',
       'tests/argument-regulations.test.mjs','tests/editor_argument_expressions.py','tests/editor-argument-display.js',
       'tests/editor-argument-ui.js','tests/editor-argument-rewrite.js','tests/editor-notebook-wordmark.js',
+      'tests/editor-notebook-proof-start.js','tests/editor-notebook-remove-proof.js','tests/editor-notebook-default.js',
       'tools/conjunction_plan.py','tools/grouped_conjunction.py','tests/editor_grouped_conjunction.py',
       'tools/paragraph_indent.py','tests/editor-paragraph-indent.js',
       'tests/editor-leo-settings.js','tests/editor-leo-law.js','tests/editor-reference-preview.js',
