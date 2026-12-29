@@ -9,7 +9,7 @@ function leoFitchRange(group,row,ordinal){
  for(;to<group.steps.length;to++){
    const s=group.steps[to];
    if(s.argumentMarker==='open')depth++;
-   if(s.argumentMarker==='close'&&!--depth||s.cmd==='qed')break
+   if((s.argumentMarker==='close'||s.closesMarker)&&!--depth||s.cmd==='qed')break
  }
  return {from,to,base:mark.visibleIn.length}
 }

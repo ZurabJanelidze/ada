@@ -11,7 +11,7 @@ function leoFitchCommands(plan,group,range){
  const nested=range?.from>0&&steps[range.from-1]?.argumentMarker==='open';
  const from=nested?at(steps[range.from-1]).at:block?.begin??plan.map[start].at;
  const closing=nested&&steps[range.to];
- const to=closing?at(closing).at+Number(closing.argumentMarker==='close'):
+ const to=closing?at(closing).at+Number(closing.argumentMarker==='close'||!!closing.closesMarker):
    nested?plan.map[end].at+1:(block?.link??plan.map[end].implicitClose??plan.map[end].at)+1;
  const lines=[];
  for(const step of steps.slice(range?.from??0,range?.to)){

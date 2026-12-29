@@ -192,6 +192,15 @@ afterSearchToggle.onclick=()=>{
                 '''   sent=null;received=null;
    if(done.single){runOneProof(done.single);return}
    if(done.proposal)''')
+    # Filling an ellipsis edits the draft before finishResult reaches
+    # localSave. Keep the just-checked base so only the changed conclusions
+    # and their dependents need checking again.
+    fill_edit = " editor.dispatch({changes:edits,userEvent:'input.subproof',annotations:Transaction.time.of(0)});"
+    html = once(html, fill_edit, """ if(m.localRaw){
+   m.localLayout??=localLayout(done.meta,checkingPlan({meta:done.meta}));
+   localSave(m)
+ }
+""" + fill_edit)
     html = once(html, '   if(!m.importError&&fillSubproofResults(done,m))return;',
                 '   if(!done.single&&!m.importError&&fillSubproofResults(done,m))return;')
     html = once(html, ' }else if(!m.importError){\n   const batch=done.fullCheck',

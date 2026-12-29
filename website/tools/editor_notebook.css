@@ -56,9 +56,15 @@
 #languageView .nbSide[data-current] .nbNumber{font-weight:750;color:var(--green)}
 #languageView .nbLeft button:is(.nbInsert,.nbDelete){opacity:0;pointer-events:none;flex:none;width:13px;height:13px;font:500 13px/1 system-ui;padding:0}
 #languageView .nbLeft:is(:hover,:focus-within,[data-current],[data-hover]) :is(.nbInsert,.nbDelete){opacity:1;pointer-events:auto}
-#languageView .nbRight button.nbRemoveProof{flex:none;width:16px;height:16px;padding:0;color:#373a40}
-#languageView .nbSide.nbRight button.nbRemoveProof svg{width:14px;height:14px}
-#languageView .nbSide :is(.nbDelete,.nbRemoveProof) svg{display:block;width:10px;height:10px}
+#languageView .nbLeft .nbDelete svg{display:block;width:10px;height:10px}
+/* Keep the verdict in place. Bridge the gap between the text and the
+   margin so the pointer can reach the icon without a flash. */
+.nbPaper .nbRight:has(.nbRemoveProof)::before{content:"";position:absolute;right:100%;top:0;width:8px;height:16px}
+.nbPaper .nbRight:has(.nbTheoryScore)::before{width:4px}
+#languageView .nbRight button.nbRemoveProof{flex:none;width:16px;height:16px;padding:0;color:#575565;opacity:0;pointer-events:none}
+#languageView .nbRight:is(:hover,:focus-within,[data-current],[data-hover]) button.nbRemoveProof{opacity:1;pointer-events:auto}
+#languageView .nbRight .nbRemoveProof svg{display:block;width:15px;height:15px}
+#languageView .nbRight .nbRemoveProof svg path{color:#ab2850}
 #languageView .nbSide button:is(.nbDelete,.nbRemoveProof):is(:hover,:focus-visible){color:#af1840;background:#ffedf1}
 .nbCoverTools{position:absolute;top:0;left:4px;width:60px;font:500 8px/1.35 system-ui;color:#565462}
 #languageView .nbCoverTools button[data-current]{color:var(--green);font-weight:750}

@@ -211,7 +211,7 @@ function inspectSnapshot() {
       'tests/editor-notebook-proof-start.js','tests/editor-notebook-remove-proof.js','tests/editor-notebook-default.js',
       'tests/editor-notebook-depth-aliases.js','tests/editor-notebook-splash.js','tests/editor-notebook-blank-qed.js',
       'tests/editor-notebook-reading-warning.js','tests/editor-leo-authored.js',
-      'tests/editor-notebook-proof-commands.js','tests/editor-argument-proof-commands.js','tests/editor-notebook-fitch-squares.js',
+      'tests/editor-notebook-proof-commands.js','tests/editor-notebook-empty-lines.js','tests/editor-notebook-this-shows.js','tests/editor-argument-proof-commands.js','tests/editor-notebook-fitch-squares.js',
       'tools/leo_fitch.js','tools/leo_fitch.css','tools/leo_fitch.py','tests/editor-notebook-fitch-views.js',
       'tools/leo_fitch_languages.js','tools/leo_fitch_search.js','tools/leo_fitch_controls.js',
       'tools/conjunction_plan.py','tools/grouped_conjunction.py','tests/editor_grouped_conjunction.py',

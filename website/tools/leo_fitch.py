@@ -44,6 +44,13 @@ def install(html, once):
     change("       fitchReason(panel,group,scope,step,at,results,verdict)", """       if(!r&&verdict?.state==='confirmed'&&!step.comment&&!step.waiting)
          panel.append(el('strong','fitchRule','Confirmed by the saved proof certificate.'));
        else fitchReason(panel,group,scope,step,at,results,verdict)""")
+    change("""   const entry=list[step.path.at(-1)-1],range=entry?num(entry)+(last&&last!==entry?' through '+num(last):''):'the preceding steps';
+   explain('Subproof conclusion','Closes the subproof from '+range+' and discharges its local assumptions.')""",
+           """   const start=step.path.at(-1)-1;
+   const first=start>=0&&list.slice(start,at).find(s=>!s.comment&&s.stamp);
+   const from=first&&num(first),to=last&&list.indexOf(last)>=start&&num(last);
+   const range=from?' from '+from+(to&&to!==from?' through '+to:''):'';
+   explain('Subproof conclusion','Closes the subproof'+range+' and discharges its local assumptions.')""")
     change('function fitchReason(panel,group,scope,step,at,results,verdict){',
            'function fitchReason(panel,group,scope,step,at,results,verdict,brief=false){')
     change(" if(r.provisional)panel.append(el('div','fitchPending',",

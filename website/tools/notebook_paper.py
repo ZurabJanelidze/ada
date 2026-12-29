@@ -105,6 +105,15 @@ def paper_patch(html, once):
     # index, references, running heads, graphs and contents remain print matter.
     change(' for(const [i,b] of blocks.entries()){',''' for(const [i,b] of blocks.entries()){
    if(paper)paper.scope(Number.isInteger(b.nbFrom)&&!b.plate?b:null);''')
+    # Leading blank lines should sit above the first theory heading rather
+    # than force a page break just before it. Retain normal overflow pages.
+    change(" await tick(.71,'Laying out the manuscript',true);",
+           """ const firstContent=paper?blocks.findIndex(b=>!b.nbBlank):0;
+ await tick(.71,'Laying out the manuscript',true);""")
+    change("     page(main,'opening',91);", """     if(paper&&i===firstContent&&i>0&&pg&&y+95<B){
+       pg.kind='opening';pg.chapter=chapter;pg.section=section;
+       y+=Math.max(10,91-T)
+     }else page(main,'opening',91);""")
     change('     mark(b.id,0);mark(headings.get(b),0);','''     mark(b.id,0);mark(headings.get(b),0);
      if(paper&&b.label)paper.line(pg,L,y-10,C,15,b.label.startsWith('Theory')?20:bodySize,y);''')
     change(' if(!main.length)throw Error("Add some text to the document before exporting.");',''' if(paper){

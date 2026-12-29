@@ -811,6 +811,9 @@ function leoArgumentStarter(text){
 function leoProofHeading(text){
  return /^\s*Proof\.(?:\s|$)/.test(text)
 }
+// Leo uses this particular phrase to report the conclusion of a
+// subargument. Recognise the whole lead before the generic "This" request.
+const leoRecapLead=/^\s*(This\s+shows\s+that)\b/;
 const leoDepthCommand=/^\\(?:[+-]|(?:subproof|qed)(?![\p{L}\p{M}\p{N}_]))/u;
 function leoArgumentFragments(text,hardBreak){
  // A protected closing square still terminates the paragraph while
@@ -867,9 +870,10 @@ function leoDepthAt(rows,i,left){
    if(group?row.paragraph!==group:row.paragraph?.closed||!row.paragraph&&row.line.text.trim()&&!isComment(row.line.text))break;
    if(row.argumentDepths?.length){depth=row.argumentDepths.at(-1);break}
  }
- for(const part of leoArgumentFragments(left,true)){
+ for(const [j,part] of leoArgumentFragments(left,true).entries()){
    if(part.argumentMarker==='open')depth++;
-   if(part.argumentMarker==='close')depth=Math.max(1,depth-1)
+   if(part.argumentMarker==='close'||rows[i]?.steps?.[j]?.closesMarker&&part.complete&&part.text===rows[i].steps[j].raw)
+     depth=Math.max(1,depth-1)
  }
  return depth
 }
@@ -943,12 +947,16 @@ function leoArgumentEntries(parts){
 function leoArgumentRow(row,group,items){
  const from=row.line.from,depths=[],markers=[];
  let depth=group.argumentDepth||1;
- for(const item of items){
+ for(const [j,item] of items.entries()){
    if(item.bullet)markers.push({from:from+item.from,to:from+item.from+item.bullet+1,kind:'bullet',level:item.bullet});
    if(item.argumentMarker&&item.argumentMarker!=='header'){
      depth=Math.max(1,depth+(item.argumentMarker==='open'?1:-1));
      markers.push({from:from+item.from,to:from+item.to,kind:item.argumentMarker,level:depth});
      depths.push(depth)
+   }else if(row.steps[j]?.closesMarker){
+     // A verbal discharge changes the same depth as a hollow square.
+     // Leave the author's sentence intact instead of inserting a glyph.
+     depth=Math.max(1,depth-1);depths.push(depth)
    }else if(!depths.length&&!item.comment)depths.push(depth)
  }
  group.argumentDepth=depth;
@@ -976,6 +984,16 @@ function leoArgumentPhrase(masked,group,item){
  }
  const normal=(lead,tail)=>({role,phrase:lead+' '+tail});
  if(role){
+   const recap=masked.match(leoRecapLead);
+   if(recap){
+     // After an explicit exit the inference is already in the current
+     // scope. Check it directly without discharging the next outer level.
+     if(group.levels.length&&group.steps.findLast(s=>!s.comment)?.argumentMarker!=='close')
+       return {role,discharge:recap};
+     const tail=masked.slice(recap[0].length).replace(/^\s*:?\s*/,'');
+     if(/^(?:\.{3}|…\.?)$/.test(tail))return {role,error:'There is no open subproof to close with “This shows that”.'};
+     return normal('Conclude',tail)
+   }
    // These are the inverse templates of the alternative readings. A
    // direct deduction stays distinct from a request to find a proof.
    const by=/^By (.+?), (?:we obtain|it follows that) (.+)$/.exec(text);
@@ -1045,7 +1063,7 @@ function proofSentences(text,hardBreak,regulations=false){
    }
    if(c==='('||c==='['||c==='{')level++;
    if(c===')'||c===']'||c==='}')level=Math.max(0,level-1);
-   if(c==='…'&&!level&&text[p+1]!=='.'&&closeLead.test(text.slice(start,p))&&
+   if(c==='…'&&!level&&text[p+1]!=='.'&&(closeLead.test(text.slice(start,p))||regulations&&leoRecapLead.test(text.slice(start,p)))&&
       (p+1===text.length||/\s/.test(text[p+1]))){add(p+1,true);continue}
    if(c!=='.'||level)continue;
    const header=text.slice(start,p+1).trim().replace(nextLead,'');
@@ -1191,7 +1209,7 @@ function paragraphAt(doc,start,claim,ops,leo=leoArgumentInput()){
    leoArgumentEntries(parts);
    manualDepth=parts.some(row=>row.some(s=>s.argumentMarker));
    legacyDepth=!manualDepth&&parts.some(row=>row.some(s=>!s.comment&&
-     (closeLead.test(s.text)||nextLead.test(s.text)||siblingLead.test(s.text)||/^(?:\[[\d.]+\]\s*)?Let\b/i.test(s.text))))
+     (closeLead.test(s.text)||leoRecapLead.test(s.text)||nextLead.test(s.text)||siblingLead.test(s.text)||/^(?:\[[\d.]+\]\s*)?Let\b/i.test(s.text))))
  }
  return {start,end,claim,closed,automatic,parts,ops,leo,manualDepth,legacyDepth,steps:[],levels:[],seq:0,headings:0,attached:claim>=0,interrupted:!closed&&end<doc.lines-1}
 }
@@ -2310,8 +2328,8 @@ function newStep(group,item,physical,ops){
  const letter=combinedLet||letText.match(/^(?:Now\s+)?Let\s+(.+?)\s+be\s+(?:arbitrary|such\s+that(?:\s+|(?=:))(.+))$/i);
  const shortLet=!letter&&!/\s+be(?:\s+such(?:\s+that)?)?$/i.test(letText)&&letText.match(/^(?:Now\s+(?:let|assume)|Let)\s+(.+)$/i);
  const extra=raw.match(/^\s*(?:Assume\s+(?:furthermore|further|moreover)\b|Suppose\b(?:\s+that\b)?)\s*,?\s*/i);
- const shown=raw.match(closeLead);
- const closeLabel=shown&&closePhrases.find(p=>commandKey(p)===commandKey(shown[1]));
+ const shown=regulation?.discharge||raw.match(closeLead);
+ const closeLabel=regulation?.discharge?'This shows that':shown&&closePhrases.find(p=>commandKey(p)===commandKey(shown[1]));
  const replaceLead=(match,word)=>{raw=word+raw.slice(match[0].length);offset=word.length-match[0].length};
  const choice=!item.comment&&raw.match(choiceLead);
  const rest=!item.comment&&raw.match(restLead);
@@ -2434,6 +2452,8 @@ function newStep(group,item,physical,ops){
  if(group.leo){
    step.argumentInput=true;
    if(item.argumentMarker)step.argumentMarker=item.argumentMarker;
+   else if(close&&path.length>levels.length&&group.steps[path.at(-1)-1]?.argumentMarker==='open')
+     step.closesMarker=true;
    if(item.argumentList||item.argumentContinuation||regulation?.phrase&&
       !/^(?:Assume|Suppose|Let|Conclude)\b/.test(item.text))step.argumentProse=true;
  }
@@ -2465,7 +2485,6 @@ function addProofRow(group,line,frame,root,section,maxDigits,closed,depth,rows){
  r.proofClusters=group.clusters;
  if(reserveStart.test(line.text))reservePatterns(r,group);
  const items=group.parts[i-group.start];
- if(group.leo)leoArgumentRow(r,group,items);
  for(const item of items){
    if(item.argumentContinuation||item.argumentMarker==='header'){
      const prior=group.steps.at(-1);
@@ -2491,6 +2510,7 @@ function addProofRow(group,line,frame,root,section,maxDigits,closed,depth,rows){
      if(words.length)group.ops=[...new Set([...group.ops,...words])]
    }
  }
+ if(group.leo)leoArgumentRow(r,group,items);
  r.cursor={top:{...frame},root,closed,section,maxDigits:Math.max(maxDigits,n.length)};
  rows.push(r);
  if(i===group.end){

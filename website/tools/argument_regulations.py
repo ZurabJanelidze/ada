@@ -13,6 +13,8 @@ def install(html, once):
     change(r"   if(p+1<text.length&&!/\s/.test(text[p+1])){",
            r'''   if(p+1<text.length&&!/\s/.test(text[p+1])&&
        !(regulations&&(/[\])}⟩]/.test(text[p-1])||leoStarter(text.slice(p+1))))) {''')
+    change("text[p+1]!=='.'&&closeLead.test(text.slice(start,p))&&",
+           "text[p+1]!=='.'&&(closeLead.test(text.slice(start,p))||regulations&&leoRecapLead.test(text.slice(start,p)))&&")
     change('function structure(doc,exact=false,base=null,start=0){',
            'function structure(doc,exact=false,base=null,start=0,leo=!exact&&leoArgumentInput()){')
     change('expandNamingProofs(s.doc,item.displays),!!item.python).rows;',
@@ -40,7 +42,7 @@ def install(html, once):
    leoArgumentEntries(parts);
    manualDepth=parts.some(row=>row.some(s=>s.argumentMarker));
    legacyDepth=!manualDepth&&parts.some(row=>row.some(s=>!s.comment&&
-     (closeLead.test(s.text)||nextLead.test(s.text)||siblingLead.test(s.text)||/^(?:\[[\d.]+\]\s*)?Let\b/i.test(s.text))))
+     (closeLead.test(s.text)||leoRecapLead.test(s.text)||nextLead.test(s.text)||siblingLead.test(s.text)||/^(?:\[[\d.]+\]\s*)?Let\b/i.test(s.text))))
  }
  return {start,end,claim,closed,automatic,parts,ops,leo,manualDepth,legacyDepth,steps:[],levels:[],seq:0,headings:0,attached:claim>=0,interrupted:""")
 
@@ -64,6 +66,10 @@ def install(html, once):
 """ + point)
     change('   const a=(r.offset||0)+t.from,b=(r.offset||0)+t.to;',
            '   const offset=t.argumentOffset??r.offset??0,a=offset+t.from,b=offset+t.to;')
+    change(' const shown=raw.match(closeLead);',
+           ' const shown=regulation?.discharge||raw.match(closeLead);')
+    change(' const closeLabel=shown&&closePhrases.find(',
+           " const closeLabel=regulation?.discharge?'This shows that':shown&&closePhrases.find(")
     change('   if(exitNote){', r"""   if(item.argumentMarker){
      if(item.argumentMarker==='open'){
        raw='Proof.';open=true
@@ -95,6 +101,8 @@ def install(html, once):
     change(' if(mark?.custom||mark?.title){', r""" if(group.leo){
    step.argumentInput=true;
    if(item.argumentMarker)step.argumentMarker=item.argumentMarker;
+   else if(close&&path.length>levels.length&&group.steps[path.at(-1)-1]?.argumentMarker==='open')
+     step.closesMarker=true;
    if(item.argumentList||item.argumentContinuation||regulation?.phrase&&
       !/^(?:Assume|Suppose|Let|Conclude)\b/.test(item.text))step.argumentProse=true;
  }
@@ -102,7 +110,6 @@ def install(html, once):
     point = """ for(const item of group.parts[i-group.start]){
    const step=newStep(group,item,r,group.ops);"""
     change(point, """ const items=group.parts[i-group.start];
- if(group.leo)leoArgumentRow(r,group,items);
  for(const item of items){
    if(item.argumentContinuation||item.argumentMarker==='header'){
      const prior=group.steps.at(-1);
@@ -115,6 +122,8 @@ def install(html, once):
      group.steps.push(fragment);r.steps.push(fragment);continue
    }
    const step=newStep(group,item,r,group.ops);""")
+    point = ' r.cursor={top:{...frame},root,closed,section,maxDigits:Math.max(maxDigits,n.length)};'
+    change(point, ' if(group.leo)leoArgumentRow(r,group,items);\n' + point)
     change("""   for(const step of r.steps){
      const k=step.index;""", """   for(const step of r.steps){
      if(step.argumentContinuation||step.argumentMarker==='header'){

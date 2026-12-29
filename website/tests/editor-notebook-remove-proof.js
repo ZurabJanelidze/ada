@@ -34,6 +34,24 @@ const cm=q('.cm-content'),view=cm.cmView?.view||cm.cmView?.rootView?.view||cm.cm
 const source=()=>view.state.doc.toString();
 const hit=n=>q('.nbHit[data-line="'+n+'"]');
 const remove=n=>q('.nbRight[data-line="'+n+'"] .nbRemoveProof');
+const exposed=button=>{
+  const style=getComputedStyle(button);
+  return style.visibility==='visible'&&Number(style.opacity)>.95&&style.pointerEvents!=='none'
+};
+const hidden=button=>{
+  const style=getComputedStyle(button);
+  return (style.visibility==='hidden'||Number(style.opacity)===0)&&style.pointerEvents==='none'
+};
+const only=n=>all('.nbRight .nbRemoveProof').every(b=>b===remove(n)?exposed(b):hidden(b));
+function pointer(n,type,last=false){
+  const node=hit(n),r=node.getBoundingClientRect();
+  node.dispatchEvent(new PointerEvent(type,{pointerType:'mouse',clientX:r.left+6,clientY:last?r.bottom-2:r.top+2}))
+}
+async function edit(n){
+  hit(n).click();
+  await until(()=>q('.nbType[data-line="'+n+'"]')&&q('.nbCaret'));
+  await until(()=>only(n))
+}
 const popup=label=>all('#dialog button').find(b=>b.textContent.trim()===label);
 const paper=()=>all('.nbPaper>svg').map(n=>n.textContent).join('').replace(/\s/g,'');
 const mode=q('#languageMode');mode.value='notebook';mode.dispatchEvent(new Event('change'));
@@ -52,15 +70,36 @@ async function confirm(n,cancel=false){
   const button=remove(n);
   assert(button?.getAttribute('aria-label')?.toLowerCase().includes('proof')&&!button.disabled,
     'Missing accessible proof control on line '+n);
-  const square=button.querySelector('svg[aria-hidden=true] path[fill=none]');
-  assert(square&&square.getAttribute('d').includes('Z M'),'Missing crossed-out QED square');
+  const svg=button.querySelector('svg[aria-hidden=true]'),square=svg?.querySelector('rect');
+  assert(square&&getComputedStyle(square).fill==='none'&&square.width.baseVal.value===square.height.baseVal.value,
+    'Expected a hollow QED square');
+  // Two opposite diagonals distinguish a cross from a single slash.
+  const diagonals=[...svg.querySelectorAll('path')].flatMap(path=>{
+    const length=path.getTotalLength();
+    const at=t=>path.getPointAtLength(t*length);
+    return [[at(.1),at(.4)],[at(.6),at(.9)]].map(([a,b])=>Math.sign((b.x-a.x)*(b.y-a.y)))
+  });
+  assert(diagonals.includes(1)&&diagonals.includes(-1),'Expected an X over the QED square');
+  pointer(n,'pointerenter');
+  await until(()=>exposed(remove(n)));
   button.click();
+  pointer(n,'pointerleave');
   assert(q('#dialog').open&&popup('Delete proof')&&popup('Cancel'),'Missing proof confirmation for line '+n);
   assert(source()===original,'Changed the text before confirmation');
   popup(cancel?'Cancel':'Delete proof').click();
   await until(()=>!q('#dialog').open);
 }
 await intact();
+await until(()=>only(null));
+pointer(9,'pointerenter');
+await until(()=>only(9));
+pointer(9,'pointerleave');
+await until(()=>only(null));
+await edit(9);
+await edit(5);
+await edit(11);
+assert(!remove(11)&&only(null),'A proof body revealed a delete-proof icon');
+assert(source()===original,'Inspecting result margins changed the manuscript');
 await confirm(9,true);
 await intact();
 for(const [n,start,count,replacement] of [
@@ -79,4 +118,23 @@ for(const [n,start,count,replacement] of [
   await until(()=>remove(n),10000);
   await intact()
 }
-return {normal:true,unproved:true,hidden:true,inline:true,prose:true,cancel:true,undo:true}
+// One manuscript entry can occupy several printed lines. The first line
+// alone should reveal the action, whether using the pointer or the caret.
+const claim=view.state.doc.line(15),long='Theorem 1.9. If '+Array(20).fill('P(a)').join(' and ')+' then Q(a).';
+view.dispatch({changes:{from:claim.from,to:claim.to,insert:long}});
+await until(()=>hit(15)&&remove(15)&&hit(15).getBoundingClientRect().height>1.6*hit(9).getBoundingClientRect().height);
+// Undo restored the caret to the last edited observation. Move it to a
+// proof body so only the following hover can reveal an action.
+await edit(11);
+pointer(15,'pointerenter');
+await until(()=>only(15));
+pointer(15,'pointermove',true);
+await until(()=>only(null));
+pointer(15,'pointerleave');
+hit(15).click();
+await until(()=>q('.nbType[data-line="15"]')&&q('.nbCaret'));
+const field=q('.nbType');
+getSelection().collapse(field.firstChild,0);await until(()=>only(15));
+getSelection().collapse(field.firstChild,field.textContent.length);await until(()=>only(null));
+getSelection().collapse(field.firstChild,0);await until(()=>only(15));
+return {normal:true,unproved:true,hidden:true,inline:true,prose:true,cancel:true,undo:true,visibility:true,cross:true,wrapped:true}

@@ -327,6 +327,37 @@ function nbHistoryControl(redoing){
  if(notebook&&!notebook.edit?.field)return notebook.history(redoing);
  (redoing?redo:undo)(editor);editor.focus()
 }
+// Printed editions omit whitespace-only source lines. Restore them only
+// on the editable paper, without synthesizing comments or proof commands.
+// Merge by source position so even large runs of empty lines stay linear.
+function nbKeepEmptyLines(model,doc,rows,hidden,edit){
+ const blocks=model.blocks,leo=active.displays.writer==='leo';
+ const end=blocks.findLastIndex(b=>b.nbFrom!=null)+1;
+ let merged,at=0,last=-2,inside=false;
+ for(const [i,row] of rows.entries()){
+   if(row.line.text.trim()||hidden.has(row))continue;
+   merged??=[];
+   while(at<end&&!(blocks[at].nbFrom>=i))merged.push(blocks[at++]);
+   if(blocks[at]?.nbFrom===i)continue;
+   if(i!==last+1)inside=nbContext(doc,i).inside;
+   last=i;
+   const proof=edit?.key===i?edit.context.inside:inside;
+   const prior=blocks[at-1];
+   const indent=proof?Math.min(10,1.5*(row.depth||1)):0;
+   const firstIndent=proof?prior?.kind==='proof'&&rows[prior.nbFrom]?.cmd!=='proof':
+     !leo||prior?.kind==='comment';
+   const block={kind:proof?'proof':'comment',nbBlank:true,nbFrom:i,nbTo:i,indent,firstIndent,runs:[{break:true}]};
+   // A separate QED shares the last printed baseline. With a gap before
+   // it, that baseline belongs to the last blank, not the last deduction.
+   if(prior?.proofEndSource===i+1&&prior.runs.at(-1)?.leoEnd){
+     block.proofEndSource=prior.proofEndSource;
+     block.runs.push(prior.runs.pop());
+     delete prior.proofEndSource
+   }
+   merged.push(block)
+ }
+ if(merged)model.blocks=merged.concat(blocks.slice(at))
+}
 class Notebook{
  constructor(pane){
    this.pane=pane;
@@ -463,6 +494,7 @@ class Notebook{
      const single=region&&!blankEnd&&
        Number.isInteger(region.key)&&region.hit&&region.block?.proofEndSource==null&&
        this.places.get(region.key)?.length===1&&this.mapped?.lines===doc.lines&&
+       !region.block?.nbBlank&&!!doc.line(region.key+1).text.trim()&&
        ['comment','proof','paragraph'].includes(region.block?.kind);
      const references=new Map();
      // Crossing a paragraph with the keyboard keeps the printed reading.
@@ -475,14 +507,13 @@ class Notebook{
      const model=pdfModel(()=>{},{references,caretRuns:new Map(),line:single?region.key:null,
        omissions,pending:nbLeoPending(this.edit,doc),editing:this.edit?.navigating?undefined:i});
      model.nbReferences=references;
+     if(!single)nbKeepEmptyLines(model,doc,rows,omissions.hidden,this.edit);
      // A lone # has a margin mark but no ink. Give it a real line for
      // hit testing and the caret, even after leaving the paragraph.
      for(const block of model.blocks){
        if(!block.runs.length&&block.nbFrom!=null&&nbEmptyComment.test(doc.line(block.nbFrom+1).text))
          block.runs.push({break:true})
      }
-     // Reserve a writing line for the caret. All other blank lines keep
-     // their usual PDF treatment and do not shift the contents or index.
      // Reserve the proper space when an empty cover field is first opened.
      if(typeof i==='string'&&!active.cover?.[i]&&i!=='title'){
        if(i==='author')model.author='·';
@@ -694,8 +725,20 @@ class Notebook{
    hit.setAttribute('aria-label',label);hit.setAttribute('role','button');hit.tabIndex=0;
    if(r.field)hit.dataset.field=r.field;
    else hit.dataset.line=r.key+1;
-   hit.onpointerenter=()=>r.left?.setAttribute('data-hover','');
-   hit.onpointerleave=()=>r.left?.removeAttribute('data-hover');
+   // A single manuscript line can wrap over several printed lines. Keep
+   // the proof action with the first one, including under page zoom.
+   const proofHover=e=>{
+     if(!r.right||e.pointerType==='touch')return;
+     const next=r.lines?.[1];
+     const first=!next||e.clientY<hit.getBoundingClientRect().top+(next.y-r.y)*this.scale;
+     r.right.toggleAttribute('data-hover',first)
+   };
+   hit.onpointerenter=e=>{r.left?.setAttribute('data-hover','');proofHover(e)};
+   if(r.lines?.length>1)hit.onpointermove=proofHover;
+   hit.onpointerleave=()=>{
+     r.left?.removeAttribute('data-hover');
+     r.right?.removeAttribute('data-hover')
+   };
    hit.onpointerdown=e=>{
      if(e.button!==0||e.pointerType==='touch')return;
      e.preventDefault();
@@ -983,6 +1026,7 @@ class Notebook{
        // outside the typeset paragraph and its editable glyph map.
        bottom=top+(score&&(code||phase||proofSeal)?21:13);
        r.left.toggleAttribute('data-current',i===this.edit?.key);
+       r.right.toggleAttribute('data-current',i===this.edit?.key&&!!this.edit.firstPrintedLine);
        const tex=nbTeXSource(raw)!==null;
        const comment=!!row.cluster?.title||nbProseLine(raw);
        const depths=argumentDepths(row)??(leoArgumentInput()&&nbProofDraft(raw)?[1]:undefined);
@@ -1049,8 +1093,9 @@ class Notebook{
        if(removeLabel){
          const remove=nbButton(null,'Delete proof of '+removeLabel,()=>this.deleteProof(r),'nbRemoveProof');
          const crossed=document.createElementNS('http://www.w3.org/2000/svg','svg');
-         crossed.setAttribute('viewBox','0 0 16 16');crossed.setAttribute('aria-hidden','true');
-         crossed.innerHTML='<path fill="none" stroke="currentColor" stroke-width="1.5" d="M3 3H13V13H3Z M1 15L15 1"/>';
+         crossed.setAttribute('viewBox','0 0 20 20');crossed.setAttribute('aria-hidden','true');
+         crossed.innerHTML='<rect x="3.5" y="3.5" width="13" height="13" rx="1" fill="none" stroke="currentColor" stroke-width="1.6"/>'+
+           '<path d="M2 2L18 18M18 2L2 18" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/>';
          remove.append(crossed);
          remove.onmousedown=e=>e.preventDefault();
          r.right.append(remove)
@@ -1361,6 +1406,8 @@ class Notebook{
    }
    edit.savedSelection=[a,b];
    edit.map.releaseUnless(b,edit.node.textContent);
+   edit.firstPrintedLine=edit.map.point(b).row===edit.map.rows[0];
+   edit.region.right?.toggleAttribute('data-current',edit.firstPrintedLine);
    this.writingPlace(edit,a,b);
    if(this.selection.head)return this.selection.paint(scroll);
    const mark=nbPaintSelection(edit,a,b,this.scale);
@@ -1525,6 +1572,7 @@ class Notebook{
    this.showMode(this.mode==='sections'?'sections':'auto','','',false);
    edit.node.remove();
    edit.region?.left?.removeAttribute('data-current');
+   edit.region?.right?.removeAttribute('data-current');
    if(edit.field)for(const b of this.pages[0].element.querySelectorAll('.nbCoverTools [data-current]'))
      b.removeAttribute('data-current');
    if(print&&(edit.dirty||edit.region.temporary||edit.region.block?.editingEnd||!this.places.has(edit.key)||!edit.navigating&&this.omissions?.has(edit.key)))this.refresh()

@@ -19,7 +19,7 @@ function leoWriteStep(step,style){
    if(!pattern.test(body))return raw;
    return head+body.replace(pattern,()=>words)
  }
- if(step.close)return replace(/^(?:We have shown|This proves)(?: that)? /,
+ if(step.close)return replace(/^(?:We have shown|This proves|This shows)(?: that)? /,
    brief?'This proves ':standard?'We have shown that ':'This proves that ');
  if(step.cmd==='assume'){
    const lead=/^(?:Suppose that|Consider that|Assume that|Consider|Case|Suppose|Assume)(?= |:|$)/;
