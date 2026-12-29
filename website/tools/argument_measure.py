@@ -180,6 +180,21 @@ def _resume_scores(saved, imports, reserved, lines, numbers, replay):
     ada._Exp, ada._notebook, ada._expNo = saved.registry, saved.notebook, saved.run.expno
     recipes = deepcopy(replay)
     keys = [(n, line, n in recipes, recipes.get(n)) for n, line in zip(numbers, lines)]
+    saved.written = keys
+    # The undo cursor counts the inferred delimiters too. Reuse the
+    # expanded prefix only when the original proof, its context and its
+    # replay data are unchanged, including the synthetic address space.
+    if getattr(saved, 'scope', None):
+        original, expanded, virtual = saved.scope
+        tail = len(original)
+        if (reserved == saved.reserved and keys[:tail] == original and
+                not virtual.intersection(numbers[tail:]) and not any(
+                    n in virtual for line in lines[tail:] for n in re.findall(r'@(\d+(?:\.\d+)*)', line))):
+            keys = expanded + keys[tail:]
+            lines = [k[1] for k in keys]
+            numbers = [k[0] for k in keys]
+        else:
+            saved.scope = None
     start = 0
     if reserved == saved.reserved:
         for old, new in zip(saved.keys, keys):
@@ -188,7 +203,38 @@ def _resume_scores(saved, imports, reserved, lines, numbers, replay):
             start += 1
     saved.run.undo(start)
     saved.keys, saved.reserved = keys, reserved
-    return saved
+    return saved, lines, numbers
+
+
+def _measure_scopes(run, lines, numbers, options, saved):
+    """Recover the same implicit arguments as Confirm, with search disabled."""
+    if not any(r['kind'] == 'prooflink' and r['status'] != 'ok' for r in run.rows):
+        return lines, numbers
+    # The probe copies its replay cache. It never publishes a proposal.
+    memory = options['report'].memory
+    memory.recipes, memory.sizes, memory.fresh = {}, {}, {}
+    additions, accepted = engine._leo_probe(run, lines, numbers, options, memory)
+    if not accepted:
+        return lines, numbers
+    plan = engine._LeoPlan(lines, numbers, additions)
+    first = accepted[0][1]
+    original = run.undo(first, keep=True)
+    engine._run_lines(plan.lines, plan.numbers, resume=run, **options)
+    if not all(engine._leo_verified(run.rows, plan.index[c], plan.index[p], plan.index[t], plan.numbers)
+               for c, p, t in accepted):
+        run.undo(first)
+        run.redo(original)
+        return lines, numbers
+    if saved is not None:
+        # Store both coordinate systems. An edit inside an inferred proof
+        # invalidates the insertion and rewinds to the first changed key.
+        keys = iter(saved.keys)
+        saved.keys = [(plan.numbers[j], command, False, None) if j in plan.hidden else next(keys)
+                      for j, command in enumerate(plan.lines)]
+        stop = plan.index[accepted[-1][2]] + 1
+        virtual = set(plan.numbers) - {k[0] for k in saved.written}
+        saved.scope = saved.written[:stop-len(virtual)], saved.keys[:stop], virtual
+    return plan.lines, plan.numbers
 
 
 def measure(plan, progress=lambda done: None, units=ada.complexityUnits):
@@ -221,14 +267,16 @@ def measure(plan, progress=lambda done: None, units=ada.complexityUnits):
                 return _revision.trial(str(plan['trial']), lines, numbers, units)
             reserved = _reserved_outputs(lines)
             replay = plan.get('replayLines') or {}
+            written = numbers
+            leo = any(line.endswith('\ufe02') for line in lines) and hasattr(engine, '_leo_probe')
             if incremental:
-                saved = _resume_scores(saved, imports, reserved, lines, numbers, replay)
+                saved, lines, numbers = _resume_scores(saved, imports, reserved, lines, numbers, replay)
                 context = saved.context
             else:
                 context = _catalogue(imports)
             budget = engine._DocumentBudget(None)
             budget.memory = SimpleNamespace(structure_replay=replay, search_lines=set())
-            records = None if incremental else [None] * len(lines)
+            records = None if incremental or leo else [None] * len(lines)
             last = monotonic()
 
             def notify(index):
@@ -241,10 +289,18 @@ def measure(plan, progress=lambda done: None, units=ada.complexityUnits):
             engine._fresh_outputs = _protect_introductions(reserved)
             draft = _Revision(lines, numbers, context, imports) if plan.get('revision') else None
             resume = saved.run if incremental else draft.run if draft else None
+            if leo and resume is None:
+                resume = engine._Run(context['options'])
+            options = dict(context['options'], seconds=0, report=budget, expand=False)
             rows, _, frame = engine._run_lines(
-                lines, numbers, **context['options'], seconds=0, report=budget,
-                expand=False, records=records, progress=notify, resume=resume)
-            if incremental:
+                lines, numbers, **options, records=records, progress=notify, resume=resume)
+            if leo:
+                lines, numbers = _measure_scopes(resume, lines, numbers, options, saved if incremental else None)
+                rows, frame = resume.rows, resume.frame
+                if draft:
+                    draft.lines, draft.numbers = lines, numbers
+                    draft.positions = {n: i for i, n in enumerate(numbers)}
+            if incremental or leo:
                 # A later QED can change an earlier claim. Read all current
                 # events, including the prefix, to refresh depth and omissions.
                 records = [getattr(step, 'event', None) for step in resume.log]
@@ -253,9 +309,16 @@ def measure(plan, progress=lambda done: None, units=ada.complexityUnits):
                              draft=draft, step_uses=step_uses)
             if step_uses is not None:
                 result['stepUses'] = step_uses
+            if numbers is not written:
+                # Synthetic rows contribute to their parent exactly once,
+                # but have no public line or observation address.
+                for n in set(numbers).difference(written):
+                    result['values'].pop(n, None)
+                    if step_uses is not None:
+                        step_uses.pop(n, None)
             if draft:
                 _revision = draft
-        progress(len(lines))
+        progress(len(written))
         if incremental:
             _live = saved
         return result

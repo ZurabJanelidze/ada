@@ -26,12 +26,12 @@ const badges=()=>all('.nbVerdict').map(s=>s.dataset.state);
 await until(()=>idle()&&badges().length===endings.length&&badges().slice(0,recaps.length).every(s=>s==='confirmed'),30000);
 assert(badges().slice(recaps.length).every(s=>s!=='confirmed'),'Confirmed an incomplete conclusion');
 assert(view.state.doc.toString()===original,'Checking changed a recap or filled the dots '+view.state.doc);
-const depth=n=>q('.nbRight[data-line="'+n+'"] .argumentDepths')?.textContent;
+assert(!q('.nbRight .argumentDepths,.nbRight .argumentDepth'),'Notebook displayed proof depths');
+assert(all('.nbDepthOpen').length===endings.length&&all('.nbDepthClose').length===endings.length,
+ 'Expected only the explicit subproof markers');
 for(const [index,mark] of all('.nbProofStart').entries()){
  const recapLine=7+index*6,complete=index<recaps.length;
  mark.scrollIntoView({block:'center'});await wait(50);
- assert(depth(recapLine)==='2','The words changed depth on line '+recapLine);
- assert(depth(recapLine+1)==='1','The explicit exit failed on line '+(recapLine+1));
  assert(q('.nbHit[data-line="'+(recapLine-2)+'"]'),'Inside blank line disappeared');
  const r=mark.getBoundingClientRect(),clientX=r.left+r.width/2,clientY=r.top+r.height/2;
  document.elementFromPoint(clientX,clientY).dispatchEvent(new MouseEvent('dblclick',
@@ -44,6 +44,9 @@ for(const [index,mark] of all('.nbProofStart').entries()){
  const recap=rows.find(row=>words(row).includes(endings[index].replace(/\s/g,'')));
  const status=recap?.querySelector('.fitchLineStatus');
  assert(status,'Fitch lost the original sentence '+endings[index]+' in '+rows.map(words).join(' / '));
+ const premise=rows.find(row=>row.classList.contains('lastPremise'));
+ assert(premise?.closest('.fitchScope')&&recap.closest('.fitchScope')===premise.closest('.fitchScope'),
+   'The recap left its premise’s subproof on line '+recapLine);
  if(complete){
    assert(status.dataset.state==='confirmed','Unconfirmed recap '+endings[index]+' '+status.title);
    q('.leoFitchDialog button[data-language=ada]').click();

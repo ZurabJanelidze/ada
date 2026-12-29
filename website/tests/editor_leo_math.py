@@ -117,6 +117,19 @@ Proof. Suppose P(a). Thus P(a). QED.
 Theorem 1.3 (symmetry of equality). For any x, y, if x=y then y=x.
 Proof. Suppose x=y. By Theorem 1.1, y=y. By substitution we get y=x. QED."""
 
+SINCE_EQUALITY = SYMMETRY.replace('By Theorem 1.1, y=y. By substitution we get y=x.',
+                                  'By reflexivity of equality, x=x. Since x=y, we get y=x.')
+UNRELATED_EQUALITY = SINCE_EQUALITY.replace('For any x, y, if x=y', 'For any x, y, a, b, if x=y and a=b').replace(
+    'Suppose x=y.', 'Suppose x=y and a=b.').replace('Since x=y,', 'Since a=b,')
+EARLIER_FACT = transfer('F(x)', 'x=y').replace('By substitution,', 'We have x=x by reflexivity. Since x=y,')
+CLOSED_FACT = r"""Theory 1 (Equality transfer).
+Formulators 1.1. F().
+Theorem 1.2. For any x, y, if x=y then F(y).
+Proof. Suppose x=y. \+ Suppose F(x). Conclude F(x). \- Since x=y, we get F(y). QED."""
+CLOSED_EQUALITY = CLOSED_FACT.replace('if x=y then', 'if F(x) then').replace(
+    r'Suppose x=y. \+ Suppose F(x). Conclude F(x).',
+    r'Let x, y be such that F(x). \+ Suppose x=y. Conclude x=y.')
+
 FIRST = """Theory 1 (First occurrence).
 Theorem 1.1. For any x, y, if x=y then y=x.
 Proof. Suppose x=y. Then y=x by substituting y in the place of the first x in x=x. QED."""
@@ -148,6 +161,8 @@ VALID = {
                                                'Replace the second occurrence of y with x'),
     'numbered substitution': POSITION.replace('x in the place of the second y', 'x for the 2nd y'),
     'bare numbered citation': SYMMETRY,
+    'since a stated equality': SINCE_EQUALITY,
+    'since an equality with an earlier fact': EARLIER_FACT,
     'bare named citation': SYMMETRY.replace('By Theorem 1.1,', 'By reflexivity of equality,'),
     'explicit numbered citation': SYMMETRY.replace('1.1, y=y.', '1.1, we have y=y.'),
     'alternative numbered citation': SYMMETRY.replace('1.1, y=y.', '1.1, we get y=y.'),
@@ -182,6 +197,9 @@ INVALID = {
     'false conclusion after citation': SYMMETRY.replace('1.1, y=y.', '1.1, y≠y.'),
     'unrelated theorem after By': SYMMETRY.replace('By Theorem 1.1,', 'By Theorem 1.2,'),
     'given premise attributed to reflexivity': SYMMETRY.replace('1.1, y=y.', '1.1, x=y.'),
+    'since an unrelated equality': UNRELATED_EQUALITY,
+    'source was local to a closed subproof': CLOSED_FACT,
+    'equality was local to a closed subproof': CLOSED_EQUALITY,
     'applying a fact': LOCAL.replace('by Conclusion 1', 'by applying Conclusion 1'),
     'wrong explicit source': transfer('F(x)', 'x=y', evidence='x=y'),
     'unstated fact': transfer('F(x)', 'x=y', evidence='x=y and F(y)'),
@@ -213,6 +231,8 @@ class LeoMathematics(TestCase):
                 engine.ada.notebook(printing=False, mode='console')
                 cache = engine.DocumentCache()
                 cache.strict_insertion = True
+                if source in (SINCE_EQUALITY, UNRELATED_EQUALITY):
+                    cache.leo_observations = frozenset({'2'})
                 report = engine.run_document(plan['lines'], plan['numbers'], seconds=0, cache=cache,
                                              imports=plan['imports'], expand=True)
                 self.assertNotIn('importError', report)
@@ -230,7 +250,25 @@ class LeoMathematics(TestCase):
                         self.assertEqual((rewrite['from'], rewrite['to'], rewrite['occurrence']), ('x', 'y', 1))
                         self.assertFalse(rewrite['reverse'])
                         self.assertEqual(rewrite['reflexive'], source == FIRST)
-                if source.startswith('Theory 1 (Principles).'):
+                if source in (CLOSED_FACT, CLOSED_EQUALITY):
+                    self.assertEqual((rows[-4]['kind'], rows[-4]['status']), ('qed', 'ok'))
+                    self.assertEqual((rows[-3]['kind'], rows[-3]['status']), ('conclude', 'error'))
+                    self.assertNotIn('substitution', rows[-3])
+                if source in (SINCE_EQUALITY, UNRELATED_EQUALITY):
+                    self.assertEqual(plan['lines'][-4].removesuffix('\ufe01'), 'conclude by @2: x=x')
+                    self.assertEqual(rows[-4]['status'], 'ok')
+                    self.assertEqual(rows[-3]['kind'], 'conclude')
+                    if source == SINCE_EQUALITY:
+                        rewrite = rows[-3]['substitution']
+                        self.assertEqual(rewrite['source'].replace(' ', ''), 'x=x')
+                        self.assertEqual(rewrite['equality'].replace(' ', ''), 'x=y')
+                        self.assertEqual((rewrite['from'], rewrite['to'], rewrite['occurrences']), ('x', 'y', 1))
+                    else:
+                        # The usable x=y is still in scope. The reader must
+                        # bind the named a=b and never switch to x=y instead.
+                        self.assertEqual(rows[-3]['status'], 'error')
+                        self.assertNotIn('substitution', rows[-3])
+                elif source.startswith('Theory 1 (Principles).'):
                     # The middle sentence must itself be a checked deduction.
                     # An unrelated failure on the later substitution cannot
                     # establish that the cited claim was rejected.

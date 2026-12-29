@@ -1,3 +1,77 @@
+// Explicit expressions and applications are opaque at this layer.
+function leoReadingWords(body){
+ const words=[];
+ let start=0,depth=0,math=false;
+ for(let i=0;i<=body.length;i++){
+   const ch=body[i];
+   if(ch==='$'&&body[i-1]!=='\\'&&(math||body.indexOf('$',i+1)>i))math=!math;
+   if(!math&&i<body.length){
+     if('([{⟨'.includes(ch))depth++;
+     else if(')]}⟩'.includes(ch)&&depth)depth--
+   }
+   if(i<body.length&&(math||depth||!/[\s,;]/u.test(ch)))continue;
+   if(start<i)words.push({from:start,to:i,text:body.slice(start,i)});
+   if(ch===','||ch===';')words.push({from:i,to:i,text:'',cut:true});
+   start=i+1
+ }
+ return words
+}
+
+function leoProtectPins(body,words,pins,aliases){
+ // Protect only the matching occurrence, including the reader's optional
+ // articles. A pin for “() is red” cannot protect “is” in “y is blue”.
+ const names=new Map();
+ for(const token of pins){
+   const pieces=token.split('[]');
+   for(const [k,piece] of pieces.entries()){
+     const literal=piece.trim();
+     if(!literal)continue;
+     const pattern=pieces.length===1?literal:literal.replace(/(?<!\S)(?:an?|the)\s+(?=\p{L})/giu,'');
+     const parts=pattern.split(/\s+/),head=parts[0];
+     if(!body.includes(head))continue;
+     if(!names.has(head))names.set(head,[]);
+     names.get(head).push({parts,token,literal,before:k>0,after:k+1<pieces.length})
+   }
+ }
+ for(const [i,w] of words.entries()){
+   for(const {parts,token,literal,before,after} of names.get(w.text)||[]){
+     if(before&&!words[i-1]?.text)continue;
+     // A named postfix such as P() is true must not protect the same
+     // words after a different application such as F(x).
+     if(before&&!after&&/^is\s+true$/i.test(literal)&&/^[\p{L}\p{N}_′]+\[\]/u.test(token)&&
+        !words[i-1].text.startsWith(token.slice(0,token.indexOf('[]'))+'('))continue;
+     let j=i+1;
+     if(!parts.slice(1).every(word=>{
+       if((before||after)&&words[j]?.text!==word&&/^(?:an?|the)$/i.test(words[j]?.text))j++;
+       return words[j++]?.text===word
+     })||after&&!words[j]?.text)continue;
+     for(let k=i-Number(before);k<j+Number(after);k++)words[k].keep=true;
+     if(aliases&&(before||after)){
+       const actual=body.slice(w.from,words[j-1].to);
+       if(actual!==literal)aliases.add(token.replace(literal,()=>actual))
+     }
+   }
+ }
+}
+
+// “P is true” affirms P. Match the postfix only at the surface of
+// the statement. A declared phrase such as “() is true” owns its words.
+function leoTruthPhrases(body,pins){
+ if(!/\bis\s+true\b/i.test(body))return [];
+ const mask=leoReasonMask(body),spans=[];
+ let protectedWords;
+ for(const m of mask.matchAll(/(?<=\s)is\s+true\b(?=\s*(?:$|[.,;:]|\(|(?:and|or|then|iff|implies|by|from|since|because|we)\b))/gi)){
+   if(!/[^\s,;:]\s*$/.test(mask.slice(0,m.index)))continue;
+   if(pins&&!protectedWords){
+     protectedWords=leoReadingWords(body.replace(/[.]\s*$/,''));
+     leoProtectPins(body,protectedWords,Array.from(pins).filter(pin=>/\bis\s+true\b/i.test(pin)))
+   }
+   if(protectedWords?.some(w=>w.from===m.index&&w.keep))continue;
+   spans.push({from:m.index,to:m.index+m[0].length})
+ }
+ return spans
+}
+
 // Only the connective and rule are instructions. Substitution values
 // and their parameters are mathematical expressions.
 function leoReasonInk(c,prefix=false){
@@ -67,6 +141,10 @@ function leoLiteralSpans(text,marks,env){
 // still let an infix template span the gap and join two separate terms.
 // Each returned range stays in the original, editable sentence coordinates.
 function leoSeparatedSpans(text,marks,env,readSpan){
+ if(/\bis\s+true\b/i.test(text)&&!marks.some(m=>m.cls==='leoInstruction'&&/^is\s+true$/i.test(text.slice(m.from,m.to)))){
+   const phrases=leoTruthPhrases(text,env?.pins||env?.tokens);
+   if(phrases.length)marks=marks.concat(phrases.map(p=>({...p,cls:'proofWord leoInstruction'})))
+ }
  const barriers=marks.filter(m=>m.cls==='leoIgnored'||m.cls==='leoInstruction'||m.cls==='proofWord leoInstruction').sort((a,b)=>a.from-b.from);
  if(!barriers.length)return readSpan(text,marks,env);
  const spans=[];

@@ -1,5 +1,6 @@
 """Install Leo's argument controls in the interactive source editor."""
 from pathlib import Path
+import re
 
 
 def install(html, once):
@@ -83,4 +84,52 @@ def install(html, once):
  }else if(!done.single&&!m.importError){
    const batch=done.fullCheck,selected=""")
     from leo_fitch import install as fitch
-    return fitch(html, once)
+    return manual_leo_checks(fitch(html, once), once)
+
+
+def manual_leo_checks(html, once):
+    """Apply the selected writer's policy to the editor's auto-check preference."""
+    # Keep both writes to the persistent preference intact. Gate all reads,
+    # including retry timers, status text and the two copies of the Proof menu.
+    html = re.sub(r'\bstore\.auto\b(?!\s*(?:\?\?=|=(?!=)))', 'autoRecheckEnabled()', html)
+    html = once(html, 'function syncAutoRecheck(){', """function autoRecheckEnabled(){
+ return store.auto&&!leoArgumentInput()
+}
+function syncAutoRecheck(){
+ const toggle=$('#autoRecheck');
+ toggle.disabled=leoArgumentInput();
+ toggle.title=toggle.disabled?'Leo checks proofs on request. Choose Confirm or Check edit.':
+   'Automatically recheck edits and affected proofs';""")
+    html = once(html, 'function setAutoRecheck(enabled){', """function setAutoRecheck(enabled){
+ if(leoArgumentInput())return;""")
+    html = once(html, 'function autoRecheckItem(){', """function autoRecheckItem(){
+ if(leoArgumentInput())return ['Auto recheck off for Leo','circle-check',()=>{},'',true];""")
+    html = once(html, 'function syncTextStyles(){', 'function syncTextStyles(){\n syncAutoRecheck();')
+    # Skip stale automatic work even if it was queued before switching to
+    # Leo. Explicit checks, search requests and Python replay also use the
+    # same worker, so track the origin at the automatic entry points.
+    html = once(html, 'function checkAfterEdit(){if(autoRecheckEnabled())requestCheck()}',
+                'function checkAfterEdit(){if(autoRecheckEnabled())requestCheck(false,false,false,false,true)}')
+    for call in ('if(autoRecheckEnabled()){if(!confirmedManuscript())requestCheck(false)}',
+                 ('if(autoRecheckEnabled()&&!publicationKernel)requestCheck();'
+                  if 'if(autoRecheckEnabled()&&!publicationKernel)requestCheck();' in html
+                  else 'if(autoRecheckEnabled())requestCheck();'),
+                 "s.result.status==='miss')))requestCheck()"):
+        html = once(html, call, re.sub(r'requestCheck\((?:false)?\)', 'checkAfterEdit()', call))
+    html = once(html, 'function requestCheck(manual=false,force=false,pythonReplay=false,uniformOnly=false){',
+                '''let autoEditRequest=false;
+function requestCheck(manual=false,force=false,pythonReplay=false,uniformOnly=false,autoEdit=false){
+ autoEditRequest=autoEdit;''')
+    html = once(html, 'importSet,manual:manualRequest,seconds:manualRequest?',
+                'importSet,manual:manualRequest,autoEdit:autoEditRequest,seconds:manualRequest?')
+    html = once(html, ' if(changeReader){\n   docMaps=new WeakMap();', """ if(changeReader){
+   typedTheorem=null;
+   if(next.writer==='leo'){
+     const automatic=queued&&(forceRequest?.single?.automatic||!forceRequest&&autoEditRequest);
+     if(automatic){queued=false;forceRequest=false}
+     if((running?.autoEdit||running?.single?.automatic)&&!queued){
+       boot();busy(false);setVerification()
+     }else if(automatic&&!running){busy(false);setVerification()}
+   }
+   docMaps=new WeakMap();""")
+    return html

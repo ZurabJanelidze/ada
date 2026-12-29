@@ -33,7 +33,6 @@ async function formal(){
 }
 const reference=await formal();
 const box=()=>q('.nbType'),hit=n=>q('.nbHit[data-line="'+n+'"]');
-const depths=n=>q('.nbRight[data-line="'+n+'"] .argumentDepths')?.textContent;
 const marks=()=>all('.nbPaper .nbDepthOpen,.nbPaper .nbDepthClose').map(m=>m.classList.contains('nbDepthOpen')?'▪':'▫').join('');
 const sel=getSelection(),select=(a,b=a)=>sel.setBaseAndExtent(box().firstChild,a,box().firstChild,b);
 async function edit(n){
@@ -65,8 +64,8 @@ await until(()=>all('.cm-content .argumentShift').map(n=>n.textContent).join('')
 assert(view.state.doc.toString()===lines.join('\n'),'View change rewrote the commands or comment');
 show('notebook');
 await until(()=>marks()==='▪▪▫▫'&&hit(8));
-assert(!depths(3)&&depths(5)==='1'&&depths(6)==='23'&&depths(7)==='21'&&depths(8)==='1',
- 'Wrong margin depths or a premature end of the outer proof');
+assert(q('.nbRight[data-line="6"]')&&!q('.nbRight .argumentDepths,.nbRight .argumentDepth'),
+ 'Nested subproofs added numbers to the Notebook margin');
 assert(all('.nbPaper .nbProofStart').length===1&&all('.nbPaper .nbProofSquare').length===1,
  'Confused depth changes with the whole proof');
 for(const [n,alias,key] of [[6,'\\subproof','Backspace'],[7,'\\qed','Delete']]){

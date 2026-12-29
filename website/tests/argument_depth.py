@@ -32,6 +32,56 @@ class ProofDepth(TestCase):
         self.assertIsNotNone(result['theoryUnits'])
         return result['citations']
 
+    def test_implicit_and_explicit_leo_trees_have_identical_costs(self):
+        from editor_leo_structure import examples, implicit, plans
+        cases = list(examples())
+        readings = plans((claim, text) for claim, body in cases for text in (body, implicit(body)))
+        for i, (claim, body) in enumerate(cases):
+            with self.subTest(claim=claim, body=body):
+                written, inferred = [self.worker.measure(dict(plan, incremental=True))
+                                     for plan in readings[2*i:2*i+2]]
+                self.assertIsNotNone(written['theoryUnits'])
+                self.assertIsNotNone(written['values']['3'][1])
+                self.assertEqual(inferred['theoryUnits'], written['theoryUnits'])
+                self.assertEqual(inferred['values']['3'], written['values']['3'])
+                self.assertEqual(inferred['citations'], written['citations'])
+
+    def test_leo_scores_replay_inferred_subproofs_without_exposing_virtual_lines(self):
+        # The statement and citation addresses must survive an inserted proof
+        # inside the proof of reflexivity, including after changing that proof.
+        lines = ['Theory: Principles', 'Theorem For any x, x=x', 'Proof !checking @2\ufe02',
+                 'Let x be arbitrary', 'Assume F(x)', 'Conclude F(x)', 'Prove x=x', 'QED',
+                 'Proof of @2 by @3', 'Theorem For any x, y, if x=y then y=x',
+                 'Proof !checking @4\ufe02', 'Assume x=y', 'conclude by @2: x=x',
+                 'Conclude that y=x by substitution with x=y\ufe01', 'QED', 'Proof of @4 by @5']
+        numbers = '1 2 3 3.1 3.2 3.3 3.4 3.5 3.0 4 5 5.1 5.2 5.3 5.4 5.0'.split()
+        measure = self.worker.measure
+        def score(commands, addresses=numbers, **options):
+            return measure(dict(lines=commands, numbers=addresses, stepUses=True, **options))
+        original = score(lines)
+        self.assertEqual(original['values']['2'][1], 24)
+        self.assertEqual(original['values']['4'][1], 26)
+        self.assertEqual(original['citations'], {'2': [], '4': ['2']})
+        self.assertEqual(original['stepUses'], {'5.2': ['2']})
+        self.assertFalse(set(original['values']).difference(numbers))
+        explicit = score(lines[:4]+['Proof']+lines[4:6]+['QED']+lines[6:],
+                         numbers[:4]+['3.11']+numbers[4:6]+['3.12']+numbers[6:])
+        self.assertEqual(original['theoryUnits'], explicit['theoryUnits'])
+        self.assertEqual(original['values']['2'], explicit['values']['2'])
+        self.assertEqual(score(lines, incremental=True), original)
+        later = lines[:13]+['Conclude x=x']+lines[13:]
+        addresses = numbers[:13]+['5.9']+numbers[13:]
+        self.assertEqual(score(later, addresses, incremental=True), score(later, addresses))
+        self.assertEqual(score(lines, incremental=True), original)
+        broken = lines[:5]+['Conclude G(x)']+lines[6:]
+        self.assertIsNone(score(broken, incremental=True)['values']['2'][1])
+        self.assertEqual(score(lines, incremental=True), original)
+        self.assertEqual(score(lines, revision=True), original)
+        trial = score(lines[9:], numbers[9:], trial='4')
+        self.assertEqual(trial['values']['4'], original['values']['4'])
+        self.assertEqual(trial['citations']['4'], ['2'])
+        self.assertEqual(score(lines, endRevision=True), original)
+
     def test_goal_comments_do_not_inflate_argument_or_theory_costs(self):
         beginning = ['Theory Units', 'Formulators P(), Q(), a',
                      'Theorem If P(a) then P(a)', 'Proof', 'Assume P(a)']

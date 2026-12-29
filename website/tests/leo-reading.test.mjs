@@ -8,7 +8,8 @@ const source=read('src/editor/ADA_Editor_v133.html');
 const patterns=source.slice(source.indexOf('function displayApplications('),source.indexOf('// A rename starts'));
 const ctx={editor:{state:{doc:{}}},lastResult:null,languageCache:null,nbPins:()=>ctx.pins};
 const {etText,etParse,etInsert,etProofRange,etManuscript,leoDraftGaps,leoTraceGaps}=runInNewContext(
- patterns+['leo_reading','expression_model','expression_target'].map(n=>read('tools/'+n+'.js')).join('\n')+
+ patterns+['leo_reasons','leo_proof_layout','leo_reading','expression_model','expression_target']
+ .map(n=>read('tools/'+n+'.js')).join('\n')+
  '\n;({etText,etParse,etInsert,etProofRange,etManuscript,leoDraftGaps,leoTraceGaps})',ctx);
 const shape=node=>node.children.length?[node.label,...node.children.map(shape)]:node.label;
 const visible=(body,pins=[])=>Array.from(leoDraftGaps(body,new Set(pins)),p=>body.slice(p.from,p.to));
@@ -48,6 +49,18 @@ test('the leaf edit cannot overwrite introductory or trailing prose',()=>{
  const {root,edit}=tree('x is red',null,['[] is red']);
  assert.deepEqual(shape(root),['is red','x']);
  assert.equal(edit([0],'y'),'y is red')
+});
+
+test('a truth assertion leaves just the predicate editable and preserves the wording',()=>{
+ const {root,edit}=tree('F(x) is true');
+ assert.deepEqual(shape(root),['F()','x']);
+ assert.equal(edit([0],'y'),'F(y) is true');
+ assert.equal(edit([],'G(z)'),'G(z) is true');
+ const both=tree('F(x) is true and G(y) is false');
+ assert.deepEqual(shape(both.root),['and',['F()','x'],['¬',['G()','y']]]);
+ assert.equal(both.edit([0,0],'t'),'F(t) is true and G(y) is false');
+ assert.deepEqual(shape(tree('x is true',null,['[] is true']).root),['is true','x']);
+ assert.deepEqual(shape(tree('F(x) is true',null,['P[] is true']).root),['F()','x'])
 });
 
 test('separated expressions retain their original prose through branch edits',()=>{

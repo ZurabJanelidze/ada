@@ -305,7 +305,7 @@ function leoArgumentCommand(step,text){
  // Unqualified “by Conclusion 1” can cite a rule or repeat its
  // established value. Explicit “applying” and “restating” stay strict.
  if(step.compound?.implicitConclusion||step.compound?.justification?.localApplication)return text+'\uFE01';
- if(text.includes(';')||/\b(?:for every|there (?:do not )?exist|the Law of Excluded Middle|always holds)\b/i.test(text))return text+'\uFE01';
+ if(text.includes(';')||/\b(?:for every|there (?:do not )?exist|the Law of Excluded Middle|always holds|is\s+true)\b/i.test(text))return text+'\uFE01';
  // Keep plain formulator applications and known logical phrases on the
  // established path. An unknown word around a formula requests the scoped
  // word-pattern reader. Never change the citation or hint syntax itself.

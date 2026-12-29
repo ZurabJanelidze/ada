@@ -23,7 +23,7 @@ function edit(n,insert){
  const line=view.state.doc.line(n);
  view.dispatch({changes:{from:line.from,to:line.to,insert},selection:{anchor:line.from+2},userEvent:'input.type'})
 }
-const plans=new Map(),packets=[],fitch=[],post=Worker.prototype.postMessage;
+const plans=new Map(),packets=[],fitch=[],scans=[],post=Worker.prototype.postMessage;
 let hold=false,held,terminated=false;
 const terminate=Worker.prototype.terminate;
 Worker.prototype.terminate=function(){
@@ -31,6 +31,7 @@ Worker.prototype.terminate=function(){
  return terminate.call(this)
 };
 Worker.prototype.postMessage=function(p,...args){
+ if(p.id==='structure')scans.push(p.id);
  if((typeof p.id==='number'||p.id==='languages')&&p.lines){
    const prior=plans.get(p.previous),cut=p.cut||0;
    const commands=(prior?.commands.slice(0,cut)||[]).concat(p.lines);
@@ -76,14 +77,44 @@ try{
  q('#checkEdit').click();await checked('Check edit with another change pending',[5]);
  assert(badges()[0]!=='confirmed'&&badges()[1]==='confirmed'&&badges()[2]==='confirmed',
    'A pending edit was checked or a saved proof was lost '+badges());
+ // Leo always leaves verification to an explicit action. The saved
+ // preference for other writers must survive both kinds of switch.
+ const toggle=q('#autoRecheck'),manual=()=>toggle.disabled&&toggle.getAttribute('aria-checked')==='false'&&!q('#checkEdit').hidden;
+ async function writer(name){
+   q('#displaySettings').click();
+   const picker=q('#dsLogicConvention');
+   picker.value=name;picker.dispatchEvent(new Event('change',{bubbles:true}));
+   q('#dsApply').click();await until(()=>!q('#dialog').open)
+ }
+ assert(manual(),'Automatic checking is not disabled for Leo');
+ scans.length=0;
+ auto(true);
+ edit(7,'Conclude Q(a). QED.');await wait(1150);
+ assert(manual()&&!packets.length&&!scans.length&&badges()[1]!=='confirmed'&&badges()[2]==='confirmed',
+   'Leo checked an edit or kept its stale confirmation '+JSON.stringify([packets,scans,badges()]));
+ q('#checkEdit').click();await checked('Leo manual check after typing',[5]);
+ await writer('');
+ assert(!toggle.disabled&&toggle.getAttribute('aria-checked')==='false','Lost the disabled preference');
+ const traditional=new DataTransfer();
+ traditional.items.add(new File(['// @displays v1 {"enabled":true,"entries":[]}\n'+
+   text.replaceAll('Proof. Suppose','Assume')],'Traditional.ada',{type:'text/plain'}));
+ upload.files=traditional.files;await upload.onchange({target:upload});await until(idle);
+ select(7);
  auto(true);await until(idle);await wait(320);
- assert(packets.every(p=>p.active.every(n=>n===5)),'Auto toggle escaped the proof '+JSON.stringify(packets));
+ assert(!toggle.disabled&&toggle.getAttribute('aria-checked')==='true','Cannot enable automatic checks for another writer');
  packets.length=0;
- edit(7,'Conclude Q(a). QED.');await checked('Automatic check',[5]);
+ edit(7,'Conclude Q(a). Conclude Q(a). QED.');await checked('Automatic check outside Leo',[5]);
  // Hold the next packet so the caret moves before any worker reply.
- hold=true;edit(7,'Conclude Q(a). Conclude Q(a). QED.');
+ hold=true;edit(7,'Conclude Q(a). QED.');
  await until(()=>held);select(9);await until(()=>terminated&&idle());
- hold=false;auto(false);packets.length=0;
+ hold=false;packets.length=0;
+ await writer('leo');assert(manual(),'Writer switch did not disable Auto recheck');
+ edit(7,'Conclude Q(a). Conclude Q(a). QED.');
+ await wait(900);
+ assert(!packets.length,'Leo inherited automatic checking from another writer');
+ await writer('');
+ assert(!toggle.disabled&&toggle.getAttribute('aria-checked')==='true','Lost the enabled preference');
+ auto(false);await writer('leo');packets.length=0;
  // A needed statement is allowed to remain pending. It must never cause
  // a retry of its proof, even if that proof would be trivial to check.
  const pending=['Theory 1 (Pending).','Formulators 1.1. a, P(), Q(), R().',
@@ -101,7 +132,7 @@ try{
  assert(badges().join()==='confirmed,dependent,unchecked','Checked a dependent proof '+badges());
  select(8);q('#run').click();await checked('Reuse confirmed premise',[7]);
  assert(badges().join()==='confirmed,confirmed,unchecked','Failed to reuse the confirmed premise '+badges());
- return {cold:true,fitch:true,outside:true,manual:true,automatic:true,cancel:true,dependency:true}
+ return {cold:true,fitch:true,outside:true,manual:true,leoManual:true,automatic:true,cancel:true,dependency:true}
 }finally{
  Worker.prototype.terminate=terminate;
  Worker.prototype.postMessage=post;

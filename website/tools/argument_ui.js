@@ -217,7 +217,7 @@ function argumentHelp(){
      '(Goal 1) Our goal is to prove Q(a) based on the assumption that P(a). Prove Goal 1.'],
    ['Proof. ■   QED. □','Type Proof. or \\proof to start a proof. Type QED. or \\qed at depth 1 to continue on a normal line. Leo marks the start with a filled square and the end with a hollow square.',
      'Proof. Assume P(a). Conclude P(a). QED.'],
-   ['\\+ ▪   \\- ▫','A proof starts at depth 1. Type \\+ or \\subproof to enter a subargument and \\-, \\qed or QED. to leave it. The small squares mark these changes, and the boxes in the margin show the depth in reading order.',
+   ['\\+ ▪   \\- ▫','A proof starts at depth 1. Type \\+ or \\subproof to enter a subargument and \\-, \\qed or QED. to leave it. The small squares mark these changes. Source also shows the depth beside each proof line.',
      '\\+ Suppose that P(a). Then P(a). \\-','nested proof'],
    ['-   •   List items','Separate statements with a comma, a semicolon or a full stop. For a list, press Enter and type a hyphen and a space. Add a hyphen for each deeper level. Backspace at the bullet restores the hyphens.',
      'Suppose that\n- P(a),\n- Q(a).','bullet sublist separation rules']

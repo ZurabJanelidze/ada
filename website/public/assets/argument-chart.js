@@ -169,7 +169,7 @@
       if(measured(n[key]))return format(n[key],key);
       if(waiting)return '…';
       if(key==='proofUnits'||depthMetrics[key]){
-        if(n.proofPending)return 'Pending';
+        if(n.proofPending)return 'Unscored';
         if(depthMetrics[key]&&measured(n.proofUnits))return 'Missing dependency';
         if(measured(n.complexityUnits))return 'No proof';
       }
@@ -185,6 +185,11 @@
         }
         cell.title=exact;
         cell.setAttribute('aria-label',exact);
+      }
+      if(exact==='Unscored'){
+        const why='Measurement finished. This proof or one of its prerequisites could not be replayed.';
+        cell.title=why;
+        cell.setAttribute('aria-label',exact+'. '+why)
       }
       if(key==='depthUnits')cell.className='ac-depth';
       return cell;

@@ -8,7 +8,8 @@ for(const id of ['autoRecheck','insertSteps'])if(q('#'+id).getAttribute('aria-ch
 const cm=q('.cm-content'),view=cm.cmView?.view||cm.cmView?.rootView?.view||cm.cmTile?.root?.view;
 const mode=q('#languageMode'),box=()=>q('.nbType'),hit=n=>q('.nbHit[data-line="'+n+'"]');
 const source=()=>view.state.doc.toString(),stored=n=>view.state.doc.line(n).text;
-const current=()=>Number(box()?.dataset.line),depth=n=>q('.nbRight[data-line="'+n+'"] .argumentDepths')?.textContent;
+const current=()=>Number(box()?.dataset.line);
+const depthBox=()=>q('.nbRight .argumentDepths,.nbRight .argumentDepth');
 const start='.nbPaper .nbProofStart',end='.nbPaper .nbProofSquare';
 const paired=()=>all(start).length===1&&all(end).length===1;
 const focused=n=>current()===n&&document.activeElement===box()&&q('.nbCaret');
@@ -45,7 +46,8 @@ async function begin(command){
  assert(box().textContent===command.slice(0,-1)&&!q(start)&&!q(end),'An unfinished command opened a proof');
  type(command.at(-1));
  assert(stored(5)==='Proof. QED.','Expected immediate expansion of '+command+', got '+stored(5));
- await until(()=>paired()&&focused(5)&&depth(5)==='1');
+ await until(()=>paired()&&focused(5));
+ assert(!depthBox(),'A newly opened proof displayed a margin depth');
  assert(box().dataset.kind==='proof'&&box().textContent===stored(5)&&pos()===7,
    'Caret did not start between the proof markers '+box().textContent+' at '+pos())
 }
@@ -55,7 +57,7 @@ async function close(command,n,tail=''){
    'Partial command closed the proof '+box().textContent);
  type(command.at(-1));
  await until(()=>focused(n)&&hit(n));
- assert(paired()&&!depth(n)&&box().dataset.kind!=='proof','Proof depth leaked onto line '+n);
+ assert(paired()&&!depthBox()&&box().dataset.kind!=='proof','Proof depth leaked onto line '+n);
  assert(box().textContent===tail&&pos()===0,'Unexpected text or caret after exit '+box().textContent+' at '+pos());
  assert(stored(n)===(tail?'# '+tail:''),'Wrong new source paragraph '+stored(n))
 }
@@ -127,14 +129,14 @@ for(const [opening,inner,outer] of [['Proof.','\\qed','QED.'],['\\proof','QED.',
  const saved=source();
  change('source');change('notebook');
  await until(()=>hit(7)&&paired()&&q('.nbDepthOpen')&&q('.nbDepthClose'));
- assert(saved===source()&&!depth(7),'View change disturbed the proof or following paragraph')
+ assert(saved===source()&&!depthBox(),'View change disturbed the proof or following paragraph')
 }
 
 await open('leo','Typing the final line');await begin('\\proof');
 type('Assume P(a). ');
 press('Enter');await until(()=>focused(6)&&hit(6));
 type('C');await wait(100);
-assert(paired()&&stored(6)==='C QED.'&&depth(6)==='1'&&pos()===1,
+assert(paired()&&stored(6)==='C QED.'&&!depthBox()&&pos()===1,
   'An unfinished word hid the closing square or moved the caret '+source());
 type('onclude P(a). ');await close('QED.',7);
 
@@ -144,11 +146,13 @@ await open('leo','Verbal conclusion');await begin('\\proof');
 type('\\subproof Suppose P(a). Conclude P(a). ');
 press('Enter');await until(()=>focused(6)&&hit(6));
 type('This shows that P(a). ');await wait(140);
-assert(depth(6)==='2'&&paired(),'Incorrect proof depth '+depth(6)+' '+source());
+assert(focused(6)&&box().dataset.kind==='proof'&&paired()&&!depthBox(),
+  'The recap left the proof or displayed a margin depth '+source());
 type('\\qed ');
 await until(()=>focused(6)&&q('.nbDepthClose'));
+assert(box().dataset.kind==='proof'&&paired()&&!depthBox(),'The first exit closed the outer proof');
 await close('\\qed',7);
-assert(!depth(7)&&stored(6)==='This shows that P(a). \\qed QED.','Wrong ending '+source());
+assert(!depthBox()&&stored(6)==='This shows that P(a). \\qed QED.','Wrong ending '+source());
 const beforeCheck=source();
 q('#checkEdit').click();
 await until(()=>idle()&&q('.nbVerdict[data-state="confirmed"]'),20000);

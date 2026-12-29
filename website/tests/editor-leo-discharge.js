@@ -8,6 +8,8 @@ for(const id of ['autoRecheck','insertSteps'])if(q('#'+id)?.getAttribute('aria-c
 const mode=q('#languageMode'),upload=q('#upload'),limit=q('#limit');
 const proofs=[
  'Let x be any. From F(x) we can conclude F(x). Therefore, x=x.',
+ 'Let x be arbitrary. Suppose F(x). Conclude F(x). So x=x.',
+ 'Let x be arbitrary. Suppose F(x) is true. Conclude F(x). So x=x.',
  'Let x be any. \\+ Assuming F(x) we can conclude F(x). \\- Therefore, x=x.',
  'Let x be any. \\+ Assuming F(x) we get F(x). \\- Then x=x.',
  'Let x be arbitrary. \\subproof Assuming K(x) we obtain K(x). \\qed Hence x=x.',
@@ -15,7 +17,7 @@ const proofs=[
 ];
 const checks=[];
 for(const [i,body] of proofs.entries()){
- const implicit=i===0,needsSearch=i===proofs.length-1;
+ const needsSearch=i===proofs.length-1,implicit=!needsSearch&&!body.includes('\\');
  const doc=['Theory 1 (Reading '+(i+1)+').','Theorem 1.1. For any x, we have x=x.','Proof. '+body+' QED.'].join('\n');
  const files=new DataTransfer();
  files.items.add(new File(['// @displays v1 {"writer":"leo","enabled":true,"entries":[]}\n'+doc],'Reading'+i+'.ada',{type:'text/plain'}));

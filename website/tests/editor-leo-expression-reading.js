@@ -25,7 +25,7 @@ async function fitch(test,checked){
  const text=line().textContent,ink=[],walker=document.createTreeWalker(line(),NodeFilter.SHOW_TEXT);
  for(let node;node=walker.nextNode();)ink.push(...Array(node.length).fill(getComputedStyle(node.parentElement).color));
  for(const word of ['Suppose',...test.words.split(' ')]){
-   const pos=text.indexOf(word),want=word==='Suppose'||word==='and'?verb:test.skip.includes(word)?ignored:expr;
+   const pos=text.indexOf(word),want=word==='Suppose'||word==='and'||test.instructions?.includes(word)?verb:test.skip.includes(word)?ignored:expr;
    assert(pos>=0&&ink.slice(pos,pos+word.length).every(c=>c===want),
      test.name+(checked?' confirmed':' pending')+' wrong colour for '+word+' in '+line().innerHTML)
  }
@@ -50,6 +50,7 @@ async function tree(test,apply){
  assert(labels.includes(test.leaf)&&!labels.some(s=>test.skip.some(word=>s.includes(word))),
    test.name+' unexpected tree '+labels);
  if(test.ada==='[x][y]')assert(labels.includes('x')&&labels.includes('y')&&labels.length===3,'Lost a component '+labels);
+ if(test.ada==='[F[x]]')assert(labels.length===2&&q('#etPreview').textContent.trim()==='F(x)','Expected just F(x) in the tree, got '+labels);
  if(test.pinned)assert(labels.length===2&&labels.includes(test.words.slice(2)),'Lost the pinned slot '+labels);
  if(!apply)q('#etCancel').click();
  else{
@@ -63,6 +64,8 @@ async function tree(test,apply){
 }
 
 const cases=[
+ {name:'Truth',words:'F(x) is true',skip:[],instructions:['is','true'],leaf:'x',declare:', x, F()',premise:'If F(x) then',ada:'[F[x]]'},
+ {name:'PinnedTruth',words:'x is true',skip:[],leaf:'x',pinned:'is true',premise:'If x is true then',ada:'[[x] is true]'},
  {name:'Plain',words:'x is red',skip:['is','red'],leaf:'x',premise:'For any x, we have',ada:'[x]'},
  {name:'Pinned',words:'x is red',skip:[],leaf:'x',pinned:'is red',premise:'If x is red then',ada:'[[x] is red]'},
  {name:'Article',words:'x is a group',skip:[],leaf:'x',pinned:'is group',premise:'If x is a group then',ada:'[[x] is group]'},
@@ -71,7 +74,7 @@ const cases=[
  {name:'Mixed',words:'x besides y',skip:['besides'],leaf:'y',premise:'For any x, y, we have',ada:'[x][y]'}
 ];
 for(const test of cases){
- const source=['Theory 1 ('+test.name+').','Formulators 1.1. a, P()'+(test.pinned?', x, () '+test.pinned:'')+'.',
+ const source=['Theory 1 ('+test.name+').','Formulators 1.1. a, P()'+(test.pinned?', x, () '+test.pinned:test.declare||'')+'.',
    'Axiom 1.2. P(a).','Theorem 1.3. '+test.premise+' P(a).',
    'Proof. Suppose '+test.words+'. Conclude as in Axiom 1.2. QED.'].join('\n');
  const files=new DataTransfer(),input=q('#upload');

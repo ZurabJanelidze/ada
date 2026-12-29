@@ -94,8 +94,15 @@ function etSentenceRange(rows,i,step){
 function etProofRange(rows,step,range){
  if(!step?.argumentInput||range.readOnly)return range;
  const gaps=leoProofGaps(rows,step,null,range);
- if(!gaps.length&&!step.raw.includes(';'))return range;
- const start=range.from-step.from,chars=step.raw.slice(start,range.to-step.from).split('');
+ const start=range.from-step.from,body=step.raw.slice(start,range.to-step.from);
+ // Truth assertions are instructions. Preserve their spelling when a
+ // branch changes, just as we do for the prose surrounding an expression.
+ if(/\btrue\b/i.test(body)){
+   for(const {from,to} of leoTruthPhrases(body,nbPins(editor.state.doc,step.physical)))
+     gaps.push({from:start+from,to:start+to})
+ }
+ if(!gaps.length&&!body.includes(';'))return range;
+ const chars=body.split('');
  for(const {from,to,split} of gaps){
    chars.fill(' ',from-start,to-start);
    if(split)chars[from-start]=',';

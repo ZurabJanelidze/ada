@@ -126,10 +126,36 @@ await until(()=>focused(closing+1));
 lines.splice(closing-1,0,statement);
 saved('Immediate Enter');
 check(field().textContent.startsWith('We can'),'Enter damaged the rest of the proof');
-type('Now ');
+// Enter in the middle of a line must reserve a fresh editing surface.
+// Otherwise each letter flushes the manuscript, replacing the very
+// layout the next letter needs and starving the paper of updates.
+async function typeAfterSplit(n,word){
+ const draft=view.state.doc,rest=field().textContent;
+ for(let i=0;i<word.length;i++){
+   const t=performance.now();
+   type(word[i]);
+   await frame();
+   samples.push(+(performance.now()-t).toFixed(1));
+   const text=word.slice(0,i+1)+rest;
+   check(focused(n)&&visible(n,text)&&field().textContent===text,'Missing draft after Enter on line '+n+' at '+text);
+   check(view.state.doc===draft,'Restarted manuscript processing after Enter at '+text)
+ }
+}
+await typeAfterSplit(closing+1,'Now ');
 lines[closing]='Now '+lines[closing];
 await until(()=>view.state.doc.line(closing+1).text===lines[closing],3000);
 saved('Committing while focused');
 await until(()=>visible(closing,statement));
 check(field().textContent.startsWith('Now We can'),'An older rendering replaced the active input');
-return {proofParagraphs:count*3,burst:true,frameMs:samples,navigate:true,blur:true,undo:true,redo:true,reopened:true}
+// A blank line and the first few letters of a keyword can temporarily
+// classify as prose. They should still have a live proof baseline.
+await until(()=>visible(closing+1,reading(closing+1)));
+getSelection().collapse(field().firstChild,field().textContent.length);
+field().dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));
+await until(()=>focused(closing+2));
+check(!field().textContent,'Expected a blank proof line');
+await typeAfterSplit(closing+2,'Then R(a).');
+lines.splice(closing+1,0,'Then R(a).');
+field().blur();await until(()=>!field());
+saved('Typing on a fresh proof line');
+return {proofParagraphs:count*3,burst:true,frameMs:samples,navigate:true,blur:true,undo:true,redo:true,reopened:true,split:true}

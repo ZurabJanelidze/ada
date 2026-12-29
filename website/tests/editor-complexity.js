@@ -5,6 +5,8 @@ const assert=(ok,why)=>{if(!ok)throw Error(why)};
 const idle=()=>id('stopCompute').disabled;
 const frame=()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
 await until(()=>q('.cm-content')&&idle()&&!q('#editorSplash'));
+// Navigation here is tested against the editable Source selection.
+const mode=id('languageMode');mode.value='source';mode.dispatchEvent(new Event('change'));
 const cm=q('.cm-content'),view=cm.cmView?.view||cm.cmView?.rootView?.view||cm.cmTile?.root?.view;
 const source=()=>view.state.doc.toString();
 const original=[
@@ -67,7 +69,7 @@ view.dispatch({changes:{from:view.state.doc.length,insert:'\nTheorem 1.7. For an
 await chart();
 assert(total().includes('incomplete')&&bar(0).title.includes('0.04'),'An unfinished claim must leave known scores available');
 substantiality();
-assert([...document.querySelectorAll('#am-chart .ac-bar')].some(b=>b.title.includes('1.7')&&b.title.includes('Pending')),
+assert([...document.querySelectorAll('#am-chart .ac-bar')].some(b=>b.title.includes('1.7')&&b.title.includes('Unscored')),
  'Unfinished proof has no product');
 id('am-chart-close').click();
 const repeated=source().split('Theorem 1.7.')[0]+[

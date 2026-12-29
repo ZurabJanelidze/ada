@@ -59,9 +59,15 @@ await open('Unrecognized text','Assume P(a).');
 type('asdfa');
 const portrait=q('#adaChatToggle');
 check(portrait?.hasAttribute('data-reading'),'Missing Leo reading activity');
+portrait.click();
+check(q('.nbActivity')?.textContent.includes('Confirm')&&document.activeElement===box(),
+ 'Reading status lost typing focus or suggested an automatic proof check');
 await wait(160);
 check(ink().includes('asdfa')&&ink().includes('Assume'),'Partial layout lost recent input');
 if(portrait)await until(()=>!portrait.hasAttribute('data-reading'),5000);
+check(q('.nbActivity strong')?.textContent==='Notebook ready','Status stuck after layout');
+portrait.click();
+check(!q('.nbActivity')&&q('#adaChat')?.hidden,'Activity toggle opened chat');
 marks('Random text');
 check(stored(5)==='asdfa QED.'&&pos()===5,'Text consumed the terminal space');
 type(' ');await exit('QED.',5,'asdfa');

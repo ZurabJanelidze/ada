@@ -1164,7 +1164,7 @@ function leoArgumentCommand(step,text){
  // Unqualified “by Conclusion 1” can cite a rule or repeat its
  // established value. Explicit “applying” and “restating” stay strict.
  if(step.compound?.implicitConclusion||step.compound?.justification?.localApplication)return text+'\uFE01';
- if(text.includes(';')||/\b(?:for every|there (?:do not )?exist|the Law of Excluded Middle|always holds)\b/i.test(text))return text+'\uFE01';
+ if(text.includes(';')||/\b(?:for every|there (?:do not )?exist|the Law of Excluded Middle|always holds|is\s+true)\b/i.test(text))return text+'\uFE01';
  // Keep plain formulator applications and known logical phrases on the
  // established path. An unknown word around a formula requests the scoped
  // word-pattern reader. Never change the citation or hint syntax itself.
@@ -1496,17 +1496,24 @@ function leoReasonCommand(reason,body,group,rows,implicit=false){
  // or a method. Read the complete phrase before selecting a command.
  const lead=text.match(/^(?:by\s+(?:means|virtue|way)\s+of|(?:with|through)\s+the\s+(?:help|aid)\s+of|in\s+(?:view|light|consequence)\s+of|(?:on\s+(?:account|the\s+basis)|as\s+a\s+consequence|as\s+a\s+result)\s+of|(?:according|due|owing|thanks)\s+to|(?:based|relying)\s+on|(?:as\s+)?(?:it\s+)?follows\s+from|as\s+in|(?:because|since|given|as)\s+(?:of\s+)?(?:the\s+fact\s+)?that|because\s+of|by|using|via|from|since|as|because|given|through)(?:\s+|$)/i)?.[0]||'';
  text=text.slice(lead.length).trim();
- // A stated equality can transport an established assertion. A
- // literal restatement of that same equality remains a citation.
- if(!implicit&&/^(?:by|using|via)\s+$/i.test(lead)&&leoStatedEquality(leoReasonMask(text))&&
-    text.replace(/\s/g,'')!==body.replace(/\s/g,'')&&!leoReasonTitle(rows,text)){
-   const from=original.indexOf(text,lead.length);
-   return {kind:'substitution',phrase:'Conclude that '+body+' by substitution with '+text,
-     references:[],inputs:[],terms:[{raw:text,from,to:from+text.length}]}
- }
  const explicitHint=/^by\s/i.test(lead)&&/^using\s+/i.test(text);
  const repeated=/^as\s+in/i.test(lead)||/^(?:cite|repeat|restate|citing|repeating|reiterating|restating|(?:a\s+)?(?:citation|reiteration|restatement)\s+of)\s+/i.test(text);
  const apply=/^(?:apply|applying|(?:an?\s+)?application\s+of)\s+/i.test(text);
+ // A bare equality can transport an earlier assertion in scope, in
+ // either clause order. A literal repetition remains a citation. “Since
+ // x=x” supplies the source to rewrite, not an instruction to replace x by x.
+ const causal=/^(?:from|since|because(?:\s+of)?|given|as|(?:since|because|given|as)\s+(?:the\s+fact\s+)?that)\s+$/i.test(lead);
+ if(!implicit&&!apply&&!repeated&&!explicitHint&&text.includes('=')&&
+    (causal||/^(?:by|using|via)\s+$/i.test(lead))&&
+    text.replace(/\s/g,'')!==body.replace(/\s/g,'')&&!leoReasonTitle(rows,text)){
+   const mask=leoReasonMask(text);
+   if(leoStatedEquality(mask)&&!/\b(?:by|using|via)\b/i.test(mask)){
+     const from=original.indexOf(text,lead.length),at=mask.indexOf('=');
+     const source=causal&&text.slice(0,at).replace(/\s/g,'')===text.slice(at+1).replace(/\s/g,'');
+     const phrase='Conclude that '+body+(source?' from '+text+' by substitution':' by substitution with '+text);
+     return {kind:'substitution',phrase,references:[],inputs:[],terms:[{raw:text,from,to:from+text.length}]}
+   }
+ }
  const direct=leoReasonHint(text);
  let evidence='',inputs=[],calling='',specialise=false;
  function result(kind,phrase,reference='',sources=[],restatement=''){

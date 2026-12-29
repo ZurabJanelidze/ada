@@ -66,6 +66,13 @@ class LeoDischarge(TestCase):
                 self.assertTrue(any(r.get('value') == '[F[x]]' for r in rows))
                 self.assertFalse(any(r.get('economy') for r in rows))
 
+    def test_truth_wording_does_not_change_the_assumption_or_the_conclusion(self):
+        for premise, result in [('F(x) is true', 'F(x)'), ('F(x)', 'F(x) is true')]:
+            with self.subTest(premise=premise, result=result):
+                report = self.check(f'Let x be arbitrary. Suppose {premise}. Conclude {result}. So x=x.')
+                self.replay(report)
+                self.assertEqual([row['value'] for row in report['rows'][4:6]], ['[F[]][F[x]]', '[F[x]]'])
+
     def test_equivalent_readings_confirm_with_search_off(self):
         # Vary the bound name, the presentation, and the conclusion cue
         # independently. Each iteration has a fresh theory and proof cache.

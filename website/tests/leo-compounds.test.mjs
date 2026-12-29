@@ -118,6 +118,18 @@ function symmetrySteps(sentence){
  const p=globalThis.ADAArgumentParser(symmetry+sentence+' QED.',[],{writer:'leo'});
  return p.proofPlan(p.rows).lines.slice(-2-sentence.split('. ').length,-2).map(s=>s.replace(/\ufe01$/,''))
 }
+test('An equality supplied as a reason transports a previous fact in either clause order',()=>{
+ for(const s of ['Since x=y, we get y=x.', 'We get y=x since x=y.',
+   'Because x=y, we obtain y=x.', 'Since the fact that x=y, we get y=x.',
+   'From x=y, we get y=x.', 'Then y=x from x=y.', 'Then y=x by x=y.']){
+   const {lines,steps}=read(s);
+   assert.deepEqual(lines,['Conclude that y=x by substitution with x=y'],s);
+   assert.equal(steps[0].compound.justification.kind,'substitution',s)
+ }
+ assert.deepEqual(read('Since x=y, we get x = y.').lines,['Conclude that x = y from x=y']);
+ assert.deepEqual(read('Since x=y, by substitution we get F(y).').lines,
+   ['Conclude that F(y) from x=y by substitution'])
+});
 test('A stated equality is evidence for substitution, including with a leading From',()=>{
  for(const s of ['Since x=x, by substitution we get y=x.', 'Since x=x, we get y=x by substitution.',
    'By substitution we get y=x since x=x.', 'We get y=x by substitution in x=x.',

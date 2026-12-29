@@ -55,7 +55,7 @@
     const line=element('div',undefined,'am-score');
     line.append(element('span','Complexity'),element('strong',metricText(n)));
     if(n.declaration&&n.statementUnits!=null){
-      const proof=n.proofPending?'Pending':n.proofUnits==null?'No proof':score(n.proofUnits);
+      const proof=n.proofPending?'Unscored':n.proofUnits==null?'No proof':score(n.proofUnits);
       line.append(element('small','Statement '+score(n.statementUnits)+' · Proof '+proof));
     }
     detail.append(line);

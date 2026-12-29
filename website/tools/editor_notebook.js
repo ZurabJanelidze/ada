@@ -43,6 +43,7 @@ function openNotebook(pane){
  notebook.refresh()
 }
 function closeNotebook(){
+ nbDismissActivity();
  notebook?.flushTyping();
  const book=notebook;notebook=null;
  $('#nbSentenceAda').hidden=true;
@@ -51,6 +52,48 @@ function closeNotebook(){
 function notebookGo(i){
  if(notebook)notebook.go(i)
 }
+// Keep the text selection when inspecting the reading halo. The proof
+// lens owns the portrait during checks and searches, and chat owns it
+// when idle. No timers or extra proof requests are needed for this view.
+let nbActivity;
+function nbDismissActivity(){
+ if(!nbActivity)return;
+ nbActivity.remove();nbActivity=null
+}
+function nbDescribeActivity(book){
+ if(!nbActivity)return;
+ const title=book.workerReading?'Reading manuscript structure':
+   book.paperReading?'Updating notebook layout':'Notebook ready';
+ nbActivity.firstChild.textContent=title;
+ nbActivity.lastChild.textContent=leoArgumentInput()?
+   'Leo checks proofs on request. Choose Confirm to check a written proof.':
+   'Reading the manuscript does not confirm proofs.'
+}
+document.addEventListener('pointerdown',e=>{
+ if(nbActivity&&!nbActivity.contains(e.target)&&!e.target.closest('#adaChatToggle'))nbDismissActivity()
+},true);
+document.addEventListener('keydown',e=>{
+ if(nbActivity){
+   nbDismissActivity();
+   if(e.key==='Escape'){e.stopPropagation();e.preventDefault()}
+ }
+},true);
+document.addEventListener('ada:search-display',nbDismissActivity,true);
+document.addEventListener('mousedown',e=>{
+ if(e.target.closest('#adaChatToggle[data-reading]:not([data-search])'))e.preventDefault()
+},true);
+document.addEventListener('click',e=>{
+ const badge=e.target.closest('#adaChatToggle:not([data-search])');
+ if(!badge||!notebook||(!notebook.readingNow&&!nbActivity))return;
+ e.preventDefault();e.stopPropagation();
+ if(nbActivity){nbDismissActivity();return}
+ nbActivity=el('div','nbActivity');
+ nbActivity.setAttribute('role','status');
+ nbActivity.append(el('strong'),el('span'));
+ nbActivity.style.top=badge.getBoundingClientRect().bottom+10+'px';
+ document.body.append(nbActivity);
+ nbDescribeActivity(notebook)
+},true);
 function notebookUpdate(update){
  if(!notebook)return;
  if(update.docChanged)notebook.changed(update);
@@ -491,11 +534,12 @@ class Notebook{
      if(busy)this.lastInput=this.doc
    }
    busy=!!(this.workerReading||this.paperReading);
+   if(nbActivity)nbDescribeActivity(this);
    const badge=document.getElementById('adaChatToggle');
    if(!badge||busy===this.readingNow)return;
    this.readingNow=busy;
    badge.toggleAttribute('data-reading',busy);
-   if(busy)badge.setAttribute('aria-description','Leo is reading your changes');
+   if(busy)badge.setAttribute('aria-description','Show notebook activity');
    else badge.removeAttribute('aria-description')
  }
  // Coalesce a burst of input into at most one local paint per frame.
@@ -510,6 +554,9 @@ class Notebook{
    if(!block)return false;
    this.refresh(this.doc.lines>100?640:310,true);
    const v=this.version,text=edit.node.textContent;
+   // Enter already placed the empty proof baseline and its caret.
+   // There is no new ink to compose until the first character arrives.
+   if(!text&&r.block.kind==='proof'&&!r.block.runs.length&&r.lines.length===1&&!r.lines[0].ink.length)return true;
    const current=()=>this===notebook&&active===this.owner&&this.edit===edit&&edit.region===r&&
      edit.node.textContent===text&&this.version===v;
    this.draftTick=requestAnimationFrame(async()=>{
@@ -1106,14 +1153,13 @@ class Notebook{
        r.right.toggleAttribute('data-current',i===this.edit?.key&&!!this.edit.firstPrintedLine);
        const tex=nbTeXSource(raw)!==null;
        const comment=!!row.cluster?.title||nbProseLine(raw);
-       const depths=argumentDepths(row)??(leoArgumentInput()&&nbProofDraft(raw)?[1]:undefined);
        // Hidden observations and inline citations have no proof region
        // on paper. Resolve the control from the underlying claim instead.
        const written=claim&&(!!row.proofGroup?.attached||!!(unit?.body.length&&!wholeRequest(view.layout,unit))||
          !!inlineProofSpans(rows,i)?.length);
        const searchOnly=!!(unit&&wholeRequest(view.layout,unit));
        const removeLabel=written?displayNumbering(rows).citation(row,resultLabel(row)):'';
-       const sig=JSON.stringify([i,row.n,tex,comment,removeLabel,searchOnly,structureValue,code,verdict?.message,reason,pendingProof,phase,cert,proofSeal,score?.key,depths]);
+       const sig=JSON.stringify([i,row.n,tex,comment,removeLabel,searchOnly,structureValue,code,verdict?.message,reason,pendingProof,phase,cert,proofSeal,score?.key]);
        if(r.signature===sig)continue;
        r.signature=sig;
        r.left.replaceChildren();r.right.replaceChildren();
@@ -1152,7 +1198,6 @@ class Notebook{
          warn.dataset.severity=problem&&!pendingProof&&!status.includes('unproved')?'error':'warning';
          r.left.prepend(warn)
        }
-       if(depths?.length)r.right.append(argumentBoxes(depths));
        if(tex)r.right.append(nbButton('TeX','Edit LaTeX block on line '+(i+1),()=>nbEditTeXBlock(this,r.key),'nbEditTex'));
        if(phase&&phase!=='confirmed'){
          const label=phase==='searching'?'Searching':'Checking';
@@ -1560,7 +1605,11 @@ class Notebook{
    const edit=this.edit={key,field,original,context,raw:line?.text??original,node,mode:paragraphMode,
      paragraphMode,previous:value,initial:value,navigating};
    this.pane.append(node);
-   if(line&&!this.restoring)editor.dispatch({selection:{anchor:line.to}});
+   // Enter has usually just moved the source selection to this position.
+   // Avoid notifying all of the editor listeners a second time.
+   if(line&&!this.restoring&&!(editor.state.selection.ranges.length===1&&
+      editor.state.selection.main.empty&&editor.state.selection.main.head===line.to))
+     editor.dispatch({selection:{anchor:line.to}});
    node.addEventListener('compositionstart',()=>{edit.composing=true;this.suggestions.close()});
    node.oninput=event=>{
      if(this.selection.head)return this.selection.input(event);
@@ -2037,7 +2086,7 @@ class Notebook{
    const at=key+parts.length-1;
    this.finish(false);
    this.writeParagraph(line,insert,insert.length,paste);
-   const placed=splitProof&&at===key+1&&nbSplitBaseline(this,edit,after);
+   const placed=splitProof&&at===key+1&&nbSplitBaseline(this,edit,before,after);
    this.start(at,Math.max(0,nbEditingText(nbPartLine(this.doc,at).text,nbContext(this.doc,at)).length-tail));
    // The first deduction may follow several comments. There is no
    // parsed proof yet to restore this writing context from on Enter.

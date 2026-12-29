@@ -32,6 +32,10 @@ function leoProofSourceMarks(scope,step,marks=[]){
    // keyword. For “P(a) (Goal)” the command is implicit. Only the actual
    // goal phrase, if present, is an instruction (see leoFitchMarks).
    if(step.argumentInput&&step.cmd==='goal'&&cls==='kw goal')return;
+   // Let the scoped phrase reader decide about the whole postfix.
+   // A generic highlight of “true” would split a declared “() is true”.
+   if(step.argumentInput&&cls==='inferenceWord'&&/^true$/i.test(raw.slice(from,from+len))&&
+      /\bis\s+$/i.test(raw.slice(0,from)))return;
    if(from>=0&&from+len<=raw.length)marks.push({from,to:from+len,cls})
  },raw);
  marks.push(...proofStepWords(scope,step),...citationPartSites(scope,step.index));
@@ -45,6 +49,10 @@ function leoFitchMarks({text,marks,ink:{step,result},leoOffset=at=>at}){
  const ignore=(from,to)=>paint(from,to,'leoIgnored');
  const start=text.length-text.trimStart().length;
  const goal=step.cmd==='goal'&&leoGoalLead(text);
+ if(/\bis\s+true\b/i.test(step.raw)){
+   for(const {from,to} of leoTruthPhrases(step.raw,nbPins(editor.state.doc,step.physical)))
+     keyword(leoOffset(from),leoOffset(to))
+ }
  if(step.compound){
    for(const [from,to] of leoClauseInstructions(step.compound))
      keyword(leoOffset(from),leoOffset(to))

@@ -1,5 +1,5 @@
 // Run with tools/preview_test.py. A saved classification displays the first
-// result as an Observation, with its proof hidden immediately after it.
+// result as an Observation. Leo shows its proof and the default writer hides it.
 const q=s=>document.querySelector(s);
 const assert=(ok,message)=>{if(!ok)throw Error(message)};
 const idle=()=>q('#stopCompute')?.disabled;
@@ -18,7 +18,7 @@ const input=q('#upload'),mode=q('#languageMode'),box=()=>q('.nbType');
 function change(value){mode.value=value;mode.dispatchEvent(new Event('change',{bubbles:true}))}
 const stored=n=>view.state.doc.line(n).text,hit=n=>q('.nbHit[data-line="'+n+'"]');
 const line=()=>Number(box().dataset.line),left=node=>node.getBoundingClientRect().left;
-const depth=()=>q('.nbRight[data-line="'+line()+'"] .argumentDepth');
+const depthBox=()=>q('.nbRight .argumentDepths,.nbRight .argumentDepth');
 function end(){
  const text=box().textContent;
  getSelection().collapse(box().firstChild,currentWriter==='leo'&&text.endsWith('QED.')?text.length-4:text.length)
@@ -45,18 +45,20 @@ for(const writer of ['', 'leo']){
  files.items.add(new File([data],'Openers'+writer+'.ada',{type:'text/plain'}));
  input.files=files.files;await input.onchange({target:input});await until(idle);
  change('notebook');await until(()=>hit(4),30000);
- assert(!hit(5),'Observation proof unexpectedly visible');
+ assert(!!hit(5)===(writer==='leo'),'Unexpected observation proof visibility');
  const margin=left(hit(4));
  const check=(ok,message)=>assert(ok,(writer||'Default')+' line '+line()+' '+message+' '+stored(line()));
  async function ordinary(after){
    if(!after.startsWith('comment'))check(box().dataset.kind==='statement','Expected '+after);
    await enter();
-   check(!box().textContent&&!stored(line())&&!depth()&&box().dataset.kind!=='proof','Proof anticipated after '+after);
-   check(Math.abs(left(q('.nbCaret'))-margin)<2,'Indented blank line after '+after)
+   check(!box().textContent&&!stored(line())&&!depthBox()&&box().dataset.kind!=='proof','Proof anticipated after '+after);
+   // A normal first-line indent can move the caret within the text area.
+   const origin=after.startsWith('comment')?hit(line()):q('.nbCaret');
+   check(Math.abs(left(origin)-margin)<2,'Unexpected proof margin after '+after)
  }
  async function prose(text){
    await type(text);
-   check(stored(line())==='# '+text&&box().dataset.kind==='comment'&&!depth(),'Expected prose');
+   check(stored(line())==='# '+text&&box().dataset.kind==='comment'&&!depthBox(),'Expected prose');
    // A second paragraph may have a normal first-line indent of its own.
    check(Math.abs(left(hit(line()))-margin)<2,'Unexpected proof margin in prose')
  }
@@ -73,9 +75,14 @@ for(const writer of ['', 'leo']){
  function proof(){
    check(box().dataset.kind==='proof'&&(box().textContent.startsWith('Proof.')?atProof(line()):left(hit(line()))>margin+5),'Missing proof indentation')
  }
- hit(4).click();end();
- await ordinary('observation');
- check(line()===6&&stored(5)===lines[4],'Enter disturbed the hidden proof');
+ if(writer==='leo'){
+   q('#nbWrite').click();await until(()=>box()&&line()===6&&hit(6));
+   check(!depthBox()&&box().dataset.kind!=='proof','New paragraph inherited the observation proof');
+ }else{
+   hit(4).click();end();
+   await ordinary('observation')
+ }
+ check(line()===6&&stored(5)===lines[4],'Insertion disturbed the observation proof');
  await prose('A short explanation.');
  await ordinary('comment on observation');
  await prose('Assume nothing more.');
@@ -88,8 +95,9 @@ for(const writer of ['', 'leo']){
  await ordinary('theorem');
  await prose('A short explanation.');
  await ordinary('comment on theorem');
+ const proseLeft=left(q('.nbCaret'));
  await prose('Proof');
- check(Math.abs(await firstWord()-margin)<2,'Proof indented before the stop');
+ check(Math.abs(await firstWord()-proseLeft)<2,'Proof changed the paragraph indentation before the stop');
  await type('.');proof();
  const firstX=await firstWord();
  check(firstX>margin+5,'Caret belongs after the opening mark');
@@ -101,7 +109,7 @@ for(const writer of ['', 'leo']){
  const last=line();
  await type('Conclude P(a). QED.');
  check(stored(last)==='Conclude P(a). QED.','Proof not closed');
- if(writer==='leo')check(line()===last+1&&!box().textContent&&!depth(),'Did not leave the proof');
+ if(writer==='leo')check(line()===last+1&&!box().textContent&&!depthBox(),'Did not leave the proof');
  else{proof();await enter()}
  await prose('Ordinary prose again.');
  // A proof that already exists below the insertion point must keep its
@@ -110,16 +118,13 @@ for(const writer of ['', 'leo']){
  const claim=line();
  await enter();await type('Proof. Conclude as in Axiom 1.2. QED.');
  const original=stored(claim+1);
- if(writer==='leo')check(atProof(claim+1)&&!depth(),'Proof not paired');else proof();
+ if(writer==='leo')check(atProof(claim+1)&&!depthBox(),'Proof not paired');else proof();
  hit(claim).click();await until(()=>line()===claim);end();
  await ordinary('theorem with existing proof');
  check(line()===claim+1&&stored(claim+2)===original,'Enter changed the existing proof');
  await prose('Assume nothing more.');
  check(stored(claim+2)===original&&atProof(claim+2),'Lost the existing proof');
- if(writer==='leo'){
-   const level=q('.nbRight[data-line="'+(claim+2)+'"] .argumentDepth');
-   check(!depth()&&level?.textContent==='1','Depth leaked from the proof below')
- }
+ check(!depthBox(),'The existing proof displayed a margin depth');
 }
 // Both the saved heading and the generated one get exactly one spacing
 // position. A literal quotation stays intact. Long justified lines use

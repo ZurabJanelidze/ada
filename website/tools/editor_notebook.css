@@ -143,6 +143,12 @@ body:has(#source[data-language=notebook])>#toast{position:fixed;bottom:0;max-wid
 @container(max-width:370px){#source #nbSuggest svg{display:none}#source #nbMode{max-width:calc(100cqi - 194px)}}
 
 /* A quiet halo on the existing ADA portrait. The search lens takes priority. */
+.nbActivity{
+ position:fixed;z-index:1951;left:12px;max-width:min(290px,calc(100vw - 24px));box-sizing:border-box;
+ padding:13px 16px;border:1px solid #cfe1dd;border-radius:14px;background:white;
+ color:#425b59;box-shadow:0 8px 28px #0d3c3c26;font:13px/1.5 system-ui
+}
+.nbActivity strong{display:block;color:#155954;font-size:14px;margin-bottom:4px}
 #adaChatToggle[data-reading]:not([data-search]){isolation:isolate}
 #adaChatToggle[data-reading]:not([data-search])::before{
  content:"";position:absolute;inset:-4px;pointer-events:none;border-radius:50%;

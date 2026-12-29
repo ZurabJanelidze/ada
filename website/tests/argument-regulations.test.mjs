@@ -248,6 +248,8 @@ test('Leo keeps proof wording in prose and typesets the individual expressions i
  const display=reader('reader-display');
  // Mark exactly which substrings may participate in display math.
  const examples=[
+   'Suppose $F(x)$ is true.',
+   'Then $P(p)$ is true.',
    'Then $y=x$ by substituting $y$ in the place of the first $x$ in $x=x$.',
    'Substitute $y$ in the place of the first $x$ in $x=x$ to obtain $y=x$.',
    'Substitute $y$ in the place of the first $x$ in $x=x$.',

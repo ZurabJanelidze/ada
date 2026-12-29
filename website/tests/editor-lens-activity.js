@@ -28,6 +28,8 @@ const text=['Theory 1 (Activity).','Formulators 1.1. P(), Q(), R(), '+symbol+'()
 const upload=get('upload'),files=new DataTransfer();
 files.items.add(new File([text],'Activity.ada',{type:'text/plain'}));
 upload.files=files.files;await upload.onchange({target:upload});
+// This test scrolls a source gutter and activates its proof badge.
+const mode=get('languageMode');mode.value='source';mode.dispatchEvent(new Event('change'));
 const state=()=>document.querySelector('#editor .proofBadge')?.dataset.state;
 // Long wrapped names can leave the final theorem outside CodeMirror's viewport.
 await until(idle);

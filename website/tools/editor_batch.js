@@ -206,7 +206,7 @@ async function confirmProofDeletion(){
    }
    window.addEventListener('ada-structure-ready',ready);
    dialog.addEventListener('close',cleanup);
-   scheduleStructure(0)
+   scheduleStructure(0,true)
  }
 }
 function computeAllProofs(){

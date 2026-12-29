@@ -82,7 +82,11 @@ change('#languageMode','notebook');
 const box=()=>q('.nbType'),paper=()=>all('.nbPaper>svg').map(n=>n.textContent).join('');
 await until(()=>q('.nbHit[data-line="8"]')||q('.nbNotice'),30000);
 assert(!q('.nbNotice'),q('.nbNotice')?.innerText);
-checkMargin('.nbRight[data-line="$"]');
+function checkNotebookMargin(){
+ assert(q('.nbPaper .nbRight')&&!q('.nbRight .argumentDepths,.nbRight .argumentDepth'),
+   'Proof depth numbers appeared in the Notebook margin')
+}
+checkNotebookMargin();
 assert(q('.nbPaper .nbProofStart')&&q('.nbPaper .nbDepthOpen')&&q('.nbPaper .nbDepthClose')&&paper().split(/[•∙]/).length===3,'Missing notebook glyphs '+paper());
 q('.nbHit[data-line="5"]').click();
 await until(()=>box()?.dataset.line==='5');
@@ -116,7 +120,8 @@ getSelection().collapse(box().firstChild,box().textContent.length);
 key(box(),'Enter');await until(()=>box()?.dataset.line==='10');
 type('\\+ Notice P(a). \\- Then Q(a).');
 assert(stored(10)==='\\+ Notice P(a). \\- Then Q(a).','Depth markers lost on input');
-await until(()=>q('.nbRight[data-line="10"] .argumentDepths')?.textContent==='21');
+await until(()=>all('.nbPaper .nbDepthOpen').length===2&&all('.nbPaper .nbDepthClose').length===2);
+checkNotebookMargin();
 getSelection().collapse(box().firstChild,box().textContent.length);
 key(box(),'Enter');await until(()=>box()?.dataset.line==='11');
 type('Consider P(a).');
@@ -126,5 +131,6 @@ change('#languageMode','source');
 await until(()=>glyphs()==='▪▫▪▫'&&bullets().length===2);
 change('#languageMode','notebook');
 await until(()=>paper().split(/[•∙]/).length===3&&all('.nbPaper .nbDepthOpen').length===2&&all('.nbPaper .nbDepthClose').length===2);
+checkNotebookMargin();
 assert(view.state.doc.toString()===original,'View change modified proof source');
 return {depths:true,source:true,notebook:true,writerSwitch:true,bulletEditing:true,commandHelp:true}

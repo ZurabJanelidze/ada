@@ -222,6 +222,7 @@ READING_V61 = r'''
 _ARGUMENT_SPLIT = getattr(ada, '__version__', None) == '61'
 _ARGUMENT_CONNECTOR = re.compile(r'and|or|if|then|iff|implies|[⇒⇔∧∨=≠∈∉⊂⊆⊃⊇≤≥<>+×⋅÷]\ufe00?', re.I)
 _ARGUMENT_LANGUAGE = re.compile(_ARGUMENT_MARK.pattern + r'|\b(?:holds|is\s+true)\b', re.I)
+_ARGUMENT_TRUE = re.compile(r'(?<=\s)is\s+true\Z', re.I)
 
 
 def _argument_word_ranges(text):
@@ -338,6 +339,11 @@ def _argument_parts(text, refs, vocabulary, *, single):
 def expression_boundaries(code, once):
     anchor = 'def _argument_sentence(source, refs, cite, introducing):'
     code = once(code, anchor, READING_V61 + anchor)
+    # Resolve "is true" at the same precedence as "holds", after grouping.
+    # Both suffixes yield to literal formulator names and declared patterns.
+    code = once(code, '    suffix = _HOLDS.search(item)', '''    suffix = _HOLDS.search(item)
+    if not suffix and _ARGUMENT_SPLIT and getattr(refs, 'argument_input', False):
+        suffix = _ARGUMENT_TRUE.search(item)''')
     code = once(code, '    vocabulary = set()', '    vocabulary = {} if _ARGUMENT_SPLIT else set()')
     old = '            phrase = _argument_phrase(piece, refs, vocabulary, single=not commas)'
     return once(code, old, '''            if _ARGUMENT_SPLIT:

@@ -235,6 +235,15 @@ function movedInspection(input,shape){
 // With automatic proof checking off, or only a partial check, use a
 // separate read-only worker. It cannot insert steps, publish facts or
 // change the search worker's cache. Reuse its prefix across nearby edits.
+// A badge scan replays the manuscript. While Leo is waiting
+// for confirmation, use the existing verdict without preparing a new plan.
+function leoPendingProof(){
+ if(!leoArgumentInput()||!editor)return false;
+ const state=editor.state,line=proofEdits.get(state.doc);
+ if(line==null)return false;
+ const claim=structure(state.doc).rows[line]?.paragraph?.claim;
+ return state.field(theoremBadges).verdicts[claim]?.state!=='confirmed'
+}
 let structureTimer,structureWorker;
 function stopStructureWorker(){
  const session=structureWorker;
@@ -243,15 +252,19 @@ function stopStructureWorker(){
    if(session.reader===notebook)session.reader?.reading(false,true)
  }
 }
-function scheduleStructure(delay=650){
+function scheduleStructure(delay=650,requested=false){
  clearTimeout(structureTimer);
- structureTimer=setTimeout(scanStructure,delay)
+ structureTimer=setTimeout(()=>scanStructure(requested),delay)
 }
-function scanStructure(){
+function scanStructure(requested=false){
  if(!editor||liveStructure()||!editor.state.doc.length)return;
+ if(!requested&&leoPendingProof()){
+   if(structureWorker?.busy&&!structureWorker.requested)stopStructureWorker();
+   return
+ }
  // A native draft is already newer than the last committed document.
  // Its commit will schedule a fresh scan. Never show a late result over it.
- if(notebook?.typingBatch||running||queued||structureWorker?.busy){scheduleStructure();return}
+ if(notebook?.typingBatch||running||queued||structureWorker?.busy){scheduleStructure(650,requested);return}
  // A background badge scan must not initiate proof verification of an
  // uncertified local file. Preparation reschedules it when a scope is ready.
  if(typeof inheritanceJob!=='undefined'&&inheritanceJob&&
@@ -274,7 +287,7 @@ function scanStructure(){
    structureWorker={engine,imports}
  }
  const session=structureWorker,{engine}=session;
- clearTimeout(session.timer);session.busy=true;
+ clearTimeout(session.timer);session.busy=true;session.requested=requested;
  // Associate the signal with the open notebook only. A late reply from
  // an old draft must never clear activity on a different manuscript.
  session.reader=notebook?.lastInput===doc?notebook:null;

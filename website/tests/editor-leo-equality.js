@@ -95,6 +95,7 @@ const forward='Suppose x=y. Then y=x by substituting y in the place of the first
 const front='Suppose x=y. Substitute y in the place of the first x in x=x to obtain y=x.';
 const implicit='Suppose x=y. Substitute y in the place of the first x in x=x.';
 const transitive='Suppose x=y and  y=z. Use y=z to substitute y in z in x=y to obtain x=z.';
+const inferred='Suppose x=y. By reflexivity of equality, x=x. Since x=y, we get y=x.';
 const second=['Theory 1 (Directed replacement).',
  'Theorem 1.1 (reflexivity of equality). For any x, x=x.',
  'Proof. Let x be any. \\+ Assuming F(x), we get F(x). \\- Then x=x. QED.',
@@ -102,13 +103,14 @@ const second=['Theory 1 (Directed replacement).',
  'Theorem 1.3. For any x, y, if x=y then y=x.','Proof. '+forward+' QED.',
  'Theorem 1.4. For any x, y, if x=y then y=x.','Proof. '+front+' QED.',
  'Theorem 1.5. For any x, y, if x=y then y=x.','Proof. '+implicit+' QED.',
- 'Theorem 1.6. For any x, y, z, if x=y and y=z then x=z.','Proof. '+transitive+' QED.'].join('\n');
+ 'Theorem 1.6. For any x, y, z, if x=y and y=z then x=z.','Proof. '+transitive+' QED.',
+ 'Theorem 1.7. For any x, y, if x=y then y=x.','Proof. '+inferred+' QED.'].join('\n');
 const replacement=new DataTransfer();
 replacement.items.add(new File(['// @displays v1 {"writer":"leo","enabled":true,"renderAll":true,"entries":[]}\n'+second],
  'Replacement.ada',{type:'text/plain'}));
 upload.files=replacement.files;await upload.onchange({target:upload});await until(idle);
 mode.value='notebook';mode.dispatchEvent(new Event('change'));
-await until(()=>all('.nbProofStart').length===6,25000);
+await until(()=>all('.nbProofStart').length===7,25000);
 // Inspect actual print runs, independent of ordinary wrapping. Words in
 // the reason must remain prose, even when automatic math is enabled.
 function substitutionRuns(proof,expected){
@@ -140,7 +142,7 @@ checkPaper();
 limit.value='0';
 for(const type of ['input','change'])limit.dispatchEvent(new Event(type,{bubbles:true}));
 q('#run').click();await until(idle,30000);await wait(400);
-assert(limit.value==='0'&&all('.nbVerdict[data-state="confirmed"]').length===6,
+assert(limit.value==='0'&&all('.nbVerdict[data-state="confirmed"]').length===7,
  'Directed substitution failed '+all('.nbWarning,.nbVerdict').map(n=>n.title).join(' / '));
 checkPaper();
 const secondMark=all('.nbProofStart')[1];secondMark.scrollIntoView({block:'center'});await wait(80);

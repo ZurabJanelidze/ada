@@ -194,6 +194,24 @@ class ExpressionBoundaries(TestCase):
     def assume(self, phrase, names=NAMES):
         return run(self.engine, 'Theory Test', names, 'Proof', leo('Assume ' + phrase))[-1]
 
+    def test_is_true_affirms_each_operand_without_creating_a_formulator(self):
+        rows = run(self.engine, 'Theory Test', 'Proof', leo('Assume F(x) is true'),
+                   leo('Conclude F(x)'), 'QED')
+        self.assertEqual(rows[2]['value'], '[F[]][x][F[x]]')
+        self.assertEqual(rows[-1]['status'], 'ok')
+        for phrase in ['P(p) is true and Q(q) is false', 'if P(p) is true then Q(q) is true',
+                       '(P(p) is true) is false', 'P(p) is true iff Q(q) is true', 'true is true']:
+            with self.subTest(phrase=phrase):
+                self.assertEqual(self.assume(phrase)['value'],
+                                 self.assume(phrase.replace(' is true', ''))['value'])
+
+    def test_is_true_respects_literals_and_declared_patterns(self):
+        self.assertEqual(self.assume('P(p) is true', NAMES + ', P() is true')['value'], '[P[p] is true]')
+        self.assertEqual(self.assume('p is true', NAMES + ', () is true')['value'], '[[p] is true]')
+        literal = self.assume('[P[p] is true]')['value']
+        self.assertEqual(literal, '[P[] is true][P[p] is true]')
+        self.assertEqual(run(self.engine, *START, 'Assume P(p) is true')[-1]['value'], literal)
+
     def test_only_the_matching_occurrence_is_pinned(self):
         plain = self.assume('x is red')
         self.assertEqual(plain['value'], '[x]')

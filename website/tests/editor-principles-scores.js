@@ -21,7 +21,8 @@ const original=[
 async function load(raw){
  const transfer=new DataTransfer(),input=id('upload');
  transfer.items.add(new File([raw],'Test.ada',{type:'text/plain'}));
- input.files=transfer.files;await input.onchange({target:input});await until(idle)
+ input.files=transfer.files;await input.onchange({target:input});await until(idle);
+ const mode=id('languageMode');mode.value='source';mode.dispatchEvent(new Event('change'))
 }
 async function download(){
  let file;
@@ -41,7 +42,7 @@ async function chart(){
  const list=[...document.querySelectorAll('#am-chart tbody tr')];
  return [1,2,3].map(i=>{
    const row=list.find(r=>r.cells[1].textContent.includes('1.'+i+' '));
-   return [...row.cells].slice(2,4).map(c=>c.title||c.textContent).join('/')
+   return [...row.cells].slice(2,4).map(c=>c.textContent==='Unscored'?c.textContent:c.title||c.textContent).join('/')
  }).join()
 }
 const cm=q('.cm-content'),view=cm.cmView?.view||cm.cmView?.rootView?.view||cm.cmTile?.root?.view;
@@ -81,7 +82,7 @@ try{
  const at=view.state.doc.toString().indexOf('Conclude F(x) by citation');
  edit(at,at+'Conclude F(x) by citation'.length,'Conclude F(y) by citation');
  const broken=await chart();
- assert(broken==='Pending/Pending,Pending/Pending,0.56/0.56','Incorrect scores for missing premise '+broken);
+ assert(broken==='Unscored/Unscored,Unscored/Unscored,0.56/0.56','Incorrect scores for missing premise '+broken);
  id('am-chart-close').click();
  edit(at,at+'Conclude F(y) by citation'.length,'Conclude F(x) by citation');
  assert(await chart()===expected,'Recovered proof still pending');id('am-chart-close').click();

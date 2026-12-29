@@ -43,58 +43,6 @@ function leoTraceGaps(body,trace){
 
 // Preview an unchecked sentence synchronously. Use the Notebook's scoped
 // pins (including imports), never its catalogue of guessed local names.
-// Explicit expressions and applications are opaque at this layer.
-function leoReadingWords(body){
- const words=[];
- let start=0,depth=0,math=false;
- for(let i=0;i<=body.length;i++){
-   const ch=body[i];
-   if(ch==='$'&&body[i-1]!=='\\'&&(math||body.indexOf('$',i+1)>i))math=!math;
-   if(!math&&i<body.length){
-     if('([{⟨'.includes(ch))depth++;
-     else if(')]}⟩'.includes(ch)&&depth)depth--
-   }
-   if(i<body.length&&(math||depth||!/[\s,;]/u.test(ch)))continue;
-   if(start<i)words.push({from:start,to:i,text:body.slice(start,i)});
-   if(ch===','||ch===';')words.push({from:i,to:i,text:'',cut:true});
-   start=i+1
- }
- return words
-}
-
-function leoProtectPins(body,words,pins,aliases){
- // Protect only the matching occurrence, including the reader's optional
- // articles. A pin for “() is red” cannot protect “is” in “y is blue”.
- const names=new Map();
- for(const token of pins){
-   const pieces=token.split('[]');
-   for(const [k,piece] of pieces.entries()){
-     const literal=piece.trim();
-     if(!literal)continue;
-     const pattern=pieces.length===1?literal:literal.replace(/(?<!\S)(?:an?|the)\s+(?=\p{L})/giu,'');
-     const parts=pattern.split(/\s+/),head=parts[0];
-     if(!body.includes(head))continue;
-     if(!names.has(head))names.set(head,[]);
-     names.get(head).push({parts,token,literal,before:k>0,after:k+1<pieces.length})
-   }
- }
- for(const [i,w] of words.entries()){
-   for(const {parts,token,literal,before,after} of names.get(w.text)||[]){
-     if(before&&!words[i-1]?.text)continue;
-     let j=i+1;
-     if(!parts.slice(1).every(word=>{
-       if((before||after)&&words[j]?.text!==word&&/^(?:an?|the)$/i.test(words[j]?.text))j++;
-       return words[j++]?.text===word
-     })||after&&!words[j]?.text)continue;
-     for(let k=i-Number(before);k<j+Number(after);k++)words[k].keep=true;
-     if(aliases&&(before||after)){
-       const actual=body.slice(w.from,words[j-1].to);
-       if(actual!==literal)aliases.add(token.replace(literal,()=>actual))
-     }
-   }
- }
-}
-
 function leoDraftGaps(body,pins){
  const words=leoReadingWords(body);
  if(words.length<2||pins.has(body))return [];

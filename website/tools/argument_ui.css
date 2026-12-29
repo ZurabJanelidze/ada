@@ -7,7 +7,6 @@
    with equal bounds, centred on the surrounding font's x-height. */
 :is(#editor,.leoReading) .argumentShift{display:inline-block;box-sizing:border-box;width:.92ex;height:.92ex;vertical-align:middle;overflow:hidden;text-indent:-10em;margin-inline:.12em;border:1px solid currentColor;color:var(--ink)}
 :is(#editor,.leoReading) .argumentShift[data-direction=open]{background:currentColor}
-.nbPaper .nbRight .argumentDepths{font-size:7px;max-width:100%;min-width:0}
 #editorHeader #rewriteWithLeo kbd{margin-left:auto;color:var(--sub);font:500 11px/1.2 system-ui;white-space:nowrap}
 
 #dialog.leoRewrite{width:min(870px,95vw);max-height:94dvh}
