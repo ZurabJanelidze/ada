@@ -1,0 +1,12 @@
+.DS_Store
+.wrangler/
+.dev.vars*
+.env*
+node_modules/
+__pycache__/
+*.pyc
+*.log
+*.sqlite*
+/ADA_Website_v*.zip
+/ADA_Library_v*.html
+/archive/
