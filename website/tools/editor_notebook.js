@@ -1132,7 +1132,8 @@ class Notebook{
        const raw=row.line.text;
        const drafting=leoArgumentInput()&&this.edit?.key===i&&
          (row.paragraph||this.edit.context?.inside||nbProofDraft(raw));
-       const missingStop=!drafting&&unfinishedLine(row);
+       const stateHeading=!!emptyTheoremHeading(row);
+       const missingStop=!stateHeading&&!drafting&&unfinishedLine(row);
        const unfinishedProof=!drafting&&/^\s*Proof\.\s*$/i.test(raw)&&tabComment.test(raw);
        const problem=/^(?:error|miss|open|preview|dependent)/.test(status)||code==='invalid'||code==='dependent';
        const issue=check.uniformity;
@@ -1158,7 +1159,6 @@ class Notebook{
        const cert=endings?.get(i)?.index,proofSeal=cert!=null?proofCode(reading,view,cert):'';
        if(!r.left){
          r.left=el('div','nbSide nbLeft');r.right=el('div','nbSide nbRight');
-         r.right.onpointerenter=()=>offerArgumentCompile(this,r.right);
          r.page.element.append(r.left,r.right)
        }
        const score=theoryMarginScore(state.doc,i);
@@ -1166,7 +1166,7 @@ class Notebook{
        if(r.marginTop!==top){r.marginTop=top;r.left.style.top=r.right.style.top=top+'px'}
        // Leave the proof controls on their own line. The metrics stay
        // outside the typeset paragraph and its editable glyph map.
-       bottom=top+(score&&(code||phase||proofSeal)?21:13);
+       bottom=top+(score&&(stateHeading||code||phase||proofSeal)?21:13);
        r.left.toggleAttribute('data-current',i===this.edit?.key);
        r.right.toggleAttribute('data-current',i===this.edit?.key&&!!this.edit.firstPrintedLine);
        const tex=nbTeXSource(raw)!==null;
@@ -1177,7 +1177,7 @@ class Notebook{
          !!inlineProofSpans(rows,i)?.length);
        const searchOnly=!!(unit&&wholeRequest(view.layout,unit));
        const removeLabel=written?displayNumbering(rows).citation(row,resultLabel(row)):'';
-       const sig=JSON.stringify([i,row.n,tex,comment,removeLabel,searchOnly,structureValue,code,verdict?.message,reason,pendingProof,phase,cert,proofSeal,score?.key]);
+       const sig=JSON.stringify([i,row.n,tex,comment,stateHeading,removeLabel,searchOnly,structureValue,code,verdict?.message,reason,pendingProof,phase,cert,proofSeal,score?.key]);
        if(r.signature===sig)continue;
        r.signature=sig;
        r.left.replaceChildren();r.right.replaceChildren();
@@ -1217,7 +1217,13 @@ class Notebook{
          r.left.prepend(warn)
        }
        if(tex)r.right.append(nbButton('TeX','Edit LaTeX block on line '+(i+1),()=>nbEditTeXBlock(this,r.key),'nbEditTex'));
-       if(phase&&phase!=='confirmed'){
+       if(stateHeading){
+         const b=nbButton('State','State a theorem from an earlier argument',()=>stateTheorem(this,r.key,b),'nbVerdict nbState');
+         b.dataset.state='state';
+         b.setAttribute('aria-haspopup','true');
+         b.onmousedown=e=>e.preventDefault();
+         r.right.append(b)
+       }else if(phase&&phase!=='confirmed'){
          const label=phase==='searching'?'Searching':'Checking';
          r.right.append(el('span','nbPhase',label+'…'))
        }else if(code){
@@ -1783,8 +1789,8 @@ class Notebook{
    const heading=!field&&notebookHeading(text);
    const prose=field?['title','abstract','acknowledgements'].includes(field):
      !!heading||category==='comment'||category==='expressions'&&/^\s*(?:\$|\\[([])/.test(text);
-   const argument=!field&&leoArgumentInput()&&(prose||context.inside||nbOpener.test(text));
-   return nbLatex(text,final,prose,field?-1:key,edit.initial,argument)
+   const proof=!field&&nbSquareInput(context)&&(prose||context.inside||nbOpener.test(text));
+   return nbLatex(text,final,prose,field?-1:key,edit.initial,proof)
  }
  complete(edit){
    const value=edit.node.textContent;
@@ -1801,6 +1807,22 @@ class Notebook{
    if(!edit.folds.some(s=>from<s.to&&to>s.from))return false;
    blink('Click the paragraph to edit its omitted proof text.');
    return true
+ }
+ // A separate heading and a Proof. typed directly in a paragraph open
+ // the same editable pair, with the caret just after the opening square.
+ openProof(edit,heading,tail=''){
+   const opening='Proof. ';
+   const body=tail.trimStart().replace(/(?:^|\s)QED\.\s*$/,'').trimEnd();
+   const pair=opening+(body?body+' ':'')+'QED.';
+   if(heading!=null){
+     const line=this.doc.line(edit.key+1);
+     this.finish(false);
+     this.writeParagraph(line,heading+'\n'+pair,heading.length+1+opening.length);
+     this.start(edit.key+1,opening.length);this.refresh();return true
+   }
+   edit.context.explicitOpener=edit.context.inside=true;
+   edit.context.opening=false;
+   edit.node.textContent=pair;nbSelect(edit.node,opening.length)
  }
  // Proof delimiters are real manuscript commands, even while the body
  // is empty. Only a live command can create or leave a pair. Reading a
@@ -1820,19 +1842,10 @@ class Notebook{
    if(!inside&&opener&&!isComment(text)&&(!paste||!opener.index)){
      const head=left.slice(0,opener.index).trimEnd();
      if(head&&!head.endsWith('.'))return;
-     const body=tail.trimStart().replace(/(?:^|\s)QED\.\s*$/,'').trimEnd();
-     const pair='Proof. '+(body?body+' ':'')+'QED.';
-     if(head){
-       const prefix=nbTextChange(edit.wording,head,head.length)?.source??head;
-       const raw=nbStoredSteps(this.doc,edit,nbEntry(prefix,context,edit.original,edit.paragraphMode).line).text;
-       this.finish(false);
-       this.writeParagraph(line,raw+'\n'+pair,raw.length+8);
-       this.start(key+1,7);this.refresh();return true
-     }
-     context.explicitOpener=context.inside=true;
-     context.opening=false;
-     node.textContent=pair;nbSelect(node,7);
-     return
+     if(!head)return this.openProof(edit,null,tail);
+     const prefix=nbTextChange(edit.wording,head,head.length)?.source??head;
+     const raw=nbStoredSteps(this.doc,edit,nbEntry(prefix,context,edit.original,edit.paragraphMode).line).text;
+     return this.openProof(edit,raw,tail)
    }
    if(!inside)return;
    const paired=/(?<![^\s.])QED\.\s*$/.test(previous)&&/QED\.\s*$/.test(tail);
@@ -1908,7 +1921,7 @@ class Notebook{
    this.start(key+1,0);
    this.refresh()
  }
- get localTyping(){return this.owner.displays?.writer==='leo'||this.edit?.context?.argumentBody}
+ get localTyping(){return nbSquareInput(this.edit?.context,this.owner)}
  get typingBatch(){return this.inputBuffer.pending}
  flushTyping(){this.inputBuffer.flush()}
  commitTyping(batch){
@@ -2225,12 +2238,7 @@ class Notebook{
        // An open heading's provisional end can be the last line of
        // the whole book. A fresh heading must not absorb later text.
        const inserted=!/^\s*Argument\b/i.test(edit.original);
-       if(inserted||row.end<=key||!this.doc.line(key+2).text.trim()){
-         const pair='Proof. QED.';
-         this.finish(false);
-         this.writeParagraph(line,line.text+'\n'+pair,line.length+8);
-         this.start(key+1,7);this.refresh();return
-       }
+       if(inserted||row.end<=key||!this.doc.line(key+2).text.trim())return this.openProof(edit,line.text)
      }
    }
    if(edit.node.dataset.kind==='proof'&&!edit.context.explicitComment){

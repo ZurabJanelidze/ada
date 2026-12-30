@@ -118,16 +118,17 @@ const nbPendingCustom=new RegExp('(?:^|\\.\\s+)((?:Next\\s*,\\s*)?'+nbCustomLabe
 // vocabulary. E.g. "The" and "Theorems" are prose, "Theorem" starts a claim.
 // These lexical cues select paragraph styles only. Incomplete proof text
 // remains editable without consulting the clause parser or a proof result.
-function nbSquareInput(context){return context?.argumentBody||nbManuscriptStyle()}
-function nbManuscriptStyle(){return active?.displays?.writer==='leo'}
-function notebookLead(text,argument=false){
+// The paragraph supplies its editing style even in older documents whose
+// default writer differs. The editor never needs the owner of a proof.
+function nbSquareInput(context,owner=active){return !!context?.squareProof||owner?.displays?.writer==='leo'}
+function notebookLead(text,proof=false){
  const heading=notebookHeading(text);
  if(heading)return {kind:heading.kind==='Subsection'?'subsection':'section',prefix:heading.prefix,heading};
  if(/^ *Reserve\s*:/i.test(text))return {kind:'statement',prefix:text.match(reserveStart)[0],cmd:'reserve'};
  if(isComment(text)||!text.trim())return null;
  const before=text.match(nbStepPrefix)[0],body=text.slice(before.length);
  if(intuition.test(body))return {kind:'comment',prefix:'',cmd:'intuition'};
- if(argument&&nbManuscriptStyle()){
+ if(proof){
    const goal=leoGoalLead(body);
    if(goal)return {kind:'proof',prefix:before+goal,cmd:'goal'}
  }
@@ -145,7 +146,7 @@ function notebookLead(text,argument=false){
  const labelledHead=sourceHeading(body);
  const word=labelledHead?.command||normalizeSimilarly(body.replace(/\.(?=\s|$)/,' ')).match(commandPattern)?.[0];
  if(!word){
-   const cmd=argument&&nbManuscriptStyle()&&leoStarter(body);
+   const cmd=proof&&leoStarter(body);
    return cmd?{kind:'proof',prefix:before+body.match(/^\S+/)[0],cmd}:null
  }
  const cmd=commandKey(word),name=labelledHead?null:unnumbered(body.replace(/\.$/,''));
@@ -214,9 +215,6 @@ function nbFollowsResult(rows,i,hidden){
 function nbFirstProofRow(group){
  return group?.steps.find(s=>!s.comment||s.announcement||s.sectionMarker&&!s.sectionMarker.closing)?.physical
 }
-function nbContinuedArgument(text){
- return nbManuscriptStyle()&&/[,;:]\s*$/.test(text)
-}
 function nbContext(doc,i){
  const rows=structure(doc).rows,row=rows[i],prior=rows[i-1];
  const group=row?.paragraph;
@@ -224,7 +222,7 @@ function nbContext(doc,i){
  // though neither is a deduction. Later paragraphs resume without it.
  const first=nbFirstProofRow(group);
  const explicitOpener=row.steps?.[0]?.argumentMarker==='header';
- const opening=group?.attached&&first===i&&!row.cluster&&!explicitOpener;
+ const opening=first===i&&!row.cluster&&!explicitOpener&&!!nbBodyField(rows[group.start-1]);
  let ongoing=group&&first!=null&&first<=i;
  // A trailing part heading or blank before the next theorem can still be
  // outside the parser's range while typing its first deduction.
@@ -242,7 +240,9 @@ function nbContext(doc,i){
      part||=!!marker?.proofPart&&!marker.closing
    }
  }
- const explicit=row&&!group&&row.depth>0||prior?.cmd==='proof'||rows[row?.root]?.cmd==='argument';
+ // Earlier command-style blocks can have a scope without a paragraph.
+ // A parsed paragraph always supplies its own boundaries.
+ const commandBlock=!group&&!!(row?.depth||rows[row?.root]?.argumentHeading);
  // Keep the vocabulary for this position while its line changes. Avoid
  // rebuilding the catalogue for every character or for an ordinary heading.
  let names,macros;
@@ -251,10 +251,10 @@ function nbContext(doc,i){
    // even while its entire body is deleted or replaced with a quoted command.
    flushLeft:nbFlushOffset(row.line.text)>=0,
    explicitComment:!!row.cluster?.proofPart||/^ *#/.test(row.line.text)&&nbProseLine(row.line.text),
-   argumentContinuation:row.steps?.[0]?.argumentContinuation||
-     !!prior&&!isComment(prior.line.text)&&nbContinuedArgument(prior.line.text),
-   argumentBody:group?.argumentHead!=null,
-   afterClaim:!!prior&&proofClaim(prior),opening,explicitOpener,inside:!!(ongoing||explicit),argument:!!(row?.depth&&!group||rows[row?.root]?.cmd==='argument'),
+   continuation:row.steps?.[0]?.argumentContinuation||
+     !!prior&&!isComment(prior.line.text)&&/[,;:]\s*$/.test(prior.line.text),
+   squareProof:!!group?.leo,commandBlock,
+   afterClaim:!!prior&&proofClaim(prior),opening,explicitOpener,inside:!!(ongoing||commandBlock||prior?.cmd==='proof'),
    theory:rows[row?.root]?.stamp,
    get pins(){return names??=nbPins(doc,i)},
    get macros(){return macros??=nbPreviewMacros(rows)},
@@ -399,7 +399,8 @@ function nbParagraphEntry(text,context,original,mode){
  const opener=text.match(nbOpener);
  const plain=opener?text.slice(opener[0].length):text;
  const inside=!!(context.inside||opener);
- const first=notebookLead(plain,inside);
+ const squareProof=inside&&nbSquareInput(context);
+ const first=notebookLead(plain,squareProof);
  const prior=notebookRead(original),previous=notebookLead(prior);
  const display=tabComment.test(original)&&nbDisplayBody(original.replace(tabComment,''))!=null;
  const literal=display&&original.trimStart().startsWith('{{`');
@@ -428,19 +429,19 @@ function nbParagraphEntry(text,context,original,mode){
  const preference=protectedLead||first?.labelled||context.opening||first?.cmd==='qed'?'auto':mode;
  // The closing command survives a temporary loss of the first verb,
  // including an implied opening supplied by the notebook itself.
- const paired=inside&&nbSquareInput(context)&&(mode==='auto'||mode==='deductions')&&
+ const proofInput=squareProof&&(mode==='auto'||mode==='deductions');
+ const paired=proofInput&&
    /(?<![^\s.])QED\.\s*$/.test(original)&&/(?<![^\s.])QED\.\s*$/.test(text)&&!isComment(original);
- if(paired&&!opener)return result(text,'proof','deductions');
- // A paragraph between an argument's squares remains a deduction while
- // its words are incomplete. An explicit # still creates a comment.
- if(context.argumentBody&&(mode==='auto'||mode==='deductions')&&!opener&&!isComment(original))
-   return result(text,'proof','deductions');
+ // Replacing a middle deduction can leave just "Th" halfway through
+ // "Then". Keep it in the proof without inserting a hidden comment mark.
+ const unfinished=proofInput&&context.squareProof&&!first&&original.trim()&&!isComment(original);
+ if(!opener&&(paired||unfinished))return result(text,'proof','deductions');
  // Include an unfinished marker while typing so Auto never wraps the
  // list or a subargument in display braces or a comment prefix.
- const argumentEntry=inside&&nbManuscriptStyle()&&(mode==='auto'||mode==='deductions')&&
+ const proofEntry=proofInput&&
    (/^ *(?:-+|[∵∴])/.test(plain)||leoDepthCommand.test(plain.trimStart())||
     plain.trimStart().startsWith('\\')&&['\\subproof','\\qed'].some(cmd=>cmd.startsWith(plain.trimStart()))||
-     !first&&(context.argumentContinuation||context.inside&&!opener&&!isComment(original)&&
+     !first&&(context.continuation||context.inside&&!opener&&!isComment(original)&&
        !display&&(nbIsExpression(plain,context)||/\S\s+(?:by|from|using)\s+\S/i.test(plain))));
  const stepLead=inside&&(/^\s*(?:Step(?:\.|\s*:|[ \t]+\d+(?:\.\d+)*\.)|(?:Assumption|Conclusion|Goal)\.)/i.test(plain)||
    plain.trimStart().startsWith('(')&&!!plain.match(nbStepPrefix)[0].trim());
@@ -456,11 +457,11 @@ function nbParagraphEntry(text,context,original,mode){
    if(/^ *#/.test(plain))return result(plain,'comment','comment');
    if(clusterMarker('# '+plain,true)?.proofPart)return result('# '+plain,'comment','comment');
    if(display&&mode==='auto')return result(nbDisplayLine(text),'expression','expressions');
-   const formal=paired||argumentEntry||stepLead||first?.kind==='proof'||/^Introduce\b/i.test(plain)||
+   const formal=paired||proofEntry||stepLead||first?.kind==='proof'||/^Introduce\b/i.test(plain)||
      (raw||mode==='deductions'||existingBare)&&bare;
    return result(formal?plain:'\t'+text,'proof',raw?'raw':plain.trim()?'deductions':'sections',opener[0].trimEnd())
  }
- if(argumentEntry||stepLead&&!first)return result(text,'proof','deductions');
+ if(proofEntry||stepLead&&!first)return result(text,'proof','deductions');
  // In Raw [ADA], keep native brackets and the exact order of the
  // components. A proof step goes directly to the ordinary checker. An
  // isolated expression cannot start a paragraph proof on its own.
@@ -532,8 +533,8 @@ function nbPaste(text,edit,splitProof=false){
    const implicit=formal&&entry.kind==='proof'&&!/^\s*(?:Prove|Compute)\b/i.test(entry.line);
    const end=implicit&&(/(?:^|\s)QED\.\s*$/i.test(s)||easyLead.test(s.replace(nbOpener,''))||restLead.test(s));
    const root=formal&&/^\s*(?:Theory|Argument)\b/i.test(s);
-   const argument=!end&&(root?/^\s*Argument\b/i.test(s):context.argument);
-   const inside=!end&&(argument||implicit||nbOpener.test(s)&&!context.explicitComment||
+   const commandBlock=!end&&(root?/^\s*Argument\b/i.test(s):context.commandBlock);
+   const inside=!end&&(commandBlock||implicit||nbOpener.test(s)&&!context.explicitComment||
      context.inside&&(!formal||!entry.line.trim()));
    // Later paragraphs of a paste should see earlier declarations, but
    // only descendants of their theory should inherit those declarations.
@@ -551,7 +552,8 @@ function nbPaste(text,edit,splitProof=false){
      const body=labelled(s.replace(/\.\s*$/,'')).text.replace(/^\s*(?:Formulators|Notation)\s*:?\s*/i,'');
      for(const {token} of renameNotation(body))vocabulary().add(token)
    }
-   context={inside,argument,argumentContinuation:implicit&&nbContinuedArgument(entry.line),get pins(){return vocabulary()}}
+   context={inside,commandBlock,squareProof:inside&&context.squareProof,
+     continuation:implicit&&/[,;:]\s*$/.test(entry.line),get pins(){return vocabulary()}}
  }
  return out
 }

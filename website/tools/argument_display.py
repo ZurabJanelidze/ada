@@ -91,7 +91,7 @@ def install(html, once, *, editor=False):
 """ + anchor)
         # Wiki proof drawers remove the italic heading. Attach it to the
         # first body row so a standalone “Proof.” creates no empty paragraph.
-        anchor = "     const first=row.proofGroup.steps.find(s=>!(s.cmd==='assume'"
+        anchor = "     const first=body.steps.find(s=>!(s.cmd==='assume'"
         change(anchor, anchor.replace('s=>', "s=>s.argumentMarker!=='header'&&"))
         anchor = '   if(row.paragraph||intuition.test(row.line.text)){'
         change(anchor, anchor + """

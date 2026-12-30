@@ -1,46 +1,44 @@
-// A request belongs to an outside paragraph. Inspect only the hovered
-// line. Looking up the name and reading a proof require an explicit choice.
-function argumentCall(text){
- return text.match(/^\s*Conclude\s+\(([^()\r\n]+)\)\.\s*$/i)?.[1].trim()
+// The margin only needs the parsed row. Look up arguments when State is clicked.
+function emptyTheoremHeading(row){
+ if(row?.cmd!=='theorem'||row.depth||row.paragraph||row.proofGroup||row.hidden)return;
+ const text=row.line.text.trimEnd();
+ if(!text.endsWith('.'))return;
+ // A title matching an earlier argument can also be parsed as a citation.
+ // Only reconsider an unnumbered label. A numeric assertion may have
+ // been deliberately rejected as a heading by the structural parser.
+ const heading=row.heading||(/\)\s*\.$/.test(text)&&sourceHeading(text));
+ if(!row.heading&&(!heading?.name||heading.number))return;
+ if(heading?.end===text.length)return heading
 }
-function offerArgumentCompile(book,side){
- if(notebook!==book||!argumentPaper(book.doc)||side.querySelector('.nbCompileArgument'))return;
- const key=Number(side.dataset.line)-1;
- if(!(key>=0&&key<book.doc.lines))return;
- const edit=book.edit?.key===key?book.edit:null;
- const raw=book.doc.line(key+1).text;
- if(edit?edit.context?.inside:!isComment(raw))return;
- const name=argumentCall(edit?edit.node.textContent:notebookRead(raw));
- if(!name)return;
- const control=nbButton('Compile','Compile the result of '+name,()=>{
-   const choose=format=>()=>compileArgument(book,key,name,format);
-   menu(control,[['Leo’s language',null,choose('leo')],['Raw [ADA]',null,choose('raw')]])
- },'nbCompileArgument');
- control.onmousedown=e=>e.preventDefault();
- side.append(control);
- side.onpointerleave=()=>{control.remove();side.onpointerleave=null}
-}
-function compileArgument(book,key,name,format){
+function stateTheorem(book,key,control){
  if(book!==notebook)return;
  book.flushTyping();
- const doc=book.doc,rows=structure(doc).rows,call=rows[key];
- if(!call||call.paragraph||call.depth||!isComment(call.line.text)||
-    argumentCall(notebookRead(call.line.text))!==name)return blink('The command changed. Compile it again.');
- const label=s=>s.normalize('NFC').replace(/\s+/g,' ').trim();
- const matches=[];
+ const doc=book.doc,rows=structure(doc).rows,slot=rows[key];
+ if(!emptyTheoremHeading(slot))return blink('Use State on an empty theorem heading.');
+ const numbering=displayNumbering(rows),choices=[];
+ const current=()=>book===notebook&&book.doc===doc&&!book.typingBatch;
+ const changed=()=>blink('The manuscript changed. Choose State again.');
+ function choose(i){
+   if(!current())return changed();
+   const write=format=>()=>{
+     if(!current())return changed();
+     requestArgumentCheck(i,{book,key,format})
+   };
+   menu(control,[['Leo’s language',null,write('leo')],['Raw [ADA]',null,write('raw')]])
+ }
  for(let i=0;i<key;i++){
-   const r=rows[i];
-   if(!r.argumentBody||r.argumentBody.end>=key)continue;
-   if(r.cmd==='proof'&&r.root!==call.root)continue;
-   if(label(r.name||'')===label(name)||'Argument '+r.stamp===label(name))matches.push(i)
+   const row=rows[i],body=row.argumentBody;
+   if(row.depth||!body?.closed||body.end>=key)continue;
+   // Local proof links refer to arguments in this theory. A standalone
+   // manuscript can display results from its preceding independent roots.
+   if(row.cmd==='argument'?slot.root>=0:row.root!==slot.root)continue;
+   const title='Argument '+numbering.stamp(row)+(row.name?' ('+row.name+')':'');
+   choices.push([title,null,()=>choose(i)])
  }
- if(matches.length!==1){
-   blink(matches.length?'More than one argument has this name. Use its number, e.g. Conclude (Argument 1).':
-     'No earlier argument named “'+name+'” is available here.');
-   return
- }
- requestArgumentCheck(matches[0],{book,key,format})
+ if(!choices.length)return blink('Write and finish an argument before this theorem.');
+ menu(control,choices)
 }
+
 // A focused check can pass through other arguments to rebuild scope.
 // Keep only the requested verdict. The editor creates a new paragraph
 // object when the argument or its preceding context changes.
@@ -61,23 +59,25 @@ function rememberArgumentChecks(task,results){
      record(g.argumentHead,g)
  }
 }
-function requestArgumentCheck(argumentHead,compile){
+function requestArgumentCheck(argumentHead,statement){
  if(running||queued)return blink('A check is already running. Try again when it finishes.');
  const doc=editor.state.doc,group=structure(doc).rows[argumentHead]?.argumentBody;
  if(!group?.closed)return blink('Finish the argument with QED. before checking it.');
- requestCheck(true,{argumentHead,doc,compile})
+ requestCheck(true,{argumentHead,doc,statement})
 }
 
 // The outer QED owns the entire implication, including all the premises.
 // An inner QED or a single concluding sentence cannot supply the theorem.
 function writeArgumentResult(request,results){
- const {doc,argumentHead,compile:{book,key,format}}=request;
+ const {doc,argumentHead,statement:{book,key,format}}=request;
  if(notebook!==book||editor.state.doc!==doc||book.typingBatch)return;
  const rows=structure(doc).rows,heading=rows[argumentHead],group=heading.argumentBody;
+ const target=rows[key],title=emptyTheoremHeading(target);
+ if(!title||!group?.closed||group.end>=key)return;
  const verdict=results[argumentHead]?.argumentVerdict;
  const last=results[group.end]?.steps?.findLast(s=>s.step.cmd==='qed'&&!s.step.argumentMarker)?.result;
  if(verdict?.state!=='confirmed'||!verifiedResult(last)||!last.value){
-   blink(verdict?.message||'The argument was not confirmed. The request is unchanged.');
+   blink(verdict?.message||'The argument was not confirmed. The heading is unchanged.');
    return
  }
  const expression=format==='raw'?last.displayValue||last.value:last.displayLanguage||last.language;
@@ -85,20 +85,21 @@ function writeArgumentResult(request,results){
    blink('Leo could not verify a wording for this result. Raw [ADA] is available.');
    return
  }
- const line=doc.line(key+1),theorem='Theorem. '+expression+'.';
- // A closed root has no surrounding theory in which to introduce a new
- // assertion. Its result is editable text, backed by the original argument.
- // A child in a theory can also supply a formal proof link.
- let insert='\t'+theorem;
+ // Preserve the author's heading and append to the existing numbered claim.
+ // Outside a theory, keep the editable result as prose with its original
+ // label, without inventing a formal theorem or a cross-scope proof link.
+ const line=target.line;
+ let insert;
  if(heading.cmd==='proof'&&rows[heading.root]?.cmd==='theory'){
-   const draft=editor.state.changes({from:line.from,to:line.to,insert:theorem}).apply(doc);
-   const claim=structure(leoPaper(draft)).rows[key];
-   if(!claim?.stamp||claim.cmd!=='theorem')return blink('This position cannot hold a theorem.');
-   insert=theorem+'\nProof of Theorem '+claim.stamp+' by Argument '+heading.stamp+'.'
+   if(target.root!==heading.root||!target.stamp||!heading.stamp)return;
+   insert=line.text.trimEnd()+' '+expression+'.\nProof of Theorem '+target.stamp+' by Argument '+heading.stamp+'.'
+ }else{
+   const label=title.name?' ('+title.name+')':'';
+   insert='\tTheorem'+label+'. '+expression+'.'
  }
  if(book.edit?.key===key)book.finish(false);
  const tr=proofBatchEdit({from:line.from,to:line.to,insert},'input.leoRewrite');
  editor.dispatch(tr);
  book.refresh();
- blink('Theorem written. Undo restores the command.')
+ blink('Theorem written. Undo restores the heading.')
 }

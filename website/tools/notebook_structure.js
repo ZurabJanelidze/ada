@@ -1,5 +1,5 @@
-// An attached proof has a private step sequence and vocabulary. Reparse the
-// whole argument, including its local headings, using the normal parser. Only
+// Each proof body has a private step sequence and vocabulary. Reparse the
+// whole body, including its local headings, using the normal parser. Only
 // reuse its surroundings if the physical and logical boundaries still agree.
 function nbLocalStructure(tr){
  if(!nbInput(tr)||tr.isUserEvent('input.notebook.paste'))return;
@@ -20,27 +20,40 @@ function nbDraftStructure(prior,doc,i){
  return docMaps.get(doc)||(prior.lines===doc.lines&&nbReparse(prior,doc,i,i))||
    structure(doc,false,structure(prior),i)
 }
+// Only the heading distinguishes a proof of a claim from an independent
+// argument. Keep that association for the checker across edits.
+function nbBodyField(row){
+ return row?.proofGroup?'proofGroup':row?.argumentBody?'argumentBody':null
+}
 function nbReparse(prior,doc,i,last){
  const base=structure(prior),old=base.rows,row=old[i],g=row?.paragraph;
  if(!row)return;
  let rows;
- if(g?.attached&&last<=g.end){
-   const claim=old[g.claim],{top,root,section,closed}=claim.cursor;
-   if(claim.proofGroup!==g||claim.depth||top.up||g.start!==g.claim+1)return;
+ if(g&&last<=g.end){
+   const at=g.start-1,header=old[at],field=nbBodyField(header);
+   if(!field||header[field]!==g||header.depth||g.commandProof)return;
+   const {top,root,section,closed}=header.cursor;
    let first=g.start;
    while(first<=g.end&&(!doc.line(first+1).text.trim()||isComment(doc.line(first+1).text)&&!clusterMarker(doc.line(first+1).text,true)))first++;
    if(first>g.end)return;
    const start=doc.line(first+1).text.trim();
    if(explicitProof.test(start)&&!(g.leo&&leoProofHeading(start)))return;
-   const next=paragraphAt(doc,g.start,g.claim,top.ops);
+   const next=paragraphAt(doc,g.start,g.claim,top.ops,g.leo);
    if(!next||next.end!==g.end||next.closed!==g.closed||next.automatic!==g.automatic)return;
    if(g.naming)next.naming=true;
+   if(g.argumentHead!=null)next.argumentHead=g.argumentHead;
    rows=old.slice(0,g.start);
-   rows[g.claim]={...claim,proofGroup:next};
+   rows[at]={...header,[field]:next};
    const frame={...top};
-   let digits=claim.cursor.maxDigits;
+   let digits=header.cursor.maxDigits;
    for(let j=g.start;j<=next.end;j++)
      digits=addParagraphRow(next,doc.line(j+1),frame,root,section,digits,closed,0,rows);
+   // A completed body returns to the same enclosing scope. Its final
+   // cursor belongs to the parent, even for a local argument in a theory.
+   if(next.closed){
+     rows[next.end].cursor=old[g.end].cursor;
+     rows[next.end].afterTheory=old[g.end].afterTheory
+   }
  }else{
    const line=doc.line(i+1);
    if(g||i!==last||row.depth||row.cmd||row.cluster||row.reservation||row.mark||row.tags||
@@ -65,14 +78,14 @@ function nbShiftAfterEdit(rows,old,doc,delta){
    const row={...r,line:doc.line(i+1)};
    if(r.argumentMarkers)row.argumentMarkers=r.argumentMarkers.map(marker=>
      ({...marker,from:marker.from+delta,to:marker.to+delta}));
-   if(r.proofGroup||r.argumentBody||r.paragraph){
-     const source=r.proofGroup||r.argumentBody||r.paragraph;
+   const field=nbBodyField(r);
+   if(field||r.paragraph){
+     const source=field?r[field]:r.paragraph;
      if(!group||source.start!==group.start){
        group={...source,steps:[]};
        if(source.labels)group.labels=new Map()
      }
-     if(r.argumentBody)row.argumentBody=group;
-     else if(r.proofGroup)row.proofGroup=group;
+     if(field)row[field]=group;
      else{
        row.paragraph=group;
        row.steps=[];

@@ -120,7 +120,7 @@ def mapping_patch(html, once):
      // A partially typed expression may have no printable form yet.
      // Keep that row editable without dropping the surrounding document.
      lines.length=first;
-     if(row.paragraph&&(squareProofs||row.paragraph.argumentHead!=null)){
+     if(row.paragraph&&usesSquares(row)){
        // Even if the expression cannot be printed yet, its enclosing
        // commands still own the squares. Only the body falls back to text.
        let body=row.line.text;

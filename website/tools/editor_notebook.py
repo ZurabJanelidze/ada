@@ -199,13 +199,13 @@ function transactionCut(tr){
    }
    if(notebook&&nbProofDraft(row.line.text)){
      const text=row.line.text.trim(),opener=text.match(nbOpener)[0];
-     const label=squareProofs?proofOpening:'\\textit{'+plain(opener.trim())+'} ';
+     const label=usesSquares(row)?proofOpening(row):'\\textit{'+plain(opener.trim())+'} ';
      lines.push('\\adaproofstep{1.5}{'+label+commentText(text.slice(opener.length),i)+'}');
      return
    }
-   // A comment inserted between a claim and its first step is still
-   // theory prose, even after the parser attaches the following proof.
-   if(notebook&&row.paragraph?.attached&&/^ *#/.test(row.line.text)&&!row.cluster&&i<nbFirstProofRow(row.paragraph)){
+   // A comment between a heading and its first step is still prose.
+   if(notebook&&/^ *#/.test(row.line.text)&&!row.cluster&&row.paragraph&&
+      nbBodyField(rows[row.paragraph.start-1])&&i<nbFirstProofRow(row.paragraph)){
      commentLine(nbCommentBody(row.line.text),i);
      return
    }""")

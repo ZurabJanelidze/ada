@@ -10,8 +10,9 @@ def install(html, once, *, editor=False):
     # Move a witness in front of the mark without changing its source offsets.
     anchor = ' function paragraph(row,i){'
     change(anchor, r""" const squareProofs=manuscriptWriters[active.displays.writer]?.proofEnd==='square';
+ const usesSquares=row=>squareProofs||row.paragraph?.leo;
  function squareEnding(row){
-   if(!squareProofs&&row.paragraph?.argumentHead==null)return false;
+   if(!usesSquares(row))return false;
    if(!row.paragraph)return row.cmd==='qed'&&!row.waiting&&(rows[row.owner]?.cmd==='proof'||rows[row.root]?.cmd==='argument');
    const end=row.steps?.at(-1);
    return row.paragraph.closed&&end&&!end.waiting&&!end.malformed&&!end.comment&&
@@ -23,25 +24,23 @@ def install(html, once, *, editor=False):
     anchor = ' const proofRanges=new Map();'
     change('if(block&&!block.depth)proofRanges.set(argument.index,block.end)',
            'if(block&&!block.depth&&!block.argumentBody)proofRanges.set(argument.index,block.end)')
-    change(anchor, r""" const proofOpening=squareProofs?'\\adastartproof{}':'\\textit{Proof.} ';
+    change(anchor, r""" const proofOpening=row=>usesSquares(row)?'\\adastartproof{}':'\\textit{Proof.} ';
 """ + anchor)
     point = "   if(row.cmd==='proof'&&!row.depth&&theoremWords.has(rows[i-1]?.cmd)&&"
     change(point,r"   if(row.cmd==='proof'&&!row.depth&&(theoremWords.has(rows[i-1]?.cmd)||squareProofs&&/^\s*Proof\b/i.test(row.line.text))&&")
     for body in ('words', 'title'):
-        change(r"(first?'\\textit{Proof.} ':'')+" + body, r"(first?(row.paragraph?.argumentHead!=null?'\\adastartproof{}':proofOpening):'')+" + body)
+        change(r"(first?'\\textit{Proof.} ':'')+" + body, r"(first?proofOpening(row):'')+" + body)
     point = '   const first=proofRanges.has(i),row=rows[i];'
     change(point, point + """
-   if((squareProofs||row.paragraph?.argumentHead!=null)&&(first||i<=proofEnd))indent=Math.max(1.5,indent);""")
+   if(usesSquares(row)&&(first||i<=proofEnd))indent=Math.max(1.5,indent);""")
     point = r"step=cmd==='proof'&&caption==='Proof.'?'\\textit{Proof.}'"
     change(point, r"step=cmd==='proof'&&caption==='Proof.'?(squareProofs&&proofRanges.has(i)?' ':'\\textit{Proof.}')")
-    point = "   if(row.proofGroup?.attached){"
-    change(point, """   if(row.argumentBody){
-     const body=row.argumentBody;
-     const first=body.steps.find(s=>!s.comment||s.announcement);
-     if(first)proofRanges.set(first.physical,body.end);
-     return
-   }
-""" + point)
+    # Both headings attach the opening mark to the first visible step.
+    change("""   if(row.proofGroup?.attached){
+     const first=row.proofGroup.steps.find(""", """   const body=row.proofGroup||row.argumentBody;
+   if(body){
+     const first=body.steps.find(""")
+    change('proofRanges.set(first.physical,row.proofGroup.end)', 'proofRanges.set(first.physical,body.end)')
     # Dedicated runs keep the shapes independent of font support and
     # distinguish them from ordinary notation or black squares in comments.
     point = "       }else if(cmd==='adadest'){"

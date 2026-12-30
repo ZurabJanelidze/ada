@@ -51,7 +51,7 @@ def install(html, once):
  trackRequests(update,after);''')
     change(' completeConclusion(update,after);',' if(!argumentPaper(update.state.doc))completeConclusion(update,after);')
     # Argument confirmation reports the author's deductions. Explicit
-    # compilation is the only request here that may write a result.
+    # State is the only request here that may write a result.
     change(' if(m.pendingProof&&!m.importError&&insertConditionalProof(',
            ' if(!done.argumentRequest&&m.pendingProof&&!m.importError&&insertConditionalProof(')
     change('   if(!done.compared&&!done.single&&!m.importError&&fillSubproofResults(',
@@ -64,7 +64,7 @@ def install(html, once):
            ' rememberArgumentChecks(done,m.rows);\n if(m.localLayout&&m.localRaw){\n   localSave(m);')
     anchor = ' renderSourceProofs(m.rows);renderProof();\n if(done.single){'
     change(anchor, ''' renderSourceProofs(m.rows);renderProof();
- if(done.argumentRequest?.compile)writeArgumentResult(done.argumentRequest,m.rows);
+ if(done.argumentRequest?.statement)writeArgumentResult(done.argumentRequest,m.rows);
  if(done.single){''')
     change('function dispatchCheck(){', '''function dispatchCheck(){
  if(prepareRequestedCheck())return;''')

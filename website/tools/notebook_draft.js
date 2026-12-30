@@ -91,7 +91,7 @@ function nbDraftBlock(edit,split){
 // paragraph and every keystroke restarts a full layout until one finishes.
 function nbSplitBaseline(book,edit,before,after){
  const {key,region:r}=edit,page=r?.page;
- if(!leoArgumentInput()||!r?.hit||r.block?.kind!=='proof'||r.block.proofEndSource!=null||
+ if(!nbSquareInput(edit.context)||!r?.hit||r.block?.kind!=='proof'||r.block.proofEndSource!=null||
     !page||book.places.get(key)?.length!==1||
     book.doc.lines!==(book.draftLines??book.mapped?.lines)+1||
     r.y+r.h>735||page.regions.some(p=>p!==r&&p.displacement))return false;

@@ -3595,8 +3595,6 @@ body.hideStructureBadges :is(.structureBadge,#manuscriptStructure){display:none!
 .nbPaper .nbSide{position:absolute;display:flex;align-items:center;z-index:2;font:500 8px/1 system-ui;gap:2px;top:0;color:#5f5f69}
 .nbPaper .nbLeft{left:2px;width:65px;justify-content:flex-end;gap:1px}
 .nbPaper .nbRight{right:3px;width:60px;min-height:13px;justify-content:flex-start}
-#languageView .nbRight button.nbCompileArgument{font:600 8px/1.3 system-ui;min-height:13px;padding:1px 5px;color:var(--green);background:var(--mint)}
-#languageView .nbRight button.nbCompileArgument:hover{color:white;background:var(--green)}
 .nbPaper .nbRight:has(.nbTheoryScore){width:64px;flex-wrap:wrap;row-gap:0}
 .nbPaper .nbTheoryScore{display:flex;gap:4px;flex-basis:100%;min-width:0;font:600 8px/1 system-ui;font-variant-numeric:tabular-nums;color:#44405a}
 .nbPaper .nbTheoryScore span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -155597,49 +155595,47 @@ function discardDraftResult(m){
  return true
 }
 
-// A request belongs to an outside paragraph. Inspect only the hovered
-// line. Looking up the name and reading a proof require an explicit choice.
-function argumentCall(text){
- return text.match(/^\s*Conclude\s+\(([^()\r\n]+)\)\.\s*$/i)?.[1].trim()
+// The margin only needs the parsed row. Look up arguments when State is clicked.
+function emptyTheoremHeading(row){
+ if(row?.cmd!=='theorem'||row.depth||row.paragraph||row.proofGroup||row.hidden)return;
+ const text=row.line.text.trimEnd();
+ if(!text.endsWith('.'))return;
+ // A title matching an earlier argument can also be parsed as a citation.
+ // Only reconsider an unnumbered label. A numeric assertion may have
+ // been deliberately rejected as a heading by the structural parser.
+ const heading=row.heading||(/\)\s*\.$/.test(text)&&sourceHeading(text));
+ if(!row.heading&&(!heading?.name||heading.number))return;
+ if(heading?.end===text.length)return heading
 }
-function offerArgumentCompile(book,side){
- if(notebook!==book||!argumentPaper(book.doc)||side.querySelector('.nbCompileArgument'))return;
- const key=Number(side.dataset.line)-1;
- if(!(key>=0&&key<book.doc.lines))return;
- const edit=book.edit?.key===key?book.edit:null;
- const raw=book.doc.line(key+1).text;
- if(edit?edit.context?.inside:!isComment(raw))return;
- const name=argumentCall(edit?edit.node.textContent:notebookRead(raw));
- if(!name)return;
- const control=nbButton('Compile','Compile the result of '+name,()=>{
-   const choose=format=>()=>compileArgument(book,key,name,format);
-   menu(control,[['Leo’s language',null,choose('leo')],['Raw [ADA]',null,choose('raw')]])
- },'nbCompileArgument');
- control.onmousedown=e=>e.preventDefault();
- side.append(control);
- side.onpointerleave=()=>{control.remove();side.onpointerleave=null}
-}
-function compileArgument(book,key,name,format){
+function stateTheorem(book,key,control){
  if(book!==notebook)return;
  book.flushTyping();
- const doc=book.doc,rows=structure(doc).rows,call=rows[key];
- if(!call||call.paragraph||call.depth||!isComment(call.line.text)||
-    argumentCall(notebookRead(call.line.text))!==name)return blink('The command changed. Compile it again.');
- const label=s=>s.normalize('NFC').replace(/\s+/g,' ').trim();
- const matches=[];
+ const doc=book.doc,rows=structure(doc).rows,slot=rows[key];
+ if(!emptyTheoremHeading(slot))return blink('Use State on an empty theorem heading.');
+ const numbering=displayNumbering(rows),choices=[];
+ const current=()=>book===notebook&&book.doc===doc&&!book.typingBatch;
+ const changed=()=>blink('The manuscript changed. Choose State again.');
+ function choose(i){
+   if(!current())return changed();
+   const write=format=>()=>{
+     if(!current())return changed();
+     requestArgumentCheck(i,{book,key,format})
+   };
+   menu(control,[['Leo’s language',null,write('leo')],['Raw [ADA]',null,write('raw')]])
+ }
  for(let i=0;i<key;i++){
-   const r=rows[i];
-   if(!r.argumentBody||r.argumentBody.end>=key)continue;
-   if(r.cmd==='proof'&&r.root!==call.root)continue;
-   if(label(r.name||'')===label(name)||'Argument '+r.stamp===label(name))matches.push(i)
+   const row=rows[i],body=row.argumentBody;
+   if(row.depth||!body?.closed||body.end>=key)continue;
+   // Local proof links refer to arguments in this theory. A standalone
+   // manuscript can display results from its preceding independent roots.
+   if(row.cmd==='argument'?slot.root>=0:row.root!==slot.root)continue;
+   const title='Argument '+numbering.stamp(row)+(row.name?' ('+row.name+')':'');
+   choices.push([title,null,()=>choose(i)])
  }
- if(matches.length!==1){
-   blink(matches.length?'More than one argument has this name. Use its number, e.g. Conclude (Argument 1).':
-     'No earlier argument named “'+name+'” is available here.');
-   return
- }
- requestArgumentCheck(matches[0],{book,key,format})
+ if(!choices.length)return blink('Write and finish an argument before this theorem.');
+ menu(control,choices)
 }
+
 // A focused check can pass through other arguments to rebuild scope.
 // Keep only the requested verdict. The editor creates a new paragraph
 // object when the argument or its preceding context changes.
@@ -155660,23 +155656,25 @@ function rememberArgumentChecks(task,results){
      record(g.argumentHead,g)
  }
 }
-function requestArgumentCheck(argumentHead,compile){
+function requestArgumentCheck(argumentHead,statement){
  if(running||queued)return blink('A check is already running. Try again when it finishes.');
  const doc=editor.state.doc,group=structure(doc).rows[argumentHead]?.argumentBody;
  if(!group?.closed)return blink('Finish the argument with QED. before checking it.');
- requestCheck(true,{argumentHead,doc,compile})
+ requestCheck(true,{argumentHead,doc,statement})
 }
 
 // The outer QED owns the entire implication, including all the premises.
 // An inner QED or a single concluding sentence cannot supply the theorem.
 function writeArgumentResult(request,results){
- const {doc,argumentHead,compile:{book,key,format}}=request;
+ const {doc,argumentHead,statement:{book,key,format}}=request;
  if(notebook!==book||editor.state.doc!==doc||book.typingBatch)return;
  const rows=structure(doc).rows,heading=rows[argumentHead],group=heading.argumentBody;
+ const target=rows[key],title=emptyTheoremHeading(target);
+ if(!title||!group?.closed||group.end>=key)return;
  const verdict=results[argumentHead]?.argumentVerdict;
  const last=results[group.end]?.steps?.findLast(s=>s.step.cmd==='qed'&&!s.step.argumentMarker)?.result;
  if(verdict?.state!=='confirmed'||!verifiedResult(last)||!last.value){
-   blink(verdict?.message||'The argument was not confirmed. The request is unchanged.');
+   blink(verdict?.message||'The argument was not confirmed. The heading is unchanged.');
    return
  }
  const expression=format==='raw'?last.displayValue||last.value:last.displayLanguage||last.language;
@@ -155684,22 +155682,23 @@ function writeArgumentResult(request,results){
    blink('Leo could not verify a wording for this result. Raw [ADA] is available.');
    return
  }
- const line=doc.line(key+1),theorem='Theorem. '+expression+'.';
- // A closed root has no surrounding theory in which to introduce a new
- // assertion. Its result is editable text, backed by the original argument.
- // A child in a theory can also supply a formal proof link.
- let insert='\t'+theorem;
+ // Preserve the author's heading and append to the existing numbered claim.
+ // Outside a theory, keep the editable result as prose with its original
+ // label, without inventing a formal theorem or a cross-scope proof link.
+ const line=target.line;
+ let insert;
  if(heading.cmd==='proof'&&rows[heading.root]?.cmd==='theory'){
-   const draft=editor.state.changes({from:line.from,to:line.to,insert:theorem}).apply(doc);
-   const claim=structure(leoPaper(draft)).rows[key];
-   if(!claim?.stamp||claim.cmd!=='theorem')return blink('This position cannot hold a theorem.');
-   insert=theorem+'\nProof of Theorem '+claim.stamp+' by Argument '+heading.stamp+'.'
+   if(target.root!==heading.root||!target.stamp||!heading.stamp)return;
+   insert=line.text.trimEnd()+' '+expression+'.\nProof of Theorem '+target.stamp+' by Argument '+heading.stamp+'.'
+ }else{
+   const label=title.name?' ('+title.name+')':'';
+   insert='\tTheorem'+label+'. '+expression+'.'
  }
  if(book.edit?.key===key)book.finish(false);
  const tr=proofBatchEdit({from:line.from,to:line.to,insert},'input.leoRewrite');
  editor.dispatch(tr);
  book.refresh();
- blink('Theorem written. Undo restores the command.')
+ blink('Theorem written. Undo restores the heading.')
 }
 
 function edited(update){
@@ -165143,8 +165142,8 @@ function nbTextSlice(edit,from,to){
  return stepProjection(wording.text.slice(from,to),edits).text
 }
 
-// An attached proof has a private step sequence and vocabulary. Reparse the
-// whole argument, including its local headings, using the normal parser. Only
+// Each proof body has a private step sequence and vocabulary. Reparse the
+// whole body, including its local headings, using the normal parser. Only
 // reuse its surroundings if the physical and logical boundaries still agree.
 function nbLocalStructure(tr){
  if(!nbInput(tr)||tr.isUserEvent('input.notebook.paste'))return;
@@ -165165,27 +165164,40 @@ function nbDraftStructure(prior,doc,i){
  return docMaps.get(doc)||(prior.lines===doc.lines&&nbReparse(prior,doc,i,i))||
    structure(doc,false,structure(prior),i)
 }
+// Only the heading distinguishes a proof of a claim from an independent
+// argument. Keep that association for the checker across edits.
+function nbBodyField(row){
+ return row?.proofGroup?'proofGroup':row?.argumentBody?'argumentBody':null
+}
 function nbReparse(prior,doc,i,last){
  const base=structure(prior),old=base.rows,row=old[i],g=row?.paragraph;
  if(!row)return;
  let rows;
- if(g?.attached&&last<=g.end){
-   const claim=old[g.claim],{top,root,section,closed}=claim.cursor;
-   if(claim.proofGroup!==g||claim.depth||top.up||g.start!==g.claim+1)return;
+ if(g&&last<=g.end){
+   const at=g.start-1,header=old[at],field=nbBodyField(header);
+   if(!field||header[field]!==g||header.depth||g.commandProof)return;
+   const {top,root,section,closed}=header.cursor;
    let first=g.start;
    while(first<=g.end&&(!doc.line(first+1).text.trim()||isComment(doc.line(first+1).text)&&!clusterMarker(doc.line(first+1).text,true)))first++;
    if(first>g.end)return;
    const start=doc.line(first+1).text.trim();
    if(explicitProof.test(start)&&!(g.leo&&leoProofHeading(start)))return;
-   const next=paragraphAt(doc,g.start,g.claim,top.ops);
+   const next=paragraphAt(doc,g.start,g.claim,top.ops,g.leo);
    if(!next||next.end!==g.end||next.closed!==g.closed||next.automatic!==g.automatic)return;
    if(g.naming)next.naming=true;
+   if(g.argumentHead!=null)next.argumentHead=g.argumentHead;
    rows=old.slice(0,g.start);
-   rows[g.claim]={...claim,proofGroup:next};
+   rows[at]={...header,[field]:next};
    const frame={...top};
-   let digits=claim.cursor.maxDigits;
+   let digits=header.cursor.maxDigits;
    for(let j=g.start;j<=next.end;j++)
      digits=addParagraphRow(next,doc.line(j+1),frame,root,section,digits,closed,0,rows);
+   // A completed body returns to the same enclosing scope. Its final
+   // cursor belongs to the parent, even for a local argument in a theory.
+   if(next.closed){
+     rows[next.end].cursor=old[g.end].cursor;
+     rows[next.end].afterTheory=old[g.end].afterTheory
+   }
  }else{
    const line=doc.line(i+1);
    if(g||i!==last||row.depth||row.cmd||row.cluster||row.reservation||row.mark||row.tags||
@@ -165210,14 +165222,14 @@ function nbShiftAfterEdit(rows,old,doc,delta){
    const row={...r,line:doc.line(i+1)};
    if(r.argumentMarkers)row.argumentMarkers=r.argumentMarkers.map(marker=>
      ({...marker,from:marker.from+delta,to:marker.to+delta}));
-   if(r.proofGroup||r.argumentBody||r.paragraph){
-     const source=r.proofGroup||r.argumentBody||r.paragraph;
+   const field=nbBodyField(r);
+   if(field||r.paragraph){
+     const source=field?r[field]:r.paragraph;
      if(!group||source.start!==group.start){
        group={...source,steps:[]};
        if(source.labels)group.labels=new Map()
      }
-     if(r.argumentBody)row.argumentBody=group;
-     else if(r.proofGroup)row.proofGroup=group;
+     if(field)row[field]=group;
      else{
        row.paragraph=group;
        row.steps=[];
@@ -165478,16 +165490,17 @@ const nbPendingCustom=new RegExp('(?:^|\\.\\s+)((?:Next\\s*,\\s*)?'+nbCustomLabe
 // vocabulary. E.g. "The" and "Theorems" are prose, "Theorem" starts a claim.
 // These lexical cues select paragraph styles only. Incomplete proof text
 // remains editable without consulting the clause parser or a proof result.
-function nbSquareInput(context){return context?.argumentBody||nbManuscriptStyle()}
-function nbManuscriptStyle(){return active?.displays?.writer==='leo'}
-function notebookLead(text,argument=false){
+// The paragraph supplies its editing style even in older documents whose
+// default writer differs. The editor never needs the owner of a proof.
+function nbSquareInput(context,owner=active){return !!context?.squareProof||owner?.displays?.writer==='leo'}
+function notebookLead(text,proof=false){
  const heading=notebookHeading(text);
  if(heading)return {kind:heading.kind==='Subsection'?'subsection':'section',prefix:heading.prefix,heading};
  if(/^ *Reserve\s*:/i.test(text))return {kind:'statement',prefix:text.match(reserveStart)[0],cmd:'reserve'};
  if(isComment(text)||!text.trim())return null;
  const before=text.match(nbStepPrefix)[0],body=text.slice(before.length);
  if(intuition.test(body))return {kind:'comment',prefix:'',cmd:'intuition'};
- if(argument&&nbManuscriptStyle()){
+ if(proof){
    const goal=leoGoalLead(body);
    if(goal)return {kind:'proof',prefix:before+goal,cmd:'goal'}
  }
@@ -165505,7 +165518,7 @@ function notebookLead(text,argument=false){
  const labelledHead=sourceHeading(body);
  const word=labelledHead?.command||normalizeSimilarly(body.replace(/\.(?=\s|$)/,' ')).match(commandPattern)?.[0];
  if(!word){
-   const cmd=argument&&nbManuscriptStyle()&&leoStarter(body);
+   const cmd=proof&&leoStarter(body);
    return cmd?{kind:'proof',prefix:before+body.match(/^\S+/)[0],cmd}:null
  }
  const cmd=commandKey(word),name=labelledHead?null:unnumbered(body.replace(/\.$/,''));
@@ -165574,9 +165587,6 @@ function nbFollowsResult(rows,i,hidden){
 function nbFirstProofRow(group){
  return group?.steps.find(s=>!s.comment||s.announcement||s.sectionMarker&&!s.sectionMarker.closing)?.physical
 }
-function nbContinuedArgument(text){
- return nbManuscriptStyle()&&/[,;:]\s*$/.test(text)
-}
 function nbContext(doc,i){
  const rows=structure(doc).rows,row=rows[i],prior=rows[i-1];
  const group=row?.paragraph;
@@ -165584,7 +165594,7 @@ function nbContext(doc,i){
  // though neither is a deduction. Later paragraphs resume without it.
  const first=nbFirstProofRow(group);
  const explicitOpener=row.steps?.[0]?.argumentMarker==='header';
- const opening=group?.attached&&first===i&&!row.cluster&&!explicitOpener;
+ const opening=first===i&&!row.cluster&&!explicitOpener&&!!nbBodyField(rows[group.start-1]);
  let ongoing=group&&first!=null&&first<=i;
  // A trailing part heading or blank before the next theorem can still be
  // outside the parser's range while typing its first deduction.
@@ -165602,7 +165612,9 @@ function nbContext(doc,i){
      part||=!!marker?.proofPart&&!marker.closing
    }
  }
- const explicit=row&&!group&&row.depth>0||prior?.cmd==='proof'||rows[row?.root]?.cmd==='argument';
+ // Earlier command-style blocks can have a scope without a paragraph.
+ // A parsed paragraph always supplies its own boundaries.
+ const commandBlock=!group&&!!(row?.depth||rows[row?.root]?.argumentHeading);
  // Keep the vocabulary for this position while its line changes. Avoid
  // rebuilding the catalogue for every character or for an ordinary heading.
  let names,macros;
@@ -165611,10 +165623,10 @@ function nbContext(doc,i){
    // even while its entire body is deleted or replaced with a quoted command.
    flushLeft:nbFlushOffset(row.line.text)>=0,
    explicitComment:!!row.cluster?.proofPart||/^ *#/.test(row.line.text)&&nbProseLine(row.line.text),
-   argumentContinuation:row.steps?.[0]?.argumentContinuation||
-     !!prior&&!isComment(prior.line.text)&&nbContinuedArgument(prior.line.text),
-   argumentBody:group?.argumentHead!=null,
-   afterClaim:!!prior&&proofClaim(prior),opening,explicitOpener,inside:!!(ongoing||explicit),argument:!!(row?.depth&&!group||rows[row?.root]?.cmd==='argument'),
+   continuation:row.steps?.[0]?.argumentContinuation||
+     !!prior&&!isComment(prior.line.text)&&/[,;:]\s*$/.test(prior.line.text),
+   squareProof:!!group?.leo,commandBlock,
+   afterClaim:!!prior&&proofClaim(prior),opening,explicitOpener,inside:!!(ongoing||commandBlock||prior?.cmd==='proof'),
    theory:rows[row?.root]?.stamp,
    get pins(){return names??=nbPins(doc,i)},
    get macros(){return macros??=nbPreviewMacros(rows)},
@@ -165759,7 +165771,8 @@ function nbParagraphEntry(text,context,original,mode){
  const opener=text.match(nbOpener);
  const plain=opener?text.slice(opener[0].length):text;
  const inside=!!(context.inside||opener);
- const first=notebookLead(plain,inside);
+ const squareProof=inside&&nbSquareInput(context);
+ const first=notebookLead(plain,squareProof);
  const prior=notebookRead(original),previous=notebookLead(prior);
  const display=tabComment.test(original)&&nbDisplayBody(original.replace(tabComment,''))!=null;
  const literal=display&&original.trimStart().startsWith('{{`');
@@ -165788,19 +165801,19 @@ function nbParagraphEntry(text,context,original,mode){
  const preference=protectedLead||first?.labelled||context.opening||first?.cmd==='qed'?'auto':mode;
  // The closing command survives a temporary loss of the first verb,
  // including an implied opening supplied by the notebook itself.
- const paired=inside&&nbSquareInput(context)&&(mode==='auto'||mode==='deductions')&&
+ const proofInput=squareProof&&(mode==='auto'||mode==='deductions');
+ const paired=proofInput&&
    /(?<![^\s.])QED\.\s*$/.test(original)&&/(?<![^\s.])QED\.\s*$/.test(text)&&!isComment(original);
- if(paired&&!opener)return result(text,'proof','deductions');
- // A paragraph between an argument's squares remains a deduction while
- // its words are incomplete. An explicit # still creates a comment.
- if(context.argumentBody&&(mode==='auto'||mode==='deductions')&&!opener&&!isComment(original))
-   return result(text,'proof','deductions');
+ // Replacing a middle deduction can leave just "Th" halfway through
+ // "Then". Keep it in the proof without inserting a hidden comment mark.
+ const unfinished=proofInput&&context.squareProof&&!first&&original.trim()&&!isComment(original);
+ if(!opener&&(paired||unfinished))return result(text,'proof','deductions');
  // Include an unfinished marker while typing so Auto never wraps the
  // list or a subargument in display braces or a comment prefix.
- const argumentEntry=inside&&nbManuscriptStyle()&&(mode==='auto'||mode==='deductions')&&
+ const proofEntry=proofInput&&
    (/^ *(?:-+|[∵∴])/.test(plain)||leoDepthCommand.test(plain.trimStart())||
     plain.trimStart().startsWith('\\')&&['\\subproof','\\qed'].some(cmd=>cmd.startsWith(plain.trimStart()))||
-     !first&&(context.argumentContinuation||context.inside&&!opener&&!isComment(original)&&
+     !first&&(context.continuation||context.inside&&!opener&&!isComment(original)&&
        !display&&(nbIsExpression(plain,context)||/\S\s+(?:by|from|using)\s+\S/i.test(plain))));
  const stepLead=inside&&(/^\s*(?:Step(?:\.|\s*:|[ \t]+\d+(?:\.\d+)*\.)|(?:Assumption|Conclusion|Goal)\.)/i.test(plain)||
    plain.trimStart().startsWith('(')&&!!plain.match(nbStepPrefix)[0].trim());
@@ -165816,11 +165829,11 @@ function nbParagraphEntry(text,context,original,mode){
    if(/^ *#/.test(plain))return result(plain,'comment','comment');
    if(clusterMarker('# '+plain,true)?.proofPart)return result('# '+plain,'comment','comment');
    if(display&&mode==='auto')return result(nbDisplayLine(text),'expression','expressions');
-   const formal=paired||argumentEntry||stepLead||first?.kind==='proof'||/^Introduce\b/i.test(plain)||
+   const formal=paired||proofEntry||stepLead||first?.kind==='proof'||/^Introduce\b/i.test(plain)||
      (raw||mode==='deductions'||existingBare)&&bare;
    return result(formal?plain:'\t'+text,'proof',raw?'raw':plain.trim()?'deductions':'sections',opener[0].trimEnd())
  }
- if(argumentEntry||stepLead&&!first)return result(text,'proof','deductions');
+ if(proofEntry||stepLead&&!first)return result(text,'proof','deductions');
  // In Raw [ADA], keep native brackets and the exact order of the
  // components. A proof step goes directly to the ordinary checker. An
  // isolated expression cannot start a paragraph proof on its own.
@@ -165892,8 +165905,8 @@ function nbPaste(text,edit,splitProof=false){
    const implicit=formal&&entry.kind==='proof'&&!/^\s*(?:Prove|Compute)\b/i.test(entry.line);
    const end=implicit&&(/(?:^|\s)QED\.\s*$/i.test(s)||easyLead.test(s.replace(nbOpener,''))||restLead.test(s));
    const root=formal&&/^\s*(?:Theory|Argument)\b/i.test(s);
-   const argument=!end&&(root?/^\s*Argument\b/i.test(s):context.argument);
-   const inside=!end&&(argument||implicit||nbOpener.test(s)&&!context.explicitComment||
+   const commandBlock=!end&&(root?/^\s*Argument\b/i.test(s):context.commandBlock);
+   const inside=!end&&(commandBlock||implicit||nbOpener.test(s)&&!context.explicitComment||
      context.inside&&(!formal||!entry.line.trim()));
    // Later paragraphs of a paste should see earlier declarations, but
    // only descendants of their theory should inherit those declarations.
@@ -165911,7 +165924,8 @@ function nbPaste(text,edit,splitProof=false){
      const body=labelled(s.replace(/\.\s*$/,'')).text.replace(/^\s*(?:Formulators|Notation)\s*:?\s*/i,'');
      for(const {token} of renameNotation(body))vocabulary().add(token)
    }
-   context={inside,argument,argumentContinuation:implicit&&nbContinuedArgument(entry.line),get pins(){return vocabulary()}}
+   context={inside,commandBlock,squareProof:inside&&context.squareProof,
+     continuation:implicit&&/[,;:]\s*$/.test(entry.line),get pins(){return vocabulary()}}
  }
  return out
 }
@@ -166095,7 +166109,7 @@ function nbTexGroup(s,i,left='{',right='}'){
  return null
 }
 
-function nbLatex(text,final=false,prose=false,line=-1,original='',argument=false){
+function nbLatex(text,final=false,prose=false,line=-1,original='',proofCommands=false){
  if(!/[\\$^_]/.test(text)||text.length>65536)return text;
  // A loaded manuscript may use x_1 as a literal name. Typing beyond
  // that name must not silently change its spelling in a checked proof.
@@ -166144,7 +166158,7 @@ function nbLatex(text,final=false,prose=false,line=-1,original='',argument=false
      i+=name.length;
      const cmd='\\'+name;
      // A proof command is source, even when a TeX symbol has the same name.
-     if(argument&&slash&&(name==='qed'||name==='subproof')){out+=cmd;continue}
+     if(proofCommands&&slash&&(name==='qed'||name==='subproof')){out+=cmd;continue}
      if(name==='_'||name==='^'){
        // Bare underscores can belong to names or declaration patterns.
        // Leave multi-letter identifiers and embedded underscores intact.
@@ -167549,7 +167563,7 @@ function nbDraftBlock(edit,split){
 // paragraph and every keystroke restarts a full layout until one finishes.
 function nbSplitBaseline(book,edit,before,after){
  const {key,region:r}=edit,page=r?.page;
- if(!leoArgumentInput()||!r?.hit||r.block?.kind!=='proof'||r.block.proofEndSource!=null||
+ if(!nbSquareInput(edit.context)||!r?.hit||r.block?.kind!=='proof'||r.block.proofEndSource!=null||
     !page||book.places.get(key)?.length!==1||
     book.doc.lines!==(book.draftLines??book.mapped?.lines)+1||
     r.y+r.h>735||page.regions.some(p=>p!==r&&p.displacement))return false;
@@ -168759,7 +168773,8 @@ class Notebook{
        const raw=row.line.text;
        const drafting=leoArgumentInput()&&this.edit?.key===i&&
          (row.paragraph||this.edit.context?.inside||nbProofDraft(raw));
-       const missingStop=!drafting&&unfinishedLine(row);
+       const stateHeading=!!emptyTheoremHeading(row);
+       const missingStop=!stateHeading&&!drafting&&unfinishedLine(row);
        const unfinishedProof=!drafting&&/^\s*Proof\.\s*$/i.test(raw)&&tabComment.test(raw);
        const problem=/^(?:error|miss|open|preview|dependent)/.test(status)||code==='invalid'||code==='dependent';
        const issue=check.uniformity;
@@ -168785,7 +168800,6 @@ class Notebook{
        const cert=endings?.get(i)?.index,proofSeal=cert!=null?proofCode(reading,view,cert):'';
        if(!r.left){
          r.left=el('div','nbSide nbLeft');r.right=el('div','nbSide nbRight');
-         r.right.onpointerenter=()=>offerArgumentCompile(this,r.right);
          r.page.element.append(r.left,r.right)
        }
        const score=theoryMarginScore(state.doc,i);
@@ -168793,7 +168807,7 @@ class Notebook{
        if(r.marginTop!==top){r.marginTop=top;r.left.style.top=r.right.style.top=top+'px'}
        // Leave the proof controls on their own line. The metrics stay
        // outside the typeset paragraph and its editable glyph map.
-       bottom=top+(score&&(code||phase||proofSeal)?21:13);
+       bottom=top+(score&&(stateHeading||code||phase||proofSeal)?21:13);
        r.left.toggleAttribute('data-current',i===this.edit?.key);
        r.right.toggleAttribute('data-current',i===this.edit?.key&&!!this.edit.firstPrintedLine);
        const tex=nbTeXSource(raw)!==null;
@@ -168804,7 +168818,7 @@ class Notebook{
          !!inlineProofSpans(rows,i)?.length);
        const searchOnly=!!(unit&&wholeRequest(view.layout,unit));
        const removeLabel=written?displayNumbering(rows).citation(row,resultLabel(row)):'';
-       const sig=JSON.stringify([i,row.n,tex,comment,removeLabel,searchOnly,structureValue,code,verdict?.message,reason,pendingProof,phase,cert,proofSeal,score?.key]);
+       const sig=JSON.stringify([i,row.n,tex,comment,stateHeading,removeLabel,searchOnly,structureValue,code,verdict?.message,reason,pendingProof,phase,cert,proofSeal,score?.key]);
        if(r.signature===sig)continue;
        r.signature=sig;
        r.left.replaceChildren();r.right.replaceChildren();
@@ -168844,7 +168858,13 @@ class Notebook{
          r.left.prepend(warn)
        }
        if(tex)r.right.append(nbButton('TeX','Edit LaTeX block on line '+(i+1),()=>nbEditTeXBlock(this,r.key),'nbEditTex'));
-       if(phase&&phase!=='confirmed'){
+       if(stateHeading){
+         const b=nbButton('State','State a theorem from an earlier argument',()=>stateTheorem(this,r.key,b),'nbVerdict nbState');
+         b.dataset.state='state';
+         b.setAttribute('aria-haspopup','true');
+         b.onmousedown=e=>e.preventDefault();
+         r.right.append(b)
+       }else if(phase&&phase!=='confirmed'){
          const label=phase==='searching'?'Searching':'Checking';
          r.right.append(el('span','nbPhase',label+'…'))
        }else if(code){
@@ -169410,8 +169430,8 @@ class Notebook{
    const heading=!field&&notebookHeading(text);
    const prose=field?['title','abstract','acknowledgements'].includes(field):
      !!heading||category==='comment'||category==='expressions'&&/^\s*(?:\$|\\[([])/.test(text);
-   const argument=!field&&leoArgumentInput()&&(prose||context.inside||nbOpener.test(text));
-   return nbLatex(text,final,prose,field?-1:key,edit.initial,argument)
+   const proof=!field&&nbSquareInput(context)&&(prose||context.inside||nbOpener.test(text));
+   return nbLatex(text,final,prose,field?-1:key,edit.initial,proof)
  }
  complete(edit){
    const value=edit.node.textContent;
@@ -169428,6 +169448,22 @@ class Notebook{
    if(!edit.folds.some(s=>from<s.to&&to>s.from))return false;
    blink('Click the paragraph to edit its omitted proof text.');
    return true
+ }
+ // A separate heading and a Proof. typed directly in a paragraph open
+ // the same editable pair, with the caret just after the opening square.
+ openProof(edit,heading,tail=''){
+   const opening='Proof. ';
+   const body=tail.trimStart().replace(/(?:^|\s)QED\.\s*$/,'').trimEnd();
+   const pair=opening+(body?body+' ':'')+'QED.';
+   if(heading!=null){
+     const line=this.doc.line(edit.key+1);
+     this.finish(false);
+     this.writeParagraph(line,heading+'\n'+pair,heading.length+1+opening.length);
+     this.start(edit.key+1,opening.length);this.refresh();return true
+   }
+   edit.context.explicitOpener=edit.context.inside=true;
+   edit.context.opening=false;
+   edit.node.textContent=pair;nbSelect(edit.node,opening.length)
  }
  // Proof delimiters are real manuscript commands, even while the body
  // is empty. Only a live command can create or leave a pair. Reading a
@@ -169447,19 +169483,10 @@ class Notebook{
    if(!inside&&opener&&!isComment(text)&&(!paste||!opener.index)){
      const head=left.slice(0,opener.index).trimEnd();
      if(head&&!head.endsWith('.'))return;
-     const body=tail.trimStart().replace(/(?:^|\s)QED\.\s*$/,'').trimEnd();
-     const pair='Proof. '+(body?body+' ':'')+'QED.';
-     if(head){
-       const prefix=nbTextChange(edit.wording,head,head.length)?.source??head;
-       const raw=nbStoredSteps(this.doc,edit,nbEntry(prefix,context,edit.original,edit.paragraphMode).line).text;
-       this.finish(false);
-       this.writeParagraph(line,raw+'\n'+pair,raw.length+8);
-       this.start(key+1,7);this.refresh();return true
-     }
-     context.explicitOpener=context.inside=true;
-     context.opening=false;
-     node.textContent=pair;nbSelect(node,7);
-     return
+     if(!head)return this.openProof(edit,null,tail);
+     const prefix=nbTextChange(edit.wording,head,head.length)?.source??head;
+     const raw=nbStoredSteps(this.doc,edit,nbEntry(prefix,context,edit.original,edit.paragraphMode).line).text;
+     return this.openProof(edit,raw,tail)
    }
    if(!inside)return;
    const paired=/(?<![^\s.])QED\.\s*$/.test(previous)&&/QED\.\s*$/.test(tail);
@@ -169535,7 +169562,7 @@ class Notebook{
    this.start(key+1,0);
    this.refresh()
  }
- get localTyping(){return this.owner.displays?.writer==='leo'||this.edit?.context?.argumentBody}
+ get localTyping(){return nbSquareInput(this.edit?.context,this.owner)}
  get typingBatch(){return this.inputBuffer.pending}
  flushTyping(){this.inputBuffer.flush()}
  commitTyping(batch){
@@ -169852,12 +169879,7 @@ class Notebook{
        // An open heading's provisional end can be the last line of
        // the whole book. A fresh heading must not absorb later text.
        const inserted=!/^\s*Argument\b/i.test(edit.original);
-       if(inserted||row.end<=key||!this.doc.line(key+2).text.trim()){
-         const pair='Proof. QED.';
-         this.finish(false);
-         this.writeParagraph(line,line.text+'\n'+pair,line.length+8);
-         this.start(key+1,7);this.refresh();return
-       }
+       if(inserted||row.end<=key||!this.doc.line(key+2).text.trim())return this.openProof(edit,line.text)
      }
    }
    if(edit.node.dataset.kind==='proof'&&!edit.context.explicitComment){
@@ -172472,7 +172494,7 @@ const commandManuscript = [
      'Start a theory on a fresh line. Give it a title in parentheses if you wish. Its declarations, axioms and proved results supply the context for later statements in this theory.',
      'Theory 1 (Arrows).','Theory. Theory: title. start chapter root'],
     ['Argument',
-     'With Leo selected, type Argument. or Argument (Identity). and press Enter. Write between the squares as in a proof. Type QED. to finish. Confirm beside the heading checks every deduction. To write the resulting theorem, type Conclude (Identity). on a separate line, hover in its right margin and choose Compile. Choose Leo’s language or Raw [ADA].',
+     'With Leo selected, type Argument. or Argument (Identity). and press Enter. Write between the squares as in a proof. Type QED. to finish. Confirm beside the heading checks every deduction. To display the result, type Theorem. on a new line and choose State in the right margin.',
      'Argument 1 (Identity).\nAssume x, P(x).\nConclude P(x).\nQED.','Argument: title. premise deduction'],
     ['Argument … (inside a theory)',
      'Inside a theory, an Argument heading opens a local argument with a dotted number. QED returns its result to the parent. You can later identify this block in a “Proof of” line.',
@@ -172486,7 +172508,7 @@ const commandManuscript = [
      'Take a statement as a premise of the theory. Here the relation R(,) is assumed to be symmetric. Declare its pattern first to make the intended vocabulary explicit.',
      'Axiom 1.2 (Reversal). For any x, y, if R(x,y) then R(y,x).','assume hypothesis law'],
     ['Theorem',
-     'State a result to establish. Supply a proof below it or use Find proof. In Notebook, begin a handwritten proof with “Proof.” and end it with “QED.”',
+     'State a result to establish. Supply a proof below it or use Find proof. In Notebook, begin a handwritten proof with “Proof.” and end it with “QED.” To use an earlier argument, type “Theorem.” or “Theorem (Identity).” and leave the statement empty. Click State in the right margin, select the argument and choose Leo’s language or Raw [ADA].',
      'Theorem 1.4. R(b,a).','claim proof obligation result'],
     ['Lemma',
      'State an auxiliary result for use in a later proof. It needs the same justification as a theorem. Here the title “Return” can serve as a citation.',
@@ -182270,7 +182292,7 @@ function finishResult(done,m){
  }else localBase=null;
  receiveVocabulary(done,m);lastResult={rows:m.rows,meta:done.meta,response:m};
  renderSourceProofs(m.rows);renderProof();
- if(done.argumentRequest?.compile)writeArgumentResult(done.argumentRequest,m.rows);
+ if(done.argumentRequest?.statement)writeArgumentResult(done.argumentRequest,m.rows);
  if(done.single){
    const i=done.single.i,r=m.rows[i];
    blink(proofState(done.meta[i],r)==='confirmed'?
@@ -189929,8 +189951,9 @@ function latexDocument(notify=()=>{},forPDF=false,notebook=false,nativeRow=null)
    return omissions?.hidden.has(row)&&notebook?.editing!==i
  }
  const squareProofs=manuscriptWriters[active.displays.writer]?.proofEnd==='square';
+ const usesSquares=row=>squareProofs||row.paragraph?.leo;
  function squareEnding(row){
-   if(!squareProofs&&row.paragraph?.argumentHead==null)return false;
+   if(!usesSquares(row))return false;
    if(!row.paragraph)return row.cmd==='qed'&&!row.waiting&&(rows[row.owner]?.cmd==='proof'||rows[row.root]?.cmd==='argument');
    const end=row.steps?.at(-1);
    return row.paragraph.closed&&end&&!end.waiting&&!end.malformed&&!end.comment&&
@@ -190421,20 +190444,15 @@ function latexDocument(notify=()=>{},forPDF=false,notebook=false,nativeRow=null)
  const platePosition=lines.length,headingLines=new Map(),headingLabels=new Map();
  // Locate each outer proof once. An attached paragraph may begin with
  // blanks or comments. A numbered argument can be linked after its QED.
- const proofOpening=squareProofs?'\\adastartproof{}':'\\textit{Proof.} ';
+ const proofOpening=row=>usesSquares(row)?'\\adastartproof{}':'\\textit{Proof.} ';
  const proofRanges=new Map();
  rows.forEach((row,i)=>{
-   if(row.argumentBody){
-     const body=row.argumentBody;
-     const first=body.steps.find(s=>!s.comment||s.announcement);
-     if(first)proofRanges.set(first.physical,body.end);
-     return
-   }
-   if(row.proofGroup?.attached){
-     const first=row.proofGroup.steps.find(s=>!(s.cmd==='assume'&&active.displays.writer==='leo'&&
+   const body=row.proofGroup||row.argumentBody;
+   if(body){
+     const first=body.steps.find(s=>!(s.cmd==='assume'&&active.displays.writer==='leo'&&
        writerOmitDeclaration(rows,s,visualEnv(s.physical)))&&!omitted(s,s.physical)&&
        (s.announcement||!s.comment||rows[s.physical].cluster));
-     if(first)proofRanges.set(first.physical,row.proofGroup.end)
+     if(first)proofRanges.set(first.physical,body.end)
    }
    if(row.cmd==='proof'&&!row.depth&&(theoremWords.has(rows[i-1]?.cmd)||squareProofs&&/^\s*Proof\b/i.test(row.line.text))&&
       (verified?.[i-1]?.provedBy==='@'+row.n||/^\s*Proof\b/i.test(row.line.text)))
@@ -190450,7 +190468,7 @@ function latexDocument(notify=()=>{},forPDF=false,notebook=false,nativeRow=null)
  let proofEnd=-1,proofBody=false;
  function writeStep(i,indent,words){
    const first=proofRanges.has(i),row=rows[i];
-   if((squareProofs||row.paragraph?.argumentHead!=null)&&(first||i<=proofEnd))indent=Math.max(1.5,indent);
+   if(usesSquares(row)&&(first||i<=proofEnd))indent=Math.max(1.5,indent);
    if(!words.trim()&&row.steps?.length&&row.steps.every(t=>t.cmd==='assume')&&active.displays.writer==='leo')return;
    if(row.name&&row.stamp)named.push(row);
    if(squareEnding(row)){
@@ -190487,7 +190505,7 @@ function latexDocument(notify=()=>{},forPDF=false,notebook=false,nativeRow=null)
        ?words.replace(displayEnd,'\\tag*{QED}\\]$1')
        :words.replace(/\s+QED$/,'~QED')
    }
-   lines.push(command+'{'+indent+'}{'+(first?(row.paragraph?.argumentHead!=null?'\\adastartproof{}':proofOpening):'')+words+'}')
+   lines.push(command+'{'+indent+'}{'+(first?proofOpening(row):'')+words+'}')
  }
  const manuscript=s=>notebook?s:s.replace(/(?<![\p{L}\p{N}_@\\])@(?:[A-Za-z_]\w*\.)?\d+(?:\.\d+)*(?![\p{L}\p{N}_]|\.[\p{L}\p{N}_])/gu,'[unresolved reference]');
  const nbRows=notebook?new Map():null;
@@ -190510,13 +190528,13 @@ function latexDocument(notify=()=>{},forPDF=false,notebook=false,nativeRow=null)
    }
    if(notebook&&nbProofDraft(row.line.text)){
      const text=row.line.text.trim(),opener=text.match(nbOpener)[0];
-     const label=squareProofs?proofOpening:'\\textit{'+plain(opener.trim())+'} ';
+     const label=usesSquares(row)?proofOpening(row):'\\textit{'+plain(opener.trim())+'} ';
      lines.push('\\adaproofstep{1.5}{'+label+commentText(text.slice(opener.length),i)+'}');
      return
    }
-   // A comment inserted between a claim and its first step is still
-   // theory prose, even after the parser attaches the following proof.
-   if(notebook&&row.paragraph?.attached&&/^ *#/.test(row.line.text)&&!row.cluster&&i<nbFirstProofRow(row.paragraph)){
+   // A comment between a heading and its first step is still prose.
+   if(notebook&&/^ *#/.test(row.line.text)&&!row.cluster&&row.paragraph&&
+      nbBodyField(rows[row.paragraph.start-1])&&i<nbFirstProofRow(row.paragraph)){
      commentLine(nbCommentBody(row.line.text),i);
      return
    }
@@ -190537,7 +190555,7 @@ function latexDocument(notify=()=>{},forPDF=false,notebook=false,nativeRow=null)
        if(first){proofEnd=proofRanges.get(i);proofBody=false}
        const text=row.cluster.title.trimEnd().replace(/(?:[.:]\s*)+$/u,'').trimEnd();
        const title=(sub?'\\textit{':'\\adaheading{')+headingText(text,i,false)+(sub?'.}':':}');
-       lines.push('\\adaproofheading{'+Math.min(10,row.depth*1.5+(sub?1:0))+'}{'+(first?(row.paragraph?.argumentHead!=null?'\\adastartproof{}':proofOpening):'')+title+'}');
+       lines.push('\\adaproofheading{'+Math.min(10,row.depth*1.5+(sub?1:0))+'}{'+(first?proofOpening(row):'')+title+'}');
        return
      }
      const heading={Supercluster:'part',Section:'section',Subsection:'subsection'}[row.cluster.kind];
@@ -190686,7 +190704,7 @@ function latexDocument(notify=()=>{},forPDF=false,notebook=false,nativeRow=null)
      // A partially typed expression may have no printable form yet.
      // Keep that row editable without dropping the surrounding document.
      lines.length=first;
-     if(row.paragraph&&(squareProofs||row.paragraph.argumentHead!=null)){
+     if(row.paragraph&&usesSquares(row)){
        // Even if the expression cannot be printed yet, its enclosing
        // commands still own the squares. Only the body falls back to text.
        let body=row.line.text;

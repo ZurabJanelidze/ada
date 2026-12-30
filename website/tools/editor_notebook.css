@@ -45,8 +45,6 @@
 .nbPaper .nbSide{position:absolute;display:flex;align-items:center;z-index:2;font:500 8px/1 system-ui;gap:2px;top:0;color:#5f5f69}
 .nbPaper .nbLeft{left:2px;width:65px;justify-content:flex-end;gap:1px}
 .nbPaper .nbRight{right:3px;width:60px;min-height:13px;justify-content:flex-start}
-#languageView .nbRight button.nbCompileArgument{font:600 8px/1.3 system-ui;min-height:13px;padding:1px 5px;color:var(--green);background:var(--mint)}
-#languageView .nbRight button.nbCompileArgument:hover{color:white;background:var(--green)}
 .nbPaper .nbRight:has(.nbTheoryScore){width:64px;flex-wrap:wrap;row-gap:0}
 .nbPaper .nbTheoryScore{display:flex;gap:4px;flex-basis:100%;min-width:0;font:600 8px/1 system-ui;font-variant-numeric:tabular-nums;color:#44405a}
 .nbPaper .nbTheoryScore span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
