@@ -43,9 +43,15 @@ function stateTheorem(book,key,control){
 // Keep only the requested verdict. The editor creates a new paragraph
 // object when the argument or its preceding context changes.
 const argumentChecks=new WeakMap();
-function checkedArgument(group){
+function checkedArgument(group,view){
  const saved=argumentChecks.get(group);
- return saved?.kernel===sources&&saved?.imports===importSet&&saved?.boolean===active.boolean?saved.verdict:null
+ if(saved?.kernel===sources&&saved?.imports===importSet&&saved?.boolean===active.boolean)return saved.verdict;
+ // After reopening, the saved theorem verdict covers its argument's
+ // actual steps and the link. Use it only for the same margin display.
+ const head=group.argumentHead,unit=view&&proofAtLine(view.layout,head);
+ if(unit?.linkedArguments?.size===1&&unit.linkedArguments.has(head)&&view.states[unit.index]==='confirmed')
+   return {state:'confirmed',message:'Checked with the linked theorem.'}
+ return null
 }
 function rememberArgumentChecks(task,results){
  const head=task.argumentRequest?.argumentHead;
@@ -53,6 +59,17 @@ function rememberArgumentChecks(task,results){
    const verdict=results[i]?.argumentVerdict;
    if(group&&verdict)argumentChecks.set(group,{kernel:sources,imports:importSet,boolean:active.boolean,verdict})
  };
+ // A failed link calls for fixing that argument or its statement. The
+ // generic missing-proof message would invite a second proof instead.
+ for(const unit of task.layout?.units||[]){
+   if(!unit.linkedArguments)continue;
+   const i=unit.claim,result=results[i];
+   if(!result||result.deferred||proofState(task.meta[i],result)!=='missing')continue;
+   const failed=[...unit.linkedArguments].some(k=>results[k]?.argumentVerdict?.state==='invalid');
+   const message=result.assertionError?result.message:failed?'Check the deductions in the linked argument.':
+     'The linked argument did not establish this statement. Check the proof reference.';
+   result.verdict={state:'invalid',message}
+ }
  if(head!=null)record(head,task.meta[head]?.argumentBody);
  else for(const {g} of task.layout?.plan.blocks||[]){
    if(g.argumentHead!=null&&(task.focusClaim==null||task.focusClaim===g.argumentHead))
@@ -90,7 +107,8 @@ function writeArgumentResult(request,results){
  // label, without inventing a formal theorem or a cross-scope proof link.
  const line=target.line;
  let insert;
- if(heading.cmd==='proof'&&rows[heading.root]?.cmd==='theory'){
+ const linked=heading.cmd==='proof'&&rows[heading.root]?.cmd==='theory';
+ if(linked){
    if(target.root!==heading.root||!target.stamp||!heading.stamp)return;
    insert=line.text.trimEnd()+' '+expression+'.\nProof of Theorem '+target.stamp+' by Argument '+heading.stamp+'.'
  }else{
@@ -101,5 +119,9 @@ function writeArgumentResult(request,results){
  const tr=proofBatchEdit({from:line.from,to:line.to,insert},'input.leoRewrite');
  editor.dispatch(tr);
  book.refresh();
+ // The argument was checked against the old document. Finish State on
+ // the new document so the normal verifier can certify the exact wording
+ // and its proof link together. Argument checks never request proof search.
+ if(linked)requestArgumentCheck(argumentHead);
  blink('Theorem written. Undo restores the heading.')
 }

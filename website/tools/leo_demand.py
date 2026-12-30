@@ -74,6 +74,22 @@ def install(html, once):
            "   if(discardDraftResult(m))return;\n   if(m.kind==='result')receiveTail(m);")
     change(' if(done.revision!==revision||done.importSet!==importSet)return;\n if(m.expired){',
            ' if(done.revision!==revision||done.importSet!==importSet){setVerification();return}\n if(m.expired){')
+    # Only an attached paragraph has a local end line. Failed links
+    # already have a proof and have no adjacent proof region to open.
+    change('const through=r.verdict?line.end:', 'const through=r.verdict&&line.proofGroup?line.end:')
+    change("const action=!line.proofGroup&&(r.status==='note'", "const action=!line.proofGroup&&!r.verdict&&(r.status==='note'")
+    # A single argument may prove more than one statement. The step rows
+    # still have one owner, but keep every resolved link on its claim.
+    change('   p.target=claim;\n   if(proof&&', """   p.target=claim;
+   if(proof&&meta[proof.claim].argumentBody)(claim.linkedArguments??=new Set()).add(proof.claim);
+   if(proof&&""")
+    change('   units.push(p.unit)', """   if(p.linkedArguments)p.unit.linkedArguments=p.linkedArguments;
+   units.push(p.unit)""")
+    change('states:layout.units.map(u=>proofState(layout.meta[u.claim]))',
+           """states:layout.units.map(u=>{
+     const state=proofState(layout.meta[u.claim]);
+     return u.linkedArguments&&state==='missing'?'unchecked':state
+   })""")
     change('const layout=meta=>localLayout(meta,checkingPlan({meta}));',
            'const layout=meta=>leoDisplayLayout(meta);')
     change('     const layout=localLayout(meta,checkingPlan({meta}));\n     const prior=proofRecord.view,view=projectProofView(prior,layout);',

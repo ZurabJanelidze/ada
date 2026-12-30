@@ -155640,9 +155640,15 @@ function stateTheorem(book,key,control){
 // Keep only the requested verdict. The editor creates a new paragraph
 // object when the argument or its preceding context changes.
 const argumentChecks=new WeakMap();
-function checkedArgument(group){
+function checkedArgument(group,view){
  const saved=argumentChecks.get(group);
- return saved?.kernel===sources&&saved?.imports===importSet&&saved?.boolean===active.boolean?saved.verdict:null
+ if(saved?.kernel===sources&&saved?.imports===importSet&&saved?.boolean===active.boolean)return saved.verdict;
+ // After reopening, the saved theorem verdict covers its argument's
+ // actual steps and the link. Use it only for the same margin display.
+ const head=group.argumentHead,unit=view&&proofAtLine(view.layout,head);
+ if(unit?.linkedArguments?.size===1&&unit.linkedArguments.has(head)&&view.states[unit.index]==='confirmed')
+   return {state:'confirmed',message:'Checked with the linked theorem.'}
+ return null
 }
 function rememberArgumentChecks(task,results){
  const head=task.argumentRequest?.argumentHead;
@@ -155650,6 +155656,17 @@ function rememberArgumentChecks(task,results){
    const verdict=results[i]?.argumentVerdict;
    if(group&&verdict)argumentChecks.set(group,{kernel:sources,imports:importSet,boolean:active.boolean,verdict})
  };
+ // A failed link calls for fixing that argument or its statement. The
+ // generic missing-proof message would invite a second proof instead.
+ for(const unit of task.layout?.units||[]){
+   if(!unit.linkedArguments)continue;
+   const i=unit.claim,result=results[i];
+   if(!result||result.deferred||proofState(task.meta[i],result)!=='missing')continue;
+   const failed=[...unit.linkedArguments].some(k=>results[k]?.argumentVerdict?.state==='invalid');
+   const message=result.assertionError?result.message:failed?'Check the deductions in the linked argument.':
+     'The linked argument did not establish this statement. Check the proof reference.';
+   result.verdict={state:'invalid',message}
+ }
  if(head!=null)record(head,task.meta[head]?.argumentBody);
  else for(const {g} of task.layout?.plan.blocks||[]){
    if(g.argumentHead!=null&&(task.focusClaim==null||task.focusClaim===g.argumentHead))
@@ -155687,7 +155704,8 @@ function writeArgumentResult(request,results){
  // label, without inventing a formal theorem or a cross-scope proof link.
  const line=target.line;
  let insert;
- if(heading.cmd==='proof'&&rows[heading.root]?.cmd==='theory'){
+ const linked=heading.cmd==='proof'&&rows[heading.root]?.cmd==='theory';
+ if(linked){
    if(target.root!==heading.root||!target.stamp||!heading.stamp)return;
    insert=line.text.trimEnd()+' '+expression+'.\nProof of Theorem '+target.stamp+' by Argument '+heading.stamp+'.'
  }else{
@@ -155698,6 +155716,10 @@ function writeArgumentResult(request,results){
  const tr=proofBatchEdit({from:line.from,to:line.to,insert},'input.leoRewrite');
  editor.dispatch(tr);
  book.refresh();
+ // The argument was checked against the old document. Finish State on
+ // the new document so the normal verifier can certify the exact wording
+ // and its proof link together. Argument checks never request proof search.
+ if(linked)requestArgumentCheck(argumentHead);
  blink('Theorem written. Undo restores the heading.')
 }
 
@@ -163257,6 +163279,7 @@ function localLayout(meta,plan){
    const claim=byNumber.get(link[1]),proof=byNumber.get(link[2]);
    if(!statement(claim))continue;
    p.target=claim;
+   if(proof&&meta[proof.claim].argumentBody)(claim.linkedArguments??=new Set()).add(proof.claim);
    if(proof&&(proof.kind==='proof'||isSearch(proof.kind)))proof.target??=claim
  }
  for(const p of parts)if(!p.target){
@@ -163272,6 +163295,7 @@ function localLayout(meta,plan){
  for(const p of parts)if(!p.target){
    const {head,claim,kind}=p;
    p.unit={index:units.length,head,claim,kind,rows:[],body:[],at:[head]};
+   if(p.linkedArguments)p.unit.linkedArguments=p.linkedArguments;
    units.push(p.unit)
  }
  for(const p of parts){
@@ -164753,7 +164777,10 @@ function packProofs(view,version=kernelVersion){
  return packDisplayStatus(view,packStrategies(view,packOrigins(view,record)))
 }
 function newProofView(layout){
- return {layout,context:proofContext(),declarations:inheritedDeclarations(),independent:new Set(),states:layout.units.map(u=>proofState(layout.meta[u.claim])),
+ return {layout,context:proofContext(),declarations:inheritedDeclarations(),independent:new Set(),states:layout.units.map(u=>{
+     const state=proofState(layout.meta[u.claim]);
+     return u.linkedArguments&&state==='missing'?'unchecked':state
+   }),
    children:layout.units.map(()=>new Set())}
 }
 function invalidateProofs(view,changed){
@@ -168766,7 +168793,7 @@ class Notebook{
        const phase=activity?.index===i?activity.phase:null;
        const body=row.argumentBody,argument=!!body||row.argumentHeading&&row.end<=i;
        const pending=body&&this.typingBatch&&this.edit?.key<=body.end;
-       const verdict=argument?(body&&!pending?checkedArgument(body):null):verdicts[i];
+       const verdict=argument?(body&&!pending?checkedArgument(body,view):null):verdicts[i];
        const step=report?.structureLines[i],structureValue=claim?
          qualifiedBadge(reading?.theorems.get(i),view?.generated?.has(unit?.index)):gutterCode(step);
        const code=argument?(verdict?.state||'unchecked'):claim?(verdict?.state||view?.states[unit?.index]||'missing'):'';
@@ -181400,10 +181427,10 @@ function trackRequests(update,meta){
 }
 // Reading an earlier statement is enough to establish its vocabulary.
 // Only a matching worker handle or verified receipt can supply its proof.
-function otherProofLines(layout,focus,end){
+function otherProofLines(layout,focus,end,selected){
  const lines=[];
  for(const u of layout.units){
-   if(u===focus)continue;
+   if(u===focus||selected?.has(u.index))continue;
    const skip=u.kind==='proof'||isSearch(u.kind)?u.at:u.body;
    for(const k of skip)if(k<end)lines.push(String(layout.plan.numbers[k]))
  }
@@ -181411,9 +181438,9 @@ function otherProofLines(layout,focus,end){
 }
 function focusedPrefix(task,unit){
  const {plan}=task.layout;
- task.prefixEdits=new Set([unit.index]);
+ task.prefixEdits=new Set([unit.index,...(task.linkedClaims||[])]);
  let end=0;
- for(const k of unit.at)end=Math.max(end,k+1);
+ for(const i of task.prefixEdits)for(const k of task.layout.units[i].at)end=Math.max(end,k+1);
  return {...plan,lines:plan.lines.slice(0,end),numbers:plan.numbers.slice(0,end)}
 }
 function dispatchFocusedCheck(task,force){
@@ -181425,8 +181452,14 @@ function dispatchFocusedCheck(task,force){
    (!force&&proofAtLine(layout,proofEdits.get(editor.state.doc)));
  if(!unit)return false;
  task.focusClaim=unit.claim;
+ // The first linked theorem owns the argument's steps. Other theorems
+ // can cite the same argument, including a second rendering made by State.
+ if(force?.argumentHead!=null){
+   for(const u of layout.units)if(u!==unit&&u.linkedArguments?.has(force.argumentHead))
+     (task.linkedClaims??=[]).push(u.index)
+ }
  busy(true);
- const base=currentBase();
+ const base=task.linkedClaims?null:currentBase();
  if(base&&base.worker===worker&&sent&&sent.importSet===importSet&&sent.boolean===active.boolean){
    const job=localChanges(base,layout),{diff}=job;
    if(!diff.removed.size&&!diff.statements.size&&[...diff.proofs].every(i=>i===unit.index)){
@@ -181450,7 +181483,7 @@ function dispatchFocusedCheck(task,force){
 function scopeFocusedCheck(task,message,plan){
  if(task.focusClaim==null)return;
  const unit=task.layout.units.find(u=>u.claim===task.focusClaim);
- if(!task.local)message.deferProofLines=otherProofLines(task.layout,unit,plan.lines.length);
+ if(!task.local)message.deferProofLines=otherProofLines(task.layout,unit,plan.lines.length,task.prefixEdits);
  const allowed=new Set(unit.at.map(k=>String(task.layout.plan.numbers[k])));
  message.searchLines=(message.searchLines||[]).filter(n=>allowed.has(n));
  for(const n of Object.keys(message.replayLines||{}))if(!allowed.has(n))delete message.replayLines[n];
@@ -182795,9 +182828,9 @@ function renderProof(){
      if(slot){slot.el.remove();view.steps[i]=null}
      return
    }
-   const through=r.verdict?line.end:r.provedBy?positions.get(r.provedBy.slice(1)):r.kind==='proof'&&r.status!=='open'?i:null;
+   const through=r.verdict&&line.proofGroup?line.end:r.provedBy?positions.get(r.provedBy.slice(1)):r.kind==='proof'&&r.status!=='open'?i:null;
    if(through!=null)view.links.set(i,meta[through].cmd==='proof'?meta[through].end:through);
-   const action=!line.proofGroup&&(r.status==='note'||r.pending||r.provedBy||r.kind==='theorem'&&r.status==='ok')
+   const action=!line.proofGroup&&!r.verdict&&(r.status==='note'||r.pending||r.provedBy||r.kind==='theorem'&&r.status==='ok')
      ?targetAction(line,r,rows,meta,info,targets,positions):null;
    if(r.kind==='paragraph'&&slot?.data?.kind==='paragraph'&&slot.el.isConnected&&slot.data.status===r.status&&
       slot.data.message===r.message&&slot.data.steps.length===r.steps.length&&

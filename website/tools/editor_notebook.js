@@ -1125,7 +1125,7 @@ class Notebook{
        const phase=activity?.index===i?activity.phase:null;
        const body=row.argumentBody,argument=!!body||row.argumentHeading&&row.end<=i;
        const pending=body&&this.typingBatch&&this.edit?.key<=body.end;
-       const verdict=argument?(body&&!pending?checkedArgument(body):null):verdicts[i];
+       const verdict=argument?(body&&!pending?checkedArgument(body,view):null):verdicts[i];
        const step=report?.structureLines[i],structureValue=claim?
          qualifiedBadge(reading?.theorems.get(i),view?.generated?.has(unit?.index)):gutterCode(step);
        const code=argument?(verdict?.state||'unchecked'):claim?(verdict?.state||view?.states[unit?.index]||'missing'):'';

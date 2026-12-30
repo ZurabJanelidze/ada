@@ -67,10 +67,10 @@ function trackRequests(update,meta){
 }
 // Reading an earlier statement is enough to establish its vocabulary.
 // Only a matching worker handle or verified receipt can supply its proof.
-function otherProofLines(layout,focus,end){
+function otherProofLines(layout,focus,end,selected){
  const lines=[];
  for(const u of layout.units){
-   if(u===focus)continue;
+   if(u===focus||selected?.has(u.index))continue;
    const skip=u.kind==='proof'||isSearch(u.kind)?u.at:u.body;
    for(const k of skip)if(k<end)lines.push(String(layout.plan.numbers[k]))
  }
@@ -78,9 +78,9 @@ function otherProofLines(layout,focus,end){
 }
 function focusedPrefix(task,unit){
  const {plan}=task.layout;
- task.prefixEdits=new Set([unit.index]);
+ task.prefixEdits=new Set([unit.index,...(task.linkedClaims||[])]);
  let end=0;
- for(const k of unit.at)end=Math.max(end,k+1);
+ for(const i of task.prefixEdits)for(const k of task.layout.units[i].at)end=Math.max(end,k+1);
  return {...plan,lines:plan.lines.slice(0,end),numbers:plan.numbers.slice(0,end)}
 }
 function dispatchFocusedCheck(task,force){
@@ -92,8 +92,14 @@ function dispatchFocusedCheck(task,force){
    (!force&&proofAtLine(layout,proofEdits.get(editor.state.doc)));
  if(!unit)return false;
  task.focusClaim=unit.claim;
+ // The first linked theorem owns the argument's steps. Other theorems
+ // can cite the same argument, including a second rendering made by State.
+ if(force?.argumentHead!=null){
+   for(const u of layout.units)if(u!==unit&&u.linkedArguments?.has(force.argumentHead))
+     (task.linkedClaims??=[]).push(u.index)
+ }
  busy(true);
- const base=currentBase();
+ const base=task.linkedClaims?null:currentBase();
  if(base&&base.worker===worker&&sent&&sent.importSet===importSet&&sent.boolean===active.boolean){
    const job=localChanges(base,layout),{diff}=job;
    if(!diff.removed.size&&!diff.statements.size&&[...diff.proofs].every(i=>i===unit.index)){
@@ -117,7 +123,7 @@ function dispatchFocusedCheck(task,force){
 function scopeFocusedCheck(task,message,plan){
  if(task.focusClaim==null)return;
  const unit=task.layout.units.find(u=>u.claim===task.focusClaim);
- if(!task.local)message.deferProofLines=otherProofLines(task.layout,unit,plan.lines.length);
+ if(!task.local)message.deferProofLines=otherProofLines(task.layout,unit,plan.lines.length,task.prefixEdits);
  const allowed=new Set(unit.at.map(k=>String(task.layout.plan.numbers[k])));
  message.searchLines=(message.searchLines||[]).filter(n=>allowed.has(n));
  for(const n of Object.keys(message.replayLines||{}))if(!allowed.has(n))delete message.replayLines[n];
