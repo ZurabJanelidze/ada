@@ -326,3 +326,48 @@ test('Visual line breaks and alignment preserve the formal proof and its line nu
    .replace('Let x','\u2003Let x').replace(' Conclude','\u200a\u2003\u2003Conclude').replace(' QED','\u200aQED');
  assert.deepEqual(code(laidOut),code(ordinary))
 });
+
+function theoremPlan(statement,{writer='leo',heading='Theorem'}={}){
+ const source=header.slice(0,header.lastIndexOf('Theorem'))+heading+' (Identity) 1.3. '+statement+'.';
+ const parser=globalThis.ADAArgumentParser(source,[],{writer});
+ const {rows,proofPlan}=parser,before=parser.commandAt(rows,3),plan=proofPlan(rows);
+ assert.equal(rows.map(r=>r.line.text).join('\n'),source);
+ assert.equal(plan.lines.length,4);
+ assert.equal(plan.blocks.length,0);
+ assert.equal(parser.commandAt(rows,3),before);
+ return plan.lines.at(-1)
+}
+test('Leo reads the same premise and conclusion in a theorem and in a proof',()=>{
+ for(const wording of [
+   'Given P(a), we can conclude P(a)', 'Supposing that P(a), we obtain P(a)',
+   'Assuming P(a), it follows that P(a)', 'We obtain P(a) by assuming P(a)',
+   'We first suppose P(a) and then derive P(a)', 'Under the assumption that P(a), we infer P(a)',
+   'From P(a) we can conclude P(a)'
+ ]){
+   const {steps}=read(wording+'.');
+   assert.deepEqual(steps.map(s=>s.compound.role),['assume','conclude'],wording);
+   assert.equal(theoremPlan(wording),'Theorem If we are given P(a) then P(a)',wording)
+ }
+ for(const heading of ['Theorem','Proposition','Lemma','Corollary']){
+   assert.equal(theoremPlan('assuming P(a), we conclude P(a)',{heading}),
+     heading+' If we are given P(a) then P(a)')
+ }
+ assert.equal(theoremPlan('Given R(a,b), P(a), we can conclude R(a,b)'),
+   'Theorem If we are given R(a,b), P(a) then R(a,b)');
+ assert.equal(theoremPlan('Given P(a); Q(a), we can conclude P(a); Q(a)'),
+   'Theorem If we are given P(a), Q(a) then P(a), Q(a)');
+ assert.equal(theoremPlan('We can conclude P(a) is true'),'Theorem P(a) is true\uFE01');
+ assert.equal(theoremPlan('Let x be any, then x=x'),'Theorem For any x, we have x=x');
+ assert.equal(theoremPlan('Assume x, F(), F(x), then F(x)'),'Theorem For any x, F(), If we are given F(x) then F(x)');
+ assert.equal(theoremPlan('We have shown that P(a)'),'Theorem P(a)');
+ assert.equal(theoremPlan('Given if P(a) then Q(a), we get Q(a)'),
+   'Theorem If we are given (if P(a) then Q(a)) then Q(a)')
+});
+test('Theorem reading keeps evidence, explicit expressions and other writers separate',()=>{
+ for(const statement of ['From P(a) we get P(a)','Given P(a), we cannot conclude Q(a)',
+    '[[P[a]]:[Q[a]]]','If P(a) then Q(a)','For any x, if P(x) then Q(x)']){
+   assert.equal(theoremPlan(statement),'Theorem '+statement)
+ }
+ assert.equal(theoremPlan('From Axiom 1.2 we can conclude Q(a)'),'theorem From @3 we can conclude Q(a)');
+ assert.equal(theoremPlan('We obtain P(a) by assuming P(a)',{writer:'ada'}),'Theorem We obtain P(a) by assuming P(a)')
+});

@@ -1011,6 +1011,66 @@ function leoBoundaryHint(g){
 function leoArgumentInput(displays=active?.displays){
  return displays?.writer==='leo'
 }
+const leoParameter=/^(?:[\p{L}_][\p{N}'′]*|[\p{L}_][\p{L}\p{N}_'′]*\([, ]*\))$/u;
+// Read a theorem as a single statement. A proof executes the clauses in
+// order. Here the very same spans give the two sides of one inference.
+// Only the checking plan sees this text, never the editable manuscript.
+function leoClaimCommand(command){
+ const header=/^\s*\w+\s*:?\s+/.exec(command)?.[0];
+ if(!header||command.includes('@'))return command;
+ const body=command.slice(header.length);
+ if(!body||body.startsWith('['))return command;
+ const clauses=leoCompoundClauses(body,true);
+ let statement=body;
+ if(clauses){
+   const result=clauses.find(c=>c.role==='conclude');
+   if(!result||clauses.some(c=>c!==result&&c.role!=='assume'))return command;
+   const content=c=>{
+     const text=body.slice(c.bodyFrom,c.bodyTo);
+     // A top-level list belongs to this side of the inference only.
+     if(!text.includes(';'))return text;
+     const mask=leoReasonMask(text);
+     return text.replace(/;/g,(_,i)=>mask[i]===';'?',':';')
+   };
+   const lead=c=>body.slice(c.leadFrom,c.leadTo);
+   // "We have" already denotes the explicit empty-premise inference.
+   if(clauses.length>1||!/^we\s+have$/i.test(lead(result)))statement=content(result);
+   const conditions=[],inputs=[];
+   for(const c of clauses){
+     if(c===result)continue;
+     let premise=content(c);
+     if(/\b(?:cannot|never|not)\s*$/i.test(premise))return command;
+     if(/^let$/i.test(lead(c))){
+       const binding=leoLetBinding(leoLetText('Let '+premise));
+       if(binding){
+         inputs.push(binding[1]);
+         if(!binding[2])continue;
+         premise=binding[2]
+       }
+     }
+     // "Assume x, P(), P(x)" declares the first two inputs. Leave
+     // the remaining list intact, including any grouped conjunction.
+     let start=premise.length;
+     for(const {raw,from} of leoReasonList(premise)){
+       if(!leoParameter.test(raw)){start=from;break}
+       inputs.push(raw)
+     }
+     if(start===premise.length)continue;
+     premise=premise.slice(start);
+     const nested=/^(?:if|for\s+(?:any|all|every)|there\s+(?:is|exists?))\s/i.test(premise);
+     conditions.push(nested?'('+premise+')':premise)
+   }
+   if(conditions.length)statement='If we are given '+conditions.join(', ')+' then '+statement;
+   if(inputs.length)statement='For any '+inputs.join(', ')+', '+(conditions.length?statement:'we have '+statement)
+ }else if(/\b(?:by|from|using|as\s+in)\b/i.test(leoReasonMask(body)))return command;
+ return leoExpressionCommand(leoClaimInputs(header+statement))
+}
+function leoLetText(text){
+ return /^Let\s+/i.test(text)?text.replace(/\s+be\s+any$/i,' be arbitrary'):text
+}
+function leoLetBinding(text){
+ return text.match(/^(?:Now\s+)?Let\s+(.+?)\s+be\s+(?:arbitrary|such\s+that(?:\s+|(?=:))(.+))$/i)
+}
 // Leo writes "If we are given" as "If". Read a list of equational
 // hypotheses in the same scope as "Suppose x=y". Otherwise each equality
 // expands to its own inference and can rename its operands independently.
@@ -1295,6 +1355,9 @@ function leoArgumentCommand(step,text,prior,address){
  // Unqualified “by Conclusion 1” can cite a rule or repeat its
  // established value. Explicit “applying” and “restating” stay strict.
  if(step.compound?.implicitConclusion||step.compound?.justification?.localApplication)return text+'\uFE01';
+ return leoExpressionCommand(text)
+}
+function leoExpressionCommand(text){
  if(text.includes(';')||/\b(?:for every|there (?:do not )?exist|the Law of Excluded Middle|always holds|is\s+true)\b/i.test(text))return text+'\uFE01';
  // Keep plain formulator applications and known logical phrases on the
  // established path. An unknown word around a formula requests the scoped
@@ -1777,7 +1840,7 @@ function leoClauseAt(source,mask,start){
  if(label)from+=label[0].length;
  const tail=mask.slice(from);
  for(const [role,pattern] of leoClauseLeads){
-   const m=pattern.exec(tail);
+   const m=role==='conclude'&&leoRecapLead.exec(tail)||pattern.exec(tail);
    if(!m||!/^([\s,:]|$)/.test(tail.slice(m[0].length)))continue;
    let leadTo=from+m[0].length;
    if(role==='assume'||role==='conclude'){
@@ -1864,15 +1927,16 @@ function leoBareBefore(source,mask,first=0){
  }
 }
 const leoSequentialConclusion=/\bthen\b.*\bconclude\b/i;
-function leoCompoundClauses(source){
+function leoCompoundClauses(source,claim=false){
  const first=source.match(/^\s*/)[0].length;
  const start=source.slice(first).replace(leoClauseLabel,'');
- const capital=/^[A-Z]/.test(start);
+ // The heading already identifies the start of a theorem sentence.
+ const capital=claim||/^[A-Z]/.test(start);
  if(!capital&&!leoCitationTail.test(start))return;
  // Preserve the inverse of Leo's own direct deduction template. In
  // particular "By Assumption 1, we obtain ..." can apply an inference.
  const directTemplate=/^By (?:Assumption|Conclusion|Step) \d+(?:#\d+)?, (?:we obtain|it follows that) /.test(start);
- if(/^(?:We have shown|Prove)\b/i.test(start))return;
+ if(/^Prove\b/i.test(start)||!claim&&/^We have shown\b/i.test(start))return;
  const mask=leoReasonMask(source);
  const initial=leoClauseAt(source,mask,first);
  const head=initial?(capital&&initial):leoBareBefore(source,mask,first);
@@ -1925,7 +1989,7 @@ function leoCompoundClauses(source){
    const bare=leoBareAfter(source,mask,clauses.at(-1));
    if(bare)clauses.push(bare)
  }
- if(clauses.length<2&&!leoStandaloneClause(head.role,source.slice(head.leadFrom,head.leadTo),start))return;
+ if(clauses.length<2&&!claim&&!leoStandaloneClause(head.role,source.slice(head.leadFrom,head.leadTo),start))return;
  if(leoHypotheticalPair(source,clauses))clauses[0].role='assume';
  const roles=clauses.map(c=>c.role);
  // The catalogue fixes which clause orders have an unambiguous owner
@@ -3277,8 +3341,7 @@ function resolvedCommand(rows,i){
  return (isProofStep(row.cmd)||row.cmd==='prove'&&hits[0]?.target?.cmd==='goal'?'Prove':row.cmd)+' '+s
 }
 function checkedText(row,i,rows){
- let s=resolvedCommand(rows,i);
- if(row.leoClaim)s=leoClaimInputs(s);
+ const s=resolvedCommand(rows,i);
  if(isComment(s)||s.startsWith('!citation-error '))return s;
  // Inline Step references have already become margin addresses here.
  return math.expand(resultCommand.test(row.cmd)?s.replace(/\b(by(?:\s+using)?|as\s+in|from|and|using|of|conclude)\s+(?:a|an|the)\s+(?=@(?:\d|[A-Za-z_]\w*\.))/gi,'$1 '):s)
@@ -3466,9 +3529,9 @@ function newStep(group,item,physical,ops,rows){
  }
  const original=raw.trim().replace(/\s+\.$/,'.');
  const letRaw=original.replace(/\.$/,'').trimEnd();
- const letText=group.leo&&/^Let\s+/i.test(letRaw)?letRaw.replace(/\s+be\s+any$/i,' be arbitrary'):letRaw;
+ const letText=group.leo?leoLetText(letRaw):letRaw;
  const combinedLet=letText.match(/^(?:Now\s+)?Let\s+(.+?)\s+be\s+arbitrary\s+and\s+assume\s+(we\s+are\s+given\b.*)$/i);
- const letter=combinedLet||letText.match(/^(?:Now\s+)?Let\s+(.+?)\s+be\s+(?:arbitrary|such\s+that(?:\s+|(?=:))(.+))$/i);
+ const letter=combinedLet||leoLetBinding(letText);
  const shortLet=!letter&&!/\s+be(?:\s+such(?:\s+that)?)?$/i.test(letText)&&letText.match(/^(?:Now\s+(?:let|assume)|Let)\s+(.+)$/i);
  const extra=raw.match(/^\s*(?:Assume\s+(?:furthermore|further|moreover)\b|Suppose\b(?:\s+that\b)?)\s*,?\s*/i);
  const shown=!group.leo&&raw.match(closeLead);
@@ -4503,6 +4566,7 @@ function announcedGoalKey(scope,goal){
 }
 function proofPlan(meta,grouped=active.displays?.groupedConjunction===true){
  const lines=[],numbers=[],map=[],blocks=[];
+ const claimText=g=>lines[map[g.claim].at].replace(/\uFE01$/,'');
  const put=(text,n)=>{numbers.push(n);return lines.push(text)-1};
  let context,block,announced;
  // An announcement is a blank command. Its hint may accompany only a
@@ -4526,13 +4590,14 @@ function proofPlan(meta,grouped=active.displays?.groupedConjunction===true){
    const search=text.match(/^(?:Prove|Compute|Similarly)\s+(.+)$/i);
    if(!search||/\sby\s/i.test(search[1]))return '';
    const goal=g?.attached&&search[1]==='@'+g.targetNumber?
-     commandAt(meta,g.claim).replace(/^\w+\s*:?\s*/,''):search[1];
+     claimText(g).replace(/^\w+\s*:?\s*/,''):search[1];
    return announced.get(announcedGoalKey(scope,goal))||''
  }
  for(let i=0;i<meta.length;i++){
    const r=meta[i],g=r.paragraph;
    if(!g){
      let command=commandAt(meta,i);
+     if(r.leoClaim)command=leoClaimCommand(command);
      if(r.depth||meta[r.root]?.cmd==='argument'){
        const hint=suggestion(meta,i,command);
        if(hint)command+=' by using '+hint
@@ -4557,12 +4622,12 @@ function proofPlan(meta,grouped=active.displays?.groupedConjunction===true){
      const suggested=suggestion(context,k,text,g);
      if(suggested&&!step.rest)text+=' by using '+suggested;
      if(g.attached&&!g.naming&&step.open&&step.path.length===1&&/\bwe\s+are\s+given\b/i.test(text))
-       text=orderedProofPremise(text,commandAt(meta,g.claim));
+       text=orderedProofPremise(text,claimText(g));
      else if(g.leo&&g.attached&&!g.naming&&(step.open&&step.path.length===1||!step.path.length)&&
           !step.arbitrary&&!step.combinedLet&&/^Assume [\p{L}_]\w*\([^)]*\w/u.test(text)&&
           !g.steps.slice(0,k-g.start-1).some(s=>!s.argumentMarker&&!s.comment&&!s.announcement)){
        const implicit=text.replace(/^Assume /,'Assume we are given ');
-       const recovered=orderedProofPremise(implicit,commandAt(meta,g.claim));
+       const recovered=orderedProofPremise(implicit,claimText(g));
        if(recovered!==implicit)text=recovered
      }
      if((step.arbitrary||step.combinedLet)&&/^Assume\s+/i.test(text))
@@ -4572,7 +4637,7 @@ function proofPlan(meta,grouped=active.displays?.groupedConjunction===true){
      if(!step.argumentMarker&&step.cmd==='qed'&&/^QED$/i.test(text)&&g.attached&&!g.naming&&g.steps.filter(s=>
        s.open&&s.path.length===1||!s.path.length&&(isProofStep(s.cmd)||['introduce','conclude','prove','compute'].includes(s.cmd))
      ).length>1){
-       const target=commandAt(meta,g.claim).replace(/^\w+\s*:?\s*/,'');
+       const target=claimText(g).replace(/^\w+\s*:?\s*/,'');
        if(/\biff\b/i.test(target))text='QED !directions '+target
      }
      if(g.interrupted)text='';

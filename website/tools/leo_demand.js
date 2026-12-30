@@ -70,7 +70,7 @@ function* leoReadingRows(rows,g,parts){
 const leoPaperLayouts=new WeakMap();
 function leoDisplayLayout(rows){
  const leo=leoArgumentInput();
- if(!rows.some(r=>r.argumentBody||leo&&(r.paragraph||r.depth||r.cmd==='argument')))return localLayout(rows,checkingPlan({meta:rows}));
+ if(!rows.some(r=>r.leoClaim||r.argumentBody||leo&&(r.paragraph||r.depth||r.cmd==='argument')))return localLayout(rows,checkingPlan({meta:rows}));
  let layout=leoPaperLayouts.get(rows);
  if(!layout){
    const plan=proofPlan(rows,true,undefined,true);

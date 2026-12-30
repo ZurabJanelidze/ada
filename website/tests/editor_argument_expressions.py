@@ -183,6 +183,12 @@ console.log(JSON.stringify({lines, numbers, source:rows.map(row=>row.line.text).
                     row = run(engine, *START, leo('Assume x besides y'))[-1]
                     self.assertEqual(row['value'], '[x][y]' if kernel == '61' else '[x besides y]')
 
+                    if kernel == '61':
+                        rows = run(engine, 'Theory Test', 'Formulators P(), x',
+                                   'Theorem Given P(x), we can conclude P(x)', 'Proof',
+                                   'Assume P(x)', 'Conclude P(x)', 'QED', 'Proof of @3 by @4')
+                        self.successful(rows)
+                        self.assertEqual(rows[2]['value'], '[[P[x]]:[P[x]]]')
 
 class ExpressionBoundaries(TestCase):
     @classmethod
@@ -193,6 +199,23 @@ class ExpressionBoundaries(TestCase):
 
     def assume(self, phrase, names=NAMES):
         return run(self.engine, 'Theory Test', names, 'Proof', leo('Assume ' + phrase))[-1]
+
+    def test_given_conclusion_binds_only_unfixed_inputs(self):
+        for names, expected in [
+            ([], '[[P[]][x][P[x]]:[P[x]]]'),
+            (['Formulators P()'], '[[x][P[x]]:[P[x]]]'),
+            (['Formulators P(), x'], '[[P[x]]:[P[x]]]'),
+        ]:
+            with self.subTest(names=names):
+                rows = run(self.engine, 'Theory Test', *names, 'Axiom Given P(x), we can conclude P(x)')
+                self.assertEqual(rows[-1]['value'], expected)
+        phrase = 'Given F(p,q), P(p), we can conclude that F(p,q)'
+        self.assertEqual(self.assume(phrase)['value'], '[[F[p][q]][P[p]]:[F[p][q]]]')
+        for literal in ['[Given P(x), we can conclude P(x)]', 'F(p, we can conclude q)',
+                        'Given F(p, we can conclude q)', 'Given P(x), we cannot conclude P(x)']:
+            self.assertEqual(self.engine._given_conditional(literal), literal)
+        with self.assertRaises(ValueError):
+            self.engine._given_conditional('Given P(x), we can conclude')
 
     def test_is_true_affirms_each_operand_without_creating_a_formulator(self):
         rows = run(self.engine, 'Theory Test', 'Proof', leo('Assume F(x) is true'),

@@ -54,8 +54,8 @@ def install(html, once):
     # Use the manuscript's own reader even when it is imported by another writer.
     point = '   r.theory=atTheory();'
     change(point, point + '\n   if(leo&&!r.depth&&theoremWords.has(cmd))r.leoClaim=true;')
-    change(' const s=resolvedCommand(rows,i);',
-           ' let s=resolvedCommand(rows,i);\n if(row.leoClaim)s=leoClaimInputs(s);')
+    point = '     let command=commandAt(meta,i);'
+    change(point, point + '\n     if(r.leoClaim)command=leoClaimCommand(command);')
     change('expandNamingProofs(s.doc,item.displays),!!item.python).rows;',
            'expandNamingProofs(s.doc,item.displays),!!item.python,null,0,!item.python&&leoArgumentInput(item.displays||{}),item.displays||{}).rows;')
     change('function paragraphAt(doc,start,claim,ops){',
@@ -143,7 +143,9 @@ def install(html, once):
     # length when resolving square labels and references.
     point = r" const letText=original.replace(/\.$/,'').trimEnd();"
     change(point, r''' const letRaw=original.replace(/\.$/,'').trimEnd();
- const letText=group.leo&&/^Let\s+/i.test(letRaw)?letRaw.replace(/\s+be\s+any$/i,' be arbitrary'):letRaw;''')
+ const letText=group.leo?leoLetText(letRaw):letRaw;''')
+    change(r"const letter=combinedLet||letText.match(/^(?:Now\s+)?Let\s+(.+?)\s+be\s+(?:arbitrary|such\s+that(?:\s+|(?=:))(.+))$/i);",
+           "const letter=combinedLet||leoLetBinding(letText);")
     change(' const body=item.text.slice(next);',
            r""" // The comma or semicolon belongs to the manuscript. For label
  // recognition the preceding clause ends immediately before it.
@@ -292,6 +294,13 @@ def install(html, once):
            "if(!step.argumentMarker&&step.cmd==='qed'&&/^QED$/i.test(text)&&g.attached")
     change("       const at=put(text,step.n);",
            "       const at=put(leoArgumentCommand(step,text,lines.at(-1),numbers.at(-1)),step.n);")
+    # Read the claim once. Premise ordering, hint matching and the two
+    # directions of an equivalence all use that statement without wire flags.
+    point = ' const lines=[],numbers=[],map=[],blocks=[];'
+    change(point, point + r"""
+ const claimText=g=>lines[map[g.claim].at].replace(/\uFE01$/,'');""")
+    for prefix in ('     ', 'orderedProofPremise(text,', 'orderedProofPremise(implicit,', 'const target='):
+        change(prefix + 'commandAt(meta,g.claim)', prefix + 'claimText(g)')
     # Mark finished Leo arguments, including those with explicit boundaries.
     change('block={g,begin:put(g.interrupted', 'block={g,begin:map[g.argumentHead]?.at??put(g.interrupted')
     if 'function localLayout(meta,plan){' in html:

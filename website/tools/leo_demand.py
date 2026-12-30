@@ -150,6 +150,8 @@ def install(html, once):
    if(g?.unread&&(!focus||focus===g))leoPaperGroup(meta,g)
  }""")
     anchor = '   if(!g){\n     let command=commandAt(meta,i);'
+    change('if(r.leoClaim)command=leoClaimCommand(command);',
+           'if(!paper&&r.leoClaim)command=leoClaimCommand(command);')
     change(anchor, """   if(paper&&!g&&!r.argumentBody&&r.cmd!=='proof'&&r.cmd!=='prooflink'&&
        (r.depth||meta[r.root]?.cmd==='argument')){
      const raw=manuscriptCommandText(r.line.text.trim());

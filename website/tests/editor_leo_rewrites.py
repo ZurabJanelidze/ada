@@ -314,6 +314,31 @@ class LeoRewrites(TestCase):
                 self.assertEqual(operations(recipe), case.operations)
                 self.assertIn(case.evidence, list(evidence(recipe)))
 
+    def test_theorem_and_proof_share_the_same_reading(self):
+        proof = 'Assume P(x). Conclude P(x).'
+        examples = [Invalid('identity', text, proof) for text in (
+            'Supposing P(x), we can conclude P(x)',
+            'We obtain P(x) by assuming P(x)',
+            'From P(x) we can conclude P(x)',
+            'Given clearly P(x), we infer obviously P(x) is true',
+        )]
+        examples += [Invalid('different claim', text, proof) for text in (
+            'Given P(x), we can conclude Q(x)',
+            'Assuming P(x), we infer P(x) is false',
+            'Given P(x), we cannot conclude P(x)',
+            'Given P(x), we can conclude P(x) is not true',
+        )]
+        for case, source, plan in plans(examples):
+            with self.subTest(claim=case.claim):
+                self.assertEqual(plan['exportItem']['source'], source)
+                rows = self.check(plan)['rows']
+                if case.name == 'identity':
+                    self.assertEqual(rows[1].get('provedBy'), '@3', rows[-1])
+                    self.assertEqual(rows[1]['value'], '[[P[]][x][P[x]]:[P[x]]]')
+                else:
+                    self.assertFalse(rows[1].get('provedBy'))
+                    self.assertEqual(rows[-1]['status'], 'error')
+
     def test_disjunction_as_local_rule(self):
         # Prove the inference itself. The two branches are assumptions,
         # so neither an imported fact nor a proof search is necessary.

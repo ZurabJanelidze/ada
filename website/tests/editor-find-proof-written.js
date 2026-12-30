@@ -54,6 +54,10 @@ async function find(name,body,target=0){
 }
 const results=[];
 for(const [name,body] of [
+ ['Given','Formulators 1.1. P().\nFormulators 1.2. x.\nTheorem 1.3. Given P(x), we can conclude P(x).'],
+ ['Given implicit','Theorem 1.1. Given P(x), we can conclude P(x).'],
+ ['Reversed','Theorem 1.1. We obtain P(x) by assuming P(x).'],
+ ['Sequenced','Theorem 1.1. We first suppose P(x) and then derive P(x).'],
  ['Chain','Formulators 1.1. P(), Q(), R(), a.\nAxiom 1.2. P(a).\nAxiom 1.3. For any x, if P(x) then Q(x).\nAxiom 1.4. For any x, if Q(x) then R(x).\nTheorem 1.5. R(a).'],
  ['Reflexivity','Theorem 1.1. For any x, we have x=x.'],
  ['Transitivity','Theorem 1.1. For any x, y, z, if x=y and y=z then x=z.'],

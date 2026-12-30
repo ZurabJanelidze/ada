@@ -11,7 +11,7 @@ function leoClauseAt(source,mask,start){
  if(label)from+=label[0].length;
  const tail=mask.slice(from);
  for(const [role,pattern] of leoClauseLeads){
-   const m=pattern.exec(tail);
+   const m=role==='conclude'&&leoRecapLead.exec(tail)||pattern.exec(tail);
    if(!m||!/^([\s,:]|$)/.test(tail.slice(m[0].length)))continue;
    let leadTo=from+m[0].length;
    if(role==='assume'||role==='conclude'){
@@ -98,15 +98,16 @@ function leoBareBefore(source,mask,first=0){
  }
 }
 const leoSequentialConclusion=/\bthen\b.*\bconclude\b/i;
-function leoCompoundClauses(source){
+function leoCompoundClauses(source,claim=false){
  const first=source.match(/^\s*/)[0].length;
  const start=source.slice(first).replace(leoClauseLabel,'');
- const capital=/^[A-Z]/.test(start);
+ // The heading already identifies the start of a theorem sentence.
+ const capital=claim||/^[A-Z]/.test(start);
  if(!capital&&!leoCitationTail.test(start))return;
  // Preserve the inverse of Leo's own direct deduction template. In
  // particular "By Assumption 1, we obtain ..." can apply an inference.
  const directTemplate=/^By (?:Assumption|Conclusion|Step) \d+(?:#\d+)?, (?:we obtain|it follows that) /.test(start);
- if(/^(?:We have shown|Prove)\b/i.test(start))return;
+ if(/^Prove\b/i.test(start)||!claim&&/^We have shown\b/i.test(start))return;
  const mask=leoReasonMask(source);
  const initial=leoClauseAt(source,mask,first);
  const head=initial?(capital&&initial):leoBareBefore(source,mask,first);
@@ -159,7 +160,7 @@ function leoCompoundClauses(source){
    const bare=leoBareAfter(source,mask,clauses.at(-1));
    if(bare)clauses.push(bare)
  }
- if(clauses.length<2&&!leoStandaloneClause(head.role,source.slice(head.leadFrom,head.leadTo),start))return;
+ if(clauses.length<2&&!claim&&!leoStandaloneClause(head.role,source.slice(head.leadFrom,head.leadTo),start))return;
  if(leoHypotheticalPair(source,clauses))clauses[0].role='assume';
  const roles=clauses.map(c=>c.role);
  // The catalogue fixes which clause orders have an unambiguous owner

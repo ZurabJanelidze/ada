@@ -16,6 +16,66 @@ function leoBoundaryHint(g){
 function leoArgumentInput(displays=active?.displays){
  return displays?.writer==='leo'
 }
+const leoParameter=/^(?:[\p{L}_][\p{N}'′]*|[\p{L}_][\p{L}\p{N}_'′]*\([, ]*\))$/u;
+// Read a theorem as a single statement. A proof executes the clauses in
+// order. Here the very same spans give the two sides of one inference.
+// Only the checking plan sees this text, never the editable manuscript.
+function leoClaimCommand(command){
+ const header=/^\s*\w+\s*:?\s+/.exec(command)?.[0];
+ if(!header||command.includes('@'))return command;
+ const body=command.slice(header.length);
+ if(!body||body.startsWith('['))return command;
+ const clauses=leoCompoundClauses(body,true);
+ let statement=body;
+ if(clauses){
+   const result=clauses.find(c=>c.role==='conclude');
+   if(!result||clauses.some(c=>c!==result&&c.role!=='assume'))return command;
+   const content=c=>{
+     const text=body.slice(c.bodyFrom,c.bodyTo);
+     // A top-level list belongs to this side of the inference only.
+     if(!text.includes(';'))return text;
+     const mask=leoReasonMask(text);
+     return text.replace(/;/g,(_,i)=>mask[i]===';'?',':';')
+   };
+   const lead=c=>body.slice(c.leadFrom,c.leadTo);
+   // "We have" already denotes the explicit empty-premise inference.
+   if(clauses.length>1||!/^we\s+have$/i.test(lead(result)))statement=content(result);
+   const conditions=[],inputs=[];
+   for(const c of clauses){
+     if(c===result)continue;
+     let premise=content(c);
+     if(/\b(?:cannot|never|not)\s*$/i.test(premise))return command;
+     if(/^let$/i.test(lead(c))){
+       const binding=leoLetBinding(leoLetText('Let '+premise));
+       if(binding){
+         inputs.push(binding[1]);
+         if(!binding[2])continue;
+         premise=binding[2]
+       }
+     }
+     // "Assume x, P(), P(x)" declares the first two inputs. Leave
+     // the remaining list intact, including any grouped conjunction.
+     let start=premise.length;
+     for(const {raw,from} of leoReasonList(premise)){
+       if(!leoParameter.test(raw)){start=from;break}
+       inputs.push(raw)
+     }
+     if(start===premise.length)continue;
+     premise=premise.slice(start);
+     const nested=/^(?:if|for\s+(?:any|all|every)|there\s+(?:is|exists?))\s/i.test(premise);
+     conditions.push(nested?'('+premise+')':premise)
+   }
+   if(conditions.length)statement='If we are given '+conditions.join(', ')+' then '+statement;
+   if(inputs.length)statement='For any '+inputs.join(', ')+', '+(conditions.length?statement:'we have '+statement)
+ }else if(/\b(?:by|from|using|as\s+in)\b/i.test(leoReasonMask(body)))return command;
+ return leoExpressionCommand(leoClaimInputs(header+statement))
+}
+function leoLetText(text){
+ return /^Let\s+/i.test(text)?text.replace(/\s+be\s+any$/i,' be arbitrary'):text
+}
+function leoLetBinding(text){
+ return text.match(/^(?:Now\s+)?Let\s+(.+?)\s+be\s+(?:arbitrary|such\s+that(?:\s+|(?=:))(.+))$/i)
+}
 // Leo writes "If we are given" as "If". Read a list of equational
 // hypotheses in the same scope as "Suppose x=y". Otherwise each equality
 // expands to its own inference and can rename its operands independently.
@@ -300,6 +360,9 @@ function leoArgumentCommand(step,text,prior,address){
  // Unqualified “by Conclusion 1” can cite a rule or repeat its
  // established value. Explicit “applying” and “restating” stay strict.
  if(step.compound?.implicitConclusion||step.compound?.justification?.localApplication)return text+'\uFE01';
+ return leoExpressionCommand(text)
+}
+function leoExpressionCommand(text){
  if(text.includes(';')||/\b(?:for every|there (?:do not )?exist|the Law of Excluded Middle|always holds|is\s+true)\b/i.test(text))return text+'\uFE01';
  // Keep plain formulator applications and known logical phrases on the
  // established path. An unknown word around a formula requests the scoped

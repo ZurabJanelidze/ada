@@ -225,6 +225,28 @@ _ARGUMENT_LANGUAGE = re.compile(_ARGUMENT_MARK.pattern + r'|\b(?:holds|is\s+true
 _ARGUMENT_TRUE = re.compile(r'(?<=\s)is\s+true\Z', re.I)
 
 
+_GIVEN_LEAD = re.compile(r'\s*given\s+', re.I)
+_GIVEN_RESULT = re.compile(r'\s*we\s+can\s+conclude(?:\s+that)?(?=\s|$)\s*', re.I)
+
+
+def _given_conditional(source):
+    """Read a complete conditional before commas split a list of assertions."""
+    lead = _GIVEN_LEAD.match(source)
+    if not lead:
+        return source
+    for word, start, end in _clause_words(source):
+        if word != ',':
+            continue
+        result = _GIVEN_RESULT.match(source, end)
+        if result:
+            premise = source[lead.end():start].strip()
+            conclusion = source[result.end():].strip()
+            if not premise or not conclusion:
+                raise ValueError('Give a premise after “Given” and a result after “we can conclude”.')
+            return 'If we are given ' + premise + ' then ' + conclusion
+    return source
+
+
 def _argument_word_ranges(text):
     """Split on top-level spaces only. Never read inside a literal or an input."""
     start = 0
@@ -339,6 +361,20 @@ def _argument_parts(text, refs, vocabulary, *, single):
 def expression_boundaries(code, once):
     anchor = 'def _argument_sentence(source, refs, cite, introducing):'
     code = once(code, anchor, READING_V61 + anchor)
+    # The editor and publication reader share the same inference grammar.
+    # Preserve raw ADA, formulator declarations and the older readers.
+    anchor = "    if not notation and getattr(refs, 'argument_input', False):"
+    code = once(code, anchor, """    if _ARGUMENT_SPLIT and not notation:
+        source = _given_conditional(source)
+""" + anchor)
+    # Read each side in its own lexical scope. Before this point a name
+    # may still be a binder, and a comma may be inside a formulator.
+    point = '            body = _packed(body, refs)'
+    code = once(code, point, """            if _ARGUMENT_SPLIT and getattr(refs, 'argument_input', False) and ' ' in body:
+                vocabulary = {}
+                body = ', '.join(_argument_parts(part, refs, vocabulary, single=True)[0]
+                                 for part in _parts(body))
+""" + point)
     # Resolve "is true" at the same precedence as "holds", after grouping.
     # Both suffixes yield to literal formulator names and declared patterns.
     code = once(code, '    suffix = _HOLDS.search(item)', '''    suffix = _HOLDS.search(item)
@@ -360,7 +396,8 @@ def goal_entries(code, once):
     Keep the strict workers of those releases byte-for-byte unchanged.
     """
     code = once(code, "kind in ('assume', 'conclude', 'compute', 'qed'))",
-                "kind in ('assume', 'conclude', 'compute', 'qed', 'goal'))")
+                "(kind in ('assume', 'conclude', 'compute', 'qed', 'goal')"
+                " or _ARGUMENT_SPLIT and kind == 'theorem'))")
     code = once(code, """                    # Editor references use the visible (possibly dotted) source
                     # number, independent of ADA's notebook numbering. Notes
                     # never enter the argument, its vocabulary or its last step.""",
