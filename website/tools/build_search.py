@@ -780,6 +780,12 @@ def attach_search(html, path=SEARCH):
     # A declaration may be a legitimate fresh output. Explain its role
     # only after search has actually failed, without changing the target.
     request = row.get('requestedExpression')
+    if request == '[]':
+        return ('An empty slot supplies no evidence. To assert [] itself, '
+                'write “Assume [[]]. Then [[]].”')
+    if request == '[[]:[]]':
+        return ('No proof found. The two [] in [[]:[]] are separate open slots. '
+                'For the identity inference on the expression [], write [[[]]:[[]]].')
     if request and ada.isSta(request):
         parts = ada.components(request)
         if len(parts) == 1 and ada._isDeclarationToken(parts[0]):

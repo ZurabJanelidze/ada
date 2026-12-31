@@ -184,6 +184,11 @@ console.log(JSON.stringify({lines, numbers, source:rows.map(row=>row.line.text).
                     self.assertEqual(row['value'], '[x][y]' if kernel == '61' else '[x besides y]')
 
                     if kernel == '61':
+                        rows = run(engine, 'Theory Test', 'Theorem [[P[x]]:[Q[y]]]', 'Proof',
+                                   leo('Assume P[x]'), leo('Conclude Q[y]'), 'QED', 'Proof of @2 by @3')
+                        self.successful(rows)
+                        # Closing the proof can freshen the printed names.
+                        self.assertTrue(engine.ada.semanticEquivalence(rows[3]['value'], '[P[x]]'))
                         rows = run(engine, 'Theory Test', 'Formulators P(), x',
                                    'Theorem Given P(x), we can conclude P(x)', 'Proof',
                                    'Assume P(x)', 'Conclude P(x)', 'QED', 'Proof of @3 by @4')
@@ -199,6 +204,54 @@ class ExpressionBoundaries(TestCase):
 
     def assume(self, phrase, names=NAMES):
         return run(self.engine, 'Theory Test', names, 'Proof', leo('Assume ' + phrase))[-1]
+
+    def test_raw_assumptions_add_no_pins(self):
+        for premise in ('P[x]', '[P[x]]'):
+            for step in ('Conclude [Q[y]]', 'Prove Q[y]'):
+                with self.subTest(premise=premise, step=step):
+                    rows = run(self.engine, 'Argument', leo('Assume ' + premise), leo(step), 'QED', seconds=1)
+                    self.assertEqual(rows[1]['value'], '[P[x]]')
+                    self.assertEqual(rows[-1]['value'], '[[P[x]]:[Q[y]]]')
+        for premise in ('P(x)', '[P[]][x][P[x]]'):
+            rows = run(self.engine, 'Argument', leo('Assume ' + premise), leo('Prove Q[y]'), seconds=1)
+            self.assertEqual(rows[1]['value'], '[P[]][x][P[x]]')
+            self.assertEqual(rows[2]['status'], 'miss')
+        self.assertEqual(self.assume('P[x]', 'Formulators P()')['value'], '[P[x]]')
+        rows = run(self.engine, 'Theory', 'Axiom P[x]', 'Prove Q[y]', seconds=1)
+        self.assertEqual(rows[1]['value'], '[P[x]]')
+        self.assertEqual(rows[2]['status'], 'ok')
+
+    def test_raw_mode_is_local_to_the_operand(self):
+        for separator in (', ', '; ', ' and '):
+            with self.subTest(separator=separator):
+                rows = run(self.engine, 'Argument', leo('Assume P[x]' + separator + 'F(a,b)'),
+                           leo('Assume R(z)'))
+                self.assertEqual(rows[1]['value'], '[F[][]][a][b][P[x]][F[a][b]]')
+                self.assertEqual(rows[2]['value'], '[R[]][z][R[z]]')
+        rows = run(self.engine, 'Argument', leo('Prove [[P[x]]:[Q[y]]]'), leo('Assume R(z)'), seconds=1)
+        self.assertEqual(rows[1]['status'], 'ok')
+        self.assertEqual(rows[2]['value'], '[R[]][z][R[z]]')
+
+    def test_raw_theorem_search_replays_in_notebook_and_python(self):
+        goal = '[[P[x]]:[Q[y]]]'
+        start = ['Theory', leo('Theorem ' + goal)]
+        proof = run(self.engine, *start, 'Prove @2', seconds=1)[-1]
+        self.assertEqual(proof['value'], goal)
+        checked = run(self.engine, *start, *proof['proofLines'], 'Proof of @2 by @3')
+        self.assertTrue(all(r['status'] == 'ok' for r in checked))
+        environment = {'A': self.engine.ada.argument()}
+        exec(proof['pythonProof'], environment)
+        self.assertEqual(environment['result'], goal)
+
+    def test_open_slots_and_the_identity_on_a_bracket_expression(self):
+        slot = run(self.engine, 'Argument', leo('Assume []'), leo('Prove []'), seconds=1)[-1]
+        self.assertEqual(slot['status'], 'miss')
+        self.assertIn('empty slot', slot['message'])
+        request = run(self.engine, 'Argument', leo('Prove [[]:[]]'), seconds=1)[-1]
+        self.assertEqual(request['status'], 'miss')
+        self.assertIn('separate open slots', request['message'])
+        closed = run(self.engine, 'Argument', leo('Assume [[]]'), leo('Prove [[]]'), 'QED', seconds=1)
+        self.assertEqual(closed[-1]['value'], '[[[]]:[[]]]')
 
     def test_given_conclusion_binds_only_unfixed_inputs(self):
         for names, expected in [
@@ -232,8 +285,9 @@ class ExpressionBoundaries(TestCase):
         self.assertEqual(self.assume('P(p) is true', NAMES + ', P() is true')['value'], '[P[p] is true]')
         self.assertEqual(self.assume('p is true', NAMES + ', () is true')['value'], '[[p] is true]')
         literal = self.assume('[P[p] is true]')['value']
-        self.assertEqual(literal, '[P[] is true][P[p] is true]')
-        self.assertEqual(run(self.engine, *START, 'Assume P(p) is true')[-1]['value'], literal)
+        self.assertEqual(literal, '[P[p] is true]')
+        self.assertEqual(run(self.engine, *START, 'Assume P(p) is true')[-1]['value'],
+                         '[P[] is true][P[p] is true]')
 
     def test_only_the_matching_occurrence_is_pinned(self):
         plain = self.assume('x is red')

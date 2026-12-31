@@ -13,7 +13,7 @@ const nbModes={
  auto:['Auto','Recognise the writing at the caret. Resume prose after an inline expression.',''],
  sections:['Sections','Write a heading, statement, declaration or comment. Start or end a proof.','Sections'],
  expressions:['Expressions','Insert an expression here using the formulators of this theory and its ancestors.','Expressions'],
- raw:['Raw [ADA]','Type a bracket expression here in a fixed-width font. Keep symbols and backslashes literal.','Expressions'],
+ raw:['Raw [ADA]','Type bracket expressions in a fixed-width font. Symbols and backslashes stay literal. Leo adds no automatic pins to raw assumptions.','Expressions'],
  latex:['LaTeX','Insert inline LaTeX here or start a native LaTeX block on an empty line.','Expressions'],
  deductions:['Deductions','Write steps in an argument or an open proof. See Arguments in Commands.','Arguments']
 };

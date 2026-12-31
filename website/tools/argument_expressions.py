@@ -406,9 +406,9 @@ def goal_entries(code, once):
     code = once(code, "                    target = ada.note(statement, kind.capitalize() + ' @' + number)",
                 """                    recorded = kind == 'goal' and hasattr(A, 'comment')
                     target = A.comment(statement) if recorded else ada.note(statement, kind.capitalize() + ' @' + number)""")
-    code = once(code, """                    refs[number] = _Note(target)
+    code = once(code, """                    refs[number] = _Note(target, body)
                     row.update(status='note',""",
-                """                    refs[number] = _Note(target)
+                """                    refs[number] = _Note(target, body)
                     if recorded:
                         refs[number].goal = True
                     row.update(status='note',""")

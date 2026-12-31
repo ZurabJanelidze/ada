@@ -11684,12 +11684,62 @@ def _input_formulators(term, fixed):
     return names or None
 
 
-def _assumption_inputs(statement, fixed, arbitrary, refs):
+def _raw_ada_input(source, value):
+    """Native bracket spelling is the Notebook's persistent Raw ADA mode.
+
+    Compare the operand before translation, after removing commands, labels
+    and hints. A prose P(x) and a raw P[x] have the same parsed statement.
+    """
+    if '[' not in source:
+        return False
+    text = source.strip()
+    return text == value or '[' + text + ']' == value
+
+
+def _raw_premises(source, statement, terms):
+    """Locate raw components in an assumption that may also contain prose."""
+    if '[' not in source:
+        return ()
+    if _raw_ada_input(source, statement):
+        return range(len(terms))
+    # Reuse the clause scanner so delimiters inside brackets and
+    # function arguments are ignored. Keep offsets into the original text.
+    cuts = [(i, j) for word, i, j in _clause_words(source.replace(';', ','))
+            if word in (',', 'and')]
+    if not cuts:
+        return ()
+    # Each ordinary list item contributes a single component. A raw
+    # statement may instead supply several consecutive components.
+    start, index, raw = 0, 0, set()
+    for stop, following in cuts + [(len(source), len(source))]:
+        item = source[start:stop].strip()
+        start = following
+        if not item:
+            continue
+        if '[' in item and ada.isExp(item):
+            value = _state(item)
+            parts = ada.components(value)
+            if parts == terms[index:index+len(parts)]:
+                raw.update(range(index, index+len(parts)))
+                index += len(parts)
+                continue
+        index += 1
+    return raw if index == len(terms) else ()
+
+
+def _assumption_inputs(statement, fixed, arbitrary, refs, source=''):
     """Expand one user sentence against its incoming scope, in a single step."""
     terms = ada.components(statement)
     written = set(ada.contextTokens(statement))
     inferred, seen, parts, bounded = [], set(), [], set()
-    for term in terms:
+    raw = _raw_premises(source, statement, terms)
+    for index, term in enumerate(terms):
+        if index in raw:
+            # Retain explicit pins and external bindings. Do not infer
+            # additional inputs, even for a previously declared head.
+            bounded.add(len(parts))
+            parts.append(term)
+            continue
         head = term.rootToken()
         if arbitrary:
             names = _input_formulators(term, fixed)
@@ -11929,8 +11979,9 @@ def _state(value):
 
 class _Note:
     """A request has no implicit declarations or proof attached to it."""
-    def __init__(self, statement):
+    def __init__(self, statement, source=''):
         self.statement = statement
+        self.raw_ada = _raw_ada_input(source, statement)
 
 
 def _reference(key, position, refs):
@@ -14273,7 +14324,9 @@ def _source_steps(A, start, refs, B, theory, stop=None, *, first=None, target=No
     # fresh spelling table for each child. Only a child's conclusion and
     # its exported witnesses survive the end of that child.
     logical = _logical_roles(A)
-    def phrase(statement, names, scope, hint=None, inner=None):
+    def phrase(statement, names, scope, hint=None, inner=None, *, raw=False):
+        if raw:
+            return str(_display_form(statement, names, hint, inner, simplify=False))
         written = _display_form(statement, names, hint, inner)
         words = _result_words(written,scope,embedded=True)
         if words:
@@ -14282,6 +14335,10 @@ def _source_steps(A, start, refs, B, theory, stop=None, *, first=None, target=No
 
     def emit(steps, notes, visible, base, names, offset=0, root=False):
         nonlocal selections
+        # An unpinned premise must survive editing and rechecking. Its
+        # prose spelling would introduce declarations on the next read.
+        owner = A if root else selections.get(id(steps))
+        raw = owner is not None and not owner._auto_declare
         local = visible.copy()
         prefix, dot, digit = (base or '1').rpartition('.')
         command = 'Theorem ' if root and theory else 'Conclude '
@@ -14304,7 +14361,8 @@ def _source_steps(A, start, refs, B, theory, stop=None, *, first=None, target=No
                 arg = selections.get(id(child_steps))
                 selected = arg._closing_selection if arg is not None else None
                 if selected and selected != child_steps[-1][1]:
-                    lines.append('QED ' + phrase(selected,child_names,_printed_scope(child_names, logical)))
+                    lines.append('QED ' + phrase(selected, child_names, _printed_scope(child_names, logical),
+                                                  raw=not arg._auto_declare))
                 else:
                     lines.append('QED')
             outputs = ada.contextTokens(statement)
@@ -14321,14 +14379,14 @@ def _source_steps(A, start, refs, B, theory, stop=None, *, first=None, target=No
                 scope = _printed_scope(names, logical)
             if final and not re.fullmatch(_REF,final):
                 # Keep the last public citation and its exact result.
-                final = _result_words(_display_form(statement,names),scope,embedded=True) or _embedded_words(final)
+                final = None if raw else _result_words(_display_form(statement,names),scope,embedded=True) or _embedded_words(final)
             if kind == 'assumption':
                 if root:
                     raise ValueError('A computation cannot add premises.')
                 opening = ''
-                if let_count:
+                if let_count and not raw:
                     opening = _result_words(_display_form(statement,names), scope, embedded=True, let_count=let_count)
-                lines.append(opening or 'Assume ' + phrase(statement,names,scope))
+                lines.append(opening or 'Assume ' + phrase(statement, names, scope, raw=raw))
             elif child:
                 hint = arg._conclusion if arg is not None else None
                 if readings is not None:
@@ -14336,7 +14394,7 @@ def _source_steps(A, start, refs, B, theory, stop=None, *, first=None, target=No
                     if words:
                         readings[len(lines)-1] = words
                 if root and i == len(steps) - 1 and not prove:
-                    lines.append(command + (final or phrase(statement,names,scope,hint,child_names)))
+                    lines.append(command + (final or phrase(statement, names, scope, hint, child_names, raw=raw)))
             elif isinstance(call, ada._Introduction):
                 # Recover the equation from the checked output so that a
                 # renamed outer pin cannot be captured by a formal input.
@@ -14348,7 +14406,7 @@ def _source_steps(A, start, refs, B, theory, stop=None, *, first=None, target=No
                 rhs, = ada.components(ada.components(result)[0])
                 lines.append('Theorem-Definition '+_source_expression(lhs)+' = '+_source_expression(rhs))
             elif call is ada._restatement or (call and call.citation):
-                lines.append(command + (final or phrase(statement,names,scope)))
+                lines.append(command + (final or phrase(statement, names, scope, raw=raw)))
             elif call:
                 label = local.get(call.rule)
                 if not label or (outputs and label.startswith('$')):
@@ -14422,9 +14480,12 @@ def _python_steps(A, start, stop=None, *, target=None, children=None, theorem=No
                     code.append('')
                 if suffix:
                     code.append('claim_'+suffix+' = '+literal(statement))
-                code.append(name + ' = ada.argument(' + parent + (", theme='fitch')" if definition else ')'))
-                emit(name, child_steps, child_notes, 0, len(child_steps))
                 arg = children.get(id(child_steps))
+                options = ", theme='fitch'" if definition else ''
+                if arg is not None and not arg._auto_declare:
+                    options += ', auto_declare=False'
+                code.append(name + ' = ada.argument(' + parent + options + ')')
+                emit(name, child_steps, child_notes, 0, len(child_steps))
                 selected = arg._closing_selection if arg is not None else None
                 code.append(name + '.end(' + (literal(selected) if selected is not None else '') + ')')
                 line = parent + '.conclude(' + name + ')'
@@ -17739,7 +17800,8 @@ def _prove(row, A, refs, B, history, number, body, prefix, seconds, report, hint
         row.update(proofMode='existing', proofOrigin=origin, proofLines=source)
         return value
     trial = A._branch()
-    child = ada.argument(trial, theme='fitch', dialect='original')
+    child = ada.argument(trial, theme='fitch', dialect='original',
+                         auto_declare=trial._auto_declare and not getattr(refs[key], 'raw_ada', False))
     outputs = ada.contextTokens(request)
     # Export fresh outputs as an existential rule, then instantiate it
     # with their requested names, checked against the parent's scope.
@@ -19601,7 +19663,7 @@ def _run_lines(lines, numbers, base, B, imported, named, origins, seconds, repor
                         raise ValueError("The note is not a valid ADA expression.")
                     if row.get('iff'):
                         pairs[number] = body
-                    refs[number] = _Note(target)
+                    refs[number] = _Note(target, body)
                     row.update(status='note', value=str(target), trace=trace.getvalue().strip())
                     continue
                 elif kind == 'introduce':
@@ -19650,8 +19712,9 @@ def _run_lines(lines, numbers, base, B, imported, named, origins, seconds, repor
                         parsed, extra_names = _read_assumption(body, refs, A, exact=exact, given=given,
                                                                arguments_first=arguments_first)
                         bounded = False
-                        if input_line:
-                            parsed, bounded = _assumption_inputs(parsed, A._fixed_tokens, arbitrary, refs)
+                        if input_line or (kind == 'axiom' and not exact and '[' in body):
+                            native = body if not let and given is None else ''
+                            parsed, bounded = _assumption_inputs(parsed, A._fixed_tokens, arbitrary, refs, native)
                             if equality_terms:
                                 for token in ada.contextTokens(parsed):
                                     equality_terms.pop(token, None)
@@ -19704,7 +19767,7 @@ def _run_lines(lines, numbers, base, B, imported, named, origins, seconds, repor
                             frame.borrowed[number] = target
                             row.update(borrowed=True, staged=True)
                         else:
-                            refs[number] = _Note(target)
+                            refs[number] = _Note(target, body)
                             frame.pending[number] = target, row
                         if row.get('iff'):
                             pairs[number] = body
@@ -19728,8 +19791,16 @@ def _run_lines(lines, numbers, base, B, imported, named, origins, seconds, repor
                                 value = A.restate(goal)
                                 row['alreadyKnown'] = True
                             else:
-                                value = _search_goal(A, goal, hints, row, seconds, prefix+search_number, report, similar,
-                                                     pattern, draft is None, refs if choice is not None else None)
+                                # A search can open subarguments. Keep native
+                                # premises exact only for this request.
+                                previous = A._auto_declare
+                                try:
+                                    if _raw_ada_input(body, goal):
+                                        A._auto_declare = False
+                                    value = _search_goal(A, goal, hints, row, seconds, prefix+search_number, report, similar,
+                                                         pattern, draft is None, refs if choice is not None else None)
+                                finally:
+                                    A._auto_declare = previous
                     except _TimedOut as exc:
                         value, message = None, str(exc)
                     if not value:
