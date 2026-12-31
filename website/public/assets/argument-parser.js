@@ -881,6 +881,45 @@ function leoBoundaryHint(g){
 function leoArgumentInput(displays=active?.displays){
  return displays?.writer==='leo'
 }
+// A heading can be saved before its first sentence. Inspect only the next
+// non-comment line to distinguish a sibling from a legacy child command.
+function nextBodyLine(doc,i){
+ for(;i<doc.lines;i++){
+   const text=doc.line(i+1).text;
+   if(text.trim()&&!isComment(text))return text.trim()
+ }
+ return ''
+}
+function manuscriptBoundary(text){
+ return proofBoundary.test(text)||/^(?:Formulators|Notation)\s+(?:\([^()]+\)\s+)?\d+\.\d+\.(?:\s|$)/i.test(text)
+}
+function manuscriptSibling(text,prose=false){
+ if(!text)return true;
+ // Numbered subarguments and classic child commands have their own QED.
+ if(linkStart.test(text))return true;
+ if(/^(?:Argument|Proof)\b/i.test(text)){
+   const number=sourceHeading(text)?.number;
+   if(number)return number.split('.').length<=2;
+   return prose&&/^Argument\.(?:\s|$)/i.test(text)
+ }
+ return manuscriptBoundary(text)
+}
+// A saved file can have paragraph proofs even without a writer setting.
+// Keep the old one-command-per-line grammar when both delimiters stand
+// alone. A QED in the last sentence cannot close a command stack frame.
+function paragraphOpener(doc,i,leo){
+ const first=doc.line(i+1).text.trim();
+ if(!leoProofHeading(first))return false;
+ if(leo||first!=='Proof.')return true;
+ for(let j=i+1;j<doc.lines;j++){
+   const text=doc.line(j+1).text.trim();
+   if(!text||isComment(text))continue;
+   if(manuscriptBoundary(text))return manuscriptSibling(text,true);
+   if(/^QED\b/i.test(text))return false;
+   if(/(?:\s|\.)QED\.\s*$/i.test(text))return true
+ }
+ return false
+}
 const leoParameter=/^(?:[\p{L}_][\p{N}'′]*|[\p{L}_][\p{L}\p{N}_'′]*\([, ]*\))$/u;
 // Read a theorem as a single statement. A proof executes the clauses in
 // order. Here the very same spans give the two sides of one inference.
@@ -2166,11 +2205,11 @@ function paragraphAt(doc,start,claim,ops,leo=leoArgumentInput()){
        if(started&&trailing<0)trailing=j;
        local.push(marker)
      }
-   }else if(!isComment(raw)&&!(leo&&!started&&leoProofHeading(first))&&(proofBoundary.test(first)||
+   }else if(!isComment(raw)&&!(!started&&(leo||claim>=0)&&leoProofHeading(first))&&(manuscriptBoundary(first)||
        claim>=0&&!started&&/^(?:Theorem-Definition|Definition\s+\(Theorem\))(?=[:.\s]|$)/i.test(first)))break;
    if(!started&&first&&!isComment(raw)){
      if(/^(?:Formulators|Notation|QED)\b/i.test(first))break;
-     if(explicitProof.test(first)&&!(leo&&leoProofHeading(first))||/^(?:Formulators|Notation|Goal)\b/i.test(first)&&claim<0)break;
+     if(explicitProof.test(first)&&!((leo||claim>=0)&&leoProofHeading(first))||/^(?:Formulators|Notation|Goal)\b/i.test(first)&&claim<0)break;
      // An ordinary following declaration must never become part of a proof.
      if(claim>=0&&/^(?:Conclusion)\s+\d+\./i.test(first))break;
      started=true
@@ -2213,9 +2252,9 @@ function paragraphAt(doc,start,claim,ops,leo=leoArgumentInput()){
  if(!started)return null;
  if(!closed&&end<doc.lines-1)end=trailing<0?through:trailing-1;
  let manualDepth=false;
+ const opener=parts.find(row=>row.some(s=>!s.comment))?.find(s=>!s.comment);
+ if(opener?.text==='Proof.')opener.argumentMarker='header';
  if(leo){
-   const first=parts.find(row=>row.some(s=>!s.comment))?.find(s=>!s.comment);
-   if(first?.text==='Proof.')first.argumentMarker='header'
    leoArgumentEntries(parts);
    leoExpandCompounds(parts);
    manualDepth=parts.some(row=>row.some(s=>s.argumentMarker));
@@ -2263,6 +2302,12 @@ function structure(doc,exact=false,base=null,start=0,leo=!exact&&leoArgumentInpu
  if(root>=0)rows[root]={...rows[root],end:-1};
  for(const open of stack.slice(1))rows[open.i]={...rows[open.i],end:-1};
  const atTheory=()=>stack.length===1&&rows[root]?.cmd==='theory';
+ function leaveArgument(heading,last){
+   if(heading.cmd==='proof')stack.pop();
+   else{root=-1;closed=true}
+   last.cursor={top:{...stack.at(-1)},root,closed,section,maxDigits};
+   last.afterTheory=atTheory()
+ }
  for(let i=start;i<doc.lines;i++){
    const line=doc.line(i+1),beforeRoot=root;
    if(group&&i>group.end)group=null;
@@ -2275,12 +2320,7 @@ function structure(doc,exact=false,base=null,start=0,leo=!exact&&leoArgumentInpu
      const heading=rows[group.argumentHead];
      const nested=heading?.cmd==='proof';
      maxDigits=addParagraphRow(group,line,stack.at(-1),root,section,maxDigits,closed,stack.length-1-Number(nested),rows);
-     if(heading&&group.closed&&i===group.end){
-       if(nested)stack.pop();
-       else{root=-1;closed=true}
-       rows[i].cursor={top:{...stack.at(-1)},root,closed,section,maxDigits};
-       rows[i].afterTheory=atTheory()
-     }
+     if(heading&&i===group.end&&(group.closed||group.interrupted))leaveArgument(heading,rows[i]);
      continue
    }
    // Explicit line-by-line arguments have no paragraph object. Do not
@@ -2370,19 +2410,28 @@ function structure(doc,exact=false,base=null,start=0,leo=!exact&&leoArgumentInpu
      r.argumentHeading=true;
      // In older manuscripts an explicit opening square opts in just
      // this body. Other paragraphs retain their original grammar.
-     const pair=i+1<doc.lines&&/^\s*Proof\.(?:\s|$)/i.test(doc.line(i+2).text);
-     const body=(leo||pair)&&paragraphAt(doc,i+1,-1,frame.ops,true);
-     if(body&&!body.interrupted){
+     const first=nextBodyLine(doc,i+1);
+     const pair=leoProofHeading(first);
+     const body=paragraphAt(doc,i+1,-1,frame.ops,leo||pair);
+     // An unfinished argument ends at the next declaration for layout.
+     // Its missing QED must still prevent confirmation and theorem links.
+     const draft=!r.depth&&(!body||body.interrupted)&&
+       manuscriptSibling(body?nextBodyLine(doc,body.end+1):first,leo||pair);
+     if(body&&(draft||(leo||pair)&&!body.interrupted)){
        group=body;
        body.argumentHead=i;
        r.argumentBody=body;
        r.end=body.end
+     }else if(draft){
+       r.emptyArgument=true;
+       r.end=i;
+       leaveArgument(r,r)
      }
    }
    if(!exact&&stack.length===1&&!r.waiting&&(cmd==='introduce'||theoremWords.has(cmd))&&!r.tags?.length&&!/^(?:as\s+in\b|by\b|@)/i.test(citationBody(r).s)){
      let next=i+1;
      while(next<doc.lines&&(!doc.line(next+1).text.trim()||isComment(doc.line(next+1).text)&&!clusterMarker(doc.line(next+1).text,true)))next++;
-     if(next>=doc.lines||!explicitProof.test(doc.line(next+1).text.trim())||leo&&leoProofHeading(doc.line(next+1).text)){
+     if(next>=doc.lines||!explicitProof.test(doc.line(next+1).text.trim())||paragraphOpener(doc,next,leo)){
        r.proofBadge=true;
        group=paragraphAt(doc,i+1,i,frame.ops,leo);
        // A migrated manuscript can mix classic command paragraphs with
@@ -3504,7 +3553,7 @@ function addProofRow(group,line,frame,root,section,maxDigits,closed,depth,rows){
    if(item.argumentContinuation||item.argumentMarker==='header'){
      const prior=group.steps.at(-1);
      const fragment=newStep(group,{...item,comment:true},r,group.ops);
-     Object.assign(fragment,{argumentContinuation:!!item.argumentContinuation,comment:false,waiting:false,
+     Object.assign(fragment,{argumentMarker:item.argumentMarker,argumentContinuation:!!item.argumentContinuation,comment:false,waiting:false,
        cmd:item.argumentContinuation?prior.cmd:'proof',n:item.argumentContinuation?prior.n:group.number});
      // This fragment is editable and printable, but has no checker step
      // or independent citation label. Keep other step indices stable.
@@ -4268,6 +4317,7 @@ function proofPlan(meta,grouped=active.displays?.groupedConjunction===true){
    if(!g){
      let command=commandAt(meta,i);
      if(r.leoClaim)command=leoClaimCommand(command);
+     if(r.emptyArgument||r.argumentBody?.interrupted)command='';
      if(r.depth||meta[r.root]?.cmd==='argument'){
        const hint=suggestion(meta,i,command);
        if(hint)command+=' by using '+hint

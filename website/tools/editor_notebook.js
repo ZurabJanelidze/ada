@@ -1181,7 +1181,9 @@ class Notebook{
        if(r.signature===sig)continue;
        r.signature=sig;
        r.left.replaceChildren();r.right.replaceChildren();
-       const n=nbButton(String(row.n||i+1),'Edit manuscript line '+(i+1),()=>this.start(r.key),'nbNumber');
+       // The notebook counts manuscript lines. Dotted proof addresses
+       // belong to citations and the checker, including inside arguments.
+       const n=nbButton(String(i+1),'Edit manuscript line '+(i+1),()=>this.start(r.key),'nbNumber');
        if(r.hit){
          const del=nbButton(null,'Delete paragraph on line '+(i+1),()=>this.deleteParagraph(r),'nbDelete');
          del.append(icon('trash-2'));
@@ -1198,7 +1200,7 @@ class Notebook{
        const badge=structureValue&&editorStructureBadge(structureValue,claim?'Theorem':'Line');
        if(badge)r.left.prepend(badge);
        if(reason){
-         const warn=nbButton(null,'Line '+row.n+' · '+reason,()=>{
+         const warn=nbButton(null,'Line '+(i+1)+' · '+reason,()=>{
            if(unread){
              this.start(r.key);
              // A reopened automatic # looks like an intentional comment.
@@ -1239,7 +1241,7 @@ class Notebook{
          },'nbVerdict');
          b.dataset.state=code;r.right.append(b)
        }else if(phase==='confirmed'){
-         const mark=el('span','nbVerified','✓');mark.title='Verified line '+row.n;r.right.append(mark)
+         const mark=el('span','nbVerified','✓');mark.title='Verified line '+(i+1);r.right.append(mark)
        }
        if(removeLabel){
          const remove=nbButton(null,'Delete proof of '+removeLabel,()=>this.deleteProof(r),'nbRemoveProof');

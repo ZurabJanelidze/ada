@@ -231,7 +231,7 @@ function nbContext(doc,i){
    for(let j=i-1;j>=0;j--){
      const p=rows[j],line=p.line.text;
      if(p.paragraph){
-       ongoing=!p.paragraph.closed&&p.paragraph.steps.some(s=>!s.comment||s.announcement);
+       ongoing=!p.paragraph.closed&&!p.paragraph.interrupted&&p.paragraph.steps.some(s=>!s.comment||s.announcement);
        break
      }
      if(line.trim()&&!isComment(line)){ongoing=part&&proofClaim(p);break}
@@ -254,7 +254,7 @@ function nbContext(doc,i){
    continuation:row.steps?.[0]?.argumentContinuation||
      !!prior&&!isComment(prior.line.text)&&/[,;:]\s*$/.test(prior.line.text),
    squareProof:!!group?.leo,commandBlock,
-   afterClaim:!!prior&&proofClaim(prior),opening,explicitOpener,inside:!!(ongoing||commandBlock||prior?.cmd==='proof'),
+   afterClaim:!!prior&&proofClaim(prior),opening,explicitOpener,inside:!!(ongoing||commandBlock||prior?.cmd==='proof'&&!prior.emptyArgument),
    theory:rows[row?.root]?.stamp,
    get pins(){return names??=nbPins(doc,i)},
    get macros(){return macros??=nbPreviewMacros(rows)},

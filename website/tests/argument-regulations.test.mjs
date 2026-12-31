@@ -330,3 +330,59 @@ test('Compound prose stays in manuscript order and has matching publication and 
    }
  }
 });
+
+test('an unfinished argument leaves the following declarations in their own theory',()=>{
+ for(const writer of ['leo','','ada']){
+   for(const body of ['', '\n', '\n# Section (Next):', '\nProof.', '\nProof. Assume P(p).', '\nAssume P(p).']){
+     const source=['Theory 1 (Drafts).','Formulators 1.1. P(), p.',
+       'Argument 1.2 (Draft).'+body,
+       'Theorem 1.3. If P(p) then P(p).','Proof. Assume P(p). Conclude P(p). QED.',
+       'Theorem 1.4. If P(p) then P(p).','Proof.','Assume P(p). Conclude P(p). QED.',
+       'Theorem 1.5. If P(p) then P(p).','Proof. Assume P(p).','Conclude P(p). QED.'].join('\n');
+     const p=globalThis.ADAArgumentParser(source,[],{writer}),rows=p.rows;
+     const claims=rows.filter(r=>r.cmd==='theorem'),draft=rows[2];
+     assert.deepEqual(claims.map(r=>[r.stamp,r.depth]),[['1.3',0],['1.4',0],['1.5',0]],source);
+     assert.ok(claims.every(r=>r.proofGroup?.closed));
+     assert.ok(draft.emptyArgument||draft.argumentBody?.interrupted);
+     assert.ok(!draft.argumentBody?.closed);
+     const plan=p.proofPlan(rows);
+     assert.equal(plan.lines[plan.map[2].at],'');
+     let depth=0;
+     for(const text of plan.lines){
+       if(/^Theorem\b/.test(text))assert.equal(depth,0,plan.lines.join('\n'));
+       if(text.trim()==='Proof')depth++;
+       if(text.trim()==='QED')depth--;
+       assert.ok(depth>=0)
+     }
+     assert.equal(depth,0)
+   }
+ }
+});
+
+test('an interrupted paragraph yields to the next top-level declaration',()=>{
+ for(const writer of ['leo','']){
+   for(const declaration of ['Argument.', 'Argument 1.3.', 'Formulators 1.3. q.', 'Notation 1.3. q.']){
+     const source=['Theory 1 (Scopes).','Formulators 1.1. p, P().','Argument 1.2.',
+       'Proof. Assume P(p).',declaration,'Theorem 1.4. If P(p) then P(p).',
+       'Proof. Assume P(p). Conclude P(p). QED.'].join('\n');
+     const {rows}=globalThis.ADAArgumentParser(source,[],{writer});
+     assert.equal(rows[2].argumentBody?.interrupted,true,source);
+     assert.deepEqual(rows.slice(4,6).map(r=>[r.stamp,r.depth]),[['1.3',0],['1.4',0]],source);
+     assert.ok(rows[5].proofGroup?.closed)
+   }
+ }
+});
+
+test('a completed argument keeps its private addresses and genuine nested commands retain their scope',()=>{
+ const source=['Theory 1 (Scopes).','Argument 1.1.', 'Proof. Assume P(p). Conclude P(p). QED.',
+   'Theorem 1.2. P(p).','Proof 1.3.','Proof 1.3.1.','Conclude 1.3.1.1. P(p).','QED.',
+   'Conclude 1.3.2. P(p).','QED.','Proof of Theorem 1.2 by Argument 1.3.', 'Theorem 1.4. P(p).'].join('\n');
+ for(const writer of ['leo','']){
+   const {rows}=globalThis.ADAArgumentParser(source,[],{writer});
+   assert.ok(rows[1].argumentBody.closed);
+   assert.equal(rows[2].n,'2.1');
+   assert.deepEqual(rows.slice(4,10).map(r=>r.depth),[0,1,2,2,1,1]);
+   assert.equal(rows.at(-1).stamp,'1.4');
+   assert.equal(rows.at(-1).depth,0)
+ }
+});

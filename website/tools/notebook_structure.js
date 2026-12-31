@@ -37,7 +37,7 @@ function nbReparse(prior,doc,i,last){
    while(first<=g.end&&(!doc.line(first+1).text.trim()||isComment(doc.line(first+1).text)&&!clusterMarker(doc.line(first+1).text,true)))first++;
    if(first>g.end)return;
    const start=doc.line(first+1).text.trim();
-   if(explicitProof.test(start)&&!(g.leo&&leoProofHeading(start)))return;
+   if(explicitProof.test(start)&&!paragraphOpener(doc,first,g.leo))return;
    const next=paragraphAt(doc,g.start,g.claim,top.ops,g.leo);
    if(!next||next.end!==g.end||next.closed!==g.closed||next.automatic!==g.automatic)return;
    if(g.naming)next.naming=true;
@@ -50,7 +50,7 @@ function nbReparse(prior,doc,i,last){
      digits=addParagraphRow(next,doc.line(j+1),frame,root,section,digits,closed,0,rows);
    // A completed body returns to the same enclosing scope. Its final
    // cursor belongs to the parent, even for a local argument in a theory.
-   if(next.closed){
+   if(next.closed||next.interrupted){
      rows[next.end].cursor=old[g.end].cursor;
      rows[next.end].afterTheory=old[g.end].afterTheory
    }

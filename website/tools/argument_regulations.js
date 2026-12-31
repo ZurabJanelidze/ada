@@ -16,6 +16,45 @@ function leoBoundaryHint(g){
 function leoArgumentInput(displays=active?.displays){
  return displays?.writer==='leo'
 }
+// A heading can be saved before its first sentence. Inspect only the next
+// non-comment line to distinguish a sibling from a legacy child command.
+function nextBodyLine(doc,i){
+ for(;i<doc.lines;i++){
+   const text=doc.line(i+1).text;
+   if(text.trim()&&!isComment(text))return text.trim()
+ }
+ return ''
+}
+function manuscriptBoundary(text){
+ return proofBoundary.test(text)||/^(?:Formulators|Notation)\s+(?:\([^()]+\)\s+)?\d+\.\d+\.(?:\s|$)/i.test(text)
+}
+function manuscriptSibling(text,prose=false){
+ if(!text)return true;
+ // Numbered subarguments and classic child commands have their own QED.
+ if(linkStart.test(text))return true;
+ if(/^(?:Argument|Proof)\b/i.test(text)){
+   const number=sourceHeading(text)?.number;
+   if(number)return number.split('.').length<=2;
+   return prose&&/^Argument\.(?:\s|$)/i.test(text)
+ }
+ return manuscriptBoundary(text)
+}
+// A saved file can have paragraph proofs even without a writer setting.
+// Keep the old one-command-per-line grammar when both delimiters stand
+// alone. A QED in the last sentence cannot close a command stack frame.
+function paragraphOpener(doc,i,leo){
+ const first=doc.line(i+1).text.trim();
+ if(!leoProofHeading(first))return false;
+ if(leo||first!=='Proof.')return true;
+ for(let j=i+1;j<doc.lines;j++){
+   const text=doc.line(j+1).text.trim();
+   if(!text||isComment(text))continue;
+   if(manuscriptBoundary(text))return manuscriptSibling(text,true);
+   if(/^QED\b/i.test(text))return false;
+   if(/(?:\s|\.)QED\.\s*$/i.test(text))return true
+ }
+ return false
+}
 const leoParameter=/^(?:[\p{L}_][\p{N}'′]*|[\p{L}_][\p{L}\p{N}_'′]*\([, ]*\))$/u;
 // Read a theorem as a single statement. A proof executes the clauses in
 // order. Here the very same spans give the two sides of one inference.

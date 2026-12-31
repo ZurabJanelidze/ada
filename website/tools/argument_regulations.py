@@ -90,15 +90,32 @@ def install(html, once):
      r.argumentHeading=true;
      // In older manuscripts an explicit opening square opts in just
      // this body. Other paragraphs retain their original grammar.
-     const pair=i+1<doc.lines&&/^\s*Proof\.(?:\s|$)/i.test(doc.line(i+2).text);
-     const body=(leo||pair)&&paragraphAt(doc,i+1,-1,frame.ops,true);
-     if(body&&!body.interrupted){
+     const first=nextBodyLine(doc,i+1);
+     const pair=leoProofHeading(first);
+     const body=paragraphAt(doc,i+1,-1,frame.ops,leo||pair);
+     // An unfinished argument ends at the next declaration for layout.
+     // Its missing QED must still prevent confirmation and theorem links.
+     const draft=!r.depth&&(!body||body.interrupted)&&
+       manuscriptSibling(body?nextBodyLine(doc,body.end+1):first,leo||pair);
+     if(body&&(draft||(leo||pair)&&!body.interrupted)){
        group=body;
        body.argumentHead=i;
        r.argumentBody=body;
        r.end=body.end
+     }else if(draft){
+       r.emptyArgument=true;
+       r.end=i;
+       leaveArgument(r,r)
      }
    }""")
+    point = " const atTheory=()=>stack.length===1&&rows[root]?.cmd==='theory';"
+    change(point, point + """
+ function leaveArgument(heading,last){
+   if(heading.cmd==='proof')stack.pop();
+   else{root=-1;closed=true}
+   last.cursor={top:{...stack.at(-1)},root,closed,section,maxDigits};
+   last.afterTheory=atTheory()
+ }""")
     change('if(g&&(!g.closed||g.automatic||start<=g.end))start=g.attached?g.claim:g.start;',
            """if(g&&(!g.closed||g.automatic||start<=g.end))start=g.attached?g.claim:(g.argumentHead??g.start);
    else if(r.argumentHeading||leo&&!r.paragraph&&r.cmd==='proof')start=prev;""")
@@ -106,12 +123,7 @@ def install(html, once):
     change(point, """     const heading=rows[group.argumentHead];
      const nested=heading?.cmd==='proof';
      maxDigits=addParagraphRow(group,line,stack.at(-1),root,section,maxDigits,closed,stack.length-1-Number(nested),rows);
-     if(heading&&group.closed&&i===group.end){
-       if(nested)stack.pop();
-       else{root=-1;closed=true}
-       rows[i].cursor={top:{...stack.at(-1)},root,closed,section,maxDigits};
-       rows[i].afterTheory=atTheory()
-     }""")
+     if(heading&&i===group.end&&(group.closed||group.interrupted))leaveArgument(heading,rows[i]);""")
     change("   group.stamp=group.attached?rows[group.claim].stamp:(frame.stamp||section||1)+'.'+(++frame.step)",
            """   const heading=rows[group.argumentHead];
    if(heading){group.number=heading.n;group.stamp=heading.stamp}
@@ -120,18 +132,18 @@ def install(html, once):
     change('||proofSentences(line.text,false).length>1||implicitProse(doc,i)',
            '||leo||proofSentences(line.text,false).length>1||implicitProse(doc,i)')
     change('if(next>=doc.lines||!explicitProof.test(doc.line(next+1).text.trim()))',
-           'if(next>=doc.lines||!explicitProof.test(doc.line(next+1).text.trim())||leo&&leoProofHeading(doc.line(next+1).text))')
+           'if(next>=doc.lines||!explicitProof.test(doc.line(next+1).text.trim())||paragraphOpener(doc,next,leo))')
     change('   }else if(!isComment(raw)&&(proofBoundary.test(first)||',
-           '   }else if(!isComment(raw)&&!(leo&&!started&&leoProofHeading(first))&&(proofBoundary.test(first)||')
+           '   }else if(!isComment(raw)&&!(!started&&(leo||claim>=0)&&leoProofHeading(first))&&(manuscriptBoundary(first)||')
     change('     if(explicitProof.test(first)||',
-           '     if(explicitProof.test(first)&&!(leo&&leoProofHeading(first))||')
+           '     if(explicitProof.test(first)&&!((leo||claim>=0)&&leoProofHeading(first))||')
     change('const steps=proofSentences(raw,j+1<doc.lines);',
            'const steps=(leo?leoArgumentFragments:proofSentences)(raw,j+1<doc.lines);')
     change(' return {start,end,claim,closed,automatic,parts,ops,steps:[],levels:[],seq:0,headings:0,attached:claim>=0,interrupted:',
            r""" let manualDepth=false;
+ const opener=parts.find(row=>row.some(s=>!s.comment))?.find(s=>!s.comment);
+ if(opener?.text==='Proof.')opener.argumentMarker='header';
  if(leo){
-   const first=parts.find(row=>row.some(s=>!s.comment))?.find(s=>!s.comment);
-   if(first?.text==='Proof.')first.argumentMarker='header'
    leoArgumentEntries(parts);
    leoExpandCompounds(parts);
    manualDepth=parts.some(row=>row.some(s=>s.argumentMarker));
@@ -259,7 +271,7 @@ def install(html, once):
    if(item.argumentContinuation||item.argumentMarker==='header'){
      const prior=group.steps.at(-1);
      const fragment=newStep(group,{...item,comment:true},r,group.ops);
-     Object.assign(fragment,{argumentContinuation:!!item.argumentContinuation,comment:false,waiting:false,
+     Object.assign(fragment,{argumentMarker:item.argumentMarker,argumentContinuation:!!item.argumentContinuation,comment:false,waiting:false,
        cmd:item.argumentContinuation?prior.cmd:'proof',n:item.argumentContinuation?prior.n:group.number});
      // This fragment is editable and printable, but has no checker step
      // or independent citation label. Keep other step indices stable.
@@ -302,6 +314,14 @@ def install(html, once):
     for prefix in ('     ', 'orderedProofPremise(text,', 'orderedProofPremise(implicit,', 'const target='):
         change(prefix + 'commandAt(meta,g.claim)', prefix + 'claimText(g)')
     # Mark finished Leo arguments, including those with explicit boundaries.
+    # An ignored draft must not open a kernel frame before the next claim.
+    # The edit plan already ends a partial body with !end-draft.
+    interrupted = 'r.argumentBody?.interrupted'
+    if 'if(g.interrupted&&!editing)' in html:
+        interrupted += '&&!editing'
+    change('     if(r.leoClaim)command=leoClaimCommand(command);',
+           f"""     if(r.leoClaim)command=leoClaimCommand(command);
+     if(r.emptyArgument||{interrupted})command='';""")
     change('block={g,begin:put(g.interrupted', 'block={g,begin:map[g.argumentHead]?.at??put(g.interrupted')
     if 'function localLayout(meta,plan){' in html:
         point = '   const r=meta[i],cell=map[i],block=cell.block;'
