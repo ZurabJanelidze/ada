@@ -70,6 +70,23 @@ function refreshSearchFilters(busy=$('#searchEngine').disabled){
 refreshSearchFilters();
 $('#assignBadges').onclick=()=>requestCheck(true,true,false,true);
 
+// Keep all diagnostics for explicit scans, navigation and badge calculation.
+// Changing the display preference only redraws the existing results.
+const saturationWarningToggle=$('#saturationWarnings');
+const saturationWarningKey='ada-proof-editor-saturation-warnings';
+const saturationWarningRedraw=StateEffect.define();
+let showSaturationWarnings=true;
+try{showSaturationWarnings=localStorage.getItem(saturationWarningKey)!=='false'}catch{}
+saturationWarningToggle.setAttribute('aria-checked',String(showSaturationWarnings));
+saturationWarningToggle.onclick=()=>{
+ showSaturationWarnings=!showSaturationWarnings;
+ saturationWarningToggle.setAttribute('aria-checked',String(showSaturationWarnings));
+ try{localStorage.setItem(saturationWarningKey,String(showSaturationWarnings))}catch{}
+ editor.dispatch({effects:saturationWarningRedraw.of(null)});
+ notebook?.updateMargins(true);
+ for(const note of document.querySelectorAll('#steps .structureNotice'))note.refreshWarning()
+};
+
 function structureDiagnostics(cell,raw,results){
  for(const [i,entry] of cell.steps.entries()){
    const end=(i===results.length-1?cell.implicitClose:null)??entry.finish?.at(-1)??entry.at;
@@ -97,12 +114,12 @@ function expressionVerdict({saturated,uniform}){
 }
 // A paragraph can contain several flagged steps. Keep separate jump targets
 // for each property, while counting a physical line only once per property.
-function uniformLine(row,index,meta){
+function uniformLine(row,index,meta,keys=['saturation','uniformity']){
  if(!row.steps&&!row.uniformity?.length&&!row.saturation?.length)return null;
  const issue={index,n:meta[index].n,steps:[]};
  for(const {result,step} of row.steps||[{result:row,step:meta[index]}]){
    const messages=[];
-   for(const key of ['saturation','uniformity']){
+   for(const key of keys){
      if(!result[key]?.length)continue;
      issue[key]??=step.from??meta[index].line?.from??0;
      messages.push(...result[key])
@@ -113,17 +130,30 @@ function uniformLine(row,index,meta){
  if(!issue.steps.length)return null;
  issue.at=issue.steps[0].at;
  issue.text=issue.steps.map(s=>(s.label?s.label+' · ':'')+s.text).join('\n');
+ // A mixed paragraph can have different first steps for each warning.
+ if(issue.saturation!=null&&issue.uniformity!=null)
+   issue.uniformOnly=uniformLine(row,index,meta,['uniformity']);
  return issue
 }
-function uniformNotice(result){
- const mixed=!!result.uniformity?.length;
- const note=el('div','formulatorWarning '+(mixed?'uniformityWarning':'saturationWarning'));
+function visibleStructureIssue(issue){
+ return showSaturationWarnings||issue?.saturation==null?issue:issue.uniformOnly
+}
+function uniformNotice({saturation=[],uniformity=[]}){
+ const mixed=!!uniformity.length;
+ const note=el('div','structureNotice');
  note.setAttribute('role','note');
- const detail=el('div');
- const title=mixed?(result.saturation?.length?'Unsaturated and non-uniform':'Non-uniform'):'Unsaturated';
- const messages=[...(result.saturation||[]),...(result.uniformity||[])];
- detail.append(el('strong','',title),el('div','uniformDetails',[...new Set(messages)].join('\n')));
- note.append(icon(mixed?'triangle-alert':'circle-dashed'),detail);
+ note.refreshWarning=()=>{
+   const slots=showSaturationWarnings&&saturation.length;
+   note.hidden=!slots&&!mixed;
+   if(note.hidden){note.className='structureNotice';note.replaceChildren();return}
+   note.className='structureNotice formulatorWarning '+(mixed?'uniformityWarning':'saturationWarning');
+   const detail=el('div');
+   const title=mixed?(slots?'Unsaturated and non-uniform':'Non-uniform'):'Unsaturated';
+   const messages=slots?[...saturation,...uniformity]:uniformity;
+   detail.append(el('strong','',title),el('div','uniformDetails',[...new Set(messages)].join('\n')));
+   note.replaceChildren(icon(mixed?'triangle-alert':'circle-dashed'),detail)
+ };
+ note.refreshWarning();
  return note
 }
 
@@ -140,9 +170,12 @@ function uniformIssues(state){
 }
 function uniformGutter(state,row,i){
  const prior=state.field(statuses)[i]||'';
- if(prior.uniformity||row.end<=i||!folded(state,row.line.to))return prior;
- const child=uniformIssues(state).all.find(d=>i<d.index&&d.index<=row.end);
- return child?{status:prior.status||prior,warning:prior.warning,uniformity:child}:prior
+ let issue=visibleStructureIssue(prior.uniformity);
+ if(!issue&&row.end>i&&folded(state,row.line.to)){
+   const child=uniformIssues(state).all.find(d=>i<d.index&&d.index<=row.end&&visibleStructureIssue(d));
+   issue=visibleStructureIssue(child)
+ }
+ return issue===prior.uniformity?prior:{status:prior.status||prior,warning:prior.warning,uniformity:issue}
 }
 function uniformNumber(n,issue,warning,compact){
  const mixed=issue.uniformity!=null;

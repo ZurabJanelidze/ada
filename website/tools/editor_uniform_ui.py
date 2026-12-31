@@ -36,9 +36,13 @@ def uniform_ui(html):
     </div>
     <div id="badgeExplanation"></div>
   </div>
+  <button id="saturationWarnings" type="button" role="switch" aria-checked="true"
+    title="Show warnings for unsaturated expressions and arguments in the margins and proof output.">
+    <span class="switch"></span><span>Saturation warnings</span>
+  </button>
   <button id="assignBadges" title="Inspect the manuscript and assign badges without searching or changing proof verdicts." aria-haspopup="dialog"><i data-i="list-checks"></i><span>Assign badges</span></button>
 """)
-    insert("'proofOptions','Proof',[", after="'badgeSearchControl','assignBadges',")
+    insert("'proofOptions','Proof',[", after="'badgeSearchControl','saturationWarnings','assignBadges',")
     insert("const afterSearchToggle=$('#checkAfterSearch');", before=js + '\n')
     insert('<span class="linecount"></span>', before='<span id="manuscriptStructure"></span>')
     insert('sourceProofState,statuses,verification,numbering,', after='structureState,')
@@ -61,7 +65,8 @@ def uniform_ui(html):
                                          for r in output['rows']]), ensure_ascii=True)
 """)
     insert(' lineMarkerChange:u=>u.docChanged||',
-           after='u.startState.field(structureState)!==u.state.field(structureState)||')
+           after='u.startState.field(structureState)!==u.state.field(structureState)||'
+                 'u.transactions.some(t=>t.effects.some(e=>e.is(saturationWarningRedraw)))||')
     insert("  const box=el('div','gutterbox '+this.status);", after="""
   const seal=editorStructureBadge(this.structural,'Line');
   if(seal)box.append(seal);""")
@@ -96,6 +101,7 @@ def uniform_ui(html):
     insert(" $('#checkAfterSearch').disabled=flag;", after="""
  refreshSearchFilters(flag);$('#assignBadges').disabled=flag;""")
     insert(' <h3>Formulator clashes</h3>', before=""" <h3>Saturation and uniformity</h3>
+ <p>Turn off <b>Proof → Saturation warnings</b> to hide warnings about unsaturated expressions and arguments in the margins and proof output. ADA remembers this choice in this browser. You can still inspect saturation with <b>Assign badges</b>. Proof checking and search requirements stay the same.</p>
  <p>Use <b>Show [ADA] expression</b> to inspect the current expression. From v60 onward, disregard the empty brackets of one declaration of each local formulator in its scope, wherever that declaration occurs. The number of remaining empty bracket pairs is the <b>order</b>. An expression is <b>saturated</b> exactly when this number is zero. With earlier kernels the declaration must be directly on a statement line or directly among the premises or conclusions of an inference.</p>
  <p>A <b>uniform</b> expression fills the same places at every use of each formulator in its scope. For example, if <code>P()</code> is already declared, <code>M(P(),P())</code> is uniform but unsaturated. In <code>M(P(),P(a))</code> the two uses disagree, so the expression is neither. From v58 onward, the checker treats free slots in a plain template as filled by the supplied arguments. In v57, a positional template must reserve the same places consistently to be uniform.</p>
  <p>Use <b>Proof → Assign badges</b> to scan the current manuscript and its proofs, including folded proofs. From v60 onward an argument is saturated exactly when its complete expression and every replacement supplied in its deductions are saturated. This includes all subarguments. Proof verdicts stay unchanged. Click a marked line number for details, or choose <b>Next unsaturated line</b> or <b>Next non-uniform line</b> from the <b>Proof</b> menu.</p>

@@ -6995,6 +6995,10 @@ function createPlayer(canvas,createRenderer){
     </div>
     <div id="badgeExplanation"></div>
   </div>
+  <button id="saturationWarnings" type="button" role="switch" aria-checked="true"
+    title="Show warnings for unsaturated expressions and arguments in the margins and proof output.">
+    <span class="switch"></span><span>Saturation warnings</span>
+  </button>
   <button id="assignBadges" title="Inspect the manuscript and assign badges without searching or changing proof verdicts." aria-haspopup="dialog"><i data-i="list-checks"></i><span>Assign badges</span></button>
   <button id="checkAfterSearch" role="switch" aria-checked="true" aria-label="Check after search"
     title="Check generated proof text after search. Turn off to insert unchecked text and use Confirm later.">
@@ -152517,7 +152521,7 @@ const numbering=gutter({class:'ada-gutter',
   const live=state.field(verification);
   return new LineNo(r.n,idx+1,folded(state,r.line.to)?'+':r.end>idx?'−':'',uniformGutter(state,r,idx),r.cluster&&r.cluster.kind.toLowerCase()+' '+r.cluster.title,live?.index===idx?live.phase:'',state.field(fitchPanels).buttons.get(idx),gutterCode(liveStructure(state)?.report.structureLines[idx]))
  },
- lineMarkerChange:u=>u.docChanged||u.startState.field(structureState)!==u.state.field(structureState)||u.startState.field(fitchPanels)!==u.state.field(fitchPanels)||u.startState.field(verification)!==u.state.field(verification)||u.startState.field(statuses)!==u.state.field(statuses)||foldedRanges(u.startState)!==foldedRanges(u.state)
+ lineMarkerChange:u=>u.docChanged||u.startState.field(structureState)!==u.state.field(structureState)||u.transactions.some(t=>t.effects.some(e=>e.is(saturationWarningRedraw)))||u.startState.field(fitchPanels)!==u.state.field(fitchPanels)||u.startState.field(verification)!==u.state.field(verification)||u.startState.field(statuses)!==u.state.field(statuses)||foldedRanges(u.startState)!==foldedRanges(u.state)
 });
 // The level comes from the printed statement number. A margin number is
 // only a file position and must never influence the style of a heading.
@@ -169014,7 +169018,7 @@ class Notebook{
        const pos=this.places.get(i)?.at(-1);
        if(pos){previous=pos;continue}
        const c=checks[i];
-       if(nbTeXSource(rows[i].line.text)===null&&!rows[i].reserveWarning&&!c?.warning&&!c?.uniformity&&!/^(?:error|miss|open|preview|dependent)/.test(c?.status||c||''))continue;
+       if(nbTeXSource(rows[i].line.text)===null&&!rows[i].reserveWarning&&!c?.warning&&!visibleStructureIssue(c?.uniformity)&&!/^(?:error|miss|open|preview|dependent)/.test(c?.status||c||''))continue;
        const page=previous?.page||this.bodyPage;
        const r={key:i,page,x:71,y:previous?previous.y+previous.h:75,w:453.28,h:0,
          element:el('span'),temporary:true};
@@ -169047,7 +169051,7 @@ class Notebook{
        const missingStop=!stateHeading&&!drafting&&unfinishedLine(row);
        const unfinishedProof=!drafting&&/^\s*Proof\.\s*$/i.test(raw)&&tabComment.test(raw);
        const problem=/^(?:error|miss|open|preview|dependent)/.test(status)||code==='invalid'||code==='dependent';
-       const issue=check.uniformity;
+       const issue=visibleStructureIssue(check.uniformity);
        const result=outputView.steps[i]?.data;
        const failed=result?.steps?.find(s=>s.result?.status==='error');
        const detail=proofStepMessage(rows,failed?.result?.message||result?.message||verdict?.message);
@@ -174393,7 +174397,7 @@ function arrangeEditorTools(){
  let selectedInputs;
  const inspect=button('Show inferred inputs…','braces',()=>showInferredInputs(selectedInputs?.doc===editor.state.doc?selectedInputs.request:selectedInputRequest()));
  inspect.id='showInferredInputs';
- const proofOptions=group(menus,'proofOptions','Proof',[kernelControl(),'badgeSearchControl','assignBadges',improveProofControl(),reviseAllProofsControl(),shorterControl(false),shorterControl(true),'deleteProofs',...proofJumpControls(),'checkAfterSearch','autoRecheck','insertSteps',inspect,parallelSearchControl(),...miloControls(),strategies],'list-checks');
+ const proofOptions=group(menus,'proofOptions','Proof',[kernelControl(),'badgeSearchControl','saturationWarnings','assignBadges',improveProofControl(),reviseAllProofsControl(),shorterControl(false),shorterControl(true),'deleteProofs',...proofJumpControls(),'checkAfterSearch','autoRecheck','insertSteps',inspect,parallelSearchControl(),...miloControls(),strategies],'list-checks');
  proofOptions.addEventListener('pointerdown',()=>{
    selectedInputs={doc:editor.state.doc,request:selectedInputRequest()}
  });
@@ -179895,6 +179899,23 @@ function refreshSearchFilters(busy=$('#searchEngine').disabled){
 refreshSearchFilters();
 $('#assignBadges').onclick=()=>requestCheck(true,true,false,true);
 
+// Keep all diagnostics for explicit scans, navigation and badge calculation.
+// Changing the display preference only redraws the existing results.
+const saturationWarningToggle=$('#saturationWarnings');
+const saturationWarningKey='ada-proof-editor-saturation-warnings';
+const saturationWarningRedraw=StateEffect.define();
+let showSaturationWarnings=true;
+try{showSaturationWarnings=localStorage.getItem(saturationWarningKey)!=='false'}catch{}
+saturationWarningToggle.setAttribute('aria-checked',String(showSaturationWarnings));
+saturationWarningToggle.onclick=()=>{
+ showSaturationWarnings=!showSaturationWarnings;
+ saturationWarningToggle.setAttribute('aria-checked',String(showSaturationWarnings));
+ try{localStorage.setItem(saturationWarningKey,String(showSaturationWarnings))}catch{}
+ editor.dispatch({effects:saturationWarningRedraw.of(null)});
+ notebook?.updateMargins(true);
+ for(const note of document.querySelectorAll('#steps .structureNotice'))note.refreshWarning()
+};
+
 function structureDiagnostics(cell,raw,results){
  for(const [i,entry] of cell.steps.entries()){
    const end=(i===results.length-1?cell.implicitClose:null)??entry.finish?.at(-1)??entry.at;
@@ -179922,12 +179943,12 @@ function expressionVerdict({saturated,uniform}){
 }
 // A paragraph can contain several flagged steps. Keep separate jump targets
 // for each property, while counting a physical line only once per property.
-function uniformLine(row,index,meta){
+function uniformLine(row,index,meta,keys=['saturation','uniformity']){
  if(!row.steps&&!row.uniformity?.length&&!row.saturation?.length)return null;
  const issue={index,n:meta[index].n,steps:[]};
  for(const {result,step} of row.steps||[{result:row,step:meta[index]}]){
    const messages=[];
-   for(const key of ['saturation','uniformity']){
+   for(const key of keys){
      if(!result[key]?.length)continue;
      issue[key]??=step.from??meta[index].line?.from??0;
      messages.push(...result[key])
@@ -179938,17 +179959,30 @@ function uniformLine(row,index,meta){
  if(!issue.steps.length)return null;
  issue.at=issue.steps[0].at;
  issue.text=issue.steps.map(s=>(s.label?s.label+' · ':'')+s.text).join('\n');
+ // A mixed paragraph can have different first steps for each warning.
+ if(issue.saturation!=null&&issue.uniformity!=null)
+   issue.uniformOnly=uniformLine(row,index,meta,['uniformity']);
  return issue
 }
-function uniformNotice(result){
- const mixed=!!result.uniformity?.length;
- const note=el('div','formulatorWarning '+(mixed?'uniformityWarning':'saturationWarning'));
+function visibleStructureIssue(issue){
+ return showSaturationWarnings||issue?.saturation==null?issue:issue.uniformOnly
+}
+function uniformNotice({saturation=[],uniformity=[]}){
+ const mixed=!!uniformity.length;
+ const note=el('div','structureNotice');
  note.setAttribute('role','note');
- const detail=el('div');
- const title=mixed?(result.saturation?.length?'Unsaturated and non-uniform':'Non-uniform'):'Unsaturated';
- const messages=[...(result.saturation||[]),...(result.uniformity||[])];
- detail.append(el('strong','',title),el('div','uniformDetails',[...new Set(messages)].join('\n')));
- note.append(icon(mixed?'triangle-alert':'circle-dashed'),detail);
+ note.refreshWarning=()=>{
+   const slots=showSaturationWarnings&&saturation.length;
+   note.hidden=!slots&&!mixed;
+   if(note.hidden){note.className='structureNotice';note.replaceChildren();return}
+   note.className='structureNotice formulatorWarning '+(mixed?'uniformityWarning':'saturationWarning');
+   const detail=el('div');
+   const title=mixed?(slots?'Unsaturated and non-uniform':'Non-uniform'):'Unsaturated';
+   const messages=slots?[...saturation,...uniformity]:uniformity;
+   detail.append(el('strong','',title),el('div','uniformDetails',[...new Set(messages)].join('\n')));
+   note.replaceChildren(icon(mixed?'triangle-alert':'circle-dashed'),detail)
+ };
+ note.refreshWarning();
  return note
 }
 
@@ -179965,9 +179999,12 @@ function uniformIssues(state){
 }
 function uniformGutter(state,row,i){
  const prior=state.field(statuses)[i]||'';
- if(prior.uniformity||row.end<=i||!folded(state,row.line.to))return prior;
- const child=uniformIssues(state).all.find(d=>i<d.index&&d.index<=row.end);
- return child?{status:prior.status||prior,warning:prior.warning,uniformity:child}:prior
+ let issue=visibleStructureIssue(prior.uniformity);
+ if(!issue&&row.end>i&&folded(state,row.line.to)){
+   const child=uniformIssues(state).all.find(d=>i<d.index&&d.index<=row.end&&visibleStructureIssue(d));
+   issue=visibleStructureIssue(child)
+ }
+ return issue===prior.uniformity?prior:{status:prior.status||prior,warning:prior.warning,uniformity:issue}
 }
 function uniformNumber(n,issue,warning,compact){
  const mixed=issue.uniformity!=null;
@@ -186546,6 +186583,7 @@ in $#1$</pre>
  <p>The number of argument positions matters. You can also replace a whole pattern with one having the same number of positions. A local input in <b>For any</b> belongs to its formula. A name introduced by <b>Let</b> belongs to its subproof. For inputs inferred from assumptions, wait for ADA to check the declaration first.</p>
  <p>If another formulator would be captured, propagation pauses. Continue typing a fresh name or undo. Undo also restores the uses changed by a rename.</p>
  <h3>Saturation and uniformity</h3>
+ <p>Turn off <b>Proof → Saturation warnings</b> to hide warnings about unsaturated expressions and arguments in the margins and proof output. ADA remembers this choice in this browser. You can still inspect saturation with <b>Assign badges</b>. Proof checking and search requirements stay the same.</p>
  <p>Use <b>Show [ADA] expression</b> to inspect the current expression. From v60 onward, disregard the empty brackets of one declaration of each local formulator in its scope, wherever that declaration occurs. The number of remaining empty bracket pairs is the <b>order</b>. An expression is <b>saturated</b> exactly when this number is zero. With earlier kernels the declaration must be directly on a statement line or directly among the premises or conclusions of an inference.</p>
  <p>A <b>uniform</b> expression fills the same places at every use of each formulator in its scope. For example, if <code>P()</code> is already declared, <code>M(P(),P())</code> is uniform but unsaturated. In <code>M(P(),P(a))</code> the two uses disagree, so the expression is neither. From v58 onward, the checker treats free slots in a plain template as filled by the supplied arguments. In v57, a positional template must reserve the same places consistently to be uniform.</p>
  <p>Use <b>Proof → Assign badges</b> to scan the current manuscript and its proofs, including folded proofs. From v60 onward an argument is saturated exactly when its complete expression and every replacement supplied in its deductions are saturated. This includes all subarguments. Proof verdicts stay unchanged. Click a marked line number for details, or choose <b>Next unsaturated line</b> or <b>Next non-uniform line</b> from the <b>Proof</b> menu.</p>

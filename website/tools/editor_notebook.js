@@ -1103,7 +1103,7 @@ class Notebook{
        const pos=this.places.get(i)?.at(-1);
        if(pos){previous=pos;continue}
        const c=checks[i];
-       if(nbTeXSource(rows[i].line.text)===null&&!rows[i].reserveWarning&&!c?.warning&&!c?.uniformity&&!/^(?:error|miss|open|preview|dependent)/.test(c?.status||c||''))continue;
+       if(nbTeXSource(rows[i].line.text)===null&&!rows[i].reserveWarning&&!c?.warning&&!visibleStructureIssue(c?.uniformity)&&!/^(?:error|miss|open|preview|dependent)/.test(c?.status||c||''))continue;
        const page=previous?.page||this.bodyPage;
        const r={key:i,page,x:71,y:previous?previous.y+previous.h:75,w:453.28,h:0,
          element:el('span'),temporary:true};
@@ -1136,7 +1136,7 @@ class Notebook{
        const missingStop=!stateHeading&&!drafting&&unfinishedLine(row);
        const unfinishedProof=!drafting&&/^\s*Proof\.\s*$/i.test(raw)&&tabComment.test(raw);
        const problem=/^(?:error|miss|open|preview|dependent)/.test(status)||code==='invalid'||code==='dependent';
-       const issue=check.uniformity;
+       const issue=visibleStructureIssue(check.uniformity);
        const result=outputView.steps[i]?.data;
        const failed=result?.steps?.find(s=>s.result?.status==='error');
        const detail=proofStepMessage(rows,failed?.result?.message||result?.message||verdict?.message);

@@ -81,7 +81,7 @@ assert(!!id('argumentMapper')===mapper,'The Lab and standalone editors provide t
 for(const [menu,items] of Object.entries({
   theoryMenu:['editCover','theoryComplexity','importFolder',...(mapper?['argumentMapper']:[]),'depGraph'],viewMenu:['displaySettings','headings','axiomsFirst'],
   helpMenu:['guide','examples'],exportMenu:['exportPDF','exportLatex'],
-  proofOptions:[...jumps,'proofKernel','improveProof','badgeSaturated','assignBadges','checkAfterSearch','autoRecheck','insertSteps','showInferredInputs','deleteProofs']
+  proofOptions:[...jumps,'proofKernel','improveProof','badgeSaturated','saturationWarnings','assignBadges','checkAfterSearch','autoRecheck','insertSteps','showInferredInputs','deleteProofs']
 })){
   const panel=open(menu);
   if(menu==='theoryMenu')openAppearance=menuAppearance(menu);
