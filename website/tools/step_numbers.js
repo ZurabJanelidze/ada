@@ -21,7 +21,7 @@ function stepNumbers(group){
  const previous=stepNumberCache.get(group);
  if(previous&&previous.size===group.steps.length)return previous;
  const byStamp=new Map(),byNumber=new Map(),counts=new Map(),marked=new Map();
- // Fitch and the reference menus can show completely unlabelled proofs.
+ // Fitch and citations in saved manuscripts can refer to unlabelled steps.
  // Once a role has markers, reserve its numbers for those alone.
  for(const step of group.steps){
    if(step.stamp&&!step.comment&&step.cmd!=='qed'&&step.mark)marked.set(stepRole(step),0)

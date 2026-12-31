@@ -121,7 +121,7 @@ function writeArgumentResult(request,results){
  book.refresh();
  // The argument was checked against the old document. Finish State on
  // the new document so the normal verifier can certify the exact wording
- // and its proof link together. Argument checks never request proof search.
+ // and its proof link together. Only written search steps may run.
  if(linked)requestArgumentCheck(argumentHead);
  blink('Theorem written. Undo restores the heading.')
 }

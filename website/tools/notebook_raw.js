@@ -5,8 +5,7 @@ function nbAdaDelimiters(value,raw){
 }
 // Offsets are in the editable text, including any TeX and {{…}} delimiters.
 // Keep arrays of slots and the two halves of a raw implication together.
-// A printed reference, an empty proof label, and the [ADA] wordmark are
-// different uses of square brackets. None changes the writing mode.
+// Empty brackets are raw ADA. Skip printed addresses and the [ADA] wordmark.
 function nbRawRanges(text){
  const ranges=[];
  if(!text.includes('[')&&!text.includes('{{`'))return ranges;
@@ -41,7 +40,7 @@ function nbRawRanges(text){
      scan.lastIndex=to;
      const atom=text.slice(from,to);
      if(bare&&(/^\[(?:ADA|unresolved reference)\]$/i.test(atom)||
-       /^\[\d+(?:\.\d*)+\]?$/.test(atom)||atom==='[]'&&ranges.at(-1)?.to!==from&&!/^\s*[:\[]/.test(text.slice(to,end))))continue;
+       /^\[\d+(?:\.\d*)+\]?$/.test(atom)))continue;
      const previous=ranges.at(-1);
      if(previous&&previous.to>=start&&/^(?:\s*:\s*)?$/.test(text.slice(previous.to,from)))previous.to=to;
      else ranges.push({from,to})

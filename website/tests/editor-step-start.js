@@ -1,11 +1,12 @@
 // Run with tests/online_notebook_preview.py. Labels have no following text yet.
 const q=s=>document.querySelector(s),idle=()=>q('#stopCompute')?.disabled;
 const assert=(ok,message)=>{if(!ok)throw Error(message)};
-await until(()=>q('.cm-content')&&idle(),30000);
+await until(()=>q('.cm-content')&&idle()&&!q('#editorSplash'),30000);
 if(q('#autoRecheck').getAttribute('aria-checked')==='true')q('#autoRecheck').click();
 const cm=q('.cm-content'),view=cm.cmView?.view||cm.cmView?.rootView?.view||cm.cmTile?.root?.view;
 const claim='Theory 1 (Steps).\nFormulators 1.1. a, P().\nTheorem 1.2. If P(a) then P(a).';
 const source=()=>view.state.doc.toString(),field=()=>q('.nbType'),mode=q('#languageMode');
+mode.value='source';mode.dispatchEvent(new Event('change'));
 for(const notebook of [false,true]){
  const upload=q('#upload'),data=new DataTransfer();
  data.items.add(new File([claim],(notebook?'Notebook':'Source')+'.ada',{type:'text/plain'}));

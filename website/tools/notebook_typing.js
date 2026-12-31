@@ -111,7 +111,7 @@ function notebookHeading(text){
 // A custom label's stop belongs to the prefix of its command. A citation
 // such as “Step (7)” or “Step Identity argument” has no colon.
 const nbCustomLabel=/Step\s*:\s*(?:\(\d+\)|[^\s.(][^.\n]*)\./;
-const nbRegularLabel=/\[(?:(?:\d+\.)+\d+)?\]|Step\s+\d+(?:\.\d+)*[.:]?|\((?:Assumption|Conclusion|Argument|Goal|Step)(?:\s+\d+)?\)/;
+const nbRegularLabel=/\[(?:\d+\.)+\d+\]|Step\s+\d+(?:\.\d+)*[.:]?|\((?:Assumption|Conclusion|Argument|Goal|Step)(?:\s+\d+)?\)/;
 const nbStepPrefix=new RegExp('^\\s*(?:(?:'+nbRegularLabel.source+'|'+nbCustomLabel.source+')\\s*)?','i');
 const nbPendingCustom=new RegExp('(?:^|\\.\\s+)((?:Next\\s*,\\s*)?'+nbCustomLabel.source+')\\s*$','i');
 // Check a complete command word, including the editor's own compound step

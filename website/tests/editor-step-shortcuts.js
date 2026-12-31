@@ -2,10 +2,11 @@
 const q=s=>document.querySelector(s),qa=s=>[...document.querySelectorAll(s)];
 const assert=(ok,msg)=>{if(!ok)throw Error(msg)};
 const idle=()=>q('#stopCompute')?.disabled;
-await until(()=>q('.cm-content')&&idle(),30000);
+await until(()=>q('.cm-content')&&idle()&&!q('#editorSplash'),30000);
 if(q('#autoRecheck').getAttribute('aria-checked')==='true')q('#autoRecheck').click();
 const cm=q('.cm-content'),view=cm.cmView?.view||cm.cmView?.rootView?.view||cm.cmTile?.root?.view;
 const raw=()=>view.state.doc.toString(),mode=q('#languageMode');
+mode.value='source';mode.dispatchEvent(new Event('change'));
 const initial=['Theory 1 (Steps).','Formulators 1.1. P(), Q(), a.','Axiom 1.2. P(a).',
  'Theorem 1.3. If (P(a) implies Q(a)) then Q(a).',
  '[1.3.1] Assume (P(a) implies Q(a)). Conclude (P(a) implies Q(a)). Conclude by [1.3.1]. [1.3.4] Then Q(a). We have shown that if (P(a) implies Q(a)) then Q(a). QED.'].join('\n');

@@ -26,8 +26,7 @@ resultKind refreshImports
 docMaps changedStructure
 hasParent clusterItems
 changingResultKind inProof
-stepTags bracketMenu
-structure extractedStatement
+stepTags extractedStatement
 displayApplications renameLink
 renameToken renameApplies
 renameNotation renameScope

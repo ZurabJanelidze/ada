@@ -292,7 +292,7 @@ function leoArgumentEntries(parts){
      if(item.comment||item.argumentMarker||/^QED\.?$/i.test(item.text)){finish();continue}
      const text=item.content??item.text;
      if(!item.bullet&&(leoStarter(text)||commandPattern.test(text)||nextLead.test(text)||
-         siblingLead.test(text)||leoGoalLead(text)||/^(?:Step\b|\[[\d.]*\]|\((?:Assumption|Conclusion|Argument|Goal)\b)/.test(text)))finish();
+         siblingLead.test(text)||leoGoalLead(text)||/^(?:Step\b|\[(?:\d+\.)+\d+\]|\((?:Assumption|Conclusion|Argument|Goal)\b)/.test(text)))finish();
      if(!pending)pending={head:item,fragments:[]};
      pending.fragments.push(item);
      if(item.postLabel||item.text.endsWith('.')||/^QED$/i.test(text))finish()

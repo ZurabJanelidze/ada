@@ -771,12 +771,21 @@ def attach_search(html, path=SEARCH):
     # Conditional searches run on private copies of their result row. The
     # document clock is shared, so it also covers those discarded attempts.
     marker = 'class _DocumentBudget:'
-    html = once(html, marker, '''def _search_miss(report, number, seconds):
+    html = once(html, marker, '''def _search_miss(report, number, seconds, row):
     elapsed = getattr(report, 'spent', {}).get(number)
     if elapsed is None or seconds <= 0:
         return 'No proof was found. No step was added.'
     if elapsed >= seconds:
         return f'Time limit reached ({seconds:g} s). No step was added.'
+    # A declaration may be a legitimate fresh output. Explain its role
+    # only after search has actually failed, without changing the target.
+    request = row.get('requestedExpression')
+    if request and ada.isSta(request):
+        parts = ada.components(request)
+        if len(parts) == 1 and ada._isDeclarationToken(parts[0]):
+            return (f'No proof found. {request} declares a formulator. '
+                    f'To assert the statement {request} itself, use [{request}] '
+                    'in both the assumption and the conclusion.')
     duration = f'{elapsed:.2f} s' if elapsed >= .01 else f'{elapsed*1000:.1f} ms'
     return (f'Search ended before the time limit ({duration} used of {seconds:g} s). '
             'The engine found no proof with the current settings. No step was added.')
@@ -785,7 +794,7 @@ def attach_search(html, path=SEARCH):
 ''' + marker)
     for quote in ("'", '"'):
         html = once(html, quote + 'No proof found within ADA’s search limits. No step was added.' + quote,
-                    '_search_miss(report, prefix+number, seconds)')
+                    '_search_miss(report, prefix+number, seconds, row)')
     # An uncommitted proof has no entries in the notebook registry. Record
     # its own child arguments so explicit witness selections survive replay.
     marker = "nested, local = child\n                if children is None:\n                    "

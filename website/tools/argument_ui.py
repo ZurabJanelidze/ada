@@ -130,7 +130,7 @@ function requestCheck(manual=false,force=false,pythonReplay=false,uniformOnly=fa
                 ' forceRequest=force?.argumentHead!=null?force:force?{uniformOnly,pythonReplay:')
     html = once(html, ' running.fullCheck=!!force&&running.manual&&!running.pythonReplay;',
                 ''' running.fullCheck=!!force&&force.argumentHead==null&&running.manual&&!running.pythonReplay;
- if(force?.argumentHead!=null){running.argumentRequest=force;running.seconds=0}''')
+ if(force?.argumentHead!=null)scopeArgumentRequest(running,force);''')
     html = once(html, 'importSet,manual:manualRequest,seconds:manualRequest?',
                 'importSet,manual:manualRequest,autoEdit:autoEditRequest,seconds:manualRequest?')
     html = once(html, ' if(changeReader){\n   docMaps=new WeakMap();', """ if(changeReader){

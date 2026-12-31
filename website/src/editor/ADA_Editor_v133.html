@@ -20740,7 +20740,7 @@ Assume 1.2 (Implication). For any x, if P(x) then Q(x).
 Assume 1.3. a, P(a).
 Then Q(a) by Implication.
 QED.`});
-examples.push({title:'A paragraph proof',desc:'Mark a premise with [], cite it and close a subproof in words.',source:
+examples.push({title:'A paragraph proof',desc:'Label an assumption, cite it and close a subproof in words.',source:
 'Theory 1. Logic.\nFormulators 1.1. P().\nTheorem (Identity) 1.2. For any x, if P(x) then P(x).\nLet x be arbitrary. Assume further, P(x) [1.2.2].\nThis means that x has the property in the hypothesis. Conclude as in [1.2.2].\nWe have shown for any x, if P(x) then P(x). QED.'});
 
 const stepWords=['Then','So','Therefore','Hence','Thus','This yields','We obtain','This gives','We have','Similarly'];
@@ -23020,11 +23020,13 @@ function proofSentences(text,hardBreak){
  add(text.length,hardBreak);
  return out
 }
+// Only dotted addresses from saved proof labels can be references.
+// Empty brackets are ADA syntax even at the start or end of a step.
 function squareTags(text,prose=false){
  const tags=[];
  if(!text.includes('[')||isComment(text))return tags;
  let depth=0;
- for(const m of text.matchAll(/\[((?:\d+\.)+\d+|)\]|\[|\]/g)){
+ for(const m of text.matchAll(/\[((?:\d+\.)+\d+)\]|\[|\]/g)){
    if(m[0]==='['){depth++;continue}
    if(m[0]===']'){depth=Math.max(0,depth-1);continue}
    if(depth||m.index&&!/[\s)}]/.test(text[m.index-1])&&!(prose&&text[m.index-1]===':')||/^\[/.test(text.slice(m.index+m[0].length)))continue;
@@ -23033,24 +23035,24 @@ function squareTags(text,prose=false){
  return tags
 }
 // A visible number can precede the command, follow its keyword or end the
-// assertion. A bracket after by/from/as in, or a lone target, is a citation.
+// assertion. An address after by/from/as in, or a lone target, is a citation.
 function labelParts(text,prose=false){
  const tags=squareTags(text,prose);
  let mark=null;
  for(const t of tags){
    const left=text.slice(0,t.from).trim(),right=text.slice(t.to).trim();
-   if(prose&&t.num&&left.endsWith(':')&&(!right||right==='.'))continue;
+   if(prose&&left.endsWith(':')&&(!right||right==='.'))continue;
    if(/^(?:Formulators|Notation)\b/i.test(left)||/^(?:Argument|Proof|Theory|QED)\b/i.test(left))continue;
    const word=(prose&&/^Suppose\b/i.test(left)?'Suppose':'')||left.match(/^(?:Now\s+(?:let|assume)|Let|We\s+can\s+let|We\s+have\s+shown|This\s+proves)\b/i)?.[0]||left.match(commandPattern)?.[0];
    const afterWord=word&&word.length===left.length;
-   const titleSlot=afterWord&&(!t.num||prose&&closeLead.test(left)&&/^(?:\.{3}|…\.?)$/.test(right)||/^(?:assume|axiom|goal|conjecture)$/i.test(word)||right&&!/^(?:\.|by\b|with\b|and\b|from\b|#)/i.test(right));
-   if(!left&&(!t.num||right&&right!=='.'&&!/^(?:by|with|and)\b/i.test(right))||titleSlot||(!t.num||word&&!afterWord)&&(!right||right==='.')&&
+   const titleSlot=afterWord&&(prose&&closeLead.test(left)&&/^(?:\.{3}|…\.?)$/.test(right)||/^(?:assume|axiom|goal|conjecture)$/i.test(word)||right&&!/^(?:\.|by\b|with\b|and\b|from\b|#)/i.test(right));
+   if(!left&&right&&right!=='.'&&!/^(?:by|with|and)\b/i.test(right)||titleSlot||(word&&!afterWord)&&(!right||right==='.')&&
        !/(?:^|\s)(?:by|using|with|from|and|in|of|calling|that|specialising|specializing)\s*$|,$/i.test(left)){
      mark=t;break
    }
  }
  const masked=mark?text.slice(0,mark.from)+' '.repeat(mark.to-mark.from)+text.slice(mark.to):text;
- return {mark,masked,tags:tags.filter(t=>t!==mark&&t.num)}
+ return {mark,masked,tags:tags.filter(t=>t!==mark)}
 }
 function implicitProse(doc,start){
  for(let j=start+1;j<doc.lines;j++){
@@ -23072,7 +23074,7 @@ function paragraphAt(doc,start,claim,ops){
  const local=[];
  const parts=[];
  for(let j=start;j<doc.lines;j++){
-   const raw=doc.line(j+1).text,first=raw.trim().replace(/^\[(?:[\d.]+)?\]\s*/,'');
+   const raw=doc.line(j+1).text,first=raw.trim().replace(/^\[(?:\d+\.)+\d+\]\s*(?=\S)/,'');
    const marker=clusterMarker(raw,true);
    if(marker){
      // A local end marker must not close the theory's identically named section.
@@ -23233,7 +23235,7 @@ function newStep(group,item,physical,ops){
  const body=item.text.slice(next);
  const announcement=(item.comment||next)&&!isComment(body)&&goalAnnouncement(body);
  const exitNote=!!next&&(intuition.test(body)||!!announcement);
- const pending=!item.comment&&(body==='[]'||body==='['+group.stamp+'.'+(group.seq+1)+']');
+ const pending=!item.comment&&body==='['+group.stamp+'.'+(group.seq+1)+']';
  const {mark,masked,tags,error}=pending?{mark:{from:0,to:body.length,num:body.slice(1,-1)},masked:'',tags:[]}:
    item.comment||announcement?{mark:null,masked:body,tags:[]}:customStepParts(group,body);
  if(announcement?.hint){
@@ -23501,32 +23503,6 @@ function resolveSquareSteps(rows,i){
  citationPrefixes.set(current,citationPrefixes.get(rows)||{rows,start:i});
  return checkedText(copy,i,current)
 }
-function bracketMenu(ctx,rows,i){
- const line=ctx.state.doc.lineAt(ctx.pos);
- const head=ctx.state.sliceDoc(line.from,ctx.pos);
- const match=head.match(/(?:^|[\s)}])\[([\d.]*)$/)||(rows[i].paragraph&&head.match(/:\[([\d.]*)$/));
- if(!match||isComment(head)||rows[i].cmd==='notation')return null;
- const part=inProof(rows,i,ctx.pos);
- const scope=part?.rows||rows,k=part?.i??i;
- if(scope[k].comment||scope[k].cmd==='notation')return null;
- const from=ctx.pos-match[1].length-1;
- const replace=(view,opt,a,b)=>{
-   const suffix=view.state.sliceDoc(b,view.state.doc.lineAt(b).to);
-   const extra=suffix.match(/^[\d.]*\]/)?.[0].length||0;
-   const insert=opt.input;
-   view.dispatch({changes:{from:a,to:b+extra,insert},selection:{anchor:a+insert.length},scrollIntoView:true,userEvent:'input.complete'});
-   view.focus()
- };
- const nums=displayNumbering(rows);
- const options=markedSteps(scope,k).filter(c=>nums.number(c.stamp).startsWith(match[1])||c.stamp.startsWith(match[1])).map(c=>{
-   const label='['+nums.number(c.stamp)+']',row=scope[c.index];
-   return {label,detail:nums.text((row.raw||row.line.text).replace(/\s*\[[\d.]+\]/,'').trim()),input:'['+c.stamp+']',apply:replace}
- });
- if(!match[1]&&scope[k].cmd!=='qed'&&scope[k].stamp&&!scope[k].mark&&!/\b(?:by|as\s+in|using|from|with|and|of)\s+\[$/i.test(head))
-   options.push({label:'[]',detail:'Show this step’s number so you can cite it later.',input:'[]',apply:replace});
- return options.length?{from,options,filter:false}:null
-}
-
 function structure(doc,exact=false,base=null,start=0){
  if(docMaps.has(doc))return docMaps.get(doc);
  let group=null;
@@ -28377,8 +28353,6 @@ function grammarPopup(ctx){
  const token=!solo&&raw.match(dollar);
  if(token)return tokenComplete(ctx,{from:line.from+token.index,text:token[0]});
  if(!ctx.explicit&&store.hints===false&&!/@[\w.#]*$/.test(raw))return null;
- const brackets=bracketMenu(ctx,rows,i);
- if(brackets)return brackets;
  if(paragraphSlot(rows,i,ctx.pos))return paragraphMenu(ctx,rows,i);
  if(here.paragraph)return null;
  if(intuition.test(raw))return null;
@@ -28522,7 +28496,7 @@ function schedulePopup(update){
      if(event==='input.complete'&&text.lines===1&&/\s$/.test(text.toString())&&
         (choice?.continuation||/(?:^|\s)(?:=|Theorem-Definition|Introduce|if|then|we have|such that|with) $/i.test(text.toString())))trigger=true;
      if(typing&&text.length&&text.lines===1){
-       if(/[ \[(,]$/.test(text.toString()))trigger=true;
+       if(/[ (,]$/.test(text.toString()))trigger=true;
        else if(!text.toString().endsWith(' '))typed=true
      }
      if(text.lines>1&&s.doc.lineAt(p).from===p)trigger=true
@@ -28539,10 +28513,10 @@ function schedulePopup(update){
    }
    if(!trigger){
      const line=s.doc.lineAt(p),rows=structure(s.doc).rows,i=line.number-1;
+     const raw=s.sliceDoc(line.from,p);
+     if(/\[[\d.]*\]?$/.test(raw))return;
      const sentence=inProof(rows,i,p);
      if(sentence&&!sentence.step.comment&&wordGuidance(s.sliceDoc(sentence.step.from,p),sentence.rows,sentence.i)?.live){startCompletion(view);return}
-     const raw=s.sliceDoc(line.from,p);
-     if(/(?:^|[\s)}])\[[\d.]*$/.test(raw)||sentence&&/:\[[\d.]*$/.test(raw)){startCompletion(view);return}
      if(rows[i].cmd==='prooflink'){
        if(!/^\s*Proof\s+of\s+/i.test(raw)||raw.endsWith('.'))return
      }else if(!wordGuidance(wordPrefix(raw,labelled(raw,rows[i].ops),rows,i),rows,i)?.live&&
@@ -32862,8 +32836,6 @@ function extensions(){return [EditorState.transactionFilter.of(typeVisibleParts)
  {key:'Shift-Tab',run:removeCommentTab},
  {key:'Space',run:spaceKey},
  {key:'Enter',run:v=>{
-   const p=v.state.selection.main.head;
-   if(completionStatus(v.state)==='active'&&/(?:^|[\s)}])\[[\d.]*$/.test(v.state.sliceDoc(v.state.doc.lineAt(p).from,p))&&acceptCompletion(v))return true;
    if(statementMenu?.doc===v.state.doc&&statementMenu.pos===v.state.selection.main.head&&
       completionStatus(v.state)==='active'&&acceptCompletion(v))return true;
    closeCompletion(v);
@@ -32948,10 +32920,11 @@ function commandButton(text,action,label=text.replace(':','').trim()){
 }
 function insertProse(text){
  const state=editor.state,sel=state.selection.main,line=state.doc.lineAt(sel.head);
- const mark=text==='[]',citation=text==='[';
+ const mark=text==='Step.',citation=text==='Step ';
  let from=sel.from,to=sel.to;
  if(mark&&sel.empty&&from>line.from&&state.sliceDoc(from-1,from)==='.')from=to=from-1;
  const left=state.sliceDoc(line.from,from);
+ if(citation&&!/\b(?:by|from|as in|using|of|and)\s*$/i.test(left))text='by '+text;
  if(left.trim()&&!citation&&!mark&&!left.trimEnd().endsWith('.'))text='. '+text;
  else if(left&&!/\s$/.test(left))text=' '+text;
  editor.dispatch({changes:{from,to,insert:text},selection:{anchor:from+text.length},userEvent:'input.type',scrollIntoView:true});
@@ -35515,8 +35488,8 @@ function showCommands(theory,prose=false,mode=''){
      ...goalPhrases.map(p=>[p,p+' ',goalHelp]),
      ['This means that','This means that ','Add intuition without a proof step.'],
      ...closePhrases.map(p=>[p,p+' ',closeHelp]),
-     ['Mark step','[]','Give the current step a visible number.'],
-     ['Cite step','[','Choose an earlier marked step.'],
+     ['Mark step','Step.','Give the current step a visible number.'],
+     ['Cite step','Step ','Choose an earlier marked step.'],
      ['QED','QED.','Check the completed proof.']
    ];
    $('#commands').classList.add('withThen');
@@ -38142,7 +38115,7 @@ function completeConclusion(update,rows){
  const k=row.steps?.findLastIndex(s=>s.from<pos)??-1,step=row.steps?.[k]||row;
  if(step.cmd!=='conclude'||step.comment)return;
  const source=state.sliceDoc(step.from??line.from,pos);
- const body=source.trim().replace(/^\[[\d.]*\]\s*/,'').replace(/^Conclude\s+(?:\[[\d.]*\]\s+)?/i,'');
+ const body=source.trim().replace(/^\[(?:\d+\.)+\d+\]\s*/,'').replace(/^Conclude\s+(?:\[(?:\d+\.)+\d+\]\s+)?/i,'');
  if(conclusionColon(body)!==body.length-1)return;
  const owner=active,imports=importSet,boolean=active.boolean;
  function current(){
@@ -38572,7 +38545,7 @@ We have shown for any x, if P(x) then P(x). QED.</pre>
  <p>Use <b>Now let x be arbitrary.</b>, <b>Now let x be such that P(x).</b> or <b>Now assume we are given P(x).</b> to end the current subproof and begin another at the same level. It inherits the preceding result and the outer assumptions. The previous local assumptions belong to the closed subproof. When two subproofs establish the two directions of an <b>iff</b>, QED checks them together.</p>
  <p><b>We can let x be such that P(x).</b> asks ADA to justify the choice of a fresh witness in the current proof. The step opens no subproof. Once ADA confirms it, you can use <code>x</code> and <code>P(x)</code> in later steps. You can give a hint with <code>We can let x be such that P(x) by Axiom 1.2.</code> The proof appears in the console.</p>
  <p>In a paragraph proof, type <b>:</b> to group the rest of an expression. For example, <code>Conclude P(a) and: Q(a) or R(a).</code> means <code>Conclude P(a) and (Q(a) or R(a)).</code> A full stop, paragraph break or enclosing closing bracket ends the group. A proof hint such as <code>by Axiom 1.2</code> stays outside. The source keeps the colon.</p>
- <p>Type <code>[]</code> at the end of a step before its full stop to display its number. Type <code>[</code> to choose a marked step in this scope or an enclosing one. A sentence beginning <b>This means that</b> adds intuition. It stays in the text and has no logical effect.</p>
+ <p>Type <code>Assumption.</code> before a premise or <code>Conclusion.</code> before a deduction to label it. Cite the label with <code>Conclude as in Assumption 1.</code> Square brackets, including <code>[]</code>, are available for raw ADA expressions. A sentence beginning <b>This means that</b> adds intuition. It stays in the text and has no logical effect.</p>
  <p>Finish the theorem with <b>QED</b>. ADA checks the result against the theorem statement. Click the orange, red or green proof button to hide or show the proof.</p>
 
  <h3>Write a claim and show its proof</h3>
@@ -40706,19 +40679,19 @@ const dictionaryPages = [
       },
       {
         "title": "Mark a step for later use",
-        "src": "Suppose P(x) [].",
-        "out": "Suppose P(x) [1.2.2].",
-        "why": "Inside the proof of result 1.2, this is its second step. Type «[]» at the end of the assertion before its stop. The editor fills the mark with the step number. The mark contributes no brackets to the expression.",
-        "rev": "Suppose P(x) [1.2.2].",
+        "src": "Assumption. Suppose P(x).",
+        "out": "(Assumption 1) Suppose P(x).",
+        "why": "Type «Assumption.» before the premise to give it a number. Use «Conclusion.» for a deduction. You can also type «Step.» and let the command determine the label.",
+        "rev": "(Assumption 1) Suppose P(x).",
         "kind": "Visible step mark",
-        "keys": "square brackets isolate "
+        "keys": "label step premise assumption conclusion "
       },
       {
         "title": "Cite a marked step",
-        "src": "Conclude as in [1.2.2].\nThen Q(x) by [1.2.2].",
-        "out": "Restate [P[x]] from step 1.2.2\nUse step 1.2.2 as a hint for [Q[x]]",
-        "why": "Open «[» to choose an earlier marked step in scope. Local marks cease to be visible when the subproof closes. Cite the exported result in the parent instead. A symbolic expression such as «[x]» remains formal ADA text.",
-        "rev": "Conclude as in [1.2.2].\nThen Q(x) by [1.2.2].",
+        "src": "Conclude as in Assumption 1.\nThen Q(x) by Assumption 1.",
+        "out": "Restate [P[x]] from Assumption 1\nUse Assumption 1 as a hint for [Q[x]]",
+        "why": "Type «by Assumption » to choose an earlier labelled premise in scope. Local marks cease to be visible when the subproof closes. Square brackets such as «[]» and «[x]» remain formal ADA text.",
+        "rev": "Conclude as in Assumption 1.\nThen Q(x) by Assumption 1.",
         "kind": "Reference use",
         "keys": "scope popup "
       },

@@ -2,10 +2,11 @@
 // transactions shared by the Source view and Notebook's paragraph writer.
 const q=s=>document.querySelector(s);
 const assert=(ok,message)=>{if(!ok)throw Error(message)};
-await until(()=>q('.cm-content')&&q('#stopCompute')?.disabled,30000);
+await until(()=>q('.cm-content')&&q('#stopCompute')?.disabled&&!q('#editorSplash'),30000);
 if(q('#autoRecheck').getAttribute('aria-checked')==='true')q('#autoRecheck').click();
 const node=q('.cm-content'),view=node.cmView?.view||node.cmView?.rootView?.view||node.cmTile?.root?.view;
 const source=()=>view.state.doc.toString();
+q('#languageMode').value='source';q('#languageMode').dispatchEvent(new Event('change'));
 const head='Theory 1 (Local steps).\nTheorem 1.1. For any a, if a then a.\n';
 const first='[1.1.1] Assume a. ';
 const rest=n=>'[1.1.'+n+'] Then a. Conclude as in [1.1.'+n+']. Conclude as in [1.1.1]#1. QED.';

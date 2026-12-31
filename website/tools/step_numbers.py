@@ -28,12 +28,11 @@ def proof_steps(html, once):
 
     point = 'function typeVisibleParts(tr){'
     step_menus = r"""
-// Source and Notebook offer the same roles. The legacy Step and square
-// bracket triggers still browse eligible lines, with their current labels.
+// Source and Notebook offer the same explicit labels.
 function stepOptionMatches(label,typed){
  const query=typed.toLowerCase().replace(/\s+/g,' ');
  if(label.toLowerCase().startsWith(query))return true;
- const legacy=query.match(/^(?:\[|st(?:e(?:p ?)?)?)([\d.]*)$/);
+ const legacy=query.match(/^st(?:e(?:p ?)?)?([\d.]*)$/);
  return !!legacy&&label.split(' ').at(-1).startsWith(legacy[1])
 }
 function stepMarkerChoice(left,after){
@@ -46,16 +45,6 @@ function stepMarkerChoice(left,after){
  if(!lead&&(beforeStepNumber.test(head)||!/^\)?\s*(?:\.(?:\s|$)|$)/.test(after)))return;
  const label='('+role+')',space=lead&&!/^\)?\s/.test(after);
  return {token,label,insert:label+(space?' ':'')}
-}
-function prospectiveStepLabel(rows,step){
- const group=stepGroup(rows,step),role=stepRole(step);
- if(!group)return stepDisplay(rows,step)||role;
- let number=1;
- for(const prior of group.steps){
-   if(prior===step)break;
-   if(numberedStep(prior)&&stepRole(prior)===role)number++
- }
- return role+' '+number
 }
 function stepMenuText(scope,row){
  return proofStepText(scope,row).replace(/^\((?:Assumption|Conclusion|Argument|Goal|Step) \d+\)\s*|\s+\((?:Assumption|Conclusion|Argument|Goal|Step) \d+\)(?=\.?$)/,'').trim()
@@ -87,15 +76,12 @@ function stepMenuText(scope,row){
    kind='number';matches=entries.filter(o=>o.localStep&&o.stepInput===raw)
  }else if(raw.startsWith('@')){
    kind='margin';matches=entries.filter(o=>o.ref===raw)""")
-    # A marker can be the entire first line while the user is still typing.
-    # Only its own address qualifies. A standalone earlier address is a use.
-    change(r"first=raw.trim().replace(/^\[(?:[\d.]+)?\]\s*/,'');",
-           r"first=raw.trim().replace(/^\[(?:[\d.]+)?\]\s*(?=\S)/,'');")
     # In explicit Proof / QED blocks there is one command per physical
     # row. Reserve the address while the command word is still incomplete.
-    change("const tagged=!exact&&!announcement&&!isComment(line.text)",
-           r"""const tagged=!exact&&stack.length>1&&/^\s*\((?:Assumption|Conclusion)\)(?=\s|$)/i.test(line.text)?
-     labelParts(line.text,true):!exact&&!announcement&&!isComment(line.text)""")
+    change("const tagged=!exact&&!announcement&&!isComment(line.text)&&!intuition.test(line.text)&&",
+           """const editable=!exact&&!announcement&&!isComment(line.text)&&!intuition.test(line.text);
+   const tagged=editable&&stack.length>1&&line.text.includes('(')&&roleMarker.test(line.text)?
+     labelParts(line.text,true):editable&&""")
     anchor = "   const expected=(frame.stamp||section||1)+'.'+(frame.step+1);"
     change(anchor, anchor + """
    if(tagged?.mark?.auto)tagged.mark.num=expected;
@@ -155,35 +141,24 @@ function stepMenuText(scope,row){
     change("         if(!hit.target||hit.kind!=='number')continue;",
            """         if(!hit.target||hit.kind!=='number')continue;
          if(!hit.target.prefix&&stepDisplay(rows,r,hit.target.stamp))continue;""")
-    # The ordinary "by" menu includes both local sentences and public
-    # statements. Keep a stored address for insertion, including unmarked
-    # targets in old manuscripts that cite an Assumption or Conclusion.
+    # A new citation can use a local label or a named proof. Reading
+    # older manuscripts still resolves their existing private addresses.
     change(" const entries=citationOptions(rows,i);\n const checked=equalPrefix(vocabulary,rows,i)?vocabulary.rows:null;",
-           r""" const entries=citationOptions(rows,i);
- for(const entry of entries){
-   if(entry.prefix)continue;
+           r""" const entries=citationOptions(rows,i).filter(entry=>{
+   if(entry.prefix)return true;
    const target=rows[entry.index],label=stepDisplay(rows,target);
-   if(!label)continue;
+   if(!label)return true;
+   if(!target.mark)return !!target.namedProof;
    entry.localStep=label;
    entry.stepInput=stepCitation(target,target.stamp);
-   entry.text=stepMenuText(rows,target)
- }
+   entry.text=stepMenuText(rows,target);
+   return true
+ });
  const checked=equalPrefix(vocabulary,rows,i)?vocabulary.rows:null;""")
     change("   const caption=nums.citation(entry,printed),short=nums.citation(entry,label);",
            "   const caption=entry.localStep||nums.citation(entry,printed),short=entry.localStep||nums.citation(entry,label);")
     change("   const insert=byName?named:printed;", "   const insert=byName?named:entry.stepInput||printed;")
     change("   const detail=[other,ref,!labelMatch", "   const detail=[other,entry.localStep?'':ref,!labelMatch")
-    # Selecting a menu item inserts its stored identity, not its caption.
-    change(" const options=markedSteps(scope,k).filter(c=>nums.number(c.stamp).startsWith(match[1])||c.stamp.startsWith(match[1])).map(c=>{\n   const label='['+nums.number(c.stamp)+']',row=scope[c.index];",
-           """ const options=markedSteps(scope,k).filter(c=>
-   stepOptionMatches(stepDisplay(rows,scope[c.index]),'['+match[1])||
-   nums.number(c.stamp).startsWith(match[1])||c.stamp.startsWith(match[1])).map(c=>{
-   const row=scope[c.index],label=stepDisplay(rows,row)||'['+nums.number(c.stamp)+']';""")
-    change(r"detail:nums.text((row.raw||row.line.text).replace(/\s*\[[\d.]+\]/,'').trim())",
-           "detail:nums.text(stepMenuText(scope,row))")
-    change("options.push({label:'[]',detail:'Show this step’s number so you can cite it later.',input:'[]',apply:replace});",
-           """options.push({label:'('+prospectiveStepLabel(rows,scope[k])+')',
-     detail:'Label this line so you can cite it later.',input:'[]',apply:replace});""")
     change("give the name of an open subproof or a Step inside it.",
            "give the name of an open subproof or cite a line inside it.")
     change("Close the named subproof or the one containing a Step, including any subproofs inside it.",
@@ -191,7 +166,8 @@ function stepMenuText(scope,row){
     change("if('step'.startsWith(query))options.push({label:'Step',apply:'Step ',detail:completesHelp});",
            """for(const o of proofStepOptions(ctx.state.doc,ctx.pos))
      if(citationKey(o.label).startsWith(query))options.push({label:o.label,apply:o.input,detail:o.detail});""")
-    change(" const brackets=bracketMenu(ctx,rows,i);",
+    slot = " if(paragraphSlot(rows,i,ctx.pos))return paragraphMenu(ctx,rows,i);"
+    change(slot,
            r""" const marker=stepMarkerChoice(raw,ctx.state.sliceDoc(ctx.pos,line.to));
  if(marker&&(here.paragraph||here.depth)){
    const apply=(view,option,from,to)=>{
@@ -209,7 +185,8 @@ function stepMenuText(scope,row){
    return options.length?{from:ctx.pos-typedStep.length,options,filter:false}:null
  }
  if(/\bStep[ \t]*$/i.test(raw))return null;
- const brackets=bracketMenu(ctx,rows,i);""")
-    change(r"if(/(?:^|[\s)}])\[[\d.]*$/.test(raw)||sentence&&",
-           r"if(stepQuery(raw)||stepMarkerChoice(raw,'')||/(?:^|[\s)}])\[[\d.]*$/.test(raw)||sentence&&")
+""" + slot)
+    link = "     const sentence=inProof(rows,i,p);"
+    change(link, """     if(stepQuery(raw)||stepMarkerChoice(raw,'')){startCompletion(view);return}
+""" + link)
     return html

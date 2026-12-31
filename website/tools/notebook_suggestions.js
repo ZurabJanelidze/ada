@@ -100,10 +100,10 @@ function nbSuggestionsFor(edit,at){
      description:'Number this line in the current proof.',marker:true},
    from:at-marker.token.length,insert:marker.insert
  }];
- const typed=proof&&
-   (stepQuery(left)||left.match(/\b(?:by|from|as in|using|of|and)\s+(\[[\d.]*)$/i)?.[1]);
+ if(proof&&/\[[\d.]*\]?$/.test(left))return [];
+ const typed=proof&&stepQuery(left);
  if(typed){
-   const options=proofStepOptions(editor.state.doc,editor.state.selection.main.head,typed.startsWith('['))
+   const options=proofStepOptions(editor.state.doc,editor.state.selection.main.head)
      .filter(o=>stepOptionMatches(o.label,typed))
      .map(o=>({item:{label:o.label,match:o.label,topic:'Proof steps',description:o.detail,category:'deductions'},
        from:at-typed.length,insert:o.label}));

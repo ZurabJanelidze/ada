@@ -1200,7 +1200,7 @@ function leoArgumentEntries(parts){
      if(item.comment||item.argumentMarker||/^QED\.?$/i.test(item.text)){finish();continue}
      const text=item.content??item.text;
      if(!item.bullet&&(leoStarter(text)||commandPattern.test(text)||nextLead.test(text)||
-         siblingLead.test(text)||leoGoalLead(text)||/^(?:Step\b|\[[\d.]*\]|\((?:Assumption|Conclusion|Argument|Goal)\b)/.test(text)))finish();
+         siblingLead.test(text)||leoGoalLead(text)||/^(?:Step\b|\[(?:\d+\.)+\d+\]|\((?:Assumption|Conclusion|Argument|Goal)\b)/.test(text)))finish();
      if(!pending)pending={head:item,fragments:[]};
      pending.fragments.push(item);
      if(item.postLabel||item.text.endsWith('.')||/^QED$/i.test(text))finish()
@@ -2196,11 +2196,13 @@ function proofSentences(text,hardBreak,regulations=false){
  if(regulations)leoTrailingRole(text,out);
  return out
 }
+// Only dotted addresses from saved proof labels can be references.
+// Empty brackets are ADA syntax even at the start or end of a step.
 function squareTags(text,prose=false){
  const tags=[];
  if(!text.includes('[')||isComment(text))return tags;
  let depth=0;
- for(const m of text.matchAll(/\[((?:\d+\.)+\d+|)\]|\[|\]/g)){
+ for(const m of text.matchAll(/\[((?:\d+\.)+\d+)\]|\[|\]/g)){
    if(m[0]==='['){depth++;continue}
    if(m[0]===']'){depth=Math.max(0,depth-1);continue}
    if(depth||m.index&&!/[\s)}]/.test(text[m.index-1])&&!(prose&&text[m.index-1]===':')||/^\[/.test(text.slice(m.index+m[0].length)))continue;
@@ -2209,7 +2211,7 @@ function squareTags(text,prose=false){
  return tags
 }
 // A visible number can precede the command, follow its keyword or end the
-// assertion. A bracket after by/from/as in, or a lone target, is a citation.
+// assertion. An address after by/from/as in, or a lone target, is a citation.
 const roleMarker=/^\s*(\((Assumption|Conclusion|Argument|Step|Goal)(?:[ \t]+[1-9]\d*)?\))(?=\s|$)|\s+(\((Assumption|Conclusion|Argument|Step|Goal)(?:[ \t]+[1-9]\d*)?\))(?=\.?\s*$)/i;
 function labelParts(text,prose=false,goals=false){
  const tags=squareTags(text,prose);
@@ -2223,18 +2225,18 @@ function labelParts(text,prose=false,goals=false){
  let mark=null;
  for(const t of tags){
    const left=text.slice(0,t.from).trim(),right=text.slice(t.to).trim();
-   if(prose&&t.num&&left.endsWith(':')&&(!right||right==='.'))continue;
+   if(prose&&left.endsWith(':')&&(!right||right==='.'))continue;
    if(/^(?:Formulators|Notation)\b/i.test(left)||/^(?:Argument|Proof|Theory|QED)\b/i.test(left))continue;
    const word=(prose&&/^Suppose\b/i.test(left)?'Suppose':'')||left.match(/^(?:Now\s+(?:let|assume)|Let|We\s+can\s+let|We\s+have\s+shown|This\s+proves|We\s+prove|This\s+completes)\b/i)?.[0]||left.match(commandPattern)?.[0];
    const afterWord=word&&word.length===left.length;
-   const titleSlot=afterWord&&(!t.num||prose&&closeLead.test(left)&&/^(?:\.{3}|…\.?)$/.test(right)||/^(?:assume|axiom|goal|conjecture)$/i.test(word)||right&&!/^(?:\.|by\b|with\b|and\b|from\b|#)/i.test(right));
-   if(!left&&(!t.num||right&&right!=='.'&&!/^(?:by|with|and)\b/i.test(right))||titleSlot||(!t.num||word&&!afterWord||goals&&leoGoalLead(left))&&(!right||right==='.')&&
+   const titleSlot=afterWord&&(prose&&closeLead.test(left)&&/^(?:\.{3}|…\.?)$/.test(right)||/^(?:assume|axiom|goal|conjecture)$/i.test(word)||right&&!/^(?:\.|by\b|with\b|and\b|from\b|#)/i.test(right));
+   if(!left&&right&&right!=='.'&&!/^(?:by|with|and)\b/i.test(right)||titleSlot||(word&&!afterWord||goals&&leoGoalLead(left))&&(!right||right==='.')&&
        !/(?:^|\s)(?:by|using|with|from|and|in|of|calling|that|specialising|specializing)\s*$|,$/i.test(left)){
      mark=t;break
    }
  }
  const masked=mark?text.slice(0,mark.from)+' '.repeat(mark.to-mark.from)+text.slice(mark.to):text;
- return {mark,masked,tags:tags.filter(t=>t!==mark&&t.num)}
+ return {mark,masked,tags:tags.filter(t=>t!==mark)}
 }
 function implicitProse(doc,start){
  for(let j=start+1;j<doc.lines;j++){
@@ -2256,7 +2258,7 @@ function paragraphAt(doc,start,claim,ops,leo=leoArgumentInput()){
  const local=[];
  const parts=[];
  for(let j=start;j<doc.lines;j++){
-   const raw=doc.line(j+1).text,first=raw.trim().replace(/^\[(?:[\d.]+)?\]\s*/,'');
+   const raw=doc.line(j+1).text,first=raw.trim().replace(/^\[(?:\d+\.)+\d+\]\s*(?=\S)/,'');
    const stamp=!started&&raw.match(stampedProof);
    const opener=!started&&(leo||claim>=0)&&
      (leoProofHeading(first)||stamp&&paragraphOpener(doc,j,leo,claim>=0));
@@ -2700,7 +2702,7 @@ function stepNumbers(group){
  const previous=stepNumberCache.get(group);
  if(previous&&previous.size===group.steps.length)return previous;
  const byStamp=new Map(),byNumber=new Map(),counts=new Map(),marked=new Map();
- // Fitch and the reference menus can show completely unlabelled proofs.
+ // Fitch and citations in saved manuscripts can refer to unlabelled steps.
  // Once a role has markers, reserve its numbers for those alone.
  for(const step of group.steps){
    if(step.stamp&&!step.comment&&step.cmd!=='qed'&&step.mark)marked.set(stepRole(step),0)
@@ -3472,7 +3474,7 @@ function newStep(group,item,physical,ops,rows){
  const body=item.compound?clause.replace(/[,;]$/,' '):clause;
  const announcement=(item.comment||next)&&!isComment(body)&&!(group.leo&&leoGoalLead(body))&&goalAnnouncement(body);
  const exitNote=!group.leo&&!!next&&(intuition.test(body)||!!announcement);
- const pending=!item.comment&&(body==='[]'||body==='['+group.stamp+'.'+(group.seq+1)+']');
+ const pending=!item.comment&&body==='['+group.stamp+'.'+(group.seq+1)+']';
  const {mark,masked,tags,error}=pending?{mark:{from:0,to:body.length,num:body.slice(1,-1)},masked:'',tags:[]}:
    item.comment||announcement?{mark:null,masked:body,tags:[]}:item.compound?leoCompoundLabels(group,body,item.compound):customStepParts(group,body);
  if(announcement?.hint){

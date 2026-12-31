@@ -409,7 +409,7 @@ function nbStoredSteps(doc,edit,text){
  return {text:added.text,offset:p=>added.offset(kept.offset(p))}
 }
 function nbSyncSteps(doc,edit,entered){
- if(edit.composing||!edit.node.textContent.endsWith(entered)||!visibleStepSyntax.test(entered)&&!/(?:\b(?:Step|Assumption|Conclusion|Goal)\.|\[(?:[\d.]+)?\]|\[\?)/i.test(entered))return;
+ if(edit.composing||!edit.node.textContent.endsWith(entered)||!visibleStepSyntax.test(entered)&&!/(?:\b(?:Step|Assumption|Conclusion|Goal)\.|\[(?:\d+\.)+\d+\]|\[\?)/i.test(entered))return;
  const i=edit.key,line=doc.line(i+1),count=stepLineEdits(doc,i).length;
  // An incomplete sentence may temporarily mask a neighbouring marker.
  if(!line.text.includes('[?')&&(!count||count<(edit.savedSteps?.sites.length||0)))return;
@@ -444,9 +444,12 @@ function stepShortcut(tr){
  // content of the new sentence. Keep a Goal marker as the role when
  // the expression itself contains no goal words.
  const suffix=leoArgumentInput()?right.replace(/\s*QED\.\s*$/,''):right;
- if(leading?/^\s*\[(?:[\d.]+)?\]/.test(right):!/^\s*(?:\.|$)/.test(suffix)||beforeStepNumber.test(left))return;
+ if(leading?/^\s*\[(?:\d+\.)+\d+\]/.test(right):!/^\s*(?:\.|$)/.test(suffix)||beforeStepNumber.test(left))return;
  const pending=leading&&!suffix.trim()&&match[1].toLowerCase()!=='step';
- const label=pending||goal&&!leoGoalLead(leading?suffix:left)?'('+match[1]+')':'[]';
+ // Parse a real label in the draft. Only the explicit shortcut can
+ // allocate a new address. Empty slots in an expression stay literal.
+ const keepRole=pending||goal&&!leoGoalLead(leading?suffix:left);
+ const label=keepRole?'('+match[1]+')':'(Step)';
  const space=leading&&!/^[ \t]/.test(right)?' ':'';
  const edits=[{from,to:pos,insert:gap+label+space}];
  const word=right.trimStart();
@@ -458,9 +461,11 @@ function stepShortcut(tr){
  const draft=changes.apply(doc),rows=structure(leoPaper(draft),false,structure(tr.startState.doc),changedFrom(tr)).rows;
  const at=from+gap.length;
  const row=rows[i],step=(row.steps||[row]).find(s=>s.mark&&(s.from??line.from)+s.mark.from===at);
- if(!step||!stepDisplay(rows,step))return;
- const anchor=at+label.length+(leading?1:0);
- return [tr,{changes,sequential:true,selection:{anchor}}]
+ if(!step?.stamp||!stepDisplay(rows,step))return;
+ const stored=keepRole?label:'['+step.stamp+']';
+ edits[0].insert=gap+stored+space;
+ const anchor=at+stored.length+(leading?1:0);
+ return [tr,{changes:edits,sequential:true,selection:{anchor}}]
 }
 // A shortcut after a full stop starts the next sentence. Enter before
 // its command breaks the paragraph before the label, keeping them together.
@@ -586,7 +591,7 @@ function copyStepReferences(text,state){
  }
  return stepProjection(text,edits.sort((a,b)=>a.from-b.from)).text
 }
-function proofStepOptions(doc,pos,markedOnly=false){
+function proofStepOptions(doc,pos){
  const rows=structure(doc).rows,i=doc.lineAt(pos).number-1,part=inProof(rows,i,pos);
  const scope=part?.rows||rows,k=part?.i??i;
  if(!part&&!rows[i].depth||scope[k].comment&&!scope[k].announcement)return [];
@@ -598,13 +603,13 @@ function proofStepOptions(doc,pos,markedOnly=false){
    for(let j=k-1;j>here.owner;j--){
      const target=scope[j],path=target.close?target.visibleIn:target.path;
      if(!target.stamp||target.waiting||!path?.length||path.some((id,n)=>here.path[n]!==id))continue;
-     if(markedOnly&&!target.mark)continue;
+     if(!target.mark)continue;
      const label=stepDisplay(scope,target);
      if(label)targets.push({label,detail:stepMenuText(scope,target),input:stepCitation(target,target.stamp)})
    }
    return targets
  }
- const entries=markedOnly?markedSteps(scope,k):citationOptions(scope,k);
+ const entries=markedSteps(scope,k);
  return entries.flatMap(c=>{
    if(c.prefix||c.index===scope[k].claim)return [];
    const target=scope[c.index],label=stepDisplay(scope,target);

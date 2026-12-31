@@ -2,7 +2,7 @@
 // source coordinates, including references that the Notebook abbreviates.
 function inputRequest(state,i,k,from,end){
  const source=state.sliceDoc(from,end-1);
- const lead=source.match(/^\s*(?:\[[\d.]*\]\s*)?Conclude\s+(?:\[[\d.]*\]\s*)?/i);
+ const lead=source.match(/^\s*(?:\[(?:\d+\.)+\d+\]\s*)?Conclude\s+(?:\[(?:\d+\.)+\d+\]\s*)?/i);
  if(!lead)return;
  const body=source.slice(lead[0].length),colon=conclusionColon(body);
  const resultFirst=colon<0;

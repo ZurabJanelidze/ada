@@ -35,7 +35,7 @@ labelMatches linkStart
 linkChoices rewordCitation
 importData importList
 choiceLead inProof
-markedSteps bracketMenu
+markedSteps structure
 hasNamingHeaders expandNamingProofs
 popupCitationKey citationChoices
 theoryHeading renamedTheory

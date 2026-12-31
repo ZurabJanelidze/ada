@@ -7,6 +7,7 @@ if(q('#autoRecheck').getAttribute('aria-checked')==='true')q('#autoRecheck').cli
 const cm=q('.cm-content'),view=cm.cmView?.view||cm.cmView?.rootView?.view||cm.cmTile?.root?.view;
 const claim='Theory 1 (Roles).\nFormulators 1.1. a, P(), Q().\nTheorem 1.2. If P(a) then P(a).';
 const source=()=>view.state.doc.toString(),field=()=>q('.nbType'),mode=q('#languageMode');
+mode.value='source';mode.dispatchEvent(new Event('change'));
 for(const notebook of [false,true]){
  const upload=q('#upload'),data=new DataTransfer();
  data.items.add(new File([claim],(notebook?'Notebook':'Source')+'.ada',{type:'text/plain'}));

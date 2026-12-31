@@ -25,8 +25,8 @@ function labelParts(text,prose=false,goals=false){""")
            """ const parsed=labelParts(masked,true,group.leo);
  if(parsed.mark?.auto)parsed.mark.num=group.stamp+'.'+(group.seq+1);
  let error=""")
-    change('||(!t.num||word&&!afterWord)&&(!right||right===\'.\')',
-           '||(!t.num||word&&!afterWord||goals&&leoGoalLead(left))&&(!right||right===\'.\')')
+    change('||(word&&!afterWord)&&(!right||right===\'.\')',
+           '||(word&&!afterWord||goals&&leoGoalLead(left))&&(!right||right===\'.\')')
     # A named subargument or an explicit completion can carry a closing
     # marker too. Keep it out of the subproof name and completion target.
     change('Let|We\\s+can\\s+let|We\\s+have\\s+shown|This\\s+proves)\\b/i)?.[0]||left.match(commandPattern)',

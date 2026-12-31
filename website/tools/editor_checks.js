@@ -120,6 +120,19 @@ function dispatchFocusedCheck(task,force){
  else worker.postMessage(checkPayload(task,false,prefix));
  return true
 }
+function requestedDeductions(plan,indices){
+ return indices.filter(k=>/^(?:Prove|Compute|Similarly)\b/i.test(plan.lines[k].trimStart()))
+   .map(k=>String(plan.numbers[k]))
+}
+// An argument can share a checking unit with a linked theorem. Confirm
+// may search only the deductions the author requested in this argument.
+function scopeArgumentRequest(task,force){
+ const plan=task.layout.plan;
+ const block=plan.blocks.find(b=>b.g.argumentHead===force.argumentHead);
+ const searchLines=requestedDeductions(plan,block?.checks||[]);
+ task.argumentRequest={...force,searchLines};
+ if(!searchLines.length)task.seconds=0
+}
 function scopeFocusedCheck(task,message,plan){
  if(task.focusClaim==null)return;
  const unit=task.layout.units.find(u=>u.claim===task.focusClaim);
@@ -128,13 +141,10 @@ function scopeFocusedCheck(task,message,plan){
  message.searchLines=(message.searchLines||[]).filter(n=>allowed.has(n));
  for(const n of Object.keys(message.replayLines||{}))if(!allowed.has(n))delete message.replayLines[n];
  if(task.argumentRequest){
-   message.searchLines=[];
-   message.retry=false;
-   return
- }
- if(task.manual&&!task.plan){
-   message.searchLines=unit.at.filter(k=>/^(Prove|Compute|Similarly)\b/i.test(task.layout.plan.lines[k].trimStart()))
-     .map(k=>String(task.layout.plan.numbers[k]))
+   message.searchLines=task.argumentRequest.searchLines.filter(n=>allowed.has(n));
+   message.retry=message.seconds>0&&message.searchLines.length>0
+ }else if(task.manual&&!task.plan){
+   message.searchLines=requestedDeductions(task.layout.plan,unit.at)
  }
 }
 // Cache just the presentation for this edit. The verifier still works

@@ -244,6 +244,30 @@ test('Leo reads round role labels on either side of a proof line without adding 
  assert.ok(!read('Proof. Assume P(Goal). Conclude P(Goal). QED.').rows[3].steps.some(s=>s.mark))
 });
 
+test('empty brackets in raw ADA proof expressions never mark or cite a step',()=>{
+ for(const writer of ['leo','','ada']){
+   for(const expr of ['[]','[]:[p]','[p]:[]','[]:[]','[][p]:[p]','P[]','[[]]','[P[p]]:[]']){
+     const p=read('Proof. Assume '+expr+'. Conclude '+expr+'. QED.',writer);
+     const lines=p.lines.slice(3,-1).map(s=>s.trim()).filter(s=>s!=='Proof'&&s!=='QED');
+     assert.deepEqual(lines,['Assume '+expr,'Conclude '+expr],writer+' '+expr);
+     assert.ok(!p.rows[3].steps.some(s=>s.mark||s.tags?.length),writer+' '+expr)
+   }
+ }
+});
+
+test('explicit and stored labels can cite an assumption containing [a]:[]',()=>{
+ const heading='Theory 1.\nFormulators 1.1. a.\nTheorem 1.2. If [a]:[] then [a]:[].\n';
+ for(const proof of [
+   'Proof. (Assumption 1) Assume [a]:[]. Conclude as in Assumption 1. QED.',
+   'Proof. [1.2.1] Assume [a]:[]. Conclude as in [1.2.1]. QED.'
+ ]){
+   const p=read(proof,'leo',heading);
+   const lines=p.lines.slice(3,-1).map(s=>s.trim().replace(/^conclude /,'Conclude '));
+   assert.deepEqual(lines,['Proof','Assume [a]:[]','Conclude as in @4.1','QED']);
+   assert.deepEqual(p.rows[3].steps.filter(s=>s.mark).map(s=>s.mark.num),['1.2.1'])
+ }
+});
+
 test('Leo keeps proof wording in prose and typesets the individual expressions inside reasons',async()=>{
  const display=reader('reader-display');
  // Mark exactly which substrings may participate in display math.

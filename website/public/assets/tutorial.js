@@ -478,7 +478,7 @@ guide.innerHTML=`
       <p>Choose <b>See steps</b> above the proof to see how [ADA] groups your sentences. Each indented line down the left marks the scope of an argument.</p>
       <p><code>Let x be such that P(x).</code> starts a local argument for an arbitrary x satisfying P. <code>Assume Q(x).</code> starts another inside it. Use <code>We have shown</code> with the conclusion of each subproof, closing the inner one first. End the entire proof with <code>QED.</code></p>
       <p><code>Conclude by Axiom 1.2 with a: Q(a).</code> applies a rule to a particular object. You may also cite a declaration by its name. In a definition choose the forward or reverse direction.</p>
-      <p>Use brackets to mark a local step. In <code>[1.3.1] Let x be such that P(x).</code> the first component is x and the second is P(x). Use <code>[1.3.1]#2</code> for that second component. In the full editor, type <code>[]</code> before a step to mark it. When all inputs are visible, you can cite this example as <code>Step 1#2</code>. The course uses the stored address.</p>
+      <p>In the full editor, type <code>Assumption.</code> before <code>Let x be such that P(x).</code> to label the line. With all inputs visible, cite <code>Assumption 1#2</code> for the second component, P(x). The course shows the stored address <code>[1.3.1]#2</code>. In the editor, <code>[]</code> is part of a raw ADA expression.</p>
     </details>
     <details><summary>Rewrite and deduce in v60</summary>
       <p>Use <code>and by</code> to combine independent selections. If a rule gives Q(x) from P(x) and you already have P(a) and P(b), you can apply it twice in a single step.</p>
