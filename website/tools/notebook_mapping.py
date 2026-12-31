@@ -69,6 +69,26 @@ def mapping_patch(html, once):
                 '   if(!env&&unit&&!(notebook&&nbRawRanges(text).length)){')
     html = once(html, '   if(result&&showSourceReading(result,row)&&!result.provisional){',
                 '   if(result&&showSourceReading(result,row)&&!result.provisional&&!(notebook&&nbRawRanges(body).length)){')
+    # Older command blocks can carry a separate, citable proof address.
+    # Keep that scope, but don't turn every unmarked sentence into a
+    # numbered statement on the page. Explicit labels still use the normal
+    # citation formatter, including on the line where they are defined.
+    point = '   const indent=Math.min(10,depth*1.5);'
+    html = once(html, point, point + r"""
+   if(notebook&&!row.name&&!row.mark){
+     if(cmd==='proof'&&!body&&proofRanges.has(i)&&/^ *Proof\b/i.test(source)&&
+        !rows[i+1]?.heading&&theoremWords.has(previous?.cmd)){
+       writeStep(i,1.5,' ');
+       return
+     }
+     if(row.depth&&!row.heading&&(cmd==='assume'||cmd==='conclude'||isSearch(cmd))&&stepProof(rows,row)){
+       const text=row.line.text,unit=readerUnit(rows,i);
+       if(unit){
+         writeStep(i,indent,visible(unit,visualEnv(i),false,0,links(rows,i,text)));
+         return
+       }
+     }
+   }""")
     html = once(html, "       else if(cmd==='textit')scan(group(),{...style,italic:true});",
                 '''       else if(cmd==='nbraw'&&notebook)scan(group(),{...style,nbRaw:true});
        else if(cmd==='nbformula'&&notebook)scan(group(),{...style,nbFormula:true});

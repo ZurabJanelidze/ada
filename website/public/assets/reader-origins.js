@@ -1034,21 +1034,43 @@ function manuscriptSibling(text,prose=false){
  }
  return manuscriptBoundary(text)
 }
-// A saved file can have paragraph proofs even without a writer setting.
-// Keep the old one-command-per-line grammar when both delimiters stand
-// alone. A QED in the last sentence cannot close a command stack frame.
-function paragraphOpener(doc,i,leo){
+// A previous editor could stamp an ordinary Proof. as a declaration when
+// an earlier argument was unfinished. A command heading has no sentence
+// after it. Preserve named proofs, numbered child commands and proof links.
+const stampedProof=/^( *)Proof( +\d+(?:\.\d+)+)\.(?=\s|$)/;
+function paragraphOpener(doc,i,leo,afterClaim=true){
  const first=doc.line(i+1).text.trim();
- if(!leoProofHeading(first))return false;
- if(leo||first!=='Proof.')return true;
+ const stamp=first.match(stampedProof);
+ if(stamp){
+   if(first.length>stamp[0].length)return true
+ }else{
+   if(!leoProofHeading(first))return false;
+   if(leo||first!=='Proof.')return true
+ }
+ // With an opening line of its own, an inline QED identifies a paragraph.
+ // A nested stamp immediately below a claim is another sign of the same
+ // damage. A genuine numbered proof with command lines retains its scope.
  for(let j=i+1;j<doc.lines;j++){
    const text=doc.line(j+1).text.trim();
    if(!text||isComment(text))continue;
-   if(manuscriptBoundary(text))return manuscriptSibling(text,true);
-   if(/^QED\b/i.test(text))return false;
+   if(manuscriptBoundary(text))return !stamp&&manuscriptSibling(text,true);
+   if(/^QED\b/i.test(text))return !!stamp&&afterClaim&&leo&&stamp[2].split('.').length>2;
+   if(stamp&&sourceHeading(text)?.number)return false;
    if(/(?:\s|\.)QED\.\s*$/i.test(text))return true
  }
  return false
+}
+// Keep the original offsets until heading and citation changes can be
+// applied together. The obsolete number belongs to the opening, never to
+// the first deduction or to the checker.
+function paragraphFragments(raw,hardBreak,leo,stamp){
+ const scan=leo?leoArgumentFragments:proofSentences;
+ if(!stamp)return scan(raw,hardBreak);
+ const from=stamp[1].length,to=stamp[0].length;
+ const parts=scan(raw.slice(to),hardBreak);
+ for(const item of parts){item.from+=to;item.to+=to}
+ parts.unshift({from,to,text:raw.slice(from,to),comment:false,complete:true,argumentMarker:'header'});
+ return parts
 }
 const leoParameter=/^(?:[\p{L}_][\p{N}'′]*|[\p{L}_][\p{L}\p{N}_'′]*\([, ]*\))$/u;
 // Read a theorem as a single statement. A proof executes the clauses in
@@ -2322,6 +2344,9 @@ function paragraphAt(doc,start,claim,ops,leo=leoArgumentInput()){
  const parts=[];
  for(let j=start;j<doc.lines;j++){
    const raw=doc.line(j+1).text,first=raw.trim().replace(/^\[(?:[\d.]+)?\]\s*/,'');
+   const stamp=!started&&raw.match(stampedProof);
+   const opener=!started&&(leo||claim>=0)&&
+     (leoProofHeading(first)||stamp&&paragraphOpener(doc,j,leo,claim>=0));
    const marker=clusterMarker(raw,true);
    if(marker){
      // A local end marker must not close the theory's identically named section.
@@ -2335,16 +2360,16 @@ function paragraphAt(doc,start,claim,ops,leo=leoArgumentInput()){
        if(started&&trailing<0)trailing=j;
        local.push(marker)
      }
-   }else if(!isComment(raw)&&!(!started&&(leo||claim>=0)&&leoProofHeading(first))&&(manuscriptBoundary(first)||
+   }else if(!isComment(raw)&&!opener&&(manuscriptBoundary(first)||
        claim>=0&&!started&&/^(?:Theorem-Definition|Definition\s+\(Theorem\))(?=[:.\s]|$)/i.test(first)))break;
    if(!started&&first&&!isComment(raw)){
      if(/^(?:Formulators|Notation|QED)\b/i.test(first))break;
-     if(explicitProof.test(first)&&!((leo||claim>=0)&&leoProofHeading(first))||/^(?:Formulators|Notation|Goal)\b/i.test(first)&&claim<0)break;
+     if(explicitProof.test(first)&&!opener||/^(?:Formulators|Notation|Goal)\b/i.test(first)&&claim<0)break;
      // An ordinary following declaration must never become part of a proof.
      if(claim>=0&&/^(?:Conclusion)\s+\d+\./i.test(first))break;
      started=true
    }
-   const steps=(leo?leoArgumentFragments:proofSentences)(raw,j+1<doc.lines);
+   const steps=paragraphFragments(raw,j+1<doc.lines,leo,opener&&stamp);
    parts.push(steps);
    end=j;
    if(first)through=j;
@@ -2541,7 +2566,8 @@ function structure(doc,exact=false,base=null,start=0,leo=!exact&&leoArgumentInpu
      // In older manuscripts an explicit opening square opts in just
      // this body. Other paragraphs retain their original grammar.
      const first=nextBodyLine(doc,i+1);
-     const pair=leoProofHeading(first);
+     const stamp=first.match(stampedProof);
+     const pair=leoProofHeading(first)||!!stamp&&first.length>stamp[0].length;
      const body=paragraphAt(doc,i+1,-1,frame.ops,leo||pair);
      // An unfinished argument ends at the next declaration for layout.
      // Its missing QED must still prevent confirmation and theorem links.

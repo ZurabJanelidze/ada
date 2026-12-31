@@ -386,3 +386,34 @@ test('a completed argument keeps its private addresses and genuine nested comman
    assert.equal(rows.at(-1).depth,0)
  }
 });
+
+test('stamps saved on paragraph openers add neither steps nor theory declarations',async()=>{
+ for(const writer of ['leo','','ada']){
+   const proof=['Proof. Assume P(p).','Conclude P(p). QED.',
+     'Theorem 1.3. If P(p) then P(p).','Proof. Assume P(p). Conclude P(p). QED.',
+     'Theorem 1.4. If P(p) then P(p).','Proof.','Assume P(p). Conclude P(p). QED.'].join('\n');
+   const stored=proof.replace('Proof.', 'Proof 1.3.').replace('Proof.', 'Proof 1.3.2.')
+     .replace('Proof.', 'Proof 1.3.2.2.');
+   const actual=read(stored,writer),clean=read(proof,writer);
+   assert.deepEqual(actual.lines,clean.lines);
+   assert.deepEqual(actual.numbers,clean.numbers);
+   for(const r of actual.rows)for(const s of r.steps||[])
+     assert.equal((root+stored).slice(s.from,s.to),s.raw);
+   const book=await reader('reader-display')(stored,writer);
+   assert.equal(Array.from(book.rows,r=>r.line).join('\n'),root+proof);
+   assert.equal(book.verification.claims.length,3);
+   assert.ok(book.verification.claims.every(c=>c.paragraph))
+ }
+});
+
+test('separate child proof commands inside a numbered argument are not stale openings',()=>{
+ const source=['Theory 1.','Argument 1.1.','Proof 1.1.1.',
+   'Assume P(a).','Conclude P(a).','QED.','QED.','Theorem 1.2. If P(a) then P(a).'].join('\n');
+ for(const writer of ['leo','']){
+   const {rows}=globalThis.ADAArgumentParser(source,[],{writer});
+   assert.equal(rows[2].cmd,'proof');
+   assert.deepEqual(rows.map(r=>r.depth),[0,0,1,2,2,2,1,0]);
+   assert.equal(rows[1].end,6);
+   assert.equal(rows[2].end,5)
+ }
+});

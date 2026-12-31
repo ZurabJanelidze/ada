@@ -109,7 +109,7 @@ async function readPublication({raw, ancestors}, {EditorState, StateEffect}) {
     return {...data,source,inherited,publicationId,useBoolean:!!useBoolean};
   });
   const source=EditorState.create({doc:sectionHeadings(active.source)}).doc;
-  const doc=numberHeadings(expandNamingProofs(source,active.displays,active));
+  const doc=numberHeadings(expandNamingProofs(source,active.displays,active),active.displays);
   if(hasNamingHeaders(doc.toString()))active.displays.definitionParagraphs=true;
   editor={state:EditorState.create({doc})};
   const rows=structure(doc).rows, nums=displayNumbering(rows);

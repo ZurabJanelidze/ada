@@ -32,7 +32,7 @@ def install(html, once):
     change(' const regulation=group.leo&&leoArgumentPhrase(', ' const regulation=group.leo&&!group.unread&&leoArgumentPhrase(')
     change(" const prefix=step.mark?.role;", " const prefix=step.mark?.role;\n if(step.unread&&prefix&&prefix!=='Argument')return prefix;")
     change('const doc=numberHeadings(expandNamingProofs(rawDoc,active.displays,active));',
-           '''const doc=leoPaper(numberHeadings(leoPaper(expandNamingProofs(leoPaper(rawDoc),active.displays,active))));''')
+           '''const doc=leoPaper(numberHeadings(leoPaper(expandNamingProofs(leoPaper(rawDoc),active.displays,active)),active.displays));''')
     change(' const next=structure(tr.newDoc).rows;\n renumberReferences(tr,next,edits);',
            ''' if(leoPaperDocs.has(doc))leoPaperDocs.add(tr.newDoc);
  const next=structure(tr.newDoc).rows;

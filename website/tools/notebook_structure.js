@@ -37,7 +37,7 @@ function nbReparse(prior,doc,i,last){
    while(first<=g.end&&(!doc.line(first+1).text.trim()||isComment(doc.line(first+1).text)&&!clusterMarker(doc.line(first+1).text,true)))first++;
    if(first>g.end)return;
    const start=doc.line(first+1).text.trim();
-   if(explicitProof.test(start)&&!paragraphOpener(doc,first,g.leo))return;
+   if(explicitProof.test(start)&&!paragraphOpener(doc,first,g.leo,g.attached))return;
    const next=paragraphAt(doc,g.start,g.claim,top.ops,g.leo);
    if(!next||next.end!==g.end||next.closed!==g.closed||next.automatic!==g.automatic)return;
    if(g.naming)next.naming=true;

@@ -19,8 +19,9 @@ async function open(writer,body,stale=false){
  const lines=['Theory 1 ('+title+').','Formulators 1.1. a, P().','Argument 1.2 (Identity).',...body,...chapters];
  const settings=writer?'// @displays v1 '+JSON.stringify({writer,enabled:true,entries:[]})+'\n':'';
  // The previous editor could save subsequent headings under the draft.
- const saved=stale?lines.join('\n').replace('Theorem 1.3.', 'Theorem 1.2.1.')
-   .replace('Theorem 1.4.', 'Theorem 1.2.2.1.').replace('Theorem 1.5.', 'Theorem 1.2.2.2.1.'):lines.join('\n');
+ const damaged=['1.2.1','1.2.2','1.2.2.1','1.2.2.2','1.2.2.2.1','1.2.2.2.2'];
+ const saved=stale?lines.map((line,i)=>i<3?line:line.replace(/^(Theorem|Proof)(?: 1\.\d+)?\./,
+   '$1 '+damaged[i-3]+'.')).join('\n'):lines.join('\n');
  const input=q('#upload'),dt=new DataTransfer();
  dt.items.add(new File([settings+saved],title+'.ada',{type:'text/plain'}));
  input.files=dt.files;await input.onchange({target:input});await until(idle);
@@ -39,6 +40,8 @@ async function check(){
  }
  const numbers=all('.nbLeft .nbNumber');
  assert(numbers.length>=chapters.length,'Missing margin numbers');
+ assert(!all('.nbPaper svg text').some(t=>/\b(Conclusion|Assumption)\b/.test(t.textContent)),
+   'Unmarked sentences acquired numbered headings');
  for(const number of numbers)
    assert(number.textContent===number.closest('.nbLeft').dataset.line,'Hierarchical margin '+number.textContent);
  assert(action(3)?.dataset.state!=='confirmed','An unfinished argument was certified')

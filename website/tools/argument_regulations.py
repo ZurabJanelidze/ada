@@ -91,7 +91,8 @@ def install(html, once):
      // In older manuscripts an explicit opening square opts in just
      // this body. Other paragraphs retain their original grammar.
      const first=nextBodyLine(doc,i+1);
-     const pair=leoProofHeading(first);
+     const stamp=first.match(stampedProof);
+     const pair=leoProofHeading(first)||!!stamp&&first.length>stamp[0].length;
      const body=paragraphAt(doc,i+1,-1,frame.ops,leo||pair);
      // An unfinished argument ends at the next declaration for layout.
      // Its missing QED must still prevent confirmation and theorem links.
@@ -133,12 +134,53 @@ def install(html, once):
            '||leo||proofSentences(line.text,false).length>1||implicitProse(doc,i)')
     change('if(next>=doc.lines||!explicitProof.test(doc.line(next+1).text.trim()))',
            'if(next>=doc.lines||!explicitProof.test(doc.line(next+1).text.trim())||paragraphOpener(doc,next,leo))')
+    point = '   const marker=clusterMarker(raw,true);'
+    change(point, """   const stamp=!started&&raw.match(stampedProof);
+   const opener=!started&&(leo||claim>=0)&&
+     (leoProofHeading(first)||stamp&&paragraphOpener(doc,j,leo,claim>=0));
+""" + point)
     change('   }else if(!isComment(raw)&&(proofBoundary.test(first)||',
-           '   }else if(!isComment(raw)&&!(!started&&(leo||claim>=0)&&leoProofHeading(first))&&(manuscriptBoundary(first)||')
+           '   }else if(!isComment(raw)&&!opener&&(manuscriptBoundary(first)||')
     change('     if(explicitProof.test(first)||',
-           '     if(explicitProof.test(first)&&!((leo||claim>=0)&&leoProofHeading(first))||')
+           '     if(explicitProof.test(first)&&!opener||')
     change('const steps=proofSentences(raw,j+1<doc.lines);',
-           'const steps=(leo?leoArgumentFragments:proofSentences)(raw,j+1<doc.lines);')
+           'const steps=paragraphFragments(raw,j+1<doc.lines,leo,opener&&stamp);')
+    # Repair a previously stamped paragraph on opening, before the user
+    # starts editing. Keep this out of the keystroke and suggestion paths.
+    change("""function numberHeadings(doc){
+ const edits=headingChanges(structure(doc).rows);
+ if(!edits.length)return doc;
+ return EditorState.create({doc}).changes(edits).apply(doc)
+}""", """function numberHeadings(doc,settings){
+ const rows=structure(doc).rows,edits=headingChanges(rows);
+ let repaired=false;
+ for(const row of rows){
+   if(row.steps?.[0]?.argumentMarker!=='header')continue;
+   const stamp=row.line.text.match(stampedProof);
+   if(!stamp)continue;
+   const to=row.line.from+stamp[0].length-1;
+   edits.push({from:to-stamp[2].length,to,insert:''});
+   repaired=true
+ }
+ if(!edits.length)return doc;
+ const state=EditorState.create({doc});
+ if(repaired){
+   // Resolve only surviving citations in their original scope. In
+   // particular a quoted number in a comment is not a reference.
+   const before=rows.map(r=>r.heading?.number?{...r,stamp:r.heading.number}:r);
+   followCitations(state.update({}),before,rows,0,edits);
+   edits.sort((a,b)=>a.from-b.from)
+ }
+ const changes=state.changes(edits);
+ if(repaired&&settings?.leoAuthored){
+   const moved={};
+   for(const [pos,value] of Object.entries(settings.leoAuthored)){
+     if(+pos<doc.length)moved[changes.mapPos(+pos,1)]=value
+   }
+   settings.leoAuthored=moved
+ }
+ return changes.apply(doc)
+}""")
     change(' return {start,end,claim,closed,automatic,parts,ops,steps:[],levels:[],seq:0,headings:0,attached:claim>=0,interrupted:',
            r""" let manualDepth=false;
  const opener=parts.find(row=>row.some(s=>!s.comment))?.find(s=>!s.comment);
