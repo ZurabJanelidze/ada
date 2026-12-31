@@ -36,7 +36,13 @@ async function exercise(name){
    return marks.length===1&&marks[0].getBoundingClientRect().width>0
  });
  type('Argument.');
- if(!middle)await until(()=>action()?.textContent==='Confirm',4000);
+ // Wait past the delayed page layout. An uncommitted heading must not
+ // create a proof scope or renumber the next theorem.
+ await wait(650);
+ assert(field().textContent==='Argument.'&&view.state.doc.line(n).text.trim()==='Argument.',
+        'Heading was formatted while typing in '+name+' '+source());
+ assert(!action()&&!q('.nbPaper .nbProofStart,.nbPaper .nbProofSquare'),'Premature argument controls in '+name);
+ if(middle)assert(source().endsWith('Theorem 1.2. If P(a) then P(a).'),'Premature renumbering');
  field().dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));
  await until(()=>focused(n+1)&&paired()&&action()?.textContent==='Confirm');
  type('Suppose that x, R(x). Thus R(x). QED.');

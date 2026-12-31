@@ -165707,7 +165707,7 @@ function nbProseLine(line){
  if(/^ *#/.test(line))return !clusterMarker(line)&&!/^ *#+\s*@(?:use|imports|displays|cover|rule|proofs)\b/i.test(line);
  if(!tabComment.test(line))return false;
  const text=line.trim();
- if(!text||nbOpener.test(text)||nbDisplayBody(text)!==null)return false;
+ if(!text||nbOpener.test(text)||nbArgumentDraft(line)||nbDisplayBody(text)!==null)return false;
  return !/^(?:\$\$[\s\S]*\$\$|\$[^$]*\$|\\\[[\s\S]*\\\]|\\\([\s\S]*\\\))[.,;]?$/.test(text)
 }
 // Only prose can acquire quotation marks. In particular quoted Xy-pic
@@ -165847,6 +165847,11 @@ const nbExtraProofSpace=/^([ \t]*Proof\.)[ \t\u00a0]{2,}/i;
 // draft. A # comment quoting exactly the same words is ordinary prose.
 function nbProofDraft(line){
  return tabComment.test(line)&&nbOpener.test(line)
+}
+// A tab keeps a draft out of numbering and proof scope, including after
+// reopening the notebook. A leading # still means ordinary commentary.
+function nbArgumentDraft(line){
+ return tabComment.test(line)&&/^\s*Argument\b/i.test(line)
 }
 function nbFollowsResult(rows,i,hidden){
  for(let j=i-1;j>=0;j--){
@@ -166018,8 +166023,8 @@ function nbIsExpression(text,context={}){
 function nbClassify(text,context={},original='',mode='auto'){
  return nbEntry(text,context,original,mode).category
 }
-function nbEntry(text,context={},original='',mode='auto'){
- const entry=nbParagraphEntry(text,context,original,mode);
+function nbEntry(text,context={},original='',mode='auto',live=false){
+ const entry=nbParagraphEntry(text,context,original,mode,live);
  // A blank line needs no extra stored text until a word is typed.
  // Attach the override to this paragraph only, after its comment prefix.
  if(context.flushLeft&&entry.line.trim()&&['proof','comment'].includes(entry.kind)&&
@@ -166029,7 +166034,7 @@ function nbEntry(text,context={},original='',mode='auto'){
  }
  return entry
 }
-function nbParagraphEntry(text,context,original,mode){
+function nbParagraphEntry(text,context,original,mode,live){
  if(nbLeadingHash.test(original)&&text.startsWith('#'))
    return {line:'\t'+text,kind:'comment',category:'comment',prefix:''};
  if(context.explicitComment){
@@ -166070,6 +166075,10 @@ function nbParagraphEntry(text,context,original,mode){
  const existingBare=original.trim()&&!isComment(original)&&!previous;
  const protectedLead=previous&&first&&!display&&!tabComment.test(original)&&(
    first.cmd&&previous.cmd===first.cmd||previous.prefix===first.prefix||previous.heading&&first.heading);
+ // Only stage a new heading during single-line editing. A pasted block
+ // and an existing argument already have their own proof boundaries.
+ if(live&&first?.cmd==='argument'&&!inside&&!protectedLead)
+   return result('\t'+text,'comment','sections',first.prefix);
  // A preference changed while filling a statement or a deduction must
  // never convert the surrounding command to a comment or a new assertion.
  const preference=protectedLead||first?.labelled||context.opening||first?.cmd==='qed'?'auto':mode;
@@ -166732,6 +166741,10 @@ function nbAlign(chars,ink){
  const a=chars.map(c=>normal(c.s)),b=ink.map(c=>normal(c.s));
  const pairs=[];
  let i=0,j=0,n=a.length,m=b.length;
+ // A shortened number can make the entire printed heading look like
+ // a prefix: "Argument 1." on paper, "Argument 1.1." in the manuscript.
+ // Reserve the final stop before matching any internal numbering dots.
+ if(a[n-1]==='.'&&b[m-1]==='.'){n--;m--}
  while(i<n&&j<m&&a[i]===b[j])pairs.push([i++,j++]);
  while(i<n&&j<m&&a[n-1]===b[m-1]){n--;m--}
  // Use bounded alignment for transformed runs. In very long paragraphs,
@@ -169374,7 +169387,7 @@ class Notebook{
      edit.bareProof=true;
    if(!nbOpener.test(text))edit.bareProof=false;
    const role=edit.bareProof?'deductions':edit.paragraphMode;
-   const entry=edit.field?null:nbEntry(text,edit.context,edit.original,role);
+   const entry=edit.field?null:nbEntry(text,edit.context,edit.original,role,true);
    edit.node.dataset.kind=entry?.kind||edit.field;
    edit.node.dataset.category=entry?.category||'comment';
    edit.prefixLength=entry?.prefix?.length||0;
@@ -169727,15 +169740,16 @@ class Notebook{
  }
  // A separate heading and a Proof. typed directly in a paragraph open
  // the same editable pair, with the caret just after the opening square.
- openProof(edit,heading,tail=''){
+ openProof(edit,heading,tail='',emptyLine=null){
    const opening='Proof. ';
    const body=tail.trimStart().replace(/(?:^|\s)QED\.\s*$/,'').trimEnd();
    const pair=opening+(body?body+' ':'')+'QED.';
    if(heading!=null){
      const line=this.doc.line(edit.key+1);
      this.finish(false);
-     this.writeParagraph(line,heading+'\n'+pair,heading.length+1+opening.length);
-     this.start(edit.key+1,opening.length);this.refresh();return true
+     if(emptyLine)this.writeParagraph(emptyLine,pair,opening.length);
+     else this.writeParagraph(line,heading+'\n'+pair,heading.length+1+opening.length);
+     this.start(emptyLine?emptyLine.number-1:edit.key+1,opening.length);this.refresh();return true
    }
    edit.context.explicitOpener=edit.context.inside=true;
    edit.context.opening=false;
@@ -170141,12 +170155,26 @@ class Notebook{
    }
    // The heading names the argument. Reuse the proof editor, including
    // its protected opening and closing marks, on the following line.
-   if(!edit.context.explicitComment&&!edit.local&&!['raw','latex','expressions'].includes(edit.paragraphMode)&&
-      /^\s*Argument\b.*\.\s*$/i.test(value)&&
-      nbSelection(edit.node).every(at=>at===value.length)){
+   // The parsed heading owns Enter even if the caret is before trailing
+   // spaces or the user has selected a mode for their next insertion.
+   const [anchor,head]=nbSelection(edit.node);
+   if(!edit.context.explicitComment&&anchor===head&&/^\s*Argument\b.*\.\s*$/i.test(value)&&
+      head>=value.trimEnd().length){
      this.flushTyping();
-     const key=edit.key,line=this.doc.line(key+1),row=structure(this.doc).rows[key];
+     const key=edit.key,line=this.doc.line(key+1);
+     if(nbArgumentDraft(line.text)){
+       const heading=value.trimEnd();
+       if(sourceHeading(heading)?.end===heading.length)return this.openProof(edit,heading)
+     }
+     const row=structure(this.doc).rows[key];
      if(row.argumentHeading){
+       // A saved empty body may have just one of its boundary commands.
+       // Reuse that line, leaving any actual deductions untouched.
+       if(row.end>key&&!row.argumentBody?.closed){
+         const last=this.doc.line(row.end+1);
+         if(/^\s*(?:Proof|QED)\.\s*$/i.test(last.text)&&!this.doc.sliceString(line.to,last.from).trim())
+           return this.openProof(edit,line.text,'',last)
+       }
        if(row.argumentBody){
          const start=nbFirstProofRow(row.argumentBody)??row.argumentBody.start;
          this.start(start,0);
@@ -172770,7 +172798,7 @@ const commandManuscript = [
      'Start a theory on a fresh line. Give it a title in parentheses if you wish. Its declarations, axioms and proved results supply the context for later statements in this theory.',
      'Theory 1 (Arrows).','Theory. Theory: title. start chapter root'],
     ['Argument',
-     'With Leo selected, type Argument. or Argument (Identity). and press Enter. Write between the squares as in a proof. Type QED. to finish. Confirm beside the heading checks every deduction. To display the result, type Theorem. on a new line and choose State in the right margin.',
+     'Type Argument. or Argument (Identity). The heading stays plain until you press Enter. Notebook then numbers it and places the cursor between the two squares. Write as in a proof and type QED. to finish. Confirm beside the heading checks every deduction. To display the result, type Theorem. on a new line and choose State in the right margin.',
      'Argument 1 (Identity).\nAssume x, P(x).\nConclude P(x).\nQED.','Argument: title. premise deduction'],
     ['Argument … (inside a theory)',
      'Inside a theory, an Argument heading opens a local argument with a dotted number. QED returns its result to the parent. You can later identify this block in a “Proof of” line.',

@@ -5,7 +5,7 @@ const commandManuscript = [
      'Start a theory on a fresh line. Give it a title in parentheses if you wish. Its declarations, axioms and proved results supply the context for later statements in this theory.',
      'Theory 1 (Arrows).','Theory. Theory: title. start chapter root'],
     ['Argument',
-     'With Leo selected, type Argument. or Argument (Identity). and press Enter. Write between the squares as in a proof. Type QED. to finish. Confirm beside the heading checks every deduction. To display the result, type Theorem. on a new line and choose State in the right margin.',
+     'Type Argument. or Argument (Identity). The heading stays plain until you press Enter. Notebook then numbers it and places the cursor between the two squares. Write as in a proof and type QED. to finish. Confirm beside the heading checks every deduction. To display the result, type Theorem. on a new line and choose State in the right margin.',
      'Argument 1 (Identity).\nAssume x, P(x).\nConclude P(x).\nQED.','Argument: title. premise deduction'],
     ['Argument … (inside a theory)',
      'Inside a theory, an Argument heading opens a local argument with a dotted number. QED returns its result to the parent. You can later identify this block in a “Proof of” line.',

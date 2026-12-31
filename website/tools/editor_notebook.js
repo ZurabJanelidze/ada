@@ -1459,7 +1459,7 @@ class Notebook{
      edit.bareProof=true;
    if(!nbOpener.test(text))edit.bareProof=false;
    const role=edit.bareProof?'deductions':edit.paragraphMode;
-   const entry=edit.field?null:nbEntry(text,edit.context,edit.original,role);
+   const entry=edit.field?null:nbEntry(text,edit.context,edit.original,role,true);
    edit.node.dataset.kind=entry?.kind||edit.field;
    edit.node.dataset.category=entry?.category||'comment';
    edit.prefixLength=entry?.prefix?.length||0;
@@ -1812,15 +1812,16 @@ class Notebook{
  }
  // A separate heading and a Proof. typed directly in a paragraph open
  // the same editable pair, with the caret just after the opening square.
- openProof(edit,heading,tail=''){
+ openProof(edit,heading,tail='',emptyLine=null){
    const opening='Proof. ';
    const body=tail.trimStart().replace(/(?:^|\s)QED\.\s*$/,'').trimEnd();
    const pair=opening+(body?body+' ':'')+'QED.';
    if(heading!=null){
      const line=this.doc.line(edit.key+1);
      this.finish(false);
-     this.writeParagraph(line,heading+'\n'+pair,heading.length+1+opening.length);
-     this.start(edit.key+1,opening.length);this.refresh();return true
+     if(emptyLine)this.writeParagraph(emptyLine,pair,opening.length);
+     else this.writeParagraph(line,heading+'\n'+pair,heading.length+1+opening.length);
+     this.start(emptyLine?emptyLine.number-1:edit.key+1,opening.length);this.refresh();return true
    }
    edit.context.explicitOpener=edit.context.inside=true;
    edit.context.opening=false;
@@ -2226,12 +2227,26 @@ class Notebook{
    }
    // The heading names the argument. Reuse the proof editor, including
    // its protected opening and closing marks, on the following line.
-   if(!edit.context.explicitComment&&!edit.local&&!['raw','latex','expressions'].includes(edit.paragraphMode)&&
-      /^\s*Argument\b.*\.\s*$/i.test(value)&&
-      nbSelection(edit.node).every(at=>at===value.length)){
+   // The parsed heading owns Enter even if the caret is before trailing
+   // spaces or the user has selected a mode for their next insertion.
+   const [anchor,head]=nbSelection(edit.node);
+   if(!edit.context.explicitComment&&anchor===head&&/^\s*Argument\b.*\.\s*$/i.test(value)&&
+      head>=value.trimEnd().length){
      this.flushTyping();
-     const key=edit.key,line=this.doc.line(key+1),row=structure(this.doc).rows[key];
+     const key=edit.key,line=this.doc.line(key+1);
+     if(nbArgumentDraft(line.text)){
+       const heading=value.trimEnd();
+       if(sourceHeading(heading)?.end===heading.length)return this.openProof(edit,heading)
+     }
+     const row=structure(this.doc).rows[key];
      if(row.argumentHeading){
+       // A saved empty body may have just one of its boundary commands.
+       // Reuse that line, leaving any actual deductions untouched.
+       if(row.end>key&&!row.argumentBody?.closed){
+         const last=this.doc.line(row.end+1);
+         if(/^\s*(?:Proof|QED)\.\s*$/i.test(last.text)&&!this.doc.sliceString(line.to,last.from).trim())
+           return this.openProof(edit,line.text,'',last)
+       }
        if(row.argumentBody){
          const start=nbFirstProofRow(row.argumentBody)??row.argumentBody.start;
          this.start(start,0);

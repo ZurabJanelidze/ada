@@ -61,7 +61,7 @@ function nbProseLine(line){
  if(/^ *#/.test(line))return !clusterMarker(line)&&!/^ *#+\s*@(?:use|imports|displays|cover|rule|proofs)\b/i.test(line);
  if(!tabComment.test(line))return false;
  const text=line.trim();
- if(!text||nbOpener.test(text)||nbDisplayBody(text)!==null)return false;
+ if(!text||nbOpener.test(text)||nbArgumentDraft(line)||nbDisplayBody(text)!==null)return false;
  return !/^(?:\$\$[\s\S]*\$\$|\$[^$]*\$|\\\[[\s\S]*\\\]|\\\([\s\S]*\\\))[.,;]?$/.test(text)
 }
 // Only prose can acquire quotation marks. In particular quoted Xy-pic
@@ -201,6 +201,11 @@ const nbExtraProofSpace=/^([ \t]*Proof\.)[ \t\u00a0]{2,}/i;
 // draft. A # comment quoting exactly the same words is ordinary prose.
 function nbProofDraft(line){
  return tabComment.test(line)&&nbOpener.test(line)
+}
+// A tab keeps a draft out of numbering and proof scope, including after
+// reopening the notebook. A leading # still means ordinary commentary.
+function nbArgumentDraft(line){
+ return tabComment.test(line)&&/^\s*Argument\b/i.test(line)
 }
 function nbFollowsResult(rows,i,hidden){
  for(let j=i-1;j>=0;j--){
@@ -372,8 +377,8 @@ function nbIsExpression(text,context={}){
 function nbClassify(text,context={},original='',mode='auto'){
  return nbEntry(text,context,original,mode).category
 }
-function nbEntry(text,context={},original='',mode='auto'){
- const entry=nbParagraphEntry(text,context,original,mode);
+function nbEntry(text,context={},original='',mode='auto',live=false){
+ const entry=nbParagraphEntry(text,context,original,mode,live);
  // A blank line needs no extra stored text until a word is typed.
  // Attach the override to this paragraph only, after its comment prefix.
  if(context.flushLeft&&entry.line.trim()&&['proof','comment'].includes(entry.kind)&&
@@ -383,7 +388,7 @@ function nbEntry(text,context={},original='',mode='auto'){
  }
  return entry
 }
-function nbParagraphEntry(text,context,original,mode){
+function nbParagraphEntry(text,context,original,mode,live){
  if(nbLeadingHash.test(original)&&text.startsWith('#'))
    return {line:'\t'+text,kind:'comment',category:'comment',prefix:''};
  if(context.explicitComment){
@@ -424,6 +429,10 @@ function nbParagraphEntry(text,context,original,mode){
  const existingBare=original.trim()&&!isComment(original)&&!previous;
  const protectedLead=previous&&first&&!display&&!tabComment.test(original)&&(
    first.cmd&&previous.cmd===first.cmd||previous.prefix===first.prefix||previous.heading&&first.heading);
+ // Only stage a new heading during single-line editing. A pasted block
+ // and an existing argument already have their own proof boundaries.
+ if(live&&first?.cmd==='argument'&&!inside&&!protectedLead)
+   return result('\t'+text,'comment','sections',first.prefix);
  // A preference changed while filling a statement or a deduction must
  // never convert the surrounding command to a comment or a new assertion.
  const preference=protectedLead||first?.labelled||context.opening||first?.cmd==='qed'?'auto':mode;

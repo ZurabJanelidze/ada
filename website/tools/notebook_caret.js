@@ -126,6 +126,10 @@ function nbAlign(chars,ink){
  const a=chars.map(c=>normal(c.s)),b=ink.map(c=>normal(c.s));
  const pairs=[];
  let i=0,j=0,n=a.length,m=b.length;
+ // A shortened number can make the entire printed heading look like
+ // a prefix: "Argument 1." on paper, "Argument 1.1." in the manuscript.
+ // Reserve the final stop before matching any internal numbering dots.
+ if(a[n-1]==='.'&&b[m-1]==='.'){n--;m--}
  while(i<n&&j<m&&a[i]===b[j])pairs.push([i++,j++]);
  while(i<n&&j<m&&a[n-1]===b[m-1]){n--;m--}
  // Use bounded alignment for transformed runs. In very long paragraphs,
