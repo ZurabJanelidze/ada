@@ -201,7 +201,7 @@ function fitchControls(page,proof,view,group,scope,entries,range){
          (python?'# ':'')+(step.comment?step.raw:'No translation available for this line.'));
        const prefix=filter==='visible'&&map?.before.get(step);
        if(prefix)code=prefix+'\n'+code;
-       show(box,code,reason&&!impliedConclusion?justification(e):'')
+       show(box,code,reason&&!impliedConclusion?justification(e.owner||e):'')
      }
      if(implied){
        implied.hidden=filter==='visible';

@@ -72,7 +72,8 @@ function fitchInterpretation(entry,r,verdict){
  const {box,step,reading}=entry;
  box.dataset.origin=reading.hidden?'ada':'user';
  leoFitchInk(entry,r);
- fitchLineStatus(box,step,r,verdict);
+ fitchLineStatus(box,entry.owner?.step||step,r,verdict);
+ if(entry.owner)return;
  // A standalone instruction and its checked result share a single address.
  // Keep the instruction visible even if the worker could not derive a result.
  const conclusion=step.compound?.implicitConclusion&&!step.argumentContinuation&&

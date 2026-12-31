@@ -52,16 +52,26 @@ def install(html, once):
    }
    const depth=depthOf(step);""")
     change('   entries.push({box,panel,step,at})',"""   const reading=group.numbered?{}:fitchReading(meta,scope,step);
-   entries.push({box,panel,step,at,reading})""")
+   // A wrapped deduction keeps its own ink on each line, but one justification.
+   const prior=entries.at(-1);
+   const owner=step.argumentContinuation&&prior?.step.n===step.n?(prior.owner||prior):null;
+   entries.push({box,panel,step,at,reading,owner})""")
     change("   const matches=lastResult?.meta[group.start]?.paragraph===group;",
            """   const matches=group.numbered?lastResult?.meta===meta:lastResult?.meta[group.start]?.paragraph===group;""")
     change("     for(const {step,result} of latest[j]?.steps||[])results.set(step.n,result)",
            """     if(group.numbered)results.set(meta[j].n,latest[j]);
-     else for(const {step,result} of latest[j]?.steps||[])results.set(step.n,result)""")
+     else for(const {step,result} of latest[j]?.steps||[]){
+       // A continuation shares its first line's number. Its idle placeholder
+       // must never replace the checker's result, including a failed check.
+       if(!step.argumentContinuation&&step.argumentMarker!=='header')results.set(step.n,result)
+     }""")
+    change("   const verdict=latest?.[group.claim]?.verdict||editor.state.field(theoremBadges).verdicts[group.claim];",
+           """   const verdict=group.argumentHead!=null?checkedArgument(group,badgeView(view.state.doc)):
+     latest?.[group.claim]?.verdict||editor.state.field(theoremBadges).verdicts[group.claim];""")
     change("""   for(const {box,panel,step,at} of entries){
      const r=results.get(step.n);""","""   savedReading?.(results,verdict);
    for(const entry of entries){
-     const {box,panel,step,at}=entry;
+     const {box,panel}=entry,{step,at}=entry.owner||entry;
      const r=results.get(step.n);
      fitchInterpretation(entry,r,verdict);""")
     change("     box.classList.toggle('invalid',!!r&&['miss','error'].includes(r.status)||step.cmd==='qed'&&verdict?.state==='invalid');", "")
@@ -79,6 +89,9 @@ def install(html, once):
    explain('Subproof conclusion','Closes the subproof'+range+' and discharges its local assumptions.')""")
     change('function fitchReason(panel,group,scope,step,at,results,verdict){',
            'function fitchReason(panel,group,scope,step,at,results,verdict,brief=false){')
+    change("status==='confirmed'?'The argument proves '+resultLabel(scope[group.claim])+'.':",
+           """status==='confirmed'?
+     (group.argumentHead!=null?'All deductions in this argument are confirmed.':'The argument proves '+resultLabel(scope[group.claim])+'.'):""")
     anchor = " }else if(step.cmd==='qed'){\n   const status=verdict?.state,invalid=status==='invalid';"
     change(anchor, """ }else if(step.compound?.definition){
    explain('Local theorem-definition','Introduces a fresh formulator by a checked equality within this argument.')

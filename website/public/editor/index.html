@@ -149863,7 +149863,8 @@ function fitchReason(panel,group,scope,step,at,results,verdict,brief=false){
  }else if(step.cmd==='qed'){
    const status=verdict?.state,invalid=status==='invalid';
    const closure=step.unwind?'Closes '+step.unwind+' open subproof'+(step.unwind===1?'':'s')+'. ':'';
-   const outcome=invalid?proofStepMessage(scope,verdict.message):status==='confirmed'?'The argument proves '+resultLabel(scope[group.claim])+'.':
+   const outcome=invalid?proofStepMessage(scope,verdict.message):status==='confirmed'?
+     (group.argumentHead!=null?'All deductions in this argument are confirmed.':'The argument proves '+resultLabel(scope[group.claim])+'.'):
      last?'The last conclusion is on '+num(last)+'.':'The argument ends here.';
    explain(invalid?'Proof invalid':'End of proof',closure+outcome,invalid?'invalid':'')
  }else if(step.namedProof){
@@ -150359,7 +150360,7 @@ function fitchControls(page,proof,view,group,scope,entries,range){
          (python?'# ':'')+(step.comment?step.raw:'No translation available for this line.'));
        const prefix=filter==='visible'&&map?.before.get(step);
        if(prefix)code=prefix+'\n'+code;
-       show(box,code,reason&&!impliedConclusion?justification(e):'')
+       show(box,code,reason&&!impliedConclusion?justification(e.owner||e):'')
      }
      if(implied){
        implied.hidden=filter==='visible';
@@ -150661,7 +150662,8 @@ function fitchInterpretation(entry,r,verdict){
  const {box,step,reading}=entry;
  box.dataset.origin=reading.hidden?'ada':'user';
  leoFitchInk(entry,r);
- fitchLineStatus(box,step,r,verdict);
+ fitchLineStatus(box,entry.owner?.step||step,r,verdict);
+ if(entry.owner)return;
  // A standalone instruction and its checked result share a single address.
  // Keep the instruction visible even if the worker could not derive a result.
  const conclusion=step.compound?.implicitConclusion&&!step.argumentContinuation&&
@@ -150966,7 +150968,10 @@ function buildFitch(view,group,pos,range){
    head.append(icon('chevron-right'),fitchText(scope,step),label);
    box.append(head,panel);scopes.at(-1).append(box);
    const reading=group.numbered?{}:fitchReading(meta,scope,step);
-   entries.push({box,panel,step,at,reading})
+   // A wrapped deduction keeps its own ink on each line, but one justification.
+   const prior=entries.at(-1);
+   const owner=step.argumentContinuation&&prior?.step.n===step.n?(prior.owner||prior):null;
+   entries.push({box,panel,step,at,reading,owner})
  }
  const controls=leoArgumentInput()?fitchControls(page,proof,view,group,scope,entries,range):null;
  const savedReading=controls&&fitchSavedReading(view,group,range,page,entries,refresh);
@@ -150975,14 +150980,19 @@ function buildFitch(view,group,pos,range){
    const latest=matches?lastResult.rows:null,results=new Map();
    if(latest)for(let j=group.start;j<=group.end;j++){
      if(group.numbered)results.set(meta[j].n,latest[j]);
-     else for(const {step,result} of latest[j]?.steps||[])results.set(step.n,result)
+     else for(const {step,result} of latest[j]?.steps||[]){
+       // A continuation shares its first line's number. Its idle placeholder
+       // must never replace the checker's result, including a failed check.
+       if(!step.argumentContinuation&&step.argumentMarker!=='header')results.set(step.n,result)
+     }
    }
-   const verdict=latest?.[group.claim]?.verdict||editor.state.field(theoremBadges).verdicts[group.claim];
+   const verdict=group.argumentHead!=null?checkedArgument(group,badgeView(view.state.doc)):
+     latest?.[group.claim]?.verdict||editor.state.field(theoremBadges).verdicts[group.claim];
    state.textContent=!group.closed?'In progress':verdict?proofBadgeLabels[verdict.state]:latest?'':'Not checked';
    state.className='fitchStatus '+(verdict?.state||'');
    savedReading?.(results,verdict);
    for(const entry of entries){
-     const {box,panel,step,at}=entry;
+     const {box,panel}=entry,{step,at}=entry.owner||entry;
      const r=results.get(step.n);
      fitchInterpretation(entry,r,verdict);
 

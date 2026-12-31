@@ -156,4 +156,54 @@ const panels=all('#editor .fitchPage');
 origins(entries(panels[0]),outer);
 origins(entries(panels[2]),implicit);
 assert(view.state.doc.toString()===original,'Switching to Source changed the manuscript');
-return {outer:true,nested:true,innermost:true,filledOnly:true,pending:true,note:true,confirmed:true,invalid:true,details:true,origins:true,search:true}
+
+// The two physical lines of a deduction have one checker address. The
+// continuation must not erase either a failed check or a later success.
+const wrong='[[[[]]:[[[]]]][[]]:[[]]]',correct='[[[[]]:[[[]]]][[]]:[[[]]]]';
+const argument=end=>[
+ 'Theory 1 (Split conclusion).','Argument 1.1.',
+ 'Proof. \\+ Assume [[[]]:[[[]]]] and [[]]. Then [[[]]]. \\- This proves',
+ '  '+end+'. QED.'
+].join('\n');
+const split=new DataTransfer();
+split.items.add(new File(['// @displays v1 '+JSON.stringify(settings)+'\n'+argument(wrong)],'Split.ada',{type:'text/plain'}));
+upload.files=split.files;await upload.onchange({target:upload});await until(idle);
+mode.value='notebook';mode.dispatchEvent(new Event('change'));
+const margin=()=>q('.nbRight[data-line="2"] .nbVerdict');
+async function checkSplit(end,state){
+ await until(()=>idle()&&margin()?.textContent==='Confirm');
+ margin().click();
+ await until(()=>idle()&&margin()?.dataset.state===state,30000);
+ const rows=await inspect('ProofStart',0);
+ const parts=rows.filter(r=>r.text==='This proves'||r.text===end+'.');
+ assert(parts.length===2&&parts.every(r=>r.state===state),'Wrong split conclusion status '+rows.map(r=>r.text+' '+r.state));
+ assert(q(page+' .fitchStatus').classList.contains(state),'Argument verdict missing in Fitch');
+ if(state==='confirmed'){
+   assert(rows.every(r=>r.state==='confirmed'),'Unexpected unchecked step');
+   q(page+' .fitchReasonToggle').click();
+   const reasons=parts.map(r=>r.step.querySelector('.fitchReasonText').textContent);
+   assert(reasons[0]&&reasons[0]===reasons[1],'Continuation cited itself '+reasons);
+   const end=rows.find(r=>r.text==='QED.').step;
+   end.querySelector('summary').click();
+   await until(()=>end.querySelector('.fitchExplanation')?.textContent.includes('deductions'));
+ }
+ for(const {step} of parts){
+   step.querySelector('summary').click();
+   await until(()=>step.querySelector('.fitchRule'));
+   const rule=step.querySelector('.fitchRule');
+   assert(state==='invalid'?rule.classList.contains('invalid'):rule.textContent==='Citation',
+     'Missing checked justification '+rule.textContent)
+ }
+ q(dialog+' .leoFitchClose').click();await until(()=>!q('.leoFitchDialog'));
+ assert(view.state.doc.toString()===argument(end),'Fitch changed the argument')
+}
+await checkSplit(wrong,'invalid');
+q('.nbHit[data-line="4"]').click();
+await until(()=>q('.nbType')?.dataset.line==='4'&&document.activeElement===q('.nbType'));
+const field=q('.nbType'),start=field.textContent.indexOf(wrong);
+assert(start>=0,'Missing conclusion in Notebook');
+getSelection().setBaseAndExtent(field.firstChild,start,field.firstChild,start+wrong.length);
+assert(document.execCommand('insertText',false,correct),'Could not correct the conclusion');
+field.blur();await until(()=>!q('.nbType')&&view.state.doc.toString()===argument(correct));
+await checkSplit(correct,'confirmed');
+return {outer:true,nested:true,innermost:true,filledOnly:true,pending:true,note:true,confirmed:true,invalid:true,details:true,origins:true,search:true,split:true,rechecked:true}
