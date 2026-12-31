@@ -79,6 +79,42 @@ test('only the owner can restore private confirmations across sessions, independ
   assert.ok(!JSON.stringify(draft).includes(data.entries[0][0]));
 });
 
+test('a v62 closure application is accepted only with its own kernel and certificate',async t=>{
+  const {data,get,put}=await workspace(t);
+  const current=structuredClone(data);
+  current.kernel='62';current.version=checkerVersion('62');
+  current.entries[0][1].receipt.code[3]='proof_5.end()\ntheory.conclude(proof_5, apply=True)';
+  assert.deepEqual(await put(current),{count:1});
+  assert.deepEqual((await get('62')).entries,current.entries);
+  assert.deepEqual((await get('61')).entries,[]);
+  await put({...current,kernel:'61',version:checkerVersion('61')},422);
+  assert.deepEqual((await get('62')).entries,current.entries);
+});
+
+test('empty assumptions survive v63 receipts without becoming v62 confirmations',async t=>{
+  const raw=source().replace('Theorem 1.3. Q(a).\nConclude',
+    'Theorem 1.3. [:[Q[a]]].\nProof. Assume nothing. Conclude');
+  const {data,get,put}=await workspace(t,raw);
+  const current=structuredClone(data);
+  current.kernel='63';current.version=checkerVersion('63');
+  const value='[:[Q[a]]]', status='ok', {receipt}=current.entries[0][1];
+  receipt.commands[0][1]='Theorem '+value;
+  receipt.commands.splice(2,2,['5.1.0','Proof'],['5.1','Assume nothing'],
+    ['5.2','Conclude Q(a)'],['5.3.1','QED'],['5.3','QED']);
+  for(const i of [0,1,3])receipt.rows[i].value=value;
+  receipt.rows.splice(2,1,{kind:'proof',value,status},{kind:'assume',value:'',status},
+    {kind:'conclude',value:'[Q[a]]',status},{kind:'qed',value,status});
+  receipt.code[0]="claim_4 = '[:[Q[a]]]'";
+  receipt.code.splice(2,1,"proof_5_1_0 = ada.argument(proof_5, theme='fitch', auto_declare=True)",
+    "proof_5_1_0.assume('')","proof_5_1_0.restate('[Q[a]]')",
+    "proof_5_1_0.end()\nproof_5.conclude(proof_5_1_0)");
+  assert.deepEqual(await put(current),{count:1});
+  assert.deepEqual((await get('63')).entries,current.entries);
+  assert.deepEqual((await get('62')).entries,[]);
+  await put({...current,version:checkerVersion('62')},409);
+  assert.deepEqual((await get('63')).entries,current.entries);
+});
+
 test('the private cache neither satisfies the publication report nor appears in public results',async t=>{
   const {call,cookie,id,put,data}=await workspace(t);
   await put();

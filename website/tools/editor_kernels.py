@@ -1,11 +1,41 @@
 """Bundle the interactive kernels and separate incompatible replay caches."""
-from base64 import b64encode
 from pathlib import Path
-import json
-import zlib
 
 from build_reader import once
 from check_editions import KERNELS
+
+
+def _kernel_help(html):
+    # Both editors can change kernels without a reload. Read the selection
+    # when showing a hint, opening the guide or copying a dictionary entry.
+    html = once(html, "const truthDetail=",
+                "const truthDetail=kernelVersion==='63'?"
+                "'[:] is the inference with no premises and no conclusions.':")
+    html = once(html, "Write <code>Truth</code> with a capital T for <code>[:[x]]</code>. ",
+                "Write <code>Truth</code> with a capital T for "
+                "${kernelVersion==='63'?'<code>[:]</code>. To prove it, write "
+                "<code>Assume nothing. Conclude nothing.</code>':'<code>[:[x]]</code>. ")
+    html = once(html, "example <code>[:[x₀]]</code>. Both",
+                "example <code>[:[x₀]]</code>.'} Both")
+    html = once(html, "<code>Truth</code><code>There exists x</code>",
+                "<code>Truth</code><code>${kernelVersion==='63'?'[:]':'There exists x'}</code>")
+    html = once(html, '''"title": "Truth by existence",
+        "src": "Truth",
+        "out": "[:[x]]",
+        "why": "The inference has one fresh output and no premise. If x is in use the editor chooses another name. The spelling «True» still has the same meaning as «true».",''',
+                '''get title(){return kernelVersion==='63'?'Truth with empty blocks':'Truth by existence'},
+        "src": "Truth",
+        get out(){return kernelVersion==='63'?'[:]':'[:[x]]'},
+        get why(){return kernelVersion==='63'?
+          'The inference has no premises and no conclusions. Prove it with «Assume nothing. Conclude nothing.»':
+          'The inference has one fresh output and no premise. If x is in use the editor chooses another name. The spelling «True» still has the same meaning as «true».'},''')
+    html = once(html, '"keys": " Truth existence fresh"',
+                "get keys(){return kernelVersion==='63'?'Truth nothing empty':'Truth existence fresh'}")
+    html = once(html, 'The root has zero or more values before a single colon and at least one after.',
+                'A single colon separates premises from conclusions. The premises may be empty. '
+                'From v63 the conclusions may also be empty, as in «[[P[a]]:]» and «[:]».')
+    return once(html, 'Each marker governs a nonempty run of values.',
+                'From v63 «!» and «:» can each mark an empty block. Other markers require a value.')
 
 
 def kernel_picker(html):
@@ -13,7 +43,6 @@ def kernel_picker(html):
     # Use the actual archived editor kernel, including its definition checks.
     # This remains the default for historical publications.
     tag = '<script id="ada-source" type="text/plain">'
-    sources = {'53': html.split(tag, 1)[1].split('</script>', 1)[0]}
     for version in KERNELS[1:]:
         path = tools.parent / f'src/editor/ada_v{version}.py'
         source = path.read_text(encoding='utf-8')
@@ -21,17 +50,23 @@ def kernel_picker(html):
         if f'__version__ = "{version}"' not in source.splitlines() or any(
                 marker in source.lower() for marker in ('<script', '</script')):
             raise ValueError(f'Expected an embeddable ada.py v{version} in {path.name}.')
-        sources[version] = source
         html = once(html, tag, f'<script id="ada-source-v{version}" type="text/plain">{source}</script>\n' + tag)
 
-    # An editable Python export carries its own offline runtime. Derive the
-    # compressed payload directly from the same source sent to the workers.
-    payloads = {version: b64encode(zlib.compress(source.encode('utf-8'), 9)).decode('ascii')
-                for version, source in sources.items()}
+    # Keep a single copy of each kernel inside the 25 MiB website asset.
+    # Only an explicit Python export compresses the selected offline runtime.
     start = html.index('// Only the editor\'s own two fixed runtime modules are bundled.')
     end = html.index('function pythonTheoryFile(){', start)
-    html = html[:start] + 'const pythonRuntime=' + json.dumps(payloads) + ';\n' + html[end:]
-    html = once(html, 'pythonRuntime[name].match(', 'pythonRuntime[kernelVersion].match(')
+    html = html[:start] + """async function pythonRuntime(source){
+ const stream=new Blob([source]).stream().pipeThrough(new CompressionStream('deflate'));
+ const bytes=new Uint8Array(await new Response(stream).arrayBuffer());
+ let data='';
+ for(let i=0;i<bytes.length;i+=16384)data+=String.fromCharCode(...bytes.subarray(i,i+16384));
+ return btoa(data)
+}
+async """ + html[end:]
+    html = once(html, 'pythonRuntime[name].match(', '(await pythonRuntime(kernelSource())).match(')
+    html = once(html, 'function exportPython(){', 'async function exportPython(){')
+    html = once(html, 'const file=pythonTheoryFile();', 'const file=await pythonTheoryFile();')
     html = once(html, "'# Bundled ADA runtime from the editor.'",
                 "'# Bundled ada.py v'+kernelVersion+' from the editor.'")
 
@@ -41,17 +76,17 @@ def kernel_picker(html):
     html = once(html, "'proofOptions','Proof',[", "'proofOptions','Proof',[kernelControl(),")
     html = once(html, " $('#searchEngine').disabled=flag;",
                 " if($('#proofKernel'))$('#proofKernel').disabled=flag||!!publicationKernel;\n $('#searchEngine').disabled=flag;")
-    html = once(html, 'includes ada.py version 53.', 'includes ada.py versions 53, 54, 55, 57, 58, 59, 60 and 61.')
+    html = once(html, 'includes ada.py version 53.', 'includes ada.py versions 53, 54, 55, 57, 58, 59, 60, 61, 62 and 63.')
     html = once(html, 'Editor version 133. ADA 53 by', "Editor version 133. ADA '+kernelVersion+' by")
     html = once(html, 'Open or download the source files used by this editor.',
                 'The ada.py download uses the kernel selected in the Proof menu.')
 
-    html = index_history(html)
+    html = _kernel_help(index_history(html))
 
     # Reject a snapshot from a different replay format even if it has the
     # same import plan. Unmarked public snapshots are v53-compatible.
     html = once(html, "        cache.import_snapshot=data.get('snapshot')",
-                """        family=ada.__version__ if getattr(ada, '__version__', None) in ('55','57','58','59','60','61') else '53'
+                """        family=ada.__version__ if getattr(ada, '__version__', None) in ('55','57','58','59','60','61','62','63') else '53'
         snapshot=data.get('snapshot')
         cache.import_snapshot=(snapshot if isinstance(snapshot, dict)
                                and snapshot.get('kernel', '53')==family else None)""")

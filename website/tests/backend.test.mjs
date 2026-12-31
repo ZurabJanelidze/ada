@@ -256,7 +256,7 @@ test('Publish binds the checker, report and Python ZIP to the selected kernel wi
   assert.equal(first.kernel,'53');
   assert.equal(original.checker_version,checker.kernels['53']);
   let current=draft;
-  for (const kernel of ['55','54','53','57','58','59','60','61']){
+  for (const kernel of ['55','54','53','57','58','59','60','61','62','63']){
     current=(await call('drafts/'+current.id,{cookie,method:'PUT',
       data:{...current,raw:current.raw+'# Revision '+kernel+'\n'}})).draft;
     const version=checker.kernels[kernel];
@@ -272,7 +272,7 @@ test('Publish binds the checker, report and Python ZIP to the selected kernel wi
   }
   const history=(await call('publications?history=1')).publications;
   assert.deepEqual(Object.fromEntries(history.map(p=>[p.version,p.kernel])),
-    {v1:'53',v2:'55',v3:'54',v4:'53',v5:'57',v6:'58',v7:'59',v8:'60',v9:'61'});
+    {v1:'53',v2:'55',v3:'54',v4:'53',v5:'57',v6:'58',v7:'59',v8:'60',v9:'61',v10:'62',v11:'63'});
   assert.deepEqual((await call('publications/'+first.id)).publication.proofStats,first.proofStats);
 });
 
@@ -281,6 +281,10 @@ test('an invalid checker or Python kernel cannot consume an edition',async t=>{
   const cookie=await register(),draft=await save(cookie);
   const current=checker.kernels['55'];
   for (const [proof,python] of [
+    [{kernel:'63',version:checker.kernels['62']},{kernel:'63'}],
+    [{kernel:'63',version:checker.kernels['63']},{kernel:'62'}],
+    [{kernel:'62',version:checker.kernels['61']},{kernel:'62'}],
+    [{kernel:'62',version:checker.kernels['62']},{kernel:'61'}],
     [{kernel:'61',version:checker.kernels['60']},{kernel:'61'}],
     [{kernel:'61',version:checker.kernels['61']},{kernel:'60'}],
     [{kernel:'60',version:checker.kernels['59']},{kernel:'60'}],

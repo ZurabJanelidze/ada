@@ -20,7 +20,7 @@ VERIFICATION = (
     "public/assets/python-export.js", "public/assets/checker-version.js",
     "public/assets/python-export-v54.js", "public/assets/python-export-v55.js",
     "public/assets/python-export-v57.js", "public/assets/python-export-v58.js",
-    "public/assets/python-export-v59.js", "public/assets/python-export-v60.js", "public/assets/python-export-v61.js",
+    "public/assets/python-export-v59.js", "public/assets/python-export-v60.js", "public/assets/python-export-v61.js", "public/assets/python-export-v62.js", "public/assets/python-export-v63.js",
     "worker/checker.json", "worker/runtime.json", "worker/kernel-sources.json", "worker/declarations.mjs",
 )
 
@@ -63,12 +63,16 @@ class Boundaries(unittest.TestCase):
             for name in ("tools", "src"):
                 shutil.copytree(ROOT / name, site / name, ignore=shutil.ignore_patterns("__pycache__"))
             (site / "worker").mkdir()
-            for name in ("index.mjs", "proof-origins.mjs", "milo-model.mjs"):
+            for name in ("index.mjs", "proof-origins.mjs", "milo-model.mjs", "extend.mjs"):
                 shutil.copyfile(ROOT / "worker" / name, site / "worker" / name)
             assets = site / "public/assets"
             assets.mkdir(parents=True)
             (assets / "portraits").mkdir()
-            for name in ("ada-logo.png", "wordmark.css", "proof-badge.js", "ada-gem.js", "milo-storage.js", "portraits/ada.webp"):
+            for name in ("ada-logo.png", "wordmark.css", "proof-badge.js", "proof-badge.css",
+                         "milo-storage.js", "portraits/ada.webp", "katex.js", "site.css",
+                         "ada-theme.css", "ada-streams.js", "ada-face.js", "ada-hands.js",
+                         "ada-gem.js", "ada-motion.js", "colon-fit.js", "colon-fit.css",
+                         "argument-chart.css", "argument-chart.js", "argument-complexity.js"):
                 shutil.copyfile(ROOT / "public/assets" / name, assets / name)
 
             def build():
@@ -80,10 +84,10 @@ class Boundaries(unittest.TestCase):
                 self.assertEqual(expected, version)
                 versions = json.loads((site / "worker/checker.json").read_text())["kernels"]
                 self.assertEqual(versions["53"], version)
-                self.assertEqual(set(versions), {"53", "54", "55", "57", "58", "59", "60", "61"})
+                self.assertEqual(set(versions), {"53", "54", "55", "57", "58", "59", "60", "61", "62", "63"})
                 self.assertEqual(len(set(versions.values())), len(versions))
                 sources = json.loads((site / "worker/kernel-sources.json").read_text())
-                for k in ("54", "55", "57", "58", "59", "60", "61"):
+                for k in ("54", "55", "57", "58", "59", "60", "61", "62", "63"):
                     worker = (assets / f"python-export-v{k}.js").read_bytes()
                     digest = sha256((assets / "reader-model.js").read_bytes() + worker).hexdigest()
                     self.assertEqual(versions[k], digest)

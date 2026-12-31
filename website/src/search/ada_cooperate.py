@@ -34,7 +34,7 @@ def _open(scope):
         fixed = frozenset(leo._scope_tokens(scope.trial._fixed_tokens))
         goal = ada._freshen_local_groups(goals[0], fixed)
         before, after = ada._inference_parts(goal)
-        if before and after and not ada.contextTokens(after):
+        if (before or leo._EXPLICIT_EMPTY_ASSUMPTION) and after and not ada.contextTokens(after):
             child = ada.argument(scope.trial._branch(), theme='fitch', dialect='original')
             child.assume(before)
             return child, after, before

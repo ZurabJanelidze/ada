@@ -116,7 +116,7 @@ export async function pythonArchive(editions, replay, boolean=false, kernel='53'
     parts.push(btoa(binary));
   }
   // Imported modules are counted with their own editions in the catalogue.
-  return {parts,digest:await hash(bytes),deductions:countDeductions(bodies.at(-1)),kernel};
+  return {parts,digest:await hash(bytes),deductions:countDeductions(bodies.at(-1),kernel),kernel};
 }
 
 export async function archiveBytes(rows) {

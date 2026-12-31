@@ -64,7 +64,7 @@ async function expect(stage,visible,onDisk=visible){
  assert(states()===expected,stage+' changed status while saving');
  return copy
 }
-assert(picker.value==='61','Start in a fresh profile under kernel 61');
+assert(picker.value==='63','Start in a fresh profile under kernel 63');
 await open('// @displays v1 {"writer":"leo","enabled":true,"entries":[]}\n'+source);
 q('#run').click();await until(idle,30000);
 const saved=await expect('Run','cccc'),proof=record(saved);
@@ -79,9 +79,9 @@ try{
  await useKernel('60');
  await open(saved);
  const retained=await expect('Different kernel','rrrr','cccc');
- assert(q('#checkStatus').textContent.includes('Saved under ADA 61'),'Missing saved kernel explanation');
+ assert(q('#checkStatus').textContent.includes('Saved under ADA 63'),'Missing saved kernel explanation');
  assert(record(retained).checkContext===proof.checkContext,'Save replaced the original kernel');
- await useKernel('61');await expect('Original kernel','cccc');
+ await useKernel('63');await expect('Original kernel','cccc');
  await open(retained);await expect('Reopening the copy saved under 60','cccc');
 
  // Older exports can still be bound to their exact writer snapshot.

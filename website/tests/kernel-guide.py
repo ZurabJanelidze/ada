@@ -4,7 +4,7 @@ from pathlib import Path
 from unittest import TestCase, main
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src/editor"))
-import ada_v61 as ada
+import ada_v63 as ada
 
 
 PQ = ("P[]", "Q[]")
@@ -24,9 +24,11 @@ class KernelGuide(TestCase):
             self.assertTrue(ada.isExp(word), word)
         for word in ("][", "P[[a]"):
             self.assertFalse(ada.isExp(word), word)
-        for word in ("[x]:", "[x] : [y]", "[x]:[x]", "[P[x]]:[x]"):
+        for word in ("[x] : [y]", "[x]:[x]", "[P[x]]:[x]"):
             self.assertTrue(ada.isExp(word), word)
             self.assertFalse(ada.isInf(word), word)
+        for word in ("[x]:", ":", "[][]:", "!:"):
+            self.assertTrue(ada.isInf(word))
         self.assertTrue(ada.isInf(":[x][P[x]]"))
         self.assertTrue(ada.isArg("@[![a][P[a]]:[Q[a]]]"))
         self.assertTrue(ada.isArg(I))

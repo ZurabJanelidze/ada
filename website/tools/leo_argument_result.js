@@ -93,6 +93,10 @@ function writeArgumentResult(request,results){
  if(!title||!group?.closed||group.end>=key)return;
  const verdict=results[argumentHead]?.argumentVerdict;
  const last=results[group.end]?.steps?.findLast(s=>s.step.cmd==='qed'&&!s.step.argumentMarker)?.result;
+ if(verdict?.state==='confirmed'&&last?.status==='ok'&&!last.value){
+   blink('The argument is confirmed. Its result is the empty statement, so there is no theorem to state.');
+   return
+ }
  if(verdict?.state!=='confirmed'||!verifiedResult(last)||!last.value){
    blink(verdict?.message||'The argument was not confirmed. The heading is unchanged.');
    return

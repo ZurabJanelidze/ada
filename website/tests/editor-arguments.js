@@ -3,7 +3,7 @@ const get=id=>document.getElementById(id),find=s=>document.querySelector(s);
 const idle=()=>get('stopCompute').disabled;
 const assert=(ok,why)=>{if(!ok)throw Error(why)};
 await until(()=>get('proofKernel')&&find('.cm-content')&&idle(),30000);
-assert(get('proofKernel').value==='61','Expected v61');
+assert(get('proofKernel').value==='63','Expected v63');
 if(get('autoRecheck').getAttribute('aria-checked')==='true')get('autoRecheck').click();
 const sample=`Theory 1 (Arguments).
 Formulators 1.1. a, P(), Q(), R().

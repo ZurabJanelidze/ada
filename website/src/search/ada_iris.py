@@ -88,7 +88,8 @@ def _seq(xs):
 
 
 def _block(given, path, goals):
-    block = (('assume', _seq(given)),) + path + (('restate', _seq(goals)),)
+    intro = (('assume', _seq(given)),) if given or net._EXPLICIT_EMPTY_ASSUMPTION else ()
+    block = intro + path + (('restate', _seq(goals)),)
     return ('argument', block, None)
 
 
@@ -209,7 +210,7 @@ class _Planner:
     def introduce(self, facts, t, depth, trail):
         if rule(t):
             _, ps, hs, ws, gs = t
-            if ws or not gs or not (ps or hs):
+            if ws or not gs or not (ps or hs or net._EMPTY_PREMISE_INFERENCE):
                 return
             env = {p: self.fresh(p) for p in ps}
             inputs = tuple(env.values())
@@ -462,9 +463,8 @@ class _Planner:
                 if x in goals and all(y in paths for y in parts):
                     steps = net._r_merge(*(paths[y] for y in parts), steps)
                     if unpack:
-                        # A fresh unused parameter keeps the conclusion grouped
-                        # as one inference on closing the subargument.
-                        steps += (_block((self.fresh(),), (), parts),)
+                        intro = () if net._EMPTY_PREMISE_INFERENCE else (self.fresh(),)
+                        steps += (_block(intro, (), parts),)
                     steps += (_block((x,), (), (x,)), _abstract(pair, v, _imp((v,), (x,))),
                               _call(_imp((body,), (x,))))
                     paths.setdefault(x, steps)

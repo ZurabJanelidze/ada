@@ -34,7 +34,7 @@ const commandMath = [
     ['… or …','Give alternatives. In the default reading, derive a common result by establishing it in each case. A declared infix () or () can give the word its own meaning.','P(a) or Q(a) or S(a)','disjunction cases alternatives ∨'],
     ['… implies …','Write an implication with the premise first. By default this has the same reading as “If P(x) then Q(x)” under the given input. A declared infix can override the shortcut.','For any x, P(x) implies Q(x)','conditional implication ⇒'],
     ['… iff …','State both implications. Here each direction has the same input x. To use one direction, select it by name or component number. To prove the equivalence, establish both.','For any x, P(x) iff Q(x)','if and only if equivalence biconditional ⇔'],
-    ['Truth','Write Truth for “There exists x”. Its expansion is [:[x]]. If x is already pinned, the editor uses a fresh name such as x₀.','Truth','existence witness fresh output'],
+    ['Truth','In kernel 63, Truth means [:]. Prove it with “Assume nothing. Conclude nothing.” Earlier kernels use [:[x]] for Truth.','Truth','empty inference premises conclusion nothing'],
     ['true','Both true and True expand to the identity rule. For any R() and u, the premise R(u) gives R(u).','true','truth identity tautology'],
     ['false','The default expansion gives R(u) for arbitrary R() and u without a premise. A proof of false therefore supports any instance of this rule.','false','falsity contradiction absurdity explosion'],
     ['contradiction','A spelling of “false”. As a conclusion it requires evidence just like any other assertion.','If P(a) then contradiction','falsity absurdity negation'],

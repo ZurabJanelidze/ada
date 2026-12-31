@@ -74,7 +74,7 @@ test('new readings are independent of kernel version and legacy fields remain re
   assert.equal(current.saturationBadge,'S2');
   assert.equal(current.standard,undefined);
   assert.equal(current.freeSlots,undefined);
-  for(const kernel of ['53','54','55','57','58','59','60','61']){
+  for(const kernel of ['53','54','55','57','58','59','60','61','62','63']){
     const latest=structureReport({lines:[{at:0}],content:true,count:1},rows,kernel,true);
     assert.equal(latest.saturationBadge,'S2');
     assert.equal(latest.saturationKernel,kernel);

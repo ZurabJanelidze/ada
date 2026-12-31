@@ -9,7 +9,7 @@ function set(name,value){
  for(const type of ['input','change'])field.dispatchEvent(new Event(type,{bubbles:true}))
 }
 await until(()=>document.querySelector('.cm-content')&&idle());
-assert(id('proofKernel').value==='61','Expected v61');
+assert(id('proofKernel').value==='63','Expected v63');
 if(id('autoRecheck').getAttribute('aria-checked')==='true')id('autoRecheck').click();
 if(id('checkAfterSearch').getAttribute('aria-checked')!=='true')id('checkAfterSearch').click();
 

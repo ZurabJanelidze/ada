@@ -95,8 +95,8 @@ function archiveSources(bytes) {
 
 // Only extend the report for this exact independently verified ZIP. The
 // source, proof verdicts, checker version and archive identity stay intact.
-function formulatorSql(id,digest,source) {
-  const {formulators,theoremFormulators}=countFormulators(source);
+function formulatorSql(id,digest,source,kernel='53') {
+  const {formulators,theoremFormulators}=countFormulators(source,kernel);
   return `UPDATE publications AS p SET proof_stats=json_set(proof_stats,
       '$.formulators',${formulators},'$.theoremFormulators',${theoremFormulators})
     WHERE p.id=${quote(id)}
@@ -215,9 +215,10 @@ export async function refreshPublications({history,select,tmp,check,apply,log=co
     try {
       const bytes=await checkedArchive(select,id);
       if (!bytes) throw Error('Could not verify the stored Python ZIP.');
-      const sources=archiveSources(bytes),count=countDeductions(sources.at(-1));
+      const kernel=editions.get(id).kernel;
+      const sources=archiveSources(bytes),count=countDeductions(sources.at(-1),kernel);
       const digest=createHash('sha256').update(bytes).digest('hex');
-      updates.push(formulatorSql(id,digest,sources)+`UPDATE publication_python AS a SET deductions=${count}
+      updates.push(formulatorSql(id,digest,sources,kernel)+`UPDATE publication_python AS a SET deductions=${count}
         WHERE a.publication_id=${quote(id)} AND a.payload_hash='${digest}' AND a.deductions IS NULL
           AND EXISTS (SELECT 1 FROM publications p WHERE ${trustedArchive});`);
     } catch(error) {

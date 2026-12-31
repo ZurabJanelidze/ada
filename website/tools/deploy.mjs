@@ -257,7 +257,7 @@ function inspectSnapshot() {
       'tools/native_writer.py','tools/native_writer.js','tools/native_transcript.js',
       'tests/editor-native-writer.js','tests/writer-implications.test.mjs','tests/logic-convention.test.mjs','tests/editor-logic-convention.js',
       'public/assets/publication-export.js', 'public/assets/ada-logo.png',
-      'public/assets/python-export-v54.js', 'public/assets/python-export-v55.js', 'public/assets/python-export-v57.js', 'public/assets/python-export-v58.js', 'public/assets/python-export-v59.js', 'public/assets/python-export-v60.js', 'public/assets/python-export-v61.js',
+      'public/assets/python-export-v54.js', 'public/assets/python-export-v55.js', 'public/assets/python-export-v57.js', 'public/assets/python-export-v58.js', 'public/assets/python-export-v59.js', 'public/assets/python-export-v60.js', 'public/assets/python-export-v61.js', 'public/assets/python-export-v62.js', 'public/assets/python-export-v63.js',
       'public/assets/python-export.js', 'tools/build_python_export.py', 'tools/python_archive.py',
       'src/search/ada_search.py', 'src/search/ada_anna.py', 'src/search/ada_cole.py', 'src/search/ada_lisa.py',
       'src/search/ada_jake.py', 'src/search/ada_iris.py', 'src/search/ada_tess.py',
@@ -265,7 +265,9 @@ function inspectSnapshot() {
       'public/assets/iris-avatar.png', 'public/assets/portraits/iris.webp', 'public/assets/portraits/iris-sm.webp', 'public/assets/portraits/iris-smile.webp',
       'src/search/ada_saturation.py', 'src/search/ada_cooperate.py', 'tools/editor_cooperate.js', 'tools/build_search.py', 'tools/core_runtime.py',
       'tools/editor_engines.py', 'tools/editor_engines.css', 'tools/editor_timer.js',
-      'tools/editor_kernels.py', 'tools/editor_kernels.js', 'tools/editor_fresh_names.py', 'tools/editor_rewrite.py', 'src/editor/ada_v54.py', 'src/editor/ada_v55.py', 'src/editor/ada_v57.py', 'src/editor/ada_v58.py', 'src/editor/ada_v59.py', 'src/editor/ada_v60.py', 'src/editor/ada_v61.py', 'tests/goal_kernel_v61.py',
+      'tools/editor_kernels.py', 'tools/editor_kernels.js', 'tools/editor_fresh_names.py', 'tools/editor_rewrite.py', 'src/editor/ada_v54.py', 'src/editor/ada_v55.py', 'src/editor/ada_v57.py', 'src/editor/ada_v58.py', 'src/editor/ada_v59.py', 'src/editor/ada_v60.py', 'src/editor/ada_v61.py', 'src/editor/ada_v62.py', 'src/editor/ada_v63.py', 'tools/empty_assumption.py', 'tests/goal_kernel_v61.py', 'tests/closure_kernel_v62.py',
+      'tests/search_closure_v62.py', 'tests/editor_closure_v62.py', 'tests/editor-closure-v62.js',
+      'tests/closure_kernel_v63.py', 'tests/search_closure_v63.py', 'tests/editor_closure_v63.py', 'tests/editor-closure-v63.js',
       'tools/editor_lens.js', 'tools/editor_lens.css', 'src/editor/proof_lens.html',
       'tools/editor_discovery.py', 'tools/editor_discovery.js', 'tools/editor_discovery.css',
       'tools/editor_checks.py', 'tools/editor_checks.js', 'tools/editor_without_boolean.py',
@@ -340,7 +342,7 @@ function inspectSnapshot() {
     return bytes;
   };
   const model = checkAsset('reader-model');
-  for (const version of ['53','54','55','57','58','59','60','61']) {
+  for (const version of ['53','54','55','57','58','59','60','61','62','63']) {
     const legacy = version==='53';
     const tag = '<script id="ada-source-v'+version+'" type="text/plain">';
     const embedded = legacy ? core : editor.split(tag)[1]?.split('</script>')[0];

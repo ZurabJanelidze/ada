@@ -27,13 +27,20 @@ async function exercise(name,text,automatic){
  await click('Find proof');
  const written=source(),proof=written.slice(text.length).trim();
  check(written.startsWith(text+'\n')&&/\bQED(?:\s+[^.]+)?\.$/.test(proof),
-       'Find proof did not insert a proof for Truth');
+       'Find proof did not insert a proof for '+name);
  check(!/\bAxiom\b/i.test(proof),'Generated proof added an axiom');
+ if(name==='Test'||name==='Nested'){
+   check((proof.match(/\b(?:Assume|Suppose) nothing\./g)||[]).length===(name==='Nested'?2:1),
+         'Missing empty assumption in '+name);
+   check(proof.includes('Conclude nothing.')&&!proof.includes('Introduce '),
+         'Truth needs an empty conclusion');
+ }
+ if(name==='Raw')check(/\bQED \[w[₀-₉]+\]\.$/.test(proof),'Expected a raw witness selection');
  if(!automatic){
    check(badge()?.dataset.state==='unchecked','Expected the new proof to await confirmation');
    await click('Confirm')
  }
- check(badge()?.dataset.state==='confirmed','Failed to confirm Truth');
+ check(badge()?.dataset.state==='confirmed','Failed to confirm '+name);
  check(source()===written,'Checking changed the proof');
  return {name,automatic,engine:q('#searchEngine').value,proof,state:badge().dataset.state}
 }
@@ -41,6 +48,8 @@ toggle('#autoRecheck',false);
 toggle('#insertSteps',true);
 return [
  await exercise('Test','Theory 1 (Test).\nTheorem 1.1. Truth.',false),
+ await exercise('Nested','Theory 1 (Nested).\nTheorem 1.1. [:[:]].',false),
+ await exercise('Raw','Theory 1 (Raw).\nTheorem 1.1. [:[x]].',false),
  await exercise('Implication','Theory 1 (Implication).\nTheorem 1.1. Truth implies Truth.',true),
  await exercise('Pinned','Theory 1 (Pinned).\nFormulators 1.1. x, x₀.\nTheorem 1.2. Truth.',true)
 ];

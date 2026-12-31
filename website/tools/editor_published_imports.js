@@ -14,7 +14,7 @@ function completePublishedImport(p){
     report.confirmed!==report.theorems||typeof report.version!=='string'||
     !/^[a-f0-9]{64}$/.test(report.version))return false;
  const kernel=report.kernel??'53';
- if(!['53','54','55','57','58','59','60','61'].includes(kernel)||
+ if(!['53','54','55','57','58','59','60','61','62','63'].includes(kernel)||
     p.kernel!=null&&p.kernel!==kernel)return false;
  return report.provenance==='publisher'?report.complete===undefined||report.complete===true:
    report.provenance==='library'&&report.complete===true

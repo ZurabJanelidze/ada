@@ -4,9 +4,9 @@ const assert=(ok,msg)=>{if(!ok)throw Error(msg)};
 const idle=()=>get('stopCompute').disabled;
 await until(()=>get('proofKernel')&&find('.cm-content')&&idle());
 const picker=get('proofKernel'),preference='ada-proof-editor-kernel';
-const kernels={'53':get('ada-source').textContent,'54':get('ada-source-v54').textContent,'55':get('ada-source-v55').textContent,'57':get('ada-source-v57').textContent,'58':get('ada-source-v58').textContent,'59':get('ada-source-v59').textContent,'60':get('ada-source-v60').textContent,'61':get('ada-source-v61').textContent};
-assert(new Set(Object.values(kernels)).size===8&&picker.options.length===8,'Missing or identical kernels');
-assert(picker.value==='61'&&!picker.disabled&&picker.closest('#proofOptionsPanel'),'Wrong kernel default or menu');
+const kernels={'53':get('ada-source').textContent,'54':get('ada-source-v54').textContent,'55':get('ada-source-v55').textContent,'57':get('ada-source-v57').textContent,'58':get('ada-source-v58').textContent,'59':get('ada-source-v59').textContent,'60':get('ada-source-v60').textContent,'61':get('ada-source-v61').textContent,'62':get('ada-source-v62').textContent,'63':get('ada-source-v63').textContent};
+assert(new Set(Object.values(kernels)).size===10&&picker.options.length===10,'Missing or identical kernels');
+assert(picker.value==='63'&&!picker.disabled&&picker.closest('#proofOptionsPanel'),'Wrong kernel default or menu');
 const choose=(id,value)=>{
   const control=get(id);control.value=value;control.dispatchEvent(new Event('change',{bubbles:true}))
 };
@@ -62,22 +62,22 @@ try{
     ['searchEngine','streamEngine2'].every(id=>get(id).querySelector('option[value=tess]').disabled),
     'A pre-v60 kernel offered Tess');
   choose('streamEngine1','cole');
-  choose('proofKernel','61');
+  choose('proofKernel','63');
   assert(['searchEngine','streamEngine2'].every(id=>get(id).value==='tess'&&!get(id).selectedOptions[0].disabled)&&
     get('streamEngine1').value==='cole','Lost an engine preference across kernel switches');
   choose('searchEngine','leo');choose('streamEngine1','');choose('streamEngine2','anna');
   find('.proofBadge').click();
   assert(picker.disabled,'Kernel is unlocked during search');
   choose('proofKernel','53');
-  assert(picker.value==='61','Changed kernel during a search');
+  assert(picker.value==='63','Changed kernel during a search');
   await until(idle,50000);
-  assert(seen.filter(job=>job.team).length>=2&&seen.every(job=>job.version==='61'),'Search worker mismatch');
+  assert(seen.filter(job=>job.team).length>=2&&seen.every(job=>job.version==='63'),'Search worker mismatch');
   let original=view.state.doc,record=draft().proofs;
   assert(original.toString().includes('QED.')&&draft().proofs.generated.endsWith('1'),'Expected a generated proof');
-  await exported('61');
+  await exported('63');
   choose('languageMode','ada');
   await until(()=>find('.explicitExpression'),30000);
-  for(const version of ['53','54','55','57','58','59','60','61']){
+  for(const version of ['53','54','55','57','58','59','60','61','62','63']){
     const start=seen.length;
     choose('proofKernel',version);
     assert(!picker.disabled&&localStorage.getItem(preference)===version,'Kernel preference not saved');
@@ -100,7 +100,7 @@ try{
       'Unexpected worker kernel '+JSON.stringify(seen.slice(start)));
     assert(view.state.doc===original&&draft().proofs.codes.endsWith('c')&&draft().proofs.generated.endsWith('1'),
       'Proof or badge changed on replay');
-    assert(!!draft().proofs.checkContext===['55','57','58','59','60','61'].includes(version),'Missing kernel context');
+    assert(!!draft().proofs.checkContext===['55','57','58','59','60','61','62','63'].includes(version),'Missing kernel context');
     await exported(version);
     // The first proof is already checked. Generate another one from that
     // prefix, then switch again while the current worker has a warm cache.
@@ -109,7 +109,9 @@ try{
       version==='57'?'Theorem 1.9. Q(a) and P(a).':
       version==='58'?'Theorem 1.10. P(a) and R(a).':
       version==='59'?'Theorem 1.11. R(a) and P(a).':
-      version==='60'?'Theorem 1.12. P(a) and Q(a).':'Theorem 1.13. R(a) and P(a) and Q(a).';
+      version==='60'?'Theorem 1.12. P(a) and Q(a).':
+      version==='61'?'Theorem 1.13. R(a) and P(a) and Q(a).':
+      version==='62'?'Theorem 1.14. P(a) and Q(a) and R(a).':'Theorem 1.15. Q(a) and P(a) and R(a).';
     view.dispatch({changes:{from:original.length,insert:'\n'+next},userEvent:'input.type'});
     const lastBadge=()=>[...document.querySelectorAll('#editor .proofBadge')].at(-1);
     // A fresh claim is unchecked until the first pass. Either state

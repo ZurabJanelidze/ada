@@ -13,6 +13,7 @@ const proofs=[
 const upload=q('#upload'),files=new DataTransfer();
 files.items.add(new File([theory],'Witness.ada',{type:'text/plain'}));
 upload.files=files.files;await upload.onchange({target:upload});await until(idle);
+q('#languageMode').value='source';q('#languageMode').dispatchEvent(new Event('change'));await until(idle);
 function reset(text){
  view.dispatch({changes:{from:0,to:view.state.doc.length,insert:text},selection:{anchor:text.length}})
 }

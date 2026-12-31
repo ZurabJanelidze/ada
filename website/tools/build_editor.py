@@ -615,10 +615,10 @@ def build(editor, theories, output):
                         "\n" + launch + "\n}</script>")
     boot = "<script>startADAEditor(ADAEditorModules)</script>"
     html = replace_once(html, boot, f'<script type="application/json" id="library-editions">{data}</script>\n'
-                        f'<script src="../assets/checker-version.js?v=20"></script>\n'
-                        f'<script src="../assets/contexts.js?v=32"></script>\n'
-                        f'<script src="../assets/edition-stats.js?v=24"></script>\n'
-                        f'<script src="../assets/cloud-editor.js?v=57"></script>\n{boot}')
+                        f'<script src="../assets/checker-version.js?v=25"></script>\n'
+                        f'<script src="../assets/contexts.js?v=34"></script>\n'
+                        f'<script src="../assets/edition-stats.js?v=26"></script>\n'
+                        f'<script src="../assets/cloud-editor.js?v=59"></script>\n{boot}')
     html = style_pdf(style_latex(html, replace_once), replace_once)
     output.parent.mkdir(parents=True, exist_ok=True)
     if output.resolve() in {p.resolve() for p in [editor, *theories]}:
@@ -642,7 +642,7 @@ def build(editor, theories, output):
         for name in ('reader-model', 'publication-checker', *exports):
             digest = hashlib.sha256((SITE / 'public/assets' / (name+'.js')).read_bytes()).digest()
             integrity[name] = 'sha256-' + base64.b64encode(digest).decode('ascii')
-        html = replace_once(html, '<script src="../assets/checker-version.js?v=20"></script>',
+        html = replace_once(html, '<script src="../assets/checker-version.js?v=25"></script>',
                             f'<script>{version}window.adaCheckerIntegrity={json.dumps(integrity)};</script>')
     # Verification, publication and replay above all use the same standalone
     # source. Only the interactive editor receives the optional search module.

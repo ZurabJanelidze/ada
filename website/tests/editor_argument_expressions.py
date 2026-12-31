@@ -181,9 +181,9 @@ console.log(JSON.stringify({lines, numbers, source:rows.map(row=>row.line.text).
                     self.assertEqual(rows[2]['value'], '[P[]][p][Q[]][P[p]][Q[p]]')
                     self.assertEqual(rows[3]['value'], '[P[p]][Q[p]]')
                     row = run(engine, *START, leo('Assume x besides y'))[-1]
-                    self.assertEqual(row['value'], '[x][y]' if kernel == '61' else '[x besides y]')
+                    self.assertEqual(row['value'], '[x][y]' if int(kernel) >= 61 else '[x besides y]')
 
-                    if kernel == '61':
+                    if int(kernel) >= 61:
                         rows = run(engine, 'Theory Test', 'Theorem [[P[x]]:[Q[y]]]', 'Proof',
                                    leo('Assume P[x]'), leo('Conclude Q[y]'), 'QED', 'Proof of @2 by @3')
                         self.successful(rows)

@@ -808,9 +808,9 @@ function editionStructure({standardCode,standardSource,standardArchive,structure
   // A private draft may retain its own credit. A publication always takes
   // credit from its proof records, independently of the structure report.
   delete flags.adaGenerated;
-  const oldStandard=standardArchive&&['57','58','59','60','61'].includes(structureKernel);
+  const oldStandard=standardArchive&&['57','58','59','60','61','62','63'].includes(structureKernel);
   if(!oldStandard)delete flags.standard;
-  const hasFreeSlots=standardArchive && ['58','59','60','61'].includes(structureKernel);
+  const hasFreeSlots=standardArchive && ['58','59','60','61','62','63'].includes(structureKernel);
   if (!hasFreeSlots) delete flags.freeSlots;
   if (verified) flags.standard=true;
   for (const line of row.structureLines||[]) if (line) {
@@ -1414,7 +1414,7 @@ async function editionFiles(db, ancestors, edition, python, report, editionState
   }
   // Internal edition state is written only by the Worker, independently
   // of the proof statistics supplied with a publish or update request.
-  const stats={...report,...countFormulators(python.bodies),editionState};
+  const stats={...report,...countFormulators(python.bodies,archive.kernel),editionState};
   // Retain missing historical logs first. If a second copy of the source
   // logs does not fit, the reader already has them in the sealed file.
   const indexed=JSON.stringify({...stats,editionState:{...editionState,

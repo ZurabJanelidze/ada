@@ -26,6 +26,12 @@ from ada import (
     _state, abstract, components, contextTokens, exp, isInf, isVar, order, reservedTokens,
 )
 
+# To construct [:A], v63 needs an explicit empty assumption. Version
+# 62 creates the wrapper when no assumption is present. Older kernels
+# need an unused input that a checked citation can omit.
+_EXPLICIT_EMPTY_ASSUMPTION = getattr(ada, '__version__', None) == '63'
+_EMPTY_PREMISE_INFERENCE = _EXPLICIT_EMPTY_ASSUMPTION or getattr(ada, '__version__', None) == '62'
+
 
 def _head_key(token):
     """Index an inference by its short head, preserving the source for proof replay."""
@@ -421,7 +427,7 @@ class _AnonymousScope:
             _sample(request)
             observer.reverse = self.reverse
         self.created = {}
-        if getattr(ada, '__version__', None) in ('55', '57', '58', '59', '60', '61'):
+        if getattr(ada, '__version__', None) in ('55', '57', '58', '59', '60', '61', '62', '63'):
             # A goal's local pins are not necessarily in the proof history.
             # Reserve them too before translating a tactic's private names.
             self.created_literals = {t.replace('[]', '') for t in reservedTokens(request)}
@@ -1133,11 +1139,11 @@ def _structured_methods(trial, request, shared, inferences, scoped_first):
 
 
 def _declaration_proof(trial, request, row, depth, attempts, deadline, record=None):
-    """Introduce unconstrained outputs by equality and export just their names.
+    """Close inferences with no claims, optionally introducing fresh witnesses.
 
-    A premise-free closure exports a bare statement. Add an unused parameter
-    when needed to obtain an inference, then let checked citation omit it.
-    The scoped syntax index and plan are both in the anonymous vocabulary.
+    A definition needs a right-hand side, even for an unconstrained witness.
+    If no input is available, v62 and later can name a closed formula in the empty
+    context. Its use as a defining expression requires no assumption.
     """
     if depth < 2 or not request or attempts < 1:
         return None
@@ -1146,7 +1152,15 @@ def _declaration_proof(trial, request, row, depth, attempts, deadline, record=No
     for i, goal in enumerate(components(request)):
         if not isInf(goal) or monotonic() >= deadline:
             return None
-        _, result = _inference_parts(goal)
+        premise, result = _inference_parts(goal)
+        if _EXPLICIT_EMPTY_ASSUMPTION and not result:
+            # The empty conclusion has no logical content. Discharge the
+            # exact premises (including slots) without adding any evidence.
+            if attempts < 1:
+                return None
+            attempts -= 1
+            plan.append(['argument', [['assume', str(premise)], ['restate', '']], None])
+            continue
         if not all(map(_isDeclarationToken, components(result))):
             return None
         pins = frozenset(trial._fixed_tokens & set(reservedTokens(goal)))
@@ -1157,8 +1171,11 @@ def _declaration_proof(trial, request, row, depth, attempts, deadline, record=No
         value = next((p for p in inputs if isVar(p)), None)
         if value is None:
             value = 'u' + str(i)
-            inputs += (value,)
-        body = [['assume', _net_seq(inputs + conditions)]]
+            if _EMPTY_PREMISE_INFERENCE:
+                value = ':[' + value + ']'
+            else:
+                inputs += (value,)
+        body = [['assume', _net_seq(inputs + conditions)]] if inputs or conditions or _EXPLICIT_EMPTY_ASSUMPTION else []
         selected = []
         for output in outputs:
             if monotonic() >= deadline:
@@ -1176,7 +1193,7 @@ def _declaration_proof(trial, request, row, depth, attempts, deadline, record=No
         return None
     if not checked or monotonic() >= deadline:
         return None
-    label, tree = _proposal_trace('Witness selection', checked, trial._fixed_tokens)
+    label, tree = _proposal_trace('Witness selection' if serial else 'Direct proof', checked, trial._fixed_tokens)
     return _record(row, checked, None, direct_label=label, traces={id(checked): tree},
                    record_alternate=record)
 
@@ -1633,14 +1650,15 @@ class _LocalPlans(_RuleDemands, _ProofSearch):
             changes[i] = slots[token]
         fresh = _renderExpressionTokens(_expressionStructure(fresh), changes)
         before, after = _inference_parts(fresh)
-        if not before or not after or contextTokens(after):
+        if (not before and not _EMPTY_PREMISE_INFERENCE) or not after or contextTokens(after):
             return
         local = tuple(components(before))
         child = fixed.union(contextTokens(before))
         plan = self.all(tuple(components(after)), child, facts + local, depth - 1, trail)
         if plan is not None:
             steps, trace = plan
-            block = [['assume', str(before)], *steps, ['restate', str(after)]]
+            intro = [['assume', str(before)]] if before or _EXPLICIT_EMPTY_ASSUMPTION else []
+            block = [*intro, *steps, ['restate', str(after)]]
             return [['argument', block, None]], trace
 
     def all(self, goals, fixed, facts, depth, trail):
@@ -1803,7 +1821,7 @@ class _FocusedSearch(_ProofSearch):
         rule = _freshen_local_groups(goal, fixed, history=trial._name_history)
         premise, result = _inference_parts(rule)
         has_premises = bool(premise)
-        if not premise:
+        if not premise and not _EMPTY_PREMISE_INFERENCE:
             premise = _state(
                 [_rewriteVar("u", set(reservedTokens(rule)) | {"u"}, history=trial._name_history)]
             )
@@ -1816,7 +1834,7 @@ class _FocusedSearch(_ProofSearch):
         else:
             if not self.all(child, result, local, depth - 1, trail):
                 return False
-            if child._steps[-1] != ("conclusion", result):
+            if not child._steps or child._steps[-1] != ("conclusion", result):
                 child._restate((result,), "")
             child._end(())
         trial._use(child)
@@ -3074,8 +3092,8 @@ def _definition_proposals(trial, request, deadline):
                     before, after = _inference_parts(source)
                     if before or not known(after):
                         continue
-                    dummy, = _local_names(body, 'v')
-                    child = _learned_child(body, dummy)
+                    child = (_learned_child(body, N) if _EMPTY_PREMISE_INFERENCE else
+                             _learned_child(body, *_local_names(body, 'v')))
                     child._restate((after,), '')
                     child._end(())
                     body._use(child)
@@ -4331,8 +4349,7 @@ class _BranchClosure(_GuardedRules):
                     deriv = _r_merge(*(proof[f] for f in wanted))
                     outer = {step for p in paths.values() for step in p}
                     prefix = tuple(step for step in deriv if step in outer)
-                    child = (
-                        ('assume', _r_list((self.fresh('d'),))),
+                    child = _inference_intro(lambda: self.fresh('d')) + (
                         ('introduce', name, (), _r_text(term)),
                     )
                     child += tuple(step for step in deriv if step not in outer)
@@ -4549,6 +4566,15 @@ def _parse_term(x, pins, descend):
 
 def _net_seq(xs):
     return ''.join('[' + _net_text(x) + ']' for x in xs)
+
+
+def _inference_intro(fresh, premises=()):
+    """Open a planned inference using the selected kernel's closure rule."""
+    if not premises and not _EXPLICIT_EMPTY_ASSUMPTION:
+        if _EMPTY_PREMISE_INFERENCE:
+            return ()
+        premises = (fresh(),)
+    return (('assume', _net_seq(premises)),)
 
 
 @_r_cache(maxsize=32768)
@@ -5017,7 +5043,7 @@ class _RuleNet:
             prefix = _r_merge(*(known[f] for f in need))
             name = self.fresh()
             target = tuple(_net_sub(f, {w: name}) for f in goal[4])
-            body = (('assume', _net_seq((self.fresh(),))), ('introduce', name, (), _net_text(value)))
+            body = _inference_intro(self.fresh) + (('introduce', name, (), _net_text(value)),)
             predicate = self.fresh('[]')
             link = (None, (predicate,), ((predicate, name),), (), ((predicate, value),))
             for want, have, pattern in zip(target, need, goal[4]):
@@ -5906,7 +5932,7 @@ class _GroundFrame:
             if not all(i in self.known for i in instances):
                 continue
             label = self.s.fresh()
-            body = (('assume', _r_list((self.s.fresh(),))), ('introduce', label, _r_text(term)))
+            body = _inference_intro(self.s.fresh) + (('introduce', label, _r_text(term)),)
             outputs = tuple(_h_normal(_r_sub(f, {p: label})) for f in q[2])
             for orig, tgt, f in zip(instances, outputs, q[2]):
                 if orig == tgt:
@@ -6792,7 +6818,7 @@ class _ChainNet(_RuleNet):
             if any(_net_rule(x) or '[]' in _net_text(x) for x in values):
                 continue
             chosen = dict(zip(ws, values))
-            assume = (('assume', _net_seq((self.fresh(),))),)
+            assume = _inference_intro(self.fresh)
             body = ()
             for w, value in chosen.copy().items():
                 fresh = self.fresh()
@@ -6854,7 +6880,7 @@ class _ChainNet(_RuleNet):
                 return self.witness(known, goal, terms)
             prior = self.prove(known, goal[4], depth - 1, trail, terms)
             if prior is not None:
-                body = (('assume', _net_seq((self.fresh(),))), ('restate', _net_seq(goal[4])))
+                body = _inference_intro(self.fresh) + (('restate', _net_seq(goal[4])),)
                 return prior + (('argument', body, None),)
             return
         if not _net_rule(goal):
@@ -7750,7 +7776,7 @@ class _CollectDefinitions(_ChainNet):
             if rhs in known:
                 pack = known[rhs]
             elif _net_rule(rhs) and not any(rhs[i] for i in (1, 2, 3)) and all(a in known for a in rhs[4]):
-                unit = (('assume', _net_seq((self.fresh(),))), ('restate', _net_seq(rhs[4])))
+                unit = _inference_intro(self.fresh) + (('restate', _net_seq(rhs[4])),)
                 pack = _r_merge(*(known[a] for a in rhs[4])) + (('argument', unit, None),)
             else:
                 return
@@ -9613,7 +9639,7 @@ class _ObligationNet(_ChainNet):
             parent = {s for q in known.values() for s in q}
             prefix = tuple(s for s in res if s in parent)
             body = (
-                (("assume", _net_seq(tuple(env.values()) + given or (self.fresh(),))),)
+                _inference_intro(self.fresh, tuple(env.values()) + given)
                 + tuple(s for s in res if s not in parent)
                 + (("restate", _net_seq(jobs)),)
             )
@@ -12195,7 +12221,7 @@ class _BorrowedWitness(_Sifted):
                     continue
             prefix = (("assume", _net_seq(tuple(env.values()) + given)),) + before
             if nested:
-                assumption = (("assume", _net_seq((self.fresh(),))),)
+                assumption = _inference_intro(self.fresh)
                 part = ("argument", assumption + steps + after, _net_seq(names + wanted))
                 body = prefix + (part, ("restate", _net_seq(direct + (_net_sub(witness, env),))))
                 goal = ("argument", body, None)
@@ -12590,7 +12616,7 @@ class _AccessibleNet:
             return
         before = {op for p in known.values() for op in p}
         head = tuple(op for op in plan if op in before)
-        body = (('assume', _net_seq(tuple(env.values()) + given or (self.fresh(),))),)
+        body = _inference_intro(self.fresh, tuple(env.values()) + given)
         body += tuple(op for op in plan if op not in before)
         if terms is None:
             body += (('restate', _net_seq(jobs)),)
@@ -14025,7 +14051,7 @@ class _Rebound(_ChainNet):
                 proof = (
                     (
                         "argument",
-                        (("assume", _net_seq((self.fresh(),))),) + proof,
+                        _inference_intro(self.fresh) + proof,
                         _net_seq(outputs + goals),
                     ),
                 )
@@ -15392,7 +15418,7 @@ class _Lifted(_ObligationNet):
         )
 
     def wrap(self, vs, hs, gs, path):
-        pre = (("assume", _net_seq(vs + hs)),) if vs or hs else ()
+        pre = (("assume", _net_seq(vs + hs)),) if vs or hs or _EXPLICIT_EMPTY_ASSUMPTION else ()
         return (("argument", pre + path + (("restate", _net_seq(gs)),), None),)
 
     def bind(self, facts, hs, ps, env):
@@ -16944,7 +16970,7 @@ class _Residual(_LiftNet):
         ws = tuple(self.fresh(p) for p in L[3])
         env = {**d, **dict(zip(params + L[3], vs + ws))}
         hs = tuple(_net_sub(x, env) for x in scoped)
-        body = (('assume', _net_seq(vs + hs or (self.fresh(),))), self.call(L, env, ws))
+        body = _inference_intro(self.fresh, vs + hs) + (self.call(L, env, ws),)
         outs = tuple(_net_sub(x, env) for x in L[4])
         if not ws:
             body += (('restate', _net_seq(outs)),)
@@ -17586,7 +17612,7 @@ class _Repackage(_Reactive):
                 steps += self.transfer(eq, schema, z, want, have, True)
             before = {op for p in known.values() for op in p}
             part = tuple(op for op in plan if op not in before) + steps
-            body = (("assume", _net_seq(tuple(env.values()) + given or (self.fresh(),))),) + part
+            body = _inference_intro(self.fresh, tuple(env.values()) + given) + part
             return tuple(op for op in plan if op in before) + (
                 ("argument", body, _net_seq((name,) + target)),
             )
@@ -19270,7 +19296,7 @@ class _IntermediateWitness(_Continuation):
                 outs = tuple(self.fresh() for p in ps)
                 mapped = dict(zip(ps, outs))
                 labels = tuple(_net_sub(g, mapped) for g in goal[4])
-                body = (("assume", _net_seq((self.fresh(),))),)
+                body = _inference_intro(self.fresh)
                 for p, q in mapped.items():
                     body += (("introduce", q, (), _net_text(row[p])),)
                 for pat, have in zip(goal[4], claims):
@@ -25223,7 +25249,7 @@ class _TraceClosure(_Lifted):
         prior = {step for plan in facts.values() for step in plan}
         path = _r_merge(*paths)
         return tuple(s for s in path if s in prior) + self.wrap(
-            vs if vs or hs else (self.fresh(),), hs, gs, tuple(s for s in path if s not in prior)
+            vs if vs or hs or _EMPTY_PREMISE_INFERENCE else (self.fresh(),), hs, gs, tuple(s for s in path if s not in prior)
         )
 
     def branch(self, local, goal, depth=2, more=()):
@@ -26428,7 +26454,7 @@ class _StreamWitness(_Frontier):
                     parts.append(p)
                 else:
                     return
-            body = (('assume', _net_seq((self.fresh(),))), ('restate', _net_seq(g[4])))
+            body = _inference_intro(self.fresh) + (('restate', _net_seq(g[4])),)
             return _r_merge(*parts) + (('argument', body, None),)
 
     def solve(self, local, goals, depth, trail):
@@ -32445,7 +32471,7 @@ class _WitnessTransfer(_ActiveInference):
             local = dict.fromkeys(hs + obtained, ())
             path = self.search(local, missing) if missing else ()
             if path is not None:
-                body = (('assume', _net_seq(vs + hs or (self.fresh(),))),) + prefix + path
+                body = _inference_intro(self.fresh, vs + hs) + prefix + path
                 return (('argument', body, _net_seq(outs + wants)),)
 
 
@@ -32860,7 +32886,7 @@ class _NarrowInput(_Staged):
     @staticmethod
     def finish(env, given, goal, opened, used, proof):
         prefix = _r_merge(*(path for names, path in opened if used.intersection(names)))
-        body = (('assume', _net_seq(tuple(env.values()) + given)),) if env or given else ()
+        body = (('assume', _net_seq(tuple(env.values()) + given)),) if env or given or _EXPLICIT_EMPTY_ASSUMPTION else ()
         body += _r_merge(prefix, proof) + (('restate', _net_seq((goal,))),)
         return (('argument', body, None),)
 
@@ -33945,7 +33971,7 @@ class _ScopeCompletion(_ObligationNet):
         if p is not None:
             prior = {s for path in known.values() for s in path}
             prefix = tuple(s for s in p if s in prior)
-            body = (('assume', _net_seq(vs + hs or (self.fresh(),))),)
+            body = _inference_intro(self.fresh, vs + hs)
             body += tuple(s for s in p if s not in prior) + (('restate', _net_seq(jobs)),)
             return prefix + (('argument', body, None),)
 
@@ -33992,7 +34018,7 @@ class _ScopeCompletion(_ObligationNet):
     def witness_frame(self, known, g, depth, trail):
         vs, hs, jobs = _Lifted.enter(self, g)
         facts = {**known, **dict.fromkeys(hs, ())}
-        plan = (('assume', _net_seq(vs + hs or (self.fresh(),))),)
+        plan = _inference_intro(self.fresh, vs + hs)
         ws = g[3]
         outs = tuple(self.fresh(w) for w in ws)
         wanted = tuple(_net_sub(x, dict(zip(ws, outs))) for x in jobs)
@@ -34463,7 +34489,7 @@ class _OperatorSource(_ScopeCompletion):
             initial = {**known, **dict.fromkeys(opened, ())}
             proof = self.solve(initial, jobs, depth - 1, trail)
             if proof is not None:
-                start = (('assume', _net_seq((self.fresh(),))),)
+                start = _inference_intro(self.fresh)
                 return (('argument', start + prefix + proof, _net_seq(names + jobs)),)
 
     def local(self, known, goals):
@@ -34617,7 +34643,7 @@ class _OperatorSource(_ScopeCompletion):
         vs, hs, gs = _Lifted.enter(self, g)
         facts = {h: () for h in self.fixed if _net_names(h) <= _net_names(g)}
         facts.update(dict.fromkeys(hs, ()))
-        prefix = (('assume', _net_seq(vs + hs or (self.fresh(),))),)
+        prefix = _inference_intro(self.fresh, vs + hs)
         if not self.output:
             self.prepare(facts, gs)
             p = self.solve(facts, gs, 7, set())
@@ -34697,7 +34723,7 @@ class _NestedConversion(_ScopeCompletion):
             if make is None:
                 return
         elif body[4] and all(h in active for h in body[4]):
-            inner = (('assume', _net_seq((self.fresh(),))), ('restate', _net_seq(body[4])))
+            inner = _inference_intro(self.fresh) + (('restate', _net_seq(body[4])),)
             make = (('argument', inner, None),)
         else:
             return
@@ -34743,7 +34769,7 @@ class _NestedConversion(_ScopeCompletion):
                 if found is None:
                     return
                 parts.append(found)
-            body = (('assume', _net_seq(args + needs or (self.fresh(),))),) + _r_merge(*parts)
+            body = _inference_intro(self.fresh, args + needs) + _r_merge(*parts)
             programs.append((('argument', body + (('restate', _net_seq(out)),), None),))
         return _r_merge(*programs)
 
@@ -34845,7 +34871,7 @@ class _ScopeLink(_ScopeCompletion):
                 p = self.guards(facts, jobs, depth - 1)
                 if p is None:
                     return
-                body = (('assume', _net_seq(vs + hs or (self.fresh(),))),) + p
+                body = _inference_intro(self.fresh, vs + hs) + p
                 proof.append((('argument', body + (('restate', _net_seq(jobs)),), None),))
             else:
                 for pending, path in self.paths(known, g, self.simple):
@@ -34869,7 +34895,7 @@ class _ScopeLink(_ScopeCompletion):
                 path = self.respond({**scope, **dict.fromkeys(hs, ())}, new, index - 1, pre)
                 if path is None:
                     return
-                body = (('assume', _net_seq(vs + hs or (self.fresh(),))),) + path
+                body = _inference_intro(self.fresh, vs + hs) + path
                 parts.append((('argument', body + (('restate', _net_seq(new)),), None),))
                 continue
             for needed, path in self.paths(scope, g, self.ops):
@@ -36750,7 +36776,7 @@ class _CompletedWitness(_ProjectedRules):
             self.initialise(context, missing)
             proof = self.solve(context, missing, 5, set())
             if proof is not None:
-                body = (('assume', _net_seq(vs + hs or (self.fresh(),))),) + prefix + proof
+                body = _inference_intro(self.fresh, vs + hs) + prefix + proof
                 return self.finish(request, (('argument', body, _net_seq(outs + wanted)),))
 
 
@@ -42395,7 +42421,7 @@ class _ConstructedInputs(_RuleNet):
                 if plan is None:
                     return
                 plans.append(plan)
-            body = (("assume", _net_seq(vs + hs or (self.fresh(),))),) + _r_merge(*plans)
+            body = _inference_intro(self.fresh, vs + hs) + _r_merge(*plans)
             return (("argument", body, _net_seq(tuple(names.values()) + gs)),)
         options = []
         for law, row, local, suffix in self.choices(known, goal, fresh):
@@ -42609,7 +42635,7 @@ class _GuardLifting(_Sifted):
         self.seed = old
         if result is None:
             return
-        body = (("assume", _net_seq(vs + hs or (self.fresh(),))),)
+        body = _inference_intro(self.fresh, vs + hs)
         body += tuple(s for s in result if s not in prior)
         body += (("restate", _net_seq(gs)),)
         selection = None if vs or hs else _net_seq(gs)
@@ -42810,7 +42836,7 @@ class _InferredWitness(_ConstructedInputs):
                     break
                 pending = remaining
             else:
-                body = (('assume', _net_seq(vs + hs or (self.fresh(),))),) + _r_merge(*paths)
+                body = _inference_intro(self.fresh, vs + hs) + _r_merge(*paths)
                 body += (('introduce', name, (), _net_text(term)),)
                 for g, q in zip(jobs, concrete):
                     if g == q:

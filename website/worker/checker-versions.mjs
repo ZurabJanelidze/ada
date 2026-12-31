@@ -2,7 +2,7 @@
 // Never use an unrecognised selector as a filename or a fallback to v53.
 import checker from './checker.json' with {type:'json'};
 
-export const supportedKernels = ['53','54','55','57','58','59','60','61'];
+export const supportedKernels = ['53','54','55','57','58','59','60','61','62','63'];
 export function checkerVersion(kernel) {
   if (!supportedKernels.includes(kernel)) return null;
   const version = checker.kernels[kernel];

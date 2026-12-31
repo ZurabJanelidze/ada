@@ -1,6 +1,7 @@
 """Read Leo's statement blocks in the editor, reader and publication checker."""
 
 from pathlib import Path
+from check_editions import KERNELS, kernel_guard
 
 
 RUNTIME = r'''
@@ -513,7 +514,7 @@ def install_equality(code, once):
     return code
 
 
-def install(html, once, *, goals=True):
+def install(html, once, *, goals=True, kernel=KERNELS[-1]):
     tag = '<script id="language-source" type="text/plain">'
     before, tail = html.split(tag)
     code, after = tail.split('</script>', 1)
@@ -574,6 +575,9 @@ def install(html, once, *, goals=True):
                 r"text=src[i].strip().removesuffix('\ufe01').replace('∧\ufe00', '∧')")
     if goals:
         code = expression_boundaries(code, once)
+        if int(kernel) >= 62:
+            code = once(code, "_ARGUMENT_SPLIT = getattr(ada, '__version__', None) == '61'",
+                        "_ARGUMENT_SPLIT = getattr(ada, '__version__', None) " + kernel_guard('61', kernel))
         code = goal_entries(code, once)
         code = install_reason_only(code, once)
         code = install_equality(code, once)
@@ -581,6 +585,14 @@ def install(html, once, *, goals=True):
         code = local_definitions(code, once)
     # Root arguments have no parent frame to supply a natural-language
     # reading at QED. Require a literal round trip in the outer scope.
+    if goals and int(kernel) >= 62 and 'def _present_step(' in code:
+        # Leo's explicit wording must keep the slot in [[]]. A bare ()
+        # reads as an empty list in an if-clause. The existing round-trip
+        # check verifies the extra parentheses before Leo writes anything.
+        marker = "        if not formula:\n            return '()' if argument else ''"
+        code = once(code, marker, """        if explicit and formula == '[]':
+            return '(())'
+""" + marker)
     if goals and 'def _present_step(' in code:
         point = "    if row.get('language') and display != value:"
         code = once(code, point, """    if ending is not None and ending.parent is None and not ending.theory:

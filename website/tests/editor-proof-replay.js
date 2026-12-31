@@ -6,6 +6,10 @@ await until(()=>q('.cm-content')&&idle()&&!q('#editorSplash'),30000);
 for(const id of ['autoRecheck','insertSteps'])
  if(q('#'+id).getAttribute('aria-checked')==='true')q('#'+id).click();
 
+const savedKernel=q('#proofKernel');
+savedKernel.value='61';
+savedKernel.dispatchEvent(new Event('change',{bubbles:true}));
+await until(idle);
 // A short ADA 61 save of Principles. Keep the original 1.5 derivation,
 // where the full manuscript freshened x, y and z to x₁, y₁ and z₁.
 const options={writer:'leo',enabled:true,entries:[],groupedConjunction:true};

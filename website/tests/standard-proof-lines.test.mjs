@@ -20,6 +20,8 @@ test('v61 ignores goal annotations when grading a proof but still inspects real 
   const aim=await scan('Our goal is');
   assert.equal(aim.saturationBadge,'S0I0');
   assert.equal(aim.structure,'S');
+  assert.equal((await scan('Our goal is','62')).saturationBadge,'S0I0');
+  assert.equal((await scan('Our goal is','63')).saturationBadge,'S0I0');
   assert.equal((await scan('Goal','60')).structure,'N');
   assert.equal((await scan('Assume')).structure,'N');
 });
@@ -74,7 +76,7 @@ test('physical lines cover implicit closures, skip notes and exclude uninspected
   assert.ok(!legacy.structureLines.some(line=>line&&'standard' in line))
 });
 
-for(const version of ['58','59','60','61'])test('v'+version+' reads both named and positional argument maps',async()=>{
+for(const version of ['58','59','60','61','62','63'])test('v'+version+' reads both named and positional argument maps',async()=>{
   const scan=(rule,template,goal,kernel=version)=>inspectStructure([
     'Theory 1 (Free slots).',
     'Formulators 1.1. a, b, V(,), d, T(,,).',
@@ -88,7 +90,7 @@ for(const version of ['58','59','60','61'])test('v'+version+' reads both named a
   const diagonal=await scan('F(), F(a)','V(,)','V(a,a)');
   const prefix=await scan(rule,'V(,)','V(a,b)');
   for(const proof of [plain,named,diagonal,prefix])assert.equal(proof.structure,'S');
-  if(['60','61'].includes(version)){
+  if(['60','61','62','63'].includes(version)){
     assert.deepEqual([plain,named,diagonal,prefix].map(r=>r.saturationBadge),
       ['S3I0','S3I0','S2','S2I1']);
     for(const r of [plain,named,diagonal,prefix]){

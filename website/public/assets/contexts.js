@@ -5,7 +5,7 @@
   const validId = id => typeof id==='string' && /^[a-z0-9_-]{1,64}$/.test(id);
   const validHash = hash => typeof hash==='string' && /^[a-f0-9]{64}$/.test(hash);
   function checker(kernel) {
-    if (!['53','54','55','57','58','59','60','61'].includes(kernel)) return;
+    if (!['53','54','55','57','58','59','60','61','62','63'].includes(kernel)) return;
     return window.adaCheckerVersions?.[kernel] ?? (kernel==='53' ? window.adaCheckerVersion : undefined);
   }
   const validContext = data => validHash(data?.planHash) && typeof data.gzip==='string' &&

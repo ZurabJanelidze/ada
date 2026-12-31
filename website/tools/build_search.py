@@ -57,7 +57,7 @@ INTERACTIVE = '''            # Measure the successful search separately from man
                     # again would send the engine back to guided search.
                     similar, pattern = False, None
             if engine == 'tess':
-                if getattr(ada, '__version__', None) not in ('60', '61'):
+                if getattr(ada, '__version__', None) not in ('60', '61', '62', '63'):
                     raise _TimedOut('Tess requires kernel v60 or later. Choose a compatible kernel in Proof or select another engine.')
                 from ada_tess import propose
             elif engine == 'iris':
@@ -477,7 +477,8 @@ def _preserve_selections(html):
  const direct=new Set(),path=[];
  // With no accompanying fact, the declaration itself is the selected
  // output. A bare “Conclude w” would try to assert the witness as a fact.
- const onlyWitnesses=/^w[₀-₉]+(?:\(,*\))?(?: and w[₀-₉]+(?:\(,*\))?)*$/;
+ // Raw ADA writes the same selection as [w₁] or [w₁][w₂].
+ const onlyWitnesses=/^(?:w[₀-₉]+(?:\(,*\))?(?: and w[₀-₉]+(?:\(,*\))?)*|(?:\[w[₀-₉]+(?:\[\])*\])+)$/;
  if(line.easy&&g?.automatic)for(const [k,s] of steps.entries()){
    if(opensArgument(s))path.push(k);
    else if(/^QED\b/i.test(s)){

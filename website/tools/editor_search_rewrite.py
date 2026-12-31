@@ -122,7 +122,7 @@ PARAGRAPH = r"""
 // since a title can contain clause words such as “taking” or “in order”.
 function writtenRewrite(rows,i,labels,used){
  const text=rows[i].line.text;
- if(!['60','61'].includes(kernelVersion)||!/^(?:Conclude|Theorem) (?:by|as in) @/.test(text)||
+ if(!['60','61','62','63'].includes(kernelVersion)||!/^(?:Conclude|Theorem) (?:by|as in) @/.test(text)||
     !/ (?:and (?:by|as in) @|taking \d|in order \d)/.test(text))return;
  const visible=new Map(citationOptions(rows,i).map(o=>[o.ref,o.qualified]));
  return text.replace(/((?:^Conclude |^Theorem | and )(?:by|as in) )(@(?:[A-Za-z_]\w*\.)?\d+(?:\.\d+)*)/g,
@@ -159,6 +159,29 @@ def install(html):
         return result""")
     marker = 'def _source_steps(A, start, refs, B, theory,'
     code = once(code, marker, SOURCE + marker)
+    # Empty assumptions are structural. Replaying a generated proof must
+    # keep them, including inside raw ADA subproofs.
+    code = once(code, "                opening = ''\n                if let_count and not raw:",
+                "                opening = 'Assume nothing' if not statement else ''\n                if let_count and not raw:")
+    marker = '                lines.append(command + (final or phrase(statement, names, scope, raw=raw)))'
+    code = once(code, marker, """                if not statement and call is ada._restatement:
+                    lines.append('Conclude nothing')
+                else:
+    """ + marker)
+    # An empty output has no English clause after "then". Record the
+    # checked raw assertion so the paragraph can close this exact block.
+    code = once(code, "                    words = _result_words(_display_form(statement,names,hint,child_names),scope)",
+                """                    shown = _display_form(statement, names, hint, child_names)
+                    words = _result_words(shown, scope)
+                    if not words and _EXPLICIT_EMPTY and ':]' in shown:
+                        words = str(shown)""")
+    # In a paragraph, a leading colon opens a list. Keep it inside the
+    # defining expression when the proof introduces a closed witness.
+    code = once(code, "                lines.append('Theorem-Definition '+_source_expression(lhs)+' = '+_source_expression(rhs))",
+                """                definition = _source_expression(rhs)
+                if definition.startswith(':['):
+                    definition = '(' + definition + ')'
+                lines.append('Theorem-Definition '+_source_expression(lhs)+' = '+definition)""")
     code = once(code, '        for n, x in facts:\n            if ada.isInf(x):',
                 '        for n, x in facts:\n            if _REWRITE_NOTE or ada.isInf(x):')
     code = once(code, "                    if ada.isInf(term):\n                        local.setdefault(term,",

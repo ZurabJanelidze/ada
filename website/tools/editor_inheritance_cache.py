@@ -9,7 +9,7 @@ def install(html):
     html = install_replay(html)
     # An editor snapshot can now also supply a publication's Python modules.
     # The publisher binds v54 separately, even though v53 uses the same names.
-    html = once(html, "family=ada.__version__ if getattr(ada, '__version__', None) in ('55','57','58','59','60','61') else '53'",
+    html = once(html, "family=ada.__version__ if getattr(ada, '__version__', None) in ('55','57','58','59','60','61','62','63') else '53'",
                 "family=getattr(ada, '__version__', '53')")
     # A clash is a source warning. Derive it from the same public names as
     # the editor's vocabulary, without changing the publication checker.

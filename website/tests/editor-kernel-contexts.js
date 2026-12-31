@@ -53,7 +53,7 @@ try{
   await open(sample);
   await wait(700);
   assert(preparations.length===0,'Opening a local file verified its imports');
-  const current=await replay('61');
+  const current=await replay('63');
   assert(preparations.length===1&&current?.gzip,'No shared background result');
   const language=get('languageMode');
   language.value='ada';language.dispatchEvent(new Event('change',{bubbles:true}));
@@ -76,7 +76,7 @@ try{
   }finally{HTMLAnchorElement.prototype.click=click}
   get('run').click();await until(idle,30000);
   await open(sample);
-  await replay('61');
+  await replay('63');
   assert(preparations.length===1,'Repeated analysis on an unchanged plan');
   const legacy=await replay('53',current);
   await replay('54');
@@ -85,15 +85,17 @@ try{
   const v58=await replay('58',v57);
   const v59=await replay('59',v58);
   const v60=await replay('60',v59);
-  await replay('61',v60);
+  const v61=await replay('61',v60);
+  const v62=await replay('62',v61);
+  await replay('63',v62);
   await open(sample.replace('"first"','"second"'));
-  await replay('61');
-  assert(preparations.length===10,'Changing edition with the same text must invalidate the cache');
+  await replay('63');
+  assert(preparations.length===12,'Changing edition with the same text must invalidate the cache');
   await open(sample.replace('Q(a). QED.', 'P(a). QED.'));
   get('run').click();await until(idle,30000);
   await until(()=>get('inheritanceStatus')?.textContent.includes('Earlier'));
   assert(!document.querySelector('#editor .proofBadge[data-state="confirmed"]'),'Invalid inheritance borrowed a verified plan');
-  assert(preparations.length===11,'Changed premises need a new check');
+  assert(preparations.length===13,'Changed premises need a new check');
   assert(aux.every(record=>record.candidates===1),'Auxiliary worker missed the shared analysis');
   return {kernels:checks.map(c=>c.kernel),reused:checks.map(c=>c.reused),independent:preparations.length,aux:aux.length}
 }finally{Worker.prototype.postMessage=post}

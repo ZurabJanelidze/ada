@@ -4,7 +4,7 @@ const get=id=>document.getElementById(id),find=s=>document.querySelector(s);
 const idle=()=>get('stopCompute').disabled;
 await until(()=>get('proofKernel')&&find('.cm-content')&&idle());
 const picker=get('proofKernel');
-if(picker.value!=='61')throw Error('Wrong default '+picker.value);
+if(picker.value!=='63')throw Error('Wrong default '+picker.value);
 if(get('autoRecheck').getAttribute('aria-checked')==='true')get('autoRecheck').click();
 const sample=['Theory 1 (Specialisation).',
 'Theorem 1.1 (disjunction elimination). If we are given (X(x) or Y(y) implies Z(z)) then (X(x) implies Z(z)), (Y(y) implies Z(z)).',
@@ -18,7 +18,7 @@ files.items.add(new File([sample],'Specialisation.ada',{type:'text/plain'}));
 input.files=files.files;await input.onchange({target:input});
 await until(()=>idle()&&find('.proofBadge'));
 const result=[];
-for(const v of ['61','60','59','58','57','55','61']){
+for(const v of ['63','62','61','60','59','58','57','55','63']){
  if(picker.value!==v){picker.value=v;picker.dispatchEvent(new Event('change',{bubbles:true}))}
  if(picker.value!==v||!get('about').textContent.includes('ADA '+v))throw Error('Wrong version');
  get('run').click();await until(idle,60000);
@@ -40,8 +40,8 @@ await until(()=>document.querySelectorAll('.nbVerdict[data-state="confirmed"],.n
 const states=[...document.querySelectorAll('.nbVerdict')].map(b=>b.dataset.state);
 const warnings=[...document.querySelectorAll('.nbWarning')].map(n=>n.title);
 if(states.join()!=='confirmed,confirmed,confirmed'||warnings.length)
- throw Error('Interior z in v61 (rule, named, inferred) '+states.join()+' '+warnings.join(' '));
+ throw Error('Interior z in v63 (rule, named, inferred) '+states.join()+' '+warnings.join(' '));
 if(view.state.doc.toString()!==ordered)throw Error('Checking changed the written proofs');
-result.push(['61-interior',...states]);
+result.push(['63-interior',...states]);
 get('proofOptions').click();
 return result

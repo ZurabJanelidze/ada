@@ -118,8 +118,94 @@ def core_runtime(html):
     return html
 
 
+def adapt_closure(html, once):
+    """Use the same checked v62 application in the editor and the public checker."""
+    # A theorem can state either the closed inference or its consequence.
+    # Only at the proof attached to that theorem may the checker request
+    # the latter. A nested proof inherits .proving but has its own result.
+    marker = 'def _same_naming_goal(expected, value, fixed):'
+    html = once(html, marker, r'''_APPLY_CHILD = getattr(ada, '_apply_child', None)
+
+
+def _linked_conclusion(frame, ending, lines, numbers, at, scope):
+    """Read the claim of an attached proof in an unmarked manuscript plan."""
+    if frame.parent is not None or ending.header is None or lines[ending.header] != 'Proof':
+        return
+    ref = str(numbers[ending.header])
+    if ref.endswith('.0.0') and at+2 < len(lines):
+        # Imported paragraph proofs precede their theorem. Read its target
+        # without making it available as evidence anywhere in the proof.
+        if lines[at+2] != 'Proof of @'+str(numbers[at+1])+' by @'+ref:
+            return
+        source = lines[at+1].removesuffix('\ufe01')
+        kind, body = _parse(source.replace('∧\ufe00', '∧'))
+        if kind == 'theorem':
+            refs = _LineRefs(frame.refs)
+            refs.grouped_conjunction = '∧\ufe00' in source
+            refs.argument_input = False
+            refs.logical = _logical_roles(frame.arg)
+            refs.bind(scope)
+            return _statement(body, refs, cite=True)
+    elif ending.header and _parse(lines[ending.header-1])[0] == 'theorem':
+        # Earlier saved plans place a plain Proof immediately after the
+        # claim, sometimes without a separate Proof-of command.
+        return frame.refs.get(str(numbers[ending.header-1]))
+
+
+def _proof_application(frame, ending, value, expected, naming, lines, numbers, at, scope):
+    if _APPLY_CHILD is None or not value.startswith('[:'):
+        return False
+    if not ending.proving:
+        expected = _linked_conclusion(frame, ending, lines, numbers, at, scope)
+    elif ending.proving == frame.proving:
+        return False
+    elif expected is None:
+        expected = frame.refs.get(ending.proving)
+    if isinstance(expected, _Note):
+        expected = expected.statement
+    if not expected:
+        return False
+    output = ada._inference_parts(ada.components(value)[0])[1]
+    if naming:
+        return _same_naming_goal(expected, output, frame.arg._fixed_tokens)
+    return not _same_goal(expected, value, scope) and _same_goal(expected, output, scope)
+
+
+''' + marker)
+    html = once(html, """                        naming = heading.get('namingClaim')
+                        if naming:""", """                        naming = heading.get('namingClaim')
+                        apply_child = _proof_application(frame, ending, value, expected, naming,
+                                                         lines, numbers, index, scopes.table[rows[ending.header]['scope']])
+                        if apply_child:
+                            value = ada._inference_parts(ada.components(value)[0])[1]
+                        if naming:""")
+    html = once(html, '                        value = frame.arg.conclude(A)',
+                '''                        if apply_child:
+                            value = frame.arg.conclude(A, apply=True)
+                            row['appliedClosure'] = True
+                        else:
+                            value = frame.arg.conclude(A)''')
+    # The one-line Theorem-Definition has a checked, assumption-free
+    # introduction as its proof. Learn the equality, not its wrapper.
+    html = once(html, '        value = A.conclude(proof)',
+                '        value = A.conclude(proof, apply=True) if _APPLY_CHILD is not None else A.conclude(proof)')
+    # Prove @n runs inside a temporary child. Its last step has already
+    # established the requested goal. Apply exactly that outermost closure.
+    html = once(html, '\n    value = trial.conclude(child)',
+                '\n    value = trial.conclude(child, apply=True) if _APPLY_CHILD is not None else trial.conclude(child)')
+    html = once(html, "                    finish = owner+'.conclude('+name+')'",
+                """                    option = ', apply=True' if row.get('appliedClosure') else ''
+                    finish = owner+'.conclude('+name+option+')'""")
+    html = once(html, "                line = parent + '.conclude(' + name + ')'",
+                """                option = ', apply=True' if _APPLY_CHILD is not None and call is _APPLY_CHILD else ''
+                line = parent + '.conclude(' + name + option + ')'""")
+    return html
+
+
 def core_editor(html, *, standalone=False):
-    html = import_references(core_runtime(html))
+    from empty_assumption import install as empty_assumption
+    html = adapt_closure(import_references(core_runtime(html)), once)
+    html = empty_assumption(html, once)
     # Give the author examples in the manuscript's vocabulary. Keep editor
     # feedback separate from the versioned publication checker.
     diagnostics = Path(__file__).with_name('assertion_diagnostics.py').read_text(encoding='utf-8')

@@ -2,6 +2,8 @@
 // cannot select a kernel or supply any part of the Python implementation.
 const kernelPreference='ada-proof-editor-kernel';
 const kernelChoices=[
+ ['63','v63 · Empty blocks','A direct conclusion returns A. Start with “Assume nothing.” to obtain [:A]. “Assume nothing. Conclude nothing.” proves Truth ([:]).'],
+ ['62','v62 · Argument closure','ada.py v62 returns [:A] when an argument proves A without local assumptions. Applying it yields A.'],
  ['61','v61 · Goals in proofs','ada.py v61 records goals as # comment steps. You can ask for a proof of a labelled goal. Goals supply no evidence.'],
  ['60','v60 · Simultaneous rewriting','ada.py v60 can rewrite several selections in one deduction. Introduction by equality remains a separate rule.'],
  ['59','v59 · Inferences as arguments','ada.py v59 treats inferences as arguments. The initial ! before the assumptions is implicit.'],

@@ -31,9 +31,12 @@ const calls = args => line(r`(${owner})\.(?:` +
 const legacyCall = calls(application(literal));
 const omissibleCall = calls(application(r`(?:${literal}|ada\.N)`));
 const conclude = line(r`${result} = (${owner})\.conclude\((${proof})\)`);
+// Since v62, the parent may explicitly apply a premise-free closure.
+// In v63 a proof can request this closure with an empty assumption.
+const applyClosure = line(r`(?:${result} = )?(${owner})\.conclude\((${proof}), apply=True\)`);
 const claim = line(r`claim_${number} = ${literal}`);
 const note = line(r`ada\.note\(${str}, '(?:Goal|Conjecture)'\)`);
-// In v61 the only emitted goal operation is a proof comment with a
+// From v61 the only emitted goal operation is a proof comment with a
 // single quoted statement. It supplies neither evidence nor a declaration.
 const comment = line(r`(${owner})\.comment\(${str}\)`);
 const compare = line(r`if result_(${number}) != claim_\1:`);
@@ -76,25 +79,35 @@ function readRewrite(text) {
 
 // Measure the selected edition's validated replay. A rewrite or deduce step
 // with one or more applications counts once. Pure citations and the transfer
-// of a completed child do not count as applications.
-export function countDeductions(source) {
+// of a completed child do not count as applications. Explicitly applying
+// the child's closure is one application, even when binding its result.
+export function countDeductions(source,kernel='53') {
   const application = /^(?:theory(?:_\d+)?|proof_\d+(?:_\d+)*|p\d+)\.(?:(?:conclude|_apply)\((?:['"]|ada\.abstract\()|(rewrite|deduce)\([^\n]*)/gm;
   let count = 0;
   for (const match of source.matchAll(application))
     if (!match[1] || readRewrite(match[0])?.applies) count++;
+  // In v63 conclude('') records a conclusion block with zero entries.
+  // There is no inference application to charge for that marker.
+  if (kernel==='63')
+    for (const _ of source.matchAll(/^(?:theory(?:_\d+)?|proof_\d+(?:_\d+)*|p\d+)\.conclude\((?:''|"")\)$/gm)) count--;
+  if (source.includes(', apply=True)'))
+    for (const _ of source.matchAll(new RegExp(applyClosure.source,'gm'))) count++;
   return count;
 }
 
 // A checked assumption includes *all* its newly pinned names as immediate
 // statement components, even implicit ones. For example Axiom P(x) gives
 // [P[]][x][P[x]]. Nested declarations belong to a rule and stay private.
-function* pins(statement) {
+function* pins(statement,kernel) {
   let depth=0, start=0;
   for(let i=0;i<statement.length;i++){
     if(statement[i]==='['){
       if(!depth++) start=i+1;
     } else if(statement[i]===']' && --depth===0){
       const token=statement.slice(start,i);
+      // Mirror v63 _argument_shape. Only ! and : can have empty blocks.
+      // A first block without ! is allowed only in a two-block inference.
+      if(kernel==='63' && /^(?:(?:[!:](?:\[\])*|[@#](?:\[\])+)+|(?:\[\])+:(?:\[\])*)$/.test(token))continue;
       // Bare ordinary tokens only. Exclude groups, inference and argument
       // symbols, preserving spaces and arity in names like "[] is a set".
       if(!/\[(?!\])/.test(token) && !/^(?:\[\])*$|^(?:\[\])*:(?:\[\])+$|^(?:[@!:](?:\[\])+)+$/.test(token))
@@ -108,7 +121,7 @@ function* pins(statement) {
 const quoted = new RegExp(str, 'g');
 const publicAssumption = new RegExp('^('+root+')\\.(?:learn_definition\\(\\1\\.)?assume\\(');
 const introduction = new RegExp('^('+owner+')\\.introduce\\(');
-const namingResult = line('('+result+') = '+root+'\\.conclude\\(('+proof+')\\)');
+const namingResult = line('('+result+') = '+root+'\\.conclude\\(('+proof+')(?:, apply=True)?\\)');
 const learnedName = line(root+"\\.learn_definition\\(("+result+"), origin='theorem'\\)");
 const publicApplication = new RegExp('^'+root+'\\._apply\\(');
 function spelling(literal) {
@@ -117,14 +130,14 @@ function spelling(literal) {
 // Imported modules establish spelling and arity for the initial scope. An
 // explicit repeat of an inherited name must not count as a new declaration.
 // Only the final module supplies the edition's totals.
-export function countFormulators(source) {
+export function countFormulators(source,kernel='53') {
   const roots=new Map();
   let result;
   for(const body of Array.isArray(source)?source:[source])
-    result=moduleFormulators(body,roots);
+    result=moduleFormulators(body,roots,kernel);
   return result;
 }
-function moduleFormulators(source,roots) {
+function moduleFormulators(source,roots,kernel) {
   let formulators=0, theoremFormulators=0;
   const names=new Map();
   let known=Object.create(null);
@@ -148,7 +161,7 @@ function moduleFormulators(source,roots) {
     const assumption=publicAssumption.exec(text);
     if(assumption) {
       const raw=text.match(quoted)?.[0];
-      if(raw) for(const token of pins(spelling(raw))) add(token);
+      if(raw) for(const token of pins(spelling(raw),kernel)) add(token);
       continue;
     }
     const intro=introduction.exec(text);
@@ -185,7 +198,7 @@ function moduleFormulators(source,roots) {
 // Index is zero-based in the ordered list of ancestors followed by the
 // selected edition. A module can open a child of its parent, never edit it.
 export function validateReplay(body, index, isMain, kernel='53') {
-  const call = ['57','58','59','60','61'].includes(kernel) ? omissibleCall : legacyCall;
+  const call = ['57','58','59','60','61','62','63'].includes(kernel) ? omissibleCall : legacyCall;
   if (typeof body !== 'string' || /[\0-\x09\x0b-\x1f\x7f-\x9f\u2028\u2029\ud800-\udfff]/u.test(body)) invalid();
   // Keep the memory cost independent of the number of blank or comment lines.
   let offset = 0;
@@ -221,11 +234,12 @@ export function validateReplay(body, index, isMain, kernel='53') {
       owned.add(m[1]);
     } else if (!roots.length) {
       invalid();
-    } else if (kernel === '61' && (m = comment.exec(text))) {
+    } else if (['61','62','63'].includes(kernel) && (m = comment.exec(text))) {
       if (!owned.has(m[1])) invalid();
-    } else if ((m = call.exec(text)) || (m = conclude.exec(text))) {
+    } else if ((m = call.exec(text)) || (m = conclude.exec(text)) ||
+               (['62','63'].includes(kernel) && (m = applyClosure.exec(text)))) {
       if (!owned.has(m[1]) || (m[2] && !owned.has(m[2]))) invalid();
-    } else if (['60','61'].includes(kernel) && (m = readRewrite(text))) {
+    } else if (['60','61','62','63'].includes(kernel) && (m = readRewrite(text))) {
       if (!owned.has(m.owner)) invalid();
     } else if ((m = child.exec(text))) {
       if (!owned.has(m[2])) invalid();

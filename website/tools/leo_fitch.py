@@ -93,7 +93,11 @@ def install(html, once):
            """status==='confirmed'?
      (group.argumentHead!=null?'All deductions in this argument are confirmed.':'The argument proves '+resultLabel(scope[group.claim])+'.'):""")
     anchor = " }else if(step.cmd==='qed'){\n   const status=verdict?.state,invalid=status==='invalid';"
-    change(anchor, """ }else if(step.compound?.definition){
+    change(anchor, """ }else if(r.emptyAssumption){
+   explain('Empty assumption block','Records ! without adding a premise or declaring a name. Closing the argument with a conclusion yields an inference.')
+ }else if(r.emptyConclusion){
+   explain('Empty conclusion block','Records : without asserting any fact. When the argument discharges assumptions, its inference has no conclusions.')
+ }else if(step.compound?.definition){
    explain('Local theorem-definition','Introduces a fresh formulator by a checked equality within this argument.')
  }else if(r.definitionUse){
    const {direction,formulator,source,result}=r.definitionUse;
@@ -101,7 +105,7 @@ def install(html, once):
    else explain((direction==='fold'?'Apply':'Expand')+' the definition of '+formulator,
      'From '+source+' we obtain '+result+'.')
  }else if(r.fromDischarge){
-   explain('Subargument conclusion','Restates the inference established by the preceding subargument.')
+   explain('Subargument conclusion','Restates the result established by the preceding subargument.')
  }else if(r.reflexivity){
    explain('Reflexivity','Both sides of the equality are the same.')
  }else if(r.substitution){

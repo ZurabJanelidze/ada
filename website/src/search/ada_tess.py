@@ -14,7 +14,7 @@ from ada import (
     _isDeclarationToken, _state, components, contextTokens, isInf,
 )
 from ada_search import (
-    _declaration_proof,
+    _EXPLICIT_EMPTY_ASSUMPTION, _declaration_proof,
     _AnonymousScope, _branch_proposals, _checked_plan, _eligible_goal, _net_head, _net_names, _net_read,
     _net_rule, _net_seq, _net_sub, _net_terms, _net_text, _net_unify, _proposal_trace,
     _record, _root_key, _sample, _scope_tokens, _witness_route,
@@ -24,7 +24,7 @@ from ada_search import (
 def propose(trial, request, hints, row, budget, *, similar, pattern, max_depth,
             max_attempts, record_alternate=None, nearby=(), advice=None):
     """Plan the whole goal within one clock, including any local assumptions."""
-    if (getattr(ada, '__version__', None) not in ('60', '61') or budget <= 0 or max_depth < 1
+    if (getattr(ada, '__version__', None) not in ('60', '61', '62', '63') or budget <= 0 or max_depth < 1
             or max_attempts < 1 or not _eligible_goal(trial, request)):
         return None
     if hints or similar or pattern is not None:
@@ -144,17 +144,20 @@ class _Search:
         pins = frozenset(_scope_tokens(self.trial._fixed_tokens))
         goals = components(request)
         opened, local = [], ()
-        # Each opening strictly extends the local context. Keep the
-        # statement at each boundary to close it with the original pins.
+        # Remember each opening, even when it contributes no evidence.
+        # Its explicit boundary determines the result at closure.
         while depth > 0:
             self.charge()
             conditional = len(goals) == 1 and isInf(goals[0])
             if opened or not conditional:
-                solution = self.boundary(goals, depth, pins, local)
+                if opened and not goals and _EXPLICIT_EMPTY_ASSUMPTION:
+                    solution = [['restate', '']], 0
+                else:
+                    solution = self.boundary(goals, depth, pins, local)
                 if solution:
                     plan, batches = solution
                     for assumption, statement in reversed(opened):
-                        intro = [['assume', assumption]] if assumption else []
+                        intro = [['assume', assumption]] if assumption or _EXPLICIT_EMPTY_ASSUMPTION else []
                         plan = [['argument', intro + plan, None], ['restate', statement]]
                     return plan, batches
             if not conditional:

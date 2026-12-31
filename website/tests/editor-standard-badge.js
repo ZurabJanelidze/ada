@@ -9,7 +9,7 @@ const fs=()=>find('#manuscriptStructure .freeSlotsBadge');
 const sat=()=>find('#manuscriptStructure [data-structure="S"]');
 const visible=node=>!!node?.getClientRects().length;
 await until(()=>find('.cm-content')&&idle(),30000);
-assert(id('proofKernel').value==='61','Expected v61');
+assert(id('proofKernel').value==='63','Expected v63');
 if(id('autoRecheck').getAttribute('aria-checked')==='true')id('autoRecheck').click();
 
 function proof(body,goal){
@@ -55,6 +55,10 @@ function verify(record,code){
 
 const first=proof('V(u,w)','V(a,d)');
 await upload(first);
+// The manuscript badge lives on the Source toolbar. Notebook hides it.
+id('languageMode').value='source';
+id('languageMode').dispatchEvent(new Event('change'));
+await until(idle);
 const cm=find('.cm-content'),view=cm.cmView?.view||cm.cmView?.rootView?.view||cm.cmTile?.root?.view;
 function replace(text){
  view.dispatch({changes:{from:0,to:view.state.doc.length,insert:text}});
@@ -90,7 +94,7 @@ for(const [body,goal,code] of [
 const plain=proof('T(u,v,w)','T(a,b,d)').replace('(u,v,w) ↦ (T(u,v,w))','T(,,)');
 replace(plain);
 verify(await ready(),'S3I0');
-for(const version of ['58','59','55','54','53','57','60','61']){
+for(const version of ['58','59','55','54','53','57','60','61','62','63']){
  switchKernel(version);
  verify(await ready(),'S3I0')
 }
@@ -105,7 +109,8 @@ const draft=store.docs.find(d=>d.id===store.current);
 assert(draft.source===brief&&draft.proofs,'Missing proof metadata for the abbreviated proof');
 function replay(body){
  const operation=['apply','[F[][][]]:[F[a][a][d]]',[{parameters:['u','v','w'],body}],[]];
- const proofs={...draft.proofs,replayLines:{'5.1':[['argument',[operation],null]]}};
+ // Explicitly discharge an empty block, then apply the result with no inputs.
+ const proofs={...draft.proofs,replayLines:{'5.1':[['argument',[['assume',''],operation],null],['apply',':[V[a][a]]',[],[]]]}};
  return '// @proofs v1 '+JSON.stringify(proofs)+'\n'+brief
 }
 for(const [body,code] of [['V[u][v]','S2I1'],['V[u][u]','S2'],['V[u][w]',null],['V[u][v]','S2I1']]){
@@ -124,4 +129,4 @@ for(const [body,code] of [['V[u][v]','S2I1'],['V[u][u]','S2'],['V[u][w]',null],[
    assert(!window.adaStructureForFile(replay('V[u][w]')),'Reused a reading with different recorded steps')
  }
 }
-return {kernels:7,named:7,unsaturated:6,nestedReplays:4,manual:true,visibility:true};
+return {kernels:10,named:7,unsaturated:6,nestedReplays:4,manual:true,visibility:true};

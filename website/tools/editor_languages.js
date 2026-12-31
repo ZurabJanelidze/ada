@@ -353,12 +353,14 @@ function fitchCommands(host,rows,lines,numbers,source,locations,copy,slice){
      body.textContent=place&&tabComment.test(place.text)&&nbProseLine(place.text)?'# '+raw:raw
    }else{
      const goalEntry=r.kind==='goal'&&Number(kernelVersion)>=61&&r.value;
-     const short=el('span','explicitKind',goalEntry?'#':label+(place?.name?' ('+place.name+')':''));
+     const empty=r.emptyAssumption?'!':r.emptyConclusion?':':'';
+     const short=el('span','explicitKind',empty||(goalEntry?'#':label+(place?.name?' ('+place.name+')':'')));
+     if(empty)short.title=r.emptyAssumption?'Empty assumption block':'Empty conclusion block';
      body.append(short);
      const templates=place&&!lazy&&!slice?visualEnv(place.i)?.templates:null;
      if(r.value)body.append(expression(r.value,templates));
      else if(r.kind==='prooflink')body.append(el('span','explicitNote',line.replace(/^Proof of /,'of ').replace(/@([\d.]+)/g,(_,n)=>cite(n))));
-     else if(!['proof','qed'].includes(kind))body.append(el('span','explicitNote',raw));
+     else if(!empty&&!['proof','qed'].includes(kind))body.append(el('span','explicitNote',raw));
      if(r.rule||r.citation||r.uses?.length){
        const why=el('div','explicitReason');
        if(r.rule)why.append('Apply ',expression(r.rule,templates));
