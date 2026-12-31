@@ -171,12 +171,17 @@ function languageTranslation(doc,group=null){
    const fail=reason=>finish(Error(reason||'Unable to translate this draft. Check the source and try again.'));
    async function translate(){
      const meta=structure(doc).rows;
+     // Keep earlier local arguments available for the same citations
+     // that Confirm resolves, including within a theorem's proof.
+     const priorArgument=group?.paper&&meta.some((r,i)=>i<group.start&&r.cmd==='proof'&&
+       r.argumentBody?.closed&&r.argumentBody!==group&&r.root===meta[group.start].root);
+     const languageGroup=group?.paper&&!priorArgument?group:null;
      if(leoArgumentInput()){
        const request=leoRequest(doc),current=()=>job===languageJob&&request.current();
-       const groups=group?.paper?[group]:unreadProofs(meta);
+       const groups=languageGroup?[languageGroup]:unreadProofs(meta);
        if(!await readRequestedProofs(meta,groups,current)||!current()){finish();return}
      }
-     const plan=checkingPlan({meta,languageGroup:group?.paper?group:null});
+     const plan=checkingPlan({meta,languageGroup});
      let deferProofLines;
      if(group){
        const layout=localLayout(meta,plan);

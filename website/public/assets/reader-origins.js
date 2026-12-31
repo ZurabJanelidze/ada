@@ -1711,10 +1711,11 @@ function leoReasonTitle(rows,text){
  const prefix=text.match(/^[A-Za-z_]\w*\.(?=\S)/)?.[0]||'';
  const value=text.slice(prefix.length),word=citationWord(value);
  let index=leoTitleIndexes.get(rows);
- if(!index)leoTitleIndexes.set(rows,index={end:0,names:new Map()});
+ if(!index)leoTitleIndexes.set(rows,index={end:0,names:new Map(),arguments:new Set()});
  for(;index.end<rows.length;index.end++){
    const row=rows[index.end];
    if(!row?.name||!citationLabels[row.cmd]||row.cmd==='notation')continue;
+   if(row.cmd==='proof')index.arguments.add(citationKey(row.name));
    const key=citationWord(row.name);
    if(!index.names.has(key))index.names.set(key,new Set());
    index.names.get(key).add(row.name)
@@ -1877,7 +1878,11 @@ function leoReasonCommand(reason,body,group,rows,implicit=false){
  const restatement=from+ref;
  const fact=/^(?:(?:Assumption|Conclusion|Step)\s+\d|the\s+\S+\s+part\s+of\b)/i.test(ref);
  const literal=/[()∈⊆=→↔∧∨⊢<>]|\b(?:true|false|contradiction)\b/.test(ref)&&!ref.startsWith('(');
- const localApplication=fact&&!supplied&&!evidence&&!apply&&!repeated&&/^(?:by|from|using|via|since|because)\b/i.test(lead)&&leoLocalRule(group,ref,body);
+ // An argument heading names its exported statement. A bare citation can
+ // repeat that statement or use it as a rule. “Applying” always means the latter.
+ const localApplication=!supplied&&!evidence&&!apply&&!repeated&&/^(?:by|from|using|via|since|because)\b/i.test(lead)&&
+   (/^Argument\s+\d/i.test(ref)||leoTitleIndexes.get(rows)?.arguments.has(citationKey(ref.replace(/^\((.*)\)$/,'$1')))||
+    fact&&leoLocalRule(group,ref,body));
  if(!supplied&&!evidence&&(repeated||!apply&&!localApplication&&(fact||literal||(implicit||/^from\b/i.test(lead))&&sources.length>1))){
    return result('citation',restatement,ref,sources,restatement)
  }

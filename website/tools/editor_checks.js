@@ -65,14 +65,43 @@ function trackRequests(update,meta){
    }
  })
 }
-// Reading an earlier statement is enough to establish its vocabulary.
-// Only a matching worker handle or verified receipt can supply its proof.
-function otherProofLines(layout,focus,end,selected){
+// An Argument has no separate statement. Reconstruct its result by
+// checking the closed block in its original scope. Follow references
+// transitively, even when State linked a block to a different unit.
+const argumentHeadings=new WeakMap();
+function citedArguments(layout,focus,end,selected){
+ const {meta,plan,units}=layout,lines=new Set(),groups=[];
+ let headings=argumentHeadings.get(layout);
+ if(!headings){
+   headings=new Map();
+   for(const block of plan.blocks){
+     if(meta[block.g.argumentHead]?.cmd==='proof'&&block.g.closed)
+       headings.set(String(plan.numbers[block.begin]),block)
+   }
+   argumentHeadings.set(layout,headings)
+ }
+ if(headings.size){
+   const pending=new Set(focus.at);
+   for(const i of selected||[])for(const k of units[i].at)pending.add(k);
+   for(const k of pending)if(k<end)localReferences(plan.lines[k],n=>{
+     const block=headings.get(n);
+     if(block&&block.checks.at(-1)<k&&!lines.has(block.begin)&&
+        meta[block.g.argumentHead].root===meta[focus.claim].root){
+       groups.push(block.g);
+       lines.add(block.begin);
+       for(const j of block.checks){lines.add(j);pending.add(j)}
+     }
+     return '@'+n
+   })
+ }
+ return {lines,groups}
+}
+function otherProofLines(layout,focus,end,selected,needed=citedArguments(layout,focus,end,selected).lines){
  const lines=[];
  for(const u of layout.units){
    if(u===focus||selected?.has(u.index))continue;
    const skip=u.kind==='proof'||isSearch(u.kind)?u.at:u.body;
-   for(const k of skip)if(k<end)lines.push(String(layout.plan.numbers[k]))
+   for(const k of skip)if(k<end&&!needed.has(k))lines.push(String(layout.plan.numbers[k]))
  }
  return lines
 }
@@ -136,10 +165,21 @@ function scopeArgumentRequest(task,force){
 function scopeFocusedCheck(task,message,plan){
  if(task.focusClaim==null)return;
  const unit=task.layout.units.find(u=>u.claim===task.focusClaim);
- if(!task.local)message.deferProofLines=otherProofLines(task.layout,unit,plan.lines.length,task.prefixEdits);
  const allowed=new Set(unit.at.map(k=>String(task.layout.plan.numbers[k])));
  message.searchLines=(message.searchLines||[]).filter(n=>allowed.has(n));
- for(const n of Object.keys(message.replayLines||{}))if(!allowed.has(n))delete message.replayLines[n];
+ // Only the requested proof can search. A cited argument may replay
+ // saved deductions, checked again against its own premises.
+ const replayable=new Set(allowed);
+ if(!task.local){
+   const needed=citedArguments(task.layout,unit,plan.lines.length,task.prefixEdits).lines;
+   message.deferProofLines=otherProofLines(task.layout,unit,plan.lines.length,task.prefixEdits,needed);
+   for(const k of needed){
+     const n=String(plan.numbers[k]),recipe=task.opening?.replays?.[n];
+     replayable.add(n);
+     if(recipe)(message.structureReplay??={})[n]=recipe
+   }
+ }
+ for(const n of Object.keys(message.replayLines||{}))if(!replayable.has(n))delete message.replayLines[n];
  if(task.argumentRequest){
    message.searchLines=task.argumentRequest.searchLines.filter(n=>allowed.has(n));
    message.retry=message.seconds>0&&message.searchLines.length>0

@@ -201,6 +201,35 @@ class ExplicitAssumptions(TestCase):
                 refs.bind(())
                 self.assertEqual(e._statement('Truth', refs, cite=True), '[:[x]]')
 
+    def test_earlier_argument_exports_only_its_result(self):
+        source = ('// @displays v1 {"writer":"leo","enabled":true,"entries":[]}\n'
+                  'Theory 1 (Example).\nArgument 1.1 (Base).\nProof. %s QED.\n'
+                  'Argument 1.2.\nProof. %s QED.')
+        truth = 'Assume nothing. Conclude nothing.'
+        identity = 'Assume [[]]. Conclude [[]].'
+        nested = r'\+ Assume nothing. Conclude [:] by Argument 1.1. \- Then [:[:]].'
+        cases = [
+            (truth, nested, '[:[:]]'),
+            (truth, 'Conclude [:] by (Base).', '[:]'),
+            (identity, 'Conclude [[[]]:[[]]] by Argument 1.1.', '[[[]]:[[]]]'),
+            (identity, 'Assume [[]]. Conclude [[]] by Argument 1.1.', '[[[]]:[[]]]'),
+            (identity, 'Conclude [[]] by Argument 1.1.', None),
+            (truth, 'Conclude [:] by applying Argument 1.1.', None),
+            (truth, 'Conclude [:] by Argument 1.2.', None),
+            (truth, nested.replace('Then [:[:]]', 'Then [[]]'), None),
+        ]
+        texts = [source % (first, second)
+                 for first, second, _ in cases]
+        plans = json.loads(subprocess.check_output(
+            ['node', '--input-type=module', '--eval', READER, *texts], cwd=ROOT, text=True))
+        for engine in self.engines():
+            for plan, (_, body, expected) in zip(plans, cases, strict=True):
+                with self.subTest(body=body):
+                    checked = self.check(engine, plan['lines'], numbers=plan['numbers'],
+                                         valid=expected is not None)
+                    if expected:
+                        self.assertEqual(checked['rows'][-1]['value'], expected)
+
     def test_written_proofs_publish_and_import(self):
         source = ('// @displays v1 {"writer":"leo","enabled":true,"entries":[]}\n'
                   'Theory 1 (R).\nFormulators 1.1. a, P(), Q().\nAxiom 1.2. P(a).\n'

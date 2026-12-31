@@ -25,7 +25,12 @@ def _leo_restatement(frame, lines, rows, index, goal):
     of the parent. Its assumptions are not. Compare under the parent's
     current pins, including on a change of the child's bound names.
     """
-    if not _leo_attached(frame, lines) or ada.contextTokens(goal):
+    attached = _leo_attached(frame, lines)
+    # An explicit subargument also exports its result in a standalone
+    # argument. Only the immediately preceding discharge is implicit there.
+    if not attached and (frame.theory or not frame.recent):
+        return None
+    if ada.contextTokens(goal):
         return None
     parts = ada.components(goal)
     fixed = frame.arg._fixed_tokens
@@ -39,10 +44,12 @@ def _leo_restatement(frame, lines, rows, index, goal):
         value = previous.get('value')
         if (value and previous.get('status') == 'ok' and
                 not ada._missing_components(parts, ada.components(value), fixed)):
-            return 'discharge' if kind == 'qed' else 'repeat'
+            if kind == 'qed':
+                return 'discharge'
+            return 'repeat' if attached else None
         break
     # A non-adjacent citation still needs an intermediate reference in Fitch.
-    return 'earlier'
+    return 'earlier' if attached else None
 
 
 def _leo_guided(commands, rows, target, deadline):

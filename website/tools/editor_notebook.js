@@ -1125,7 +1125,7 @@ class Notebook{
        const phase=activity?.index===i?activity.phase:null;
        const body=row.argumentBody,argument=!!body||row.argumentHeading&&row.end<=i;
        const pending=body&&this.typingBatch&&this.edit?.key<=body.end;
-       const verdict=argument?(body&&!pending?checkedArgument(body,view):null):verdicts[i];
+       const verdict=argument?(body&&!pending?checkedArgument(body,view,rows):null):verdicts[i];
        const step=report?.structureLines[i],structureValue=claim?
          qualifiedBadge(reading?.theorems.get(i),view?.generated?.has(unit?.index)):gutterCode(step);
        const code=argument?(verdict?.state||'unchecked'):claim?(verdict?.state||view?.states[unit?.index]||'missing'):'';
@@ -1853,6 +1853,21 @@ class Notebook{
    if(!inside)return;
    const paired=/(?<![^\s.])QED\.\s*$/.test(previous)&&/QED\.\s*$/.test(tail);
    if(paired){
+     // Enter before the closing square puts it on its own line. A
+     // theorem heading or raw assertion starts after the square. Ordinary
+     // deductions and nested subarguments still continue the proof.
+     if(left.endsWith('.')&&/^\s*QED\.\s*$/.test(tail)&&/^\s*QED\.\s*$/.test(edit.original)){
+       const claim=sourceHeading(left);
+       const heading=claim?.end===left.length&&/^theorem$/i.test(claim.command.trim());
+       if(heading||/^\s*Theorem\s+\[.*\]\.$/i.test(left)){
+         this.flushTyping();
+         const {rows}=structure(this.doc);
+         if(leoDepthAt(rows,key,'')===1){
+           this.leaveProof(edit,rows[key].line,'',left,rows[key].paragraph,null);
+           return true
+         }
+       }
+     }
      // A hash or // consumes the rest of its source line. Give the
      // protected end its own line before turning the body into a comment.
      const body=text.replace(/QED\.\s*$/,'').trimEnd();
@@ -1901,7 +1916,7 @@ class Notebook{
      }
    }
  }
- leaveProof(edit,line,before,after,group){
+ leaveProof(edit,line,before,after,group,offset=0){
    const {key,context}=edit;
    const head=before.trimEnd(),end=(head?head+' ':'')+'QED.';
    const raw=nbTextChange(edit.wording,end,head.length)?.source??end;
@@ -1921,7 +1936,7 @@ class Notebook{
    }
    this.finish(false);
    this.change(line.from,to,insert,line.from+closed.length+1);
-   this.start(key+1,0);
+   this.start(key+1,offset);
    this.refresh()
  }
  get localTyping(){return nbSquareInput(this.edit?.context,this.owner)}

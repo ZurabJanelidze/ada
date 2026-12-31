@@ -66,7 +66,7 @@ def install(html, once):
        if(!step.argumentContinuation&&step.argumentMarker!=='header')results.set(step.n,result)
      }""")
     change("   const verdict=latest?.[group.claim]?.verdict||editor.state.field(theoremBadges).verdicts[group.claim];",
-           """   const verdict=group.argumentHead!=null?checkedArgument(group,badgeView(view.state.doc)):
+           """   const verdict=group.argumentHead!=null?checkedArgument(group,badgeView(view.state.doc),meta):
      latest?.[group.claim]?.verdict||editor.state.field(theoremBadges).verdicts[group.claim];""")
     change("""   for(const {box,panel,step,at} of entries){
      const r=results.get(step.n);""","""   savedReading?.(results,verdict);

@@ -43,9 +43,13 @@ function stateTheorem(book,key,control){
 // Keep only the requested verdict. The editor creates a new paragraph
 // object when the argument or its preceding context changes.
 const argumentChecks=new WeakMap();
-function checkedArgument(group,view){
+function checkedArgument(group,view,rows){
  const saved=argumentChecks.get(group);
- if(saved?.kernel===sources&&saved?.imports===importSet&&saved?.boolean===active.boolean)return saved.verdict;
+ if(saved?.kernel===sources&&saved?.imports===importSet&&saved?.boolean===active.boolean){
+   // Equal-length edits can preserve later paragraphs. The old check
+   // applies only while each cited argument still has the same body.
+   return saved.dependencies.every(g=>rows[g.argumentHead]?.argumentBody===g)?saved.verdict:null
+ }
  // After reopening, the saved theorem verdict covers its argument's
  // actual steps and the link. Use it only for the same margin display.
  const head=group.argumentHead,unit=view&&proofAtLine(view.layout,head);
@@ -57,7 +61,10 @@ function rememberArgumentChecks(task,results){
  const head=task.argumentRequest?.argumentHead;
  const record=(i,group)=>{
    const verdict=results[i]?.argumentVerdict;
-   if(group&&verdict)argumentChecks.set(group,{kernel:sources,imports:importSet,boolean:active.boolean,verdict})
+   if(!group||!verdict)return;
+   const unit=proofAtLine(task.layout,i);
+   const dependencies=unit?citedArguments(task.layout,unit,task.layout.plan.lines.length).groups:[];
+   argumentChecks.set(group,{kernel:sources,imports:importSet,boolean:active.boolean,verdict,dependencies})
  };
  // A failed link calls for fixing that argument or its statement. The
  // generic missing-proof message would invite a second proof instead.
