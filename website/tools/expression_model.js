@@ -171,7 +171,7 @@ function etParse(text,tokens=[],mode='ada',grouped=false){
      if(hit.args.length)applications.set(hit.from+':'+hit.to,hit)
    }
  }
- const lex=mode==='raw'?/[\[:]/g:/(?:->|=>|↦)|[([⟨{,:∀∃¬∧∨⇒⇔=≠∈∉⊂⊆⊃⊇≤≥<>+×⋅÷]|\\[a-z]+|(?<![\p{L}\p{M}\p{N}_])(?:for\s+(?:any|all|some)|there\s+(?:exists|is\s+some|does\s+not\s+exist)|it\s+is\s+(?:false|not\s+true)\s+that|(?:be\s+)?such\s+that|be\s+arbitrary|we\s+have|if(?:\s+we\s+are\s+given)?|is\s+false|let|then|iff|implies|and|or|holds)(?![\p{L}\p{M}\p{N}_])/giu;
+ const lex=mode==='raw'?/[\[:]/g:/(?:->|=>|↦)|[([⟨{,:∀∃¬∧∨⇒⇔=≠∈∉⊂⊆⊃⊇≤≥<>+×⋅÷]|\\[a-z]+|(?<![\p{L}\p{M}\p{N}_])(?:for\s+(?:any|all|some)|there\s+(?:exists|is\s+some|does\s+not\s+exist)|it\s+is\s+(?:false|not\s+true)\s+that|(?:be\s+)?such\s+that|be\s+arbitrary(?:\s+and\s+assume)?|we\s+have|if(?:\s+we\s+are\s+given)?|is\s+false|let|then|iff|implies|and|or|holds)(?![\p{L}\p{M}\p{N}_])/giu;
  const tex={land:'∧',wedge:'∧',lor:'∨',vee:'∨',neg:'¬',to:'⇒',rightarrow:'⇒',implies:'⇒',
    leftrightarrow:'⇔',iff:'⇔',in:'∈',notin:'∉',neq:'≠',ne:'≠',subset:'⊂',subseteq:'⊆',
    le:'≤',leq:'≤',ge:'≥',geq:'≥',times:'×',cdot:'⋅',div:'÷'};
@@ -311,7 +311,7 @@ function etParse(text,tokens=[],mode='ada',grouped=false){
    if(verbalNot(k))return make(a,b,'logic','¬',[next(head.to,b)]);
    if(k==='we have')return next(head.to,b);
    const letAt=k==='let'?head.to:a;
-   const such=top.find(t=>t.key==='be such that'||k==='let'&&t.key==='such that');
+   const such=top.find(t=>t.key==='be such that'||t.key==='be arbitrary and assume'||k==='let'&&t.key==='such that');
    if(such&&such.from>letAt)return bind('Let',letAt,such.from,such.to);
    if(tail?.key==='be arbitrary'&&tail.to===b)return make(a,b,'logic','Let',[names(letAt,tail.from)]);
    let op,score=Infinity;

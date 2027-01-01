@@ -9,7 +9,10 @@ function nbPrintedRows(regions,inkOnly=false){
      const row={page,x:line.x,y:line.y,h:line.h,manual:line.manual,glyphs:[],points:[]};
      rows.push(row);
      const shift=region.draftOffset||0;
-     for(const text of line.ink){
+     const spaces=[];
+     for(let index=0;index<line.ink.length;index++){
+       const text=line.ink[index];
+       if(!inkOnly&&line.gaps?.has(index))spaces.push(row.glyphs.length);
        // Keep all five letters for alignment with nearby punctuation.
        // Only the two outside edges become visible caret stops.
        if(text.proofMark){row.glyphs.push({...text,base:text.base+shift,row});continue}
@@ -75,6 +78,7 @@ function nbPrintedRows(regions,inkOnly=false){
          cache.set(key,advances)
        }
      }
+     for(const at of spaces)if(row.glyphs[at])row.glyphs[at].spaceBefore=true;
      if(line.proofEnd){
        const {x,y,w}=line.proofEnd;
        row.glyphs.push({s:'□',x,right:x+w,row,base:y+w,size:w,proofMark:'end'})
@@ -132,27 +136,26 @@ function nbAlign(chars,ink){
  if(a[n-1]==='.'&&b[m-1]==='.'){n--;m--}
  while(i<n&&j<m&&a[i]===b[j])pairs.push([i++,j++]);
  while(i<n&&j<m&&a[n-1]===b[m-1]){n--;m--}
- // Use bounded alignment for transformed runs. In very long paragraphs,
- // resynchronise on a nearby matching character instead of a quadratic table.
- if(i<n&&j<m&&(n-i)*(m-j)<=700000){
-   const width=m-j+1,dp=new Uint16Array((n-i+1)*width);
-   for(let u=n-1;u>=i;u--)for(let v=m-1;v>=j;v--){
+ // A shortened label changes both sides at once ("Assumption" → "A.").
+ // A single matching letter is an unreliable anchor in a long proof.
+ // Use the same sequence alignment throughout, with overlapping windows
+ // for long paragraphs. Only commit the first half of a partial window.
+ while(i<n&&j<m){
+   if(a[i]===b[j]){pairs.push([i++,j++]);continue}
+   const full=(n-i)*(m-j)<=700000;
+   const endA=full?n:Math.min(n,i+128),endB=full?m:Math.min(m,j+128);
+   const stopA=full?n:Math.min(n,i+64),stopB=full?m:Math.min(m,j+64);
+   const width=endB-j+1,dp=new Uint16Array((endA-i+1)*width);
+   for(let u=endA-1;u>=i;u--)for(let v=endB-1;v>=j;v--){
      const k=(u-i)*width+v-j;
      dp[k]=a[u]===b[v]?1+dp[k+width+1]:Math.max(dp[k+width],dp[k+1])
    }
    let k=0;
-   while(i<n&&j<m){
+   while(i<stopA&&j<stopB){
      if(a[i]===b[j]){pairs.push([i++,j++]);k+=width+1}
      else if(dp[k+width]>dp[k+1]){i++;k+=width}
      else{j++;k++}
    }
- }else while(i<n&&j<m){
-   if(a[i]===b[j]){pairs.push([i++,j++]);continue}
-   let d=1;
-   while(d<48&&a[i+d]!==b[j]&&b[j+d]!==a[i])d++;
-   if(d===48){i++;j++}
-   else if(a[i+d]===b[j])i+=d;
-   else j+=d
  }
  while(n<a.length&&m<b.length)pairs.push([n++,m++]);
  // A substitution such as "implies" printed as one arrow is one target.

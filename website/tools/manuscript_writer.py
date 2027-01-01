@@ -11,6 +11,10 @@ def install(html, once, *, editor=False):
         return Path(__file__).with_name(name + '.js').read_text(encoding='utf-8') + '\n'
 
     anchor = 'function displayData(data){'
+    # The instruction and article are prose between the input list and
+    # the premise, even with automatic formula rendering enabled.
+    change(r'const bridge=/^\s+(and\s+assume)(?=\s+we\s+are\s+given\b)/i',
+           r'const bridge=/^\s+(and\s+assume(?:\s+the(?=\s+Law of Excluded Middle\b))?)\b/i')
     depth = source('depth_display')
     fingerprint = '' if editor or 'function depthDisplaySource(' in html else depth[depth.index('function depthDisplaySource('):depth.index('const depthDisplayCache')]
     change(anchor, fingerprint + source('writer_profiles') + anchor)

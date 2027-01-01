@@ -46,7 +46,7 @@ function leoTraceGaps(body,trace){
 function leoDraftGaps(body,pins){
  const words=leoReadingWords(body);
  if(words.length<2||pins.has(body))return [];
- const phrase=/\b(?:it\s+is\s+(?:false|not\s+true)\s+that|there\s+(?:is\s+some|(?:do(?:es)?\s+not\s+)?exists?)|(?:the\s+)?law\s+of\s+excluded\s+middle|(?:the\s+following\s+)?always\s+holds|we\s+(?:are\s+given|have)|(?:be\s+)?such\s+that|be\s+arbitrary|is\s+(?:true|false)|for\s+(?:any|every|all|some)|and|or|if|then|iff|implies|holds|true|false|truth|contradiction|(?:goal|assumption|conclusion|argument|step)\s+\d+(?:\.\d+)*)\b/gi;
+ const phrase=/\b(?:it\s+is\s+(?:false|not\s+true)\s+that|there\s+(?:is\s+some|(?:do(?:es)?\s+not\s+)?exists?)|(?:the\s+)?law\s+of\s+excluded\s+middle|(?:the\s+following\s+)?always\s+holds|we\s+(?:are\s+given|have)|(?:be\s+)?such\s+that|be\s+arbitrary(?:\s+and\s+assume)?|is\s+(?:true|false)|for\s+(?:any|every|all|some)|and|or|if|then|iff|implies|holds|true|false|truth|contradiction|(?:goal|assumption|conclusion|argument|step)\s+\d+(?:\.\d+)*)\b/gi;
  let n=0;
  for(const m of body.matchAll(phrase)){
    while(n<words.length&&words[n].from<m.index)n++;

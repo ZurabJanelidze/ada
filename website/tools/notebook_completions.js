@@ -31,6 +31,7 @@ function nbCompletionCatalogue(){
    '∀(…)(…)':'∀(«x»)()',
    '∃(…)(…)':'∃(«x»)()',
    'Let … be arbitrary':'Let «x» be arbitrary.',
+   'Let … be arbitrary and assume …':'Let «x» be arbitrary and assume ',
    'Let F(x) be arbitrary':'Let «F(x)» be arbitrary.',
    'Let … be such that …':'Let «x» be such that ',
    'Let … be such that we are given …':'Let «x» be such that we are given ',

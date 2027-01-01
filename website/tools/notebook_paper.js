@@ -70,6 +70,11 @@ async function notebookPaper(model,tick=async()=>{}){
    part.lines.push(activeLine);
    drawing=part.element
  }
+ // Interword spaces have an advance but no SVG glyph. Retain their
+ // locations for copying, independently of source substitutions.
+ function gap(){
+   if(activeLine)(activeLine.gaps??=new Set()).add(activeLine.ink.length)
+ }
  function text(pg,s,x,y,size,font,ink){
    if(font==='NbFormula'){
      nbFormulaWidth(s,size,(part,dx,variable)=>
@@ -233,6 +238,6 @@ async function notebookPaper(model,tick=async()=>{}){
    sheet.regions.push({...box,element:host,lines:[line],size:sheet.regions.at(-1).size,
      block:{kind:'proofEnd',nbFrom:end,nbTo:end}})
  }
- const paper={begin,scope,line,text,rule,square,proofMark,art,formula,graph,label,measure,finish};
+ const paper={begin,scope,line,gap,text,rule,square,proofMark,art,formula,graph,label,measure,finish};
  return pdfBook(model,tick,paper)
 }

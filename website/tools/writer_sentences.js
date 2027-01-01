@@ -68,7 +68,7 @@ function writerEquivalence(text){
  return writerSplit(writerUnwrap(writerMatrix(text)),/[()[\]]|\biff\b|⇔/gi)
 }
 function writerGiven(step){
- const value=step?.raw?.match(/^(?:\[[\d.]+\]\s*)?(?:Now )?(?:Let .+? be such that |(?:Assume|Suppose) (?:that )?(?:we are given )?)(.+)\.$/i);
+ const value=step?.raw?.match(/^(?:\[[\d.]+\]\s*)?(?:Now )?(?:Let .+? be (?:such that|arbitrary and assume) |(?:Assume|Suppose) (?:that )?(?:we are given )?)(.+)\.$/i);
  return value?writerProposition(value[1]):''
 }
 // Split a single outer implication only. An extra top-level connective
@@ -193,7 +193,7 @@ function writerRecoverable(step,group,declared,used,env){
    previous=next
  }
  const raw=next.raw.replace(/^\[[\d.]+\]\s*/,'');
- const local=raw.match(/^Let (.+?) be such that /i);
+ const local=raw.match(/^Let (.+?) be (?:such that|arbitrary and assume) /i);
  if(local){
    const names=writerSplit(local[1],/[()[\]]|,|\band\b/gi);
    if(!names.length||names.some(n=>!renameHead(renameToken(n))||declared.has(renameToken(n))))return false
@@ -209,13 +209,31 @@ function writerRecoverable(step,group,declared,used,env){
  return true
 }
 
+// Test the complete list of assumptions, including those after a comma.
+// A local binder in a premise can re-use a name from the declaration.
+function leoIndependentPremise(text,env){
+ const m=/^(\s*(?:\[[\d.]+\]\s*)?(?:Now\s+)?Let\s+)(.+?)(\s+be\s+such\s+that\s+)(.+?)\.\s*$/i.exec(text);
+ if(!m)return;
+ const names=writerSplit(m[2],/[()[\]]|,|\band\b/gi).map(renameToken);
+ if(!names.length||names.some(n=>!renameHead(n)))return;
+ const declarations=new Set(names),facts=m[4],local=renameBinders(facts);
+ const uses=displayApplications(facts,[...env.pins,...declarations],declarations);
+ if(uses.some(h=>!local.some(b=>b.token===h.token&&b.lead<=h.from&&h.from<b.limit)))return;
+ const from=m[1].length+m[2].length;
+ const article=/^Law of Excluded Middle\b/.test(facts)?'the ':'';
+ return {from,to:from+m[3].length,words:' be arbitrary and assume '+article,writer:true}
+}
+
 function writerPrefix(s,env,edits,phrase){
  const {raw,body,from,step,claim,confirmed,steps,index}=s;
  const leo=env.writer==='leo',branch=leo&&confirmed&&writerBranch(steps,index,claim,env);
  for(const edit of edits){
    if(!edit.words||!edit.words.includes('we are given'))continue;
    edit.words=edit.words.replace(/ we are given/,'');
-   if(s.kind==='supposition')edit.words=edit.words.replace(/^Assume$/i,phrase.supposition.trim()).replace(/and assume$/,'and suppose that')
+   if(s.kind==='supposition'){
+     edit.words=edit.words.replace(/^Assume$/i,phrase.supposition.trim());
+     if(!leo)edit.words=edit.words.replace(/and assume$/,'and suppose that')
+   }
  }
  if(step&&s.kind!=='supposition')return;
  if(!step){
@@ -237,9 +255,15 @@ function writerPrefix(s,env,edits,phrase){
    writerReplace(edits,from,raw.length,phrase.lawOnly);
    return
  }
- if(law&&confirmed&&claim&&citationBody(claim).s.includes('if Law of Excluded Middle then ')){
-   writerFrame(edits,from,raw.length,from+'Let '.length,law[1],phrase.lawAssumption);
-   return
+ if(leo&&!opening){
+   const independent=leoIndependentPremise(raw,env);
+   if(independent){
+     // Keep each declaration in its own math span and preserve any
+     // reference to a premise. Only the words joining them change.
+     writerReplace(edits,independent.from,independent.to,independent.words);
+     for(let i=edits.length-1;i>=0;i--)if(edits[i].law&&edits[i].from===independent.to)edits.splice(i,1);
+     return
+   }
  }
  const lower=w=>w[0].toLowerCase()+w.slice(1);
  if(opening||word){

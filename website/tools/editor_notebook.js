@@ -215,17 +215,23 @@ function nbPrintedSlice(edit,from,to){
  if(current&&ink.length&&a<b){
    let at=a,result='';
    const gaps=until=>text.slice(at,until).replace(/\S/gu,'');
+   // A generated phrase may map several words onto a single source
+   // position. Keep the compositor's word spaces in those runs too.
+   function append(g){
+     if(g.spaceBefore&&result&&!/\s$/u.test(result))result+=' ';
+     result+=g.s
+   }
    for(const g of ink){
      if(g.proofMark==='start'||g.proofMark==='end'||g.from==null)continue;
      if(g.from===g.to){
-       if(g.from>=a&&(g.from<b||g.from===b&&b===last))result+=g.s;
+       if(g.from>=a&&(g.from<b||g.from===b&&b===last))append(g);
        continue
      }
      if(g.to<=a||g.from>=b)continue;
      if(g.from>at)result+=gaps(g.from);
      // The text of a partially selected substitution still belongs to
      // the selection. Several printed letters can share one input span.
-     if(g.from>=a&&g.to<=b)result+=g.s;
+     if(g.from>=a&&g.to<=b)append(g);
      else if(g.to>at){
        for(let i=Math.max(at,g.from);i<Math.min(b,g.to);i++)
          if(!marks?.has(i))result+=text[i]

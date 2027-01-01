@@ -23,7 +23,7 @@ def install(html, once):
        if(!fixed)line.spaces++
      }''')
     change('     if(p.gap){x+=p.w+row.extra;continue}',
-           '     if(p.gap){x+=p.w+(p.fixed?0:row.extra);continue}')
+           '     if(p.gap){if(paper)paper.gap();x+=p.w+(p.fixed?0:row.extra);continue}')
     # Short last lines stay ragged. Never stretch the gap before a proof
     # square: only the preceding words may share the spare measure.
     change('     line.extra=style.justify&&justify&&spread>0&&spread<=size*.34?spread:0;',

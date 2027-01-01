@@ -518,6 +518,16 @@ def install(html, once, *, goals=True, kernel=KERNELS[-1]):
     tag = '<script id="language-source" type="text/plain">'
     before, tail = html.split(tag)
     code, after = tail.split('</script>', 1)
+    # A separate premise can accompany arbitrary inputs without inferring
+    # any more inputs. The parser keeps this as one numbered assumption.
+    code = once(code, r'arbitrary\s+and\s+assume(?=\s+we\s+are\s+given\b)',
+                r'arbitrary\s+and\s+assume(?:\s+the(?=\s+Law of Excluded Middle\b))?')
+    marker = "            return subject + ' be such that ' + ', '.join(out[let_count:])"
+    code = once(code, marker, """            facts = ada._state(pieces[let_count:])
+            if set(pieces[:let_count]).isdisjoint(_ambient_formulators(facts)):
+                article = 'the ' if out[let_count] == _LAW else ''
+                return subject + ' be arbitrary and assume ' + article + ', '.join(out[let_count:])
+""" + marker)
     signature = 'def _statement(source, refs, notation=False, cite=False, *, introducing=False):'
     code = once(code, signature, RUNTIME + signature.replace('_statement(', '_read_statement('))
     code = once(code, '    grouped_conjunction = False', '''    grouped_conjunction = False

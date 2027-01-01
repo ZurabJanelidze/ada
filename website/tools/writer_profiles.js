@@ -17,7 +17,6 @@ const manuscriptWriters=Object.freeze({
      lawUniversal:'Assuming the Law of Excluded Middle, the following always holds: ',
      lawStatement:['Assuming the Law of Excluded Middle, for any ', ', we have '],
      lawOnly:'Assume the Law of Excluded Middle.',
-     lawAssumption:['Assume the Law of Excluded Middle and let ', ' be arbitrary.'],
      equivalence:'Applying the two equivalences in ',respectively:', respectively, we obtain ',
      supposition:'Suppose that ',deduction:'Thus ',citation:'By ',consequence:', we obtain ',
      contradiction:'This gives a contradiction',reverse:'Conversely, ',choice:', we may choose ',

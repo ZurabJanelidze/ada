@@ -1126,7 +1126,9 @@ function leoLetText(text){
  return /^Let\s+/i.test(text)?text.replace(/\s+be\s+any$/i,' be arbitrary'):text
 }
 function leoLetBinding(text){
- return text.match(/^(?:Now\s+)?Let\s+(.+?)\s+be\s+(?:arbitrary|such\s+that(?:\s+|(?=:))(.+))$/i)
+ // Keep the declarations and the independent premise in a single
+ // assumption, with exactly the same component numbers as before.
+ return text.match(/^(?:Now\s+)?Let\s+(.+?)\s+be\s+(?:arbitrary|(?:such\s+that|arbitrary\s+and\s+assume(?:\s+the(?=\s+Law of Excluded Middle\b))?)(?:\s+|(?=:))(.+))$/i)
 }
 // Leo writes "If we are given" as "If". Read a list of equational
 // hypotheses in the same scope as "Suppose x=y". Otherwise each equality

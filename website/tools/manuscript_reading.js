@@ -23,6 +23,9 @@ function readerSpans(text,marks,env,declaration=false,unit){
    if(unit.softList||leoKeepsWords(row.paragraph,subject,owner)){
      if(!unit.step)return leoLiteralSpans(text,marks,env);
      const parts=unit.step.unread?leoPaperMarks(text,marks,env):marks;
+     // Manually indented proofs bypass the prefix writer.
+     const independent=unit.step.cmd==='assume'&&leoIndependentPremise(text,env);
+     if(independent)return typesetReading(text,parts,env,[independent]);
      return leoSeparatedSpans(text,parts,env,leoLiteralSpans)
    }
  }

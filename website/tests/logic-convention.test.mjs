@@ -344,7 +344,7 @@ test('a generated equivalence introduction fits both formulas, iff and the stop'
   }
 });
 
-test('Leo keeps variables in math mode when reordering a law statement and assumption',async()=>{
+test('Leo keeps variables in math mode when stating the law and introducing arbitrary inputs',async()=>{
   for(const names of ['x, X()', 'p, q, P(), Q()']){
     const source=['Theorem 1.1. For any '+names+', if Law of Excluded Middle then Truth.',
       'Let '+names+' be such that Law of Excluded Middle. Conclude Truth. QED.'].join('\n');
@@ -355,6 +355,31 @@ test('Leo keeps variables in math mode when reordering a law statement and assum
     for(const b of paragraphs){
       for(const name of names.split(', '))assert.ok(b.runs.some(p=>p.tex===name),JSON.stringify(b.runs));
       assert.ok(!b.runs.some(p=>p.text?.includes(names)))
+    }
+  }
+});
+
+test('independent premises preserve assumption numbers and visible word boundaries',async()=>{
+  const names='p, q, P(), Q()',law='Law of Excluded Middle';
+  for(const [inputs,premise,expected] of [
+    [names,law,'be arbitrary and assume the '+law],
+    ['x, X()','false','be arbitrary and assume false'],
+    ['p, P()','R(pp)','be arbitrary and assume R(pp)'],
+    ['F()','F(y)','be such that F(y)'],
+    ['x, y, P()','R(x)','be such that R(x)'],
+    [names,law+', P(p)', 'be such that '+law+', P(p)']
+  ]){
+    const raw=phrase=>file('Theorem 1.1. Truth.\n[1.1.1] Let '+inputs+' '+phrase+
+      '. \\+ Assume A. Conclude A. \\- Conclude Truth. QED.',{writer:'leo',renderAll:true});
+    const old=raw('be such that '+premise),current=raw(expected);
+    const lines=async source=>Array.from((await verify(source)).verification.lines);
+    assert.deepEqual(await lines(current),await lines(old));
+    for(const source of [old,current]){
+      const book=await display(source);
+      const text=book.blocks.filter(b=>b.kind==='proof').flatMap(b=>b.runs)
+        .map(r=>r.tex??r.text??'').join('');
+      assert.doesNotMatch(text,/\\textrm\{assume/);
+      assert.ok(text.replace(/\\textrm\{([^{}]*)\}/g,'$1').includes('Let '+inputs+' '+expected+'.'),text)
     }
   }
 });
@@ -527,13 +552,13 @@ test('Leo omits arbitrary inputs after excluded middle only when the next premis
   for(const premise of ['P(p)','P(p) iff Q(p)','P(p,q) iff Q(q)','P(p) iff Q(qq)',
       'for any q, we have (P(p) iff Q(q))','∀(p,q)(P(p) iff Q(q))','∀(P())(P(p) iff Q(q))']){
     const full=await read(source.replace('P(p) iff Q(q)',premise));
-    assert.ok(full.includes('andletp,q,P(),Q()bearbitrary.'),premise+' '+full)
+    assert.ok(full.includes('Letp,q,P(),Q()bearbitraryandassumetheLawofExcludedMiddle.'),premise+' '+full)
   }
   for(const text of [source.replace(' [1.1.2] Assume','\n[1.1.2] Assume'),
       source.replace('For any p, q,','For any p, r,'),
       source.replace('then (P(p) ⇔ Q(q))','then P(p)')])
     assert.ok((await read(text)).includes(short),text);
-  assert.match(await read(source.replace('Assume P(p)','Let P() be such that P(p)')),/andletp,q,P/);
+  assert.match(await read(source.replace('Assume P(p)','Let P() be such that P(p)')),/Letp,q,P\(\),Q\(\)bearbitraryandassume/);
   assert.match(await read(source,'anna'),/Letp,q,P\(\),Q\(\)/);
   assert.ok((await read(source,'leo',false)).includes(short))
 });
