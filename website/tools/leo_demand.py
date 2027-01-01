@@ -115,6 +115,7 @@ def install(html, once):
  // record with a set of review flags. Only a check or an edit replaces it.
  if(bound||!sameKernel)view.originalRecord=record;
  if(bound&&sameKernel){
+   restoreArgumentMarks(layout,record);
    if(Array.isArray(record.paperReceipts))view.receiptKeys=record.paperReceipts;
    if(record.replayLines)view.replayLines=record.replayLines
  }
@@ -129,17 +130,27 @@ def install(html, once):
      state==='review'?""")
     change(" const msg=total?n+' of '+total+' confirmed · '", """ const msg=view.savedKernel?'Saved under ADA '+view.savedKernel+' · Using ADA '+kernelVersion:
    total?n+' of '+total+' confirmed · '""")
-    change(' const data=packProofs(view);', ''' const data=view.originalRecord||packProofs(view);
+    # An argument-only manuscript has no theorem codes. Keep the same proof
+    # record format and checks without including arguments in theorem totals.
+    change('function packProofs(view,version=kernelVersion){',
+           'function packProofs(view,version=kernelVersion,includeArguments=false){')
+    change(' if(!states.some(Boolean))return null;',
+           ' if(!states.some(Boolean)&&!includeArguments)return null;')
+    change(' const data=packProofs(view);', ''' const entries=!view.originalRecord&&savedArgumentMarks(structure(doc).rows);
+ const data=view.originalRecord||packProofs(view,kernelVersion,!!entries);
  if(view.originalRecord){
    delete view.originalRecord;
    if(view.savedKernel&&!data.paperSource&&leoSavedDisplay(view.layout,data))
      data.paperSource=proofFingerprint([data.seal,leoDisplaySource(view.layout)])
  }
- else if(data&&leoArgumentInput()){
+ else if(data&&(leoArgumentInput()||entries)){
    data.paperSource=proofFingerprint([data.seal,leoDisplaySource(view.layout)]);
    leoReceiptKeys(view,data);
    leoIndexPaper(view,data)
  }''')
+    change(' if(data)active.proofs=data;else delete active.proofs',
+           ''' if(data&&entries)packArgumentMarks(data,entries);
+ if(data)active.proofs=data;else delete active.proofs''')
     change(' if(data&&!view.replayLines&&active.proofs?.replayLines&&data.seal===active.proofs.seal&&',
            ' if(data&&data.checkContext===proofCheckContext(data.seal)&&!view.replayLines&&active.proofs?.replayLines&&data.seal===active.proofs.seal&&')
     # Never let a display-only plan escape into checking or publication.

@@ -47,6 +47,38 @@ function currentArgumentChecks(rows){
  if(item&&item.owner===active&&item.kernel===sources&&item.imports===importSet&&item.boolean===active.boolean)
    return item.marks
 }
+// Arguments have no theorem state of their own. Retain successful checks and
+// their inputs so edits after reopening still invalidate dependent arguments.
+function savedArgumentMarks(rows){
+ const marks=currentArgumentChecks(rows);
+ if(!marks?.size)return;
+ const entries=[];
+ for(const [head,{verdict,inputs}] of marks)
+   if(verdict.state==='confirmed')entries.push([head,...inputs]);
+ if(entries.length)return entries
+}
+function packArgumentMarks(record,entries){
+ const seal=proofFingerprint([record.paperSource,record.checkContext,entries]);
+ const argumentMarks={entries,seal};
+ if(headerJSON({...record,argumentMarks}).length<=2000000)record.argumentMarks=argumentMarks
+}
+// Only restore display marks for a validated record with matching kernel,
+// imports and exact manuscript positions. The checker never reads them.
+function restoreArgumentMarks(layout,record){
+ const rows=layout.meta,{entries,seal}=record.argumentMarks||{};
+ if(!Array.isArray(entries)||!entries.length||entries.length>rows.length||
+    record.paperSource!==proofFingerprint([record.seal,leoDisplaySource(layout)]))return;
+ const marks=new Map();
+ for(const entry of entries){
+   if(!Array.isArray(entry)||!entry.length)return;
+   const [head,...inputs]=entry;
+   if(!Number.isInteger(head)||!rows[head]?.argumentBody?.closed||marks.has(head)||inputs.length>head||
+      inputs.some(k=>!Number.isInteger(k)||k<0||k>=head))return;
+   marks.set(head,{verdict:{state:'confirmed',message:'Saved argument confirmation.'},inputs})
+ }
+ if(seal!==proofFingerprint([record.paperSource,record.checkContext,entries]))return;
+ argumentChecks.set(rows,{owner:active,kernel:sources,imports:importSet,boolean:active.boolean,marks})
+}
 function preserveArgumentChecks(tr,rows){
  const before=tr.startState.doc,after=tr.newDoc,old=docMaps.get(before)?.rows;
  const marks=currentArgumentChecks(old);
@@ -73,7 +105,8 @@ function preserveArgumentChecks(tr,rows){
    if(moved.has(i))return moved.get(i);
    const j=move(i),a=old[i],b=rows[j];
    moved.set(i,null);
-   if(!b||a.cmd!==b.cmd||a.line.text!==b.line.text||move(a.root)!==b.root)return;
+   if(!b||a.cmd!==b.cmd||a.line.text!==b.line.text||move(a.root)!==b.root||
+      a.sectionPath!==b.sectionPath)return;
    const g=a.argumentBody||a.proofGroup,h=b.argumentBody||b.proofGroup;
    if(g||h){
      if(!g||!h||g.closed!==h.closed||g.interrupted!==h.interrupted||
