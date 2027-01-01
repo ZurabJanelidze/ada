@@ -48,6 +48,25 @@ Proof. By applying Shapes.Axiom 3 with x, we get Polygon(x). QED."""
     return '// @imports ' + json.dumps(imports) + '\n' + header + '\n' + receiver
 
 
+def independent_source():
+    """A named source with no logical parent, as in Logical Principles."""
+    _, header, _ = separate_files().split('\n', 2)
+    rules = r"""Theory Logical Principles.
+Section (Equality).
+Subsection (Basic laws).
+Theorem (reflexivity of equality) A1.1. For any x we have x = x.
+Let x be arbitrary. \+ Let F() be such that F(x). Conclude F(x) by citation. \- We have shown x = x. QED."""
+    item = dict(title='Logical Principles', alias='Logic', source=rules,
+                filename='Logic.ada', inherited=True, parents=[],
+                displays=json.loads(header.removeprefix('// @displays v1 ')))
+    return '// @imports ' + json.dumps([item]) + '\n' + header + """
+Theory (Examples).
+Extract from Theory Logic.
+Formulators 1. tile.
+Theorem 2. tile = tile.
+Proof. Conclude by Logic.Theorem A1.1 with tile: tile = tile. QED."""
+
+
 class SectionExtraction(TestCase):
     @classmethod
     def setUpClass(cls):
@@ -143,6 +162,21 @@ class SectionExtraction(TestCase):
             errors = self.check(engine, self.missing, valid=False)
             self.assertTrue(any('Blue(tile)' in message or 'established hypotheses' in message
                                 for _, message in errors), errors)
+
+    def test_extraction_between_independent_theories_retains_unused_axioms(self):
+        raw = independent_source()
+        dependent = raw.replace('Theory Logical Principles.', 'Theory Logical Principles.\\nAxiom 1. Law of Excluded Middle.')
+        supplied = dependent.replace('Theorem 2.', 'Axiom 2. Law of Excluded Middle.\nTheorem 3.')
+        root, missing, complete = read(raw, dependent, supplied)
+        for engine in self.engines():
+            for model in (root, complete):
+                _, replay = self.check(engine, model)
+                parent = replay['common']
+                self.assertIsNone(parent._parent)
+                self.assertEqual(len(parent._steps), 0)
+                self.assertIs(replay['imported_1']._parent, parent)
+                self.assertIs(replay['theory']._parent, parent)
+            self.check(engine, missing, valid=False)
 
     def test_extract_from_an_imported_sibling_via_its_own_parent(self):
         self.assertIn('Extract from Theory Tiles', self.external['plan']['lines'])

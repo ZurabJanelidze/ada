@@ -82,6 +82,22 @@ FORMAT = r"""
 
 
 def style_latex(html, replace_once):
+    # Imports include both logical parents and independently cited editions.
+    # Preserve bibliography numbers and match each directive to its own root.
+    html = replace_once(html, r"""       const items=inherited.map(r=>'\\adaref{'+r.n+'}{'+plain(r.item.title)+'~['+r.number+']}');
+       lines.push((forPDF?'{\\small\\sffamily ':'{')+'Inherited theories\\quad '+items.join('\\qquad ')+'\\par}\\medskip')""",
+        r"""       const target=row.sectionTheory&&rows.find(r=>r.sectionTheory===row.sectionTheory&&r.cmd==='extract from theory')?.sectionCommand;
+       const cited=inherited.find(r=>target==='Extract from Theory '+r.item.alias);
+       const group=(label,refs)=>{
+         if(!refs.length)return;
+         const items=refs.map(r=>'\\adaref{'+r.n+'}{'+plain(r.item.title)+'~['+r.number+']}');
+         lines.push((forPDF?'{\\small\\sffamily ':'{')+label+'\\quad '+items.join('\\qquad ')+'\\par}\\medskip')
+       };
+       group('Inherited theories',inherited.filter(r=>r!==cited));
+       if(cited&&!notebook)group('Extracts from',[cited])""")
+    marker = "   const {cmd,waiting}=row,stamp=nums.stamp(row);"
+    html = replace_once(html, marker, marker + """
+   if(!notebook&&cmd==='extract from theory'&&inherited.some(r=>row.sectionCommand==='Extract from Theory '+r.item.alias))return;""")
     # Both exporters consume the same escaped cover text and validated math.
     contents = r" lines.push('\\begingroup','\\setlength{\\parskip}{0pt}','\\adacontents','\\endgroup'"
     html = replace_once(html, contents + r",'\\mainmatter');", contents + r""");

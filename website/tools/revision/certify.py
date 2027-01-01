@@ -66,7 +66,7 @@ def publish():
             headings=json.loads(Path('headings.json').read_text(encoding='utf-8')))
     # Preserve all fields used in the publication worker's verification pass.
     fields = ('kind', 'status', 'scope', 'pending', 'provisional', 'dependencies',
-              'proofOpen', 'provedDefinition', 'uses', 'proofOrigin', 'provedBy')
+              'proofOpen', 'provedDefinition', 'uses', 'inheritedUses', 'proofOrigin', 'provedBy')
     rows = [{key: row[key] for key in fields if key in row} for row in result['rows']]
     errors = [(n, line[:150], row.get('message', '')[:200])
               for n, line, row in zip(request['numbers'], request['lines'], result['rows'])

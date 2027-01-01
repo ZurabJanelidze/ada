@@ -87,7 +87,7 @@ function inheritedRemoval(list,item){
 }
 
 function extractionOption(item,list,detail){
- if(kernelVersion!=='65'||list.at(-1)!==item||list.length<2||item.branch||item.python)return;
+ if(kernelVersion!=='65'||list.at(-1)!==item||item.branch||item.python)return;
  const doc=editor.state.doc,rows=structure(doc).rows;
  const roots=rows.filter(r=>r.cmd==='theory'&&!r.depth&&!r.hidden);
  if(roots.length!==1||!roots[0].sectionTheory)return;
@@ -98,7 +98,11 @@ function extractionOption(item,list,detail){
      detail.append(el('small','muted','Used by extraction. Supply its local assumptions when citing a result.'));
    return
  }
- if(rows.some(r=>r.cmd==='inherit')||!item.parents?.includes(list.at(-2).alias))return;
+ // A sole source and the new theory can both start at the empty root.
+ // With a chain, the preceding edition must still be their shared parent.
+ const parent=list.at(-2);
+ if(rows.some(r=>r.cmd==='inherit')||
+    (parent?!item.parents?.includes(parent.alias):item.parents?.length))return;
  const action=button('Use by extraction','layers',()=>{
    if(editor.state.doc!==doc||importList()!==list||!dialog.open)return;
    const from=root.line.to;
@@ -106,7 +110,8 @@ function extractionOption(item,list,detail){
    editor.dispatch({changes:{from,insert:'\nExtract from Theory '+item.alias+'.'}});
    blink('Cite results with '+item.alias+'. Their local axioms now require evidence.')
  });
- action.title='Keep '+list.at(-2).title+' as the parent. Cite '+item.title+' with its assumptions and parameters.';
+ action.title=(parent?'Keep '+parent.title+' as the parent. ':'Keep this theory independent. ')+
+   'Cite '+item.title+' with its assumptions and parameters.';
  detail.append(action)
 }
 

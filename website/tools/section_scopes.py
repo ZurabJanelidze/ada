@@ -202,27 +202,40 @@ def import_scopes(code, once):
     code = once(code, marker, marker + """
     source = parent if _SECTIONS and scope.get('extractsPrevious') else None
     if source is not None:
-        if source._parent is None:
-            raise ValueError('The cited source needs a shared parent.')
-        parent = source._parent""")
+        parent = source._parent if source._parent is not None else ada.argument()""")
     code = once(code, '    arg._restored_import = True', """    arg._restored_import = True
     if source is not None:
         arg._section_source = source""")
     code = once(code, '            chain.append(base)\n            base = base._parent',
                 "            chain.append(base)\n            base = getattr(base, '_section_source', base._parent)")
+    marker = '        for index, (item, arg) in enumerate(zip(sources, reversed(chain)), 1):'
+    code = once(code, marker, """        # The first module needs an explicit empty owner only when a
+        # receiver extracts from that root. Keep ordinary archives unchanged.
+        common = False
+        if _SECTIONS and chain:
+            records = tuple(records)  # the incremental editor supplies an iterator
+            def from_root(arg):
+                return getattr(arg, '_section_source', None) is chain[-1]
+            common = any(map(from_root, chain)) or any(
+                from_root(getattr(rec[3], 'arg', None))
+                for row, rec in zip(strict, records) if row['kind'] == 'theory' and rec)
+""" + marker)
     marker = '    def argument(name, arg, origin, title):'
     code = once(code, marker, marker + """
         # Each Python module has independent temporary names. A cached
         # module can arrive without the proof objects that generated it.
         if name.startswith('imported_') or name == 'theory':
             proof_names.pop('section_serial', None)
+        if name == 'imported_1' and common:
+            code.append('common = ada.argument()')
+            origin = 'common'
         if hasattr(arg, '_section_source'):
-            origin = labels[arg._parent]
+            origin = 'common' if common and arg._parent not in labels else labels[arg._parent]
             code.extend(getattr(arg, '_section_preamble', ()))
             for pos, proof in enumerate(getattr(arg, '_external_picks', ()), 1):
                 pick = 'proof_0_' + str(pos)
                 proof_names[id(proof._steps)] = pick
-                code.append(pick + ' = ada.argument(' + labels[proof._parent] + ')')
+                code.append(pick + ' = ada.argument(' + labels[arg._section_source] + ')')
                 code.append(pick + '.restate(' + repr(str(proof._conclusion)) + ')')
                 code.append(pick + '.end()')
 """)

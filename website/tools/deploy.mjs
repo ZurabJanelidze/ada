@@ -15,7 +15,7 @@ const mode = process.argv[2] || '';
 const rhVolumes = new Map([['--publish-rh-i','I'],['--publish-rh-ii','II'],['--publish-rh-iii','III'],['--publish-rh-iv','IV']]);
 if (mode === '--pages-zip' && (process.argv.length !== 4 || !/\.zip$/i.test(process.argv[3])))
   throw Error('Usage: bash deploy.sh --pages-zip FILE.zip');
-if (mode !== '--pages-zip' && (process.argv.length > 3 || !['', '--check', '--github-only', '--cloudflare-only', '--migrate', '--structure-badges', '--standard-specialisations', '--check-revision', '--revise-theories', '--check-cardinals-s2', '--cardinals-s2','--check-rh','--publish-rh',...rhVolumes.keys(),'--check-category','--publish-category','--check-algebra','--publish-algebra','--check-pointed','--publish-pointed','--check-principles','--publish-principles'].includes(mode)))
+if (mode !== '--pages-zip' && (process.argv.length > 3 || !['', '--check', '--github-only', '--cloudflare-only', '--migrate', '--structure-badges', '--standard-specialisations', '--check-revision', '--revise-theories', '--check-cardinals-s2', '--cardinals-s2','--check-rh','--publish-rh',...rhVolumes.keys(),'--check-category','--publish-category','--check-algebra','--publish-algebra','--check-pointed','--publish-pointed','--check-principles','--publish-principles','--check-logical-principles','--publish-logical-principles','--check-sets','--publish-sets'].includes(mode)))
   throw Error('Unexpected deploy option');
 // Ordinary uploads skip audits and proof replay. Refresh a stale editor
 // before taking the snapshot so both destinations get the same build.
@@ -295,6 +295,7 @@ function inspectSnapshot() {
       'tools/d1-receipt.mjs','tools/rh-upload.mjs','tools/rh-editions.mjs','tools/rh-sql.mjs',
       'tools/rh-deploy.mjs','tools/rh-package.mjs','tools/rh-insert.mjs','tools/rh-plan.mjs','tools/rh-verify.py','tests/rh-rehearsal.mjs',
       'tools/category-deploy.mjs','tools/category-insert.mjs','tools/principles-source.mjs','tests/principles-rehearsal.mjs',
+      'tools/sets-source.mjs','tests/sets-rehearsal.mjs',
       ...['automatic.py','certify.mjs','certify-runtime.mjs','certify-v65.mjs','certify-strategy.mjs','certify.py','revise.py','notation.py',
         'shorten.py','shorten-plan.mjs','shorten-write.py','shorten-dependency.py','vocabulary.json','templates.json']
         .map(file=>'tools/revision/'+file)]) {
@@ -697,8 +698,8 @@ async function pointedVarieties(){
 async function principles(){
   const {principlesSource}=await import('./principles-source.mjs');
   const {installCategory}=await import('./category-deploy.mjs');
-  const source=await principlesSource(tmp);
-  if(mode==='--check-principles'){
+  const source=await principlesSource(tmp,mode.endsWith('-logical-principles'));
+  if(mode==='--check-principles'||mode==='--check-logical-principles'){
     const {checkPrinciples}=await import('../tests/principles-rehearsal.mjs');
     return checkPrinciples(source,tmp);
   }
@@ -708,8 +709,23 @@ async function principles(){
   await installCategory({source,tmp,...maintenanceDB('principles'),retryMode:mode});
 }
 
+async function sets(){
+  const {setsSource}=await import('./sets-source.mjs');
+  const {installCategory}=await import('./category-deploy.mjs');
+  const source=await setsSource(tmp);
+  if(mode==='--check-sets'){
+    const {checkSets}=await import('../tests/sets-rehearsal.mjs');
+    return checkSets(source,tmp);
+  }
+  mkdirSync(pages,{recursive:true});
+  writePagesConfig();
+  configureCloudflare();
+  await installCategory({source,tmp,...maintenanceDB('sets'),retryMode:mode});
+}
+
 async function main() {
-  if(mode==='--check-principles'||mode==='--publish-principles')return principles();
+  if(mode==='--check-sets'||mode==='--publish-sets')return sets();
+  if(['--check-principles','--publish-principles','--check-logical-principles','--publish-logical-principles'].includes(mode))return principles();
   if(mode==='--check-pointed'||mode==='--publish-pointed')return pointedVarieties();
   if(mode==='--check-algebra'||mode==='--publish-algebra')return algebra();
   if(mode==='--check-category'||mode==='--publish-category')return categoryTheory();

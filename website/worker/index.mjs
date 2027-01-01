@@ -8,9 +8,9 @@ import standardEditions from './standard-editions.json' with {type:'json'};
 import {messages} from './messages.mjs';
 import {libraries} from './libraries.mjs';
 import {miloModel} from './milo-model.mjs';
-import {countFormulators} from './replay.mjs';
+import {countFormulators, replayParent} from './replay.mjs';
 import { checkerVersion, currentChecker, reportKernel, supportedKernels } from './checker-versions.mjs';
-import { manuscriptDeclarations, structureShape } from './declarations.mjs';
+import { draftProofCommands, manuscriptDeclarations, structureShape } from './declarations.mjs';
 import { entirelyGenerated, generatedField, generatedProofStamps, matchingDraftProofStamps,
   checkedEdition, completedProofReport, earlierProofs, currentOrigins, completeOriginReport, proofStrategies, portableOrigins } from './proof-origins.mjs';
 import {editionChanges} from './edition-changes.mjs';
@@ -678,6 +678,21 @@ async function extensionSources(env,url,body) {
   return [...ids];
 }
 
+// The archive needs every module in verification order. The source of an
+// extraction, however, is a sibling and contributes no inherited premises.
+// Resolve the directive with the reader's grammar, including title aliases.
+function extractionAlias(body, imports, displays) {
+  const marker=/^ *Extract[ \t]+from[ \t]+Theory[ \t]+.*$/im.exec(body);
+  if (!marker) return;
+  // A valid directive precedes every deduction. Avoid building a second
+  // copy of a large proof plan just to resolve the two opening commands.
+  const prefix=body.slice(0,marker.index+marker[0].length);
+  const {units}=draftProofCommands(prefix,imports,displays,'65');
+  const first=units[0]?.commands[0]?.[1], next=units[1]?.commands[0]?.[1];
+  if (first?.startsWith('Theory !named ') && next?.startsWith('Extract from Theory '))
+    return next.slice('Extract from Theory '.length);
+}
+
 async function validatePublication(env, url, raw, snapshots, staged) {
   const manuscript = splitFile(raw);
   rejectBoolean(manuscript);
@@ -691,7 +706,7 @@ async function validatePublication(env, url, raw, snapshots, staged) {
   safeMetadata([body, displays, cover]);
   const list = await unpack(imports,snapshots);
   requireValue(list.length <= 30, 'Too many embedded dependencies for one publication.', 413);
-  const records = new Map(), indirect = new Set(), lineage = new Map(), changes = [];
+  const records = new Map(), lineage = new Map(), changes = [];
   for (const item of list) {
     rejectBoolean(item);
     requireValue(item && item.inherited === true && !item.python && !item.branch,
@@ -733,15 +748,28 @@ async function validatePublication(env, url, raw, snapshots, staged) {
     }
     requireValue(valid && new Set(claimed).size===claimed.length,
       'The prerequisites of '+item.alias+' differ from those in the published copy. Check the inherited editions.',422);
-    for (const id of claimed) indirect.add(id);
     lineage.set(matched.id,[...new Set(claimed.flatMap(id=>[id,...(lineage.get(id)||[])]))]);
     records.set(item.alias, matched.id);
   }
   const ancestors = [...new Set(records.values())];
   requireValue(ancestors.length === records.size, 'An inherited edition appears twice.', 422);
+  // Consecutive extractions all reopen on the same common parent. Only
+  // the final source is cited directly by this edition.
+  let inherited=list.length;
+  const alias=extractionAlias(body,list,displays);
+  if (alias) {
+    requireValue(alias===list.at(-1)?.alias,'Extract from the last published theory by its alias.',422);
+    while (--inherited>0) {
+      const item=list[inherited];
+      if (extractionAlias(item.source,list.slice(0,inherited),item.displays)!==list[inherited-1].alias) break;
+    }
+  }
+  const direct=ancestors.slice(0,inherited);
+  const indirect=new Set(direct.flatMap(id=>lineage.get(id)));
+  const extractions=alias?[ancestors.at(-1)]:[];
   const mismatch=await unrelatedEdition(env.DB,changes);
   if (mismatch) throw new Problem(422,'A prerequisite of '+mismatch.alias+' does not belong to the required publication history.');
-  return { ancestors, parents: ancestors.filter(id => !indirect.has(id)), hash: await manuscriptHash(body,displays),
+  return { ancestors, parents: direct.filter(id => !indirect.has(id)), extractions, hash: await manuscriptHash(body,displays),
     cover, body, imports:list, displays, proofs:manuscript.proofs, extensions:await extensionSources(env,url,body) };
 }
 
@@ -1081,6 +1109,7 @@ function published(record) {
     parents:JSON.parse(parents), ancestors:JSON.parse(ancestors),
     ...(state?.split ? {split:state.split} : {}),
     ...(state?.extensions?.length ? {extends:state.extensions} : {}),
+    ...(state?.extractions?.length ? {extractions:state.extractions} : {}),
     ...(state?.updateId ? {updated:true,previousSources:state.previousSources,
       previousManuscriptHashes:[...new Set(state.previousSources.flatMap(s=>s.hashes))].filter(h=>h!==row.manuscriptHash)} : {}),
     kernel:stats ? reportKernel(stats) : null, proofStats:stats };
@@ -1382,7 +1411,7 @@ async function publish(request, url, env, user, updateId=null) {
   }
   const originHash=adaProofs.length && adaProofs.length===report.theorems ? report.sourceHash : '';
   const {archive,proofStats}=await editionFiles(env.DB,ancestors,{id,title,version:'v'+choice.number},
-    data.python,report,{adaProofs,extensions:manuscript.extensions},methods);
+    data.python,report,{adaProofs,extensions:manuscript.extensions,extractions:manuscript.extractions},methods);
   const insert=env.DB.prepare(`${candidate}
     INSERT INTO publications (id, draft_id, revision, series_id, edition, author, title, raw, manuscript_hash,
       use_boolean, parents, ancestors, summary, published_at, proof_stats, ada_source_hash, structure_lines)
@@ -1413,11 +1442,20 @@ async function editionFiles(db, ancestors, edition, python, report, editionState
   let archive;
   try {
     archive=await pythonArchive([...chain,edition],python,false,reportKernel(report));
+    if (editionState.extractions?.length) {
+      requireValue(archive.kernel==='65' && editionState.extractions.length===1 &&
+        editionState.extractions[0]===ancestors.at(-1) &&
+        replayParent(python.bodies.at(-1))===replayParent(python.bodies.at(-2)),unverified,422);
+    }
   } catch {
     throw new Problem(422,'The Python files could not be prepared. Your changes are still private. Reload the editor and try again.');
   }
   // Internal edition state is written only by the Worker, independently
   // of the proof statistics supplied with a publish or update request.
+  if (!editionState.extractions?.length && Object.hasOwn(editionState,'extractions')) {
+    const {extractions,...rest}=editionState;
+    editionState=rest;
+  }
   const stats={...report,...countFormulators(python.bodies,archive.kernel),editionState};
   // Retain missing historical logs first. If a second copy of the source
   // logs does not fit, the reader already has them in the sealed file.
@@ -1485,7 +1523,8 @@ async function replaceEdition(db,user,draft,target,manuscript,report,title,abstr
   }
   const updateId=uid();
   const {archive,proofStats}=await editionFiles(db,manuscript.ancestors,{id,title,version:'v'+edition},
-    python,report,{adaProofs,extensions:manuscript.extensions,previousSources,updateId,adaStrategies:retained},methods);
+    python,report,{adaProofs,extensions:manuscript.extensions,extractions:manuscript.extractions,
+      previousSources,updateId,adaStrategies:retained},methods);
 
   // Compare against the actual revision and target in the write itself.
   // Preserve the series key even if a different draft supplies this edit.

@@ -87,7 +87,17 @@ async function prepare(source,dependencies,tmp,log){
     // Name a stale input before the Worker's generic inheritance error.
     // The Worker still checks the entire selected lineage below.
     for(const parent of source.m.imports){
-      const row=dependencies.find(d=>d.id===parent.publicationId),digest=sha(parent.source);
+      const row=dependencies.find(d=>d.id===parent.publicationId);
+      if(source.extraction){
+        // The Worker's fingerprint includes grouped conjunctions and proof grammar.
+        const ref=source.extraction;
+        assert(row&&row.id===ref.id&&row.title===ref.title&&row.edition===ref.edition&&row.author===author&&
+          row.manuscript_hash===ref.hash&&row.sourceHash===ref.sourceHash&&row.parents==='[]'&&
+          row.ancestors==='[]'&&!row.overlay&&!row.previous,
+          'The reviewed extraction source for '+title+' is missing or has changed.');
+        continue;
+      }
+      const digest=sha(parent.source);
       const histories=row?.previous?JSON.parse(row.previous):[];
       assert(row&&(row.manuscript_hash===digest||histories.some(s=>s.hashes.includes(digest))),
         'The embedded '+parent.title+' text in '+title+' does not match its published edition.');
@@ -95,6 +105,8 @@ async function prepare(source,dependencies,tmp,log){
     const m=await worker.validatePublication({DB:db},null,raw);
     assert.deepEqual(m.ancestors,source.m.imports.map(i=>i.publicationId));
     assert.equal(m.extensions.length,0);
+    assert.deepEqual(m.extractions??[],source.extraction?[source.extraction.id]:[]);
+    if(source.extraction)assert.deepEqual(m.parents,[]);
     const {stats,python,scan,archiveDigest}=source.certified??await certification(raw,m,tmp,log);
     const report=await worker.publicationProofs(stats,raw,m.body,m.imports,new Map());
     const portable=portableOrigins(m,report,worker.fileHeaders(raw).imports);
@@ -105,10 +117,12 @@ async function prepare(source,dependencies,tmp,log){
     const structureLines=worker.draftStructure(raw,scan);
     assert(structureLines,'Incomplete structure report.');
     const edition=source.edition??1;
+    const state={adaProofs,extensions:m.extensions};
+    if(m.extractions?.length)state.extractions=m.extractions;
     const {proofStats,archive}=await worker.editionFiles(db,m.ancestors,{id,title,version:'v'+edition},
-      python,report,{adaProofs,extensions:m.extensions},methods);
-    if(title==='Principles')assert(m.hash===source.hash&&archive.digest===archiveDigest,
-      'The publication differs from the verified Principles package.');
+      python,report,state,methods);
+    if(editionKernel(title)==='65')assert(m.hash===source.hash&&archive.digest===archiveDigest,
+      'The publication differs from the verified '+(source.extraction?title:'Principles')+' package.');
     if(!archiveDigest||archive.digest!==archiveDigest){
       log('Replaying the checked Python archive for '+title+'…');
       writeFileSync(join(tmp,'ada.py'),kernels[archive.kernel],{mode:0o600});
@@ -167,7 +181,7 @@ async function verified(query,source,id,expected){
   }
   const report=JSON.parse(p.proof_stats);
   assert(report.sourceHash===source.sourceHash&&report.kernel===editionKernel(title)&&report.theorems===n&&
-    report.axioms===0&&report.confirmed===n&&report.stamps?.length===n&&report.complete!==false,
+    report.axioms===(source.certified?.stats.axioms??0)&&report.confirmed===n&&report.stamps?.length===n&&report.complete!==false,
     'Incomplete stored proof inventory.');
   assert.deepEqual(JSON.parse(p.ancestors),source.m.imports.map(i=>i.publicationId));
   const [zip]=query("SELECT a.*,(SELECT count(*) FROM publication_python_parts WHERE publication_id=a.publication_id) AS total "+
@@ -190,7 +204,10 @@ async function verified(query,source,id,expected){
 
 async function planEdition(source,owner,query,pending,tmp,log){
   const {title}=source;
-  editionKernel(title);
+  const kernel=editionKernel(title);
+  // A continuation can have a new title. Resolve the prior edition by
+  // its public ID, independently of the check for a collision on the new title.
+  const pinned=[source.id,source.prior?.id,source.prior?.previous].filter(Boolean).map(key);
   const ids=source.m.imports.map(i=>key(i.publicationId)).join(',');
   log('Looking for an existing edition of '+title+'…');
   let existing=query(
@@ -200,38 +217,46 @@ async function planEdition(source,owner,query,pending,tmp,log){
     "FROM publications p JOIN drafts d ON d.id=p.draft_id JOIN accounts a ON d.owner=a.id "+
     "LEFT JOIN publication_covers c ON c.publication_id=p.id WHERE a.username='"+author+"' AND ("+
     "lower(trim(p.title))=lower('"+title+"') OR lower(trim(json_extract(c.cover,'$.title')))=lower('"+title+"') "+
-    "OR p.manuscript_hash='"+source.hash+"'"+(source.id?" OR p.id="+key(source.id):"")+")",
+    "OR p.manuscript_hash='"+source.hash+"'"+(pinned.length?" OR p.id IN ("+pinned.join(',')+")":"")+")",
     'looking for an existing edition');
   if(source.prior){
     // Continue only the pinned history. Other titles and similar editions
     // cannot supply a family ID, even if they belong to the same account.
-    const prev=existing.find(p=>p.id===source.prior.id);
-    assert(prev&&prev.title===title&&prev.display===title&&prev.author===author&&prev.use_boolean===0&&
+    const prev=existing.find(p=>p.id===source.prior.id),priorTitle=source.prior.title??title;
+    assert(prev&&prev.title===priorTitle&&prev.display===priorTitle&&prev.author===author&&prev.use_boolean===0&&
       prev.edition===source.prior.edition&&prev.manuscript_hash===source.prior.hash&&
-      (!source.prior.sourceHash||prev.sourceHash===source.prior.sourceHash&&!prev.overlay&&prev.parents==='[]'&&prev.ancestors==='[]'),
+      (!source.prior.sourceHash||prev.sourceHash===source.prior.sourceHash&&!prev.overlay&&
+        prev.parents===JSON.stringify(source.prior.parents??[])&&prev.ancestors===JSON.stringify(source.prior.ancestors??[])),
       'The reviewed predecessor of '+title+' is missing or has changed. No new editions were submitted.');
     assert(prev.next===source.edition,'The next edition number has changed for '+title+'. Check its publication history.');
+    if(source.prior.previous)assert(existing.some(p=>p.id===source.prior.previous&&
+      p.family===prev.family&&p.edition===prev.edition-1),'The predecessor no longer belongs to the reviewed series.');
     source={...source,prior:{...source.prior,series:prev.family}};
     // The verified predecessor may have several earlier editions, even
     // on other drafts. Only skip older rows in this exact series.
     existing=existing.filter(p=>p.id===source.id||p.manuscript_hash===source.hash||
       p.family!==prev.family||p.edition>prev.edition);
   }
+  function prerequisites(){
+    return ids?query(
+      "SELECT p.id,p.title,p.author,p.edition,p.ancestors,p.parents,p.manuscript_hash,p.series_id,p.draft_id,"+
+      "json_extract(p.proof_stats,'$.sourceHash') AS sourceHash,c.publication_id AS overlay,"+
+      "json_extract(p.proof_stats,'$.editionState.previousSources') AS previous FROM publications p "+
+      "LEFT JOIN publication_covers c ON c.publication_id=p.id WHERE p.use_boolean=0 AND p.id IN ("+ids+")",
+      'reading prerequisite editions for '+title):[];
+  }
   if(existing.length){
     assert.equal(existing.length,1,'Several editions already exist. No edition was changed.');
     if(source.id)assert.equal(existing[0].id,source.id,'A different edition already exists for '+title+'. No changes.');
-    // Principles has no inherited modules. Reconstruct the complete expected
-    // report and ZIP on a retry, just as after the initial file import.
-    const expected=title==='Principles'?await prepare(source,[],tmp,log):undefined;
+    // Reconstruct the complete v65 report and ZIP on a retry, including
+    // extraction sources even when there are no inherited theories.
+    const expected=kernel==='65'?await prepare(source,prerequisites(),tmp,log):undefined;
     await verified(query,source,existing[0].id,expected);
     log('Already published and verified. No changes. '+address(existing[0].id));
     return;
   }
-  log('Checking '+source.m.imports.length+' inherited editions for '+title+'…');
-  const dependencies=ids?query(
-    "SELECT id,title,edition,ancestors,manuscript_hash,series_id,draft_id,"+
-    "json_extract(proof_stats,'$.editionState.previousSources') AS previous FROM publications "+
-    "WHERE use_boolean=0 AND id IN ("+ids+")",'reading inherited editions for '+title):[];
+  log('Checking '+source.m.imports.length+' prerequisite editions for '+title+'…');
+  const dependencies=prerequisites();
   // The immediately preceding edition may be created in this same
   // transaction. Its ID and its draft ID are fixed before encoding the SQL.
   for(const {item:a} of pending){

@@ -38,7 +38,7 @@ const loader = [
 
 function theorySource(index, editions, names, bodies, kernel, premises) {
   const main=index===editions.length-1;
-  const sourceParent=kernel==='65'&&index>=2 ? replayParent(bodies[index-1]) : undefined;
+  const sourceParent=kernel==='65'&&index ? replayParent(bodies[index-1]) : undefined;
   const body=validateReplay(bodies[index],index,main,kernel,sourceParent);
   const entry=editions[index];
   const description=premises.has(index)
@@ -52,7 +52,9 @@ function theorySource(index, editions, names, bodies, kernel, premises) {
     // A v65 extraction can open the next theory on the common parent of
     // the previous import. Both names then refer to the same parent object.
     const parent=kernel==='65' ? replayParent(body) : index;
-    if (parent!==index)
+    if (parent==='common')
+      source.push('from '+names[0]+' import common');
+    else if (parent!==index)
       source.push('from '+names[parent-1]+' import theory as imported_'+parent);
     source.push('from '+names[index-1]+' import theory as imported_'+index);
   }
@@ -61,7 +63,7 @@ function theorySource(index, editions, names, bodies, kernel, premises) {
   return source.join('\n');
 }
 
-function instructions(editions, names, premises) {
+function instructions(editions, names, premises, common) {
   const main=names.at(-1)+'.py';
   const scope=premises.size ? [
     'This replay checks the selected theory relative to published theorems.',
@@ -69,6 +71,11 @@ function instructions(editions, names, premises) {
     'To inspect their proofs, open the corresponding published editions.','',
     ...Array.from(premises,i=>'    '+names[i]+'.py  |  Edition ID  '+editions[i].id),'',
     'Keep all the Python files together. The ZIP includes the [ADA] runtime.',
+    'No network connection or separate installation of [ADA]'
+  ] : common ? [
+    'Keep all the Python files together. The first module creates an empty',
+    'common parent for extraction between independent theories. The main',
+    'file replays the modules in order with the included [ADA] runtime.',
     'No network connection or separate installation of [ADA]'
   ] : [
     'Keep all the Python files together. The main file runs the inherited',
@@ -109,7 +116,8 @@ export async function pythonArchive(editions, replay, boolean=false, kernel='53'
   for (let i=0;i<editions.length;i++) {
     files.push(file(names[i]+'.py',theorySource(i,editions,names,bodies,kernel,premises)));
   }
-  files.push(file('README.txt',instructions(editions,names,premises)));
+  files.push(file('README.txt',instructions(editions,names,premises,
+    kernel==='65'&&replayParent(bodies[0])==='common')));
   const bytes=await makeZip(files);
   // Each 60,000 byte block encodes as at most 80,000 base64 characters.
   if (bytes.length > 128*60000) throw Error('Python archive too large.');

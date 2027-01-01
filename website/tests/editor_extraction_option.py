@@ -5,7 +5,7 @@ import subprocess
 import sys
 import tempfile
 
-from editor_extraction_v65 import EDITOR, ROOT, separate_files
+from editor_extraction_v65 import EDITOR, ROOT, independent_source, separate_files
 
 
 PREVIEW = r"""
@@ -24,26 +24,31 @@ for(const id of ['autoRecheck','insertSteps','nbSuggest']){
 const picker=get('proofKernel'), limit=get('limit');
 picker.value='65';picker.dispatchEvent(new Event('change'));
 const input=get('upload'), files=new DataTransfer();
-const initial=expanded.replace('Extract from Theory Tiles.\n','');
+const imports=JSON.parse(expanded.split('\n',1)[0].slice('// @imports '.length));
+const target=imports.at(-1), parent=imports.at(-2);
+const directive='Extract from Theory '+target.alias+'.';
+const initial=expanded.replace(directive+'\n','');
 assert(initial!==expanded,'Fixture must include the extraction command');
-files.items.add(new File([initial],'Sibling.ada',{type:'text/plain'}));
+files.items.add(new File([initial],'Examples.ada',{type:'text/plain'}));
 input.files=files.files;
 await input.onchange({target:input});
 const cm=document.querySelector('.cm-content');
 const view=cm.cmView?.view||cm.cmView?.rootView?.view||cm.cmTile?.root?.view;
 const source=()=>view.state.doc.toString();
-await until(()=>idle()&&source().includes('Tiles.Theorem 5'));
+await until(()=>idle()&&source().includes(target.alias+'.Theorem '));
 const before=source(), expected=before.replace('Theory (Examples).',
-  'Theory (Examples).\nExtract from Theory Tiles.');
+  'Theory (Examples).\n'+directive);
 assert(!before.includes('Extract from Theory'),'Unexpected initial directive');
 get('importFolder').click();
 assert(buttons().length===1,'Expected exactly one extraction option');
 const action=buttons()[0];
-assert(action.closest('.inheritLine').querySelector('strong').textContent==='Tiles',
-  'Extraction must act on the sibling, not its parent');
+assert(action.closest('.inheritLine').querySelector('strong').textContent===target.title,
+  'Extraction chose the wrong source');
+assert(parent?action.title.includes(parent.title):action.title.includes('independent'),
+  'Wrong parent information in '+action.title);
 action.click();
 await until(()=>!get('dialog').open&&source()===expected&&draft()?.source===expected);
-assert(draft().imports.map(item=>item.alias).join(',')==='Shapes,Tiles',
+assert(draft().imports.map(item=>item.alias).join(',')===imports.map(item=>item.alias).join(','),
   'Extraction changed the inherited snapshots');
 get('importFolder').click();
 assert(!buttons().length,'The command could be added twice');
@@ -58,19 +63,23 @@ const mode=get('languageMode');
 mode.value='notebook';mode.dispatchEvent(new Event('change'));
 await until(()=>all('.nbVerdict').length===1);
 const verdict=all('.nbVerdict')[0];
-assert(verdict.dataset.state==='confirmed','Sibling proof failed: '+verdict.title);
+assert(verdict.dataset.state==='confirmed','Extraction from '+target.alias+' failed: '+verdict.title);
 assert(source()===expected&&limit.value==='0','Verification changed the source or search budget');
-return {source:'Tiles',sharedParent:'Shapes',confirmed:true,searchSeconds:0}
+return {source:target.alias,sharedParent:parent?.alias||null,confirmed:true,searchSeconds:0}
 """
 
 
 def main():
     with tempfile.TemporaryDirectory() as folder:
         test = Path(folder) / 'extraction.js'
-        test.write_text('const expanded=' + json.dumps(separate_files()) + ';\n' + PREVIEW)
-        return subprocess.run(
-            [sys.executable, '-B', ROOT / 'tools/preview_test.py', EDITOR,
-             Path(folder) / 'preview.png', '1440', '900', test], timeout=90).returncode
+        for fixture in (separate_files, independent_source):
+            test.write_text('const expanded=' + json.dumps(fixture()) + ';\n' + PREVIEW)
+            result = subprocess.run(
+                [sys.executable, '-B', ROOT / 'tools/preview_test.py', EDITOR,
+                 Path(folder) / (fixture.__name__ + '.png'), '1440', '900', test], timeout=90)
+            if result.returncode:
+                return result.returncode
+    return 0
 
 
 if __name__ == '__main__':

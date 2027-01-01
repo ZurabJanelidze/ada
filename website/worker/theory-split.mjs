@@ -295,11 +295,11 @@ async function nextEdition(db,api,job,recipe,rootId){
 async function checkManuscript(env,url,api,entry,staged,stats){
   const raw=await readSource(env.DB,entry.raw);
   const manuscript=await api.validatePublication(env,url,raw,undefined,staged);
-  const {ancestors,parents,body,imports,extensions}=manuscript;
+  const {ancestors,parents,body,imports,extensions,extractions}=manuscript;
   api.requireValue(JSON.stringify(ancestors)===entry.ancestors&&JSON.stringify(parents)===entry.parents&&
     entry.manuscript_hash===manuscript.hash,'The revised inheritance or its numbering could not be verified.',422);
   const report=await api.publicationProofs(stats,raw,body,imports);
-  return {report,ancestors,extensions};
+  return {report,ancestors,extensions,extractions};
 }
 
 async function checkEdition(env,url,api,job,recipe,data,rootId,user){
@@ -313,7 +313,7 @@ async function checkEdition(env,url,api,job,recipe,data,rootId,user){
       WHERE job=? AND position<? AND proof_stats IS NOT NULL ORDER BY position`).bind(job,out.position).all();
   api.requireValue(results.length===out.position,'Check all earlier editions first.',409);
   for(const row of results)staged.set(row.id,{...row,ancestors:JSON.parse(row.ancestors),version:'v'+row.edition});
-  const {report,ancestors,extensions}=await checkManuscript(env,url,api,entry,staged,data.proofStats);
+  const {report,ancestors,extensions,extractions}=await checkManuscript(env,url,api,entry,staged,data.proofStats);
   api.requireValue(reportKernel(report)===out.kernel&&data.python&&reportKernel(data.python)===out.kernel,
     'Use the publication’s original kernel for its proof check and Python replay.',422);
   if(entry.proof_stats)return {checked:true};
@@ -342,7 +342,7 @@ async function checkEdition(env,url,api,job,recipe,data,rootId,user){
   api.requireValue(chain.every(Boolean),stale,409);
   const split={source:rootId,previous:out.oldId,by:user.username,part:!!out.partId};
   const {archive,proofStats}=await api.editionFiles(db,ancestors,out,data.python,report,
-    {adaProofs,extensions,split},methods,chain);
+    {adaProofs,extensions,extractions,split},methods,chain);
   const origin=adaProofs.length&&adaProofs.length===report.theorems?report.sourceHash:'';
   const update=db.prepare(`UPDATE split_editions SET proof_stats=?,ada_source_hash=?,
     checker_version=?,payload_hash=?,deductions=?,parts=?

@@ -24,7 +24,7 @@ function importedBody(source, index, last, kernel, previous) {
   }
   // Each module in this archive has the same parent and position as in
   // the requested chain. A standalone module from another chain is unsafe.
-  const sourceParent=kernel==='65'&&index>=2 ? replayParent(previous) : undefined;
+  const sourceParent=kernel==='65'&&index ? replayParent(previous) : undefined;
   validateReplay(body,index,last,kernel,sourceParent);
   // Editorial comments can contain the exporter's own section delimiters.
   // Keep the disclosure on every inherited premise through later exports.
@@ -38,9 +38,11 @@ function importedBody(source, index, last, kernel, previous) {
     body=body.replace(/'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"|\btheory\b/g,
       word=>word==='theory'?root:word);
   }
-  const sibling=kernel==='65'&&index>=2&&body.startsWith('proof_0_')&&
-    body.includes('\n'+root+' = ada.argument(imported_'+sourceParent+', ');
-  ensure((sibling||body.startsWith(root+' = ada.argument('))&&!body.includes('\n'+root+'.end('));
+  const parent=sourceParent==='common'?'common':'imported_'+sourceParent;
+  const sibling=kernel==='65'&&index>=1&&body.startsWith('proof_0_')&&
+    body.includes('\n'+root+' = ada.argument('+parent+', ');
+  const first=kernel==='65'&&!index&&body.startsWith('common = ada.argument()\n'+root+' = ada.argument(common, ');
+  ensure((first||sibling||body.startsWith(root+' = ada.argument('))&&!body.includes('\n'+root+'.end('));
   return validateReplay(body,index,false,kernel,sourceParent);
 }
 

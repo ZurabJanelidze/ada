@@ -18,13 +18,14 @@ const proof = r`(?:proof_${number}|p\d+)`;
 const owner = r`(?:${root}|${proof})`;
 const result = r`(?:result_${number}|p\d+_result)`;
 const options = r`(?:name=${str}, )?theme='(?:theory|fitch)', auto_declare=(?:True|False)`;
-const start = line(r`(${root}) = ada\.argument\((?:(${root}), )?${options}\)`);
+const start = line(r`(${root}) = ada\.argument\((?:(${root}|common), )?${options}\)`);
 const header = new RegExp(start.source,'m');
 
 // Read the logical parent from a validated module. Repeated sibling
 // extractions keep the same parent even as the archive order advances.
 export function replayParent(body) {
   const name = header.exec(body)?.[2];
+  if (name === 'common') return name;
   return name ? Number(name.slice('imported_'.length)) : 0;
 }
 const child = line(r`(${proof}) = ada\.argument\((${owner})(?:, (?:theme='fitch'|${options}))?\)`);
@@ -252,7 +253,7 @@ export function validateReplay(body, index, isMain, kernel='53', sourceParent=in
       if (branch.parent === proof.parent) return proof.ended < branch.opened;
     return false;
   }
-  let origin, main, ended = false, selected = false, sibling;
+  let origin, main, ended = false, selected = false, sibling, common = false;
   while (offset < body.length) {
     const text = next();
     if (!text || text.startsWith('# ')) continue;
@@ -262,10 +263,16 @@ export function validateReplay(body, index, isMain, kernel='53', sourceParent=in
       continue;
     }
     let m;
-    if (!roots.length && kernel === '65' && index >= 2 && (m = selector.exec(text))) {
+    if (!roots.length && kernel === '65' && index === 0 && !isMain && !common &&
+        text === 'common = ada.argument()') {
+      // The first source alone can create the anonymous common parent.
+      // It is never an owned receiver, so no module can add premises to it.
+      common = true;
+    } else if (!roots.length && kernel === '65' && index >= 1 && (m = selector.exec(text))) {
       // A final sibling can supply a public statement through the shared
       // parent. Never let the main module append to either imported theory.
-      if (!(sourceParent > 0 && sourceParent < index) || m[2] !== 'imported_'+index || owned.has(m[1]) ||
+      if (!(sourceParent === 'common' || (sourceParent > 0 && sourceParent < index)) ||
+          m[2] !== 'imported_'+index || owned.has(m[1]) ||
           selectedFact.exec(next())?.[1] !== m[1] || next() !== m[1]+'.end()') invalid();
       sibling ??= {parent:{}};
       owned.set(m[1], {parent:sibling, ended:offset});
@@ -274,7 +281,10 @@ export function validateReplay(body, index, isMain, kernel='53', sourceParent=in
         main = m[1] === 'theory';
         origin = m[2];
         if (!main && !m[1].startsWith('imported_')) invalid();
-        if (index !== undefined) {
+        if (common || (sibling && sourceParent === 'common')) {
+          if (origin !== 'common' || m[1] !== (isMain ? 'theory' : 'imported_' + (index + 1))) invalid();
+        } else if (origin === 'common') invalid();
+        else if (index !== undefined) {
           const parent = index ? 'imported_' + (sibling ? sourceParent : index) : undefined;
           if (m[1] !== (isMain ? 'theory' : 'imported_' + (index + 1)) || origin !== parent) invalid();
         }

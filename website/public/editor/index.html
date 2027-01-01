@@ -7515,15 +7515,17 @@ def module_bodies(code, lines, numbers, *, count, boolean, headings):
     if boolean or 'import ADA_Boolean\\n' in prefix:
         raise ValueError('Unexpected Boolean runtime in Python replay.')
     bodies = []
-    parent = 0
+    parent = None
     for index, block in enumerate(imports, 1):
         header = f'imported_{index} = ada.argument('
-        if block.startswith(header):
-            parent = index - 1
+        if index == 1 and block.startswith('common = ada.argument()\\n' + header + 'common, '):
+            parent = 'common'
+        elif block.startswith(header):
+            parent = 'imported_' + str(index - 1) if index > 1 else None
         # Consecutive extractions advance the archive, but each new
         # receiver opens under the same logical parent as its source.
         elif not (parent and block.startswith('proof_0_1 = ada.argument(imported_' + str(index-1) + ')\\n')
-                  and '\\n' + header + 'imported_' + str(parent) + ', ' in block):
+                  and '\\n' + header + parent + ', ' in block):
             raise ValueError('Invalid import order in Python replay.')
         bodies.append(block.strip())
 
@@ -174038,13 +174040,16 @@ def _python_theory(records, numbers, strict, visible, options, imports, *, previ
         # module can arrive without the proof objects that generated it.
         if name.startswith('imported_') or name == 'theory':
             proof_names.pop('section_serial', None)
+        if name == 'imported_1' and common:
+            code.append('common = ada.argument()')
+            origin = 'common'
         if hasattr(arg, '_section_source'):
-            origin = labels[arg._parent]
+            origin = 'common' if common and arg._parent not in labels else labels[arg._parent]
             code.extend(getattr(arg, '_section_preamble', ()))
             for pos, proof in enumerate(getattr(arg, '_external_picks', ()), 1):
                 pick = 'proof_0_' + str(pos)
                 proof_names[id(proof._steps)] = pick
-                code.append(pick + ' = ada.argument(' + labels[proof._parent] + ')')
+                code.append(pick + ' = ada.argument(' + labels[arg._section_source] + ')')
                 code.append(pick + '.restate(' + repr(str(proof._conclusion)) + ')')
                 code.append(pick + '.end()')
 
@@ -174082,6 +174087,16 @@ def _python_theory(records, numbers, strict, visible, options, imports, *, previ
                 sources.append(item)
         if len(chain) != len(sources):
             return unavailable('The imported theory context cannot be exported.')
+        # The first module needs an explicit empty owner only when a
+        # receiver extracts from that root. Keep ordinary archives unchanged.
+        common = False
+        if _SECTIONS and chain:
+            records = tuple(records)  # the incremental editor supplies an iterator
+            def from_root(arg):
+                return getattr(arg, '_section_source', None) is chain[-1]
+            common = any(map(from_root, chain)) or any(
+                from_root(getattr(rec[3], 'arg', None))
+                for row, rec in zip(strict, records) if row['kind'] == 'theory' and rec)
         bodies = []
         for index, (item, arg) in enumerate(zip(sources, reversed(chain)), 1):
             name = 'imported_'+str(index)
@@ -179342,9 +179357,7 @@ def _dump_import_scope(arg):
 def _restore_import_scope(scope, parent):
     source = parent if _SECTIONS and scope.get('extractsPrevious') else None
     if source is not None:
-        if source._parent is None:
-            raise ValueError('The cited source needs a shared parent.')
-        parent = source._parent
+        parent = source._parent if source._parent is not None else ada.argument()
     # Opening each level normally captures its exact lexical and evidence
     # boundaries. The citation index is rebuilt lazily by the ADA kernel.
     arg = ada.argument(parent, theme=scope['theme'], dialect='original', auto_declare=scope['auto'])
@@ -181356,8 +181369,14 @@ def _section_external(frame, alias, base, imported, history, scopes):
     # An independently cited module must be the last source in the verified
     # chain. Re-open the receiving theory on the actual preceding scope.
     # No rule, claim or alias from the source is inherited implicitly.
-    if not base or base._parent is None or alias != getattr(base, '_section_alias', None):
-        raise ValueError('Choose the last loaded theory by its alias. A shared parent is required.')
+    if not base or alias != getattr(base, '_section_alias', None):
+        raise ValueError('Choose the last loaded theory by its alias.')
+    source = base
+    if base._parent is None:
+        # Independent roots share only the empty argument. Reopen the
+        # checked public context there, leaving the original, its timeline
+        # and any cached inheritance checks untouched.
+        base = _restore_import_scope(_dump_import_scope(source), ada.argument())
     parent = base._parent
     public = _LineRefs()
     picks = []
@@ -181387,7 +181406,7 @@ def _section_external(frame, alias, base, imported, history, scopes):
     frame.arg = ada.argument(parent, name=frame.label, theme='theory', dialect='original', auto_declare=True)
     frame.arg._section_nodes = []
     frame.arg._external_picks = picks
-    frame.arg._section_source = base
+    frame.arg._section_source = source
     frame.first_use = {str(k):('', '') for k in fixed}
     scopes.table.append(list(map(str, fixed)))
     scopes.visible.append(scopes.table[-1])
@@ -181443,6 +181462,8 @@ def _section_replay_header(body, index, base):
     """Keep sibling selectors before a restored argument's header."""
     marker = 'imported_' + str(index) + ' = ada.argument('
     lines = body.splitlines()
+    if index == 1 and lines[:1] == ['common = ada.argument()']:
+        lines = lines[1:]
     header = next((k for k, line in enumerate(lines) if line.startswith(marker)), None)
     if header is None or (header and not hasattr(base, '_section_source')):
         raise ValueError('Missing Python import header.')
@@ -215403,8 +215424,8 @@ const commandManuscript = [
      'In a named theory, begin a section with Section and a title. Each section has a letter. Each subsection restarts its own numbering. A result cited outside its section requires every assumption in the enclosing scopes it leaves. Supply the declared formulators in order.',
      'Theory (Arrows).\nSection (Identity).\nSubsection (Basic laws).\nTheorem A1.1. For any x, x = x.','section argument subargument scope extraction citation'],
     ['Extract from Theory …',
-     'Use the alias of the last inherited theory with a shared parent, directly below the new heading. Cite its results with the alias, for example By Arrows.A1.1. Confirm the assumptions and specialise its formulators when applying a result.',
-     'Theory (Paths).\nExtract from Theory Arrows.','shared parent sibling theorem extraction'],
+     'Place this command directly below a named theory heading. Use the alias of the only loaded theory, or of the last theory when it shares the preceding parent. Cite a result with its alias, for example By Arrows.A1.1. Supply its assumptions and specialise its formulators.',
+     'Theory (Paths).\nExtract from Theory Arrows.','independent shared parent sibling theorem extraction'],
     ['Argument',
      'Type Argument. or Argument (Identity). The heading stays plain until you press Enter. Notebook then numbers it and places the cursor between the two squares. Write as in a proof and type QED. to finish. Confirm beside the heading checks every deduction. To display the result, type Theorem. on a new line and choose State in the right margin.',
      'Argument 1 (Identity).\nAssume x, P(x).\nConclude P(x).\nQED.','Argument: title. premise deduction'],
@@ -233785,6 +233806,7 @@ function latexDocument(notify=()=>{},forPDF=false,notebook=false,nativeRow=null)
    }
    // Reuse the editor's decision about parenthesised citations vs. names.
    const {cmd,waiting}=row,stamp=nums.stamp(row);
+   if(!notebook&&cmd==='extract from theory'&&inherited.some(r=>row.sectionCommand==='Extract from Theory '+r.item.alias))return;
    if(cmd==='prooflink'||cmd==='inherit'||cmd==='extract from theory'||row.sectionBoundary){
      const state=notebook?'':waiting?' [incomplete]':verified?.[i]?.status==='error'?' [unmatched]':'';
      const text=cmd==='inherit'&&row.inherit!=null?link(rows[row.inherit],plain(nums.text(source.trim()))):
@@ -233811,8 +233833,15 @@ function latexDocument(notify=()=>{},forPDF=false,notebook=false,nativeRow=null)
        '\\chapter{'+plain(manuscript(title))+'}\\label{ada:'+row.n+'}');
      if(unnumbered&&!forPDF)lines.push('\\setcounter{secnumdepth}{0}');
      if(inherited.length&&cmd==='theory'){
-       const items=inherited.map(r=>'\\adaref{'+r.n+'}{'+plain(r.item.title)+'~['+r.number+']}');
-       lines.push((forPDF?'{\\small\\sffamily ':'{')+'Inherited theories\\quad '+items.join('\\qquad ')+'\\par}\\medskip')
+       const target=row.sectionTheory&&rows.find(r=>r.sectionTheory===row.sectionTheory&&r.cmd==='extract from theory')?.sectionCommand;
+       const cited=inherited.find(r=>target==='Extract from Theory '+r.item.alias);
+       const group=(label,refs)=>{
+         if(!refs.length)return;
+         const items=refs.map(r=>'\\adaref{'+r.n+'}{'+plain(r.item.title)+'~['+r.number+']}');
+         lines.push((forPDF?'{\\small\\sffamily ':'{')+label+'\\quad '+items.join('\\qquad ')+'\\par}\\medskip')
+       };
+       group('Inherited theories',inherited.filter(r=>r!==cited));
+       if(cited&&!notebook)group('Extracts from',[cited])
      }
      return
    }
@@ -237090,7 +237119,7 @@ function inheritedRemoval(list,item){
 }
 
 function extractionOption(item,list,detail){
- if(kernelVersion!=='65'||list.at(-1)!==item||list.length<2||item.branch||item.python)return;
+ if(kernelVersion!=='65'||list.at(-1)!==item||item.branch||item.python)return;
  const doc=editor.state.doc,rows=structure(doc).rows;
  const roots=rows.filter(r=>r.cmd==='theory'&&!r.depth&&!r.hidden);
  if(roots.length!==1||!roots[0].sectionTheory)return;
@@ -237101,7 +237130,11 @@ function extractionOption(item,list,detail){
      detail.append(el('small','muted','Used by extraction. Supply its local assumptions when citing a result.'));
    return
  }
- if(rows.some(r=>r.cmd==='inherit')||!item.parents?.includes(list.at(-2).alias))return;
+ // A sole source and the new theory can both start at the empty root.
+ // With a chain, the preceding edition must still be their shared parent.
+ const parent=list.at(-2);
+ if(rows.some(r=>r.cmd==='inherit')||
+    (parent?!item.parents?.includes(parent.alias):item.parents?.length))return;
  const action=button('Use by extraction','layers',()=>{
    if(editor.state.doc!==doc||importList()!==list||!dialog.open)return;
    const from=root.line.to;
@@ -237109,7 +237142,8 @@ function extractionOption(item,list,detail){
    editor.dispatch({changes:{from,insert:'\nExtract from Theory '+item.alias+'.'}});
    blink('Cite results with '+item.alias+'. Their local axioms now require evidence.')
  });
- action.title='Keep '+list.at(-2).title+' as the parent. Cite '+item.title+' with its assumptions and parameters.';
+ action.title=(parent?'Keep '+parent.title+' as the parent. ':'Keep this theory independent. ')+
+   'Cite '+item.title+' with its assumptions and parameters.';
  detail.append(action)
 }
 
@@ -238947,8 +238981,8 @@ async function publishedPythonImports(items,kernel,signal,identities){
 
 <script type="application/json" id="library-editions">{}</script>
 <script>window.adaCheckerVersion='262950050325348e36dd812c10dbdbfec6869502325b22852d14ece273dfe45b';
-window.adaCheckerVersions={"53": "262950050325348e36dd812c10dbdbfec6869502325b22852d14ece273dfe45b", "54": "8971c6b3987b5109a1d390f7863ad2f6a20b7ffb654c552807f862cd71643d59", "55": "82010d9b9ea906ddf2e890d1fe43e71d37be6da780d08ace3ed042377adbe770", "57": "036f50c44601324defee0b80625c195767345014449ec050f190fca799529720", "58": "6ab8c647c8d7c4adce9c67917a24ea916e253f6148657ec16c5967132d503bdf", "59": "5f41366ad2ac4f995d56db94335d7a3c76b5368f3635fe722daa3dfab8dc41fe", "60": "47bd886ee180fd9d0f3939ce40d31657d869527549b2ee81fc45713af3653515", "61": "3ddfcbc97614998e1bf407eb6c09f56d8c657dcdf42b169e344d749473eb7dc3", "62": "e3987f980ccc464b4bb0182f4f9bae0245aec6692e7e099741c429961c335b9d", "63": "bb8e83730a57f286327f0172f116fef476097bcb0c60d2516e185300b85c8d8b", "64": "4e4db32bf61f218fa64d39f96ef5da387bb01cc220f5cd164970e4efc1f307b2", "65": "e1e8612edf66b56961b3ec0e22eb4839729fd043f2a907f97a58ef2ba3138d6b"};
-window.adaLegacyPythonVersion='d788bffa9a9a777bcf94c6da97820eb682260104764e5e619a028d70cf6876b0';window.adaCheckerIntegrity={"reader-model": "sha256-qvccpTR4e5gSVzQBlrcX3UZ5C0KjB3KCFTqixKlp3oo=", "publication-checker": "sha256-C3jZTgsXK+/gA/CDLz20AHYHe8yTkuz9F6V0a1btcm8=", "python-export": "sha256-GVlbp7P2Y4DenpFjIG3nn6PAMjheGKNr138MdlhydeY=", "python-export-v54": "sha256-xRSU7Ym9g6NJR93DqB6oXtIuoCHjWoddSGufw7voSqQ=", "python-export-v55": "sha256-p1hgQDJmEbnHZ0ZfEqB0X5Bka9KWqmJFYlQJ1kNLwPU=", "python-export-v57": "sha256-dirVoShM1pKSF4B2YJDMM/wvS9RNZbn5MvbHEQul7hA=", "python-export-v58": "sha256-ImuxtPHHqezzoKhUpmnc6MbJXJAyV+rEZdSQMdpZNUY=", "python-export-v59": "sha256-wljUsgvXfL6qxaRsghlMr0wPrxM5OgRAfBIQFMDwJ18=", "python-export-v60": "sha256-rouW8D7GDQiIsIDymkYHs9UsYZaZdE2CJ1y1bTB5tks=", "python-export-v61": "sha256-1h+GBP2iD12ZeoN2kQOy2HqrHHZ2suill1SvqAP4PdY=", "python-export-v62": "sha256-/C7PGbkkoHKffwzUbru1C1qijFwqj2Nl8nsEVNEhH8c=", "python-export-v63": "sha256-khQkqfSLC29a2uG4qSOQ9A0aoKmvzgfGvgMGgCBpXqY=", "python-export-v64": "sha256-bxcjrVwshUqGnyMSj1thgItAt9YxcK7/OF3erH9m/b4=", "python-export-v65": "sha256-pgvsmoeFln7Gun1hiEI+5RDVvDmwbX1gHuwz+Zzalh0="};</script>
+window.adaCheckerVersions={"53": "262950050325348e36dd812c10dbdbfec6869502325b22852d14ece273dfe45b", "54": "d1fb5221230a8eba5640c01a58f72edbe20241db5913a4916d8a9898e387be97", "55": "e52a40ab836e785627aadcb298b8502206fdc4a2380348bf5a2fbc0bacc63f68", "57": "0c4cbc99c196bd315a6c242b6850491004d97cefe00960923e49cf146d2544c0", "58": "6cca4adbe60fc185218e1b4a770b1e60c4857514d1257e9692fab4b44fb2dec7", "59": "33fd51d6a5654558983ba0a8460b19289f585d75ffd0bbbd7301c06505d7b5c2", "60": "dd5313f9d50ac50fea4fade83da306572c5145d55c78aeaedc34a7398b61471f", "61": "13d998a21c502947adcfa0fde435f7d26a3225c005b161023d43d08e736e4551", "62": "0c1830137201ca19001938e1428ebfba45840ded0edff51876aebb1c123c746d", "63": "7d997be1cd2417637ed395229177d0415e793ab4b51134e174d52ffbaa55dd92", "64": "ff59743c8512490ee677f6e21cab1612c9375b12841f529617357e6d80f1267d", "65": "0b17abf007bb40688fe8967f592e7acfd59847659a3deff71459b0787322bc25"};
+window.adaLegacyPythonVersion='4468bdf8807f29678533c142ec4fb9bd0acc6a0b7cfce493307c15a222627e56';window.adaCheckerIntegrity={"reader-model": "sha256-qvccpTR4e5gSVzQBlrcX3UZ5C0KjB3KCFTqixKlp3oo=", "publication-checker": "sha256-C3jZTgsXK+/gA/CDLz20AHYHe8yTkuz9F6V0a1btcm8=", "python-export": "sha256-ie/bk+MV/mSxhF8n35TCJTzn6DLtcNPOH0StssWFLog=", "python-export-v54": "sha256-Vujj93GpOmfhCtPUaSEMG1sffrdhs8Phhc+svMLN/BQ=", "python-export-v55": "sha256-QC1I5cH8ARS3VIkcc4mzomOu6l2AsetUkj8elbWjDR0=", "python-export-v57": "sha256-FCNAPNTb1gw9TS2QyBiGajTkODiSboXa1UpviCaK8vk=", "python-export-v58": "sha256-mAPZHnzcUM9MIoYhGtLhnMcymJsvSZq3r8OICBxJl5o=", "python-export-v59": "sha256-Cow8S32GRcrmyLLj/iqfJErpt6jOpmX7/K8Ag5/SO7o=", "python-export-v60": "sha256-cuOmMN9wXqGKS9wHMfbGE8oaUUMD9Hc2MOJAv3ZcNng=", "python-export-v61": "sha256-IIEXh+p11+G47kMBmNbJHSABDjx7G9EIR5BARVeol5M=", "python-export-v62": "sha256-5LidX3S6gs4Zwk2WJjsZCKeklhRCghveg4GrCSqdfiQ=", "python-export-v63": "sha256-ODDm9S+HBH8bgsl9RBCb24xVHz1uz6Te7aeo+8PdHM4=", "python-export-v64": "sha256-HCVv/uzMfZvZMp/lH3DJP3ejgvFHlWtbgUmTJEAt98g=", "python-export-v65": "sha256-4zKWyLRXd4Mq7yOy0Lv5i3ldBJkw84We8cRTG/Oi1Dk="};</script>
 <script src="../assets/contexts.js?v=36"></script>
 <script src="../assets/edition-stats.js?v=28"></script>
 <script src="../assets/cloud-editor.js?v=62"></script>

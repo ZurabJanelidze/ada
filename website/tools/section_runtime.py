@@ -87,8 +87,14 @@ def _section_external(frame, alias, base, imported, history, scopes):
     # An independently cited module must be the last source in the verified
     # chain. Re-open the receiving theory on the actual preceding scope.
     # No rule, claim or alias from the source is inherited implicitly.
-    if not base or base._parent is None or alias != getattr(base, '_section_alias', None):
-        raise ValueError('Choose the last loaded theory by its alias. A shared parent is required.')
+    if not base or alias != getattr(base, '_section_alias', None):
+        raise ValueError('Choose the last loaded theory by its alias.')
+    source = base
+    if base._parent is None:
+        # Independent roots share only the empty argument. Reopen the
+        # checked public context there, leaving the original, its timeline
+        # and any cached inheritance checks untouched.
+        base = _restore_import_scope(_dump_import_scope(source), ada.argument())
     parent = base._parent
     public = _LineRefs()
     picks = []
@@ -118,7 +124,7 @@ def _section_external(frame, alias, base, imported, history, scopes):
     frame.arg = ada.argument(parent, name=frame.label, theme='theory', dialect='original', auto_declare=True)
     frame.arg._section_nodes = []
     frame.arg._external_picks = picks
-    frame.arg._section_source = base
+    frame.arg._section_source = source
     frame.first_use = {str(k):('', '') for k in fixed}
     scopes.table.append(list(map(str, fixed)))
     scopes.visible.append(scopes.table[-1])
@@ -174,6 +180,8 @@ def _section_replay_header(body, index, base):
     """Keep sibling selectors before a restored argument's header."""
     marker = 'imported_' + str(index) + ' = ada.argument('
     lines = body.splitlines()
+    if index == 1 and lines[:1] == ['common = ada.argument()']:
+        lines = lines[1:]
     header = next((k for k, line in enumerate(lines) if line.startswith(marker)), None)
     if header is None or (header and not hasattr(base, '_section_source')):
         raise ValueError('Missing Python import header.')

@@ -188,16 +188,21 @@
     more.onclick=fill;fill();
   }
   function contents(node){
-    const imports=[],inheritors=[],children=[];
-    if(node.kind==='inheritor')for(const id of node.parents||[node.parent])imports.push([id]);
-    if(node.kind==='import')for(const id of node.parents||[node.parent])inheritors.push([id]);
+    const imports=[],inheritors=[],children=[],sources=[],users=[];
+    const extracted=(consumer,source)=>books.find(b=>b.id===consumer.docId)?.extractions?.includes(source.docId);
+    const input=id=>(extracted(node,graph.nodes.get(id))?sources:imports).push([id]);
+    const output=id=>(extracted(graph.nodes.get(id),node)?users:inheritors).push([id]);
+    if(node.kind==='inheritor')for(const id of node.parents||[node.parent])input(id);
+    if(node.kind==='import')for(const id of node.parents||[node.parent])output(id);
     for(const id of node.children){
       const kind=graph.nodes.get(id).kind;
-      if(kind==='import')imports.push([id]);
-      else if(kind==='inheritor')inheritors.push([id]);
+      if(kind==='import')input(id);
+      else if(kind==='inheritor')output(id);
       else children.push([id]);
     }
     linkList('Inherits',imports);
+    linkList('Extracts from',sources);
+    linkList('Used by extraction in',users);
     if(node.kind!=='import'&&inheritors.length&&!graph.open.has(node.id)){
       const label=inheritors.length===1?'1 inheriting theory':format(inheritors.length)+' inheriting theories';
       const expand=element('button','Expand to see '+label,'am-jump');
@@ -207,7 +212,7 @@
     }else linkList('Inherited by',inheritors);
     linkList('Contents',children);
     if(graph.direction&&node.id===graph.root&&!node.children.length){
-      detail.append(element('p',graph.direction==='inherits'?'No direct prerequisites.':
+      detail.append(element('p',graph.direction==='inherits'?'No directly inherited theories.':
         'No direct inheriting theories found.'));
     }
   }
@@ -548,8 +553,16 @@ Conclude by Theorem 1.10 with a: R(a,a). QED.`;
       manuscript.measuring=new Set(model.plans.map(p=>p.id));
       el('complexity').disabled=false;
       editions=items;
-      books=pack.documents.map(({id,title,version,directParents,imports})=>
-        ({id,title,version,directParents:directParents??imports}));
+      // The full proof map keeps every source for its citation links. The
+      // inheritance-only controls follow the published logical parents.
+      books=pack.documents.map(({id,title,version,directParents,imports,aliases,source})=>{
+        const edition=items.find(p=>p.id===id);
+        const extracted=imports?.at(-1);
+        const alias=source?.match(/^ *Extract +from +Theory +(.+?)\. *$/im)?.[1];
+        const via=extracted&&(edition?.extractions?.includes(extracted)||alias&&alias===aliases?.at(-1));
+        const parents=via?(edition?.parents??pack.documents.find(p=>p.id===extracted)?.directParents):null;
+        return {id,title,version,directParents:parents??directParents??imports,extractions:via?[extracted]:[]};
+      });
       overview(!id&&!local);
       measuring=ADAArgumentMeasure.start(manuscript,model.plans,measured,message=>{
         const target=el('measure');

@@ -95,16 +95,16 @@
         const blockers=[];
         for(const other of publications){
           if(ids.includes(other.id))continue;
-          const inherited=selected.filter(p=>other.ancestors?.includes(p.id)||other.parents?.includes(p.id));
-          if(inherited.length)blockers.push('<li><a href="'+route(other.id)+'" target="_blank" rel="noopener">'+
-            esc(other.title+' '+other.version)+icon('out',14)+'</a>'+publicationBadgesHTML(other)+' inherits '+esc(inherited.map(p=>p.version).join(', '))+'</li>');
+          const required=selected.filter(p=>other.ancestors?.includes(p.id)||other.parents?.includes(p.id)||other.extractions?.includes(p.id));
+          if(required.length)blockers.push('<li><a href="'+route(other.id)+'" target="_blank" rel="noopener">'+
+            esc(other.title+' '+other.version)+icon('out',14)+'</a>'+publicationBadgesHTML(other)+' depends on '+esc(required.map(p=>p.version).join(', '))+'</li>');
         }
         const list=scope==='all'?'<ul class="delete-versions">'+selected.map(p=>
           '<li><b>'+esc(p.version)+'</b> '+esc(p.title)+publicationBadgesHTML(p)+'</li>').join('')+'</ul>':'';
         const change=surviving&&item.id===item.latestId?
           '<p>'+esc(surviving.title+' '+surviving.version)+publicationBadgesHTML(surviving)+' will become the current edition.</p>':'';
         preview.innerHTML=list+(blockers.length?
-          '<div class="delete-blocked"><strong>Deletion blocked by inheritance</strong><ul>'+blockers.join('')+'</ul></div>':
+          '<div class="delete-blocked"><strong>Other publications depend on this selection</strong><ul>'+blockers.join('')+'</ul></div>':
           change+'<p>This permanently removes the selected '+(ids.length===1?'edition':'editions')+
           ' and the associated downloads and proof reports. Your private drafts will stay in your workspace.</p>');
         confirm.disabled=!!blockers.length;
@@ -219,7 +219,7 @@
     const book = THEORIES.find(t=>t.slug===id);
     const record = records.find(p=>p.id===id);
     const title = book ? book.title+' '+book.v : record ? record.title+' '+record.version :
-      'Inherited edition';
+      'Referenced edition';
     return '<div class="inherited-edition"><a class="quiet-link" href="'+(book?url(book):route(id))+'">'+
       esc(title)+icon('arrow',15)+'</a>'+publicationBadgesHTML(record||book)+'</div>';
   }
@@ -661,7 +661,9 @@
     const [{publication:item},list] = await Promise.all([
       api(path),api('publications?history=1').catch(()=>({publications:[]}))
     ]);
-    const parents = item.parents.map(i=>parentLink(i,list.publications)).join('');
+    const sources = (label,ids) => ids?.length ?
+      '<div class="sideTitle">'+label+'</div><div class="parent-links">'+
+      ids.map(i=>parentLink(i,list.publications)).join('')+'</div>' : '';
     const source = item.raw.replace(/^\/\/\s*@(imports|displays|layout|cover|proofs|folds|graph|settings)\b[^\n]*\r?\n/gm,'').trim();
     const author = item.builtin ? item.author : '@'+item.author;
     const {address,msc,acknowledgements} = item.cover||{};
@@ -671,7 +673,7 @@
       '<button id="toggleOutline" aria-controls="outline" type="button" aria-expanded="false">'+icon('list',18)+' Contents and editions '+icon('down',15)+'</button>'+
       '<div id="outline"><a class="sideIntro" href="#overview">'+icon('book',18)+' Overview</a>'+
       '<div id="theory-contents" role="navigation" aria-label="Contents"></div>'+editionHistory(item)+
-      '<div class="sideLinks">'+(parents?'<div class="sideTitle">Inherits</div><div class="parent-links">'+parents+'</div>':'')+
+      '<div class="sideLinks">'+sources('Inherits',item.parents)+sources('Extracts from',item.extractions)+
       '<a href="arguments.html?id='+encodeURIComponent(id)+'">'+icon('arguments',17)+'Argument mapper</a>'+
       '<a href="map.html?focus='+encodeURIComponent(id)+'">'+icon('map',17)+'Theory map</a>'+
       '<a href="index.html">'+icon('back',17)+'Back to the Lab</a></div></div></aside>'+

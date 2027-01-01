@@ -14,7 +14,7 @@ const positive=n=>Number.isSafeInteger(n)&&n>0;
 // Only reviewed books enter the maintenance uploader. The existing
 // category and algebra packages remain tied to the v60 checker.
 export function editionKernel(title){
-  if(title==='Principles')return '65';
+  if(title==='Principles'||title==='Logical Principles'||title==='Sets')return '65';
   assert(['General Category Theory','Universal Algebra','Abelian Categories','Pointed Varieties with Normal Projections'].includes(title),
     'Unexpected publication title.');
   return '60';
@@ -41,9 +41,22 @@ export async function categoryInsert(item){
   assert(known.size===dependencies.length&&new Set(ancestors).size===ancestors.length&&
     ancestors.every(id=>known.has(id))&&parents.every(id=>ancestors.includes(id))&&!known.has(item.id),
     'Incomplete publication ancestry.');
-  if(item.title==='Principles')assert(item.edition===10&&item.prior?.edition===9&&digest(item.prior.sourceHash)&&
-    !draft&&!dependencies.length&&!ancestors.length&&!parents.length&&stats.axioms===0,
-    'Principles must continue v9 as a standalone, axiom-free edition.');
+  if(item.title==='Sets'){
+    const [d]=dependencies;
+    assert(item.edition===11&&item.prior?.edition===10&&digest(item.prior.sourceHash)&&
+      identifier(item.prior.previous)&&!draft&&!parents.length&&ancestors.length===1&&
+      dependencies.length===1&&d.title==='Logical Principles'&&d.edition===11&&
+      d.parents==='[]'&&d.ancestors==='[]'&&digest(d.sourceHash)&&
+      stats.editionState?.extractions?.length===1&&stats.editionState.extractions[0]===d.id&&
+      !stats.editionState.extensions?.length&&stats.axioms===7&&stats.theorems===166,
+      'Expected Sets v11 with one Logical Principles extraction source and no inherited theory.');
+  }else if(kernel==='65'){
+    const renamed=item.title==='Logical Principles';
+    assert(item.edition===(renamed?11:10)&&item.prior?.edition===item.edition-1&&digest(item.prior.sourceHash)&&
+      (item.prior.title??item.title)==='Principles'&&(!renamed||identifier(item.prior.previous))&&
+      !draft&&!dependencies.length&&!ancestors.length&&!parents.length&&stats.axioms===0,
+      'Expected a standalone, axiom-free continuation of Principles.');
+  }
 
   // Reuse a saved revision only when its original bytes were verified. For
   // block storage the marker includes their digest and a unique save ID.
@@ -92,13 +105,17 @@ export async function categoryInsert(item){
   // Recheck the exact predecessor under the same write lock as the new
   // draft. Deleting a later edition can reserve its number permanently.
   if(prior){
+    const priorTitle=hex(prior.title??item.title);
+    if(prior.previous)requireRow('EXISTS(SELECT 1 FROM publications WHERE id='+hex(prior.previous)+
+      ' AND coalesce(series_id,draft_id)='+family+' AND edition='+(prior.edition-1)+')');
     requireRow('EXISTS(SELECT 1 FROM publications p JOIN drafts d ON d.id=p.draft_id '+
       'LEFT JOIN publication_covers c ON c.publication_id=p.id WHERE p.id='+hex(prior.id)+
-      ' AND p.author='+author+' AND d.owner='+owner+' AND p.title='+title+
-      " AND coalesce(json_extract(c.cover,'$.title'),p.title)="+title+
+      ' AND p.author='+author+' AND d.owner='+owner+' AND p.title='+priorTitle+
+      " AND coalesce(json_extract(c.cover,'$.title'),p.title)="+priorTitle+
       ' AND p.use_boolean=0 AND p.manuscript_hash='+hex(prior.hash)+
       (prior.sourceHash?" AND json_extract(p.proof_stats,'$.sourceHash')="+hex(prior.sourceHash)+
-        " AND c.publication_id IS NULL AND p.parents='[]' AND p.ancestors='[]'":'')+
+        ' AND c.publication_id IS NULL AND p.parents='+hex(JSON.stringify(prior.parents??[]))+
+        ' AND p.ancestors='+hex(JSON.stringify(prior.ancestors??[])):'')+
       ' AND coalesce(p.series_id,p.draft_id)='+family+' AND p.edition='+prior.edition+
       ' AND coalesce(p.next_edition,p.edition+1)='+edition+' AND NOT EXISTS('+
       'SELECT 1 FROM publications q WHERE coalesce(q.series_id,q.draft_id)='+family+
@@ -120,6 +137,8 @@ export async function categoryInsert(item){
     requireRow('EXISTS(SELECT 1 FROM publications WHERE id='+hex(d.id)+' AND title='+value(d.title)+
       ' AND edition='+d.edition+' AND use_boolean=0 AND ancestors='+value(d.ancestors)+
       ' AND manuscript_hash='+hex(d.manuscript_hash)+' AND series_id IS '+value(d.series_id)+
+      (item.title==='Sets'?" AND parents='[]' AND author="+author+" AND json_extract(proof_stats,'$.sourceHash')="+
+        hex(d.sourceHash)+' AND NOT EXISTS(SELECT 1 FROM publication_covers WHERE publication_id='+hex(d.id)+')':'')+
       ' AND draft_id='+hex(d.draft_id)+" AND json_extract(proof_stats,'$.editionState.previousSources') IS "+
       value(d.previous)+')');
   }
