@@ -147,7 +147,7 @@ const commandManuscript = [
       'Proof. Assume P(a). Conclude P(a). QED.',
       'begin open notebook manual proof paragraph'],
     ['Proof of … by Argument …',
-      'In Source, link a claim to a completed argument in the same context. The checker compares their statements. Bound names may differ, but the fixed vocabulary must agree. You can also cite both entries by title.',
+      'Link a claim to a completed argument in the same context. You can write “by” or “is given by” and cite both entries by title or number. The checker compares their statements. Bound names may differ, but the fixed vocabulary must agree.',
       'Proof of Theorem 1.4 by Argument 1.2.',
       'link existing argument reuse by title'],
     ['QED.',

@@ -114,7 +114,7 @@ function nbAtoms(value,base){
    const atom=match[0],from=base+match.index;
    if(atom.length>1&&atom[0]==='\\'){
      const glyph=symEntries.find(([name])=>name===atom.slice(1))?.[1];
-     if(glyph){chars.push({s:glyph,from,to:from+atom.length});continue}
+     if(glyph){chars.push({s:glyph,from,to:from+atom.length,command:atom});continue}
    }
    let i=from;
    for(const s of atom){chars.push({s,from:i,to:i+s.length});i+=s.length}
@@ -163,7 +163,21 @@ function nbAlign(chars,ink){
  }
  for(const [x,y] of [...pairs,[a.length,b.length]]){
    const span=x-u,count=y-v;
-   if(span>0)for(let p=0;p<count;p++)
+   // A control sequence may still appear literally in the notebook.
+   // Give its full printed width to the command. Distributing it over
+   // hidden braces would create caret stops inside the delimiters.
+   let command;
+   if(count>1&&span>0&&b[v]==='\\'){
+     const printed=b.slice(v,y).join('');
+     command=chars.slice(u,x).find(c=>c.command===printed)
+   }
+   if(command){
+     for(let p=v;p<y;p++){
+       bind(ink[p],command,command);
+       ink[p].commandStart=p===v;
+       ink[p].commandEnd=p===y-1
+     }
+   }else if(span>0)for(let p=0;p<count;p++)
      bind(ink[v+p],chars[u+Math.floor(p*span/count)],chars[u+Math.ceil((p+1)*span/count)-1]);
    else if(count){
      const at=chars[u]?.from??chars[u-1]?.to??0;
@@ -337,7 +351,8 @@ function nbCaretMap(regions,value,source=value,runs){
        mark(Math.min(x,g.x),at);
        continue
      }
-     mark(g.x,g.from,g,true);mark(g.right,g.to,g)
+     if(g.commandStart!==false)mark(g.x,g.from,g,true);
+     if(g.commandEnd!==false)mark(g.right,g.to,g)
    }
    if(!row.points.length)mark(row.x,lastAt);
    row.points.sort((a,b)=>a.at-b.at);

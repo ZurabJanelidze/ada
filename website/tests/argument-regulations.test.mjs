@@ -397,6 +397,29 @@ test('an interrupted paragraph yields to the next top-level declaration',()=>{
  }
 });
 
+test('proof links accept “is given by” and keep both citation ranges separate from the wording',()=>{
+ const source=['Theory 1 (Links).','Formulators 1.1. P(), a.','Axiom 1.2. P(a).',
+   'Argument 1.3 (Identity).','Proof. Assume P(a). Conclude P(a). QED.',
+   'Theorem 1.4 (Result is given). If P(a) then P(a).',''].join('\n');
+ for(const writer of ['leo','','ada']){
+   for(const [title,connector,argument] of [
+     ['Theorem 1.4','by','Argument 1.3'],
+     ['Theorem 1.4','is given by','Argument 1.3'],
+     ['Theorem 1.4','IS  GIVEN  BY','Identity'],
+     ['Result is given','by','Identity'],
+     ['Result is given','is given by','Identity']
+   ]){
+     const link='Proof of '+title+' '+connector+' '+argument+'.';
+     const p=read(link,writer,source);
+     assert.equal(p.rows.at(-1).cmd,'prooflink');
+     assert.equal(p.lines.at(-1),'Proof of @5 by @4',link);
+     const sites=p.referenceSites(p.rows,p.rows.length-1);
+     assert.deepEqual(sites.map(s=>link.slice(s.from,s.to)),[title,argument],link)
+   }
+   assert.match(read('Proof of Theorem 1.4 is given by Argument 1.9.',writer,source).lines.at(-1),/^!link-error /)
+ }
+});
+
 test('a completed argument keeps its private addresses and genuine nested commands retain their scope',()=>{
  const source=['Theory 1 (Scopes).','Argument 1.1.', 'Proof. Assume P(p). Conclude P(p). QED.',
    'Theorem 1.2. P(p).','Proof 1.3.','Proof 1.3.1.','Conclude 1.3.1.1. P(p).','QED.',

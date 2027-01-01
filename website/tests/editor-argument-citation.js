@@ -57,11 +57,13 @@ try{
  const third=nested.replace('[:[:]]','[:[:[:]]]').replace(citation,'Conclude [:[:]] by Argument 1.2.');
  const chain=await load('Transitive',['Argument 1.1.',truth,'Argument 1.2.',nested,'Argument 1.3.',third]);
  const result=await confirm(chain,6);
+ assert([2,4,6].every(i=>margin(i)?.dataset.state==='confirmed'),'A verified prerequisite was left unchecked');
  assert(result[5].value==='[:[:[:]]]'&&result[5].uses?.includes('3'),'Lost a transitive citation');
  // An equal-length edit can leave the later paragraph objects unchanged.
  const from=chain.indexOf('nothing.');
  view.dispatch({changes:{from,to:from+7,insert:'[[[:]]]'},userEvent:'input.notebook'});
  await until(()=>idle()&&margin(6)?.textContent==='Confirm');
+ assert([2,4,6].every(i=>margin(i)?.dataset.state==='unchecked'),'A transitive check survived an edited premise');
  await confirm(source(),6,'invalid');
  // Another available [:] cannot justify an explicit reference to a different argument.
  const doc=await load('Wrong reference',['Argument 1.1.','Proof. Assume []. Conclude nothing. QED.',

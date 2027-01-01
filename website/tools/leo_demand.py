@@ -207,7 +207,8 @@ def install(html, once):
    }
    if(!tr.docChanged&&!checked&&folds===foldedRanges(tr.startState)""")
     change("   let verdicts=checked?checked.value:current.verdicts;",
-           """   if(!checked&&tr.docChanged){
+           """   if(tr.docChanged)preserveArgumentChecks(tr,rows);
+   if(!checked&&tr.docChanged){
      const held=draftBadges(current,tr,rows,folds);
      if(held)return held
    }

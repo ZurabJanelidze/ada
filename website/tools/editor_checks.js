@@ -154,7 +154,7 @@ function argumentDependencies(layout,group,uses){
    if(!own)return;
    const visit=n=>{
      const block=headings.get(String(n));
-     if(block&&block.checks.at(-1)<own.begin&&meta[block.g.argumentHead].root===meta[group.argumentHead].root)
+     if(block&&block.checks.at(-1)<own.begin&&meta[block.g.argumentHead].root===meta[group.argumentHead??group.start].root)
        groups.add(block.g);
      return '@'+n
    };
@@ -326,14 +326,24 @@ function extendPrefix(task,m,received){
  const scope=rows.at(-1)?.scope||0;
  while(rows.length<plan.lines.length)
    rows.push({kind:'blank',status:'idle',message:'',trace:'',value:'',scope,deferred:true});
- // When opening a cold document we may have to read earlier context.
- // Its results are not the action the author requested. Keep the saved
- // statuses, origins and dependency edges on both sides of the target.
+ // A successful deduction also confirms the arguments it used. Keep
+ // their checked steps for the normal verdict and Fitch projection.
+ // Other arguments read to reconstruct scope still remain deferred.
+ const used=new Set();
+ for(const {g,begin} of plan.blocks){
+   if(!task.prefixEdits.has(task.layout.owner[begin])||!verifiedResult(rows[begin]))continue;
+   for(const prior of argumentDependencies(task.layout,g,rows[begin].uses)){
+     const block=plan.map[prior.start].block;
+     if(!verifiedResult(rows[block.begin])||!completeArgument(prior))continue;
+     used.add(block.begin);
+     for(const k of block.checks)used.add(k)
+   }
+ }
  for(const u of task.layout.units){
    if(task.prefixEdits.has(u.index))continue;
    const row=task.meta[u.claim];
    if(!proofClaim(row)&&!row.argumentBody)continue;
-   for(const k of u.at)rows[k]={kind:'blank',status:'idle',message:'',trace:'',value:'',
+   for(const k of u.at)if(!used.has(k))rows[k]={kind:'blank',status:'idle',message:'',trace:'',value:'',
      scope:rows[k].scope,deferred:true}
  }
  m.localRaw={...received,rows};

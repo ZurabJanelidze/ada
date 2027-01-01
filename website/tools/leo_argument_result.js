@@ -39,17 +39,83 @@ function stateTheorem(book,key,control){
  menu(control,choices)
 }
 
-// A focused check can pass through other arguments to rebuild scope.
-// Keep only the requested verdict. The editor creates a new paragraph
-// object when the argument or its preceding context changes.
+// These are display records only. Scope them to one manuscript snapshot.
+// A new layout can replace every paragraph object after a one-letter edit.
 const argumentChecks=new WeakMap();
-function checkedArgument(group,view,rows){
- const saved=argumentChecks.get(group);
- if(saved?.kernel===sources&&saved?.imports===importSet&&saved?.boolean===active.boolean){
-   // Equal-length edits can preserve later paragraphs. The old check
-   // applies only while each cited argument still has the same body.
-   return saved.dependencies.every(g=>rows[g.argumentHead]?.argumentBody===g)?saved.verdict:null
+function currentArgumentChecks(rows){
+ const item=argumentChecks.get(rows);
+ if(item&&item.owner===active&&item.kernel===sources&&item.imports===importSet&&item.boolean===active.boolean)
+   return item.marks
+}
+function preserveArgumentChecks(tr,rows){
+ const before=tr.startState.doc,after=tr.newDoc,old=docMaps.get(before)?.rows;
+ const marks=currentArgumentChecks(old);
+ if(!marks?.size)return;
+ if(metadataOnly(tr)){
+   argumentChecks.set(rows,argumentChecks.get(old));
+   return
  }
+ // Map original line positions, including a new paragraph inserted
+ // exactly at a heading. Never match two arguments just by their number.
+ function move(i){
+   if(i==null||i<0)return i;
+   const line=old[i].line,j=after.lineAt(tr.changes.mapPos(line.from,1)).number-1;
+   // A paste may replace the whole line with a note followed by the
+   // original line. In that case its end still identifies the heading.
+   if(rows[j].line.text!==line.text){
+     const k=after.lineAt(tr.changes.mapPos(line.to,-1)).number-1;
+     if(rows[k].line.text===line.text)return k
+   }
+   return j
+ }
+ const moved=new Map(),kept=new Map();
+ function unchanged(i){
+   if(moved.has(i))return moved.get(i);
+   const j=move(i),a=old[i],b=rows[j];
+   moved.set(i,null);
+   if(!b||a.cmd!==b.cmd||a.line.text!==b.line.text||move(a.root)!==b.root)return;
+   const g=a.argumentBody||a.proofGroup,h=b.argumentBody||b.proofGroup;
+   if(g||h){
+     if(!g||!h||g.closed!==h.closed||g.interrupted!==h.interrupted||
+        move(g.start)!==h.start||move(g.end)!==h.end||g.end-g.start!==h.end-h.start)return;
+     // Most edits are outside the body. Inspect the text only for an
+     // overlapping edit, without asking Leo to read a single sentence.
+     if(tr.changes.touchesRange(old[g.start].line.from,old[g.end].line.to))
+       for(let k=0;k<=g.end-g.start;k++)
+         if(old[g.start+k].line.text!==rows[h.start+k].line.text)return
+   }
+   moved.set(i,j);
+   return j
+ }
+ // A vocabulary edit can change how unchanged text is read.
+ const cut=new Map();
+ function declarations(meta,doc,from,to){
+   const found=[];
+   for(let i=doc.lineAt(from).number-1,end=doc.lineAt(to).number-1;i<=end;i++){
+     const r=meta[i];
+     if(!r.depth&&!r.paragraph&&(r.cmd==='notation'||r.cmd==='definition'||r.cmd==='introduce'||r.reservation))
+       found.push(i)
+   }
+   return found
+ }
+ function invalidate(root,line){cut.set(root,Math.min(cut.get(root)??Infinity,line))}
+ tr.changes.iterChangedRanges((a,b,c,d)=>{
+   const was=declarations(old,before,a,b),now=new Set(declarations(rows,after,c,d));
+   for(const i of was)if(!now.delete(unchanged(i)))invalidate(move(old[i].root),move(i));
+   for(const i of now)invalidate(rows[i].root,i)
+ });
+ for(const [i,mark] of marks){
+   const j=unchanged(i);
+   if(j==null||!rows[j].argumentBody||cut.get(rows[j].root)<=j)continue;
+   const inputs=mark.inputs.map(unchanged);
+   if(inputs.some(k=>k==null))continue;
+   kept.set(j,{verdict:mark.verdict,inputs})
+ }
+ if(kept.size)argumentChecks.set(rows,{...argumentChecks.get(old),marks:kept})
+}
+function checkedArgument(group,view,rows){
+ const saved=currentArgumentChecks(rows)?.get(group.argumentHead);
+ if(saved)return saved.verdict;
  // After reopening, the saved theorem verdict covers its argument's
  // actual steps and the link. Use it only for the same margin display.
  const head=group.argumentHead,unit=view&&proofAtLine(view.layout,head);
@@ -59,11 +125,28 @@ function checkedArgument(group,view,rows){
 }
 function rememberArgumentChecks(task,results){
  const head=task.argumentRequest?.argumentHead;
+ const rows=structure(editor.state.doc).rows;
+ const marks=new Map(currentArgumentChecks(rows));
+ let byNumber;
  const record=(i,group)=>{
    const verdict=results[i]?.argumentVerdict;
-   if(!group||!verdict)return;
-   const dependencies=argumentDependencies(task.layout,group,results[i].uses);
-   argumentChecks.set(group,{kernel:sources,imports:importSet,boolean:active.boolean,verdict,dependencies})
+   if(!group||!verdict||!rows[i]?.argumentBody)return;
+   // Follow both implicit kernel uses and explicit references, including
+   // dependencies of the earlier arguments that supplied this proof.
+   const inputs=new Set(argumentDependencies(task.layout,group,results[i].uses).map(g=>g.argumentHead));
+   if(!byNumber){
+     byNumber=new Map();
+     for(const u of task.layout.units)byNumber.set(String(task.layout.plan.numbers[u.head]),u.claim)
+   }
+   function include(k){
+     for(const n of results[k]?.uses||[]){
+       const prior=byNumber.get(String(n));
+       if(prior!=null&&prior<i&&rows[prior].cmd!=='theory')inputs.add(prior)
+     }
+   }
+   include(i);
+   for(const k of inputs)include(k);
+   marks.set(i,{verdict,inputs:[...inputs]})
  };
  // A failed link calls for fixing that argument or its statement. The
  // generic missing-proof message would invite a second proof instead.
@@ -76,11 +159,17 @@ function rememberArgumentChecks(task,results){
      'The linked argument did not establish this statement. Check the proof reference.';
    result.verdict={state:'invalid',message}
  }
- if(head!=null)record(head,task.meta[head]?.argumentBody);
- else for(const {g} of task.layout?.plan.blocks||[]){
-   if(g.argumentHead!=null&&(task.focusClaim==null||task.focusClaim===g.argumentHead))
-     record(g.argumentHead,g)
+ for(const {g,begin} of task.layout?.plan.blocks||[]){
+   const i=g.argumentHead;
+   if(i==null)continue;
+   const owner=task.layout.owner[begin];
+   // A local recheck copies untouched rows from the old worker snapshot.
+   // They cannot renew a verdict invalidated by a changed prerequisite.
+   if(task.local&&!task.local.dirty.has(owner))continue;
+   const selected=head!=null?head===i:task.focusClaim==null||task.layout.units[owner]?.claim===task.focusClaim;
+   if(selected||verifiedResult(results[i])&&results[i].argumentVerdict?.state==='confirmed')record(i,g)
  }
+ if(marks.size)argumentChecks.set(rows,{owner:active,kernel:sources,imports:importSet,boolean:active.boolean,marks})
 }
 function requestArgumentCheck(argumentHead,statement){
  if(running||queued)return blink('A check is already running. Try again when it finishes.');

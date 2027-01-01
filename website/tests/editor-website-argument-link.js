@@ -69,7 +69,9 @@ action(6).click();options().find(b=>b.textContent.includes('(Identity)')).click(
 options().find(b=>b.textContent.includes('Raw')).click();
 await until(()=>idle()&&action(6)?.dataset.state==='confirmed',30000);
 assert(confirmed()&&source().endsWith('Proof of Theorem 1.3 by Argument 1.1.'),'Reusing a proof lost its first or second link');
-const twice=source();
+// Reopen with the long form on the second link, keeping the short form
+// on the first. Both must confirm from the same argument without search.
+const twice=source().replace('Theorem 1.3 by Argument','Theorem 1.3 is given by Argument');
 await open('// @displays v1 {"writer":"leo","enabled":true,"entries":[]}\n'+twice);
 action(2).click();
 await until(()=>idle()&&confirmed()&&action(6)?.dataset.state==='confirmed',30000);

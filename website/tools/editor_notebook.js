@@ -469,6 +469,9 @@ class Notebook{
    this.selection=new NotebookSelection(this);
    dialog.addEventListener('close',()=>{if(!this.inspecting)this.refresh()},options);
    pane.addEventListener('keydown',event=>this.keys(event),options);
+   // A delayed line measurement or pagination must respect scrolling
+   // since the last keystroke. Only the next user edit resumes following.
+   pane.addEventListener('scroll',()=>{if(this.edit)this.edit.scrolled=true},options);
    document.addEventListener('selectionchange',()=>{
      if(this.edit&&document.activeElement===this.edit.node&&!this.moving&&!this.draftTick)this.paint()
    },options);
@@ -542,7 +545,7 @@ class Notebook{
    if(old!==scale&&this.pages.length){
      if(pane.scrollTop>0)pane.scrollTop=y*scale+page*20+22-mid;
      pane.scrollLeft=Math.max(0,x*scale-pane.clientWidth/2);
-     if(this.edit)this.paint(true)
+     if(this.edit&&!this.moving)this.paint(!this.edit.scrolled)
    }
  }
  reading(busy,worker=false){
@@ -751,9 +754,9 @@ class Notebook{
      edit.map=nbCaretMap([r],edit.node.textContent);
      // Read the page geometry together with glyph positions. Reading
      // the new caret after inserting it would force another layout.
-     this.paint(true,{page:r.page.element.getBoundingClientRect(),pane:this.pane.getBoundingClientRect()})
+     this.paint(!edit.scrolled,{page:r.page.element.getBoundingClientRect(),pane:this.pane.getBoundingClientRect()})
    }else{
-     this.attach(this.edit);
+     this.attach(this.edit,undefined,!this.edit.scrolled);
      this.updateMargins()
    }
  }
@@ -850,7 +853,7 @@ class Notebook{
    this.book.replaceChildren(fragment);
    if(this.visibility)for(const host of this.sheets.keys())this.visibility.observe(host);
    this.pane.scrollTop=scroll;
-   if(edit)this.attach(edit);
+   if(edit)this.attach(edit,undefined,!edit.scrolled);
    this.moving=false;
    this.margins(true);
    if(this.pending){const action=this.pending;this.pending=null;action()}
@@ -1124,7 +1127,7 @@ class Notebook{
        const check=checks[i]||'',status=check.status||check;
        const phase=activity?.index===i?activity.phase:null;
        const body=row.argumentBody,argument=!!body||row.argumentHeading&&row.end<=i;
-       const pending=body&&this.typingBatch&&this.edit?.key<=body.end;
+       const pending=body&&this.typingBatch&&this.edit?.key>=i&&this.edit.key<=body.end;
        const verdict=argument?(body&&!pending?checkedArgument(body,view,rows):null):verdicts[i];
        const step=report?.structureLines[i],structureValue=claim?
          qualifiedBadge(reading?.theorems.get(i),view?.generated?.has(unit?.index)):gutterCode(step);
@@ -1267,15 +1270,21 @@ class Notebook{
    if(this.writing)return;
    // Proof search, undo, and edits made via the menu can move a paragraph.
    // Rebase on the editor transaction, never replay stale input over its result.
-   const edit=this.edit;
+   const edit=this.edit,point=this.resumeCaret,before=update.startState.doc;
+   if(!edit&&point?.doc===before){
+     const prior=before.line(point.key+1),doc=update.state.doc;
+     const line=doc.lineAt(update.changes.mapPos(prior.from,1));
+     this.resumeCaret=line.text===prior.text?{...point,doc,key:line.number-1}:null
+   }
    if(edit&&!edit.field){
-     const before=update.startState.doc;
      if(edit.key>=before.lines)this.finish(false);
      else{
        const pos=update.changes.mapPos(before.line(edit.key+1).from,1);
        const line=update.state.doc.lineAt(pos);
-       if(line.text===edit.raw)edit.key=line.number-1;
-       else this.finish(false)
+       if(line.text===edit.raw){
+         edit.key=line.number-1;
+         edit.node.dataset.line=line.number
+       }else this.finish(false)
      }
    }
    this.refresh()
@@ -1483,7 +1492,7 @@ class Notebook{
    if(edit.pendingMode){this.setMode(edit.pendingMode);edit.pendingMode=null}
    this.paint()
  }
- attach(edit,projection){
+ attach(edit,projection,scroll=true){
    const r=this.locate(edit.key);
    edit.region=r;
    if(edit.field)for(const b of this.pages[0].element.querySelectorAll('.nbCoverTools button'))
@@ -1491,7 +1500,7 @@ class Notebook{
    const previous=edit.map;
    edit.map=this.paragraphMap(edit,projection,r);
    if(previous?.source===edit.map.source)edit.map.restore(previous.anchor());
-   this.paint(true)
+   this.paint(scroll)
  }
  paragraphMap(edit,projection,r){
    let value=edit.node.textContent;
@@ -1621,6 +1630,7 @@ class Notebook{
      edit.node.focus({preventScroll:true});if(!fromPoint)this.paint(true);return
    }
    this.finish();
+   this.resumeCaret=null;
    const field=typeof key==='string'?key:null;
    if(!field&&(key<0||key>=this.doc.lines))return;
    const line=field?null:this.doc.line(key+1);
@@ -1755,6 +1765,14 @@ class Notebook{
    this.selection.clear();
    this.suggestions.close();
    if(print&&edit.dirty)this.complete(edit);
+   // The source selection can still be at the end of the paragraph.
+   // Remember the actual insertion point in the editable reading when
+   // focus moves to the page, including Escape and clicks in the gutter.
+   if(print&&!edit.field){
+     const sel=getSelection(),at=edit.node.contains(sel.focusNode)?
+       nbSelection(edit.node)[1]:edit.savedSelection?.[1];
+     if(at!=null)this.resumeCaret={doc:this.doc,key:edit.key,offset:edit.wording?.offset(at)??at}
+   }
    // Enter can commit a draft and move on before the next margin
    // refresh. Keep the distinction between typed and inferred comments.
    this.trackProofComment();
@@ -1985,6 +2003,7 @@ class Notebook{
  }
  input(edit,converted=false,paste=false,range=null){
    if(this.edit!==edit||active!==this.owner)return;
+   edit.scrolled=false;
    const {node,field}=edit;
    // Even a short manuscript can have a complicated proof. Use local
    // drafts for its body too, leaving the first insertion between the
@@ -2460,8 +2479,16 @@ class Notebook{
    if(!edit){
      if(e.target===this.pane&&!mod&&!e.altKey&&(e.key==='Enter'||e.key.length===1)){
        e.preventDefault();
-       const key=e.key;
-       const write=()=>{this.append();if(key!=='Enter')this.insertText(this.edit,key)};
+       const key=e.key,point=this.resumeCaret;
+       const write=()=>{
+         if(point?.doc===this.doc)this.start(point.key,point.offset);
+         else if(!this.doc.length)this.start(0,0);
+         else return;
+         if(!this.edit||this.edit.key!==(point?.key??0))return;
+         if(key==='Enter'){
+           if(point)this.enter(this.edit,e.shiftKey)
+         }else this.insertText(this.edit,key)
+       };
        if(this.pages.length)write();else this.pending=write
      }
      return

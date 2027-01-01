@@ -3174,11 +3174,16 @@ function linkParts(raw,entries){
  for(const m of separators.reverse()){
    const left=linkReference(body.slice(0,m.index),entries.results,false);
    split=m;first=left;
-   if(left.target)break
+   if(left.target)break;
+   const given=/\s+is\s+given$/i.exec(body.slice(0,m.index));
+   if(given){
+     first=linkReference(body.slice(0,given.index),entries.results,false);
+     if(first.target)break
+   }
  }
  if(!split)return {start,body};
  const argStart=start+split.index+split[0].length;
- return {start,body,first,argStart,by:start+split.index,argument:raw.slice(argStart)}
+ return {start,body,first,argStart,by:start+first.raw.length,argument:raw.slice(argStart)}
 }
 function linkSites(rows,i){
  const r=rows[i],raw=r.line.text.trimEnd();

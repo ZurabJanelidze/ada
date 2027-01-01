@@ -7,6 +7,19 @@ def install(html, once):
         nonlocal html
         html = once(html, old, new)
 
+    # Both proof-link wordings resolve to the same pair of addresses. Try
+    # the full title first in case its last words really are "is given".
+    change("   if(left.target)break", r"""   if(left.target)break;
+   const given=/\s+is\s+given$/i.exec(body.slice(0,m.index));
+   if(given){
+     first=linkReference(body.slice(0,given.index),entries.results,false);
+     if(first.target)break
+   }""")
+    change("by:start+split.index,argument:raw.slice(argStart)",
+           "by:start+first.raw.length,argument:raw.slice(argStart)")
+    change(r"for(const w of s.matchAll(/\b(?:of|by)\b/gi))",
+           r"for(const w of s.matchAll(/\b(?:of|(?:is\s+given\s+)?by)\b/gi))")
+
     # In equality substitution 'with Assumption 1' names the equality,
     # whereas in ordinary applications 'with' starts a list of inputs.
     change('const marker=(at===0||/\\s/.test(s[at-1]))&&/^(?:that|with|calling|by|from|',
