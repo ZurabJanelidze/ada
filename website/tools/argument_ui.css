@@ -25,7 +25,7 @@
 .leoPreviewBody{background:#fbfbfd;border:1px solid var(--line);border-radius:10px;overflow:auto;min-height:0;max-height:min(50dvh,475px)}
 .leoReading{font:17px/1.67 Georgia,'Times New Roman',serif;color:#20223a;padding:22px 28px;min-height:140px}
 .leoReadingRow{overflow-wrap:anywhere;display:flow-root;position:relative;padding-left:1.5em}
-.leoReading .leoStart{position:absolute;top:0;left:0;text-indent:0}
+:is(#editor,.leoReading) .leoProofOpening{display:inline-block;margin-inline:-1.5em .5em;white-space:nowrap;text-indent:0}
 .leoReadingRow+.leoReadingRow{margin-top:.35em}
 .leoReading .katex{font-size:1.04em}
 .leoHeading{font-weight:bold}

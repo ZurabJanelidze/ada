@@ -528,3 +528,8 @@ test('only a dash with space at a top-level soft break can start a list',()=>{
  assert.deepEqual(commands('Proof. Assume'+soft+'- P(p). Then'+soft+'- P(p) by citation. QED.'),
     commands('Proof. Assume P(p). Then P(p) by citation. QED.'))
 });
+
+test('a Shift+Enter continuation on a numbered proof bullet belongs to the same premise list',()=>{
+ const text='Assume\n- P(p)\u200a- Q(q).\nConclude P(p). QED.';
+ assert.deepEqual(commands(text),commands('Assume P(p), Q(q). Conclude P(p). QED.'))
+});

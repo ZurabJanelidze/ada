@@ -36,10 +36,69 @@ def proof_margin_icons(html, once):
   }else if(/proofPending|statementProblem/.test(this.status)){
     sourceProofIcon(this,box)
 """ + anchor)
-    # While an edit is being checked the preceding claim keeps its old
-    # line, but its proof can have been removed from the verified prefix.
-    anchor = "kept[i]=outputView.steps[i].data.kind==='proof'?'open':'error unproved';"
-    html = once(html, anchor, anchor.replace("'error unproved'", "'error unproved proofPending'"))
+    # The detailed transcript ends at the first edited line. Losing its
+    # tail does not tell us whether the proof itself changed. Keep a link
+    # with no known end until the next transcript replaces the projection.
+    anchor = """   if(!tr.docChanged||!current.length)return current;
+   const cut=transactionCut(tr);
+   if(cut>=current.length)return current;
+   const kept=current.slice(0,cut);
+   for(const [i,through] of outputView.links)if(i<cut&&through>=cut)
+     kept[i]=outputView.steps[i].data.kind==='proof'?'open':'error unproved';
+   return kept"""
+    html = once(html, anchor, """   if(!current.length||!tr.docChanged&&!tr.effects.some(e=>e.is(proofVerdicts)||e.is(draftUpdate)))return current;
+   const cut=tr.docChanged?transactionCut(tr):Infinity;
+   let kept=cut<current.length?current.slice(0,cut):current;
+   for(const [i,through] of outputView.links)if(i<kept.length&&through>=cut){
+     const old=current[i],proof=outputView.steps[i].data.kind==='proof';
+     const status=proof?'open':tr.state.field(theoremBadges).verdicts[i]?.state==='confirmed'?
+       'ok':'error unproved proofPending';
+     if((old?.status||old)===status)continue;
+     if(kept===current)kept=current.slice();
+     kept[i]=old?.uniformity||old?.warning?{...old,status}:status
+   }
+   return kept""")
+    anchor = "     const interim=r.kind==='proof'"
+    html = once(html, anchor, """     if(proofClaim(after?.[i])){
+       view.links.set(i,Infinity);
+       projectClaimOutput(i,after[i]);
+       continue
+     }
+""" + anchor)
+    anchor = "function clearProof(reason,cut=Infinity,after=null){"
+    html = once(html, anchor, """// Show only the retained statement and its current display verdict.
+// The discarded proof steps cannot be copied, exported or used as evidence.
+function projectClaimOutput(i,line){
+ const slot=outputView.steps[i],r=slot.data;
+ const confirmed=editor.state.field(theoremBadges).verdicts[i]?.state==='confirmed';
+ if(slot.projected===confirmed)return;
+ const targetValue=r.targetValue||r.value;
+ const data={kind:r.kind,status:'partial',targetValue,iff:r.iff,trace:'',
+   formulatorClashes:r.formulatorClashes,uniformity:r.uniformity,saturation:r.saturation};
+ const display=confirmed?{...data,status:'ok',value:targetValue}:
+   {...data,status:'error',pending:true,message:'The supporting proof has changed.'};
+ const el=proofStep(i,display,line,null);
+ slot.el.replaceWith(el);
+ outputView.steps[i]={data,el,projected:confirmed}
+}
+""" + anchor)
+    anchor = "   if(update.docChanged) {\n    edited(update)"
+    html = once(html, anchor, """   if(!update.docChanged&&update.transactions.some(t=>t.effects.some(e=>e.is(proofVerdicts)||e.is(draftUpdate)))){
+     for(const [i,through] of outputView.links)if(through===Infinity)
+       projectClaimOutput(i,structure(update.state.doc).rows[i])
+   }
+""" + anchor)
+    # A proof can be restored without running a checker. Keep the prefix
+    # visible but let the summary follow the verdicts on leaving the draft.
+    anchor = " if(!loading&&!old&&outputView.steps.length)return;"
+    html = once(html, anchor, """ const partial=!loading&&!old&&outputView.steps.length;
+ if(partial&&![...outputView.links.values()].includes(Infinity))return;""")
+    anchor = " if(!running&&!queued)summary(n===total&&total?'good':'dirty',msg);"
+    html = once(html, anchor, anchor + "\n if(partial)return;")
+    anchor = " if(reason==='Edited')summary('dirty',"
+    html = once(html, anchor, """ if(reason==='Edited'&&editor.state.field(theoremBadges).draft)
+   summary('dirty','Editing proof · Showing previous results');
+ else""" + anchor)
     return html
 
 
@@ -209,6 +268,16 @@ function transactionCut(tr){
      commentLine(nbCommentBody(row.line.text),i);
      return
    }""")
+    # Bracketed declarations expose the same formulator patterns in the
+    # visual catalogue before checking as they do after checking.
+    anchor = "     if(r.cmd==='notation'&&u?.text.trim())for(const d of renameNotation(u.text))add(d.token);"
+    html = once(html, anchor, r'''     if(r.cmd==='notation'&&u?.text.trim()){
+       const declarations=renameNotation(u.text);
+       for(const d of declarations)add(d.token);
+       if(!declarations.length&&/^\s*(?:\[(?:[^\[\]]|\[\])+\]\s*)+$/.test(u.text)){
+         for(const m of u.text.matchAll(/\[((?:[^\[\]]|\[\])+)\]/g))add(renameToken(m[1]))
+       }
+     }''')
     for module in ('expression_model', 'expression_target', 'expression_graph', 'expression_tree'):
         js += '\n' + path.with_name(module + '.js').read_text(encoding='utf-8')
     css += '\n' + path.with_name('expression_tree.css').read_text(encoding='utf-8')

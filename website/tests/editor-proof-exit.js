@@ -82,6 +82,11 @@ async function reopen(saved){
 }
 const confirmed='confirmed,confirmed,confirmed,confirmed';
 const pending='review,dependent,confirmed,dependent';
+const warning=()=>q('.nbLeft[data-line="5"] .nbWarning');
+function consistent(stage){
+ assert(states()===confirmed&&!warning()&&q('#step-5.ok:not(.needsProof)'),
+   stage+' contradicted the confirmed verdict. '+(warning()?.title||'')+' '+q('#step-5')?.textContent)
+}
 let frame,lost;
 function watch(){
  const value=states();
@@ -92,6 +97,26 @@ try{
  q('#run').click();await until(()=>packets.length&&idle(),30000);
  await until(()=>states()===confirmed);
  packets.length=0;
+
+ // A transcript loses its checked suffix on Enter. Its retained theorem
+ // must still agree with the notebook, even after the idle comparison.
+ const key=key=>field().dispatchEvent(new KeyboardEvent('keydown',{key,bubbles:true,cancelable:true}));
+ await focus(6);getSelection().collapse(field().firstChild,field().textContent.length);
+ key('Enter');
+ await until(()=>focused(7)&&view.state.doc.line(7).text==='');
+ await wait(650);consistent('Inserting a blank');
+ key('Backspace');
+ await until(()=>view.state.doc.toString()===source.join('\n'));
+ await focus(8);await wait(850);
+ consistent('Deleting the blank and leaving the proof');
+ assert(!packets.length&&!q('#checkStatus').textContent.includes('Check to update'),
+    'Restoring a blank requested verification');
+ mode.value='source';mode.dispatchEvent(new Event('change'));
+ await until(()=>q('.gutterbox'));
+ const gutter=all('.gutterbox').find(b=>b.querySelector('.num')?.textContent==='5');
+ assert(gutter&&!gutter.querySelector('.proofWarning'),'Stale Source warning on line 5');
+ mode.value='notebook';mode.dispatchEvent(new Event('change'));
+ await until(()=>states()===confirmed&&q('.nbHit[data-line="7"]'));
 
  // Pause past both the badge refresh and autosave. Crossing a physical
  // line within one argument (and undo's transient blur) is not an exit.
@@ -107,6 +132,7 @@ try{
  await until(()=>view.state.doc.toString()===source.join('\n'));
  await focus(8);await wait(800);
  assert(!lost&&states()===confirmed,'Undo left a spurious pending verdict');
+ consistent('Undo');
 
  // The same claim now has a different valid proof. Original dependents
  // wait for the source to be confirmed. No proof should run by itself.
@@ -116,10 +142,12 @@ try{
  assert(!lost&&states()===confirmed,'Editing the proof changed a verdict while still typing');
  cancelAnimationFrame(frame);
  await focus(8);await until(()=>states()===pending);
+ assert(warning()&&q('#step-5.needsProof'),'Changing the proof did not flag its claim');
  assert([1,3].every(i=>badges()[i].textContent.trim()==='Pending'),'Missing Pending label');
  assert(!packets.length,'The editor checked a proof before being asked');
  badges()[0].click();await until(()=>packets.length&&idle(),30000);
  await until(()=>states()===confirmed);
+ consistent('Checking the changed proof');
  for(const key of ['active','groups'])assert(packets.flatMap(p=>p[key]).join()==='5',
    'Confirming one proof rechecked another '+JSON.stringify(packets));
  packets.length=0;

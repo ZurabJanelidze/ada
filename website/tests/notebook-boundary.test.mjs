@@ -100,3 +100,20 @@ test('a delayed clause response has no editor access and is ignored if the reque
  assert.equal(group.unread,true);
  assert.equal(worker.stopped,true)
 });
+
+test('Shift+Enter copies only an active list prefix, outside literal expressions',()=>{
+ const next=runInNewContext(read('argument_regulations')+read('notebook_typing')+'\n;nbContinuedBullet',{active:null});
+ const br='\u200a',indent='\u2003';
+ function marker(text,kind='statement'){
+   return next({node:{textContent:text,dataset:{kind}},context:{squareProof:true}},text.length)
+ }
+ for(const prefix of ['- ',indent+'- ',indent.repeat(2)+'-- ']){
+   assert.equal(marker('If'+br+prefix+'P(a)'),prefix);
+   assert.equal(marker('If'+br+prefix),prefix);
+   assert.equal(marker('If'+br+prefix+'P(a)'+br+'then'),'')
+ }
+ assert.equal(marker('- P(a)','proof'),'- ');
+ assert.equal(marker('Proof. -- P(a)','proof'),'-- ');
+ for(const value of ['text - x','x'+br+'-y','P(a'+br+'- b)','If'+br+'- P(a','[x'+br+'- y]','$x'+br+'- y$'])
+   assert.equal(marker(value),'',value)
+});

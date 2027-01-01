@@ -876,7 +876,7 @@
         }
         if(interactive&&r.dest&&steps.has(target.get(r.dest)))text+='<span class="step" id="'+esc(target.get(r.dest))+'"></span>';
         if(leo&&r.leoStart){
-          text+='<span class="leoProofStart" role="img" aria-label="Start of proof">■</span>'
+          text+='<span class="leoProofOpening"><i>Proof.</i> <span class="leoProofStart" aria-hidden="true">■</span></span>'
         }else if(leo&&r.leoShift){
           text+=r.leoShift==='open'
             ?'<span class="leoShift" role="img" aria-label="Start of subargument">▪</span>'

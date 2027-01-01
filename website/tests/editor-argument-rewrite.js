@@ -44,13 +44,13 @@ const alternative=choices.find(id=>id==='leo')||choices.find(id=>id!=='original'
 assert(current()==='original','Initial reading should preserve the wording typed');
 choice('original').click();
 const original=reading();
-assert(original.startsWith('■')&&original.endsWith('□')&&!original.includes('Proof.'),'Missing preview boundaries '+original);
+assert(original.startsWith('Proof. ■')&&original.endsWith('□')&&original.match(/Proof\./g)?.length===1,'Missing or duplicated preview boundaries '+original);
 assert(original.includes('Assume')&&q('#applyLeoRewrite').textContent==='Keep wording','Missing original wording '+original);
 press(choice('original'),'ArrowRight');
 assert(selected().dataset.id!=='original','Arrow keys did not change the reading');
 choice(alternative).click();
 const other=reading();
-assert(other.startsWith('■')&&other.endsWith('□'),'Alternative lost proof markers');
+assert(other.startsWith('Proof. ■')&&other.endsWith('□'),'Alternative lost proof markers');
 assert(other&&other!==original,'Duplicate or empty preview '+other);
 await close('#cancelLeoRewrite');
 assert(doc()===lines.join('\n')&&initial.eq(view.state.selection.main),'Cancel changed the text or selection');
@@ -87,7 +87,7 @@ const nested='Proof. Assume P(a). \\+ Suppose P(a). Then P(a). \\- Conclude P(a)
 const {from,to}=view.state.doc.line(5);
 view.dispatch({changes:{from,to,insert:nested},selection:{anchor:from+8}});
 await open();choice('original').click();
-assert(!reading().includes('Proof.')&&reading().match(/[■▪▫□]/g)?.join('')==='■▪▫□','Wrong nested proof markers '+reading());
+assert(reading().match(/Proof\./g)?.length===1&&reading().match(/[■▪▫□]/g)?.join('')==='■▪▫□','Wrong nested proof markers '+reading());
 await close('#cancelLeoRewrite');
 assert(view.state.doc.line(5).text===nested,'Preview changed proof markers');
 return {choices,preview:true,source:true,notebook:true,idempotent:true,restore:true,nesting:true}

@@ -173,7 +173,7 @@ function inspectSnapshot() {
       'tools/editor_reference.js','tools/editor_reference.css','tools/commands_manuscript.js',
       'tools/commands_proof.js','tools/commands_math.js','tools/commands_legacy.js',
       'tools/expression_model.js','tools/expression_target.js','tools/expression_graph.js',
-      'tools/expression_tree.js','tools/expression_tree.css','tests/editor-expression-tree.js','tests/expression-model.test.mjs',
+      'tools/expression_tree.js','tools/expression_tree.css','tests/editor-expression-tree.js','tests/editor-expression-bullets.js','tests/expression-model.test.mjs',
       'tools/editor_notebook.py','tools/editor_notebook.js','tools/editor_notebook.css',
       'tools/notebook_paper.py','tools/notebook_paper.js','tools/notebook_mapping.py','tools/notebook_typing.js',
       'tools/notebook_sentence.py','tools/notebook_sentence.js','tools/notebook_selection.js',

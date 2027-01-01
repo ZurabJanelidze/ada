@@ -170,7 +170,11 @@ function etOpen(position){
  function showPreview(n,updated){
    const text=etText(root),part=updated??text.slice(n.from,n.to);
    const projected=text.slice(0,n.from)+part+text.slice(n.to);
-   preview.replaceChildren(document.createTextNode(text.slice(0,n.from)),el('mark','',part),document.createTextNode(text.slice(n.to)));
+   const printed=etBulletReading(projected)?.text??projected;
+   const clean=s=>printed===projected?s:s.replace(/\s+/g,' ');
+   const end=n.from+part.length;
+   preview.replaceChildren(document.createTextNode(clean(printed.slice(0,n.from))),
+     el('mark','',clean(printed.slice(n.from,end))),document.createTextNode(clean(printed.slice(end))));
    const count=(projected.match(/□/g)||[]).length;
    const error=etProblem(projected,target.mode);
    notice(target.readOnly?'Read only':count?count+(count===1?' empty position':' empty positions'):error,!!error&&!count);
@@ -181,7 +185,7 @@ function etOpen(position){
    const n=etAt(root,path),empty=n.kind==='slot';
    const kind=empty?'Empty position':({logic:'Connective',atom:'Name',call:'Formulator',list:'List',raw:'[ADA] expression'})[n.kind]||'Expression';
    q('#etType').textContent=kind+(path.length?' · input '+(path.at(-1)+1):' · root');
-   value.value=empty?'':etText(n);dirty=false;q('#etSet').disabled=true;
+   value.value=empty?'':etDisplay(etText(n));dirty=false;q('#etSet').disabled=true;
    q('#etSwap').disabled=n.children.length!==2||['∀','∃','Let','∄'].includes(n.label);
    q('#etLift').disabled=!path.length;q('#etClear').disabled=q('#etSave').disabled=empty;
    const fold=q('#etFold');fold.disabled=!n.children.length;
@@ -227,7 +231,7 @@ function etOpen(position){
  function commit(){
    if(!dirty)return true;
    const input=value.value.trim();
-   if(input===etText(etAt(root,selected))){pick(selected);return true}
+   if(input===etDisplay(etText(etAt(root,selected)))){pick(selected);return true}
    const issue=input&&etProblem(input.replaceAll('□','x'),target.mode);
    if(issue){notice(issue,true);value.focus();return false}
    replace(input?parse(input):etSlot(),selected,false);
@@ -360,7 +364,7 @@ function etOpen(position){
    if(!commit())return;
    const n=etAt(root,selected);
    if(n.kind==='slot')return;
-   addShelf(etText(n),n);notice('Branch saved for this session.')
+   addShelf(etDisplay(etText(n)),n);notice('Branch saved for this session.')
  };
  q('#etClear').onclick=()=>{replace(etSlot(),selected,false);value.focus()};
  apply.onclick=()=>{

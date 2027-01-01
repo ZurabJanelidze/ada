@@ -83,6 +83,16 @@ def install(html, once, *, editor=False):
     # In print, reserve space only when composing the very last word.
     change('   for(const run of runs){\n     if(run.tex!==undefined){',
            '   for(const run of runs){\n     if(run.leoEnd||run.leoStart)continue;\n     if(run.tex!==undefined){')
+    # Reserve 3 em for the label before the existing square. Set this on
+    # each proof block so mixed manuscripts can use square and ordinary
+    # proofs, and the same margin survives edits and manual line breaks.
+    change('indent=Math.max(1.5,indent);', 'indent=proofLabelIndent+Math.max(1.5,indent);')
+    change('Math.min(10,row.depth*1.5+(sub?1:0))',
+           '(Math.min(10,row.depth*1.5+(sub?1:0))+(usesSquares(row)?proofLabelIndent:0))')
+    change(r"lines.push('\\adaproofstep{1.5}{'+label",
+           r"lines.push('\\adaproofstep{'+(1.5+(usesSquares(row)?proofLabelIndent:0))+'}{'+label")
+    anchor = 'function latexDocument('
+    change(anchor, 'const proofLabelIndent=3;\n' + anchor)
     change('   return {pad,style}', '''   style.leoStart=!!b.runs[0]?.leoStart;
    style.proofEnd=!!b.runs.at(-1)?.leoEnd;
    return {pad,style}''')
@@ -123,14 +133,17 @@ def install(html, once, *, editor=False):
    const start=kind==='start',side=size*(start?.65:.36),stroke=kind==='close'?size*.045:0;
    const left=x+(start?0:.1*size)+stroke/2;
    const top=baseline-(start?side:.43*size)+stroke/2,w=side-stroke;
-   if(paper)paper.proofMark(pg,kind,left,top,w,stroke,baseline,size);
+   if(paper)paper.proofMark(pg,kind,left,top,w,stroke,baseline,size,L);
    else pg.ops.push('q '+(stroke?'0 G '+num(stroke)+' w ':'0 g ')+num(left)+' '+num(H-top-w)+' '+num(w)+' '+num(w)+(stroke?' re S Q':' re f Q'))
  }
 """ + anchor)
     change('     if(p.img!=null)drawFormula(p,x,baseline);',
            """     if(p.leoShift)proofMark(p.leoShift,x,baseline,p.size);
      else if(p.img!=null)drawFormula(p,x,baseline);""")
-    change('   if(row.display)x+=(ww-row.w)/2;', '''   if(row.leoStart)proofMark('start',L,baseline,bodySize);
+    change('   if(row.display)x+=(ww-row.w)/2;', '''   if(row.leoStart){
+     if(!paper)textAt('Proof.',L,baseline,bodySize,'RItalic');
+     proofMark('start',L+proofLabelIndent*bodySize,baseline,bodySize)
+   }
    if(row.proofEnd){
      const side=bodySize*.65,stroke=.6,left=x+ww-side+stroke/2,top=baseline-side+stroke/2;
      if(paper)paper.square(pg,left,top,side-stroke,stroke);

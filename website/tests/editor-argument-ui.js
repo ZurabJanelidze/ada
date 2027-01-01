@@ -42,7 +42,7 @@ const shifts=all('.cm-content .argumentShift');
 assert(shifts.every(n=>getComputedStyle(n).verticalAlign==='middle'),'Depth marks are not centred');
 assert(shifts.every(n=>n.getBoundingClientRect().height>2&&n.getBoundingClientRect().height<parseFloat(getComputedStyle(n).fontSize)),
   'Depth markers should be small');
-assert(q('.leoSourceStart')?.textContent==='■'&&!cm.textContent.includes('Proof.'),'Duplicated Source proof header');
+assert(q('.leoSourceStart')?.parentElement.textContent==='Proof. ■'&&cm.textContent.match(/Proof\./g)?.length===1,'Missing or duplicated Source proof header');
 assert(bullets()[1].getBoundingClientRect().left>bullets()[0].getBoundingClientRect().left,'Missing sublist indent');
 async function writer(name){
  q('#displaySettings').click();change('#dsLogicConvention',name);q('#dsApply').click();

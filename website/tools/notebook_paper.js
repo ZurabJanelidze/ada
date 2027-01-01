@@ -199,8 +199,12 @@ async function notebookPaper(model,tick=async()=>{}){
      return sheet
    })
  }
- function proofMark(pg,kind,x,y,w,stroke,base,size){
+ function proofMark(pg,kind,x,y,w,stroke,base,size,margin){
    const opening=kind==='start',entry=kind==='open';
+   // “Proof.” and the filled square share one protected caret stop. Draw
+   // the label in the paragraph without inserting six editable glyphs.
+   if(opening)svg('text',layer(pg),{class:'nbProofLabel',x:margin,y:base,
+     'font-size':size,'font-style':'italic'}).textContent='Proof.';
    svg('rect',layer(pg),{class:opening?'nbProofStart':entry?'nbDepthOpen':'nbDepthClose',
      x,y,width:w,height:w,'stroke-width':stroke,stroke:stroke?'black':'none',fill:stroke?'none':'black',
      'aria-label':opening?'Start of proof':entry?'Enter subargument':'Leave subargument'});
@@ -209,7 +213,7 @@ async function notebookPaper(model,tick=async()=>{}){
      // Include the margin mark in the hit area without shifting the text
      // or shortening any of the continuation lines.
      const region=sheets.get(pg).regions.at(-1);
-     region.w+=region.x-x;region.x=x
+     region.w+=region.x-margin;region.x=margin
    }
    activeLine.ink.push({proofMark:kind,s:opening?'■':entry?'▪':'▫',
      x:x-stroke/2,right:x+w+stroke/2,base,size})

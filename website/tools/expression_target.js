@@ -63,6 +63,10 @@ function etSentenceRange(rows,i,step){
  if(/^(?:assume|conclude|conclusion)$/i.test(s.cmd))
    start+=raw.slice(start).match(/^(?:that\s+)?(?:we\s+are\s+given\s+)?/i)[0].length;
  if(s.arbitrary)end=raw.slice(0,end).replace(/\s+be\s+arbitrary$/i,'').length;
+ // The sentence prefix can consume a soft break after “Assume”.
+ // Leave the first marker outside the editable range in that case.
+ if(raw[start]==='-'&&/\u200a[ \t\u2003]*$/.test(raw.slice(0,start)))
+   start+=leoSoftBullet(raw.slice(start))?.[0].length||0;
  const body=raw.slice(start,end);
  if(/^(?:by|as\s+in|from)\s+/i.test(body)){
    // conclusionColon knows how to ignore substitutions, grouping and

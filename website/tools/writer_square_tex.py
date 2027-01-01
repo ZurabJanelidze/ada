@@ -1,4 +1,4 @@
-"""Place Leo's end-of-proof square at the right edge in LaTeX editions."""
+"""Align Leo's proof heading and closing square in LaTeX editions."""
 
 
 def install(html, once):
@@ -8,11 +8,12 @@ def install(html, once):
     anchor = r'\newcount\ada@id'
     html = once(html, anchor, anchor + r"""
 \newcount\ada@lastdisplay
-% Draw the two proof marks on the same baseline, flush to the text margins.
+% Keep the heading and its square together in the hanging proof margin.
 \newcommand{\adaoutline}[2]{\begingroup\fboxsep=0pt\fboxrule=#2em%
   \raisebox{#2em}{\fbox{\rule{0pt}{#1em}\rule{#1em}{0pt}}}\endgroup}
 \newcommand{\adaproofsquare}{\hbox{\adaoutline{.54}{.055}}}
-\newcommand{\adastartproof}[1]{\makebox[0pt][l]{\hspace*{-\leftskip}\rule{.65em}{.65em}}}
+\newcommand{\adastartproof}[1]{\makebox[0pt][l]{\hspace*{-\leftskip}%
+  \makebox[${proofLabelIndent}em][l]{\textit{Proof.}}\rule{.65em}{.65em}}}
 \newcommand{\adadepthopen}[1]{\makebox[.56em]{\raisebox{.07em}{\rule{.36em}{.36em}}}}
 \newcommand{\adadepthclose}[1]{\makebox[.56em]{\raisebox{.07em}{\adaoutline{.27}{.045}}}}
 \newcommand{\adaendproof}[1]{%

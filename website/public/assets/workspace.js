@@ -241,7 +241,7 @@
   function loadRenderer() {
     if (!publicationRenderer) publicationRenderer = new Promise((resolve,reject) => {
       const script = document.createElement('script');
-      script.src = 'assets/publication-export.js?v=51';
+      script.src = 'assets/publication-export.js?v=52';
       script.onload = () => typeof window.adaExportEdition==='function' ? resolve(window.adaExportEdition) : reject();
       script.onerror = () => reject();
       document.head.append(script);

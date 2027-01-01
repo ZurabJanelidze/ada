@@ -49,18 +49,26 @@ assert(cm.textContent.includes('On the use of QED.')&&cm.textContent.match(/QED/
 assert(squares()[3].closest('.cm-line').textContent.includes('w₁.'),'The witness disappeared');
 const margin=parseFloat(getComputedStyle(q('#editor .cm-line')).paddingRight);
 assert(openings()==='5,7,10,14,16,18,21,23','Wrong opening lines '+openings());
-assert(cm.textContent.includes('Literal Proof. in commentary.')&&cm.textContent.match(/Proof\./g)?.length===1,'Header leaked or literal text changed');
+assert(cm.textContent.includes('Literal Proof. in commentary.')&&cm.textContent.match(/Proof\./g)?.length===starts().length+1,'Duplicate header or literal text changed');
 assert(starts()[2].closest('.cm-line').textContent.includes('5.'),'Lost a numbered proof label');
 for(const start of starts()){
- const box=start.getBoundingClientRect(),line=start.closest('.cm-line').getBoundingClientRect();
- assert(start.textContent==='■'&&box.width>0&&Math.abs(box.left-line.left-margin)<1&&Math.abs(box.top-line.top)<1,
-   'The filled square was not at the start of its line')
+ const opening=start.closest('.leoProofOpening'),box=opening.getBoundingClientRect(),line=start.closest('.cm-line').getBoundingClientRect();
+ assert(opening.textContent==='Proof. ■'&&start.getBoundingClientRect().left>opening.querySelector('i').getBoundingClientRect().right&&
+   Math.abs(box.left-line.left-margin)<1&&Math.abs(box.top-line.top)<1,'Expected Proof. and a filled square at the start of the line')
 }
 for(const square of squares()){
  const box=square.getBoundingClientRect(),line=square.closest('.cm-line').getBoundingClientRect();
  assert(square.textContent==='□'&&box.width>0&&Math.abs(line.right-box.right-margin)<1&&Math.abs(line.bottom-box.bottom)<1,
    'The hollow square was not at the end of the final line')
 }
+original();
+// The added label must leave the black square as the Fitch shortcut.
+const mark=starts()[0],bounds=mark.getBoundingClientRect();
+const clientX=bounds.left+bounds.width/2,clientY=bounds.top+bounds.height/2;
+document.elementFromPoint(clientX,clientY).dispatchEvent(new MouseEvent('dblclick',{clientX,clientY,detail:2,bubbles:true,cancelable:true}));
+await until(()=>q('.leoFitchDialog[open] .leoFitchClose'));
+q('.leoFitchDialog .leoFitchClose').click();
+await until(()=>!q('.leoFitchDialog'));
 original();
 view.dispatch({selection:{anchor:source.indexOf('QED.')+1}});
 await until(()=>endings()==='8,12,14,16,21,24');

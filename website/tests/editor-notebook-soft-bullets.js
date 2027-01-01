@@ -30,6 +30,25 @@ const soft=(content,level=0)=>{
  for(let i=0;i<level;i++)key('Tab');
  type(content)
 };
+const backspace=()=>{
+ if(field().dispatchEvent(new KeyboardEvent('keydown',{key:'Backspace',bubbles:true,cancelable:true})))
+   assert(document.execCommand('delete'),'Could not delete the bullet marker')
+};
+const nextBullet=(level=1)=>{
+ const before=text(),at=getSelection().focusOffset,prefix=br+tab.repeat(level)+'- ';
+ key('Enter',true);
+ // A proof already has a separator just before its closing square.
+ const after=before.slice(at).replace(/^ QED\.$/,'QED.');
+ assert(text()===before.slice(0,at)+prefix+after,'Shift+Enter did not repeat the bullet at the caret '+text());
+ assert(document.activeElement===field()&&getSelection().isCollapsed&&getSelection().focusOffset===at+prefix.length,
+   'Caret did not land after the new bullet')
+};
+const leaveList=(content,level=1)=>{
+ nextBullet(level);
+ backspace();backspace();
+ for(let i=0;i<level;i++)key('Tab',true);
+ type(content)
+};
 const symbols=()=>all('.nbPaper>svg>g text').filter(t=>/[•∙]/.test(t.textContent))
  .map(t=>t.getBoundingClientRect());
 const caret=()=>q('.nbCaret').getBoundingClientRect();
@@ -53,7 +72,7 @@ function checkLayout(){
 const old=lines.with(2,'Theorem 1.2. If P(a,b), Q(a), R(b), then P(a,b).');
 await open(settings+old.join('\n'),'Convert a list');
 await focus(3);
-for(const part of ['R(b)','P(a,b)','Q(a)']){
+for(const part of ['R(b)','Q(a)','P(a,b)']){
  const at=text().indexOf(' '+part);
  assert(at>0,'Missing premise '+part);
  select(at,at+1);soft('- ',1)
@@ -61,13 +80,26 @@ for(const part of ['R(b)','P(a,b)','Q(a)']){
 await wait(520);
 assert(source(3).replaceAll(br+tab+'- ',' ').replaceAll(',  ',', ')===old[2]&&symbols().length===3,
  'Converting an existing list changed its wording '+source(3));
+// Even from an empty item, keep the next item and surrounding words intact.
+select(text().indexOf('Q(a)'));
+nextBullet();nextBullet();type('before ');
+assert(text().includes('before Q(a)'),'Typing on a continued bullet lost the rest of the item');
 await open(settings+lines.join('\n'),'Soft bullets');
 await focus(3);
 // Replace the body, retaining the heading and "If". Do not pause between
 // a soft break, indentation, the two marker characters and the formula.
 select(text().indexOf(' If')+3,text().length);
-for(const item of ['P(a,b)','Q(a)','R(b)'])soft('- '+item,1);
-soft('then');
+soft('- P(a,b)',1);
+nextBullet();
+await wait(520);
+const empty=theorem.slice(0,theorem.indexOf('Q(a)')),dots=symbols(),point=caret();
+assert(text()===empty&&source(3)===empty&&getSelection().focusOffset===empty.length,
+ 'The empty item or caret moved after layout '+source(3));
+assert(dots.length===2&&dots[1].top>dots[0].top+8&&Math.abs(dots[0].left-dots[1].left)<2&&
+ point.left>dots[1].left&&point.top<dots[1].bottom&&point.bottom>dots[1].top,
+ 'The empty bullet and its caret did not appear together on the next baseline');
+type('Q(a)');nextBullet();type('R(b)');
+leaveList('then');
 soft('P(a,b).',2);
 await wait(520);
 assert(source(3)===theorem&&text()===theorem,'Typing changed the list '+source(3));
@@ -76,8 +108,7 @@ assert(symbols().length===3,'The theorem did not display three bullets while typ
 // separator. Backspace leaves the dash and a space restores the bullet.
 for(const offset of [0,-1]){
  select(text().indexOf('Q(a)')+offset);
- if(field().dispatchEvent(new KeyboardEvent('keydown',{key:'Backspace',bubbles:true,cancelable:true})))
-   assert(document.execCommand('delete'),'Could not delete the bullet separator');
+ backspace();
  await wait(420);
  assert(text()===theorem.replace('- Q(a)','-Q(a)')&&symbols().length===2,
    'Deleting the space changed the expression or left a bullet');
@@ -86,7 +117,7 @@ for(const offset of [0,-1]){
 }
 await focus(4);
 select(text().indexOf(' If')+3,text().length);
-soft('- P(a,b)');soft('then');soft('- P(a,b).');
+soft('- P(a,b)');leaveList('then',0);soft('- P(a,b).');
 await wait(420);await focus(3);select(text().length);await wait(320);
 checkLayout();
 // Read the actual downloaded manuscript into a fresh notebook.
@@ -126,8 +157,14 @@ try{
  type('Proof.');
  await until(()=>text()==='Proof. QED.');
  type('Assume');
- for(const item of ['P(a,b)','Q(a)','R(b).'])soft('- '+item,1);
- soft('Conclude');soft('- P(a,b).',1);
+ soft('- P(a,b)',1);
+ nextBullet();
+ await wait(520);
+ const dot=symbols().at(-3),pos=caret();
+ assert(symbols().length===7&&pos.left>dot.left&&pos.top<dot.bottom&&pos.bottom>dot.top,
+   'A new proof item must show an empty bullet and the caret before the closing square');
+ type('Q(a)');nextBullet();type('R(b).');
+ leaveList('Conclude');soft('- P(a,b).',1);
  await wait(520);field().blur();
  await until(()=>idle()&&verdict()?.textContent==='Confirm');
  assert(!jobs.length,'Invoked Leo before Confirm '+jobs);
@@ -140,5 +177,5 @@ try{
  assert(proof==='[[P[a][b]][Q[a]][R[b]]:[P[a][b]]]','Incorrect proof reading '+proof);
  assert(view.state.doc.toString()===written,'Confirm changed the author’s soft lines')
 }finally{Worker.prototype.postMessage=post}
-return {softBreaks:true,indentedPremises:true,displayConclusion:true,bulletConclusion:true,
+return {softBreaks:true,continuedBullets:true,emptyCaret:true,indentedPremises:true,displayConclusion:true,bulletConclusion:true,
  backspace:true,oneNumber:true,reopened:true,plainEnter:true,confirmed:proof}

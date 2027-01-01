@@ -219,7 +219,7 @@ function argumentHelp(){
      'Proof. Assume P(a). Conclude P(a). QED.'],
    ['\\+ ▪   \\- ▫','A proof starts at depth 1. Type \\+ or \\subproof to enter a subargument and \\-, \\qed or QED. to leave it. The small squares mark these changes. Source also shows the depth beside each proof line.',
      '\\+ Suppose that P(a). Then P(a). \\-','nested proof'],
-   ['-   •   List items','In Notebook, press Shift+Enter and type a hyphen and a space for each item on the same numbered line. Backspace at a bullet restores the hyphen. For a proof list on separate numbered lines, use Enter and add a hyphen for each deeper level.',
+   ['-   •   List items','In Notebook, press Shift+Enter and type a hyphen and a space for the first item. Shift+Enter continues the list on the same numbered line. Backspace at a bullet restores the hyphen. For a proof list on separate numbered lines, use Enter and add a hyphen for each deeper level.',
      'Suppose that\n- P(a),\n- Q(a).','bullet sublist separation rules']
  ]}
 }
@@ -269,6 +269,15 @@ function leoCatalogueHelp(){
  return [{title:'Clause forms',items:[...forms,...labels]},{title:'Combination templates',items:combinations}]
 }
 
+// Source and the rewrite preview share one opening, including for proofs
+// whose first step was written without an explicit Proof. command.
+function leoProofOpening(markClass){
+ const opening=el('span','leoProofOpening'),square=el('span',markClass,'■');
+ square.setAttribute('aria-hidden','true');
+ opening.append(el('i','','Proof.'),' ',square);
+ return opening
+}
+
 // Use the same typed runs as the publication. Let the preview reflow to
 // the dialog width, keeping each displayed expression horizontally scrollable.
 function leoRewriteReading(blocks){
@@ -279,9 +288,10 @@ function leoRewriteReading(blocks){
    if(block.firstIndent)row.classList.add('leoIndented');
    if(block.indent)row.style.paddingLeft='calc(1.5em + min(25%,'+block.indent+'em))';
    for(const run of block.runs){
-     if(run.leoStart||run.leoEnd){
-       const mark=el('span',run.leoStart?'leoStart':'leoEnd',run.leoStart?'■':'□');
-       mark.setAttribute('aria-label',run.leoStart?'Start of proof':'End of proof');
+     if(run.leoStart){row.append(leoProofOpening('leoStart'));continue}
+     if(run.leoEnd){
+       const mark=el('span','leoEnd','□');
+       mark.setAttribute('aria-label','End of proof');
        row.append(mark);continue
      }
      if(run.leoShift){row.append(leoShiftGlyph(run.leoShift));continue}

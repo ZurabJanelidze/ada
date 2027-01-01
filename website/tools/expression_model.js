@@ -93,7 +93,43 @@ function etManuscript(node,raw){
  return {...node,gaps,children:node.children.map(child=>etManuscript(child,raw))}
 }
 
+// Keep the source offsets of every item. Use the existing comma or
+// borrow a space at a soft break for an implicit one. Unlike an ordinary
+// comma, this boundary encloses even an implication or a quantifier.
+function etBulletReading(text){
+ if(!text.includes('\u200a')||!text.includes('-'))return;
+ const markers=leoSoftBullets(text);
+ if(!markers.some(Boolean))return;
+ const chars=text.split(''),cuts=new Set(),starts=new Set();
+ let at=0;
+ for(const marker of markers){
+   if(marker){
+     const end=at+marker[0].length;
+     chars.fill(' ',at,end);
+     let left=at-1;
+     while(left>=0&&/\s/.test(text[left]))left--;
+     const next=text.slice(end);
+     const lead=text.slice(0,left+1);
+     if(lead&&!/(?:\b(?:if|then|given|that|have)|:)$/i.test(lead)&&!/^then\b/i.test(next)){
+       const cut=/[,;]/.test(text[left])?left:left+1;
+       chars[cut]=',';
+       cuts.add(cut)
+     }
+     starts.add(end)
+   }
+   at=text.indexOf('\u200a',at)+1
+ }
+ return {text:chars.join(''),cuts,starts}
+}
+// Display the same list in the tree controls and accessible labels.
+// The raw gaps are retained for Apply and for the manuscript caret.
+function etDisplay(text){
+ const reading=etBulletReading(text);
+ return reading?reading.text.replace(/\s+/g,' ').trim():text
+}
 function etParse(text,tokens=[],mode='ada',grouped=false){
+ const source=text,bullets=mode==='ada'&&etBulletReading(text);
+ if(bullets)text=bullets.text;
  const pairs=new Map(),stack=[],close={'(':')','[':']','{':'}','⟨':'⟩'};
  function make(from,to,kind,label,children=[],token){
    let start=from;
@@ -129,9 +165,9 @@ function etParse(text,tokens=[],mode='ada',grouped=false){
  // Use the same ordered, overload-aware argument ranges as the writer,
  // including inherited infixes and multiword postfix forms.
  const applications=new Map();
- const names=new Set(tokens);
- if(names.size&&mode==='ada'){
-   for(const hit of displayApplications(text,[...names],names)){
+ const visible=new Set(tokens);
+ if(visible.size&&mode==='ada'){
+   for(const hit of displayApplications(text,[...visible],visible)){
      if(hit.args.length)applications.set(hit.from+':'+hit.to,hit)
    }
  }
@@ -180,6 +216,13 @@ function etParse(text,tokens=[],mode='ada',grouped=false){
    }
    const top=parts(a,b),head=top[0],tail=top.at(-1);
    const k=head?.from===a?head.key:'';
+   if(bullets&&bullets.cuts.size){
+     const cuts=top.filter(t=>bullets.cuts.has(t.from));
+     // The outer 'If ... then ...' owns both lists. A nested 'if'
+     // starting a bullet belongs only to that item.
+     if(cuts.length&&(bullets.starts.has(a)||!(k==='if'||k==='if we are given'||quantifier[k])))
+       return list(a,b,cuts)
+   }
    const group=top.filter(t=>t.key==='[');
    if(native||group.length){
      const colon=top.find(t=>t.key===':');
@@ -201,7 +244,15 @@ function etParse(text,tokens=[],mode='ada',grouped=false){
      }
      if(native)return {...atom(a,b),native:true}
    }
-   const first=top[0]?.from===a,match=applications.get(a+':'+b);
+   const first=top[0]?.from===a;
+   let match=applications.get(a+':'+b);
+   // A broader infix match may have consumed this application's last
+   // operand. Recover its local range after splitting the connective.
+   if(!match&&depth&&visible.size&&mode==='ada'&&/\s/.test(value)&&
+      /[∧∨⇒⇔]/.test(text)&&!/[∧∨⇒⇔]/.test(value)){
+     const local=displayApplications(value,[...visible],visible).find(h=>!h.from&&h.to===value.length&&h.args.length);
+     if(local)match={...local,args:local.args.map(p=>({from:p.from+a,to:p.to+a}))}
+   }
    if(mode==='latex'&&k.startsWith('\\')&&top.length>1&&top.at(-1).to===b&&
       top.slice(1).every((t,i)=>t.key==='{'&&t.from===top[i].to)){
      return make(a,b,'call',text.slice(a,head.to),top.slice(1).map(t=>next(t.from+1,t.to-1)))
@@ -209,7 +260,11 @@ function etParse(text,tokens=[],mode='ada',grouped=false){
    // Empty argument places in a declaration are the formulator itself,
    // not a request for a new argument in an otherwise complete sentence.
    if(match&&match.args.every(t=>t.from===t.to))return atom(a,b);
-   if(match&&!/^(?:[∀∃¬]|\[\]\s*[∧∨⇒⇔])/.test(match.token)){
+   // A word-pattern application cannot consume another assertion
+   // across a top-level connective. Resolve its operands individually.
+   const connective=t=>/^[∧∨⇒⇔]$/.test(t.key);
+   if(match&&!/^(?:[∀∃¬]|\[\]\s*[∧∨⇒⇔])/.test(match.token)&&
+      !top.some(t=>connective(t)&&!match.token.includes(t.key))){
      const shape=etForm(match.token);
      return make(a,b,'call',shape.label,match.args.map(t=>next(t.from,t.to)),match.token)
    }
@@ -305,5 +360,6 @@ function etParse(text,tokens=[],mode='ada',grouped=false){
    result.shell=[text.slice(0,result.from),text.slice(result.to)];
  gaps[0]=text.slice(0,result.from)+gaps[0];
  gaps[gaps.length-1]+=text.slice(result.to);
- return {...result,from:0,to:text.length,gaps}
+ const tree={...result,from:0,to:text.length,gaps};
+ return bullets?etManuscript(tree,source):tree
 }

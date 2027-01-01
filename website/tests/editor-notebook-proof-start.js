@@ -70,7 +70,9 @@ for(const writer of ['', 'leo']){
  }
  const atProof=n=>writer==='leo'?[...document.querySelectorAll('.nbProofStart')].some(mark=>{
    const box=mark.getBoundingClientRect(),r=hit(n).getBoundingClientRect();
-   return Math.abs(box.left-margin)<2&&box.top>=r.top-1&&box.bottom<=r.bottom+1
+   const label=mark.previousElementSibling;
+   return label?.matches('.nbProofLabel')&&Math.abs(left(label)-margin)<2&&label.getBoundingClientRect().right<box.left&&
+     box.top>=r.top-1&&box.bottom<=r.bottom+1
  }):left(hit(n))>margin+5;
  function proof(){
    check(box().dataset.kind==='proof'&&(box().textContent.startsWith('Proof.')?atProof(line()):left(hit(line()))>margin+5),'Missing proof indentation')
@@ -146,7 +148,7 @@ file.items.add(new File(['// @displays v1 {"writer":"leo","enabled":true,"entrie
 input.files=file.files;await input.onchange({target:input});await until(idle);
 await until(()=>hit(11)&&view.state.doc.toString()===manuscript);
 const gaps=[...document.querySelectorAll('.nbProofStart')].map(mark=>{
- const text=mark.parentNode.querySelector('text');
+ const text=mark.parentNode.querySelector('text:not(.nbProofLabel)');
  return text.getStartPositionOfChar(0).x-mark.x.baseVal.value-mark.width.baseVal.value
 });
 assert(gaps.length===samples.length&&gaps[0]>1&&gaps.every(g=>Math.abs(g-gaps[0])<.1),'Inconsistent proof gaps '+gaps);

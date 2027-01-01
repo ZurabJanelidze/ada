@@ -9,7 +9,7 @@ def install(html, once):
 
     # A whitespace marker at the end of a step should survive the same
     # trimming that removes normal word spaces before punctuation and QED.
-    change(" function plain(s){\n   return escape(s)", r""" let manualRow=false;
+    change(" function plain(s){\n   return escape(s)", r""" let manualRow='';
  function plain(s){
    if(manualRow&&s.includes('\u200a'))return s.split('\u200a').map(plain).join('\\adasoft{}');
    return escape(s)""")
@@ -28,10 +28,13 @@ def install(html, once):
     change(anchor, r"""   if(manualRow&&raw.includes('\u200a')&&raw.includes('-')){
      const items=[];
      let start=0;
-     for(const marker of leoSoftBullets(raw)){
+     // The step reader trims the space on a newly inserted, empty
+     // bullet. Keep it in the layout scan, including just before QED.
+     const scan=raw.endsWith('-')&&manualRow.includes(raw+' ')?raw+' ':raw;
+     for(const marker of leoSoftBullets(scan)){
        if(marker){
          const offset=start+marker[0].indexOf('-');
-         items.push({from:offset,to:start+marker[0].length,ref:marker[1]+' '})
+         items.push({from:offset,to:Math.min(raw.length,start+marker[0].length),ref:marker[1]+' '})
        }
        start=raw.indexOf('\u200a',start)+1
      }
@@ -104,8 +107,8 @@ def install(html, once):
     change(" function emitRow(row,i){", r""" function emitRow(row,i){
    if(!/[\u200a\u2003]/.test(row.line.text))return emitNormalRow(row,i);
    const first=lines.length;
-   manualRow=true;
-   try{emitNormalRow(row,i)}finally{manualRow=false}
+   manualRow=row.line.text;
+   try{emitNormalRow(row,i)}finally{manualRow=''}
    for(let k=first;k<lines.length;k++){
      if(forPDF)(lines.manual??=new Map()).set(k,row.line.text);
      else lines[k]=manualTeXLine(lines[k],row.line.text)

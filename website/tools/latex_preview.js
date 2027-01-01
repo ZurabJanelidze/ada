@@ -37,7 +37,7 @@ function latexPreview(text){
      const depth=stack.filter(e=>e.name==='proof'||lists.has(e.name)||e.name==='quote'||e.name==='quotation').length;
      if(proof&&!proof.opened){runs.unshift({leoStart:true});proof.opened=true}
      if(current('center'))nbManualRuns({runs},'\u2003\u2003')
-     blocks.push({kind:proof?'proof':'paragraph',nbFrom:first,nbTo:last,runs,indent:1.5*depth,firstIndent:indent})
+     blocks.push({kind:proof?'proof':'paragraph',nbFrom:first,nbTo:last,runs,indent:1.5*depth+(proof?proofLabelIndent:0),firstIndent:indent})
    }
    first=-1;indent=false
  }
@@ -128,7 +128,7 @@ function latexPreview(text){
      if(frame?.name!==name)fail(base+at,frame?'Expected \\end{'+frame.name+'}.':'Unexpected \\end{'+name+'}.');
      finish();stack.pop();
      if(name==='proof'){
-       if(blocks.length===frame.block)blocks.push({kind:'proof',indent:1.5,nbFrom:line(frame.start),nbTo:line(base+i),runs:[{leoStart:true}]});
+       if(blocks.length===frame.block)blocks.push({kind:'proof',indent:1.5+proofLabelIndent,nbFrom:line(frame.start),nbTo:line(base+i),runs:[{leoStart:true}]});
        const b=blocks.at(-1);b.runs.push({leoEnd:true});b.nbTo=line(base+i)
      }
      if(name==='abstract'){

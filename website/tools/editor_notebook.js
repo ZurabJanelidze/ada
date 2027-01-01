@@ -407,7 +407,7 @@ function nbKeepEmptyLines(model,doc,rows,hidden,edit){
    last=i;
    const proof=edit?.key===i?edit.context.inside:inside;
    const prior=blocks[at-1];
-   const indent=proof?Math.min(10,1.5*(row.depth||1)):0;
+   const indent=proof?Math.min(10,1.5*(row.depth||1))+(leo||row.paragraph?.leo?proofLabelIndent:0):0;
    const firstIndent=proof?prior?.kind==='proof'&&rows[prior.nbFrom]?.cmd!=='proof'&&
      (!leo||i>0&&!rows[i-1].line.text.trim()):
      !leo||prior?.kind==='comment';
@@ -676,7 +676,7 @@ class Notebook{
          firstIndent=prior?.kind==='proof'&&rows[prior.nbFrom]?.cmd!=='proof'&&
            (!leo||i>0&&!rows[i-1].line.text.trim())
        }
-       const indent=proof?Math.min(10,1.5*(rows[i]?.depth||1)):0;
+       const indent=proof?Math.min(10,1.5*(rows[i]?.depth||1))+(nbSquareInput(context)?proofLabelIndent:0):0;
        const runs=endMark?[{break:true},endMark]:[{text:text||'·'}];
        const block={kind:proof?'proof':'comment',temporary:!text,editingEnd:!!endMark,nbFrom:i,nbTo:i,indent,firstIndent,runs};
        model.blocks.splice(at,0,nbManualRuns(block,context.flushLeft?nbFlushLeft+text:text))
@@ -2260,7 +2260,8 @@ class Notebook{
    }
    if(soft){
      this.suggestions.close();
-     this.insertText(edit,nbSoftBreak);return
+     const marker=this.selection.head?'':nbContinuedBullet(edit,Math.min(...nbSelection(edit.node)));
+     this.insertText(edit,nbSoftBreak+marker);return
    }
    // The heading names the argument. Reuse the proof editor, including
    // its protected opening and closing marks, on the following line.
@@ -2449,7 +2450,9 @@ class Notebook{
        const bullet=start?leoSoftBullets(prefix).at(-1)?.[0].length===prefix.length-start:
          nbSquareInput(edit.context)&&node.dataset.kind==='proof'&&!edit.context.explicitComment&&
          /^(?:Proof\. )? *-+ $/.test(prefix);
-       if(bullet){
+       // The space before QED is protected. After the first Backspace
+       // puts the caret before it, let the next one remove the dash.
+       if(bullet&&!(b===gap&&/^QED\.$/i.test(text.slice(gap+1))&&nbProofBounds(edit))){
          nbSelect(node,gap,gap+1);this.insertText(edit,'');return true
        }
      }

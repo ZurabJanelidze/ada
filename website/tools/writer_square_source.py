@@ -3,9 +3,7 @@
 
 def install(html, once):
     html = once(html, '</head>', """<style data-editor-only>
-#editor .cm-line:has(.leoSourceStart){position:relative;background-image:none}
-#editor .cm-line:not(.nested):has(.leoSourceStart){padding-left:calc(var(--pad) + 1.5em)}
-#editor .leoSourceStart{position:absolute;top:0;left:var(--pad);font:inherit;text-indent:0;color:inherit}
+#editor .cm-line:has(.leoSourceStart){background-image:none;padding-left:calc(var(--pad) + 1.5em)}
 #editor .cm-line:has(.leoSourceSquare){position:relative;padding-right:calc(var(--pad) + 1.5em)}
 #editor .leoSourceSquare{position:absolute;bottom:0;right:var(--pad);font:inherit;color:inherit}
 </style>
@@ -15,8 +13,9 @@ def install(html, once):
  constructor(start=false){super();this.start=start}
  eq(other){return this.start===other.start}
  toDOM(){
-   const node=el('span',this.start?'leoSourceStart':'leoSourceSquare',this.start?'■':'□');
-   node.setAttribute('aria-label',this.start?'Start of proof':'End of proof');
+   if(this.start)return leoProofOpening('leoSourceStart');
+   const node=el('span','leoSourceSquare','□');
+   node.setAttribute('aria-label','End of proof');
    return node
  }
  ignoreEvent(){return false}

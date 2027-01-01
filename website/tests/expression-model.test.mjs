@@ -7,7 +7,7 @@ const read=name=>readFileSync(new URL('../'+name,import.meta.url),'utf8');
 const source=read('src/editor/ADA_Editor_v133.html');
 const reader=source.slice(source.indexOf('function displayApplications('),source.indexOf('// A rename starts'));
 const {etText,etParse,etForm,etInsert,etSlot}=runInNewContext(
- reader+read('tools/expression_model.js')+'\n;({etText,etParse,etForm,etInsert,etSlot})');
+ reader+read('tools/argument_regulations.js')+read('tools/expression_model.js')+'\n;({etText,etParse,etForm,etInsert,etSlot})');
 const tokens=['P[]','Q[]','R[][]','X[]','Y[]','f[]','[] = []','[] is a set',
  '[] ∈ []','[] ∈ [] in []','{[]∈[]|[]}','⟨[][]⟩'];
 const shape=t=>t.children.length?[t.label,...t.children.map(shape)]:t.label;
@@ -104,4 +104,20 @@ test('a grouped conjunction is a single node at each level, distinct from an and
  assert.deepEqual(shape(tree('P(p) ∧ (Q(q) ∧ R(r))')),['∧',p,['∧',q,r]]);
  assert.deepEqual(shape(tree('P(p) and Q(q) ∧ R(r)')),['and',p,['∧',q,r]]);
  intact(etInsert(three,[1],tree('F(t) ∧ G(t)')),'P(p) ∧ (F(t) ∧ G(t)) ∧ R(r)')
+});
+
+test('bullet boundaries enclose implications, binders and local comma lists without losing source ranges',()=>{
+ const br='\u200a',bullet=br+'\u2003- ';
+ for(const [item,want] of [
+   ['(P(p) and Q(q)) ⇒ R(p,q)',['⇒',['∧',['P()','p'],['Q()','q']],['R(,)','p','q']]],
+   ['for any x, P(x), Q(x)',['∀','x',[',',['P()','x'],['Q()','x']]]],
+   ['P(p), Q(q)',[',',['P()','p'],['Q()','q']]]
+ ])for(const comma of ['',',']){
+   const s='If'+bullet+item+comma+bullet+'P(p)'+comma+br+'then'+bullet+'Q(q)';
+   const t=parse(s);
+   assert.deepEqual(shape(t),['⇒',[',',want,['P()','p']],['Q()','q']]);
+   intact(etInsert(t,[0,1,0],etParse('z')),s.replace(bullet+'P(p)'+comma+br+'then',bullet+'P(z)'+comma+br+'then'))
+ }
+ for(const s of ['F(a'+br+'- b)','x'+br+'-y','[a'+br+'- b]','-5'])
+   assert.equal(etText(parse(s)),s)
 });

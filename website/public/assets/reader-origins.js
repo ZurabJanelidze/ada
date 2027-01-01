@@ -1028,7 +1028,10 @@ function leoSoftBullets(text){
 // references, before converting manual whitespace to ordinary spaces. The
 // authored row and the addresses of its proof steps remain unchanged.
 function leoSoftCommand(rows,index){
- const row=rows[index],source=row.raw??row.line?.text??'';
+ const row=rows[index];
+ // A proof step can span numbered lines. Its first fragment may
+ // contain just “Assume”, with the bullet continuations on the next.
+ const source=row.raw?.includes('\u200a')?row.raw:row.line?.text??row.raw??'';
  if(row.hidden||!source.includes('\u200a')||!source.includes('-'))return commandAt(rows,index);
  const raw=leoSoftBullets(source);
  if(!raw.some(Boolean))return commandAt(rows,index);

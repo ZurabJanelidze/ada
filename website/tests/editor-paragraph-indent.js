@@ -126,9 +126,9 @@ const hit=n=>q('.nbHit[data-line="'+n+'"]');
 await until(()=>hit(last)||q('.nbNotice'),30000);
 assert(!q('.nbNotice'),q('.nbNotice')?.innerText);
 function starts(prefix){
- const group=all('.nbPaper>svg>g').find(g=>g.textContent.startsWith(prefix)),lines=new Map();
+ const group=all('.nbPaper>svg>g').find(g=>g.textContent.replace(/^Proof\./,'').startsWith(prefix)),lines=new Map();
  assert(group,'Missing notebook paragraph '+prefix);
- for(const t of group.querySelectorAll('text')){
+ for(const t of group.querySelectorAll('text:not(.nbProofLabel)')){
    const y=Number(t.getAttribute('y'));
    if(!lines.has(y))lines.set(y,Number(t.getAttribute('x')))
  }

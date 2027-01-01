@@ -3,6 +3,24 @@
 // One manuscript row may contain several independently aligned lines.
 // Neither of these whitespace characters splits a CodeMirror paragraph.
 const nbSoftBreak='\u200a',nbLineIndent='\u2003';
+// Continue only the item containing the split. Read the live buffer so
+// rapid Shift+Enter presses do not depend on the next page layout.
+function nbContinuedBullet(edit,at){
+ const before=edit.node.textContent.slice(0,at);
+ let start=before.lastIndexOf(nbSoftBreak)+1;
+ const soft=start>0;
+ if(!soft){
+   // A numbered proof line can itself start with a list marker.
+   if(edit.node.dataset.kind!=='proof'||edit.context.explicitComment||!nbSquareInput(edit.context))return '';
+   start=before.match(nbOpener)?.[0].length||0
+ }
+ const marker=leoSoftBullet(before.slice(start))?.[0];
+ if(!marker)return '';
+ // Use the layout scanner at both positions. A minus sign inside a
+ // formula is literal and a split within a formula stays a plain break.
+ const markers=leoSoftBullets(before+nbSoftBreak+marker);
+ return markers.at(-1)&&(!soft||markers.at(-2))?marker:''
+}
 // A third em space at a paragraph start suppresses the automatic
 // indent. Keep this override out of the editable text and clipboard.
 const nbFlushLeft=nbLineIndent.repeat(3);

@@ -170,7 +170,7 @@ class ExpressionGraph{
      const label=el('span','etLabel',n.kind==='slot'?'+':n.label||'…');
      if(n.label.length>3)label.classList.add('etLong');
      b.append(label);
-     b.title=n.kind==='slot'?'Fill this position':etText(n).slice(0,350);
+     b.title=n.kind==='slot'?'Fill this position':etDisplay(etText(n)).slice(0,350);
      b.setAttribute('aria-label',(p?'Input '+(where.at(-1)+1):'Root')+' · '+b.title);
      if(t.closed){
        b.append(el('span','etMore','+'+n.children.length));

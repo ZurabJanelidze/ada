@@ -32,7 +32,7 @@ if(location.pathname.endsWith('/publication.html')){
  showPublication({id:'test',raw},model);
  q('[data-tool="proof"]').click();
  const proof=all('.drawer[data-kind="proof"] p');
- assert(/^■\s*Suppose that$/.test(proof[0]?.textContent.trim()),'Repeated wiki list preamble');
+ assert(/^Proof\. ■\s*Suppose that$/.test(proof[0]?.textContent.trim()),'Repeated wiki list preamble');
  const bullets=proof.map(p=>p.querySelector('.katex-html .mord')).filter(n=>n?.textContent==='∙');
  checkIndent(bullets.map(n=>n.getBoundingClientRect().left),'Wiki');
  assert(/▪.*▫.*□/.test(proof.at(-1).textContent),'Missing scope symbols or square in published proof');
@@ -44,7 +44,7 @@ if(location.pathname.endsWith('/publication.html')){
  for(const button of all('[data-tool="proof"]').slice(1)){
    button.click();
    const panel=button.closest('.entry').querySelector('.drawer');
-   assert(panel.querySelectorAll('.leoProofStart').length===1&&!panel.textContent.includes('Proof.')&&
+   assert(panel.querySelectorAll('.leoProofStart').length===1&&panel.textContent.match(/Proof\./g)?.length===1&&
      panel.textContent.includes('Suppose'),'Lost proof text or repeated a typed opening')
  }
  const other=await adaPublicationView(edition('anna'),[]);
@@ -78,7 +78,7 @@ assert(proof.some(p=>p.includes('\\adadepthopen{}')&&p.includes('\\adadepthclose
 assert(proof.join('').match(/\\adastartproof\{\}/g)?.length===3&&!proof.at(-1).includes('\\adaindent'),
   'Repeated heading or indented first line after explicit proof header '+proof);
 const items=proof.filter(line=>line.includes('\\(\\bullet\\)'));
-assert(items.map(line=>line.match(/\{([\d.]+)\}/)?.[1]).join()==='3,4.5,3'&&
+assert(items.map(line=>line.match(/\{([\d.]+)\}/)?.[1]).join()==='6,7.5,6'&&
   !items.some(line=>line.includes('\\adaindent')),'Wrong TeX list insets '+items);
 const pdf=await PDFLib.PDFDocument.load(await (await download('#exportPDF')).arrayBuffer());
 let ops='';
@@ -92,8 +92,9 @@ for(const page of pdf.getPages()){
 }
 // All three openings share the text margin. The inner pair have the
 // same outside width even though the exit is a stroked rectangle.
-const starts=[...ops.matchAll(/q 0 g 71 ([\d.]+) 7\.15 7\.15 re f Q/g)];
-assert(starts.length===3,'Expected three PDF proof openings, got '+starts.length);
+const starts=[...ops.matchAll(/71 ([\d.]+) Td <50726f6f662e> Tj ET\s+q 0 g ([\d.]+) ([\d.]+) 7\.15 7\.15 re f Q/gi)];
+assert(starts.length===3&&starts.every(m=>+m[2]>71&&m[1]===m[3]),
+ 'Expected three PDF proof labels followed by filled squares on the same baseline, got '+starts.length);
 assert(/q 0 g [\d.]+ [\d.]+ 3\.96 3\.96 re f Q/.test(ops)&&
   /q 0 G 0\.5 w [\d.]+ [\d.]+ 3\.47 3\.47 re S Q/.test(ops),'Wrong PDF depth signs');
 const signs=[...ops.slice(starts[0].index,starts[1].index).matchAll(
@@ -108,9 +109,11 @@ await until(()=>hit(last)||q('.nbNotice'),30000);
 assert(!q('.nbNotice'),q('.nbNotice')?.innerText);
 const groups=all('.nbPaper>svg>g');
 hit(last).scrollIntoView({block:'center'});await wait(75);
-assert(groups.some(g=>g.querySelector('.nbProofStart')&&g.textContent==='Supposethat'),'Repeated notebook list preamble');
+assert(groups.some(g=>g.querySelector('.nbProofStart')&&g.textContent==='Proof.Supposethat'),'Repeated notebook list preamble');
 const openings=all('.nbPaper .nbProofStart');
-assert(openings.length===3&&openings.every(n=>n.x.baseVal.value===71)&&!groups.some(g=>g.textContent.includes('Proof.')),
+assert(openings.length===3&&openings.every((n,i)=>n.previousElementSibling?.textContent==='Proof.'&&
+  Math.abs(n.x.baseVal.value-Number(starts[i][2]))<.01)&&
+  groups.map(g=>g.textContent).join('').match(/Proof\./g)?.length===3,
  'Misplaced or repeated Notebook heading');
 checkIndent(groups.filter(g=>g.textContent.startsWith('∙')).map(g=>
   g.querySelector('text').getBoundingClientRect().left),'Notebook');

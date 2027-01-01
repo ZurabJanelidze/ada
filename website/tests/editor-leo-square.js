@@ -46,6 +46,9 @@ const pdf=await window.PDFLib.PDFDocument.load(await (await download('pdf')).arr
 const body=tex.split('\\mainmatter').at(-1).split('\\backmatter')[0];
 const markers=body.match(/\\adaendproof\{\}|\\tag\*\{\\adaproofsquare\}/g)||[];
 assert(markers.length===5&&!body.includes('QED'),'LaTeX endings differ from Leo’s reading. '+body);
+assert(tex.includes('\\makebox[3em][l]{\\textit{Proof.}}\\rule{.65em}{.65em}')&&
+  body.match(/\\adaproofstep\{4\.5\}\{\\adastartproof\{\}/g)?.length===6,
+  'LaTeX needs a single heading before each opening square');
 assert(tex.includes('\\hskip .5em plus 1fill\\adaproofsquare')&&tex.includes('\\adaoutline{.54}{.055}'),'LaTeX needs a flush-right hollow square');
 function check(format,stroke,x,y,w,h,baseline){
  assert(stroke>0&&w>stroke&&Math.abs(w-h)<.02,'Invalid '+format+' square');
@@ -75,14 +78,20 @@ mode.value='notebook';mode.dispatchEvent(new Event('change'));
 await until(()=>q('.nbHit[data-line="18"]')||q('.nbNotice'),30000);
 assert(!q('.nbNotice'),q('.nbNotice')?.innerText);
 const groups=all('.nbPaper>svg>g');
-const proofs=groups.filter(g=>g.querySelector('.nbProofStart')&&!g.textContent.startsWith('Argument')||g.textContent.startsWith('(Conclusion'));
+const proofs=groups.filter(g=>g.querySelector('.nbProofStart')&&!g.textContent.startsWith('Proof.Argument')||g.textContent.startsWith('(Conclusion'));
 const squares=all('.nbPaper rect.nbProofSquare'),openers=all('.nbPaper rect.nbProofStart');
-assert(openers.length===6&&openers.every(mark=>+mark.getAttribute('x')===71&&
-  Math.abs(+mark.getAttribute('width')-7.15)<.01&&mark.getAttribute('fill')==='black'),'Wrong proof openings');
+assert(openers.length===6&&all('.nbPaper .nbProofLabel').length===6&&openers.every(mark=>{
+ const label=mark.previousElementSibling;
+ if(!label?.matches('.nbProofLabel')||label.textContent!=='Proof.')return false;
+ const box=label.getBBox();
+ return +label.getAttribute('x')===71&&box.x+box.width<+mark.getAttribute('x')&&
+  Math.abs(+label.getAttribute('y')-mark.y.baseVal.value-mark.height.baseVal.value)<.01&&
+  Math.abs(+mark.getAttribute('width')-7.15)<.01&&mark.getAttribute('fill')==='black'
+}),'Wrong proof openings');
 assert(squares.length===5&&proofs.length===6,'Wrong notebook endings '+groups.map(g=>g.textContent));
 assert(!groups.some(g=>g.textContent.includes('QED')),'Printed a QED in the notebook');
 const starts=new Map();
-for(const glyph of proofs[0].querySelectorAll('text')){
+for(const glyph of proofs[0].querySelectorAll('text:not(.nbProofLabel)')){
  const y=glyph.getAttribute('y');
  if(glyph.textContent.trim()&&!starts.has(y))starts.set(y,glyph.getStartPositionOfChar(0).x)
 }
