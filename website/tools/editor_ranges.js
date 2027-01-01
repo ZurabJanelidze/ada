@@ -1,11 +1,11 @@
-// The display numbering object changes on edits and on renumbering. Cache
-// only the addresses and their display labels, never the proof verdicts.
-const subsectionRanges=new WeakMap();
-function subsectionContent(nums,i){
- const {rows}=nums,head=rows[i];
+// Cache only the declarations in a subsection. Read their current proof
+// verdicts each time the editor refreshes the badge.
+const subsectionCache=new WeakMap();
+function subsectionContent(rows,i){
+ const head=rows[i];
  if(head?.cluster?.kind!=='Subsection'||head.depth||!head.theory)return;
- let ranges=subsectionRanges.get(nums);
- if(!ranges)subsectionRanges.set(nums,ranges=new Map());
+ let ranges=subsectionCache.get(rows);
+ if(!ranges)subsectionCache.set(rows,ranges=new Map());
  if(ranges.has(i))return ranges.get(i);
  const declarations=[];
  for(let j=i+1;j<=head.end;j++){
@@ -14,18 +14,10 @@ function subsectionContent(nums,i){
       !citationLabels[r.cmd]||r.cmd==='proof'||isSearch(r.cmd))continue;
    declarations.push(j)
  }
- const first=nums.stamp(rows[declarations[0]]),last=nums.stamp(rows[declarations.at(-1)]);
- const {title}=head.cluster;
- const wrapped=!!first&&title.startsWith('(')&&title.endsWith(')');
- const separator=/[?!]$/.test(wrapped?title.slice(0,-1):title)?' ':', ';
- const range=first?separator+first+(first===last?'':'–'+last):'';
- const content={range,declarations,start:i+1,end:head.end,wrapped};
+ const content={declarations,start:i+1,end:head.end};
  ranges.set(i,content);
  return content
 }
-function subsectionRange(nums,i){return subsectionContent(nums,i)?.range||''}
-
-// Editor widgets
 // Consult the current proof view, including missing proofs. No checker
 // or search is started to calculate a badge, even for folded sections.
 const subsectionUnits=new WeakMap(),originRedraw=StateEffect.define();
@@ -48,7 +40,9 @@ function subsectionBadged(doc,content){
  }
  return found
 }
-function subsectionCode(state,content){
+function subsectionCode(state,rows,i){
+ const content=subsectionContent(rows,i);
+ if(!content?.declarations.length)return;
  const generated=subsectionBadged(state.doc,content);
  const lines=liveStructure(state)?.report.structureLines;
  const values=lines?.slice(content.start,content.end+1).filter(Boolean).map(r=>r.saturationBadge);
@@ -59,11 +53,10 @@ function subsectionBadge(code){
  mark.classList.add('adaSubsectionBadge');
  return mark
 }
-function subsectionLabel(text){return el('span','subsectionRange',text)}
 class SubsectionMark extends WidgetType{
- constructor(text,code){super();this.text=text;this.code=code}
- eq(other){return other.text===this.text&&other.code===this.code}
- toDOM(){return this.text?subsectionLabel(this.text):subsectionBadge(this.code)}
+ constructor(code){super();this.code=code}
+ eq(other){return other.code===this.code}
+ toDOM(){return subsectionBadge(this.code)}
 }
 // A fold ends exactly on the last hidden character. CodeMirror can
 // include that position at the start of the next visible line.
@@ -73,25 +66,18 @@ function visibleProofMark(state,visible,at){
  foldedRanges(state).between(at,at,(from,to)=>{if(from<at&&at<=to)hidden=true});
  return !hidden
 }
-function subsectionDecorations(state,nums,i,visible,ranges){
- const content=subsectionContent(nums,i);
- if(!content?.range)return;
- const {cluster,line}=nums.rows[i];
- function mark(at,text,code){
-   if(visibleProofMark(state,visible,at))
-     ranges.push(Decoration.widget({widget:new SubsectionMark(text,code),side:-1}).range(at))
- }
- mark(line.from+cluster.titleFrom+cluster.title.length-(content.wrapped?1:0),content.range);
- const code=subsectionCode(state,content);
- if(code)mark(line.to,'',code)
+function subsectionDecorations(state,rows,i,visible,ranges){
+ const at=rows[i].line.to;
+ if(!visibleProofMark(state,visible,at))return;
+ const code=subsectionCode(state,rows,i);
+ if(code)ranges.push(Decoration.widget({widget:new SubsectionMark(code),side:-1}).range(at))
 }
 function refreshSubsectionBadges(view){
- for(const node of view.dom.querySelectorAll('.headingWords .subsectionRange')){
-   const heading=node.parentElement,source=outputWords.get(heading);
+ for(const heading of view.dom.querySelectorAll('.headingWords')){
+   const source=outputWords.get(heading);
    if(!source||source.prefix)continue;
-   const content=subsectionContent(currentNums(),source.i);
    const badge=heading.querySelector('.adaSubsectionBadge');
-   const code=content&&subsectionCode(view.state,content);
+   const code=subsectionCode(view.state,currentNums().rows,source.i);
    if(badge&&badge.dataset.saturationBadge===code)continue;
    badge?.remove();
    if(code)heading.append(subsectionBadge(code))

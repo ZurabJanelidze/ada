@@ -125,9 +125,6 @@
 .published-work .tag{white-space:normal}
 .published-work .entryTools{display:flex}
 .published-work .subsection>h3{margin-top:22px}
-.published-work .subsectionTail{display:inline-block;max-width:100%;overflow-wrap:anywhere}
-.published-work .subsectionRange{font-weight:400;font-variant-numeric:tabular-nums}
-.published-work h3 .subsectionRange{font-size:.82em;letter-spacing:normal}
 .published-work .overline #chapter-label{margin:0;color:inherit}
 .published-work .articleHeader .lead{max-width:none}
 .published-work .drawer .localref{color:var(--berry)}

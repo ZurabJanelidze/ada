@@ -82,15 +82,6 @@ FORMAT = r"""
 
 
 def style_latex(html, replace_once):
-    # Keep the range outside the authored title. The TeX heading, PDF text
-    # and outline share the display numbers without altering graph labels.
-    html = replace_once(html, """     if(forPDF)headingLabels.set(lines.length,prefix+headingLabel(row.cluster.title));
-     const title=prefix+headingText(row.cluster.title,i,true);""",
-        """     const range=subsectionRange(nums,i);
-     const text=row.cluster.title,wrapped=range&&text.startsWith('(')&&text.endsWith(')');
-     const body=wrapped?text.slice(0,-1):text,suffix=wrapped?range+')':range;
-     if(forPDF)headingLabels.set(lines.length,prefix+headingLabel(body)+suffix);
-     const title=prefix+headingText(body,i,true)+suffix;""")
     # Both exporters consume the same escaped cover text and validated math.
     contents = r" lines.push('\\begingroup','\\setlength{\\parskip}{0pt}','\\adacontents','\\endgroup'"
     html = replace_once(html, contents + r",'\\mainmatter');", contents + r""");

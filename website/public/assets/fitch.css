@@ -74,7 +74,7 @@
 
 .published-work .structureSource:has([data-saturation-badge]){padding-inline-start:4.5rem}
 .structureSource .sourceRow .structureBadge[data-saturation-badge]{inset-inline-start:auto;inset-inline-end:calc(100% + .55rem)}
-.published-work .subsectionTail .structureBadge,.published-work .structureBadge.adaQedBadge{margin-inline:.45em .1em}
+.published-work :is(.subsection h3,.subnav a)>.structureBadge,.published-work .structureBadge.adaQedBadge{margin-inline:.45em .1em}
 .published-work .structureBadge.adaQedBadge{vertical-align:middle;cursor:pointer}
 .published-work .structureBadge.adaQedBadge:focus-visible{outline:2px solid var(--berry);outline-offset:2px}
 

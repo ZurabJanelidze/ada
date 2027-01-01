@@ -17,7 +17,7 @@ from check_editions import KERNELS
 import editor_fresh_names
 from editor_discovery import theorem_creation
 from editor_strategies import strategy_records
-from editor_ranges import subsection_ranges
+from editor_ranges import subsection_badges
 from editor_without_boolean import without_boolean
 from wordmark import MARK, STYLE
 
@@ -73,7 +73,7 @@ def render(*, local=False):
                         "new URL('https://ada-library.pages.dev/structure.html')")
     html = once(html, '</head>', '<style data-editor-only>\n' + structure_css +
                 '</style>\n<script>\n' + structure_js + '\n</script>\n</head>')
-    html = subsection_ranges(html)
+    html = subsection_badges(html)
     html = theorem_creation(engine_picker(core_editor(without_boolean(html), standalone=True)))
     # Keep the guide available even when the editor is moved by itself.
     guide = (SITE / 'public/strategies/index.html').read_text(encoding='utf-8')

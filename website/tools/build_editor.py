@@ -23,7 +23,7 @@ from check_editions import KERNELS
 import editor_fresh_names
 from editor_discovery import theorem_creation
 from editor_strategies import strategy_records
-from editor_ranges import subsection_ranges
+from editor_ranges import subsection_badges
 from core_runtime import core_editor
 from editor_without_boolean import without_boolean
 from wordmark import MARK, STYLE
@@ -656,7 +656,7 @@ def build(editor, theories, output):
         build_milo_validation(predictor)
     html = live_checks(proof_batch_controls(attach_search(html)))
     html = strategy_records(html)
-    html = subsection_ranges(html)
+    html = subsection_badges(html)
     html = theorem_creation(engine_picker(core_editor(without_boolean(html))))
     html = milo_adviser(parallel_search(html), predictor)
     from editor_languages import language_runtime

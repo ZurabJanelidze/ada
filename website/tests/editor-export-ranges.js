@@ -23,8 +23,8 @@ const text=[
   'Axiom-Definition 12.7. Test2(x) = P(x).','Conjecture 12.8. Test2(a).'
 ].join('\n');
 const raw='// @displays v1 '+JSON.stringify(settings)+'\n'+text;
-const expected=publication?['1.1 Equality, 1.1.1–1.1.3','1.2 (One P(a)! 1.2.1)','1.3 Notes','2.1 When is a set empty? 2.1.1–2.1.2']:
-  ['Equality, 12.1–12.3','(One P(a)! 12.5)','Notes','When is a set empty? 12.7–12.8'];
+const expected=publication?['1.1 Equality','1.2 (One P(a)!)','1.3 Notes','2.1 When is a set empty?']:
+  ['Equality','(One P(a)!)','Notes','When is a set empty?'];
 async function download(format){
   if(publication)return window.adaExportEdition(raw,format);
   let file;
@@ -47,9 +47,12 @@ const tex=await (await download('tex')).text();
 const headings=tex.split('\n').filter(s=>s.startsWith('\\subsection'));
 assert(headings.length===4,'Unexpected TeX subsections '+headings);
 for(const index of [0,2,3])assert(headings[index]==='\\subsection{'+expected[index]+'}',headings[index]);
-// The range follows the closing brace of the plain PDF title.
-const suffix='!}'+expected[1].slice(expected[1].lastIndexOf(' '));
-assert(headings[1].includes('\\adaexpr{')&&headings[1].split(suffix).length===3,'Print and PDF titles '+headings[1]);
+// Both TeX titles keep the author's parentheses, expression and punctuation.
+assert(headings[1].split('\\adaexpr{P(a)}').length===3&&headings[1].split('{(One P(a)!)}').length===3,
+  'Print and PDF titles '+headings[1]);
+const items=publication?['Formulators 1.1.1.','Theorem 1.1.3.','Definition 1.2.1.','Conjecture 2.1.2.']:
+  ['Formulators 12.1.','Theorem 12.3.','Definition 12.5.','Conjecture 12.8.'];
+for(const item of items)assert(tex.includes('\\adaheading{'+item+'}'),'Missing item '+item);
 assert(tex.includes('\\textit{Inside proof.}'),'Changed proof heading');
 const {PDFDocument,PDFName}=window.PDFLib;
 const pdf=await PDFDocument.load(await (await download('pdf')).arrayBuffer());

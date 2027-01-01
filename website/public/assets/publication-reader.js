@@ -222,16 +222,6 @@
       return stop;
     } catch {stop()} // Metadata is optional. Keep all server-supplied badges.
   }
-  function subsectionLabel(title,{range,title:label}){
-    if(!range?.first)return title;
-    const text=range.first===range.last?range.first:range.first+'–'+range.last;
-    // The reader normally omits the source parentheses. If an author kept
-    // a pair in the actual title, put the range inside the closing one.
-    const wrapped=/^(?:\d+(?:\.\d+)*\s+)?\(.*\)$/.test(title);
-    const separator=/[?!]$/.test(wrapped?label.slice(0,-1):label)?' ':', ';
-    return (wrapped?title.slice(0,-1):title)+separator+'<span class="subsectionTail">'+
-      '<span class="subsectionRange">'+esc(text)+'</span>'+(wrapped?')':'')+'</span>'
-  }
   // Derive an entry's proof from the same addresses used for checking.
   // This includes explicit arguments, nested proofs and a separate proof link.
   // The typesetter can omit an address (in particular the final QED).
@@ -397,19 +387,20 @@
     const captions=publicationCaptions(displays?.depthClasses,rows,claims);
     if(importLabels)for(const [key,label] of importLabels)captions.set(key,label);
     const sections=[],entries=[],target=new Map(),byNumber=new Map(),steps=new Map(),anchors=new Map();
-    // Closing markers only occur in the source rows. Keep their scope even
-    // when a subsection ends before the next typeset heading.
-    const ranges=[];
-    let range,subsection=0;
+    // A subsection can end before the next typeset heading. Use the source
+    // boundaries to collect the claims and grades for its badge.
+    const subsectionStats=[];
+    let stats,subsection=0;
     rows.forEach((r,i)=>{
       if(!r.depth){
-        if(r.cluster==='Subsection'){range={claims:[],grades:[]};ranges.push(range)}
-        else if(r.cluster||r.cmd==='theory'||/^ *#+[ \t]+End[ \t]+(?:Supercluster|Section|Subsection)[.:]?[ \t]*$/i.test(r.line))range=null;
+        if(r.cluster==='Subsection'){stats={claims:[],grades:[]};subsectionStats.push(stats)}
+        else if(r.cluster||r.cmd==='theory'||r.cmd==='end section'||r.cmd==='end subsection'||
+            /^ *#+[ \t]+End[ \t]+(?:Supercluster|Section|Subsection)[.:]?[ \t]*$/i.test(r.line))stats=null;
         // Count the claim even when its proof is missing from the book.
-        if(range&&claims.has(r.stamp))range.claims.push(r.stamp)
+        if(stats&&claims.has(r.stamp))stats.claims.push(r.stamp)
       }
-      if(range&&lines?.[i])range.grades.push(lines[i].value);
-      byNumber.set(r.num,{...r,i,range,structure:lines?.[i]})
+      if(stats&&lines?.[i])stats.grades.push(lines[i].value);
+      byNumber.set(r.num,{...r,i,structure:lines?.[i]})
     });
     const section = (title,runs=[])=>{
       const id='s'+(sections.length+1);
@@ -444,7 +435,7 @@
       if(!current)current=section(sections.length?chapter:'Overview');
       if(kind==='subsection'){
         const id=current.id+'-'+(current.sub.length+1);
-        const part={kind,runs,id,title:block.bookmark||plain(runs),range:ranges[subsection++]};
+        const part={kind,runs,id,title:block.bookmark||plain(runs),stats:subsectionStats[subsection++]};
         current.sub.push(part);current.parts.push(part);anchors.set(id,current);entry=null;
         continue
       }
@@ -469,10 +460,6 @@
       const dest=runs.find(r=>r.dest)?.dest;
       const row=byNumber.get(dest);
       if(kind==='paragraph'&&row?.stamp&&runs.some(r=>r.heading)){
-        if(!row.depth&&row.range&&row.visible){
-          row.range.first??=row.visible;
-          row.range.last=row.visible
-        }
         const h=plain(runs.filter(r=>r.heading));
         const type=h.match(/^(.+?)\s+\d+(?:\.\d+)*/)?.[1]||row.cmd.replace(/^./,s=>s.toUpperCase());
         const id='item-'+row.stamp;
@@ -1279,7 +1266,7 @@
     outline.innerHTML='<div class="sideTitle">Contents</div>'+
       '<div id="axiom-contents" hidden><a href="#axioms">Axioms and axiom-definitions</a></div>'+sections.map(s=>
       '<div class="sideGroup"><a href="#'+s.id+'">'+esc(s.title)+'</a><div class="subnav">'+s.sub.map(p=>
-      '<a href="#'+p.id+'">'+subsectionLabel(esc(p.title),p)+'</a>').join('')+'</div></div>').join('');
+      '<a href="#'+p.id+'">'+esc(p.title)+'</a>').join('')+'</div></div>').join('');
     $('#reading-tools').innerHTML='<div class="tools">'+searchbox('Search this theory','inbook')+
       '<select id="typeFilter" aria-label="Filter entries by type"><option value="">All entries</option>'+
       [...counts.keys()].sort().map(k=>'<option value="'+esc(k)+'">'+esc(k)+'</option>').join('')+'</select>'+
@@ -1334,11 +1321,11 @@
     let proved=new Set(localProofs.map(e=>e.stamp));
     const subsections=sections.flatMap(s=>s.sub),subLinks=outline.querySelectorAll('.subnav a');
     function updateSubsectionBadges(){
-      subsections.forEach(({id,range},i)=>{
-        const all=range?.claims.length&&range.claims.every(s=>proved.has(s)&&generated.has(s));
+      subsections.forEach(({id,stats},i)=>{
+        const all=stats?.claims.length&&stats.claims.every(s=>proved.has(s)&&generated.has(s));
         for(const title of [subLinks[i],document.getElementById(id)?.querySelector('h3')]){
           if(!title)continue;
-          const base=window.ADAStructure.combineBadges(range?.grades||[])??'';
+          const base=window.ADAStructure.combineBadges(stats?.grades||[])??'';
           const mark=base+(all?'A':'');
           const existing=title.querySelector('.structureBadge');
           if(existing&&existing.dataset.saturationBadge===mark)continue;
@@ -1354,7 +1341,7 @@
             seal.setAttribute('role','img');
             seal.setAttribute('aria-label',seal.title)
           }
-          (title.querySelector('.subsectionTail')||title).append(seal);
+          title.append(seal);
         }
       })
     }
@@ -1408,7 +1395,7 @@
       };
       article.innerHTML=(axiomsFirst&&s===sections[0]?axiomOverview():'')+
         '<div id="'+s.id+'" class="secHead">'+(s.title!=='Overview'?'<h2>'+(s.runs.length?subhead(s.runs):esc(s.title))+'</h2>':'')+'</div>'+
-        s.parts.map(p=>p.entry?statement(p.entry):p.kind==='subsection'?'<div class="subsection" id="'+p.id+'"><h3>'+subsectionLabel(subhead(p.runs),p)+'</h3></div>':
+        s.parts.map(p=>p.entry?statement(p.entry):p.kind==='subsection'?'<div class="subsection" id="'+p.id+'"><h3>'+subhead(p.runs)+'</h3></div>':
           '<div class="math commentary">'+paragraphTag(p)+structureBadge(p.value,'Line')+prose(p.runs)+'</p></div>').join('')+
         (sections.length>1?'<div class="turns">'+turn(-1)+turn(1)+'</div>':'')+
         '<a href="#overview" class="returnTop">'+icon('up',16)+' Back to overview</a>';

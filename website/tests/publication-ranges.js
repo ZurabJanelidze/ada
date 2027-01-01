@@ -1,17 +1,23 @@
-// Run on public/publication.html with tools/preview_test.py, also with ?nested=1
-// and ?short=1. Use the real publication model so proof headings, nested
+// Run on public/publication.html with tools/preview_test.py, also with ?nested=1,
+// ?short=1 and ?formal=1. Use the real publication model so proof headings, nested
 // numbering and raw source addresses are independent of the reader captions.
 const params=new URLSearchParams(location.search),nested=params.has('nested'),short=params.has('short');
+const formal=params.has('formal');
 const settings={enabled:true,entries:[],numberSections:nested,numberSubsections:nested,
   showTheoryNumbers:!nested&&!short,nestItemNumbers:nested};
 // A saved graph appears before the first theory, with no chapter label.
 // Exercise both graph chapters in the default run and plain editions in the others.
-if(!nested&&!short){
+if(!nested&&!short&&!formal){
   settings.dependence={v:1,include:true,points:[]};
   settings.clusterDependence={v:1,include:true,points:[]};
   settings.localGraphs={sectionSubsections:true};
 }
-const raw=[
+const raw=formal?[
+  '// @displays v1 {"writer":"leo","entries":[],"enabled":true}',
+  'Theory (Cases).','Section (Results).','Subsection (Cases 2–4).',
+  'Theorem A1.1. Truth.','Assume nothing. Conclude nothing by citation. QED.',
+  'End Subsection.','Theorem A.1. Truth.'
+].join('\n'):[
   '// @displays v1 '+JSON.stringify(settings),
   'Theory 12 (Sets).','# Section (Basic laws):','# Extends [earlier] 1.5 · Earlier v1','## Subsection (Membership and inclusion):',
   'Formulators 12.1. P(), a.','Axiom 12.2. P(a).','Theorem 12.3. P(a).',
@@ -27,7 +33,7 @@ const raw=[
 ].join('\n');
 const model=await window.adaReadingModel(raw,[]),snapshot=JSON.stringify(model);
 const stamps=model.verification.claims.map(c=>c.stamp);
-const checked=stamps.filter(s=>s!=='12.12');
+const checked=stamps.filter(s=>s!==(formal?'1.2':'12.12'));
 const item={id:'wiki',extends:['earlier'],raw,adaGenerated:false,adaProofs:checked.filter(s=>s!=='12.10'),
   proofStats:{...model.counts,confirmed:checked.length,stamps:checked,provenance:'publisher'}};
 const assert=(ok,msg)=>{if(!ok)throw Error(msg)};
@@ -41,20 +47,16 @@ document.getElementById('content').innerHTML='<div class="wrap reading published
   '<div class="column"><div id="chapter-label"></div><div id="reading-status"></div>'+
   '<div id="reading-tools"></div><section id="article"></section></div></div></div>';
 const refresh=window.showPublication(item,model);
-assert(document.querySelector('#article a.extensionSource')?.getAttribute('href')==='publication.html?id=earlier#item-1.5','Missing direct link to the source result');
 if(settings.dependence){
   assert(document.getElementById('chapter-label').textContent==='Theory 12','Graph hid the theory label');
   assert(document.querySelectorAll('#theory-contents .sideGroup').length===2,'Wrong section count with graphs');
 }
-const expected=nested?['1.1.1–1.1.3','1.2.1','','2.1.1–2.1.2','2.2.1–2.2.2','2.3.1–2.3.2']:
-  short?['1–3','5','','7–8','9–10','11–12']:['12.1–12.3','12.5','','12.7–12.8','12.9–12.10','12.11–12.12'];
-const labels=selector=>Array.from(document.querySelectorAll(selector),n=>n.querySelector('.subsectionRange')?.textContent||'');
+const titles=['Membership and inclusion','(One definition)','Notes','Membership and inclusion','When is a set empty?','(Incomplete!)'];
+const expected=titles.map((title,i)=>nested?(i<3?'1.':'2.')+(i%3+1)+' '+title:title);
 const check=(selector,want)=>{
-  const got=labels(selector);
-  assert(JSON.stringify(got)===JSON.stringify(want),'Unexpected ranges '+selector+' '+JSON.stringify(got))
+  const got=Array.from(document.querySelectorAll(selector),n=>n.textContent);
+  assert(JSON.stringify(got)===JSON.stringify(want),'Unexpected titles '+selector+' '+JSON.stringify(got))
 };
-check('#theory-contents .subnav a',expected);
-check('#article .subsection h3',expected.slice(0,3));
 const badgeFlags=selector=>Array.from(document.querySelectorAll(selector),n=>Number(!!n.querySelector('[data-saturation-badge$="A"]'))).join('');
 const checkBadges=(all,section)=>{
   assert(badgeFlags('#theory-contents .subnav a')===all,'Wrong contents badges '+badgeFlags('#theory-contents .subnav a'));
@@ -63,31 +65,40 @@ const checkBadges=(all,section)=>{
     assert(/subsection/i.test(badge.title)&&(badge.getAttribute('role')==='img'||badge.matches('a'))&&!badge.matches('.adaQedBadge,.adaProofBadge'),
       'A subsection badge changed a proof or publication count')
 };
-checkBadges('110000','110');
-for(const selector of ['#theory-contents .subnav a','#article .subsection h3']){
-  const [plain,wrapped,empty]=document.querySelectorAll(selector);
-  assert(plain.textContent.endsWith('Membership and inclusion, '+expected[0]),'Comma outside an unbracketed title');
-  assert(wrapped.textContent.endsWith('(One definition, '+expected[1]+')'),'Range outside title '+wrapped.textContent);
-  assert(empty.textContent.endsWith('Notes'),'Extra punctuation after empty title')
+if(formal){
+  // Keep numbers written by the author. The unfinished theorem after End
+  // Subsection must have no effect on the completed subsection's badge.
+  check('#theory-contents .subnav a',['A1 Cases 2–4']);
+  check('#article .subsection h3',['A1 Cases 2–4']);
+  checkBadges('1','1');
+  check('#article [data-entry] .tag',['Theorem A1.1','Theorem A.1']);
+  return {formal}
 }
+assert(document.querySelector('#article a.extensionSource')?.getAttribute('href')==='publication.html?id=earlier#item-1.5','Missing direct link to the source result');
+check('#theory-contents .subnav a',expected);
+check('#article .subsection h3',expected.slice(0,3));
+const caption=nested?'1.1.3':short?'3':'12.3';
+assert(document.getElementById('item-12.3').querySelector('.tag').textContent.includes(caption),'Missing theorem number '+caption);
+checkBadges('110000','110');
 const proof=document.getElementById('item-12.3');
 proof.querySelector('[data-tool=proof]').click();
-assert(proof.querySelector('.drawer h5')?.textContent.includes('Proof detail')&&!proof.querySelector('.subsectionRange'),'Proof heading altered');
+assert(proof.querySelector('.drawer h5')?.textContent.includes('Proof detail'),'Proof heading altered');
 const link=document.querySelector('#theory-contents a[href="#s2-1"]');
-assert(link.textContent.endsWith(', '+expected[3]),'Wrong range on a repeated title');
+assert(link.textContent===expected[3],'Wrong label on a repeated title');
 link.click();
 await until(()=>document.getElementById('item-12.8'));
 check('#article .subsection h3',expected.slice(3));
-for(const selector of ['#theory-contents .subnav a','#article .subsection h3']){
-  const [question,exclamation]=Array.from(document.querySelectorAll(selector)).slice(-2);
-  assert(question.textContent.endsWith('When is a set empty? '+expected[4]),question.textContent);
-  assert(exclamation.textContent.endsWith('(Incomplete! '+expected[5]+')'),exclamation.textContent)
-}
 checkBadges('110000','000');
 item.adaProofs=stamps;refresh();
 checkBadges('110010','010');
 item.adaProofs=stamps.filter(s=>s!=='12.5');refresh();
 checkBadges('100010','010');
+const search=document.getElementById('inbook');
+search.value='When is a set empty?';
+search.dispatchEvent(new Event('input'));
+assert(Array.from(document.querySelectorAll('#article .hit'),a=>a.hash).join()==='#item-12.9,#item-12.10',
+  'Subsection search did not find the original entries');
+check('#theory-contents .subnav a',expected);
 assert(JSON.stringify(model)===snapshot&&raw===item.raw,'Reader mutated shared source or export model');
 document.querySelector('#theory-contents a[href="#s1-1"]').click();
 await until(()=>document.getElementById('item-12.3'));

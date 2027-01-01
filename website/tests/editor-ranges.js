@@ -14,6 +14,7 @@ async function open(body,cfg=config){
   transfer.items.add(new File([raw],'Subsections.ada',{type:'text/plain'}));
   input.files=transfer.files;
   await input.onchange({target:input});
+  const mode=find('#languageMode');mode.value='source';mode.dispatchEvent(new Event('change'));
   await until(idle);await wait(300);
   assert(body===source(),'Source changed on open: '+source().slice(0,180))
 }
@@ -45,7 +46,7 @@ await open(body);
 const labels=()=>all('#editor .cm-line.clusterHeader').map(node=>node.textContent);
 const badges=()=>all('#editor .adaSubsectionBadge[data-saturation-badge$="A"]');
 const qeds=()=>all('#editor .adaQedBadge[data-saturation-badge$="A"]');
-const equality=()=>labels().includes('## Subsection (Equality, 12.6–12.8):');
+const equality=()=>labels().includes('## Subsection (Equality):');
 const earned=()=>badges().length===1&&!!badges()[0].closest('.cm-line')?.textContent.includes('Equality');
 const fold=verb=>find('button.collapse[aria-label="'+verb+' subsection Equality"]').click();
 function replace(before,insert){
@@ -53,8 +54,8 @@ function replace(before,insert){
   assert(from>=0,'Missing text '+before);
   editor().dispatch({changes:{from,to:from+before.length,insert},userEvent:'input.type'})
 }
-assert(equality()&&labels().includes('## Subsection ((Premises, 12.1–12.5)):')&&
-  labels().includes('## Subsection (In progress, 12.9):')&&labels().includes('## Subsection (Future, 12.10):')&&
+assert(equality()&&labels().includes('## Subsection ((Premises)):')&&
+  labels().includes('## Subsection (In progress):')&&labels().includes('## Subsection (Future):')&&
   labels().includes('## Subsection (Empty):'),'Incorrect source labels '+labels());
 assert(!badges().length,'Unproved results must not have a subsection badge');
 click('computeAllProofs');await until(idle,45000);await until(earned);
@@ -63,8 +64,8 @@ assert(computed.includes('Introduce Square(x) = M(x,x). QED.')&&!qeds().length,'
 click('renderAll');await until(()=>qeds().length===3);
 assert(equality()&&earned(),'Switching to preview changed subsection labels');
 fold('Collapse');await until(()=>!qeds().length);
-assert(earned()&&badges()[0].closest('.cm-line').textContent.startsWith('## Subsection (Equality, 12.6–12.8):'),
-  'Collapsed subsection lost its badge or range');
+assert(earned()&&badges()[0].closest('.cm-line').textContent.startsWith('## Subsection (Equality):'),
+  'Collapsed subsection lost its badge or changed its title');
 fold('Expand');await until(()=>qeds().length===3);
 assert(source()===computed,'Display changed the manuscript');
 // Last proof of a subsection ends on the right boundary of its fold.
@@ -84,9 +85,9 @@ replace(' '+deduction+' QED.',['','# Section (Deduction):','## Subsection (Appli
 await until(()=>earned()&&qeds().length===3);
 assert(equality()&&labels().includes('## Subsection (Application):'),'Nested proof received a range');
 click('fold');await until(()=>find('.clusterItem.branch'));
-const branch=all('.clusterItem.branch').find(b=>b.textContent==='Equality, 12.6–12.8');
+const branch=all('.clusterItem.branch').find(b=>b.textContent==='Equality');
 assert(branch?.querySelector('.adaSubsectionBadge')&&badges().length===1&&!qeds().length,
-  'Folded contents must preserve its range and show only the subsection badge');
+  'Folded contents must preserve the title and show only the subsection badge');
 branch.click();
 await until(()=>find('.clusterTitle .adaSubsectionBadge'));
 const numbered=[
@@ -97,16 +98,22 @@ const numbered=[
   '## Subsection (Notes):','# Only comments.'
 ].join('\n');
 await open(numbered,{...config,showTheoryNumbers:false,numberSections:true,numberSubsections:true,nestItemNumbers:true});
-assert(labels().includes('## Subsection 1.1 (When is a set empty? 1.1.1–1.1.3):')&&
-  labels().includes('## Subsection (Inside proof):')&&labels().includes('## Subsection 1.2 ((Single! 1.2.1)):')&&
+assert(labels().includes('## Subsection 1.1 (When is a set empty?):')&&
+  labels().includes('## Subsection (Inside proof):')&&labels().includes('## Subsection 1.2 ((Single!)):')&&
   labels().includes('## Subsection 1.3 (Notes):'),'Display numbering mixed proof and subsection rows '+labels());
+const items=all('#editor .cm-line').map(n=>n.textContent);
+for(const item of ['Formulators 1.1.1.','Theorem 1.1.3.','Axiom 1.2.1.'])
+  assert(items.some(line=>line.startsWith(item)),'Missing item number '+item);
 assert(!badges().length&&source()===numbered,'Leaked badges or altered source on document switch');
-const ranges=all('.subsectionRange').map(node=>node.textContent);
-// The fold stays in place when a preceding line changes kind. Its
-// captions must still use the new automatic numbering.
+assert(!find('.subsectionRange'),'Unexpected item range in the source editor');
+// An added declaration changes item numbers. Only a new section changes the folded caption.
 await open(['Theory 12 (Subsections).','# Comment.','# Section (Basics):',
-  '## Subsection (Simple):','Axiom P(a).'].join('\n'));
-click('fold');await until(()=>find('.clusterItem.branch')?.textContent==='Simple, 12.1');
+  '## Subsection (Simple):','Axiom P(a).'].join('\n'),{...config,numberSections:true,numberSubsections:true});
+const caption=()=>find('.clusterItem.branch')?.textContent;
+click('fold');await until(()=>caption()==='1.1 Simple');
 replace('# Comment.','Formulators P(), a.');
-await until(()=>find('.clusterItem.branch')?.textContent==='Simple, 12.2');
-return {ranges,generated:3,restored:true,folded:find('.clusterItem.branch').textContent};
+await wait(300);
+assert(caption()==='1.1 Simple','A preceding declaration changed the folded caption');
+replace('Formulators P(), a.','# Section (First):');
+await until(()=>caption()==='2.1 Simple');
+return {generated:3,restored:true,folded:caption()};

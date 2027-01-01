@@ -32,13 +32,16 @@ view.dispatch({changes:{from:view.state.doc.line(6).from,insert:'Axiom. P(a).\n'
 await wait(300);
 const after=source();
 mode('notebook');await wait(900);
-const paper=all('.nbPaper>svg').map(page=>page.textContent).join(' ').replace(/\s/g,'');
+const groups=all('.nbPaper>svg>g').map(g=>g.textContent.replace(/\s/g,''));
 const expected=before.replace('Theorem A1.1.', 'Axiom A1.1. P(a).\nTheorem A1.2.').replace('By Theorem A1.1,','By Theorem A1.2,');
 if(!before.startsWith('Theory (Order).\nFormulators 1.')||!before.includes('Axiom A.1.')||
    !before.includes('Theorem A2.1.')||!before.includes('Theorem B.1.')||after!==expected)
  throw Error('A subsection edit affected another address. '+before+' -> '+after);
-for(const piece of ['TheoryOrder','AAlpha','A1Beta','A2Gamma','ByTheoremA1.2','TheoremB.1','EndSection.','ByOrder.B.1'])
- if(!paper.includes(piece))throw Error('No '+piece+' in '+paper);
+// Check entire heading groups. A substring would also match an appended item range.
+for(const title of ['TheoryOrder','AAlpha','A1Beta','A2Gamma','BDelta','EndSection.','TheoryOther','AMore'])
+ if(!groups.includes(title))throw Error('Expected exact heading '+title+' in '+groups);
+for(const piece of ['AxiomA1.1.','TheoremA1.2.','ByTheoremA1.2','TheoremA2.1.','TheoremB.1.','ByOrder.B.1'])
+ if(!groups.some(g=>g.includes(piece)))throw Error('No '+piece+' in '+groups);
 // The source spelling and the shorter Notebook entry both write commands.
 mode('source');
 view.dispatch({changes:{from:0,to:view.state.doc.length,insert:'Theory (Native).'}});
