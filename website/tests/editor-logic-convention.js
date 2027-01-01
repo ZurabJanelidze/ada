@@ -8,26 +8,44 @@ const cm=q('.cm-content'),view=cm.cmView?.view||cm.cmView?.rootView?.view||cm.cm
 const statement='Theorem 1.1. For any P(), x, if (for any y, P(y)) then P(x).';
 const mixed='Theorem 1.2. For any x, P(), if (for any h, b, P(h) iff (for any R(,), if (for any i, j, R(i,j)) then R(h,b))) then P(x).';
 const negative='Theorem 1.3. If (P(x) is false or Q(y) is false) then ((P(x) and Q(y)) is false).';
-const original=['Theory 1 (Logic).',statement,mixed,negative].join('\n');
-const unchanged=()=>assert(view.state.doc.toString()===original,'Display changed the manuscript');
+const scopes=[
+  'Theorem 1.4. If (¬(Kate feeds Dan)) then (¬(Dan meows at Kate)).',
+  'Theorem 1.5. If (¬(∀(x)(P(x) ∧ Q(x)))) then (¬(∀(x)(P(x) ∧ Q(x)) ∧ B)).',
+  'Theorem 1.6. If (¬(¬(P(p)))) then (¬(¬(P(p)) ∧ B)).',
+  'Theorem 1.7. If (¬(∃(x)(P(x) ∧ Q(x)))) then (¬(A ∧ B)).',
+  'Theorem 1.8. If A then (¬(∃(x)(¬(R(x)))) ⇔ ∀(x)(R(x))).',
+  'Theorem 1.9. If A then (¬(∃(x)(¬(R(x)))) ⇒ ∀(x)(R(x))).',
+  'Theorem 1.10. If (∀(x)(∃(y)(P(x,y)))) then (∃(x)(R(x))).'
+];
+const original=['Theory 1 (Logic).',statement,mixed,negative,...scopes].join('\n');
+const unchanged=(expected=original)=>assert(view.state.doc.toString()===expected,'Display changed the manuscript');
 const compact=text=>text.replace(/[\s\u200b]/g,'');
 const source=()=>compact(cm.textContent);
 const paper=()=>compact(all('.nbPaper>svg').map(n=>n.textContent).join(''));
-const nested=text=>text.includes('∀')&&!text.includes('foranyy');
+const nested=text=>text.includes('∀y')&&!text.includes('foranyy');
 function checkNotation(text,n=2){
   assert(nested(text)&&text.includes('Forany')&&text.includes('if')&&text.includes('then'),
     'Expected words outside and symbols inside the inference. '+text);
-  assert(!text.includes('(∀y')&&!text.includes('P(y))then'),'Unexpected parentheses around the premise. '+text);
+  assert(!text.includes('(∀y')&&text.includes('∀y(P(y))then'),'Expected parentheses around the matrix only. '+text);
   assert(text.includes('¬P(x)∨¬Q(y)then¬(P(x)∧Q(y))'),'Incorrect grouping under negation. '+text);
+  for(const scope of [
+    '¬(KatefeedsDan)then¬(DanmeowsatKate)',
+    '¬∀x(P(x)∧Q(x))then¬(∀x(P(x)∧Q(x))∧B)',
+    '¬¬P(p)then¬(¬P(p)∧B)',
+    '¬∃x(P(x)∧Q(x))then¬(A∧B)',
+    'then(¬∃x¬R(x))⇔∀x(R(x))',
+    'then(¬∃x¬R(x))⇒∀x(R(x))',
+    '∀x∃y(P(x,y))then∃x(R(x))'
+  ])assert(text.includes(scope),'Expected '+scope+' in '+text);
   if(n===1)assert(text.includes("∀R(,)")&&!text.includes("foranyR(,)"),"Incorrect Convention 1. "+text);
   else assert(/∀h,b.*foranyR\(,\),if∀i,j.*thenR\(h,b\)/.test(text),'Expected a textual inference between two symbolic ones. '+text);
   unchanged()
 }
-async function upload(raw,name){
+async function upload(raw,name,expected=original){
   const input=q('#upload'),dt=new DataTransfer();
   dt.items.add(new File([raw],name,{type:'text/plain'}));
   input.files=dt.files;await input.onchange({target:input});await until(idle);
-  unchanged()
+  unchanged(expected)
 }
 async function download(){
   const click=HTMLAnchorElement.prototype.click;
@@ -73,7 +91,7 @@ await upload(original,'Original.ada');
 mode('source');
 await until(()=>source().includes('foranyy'));
 chooseFirst();await close('#dsCancel');
-assert(!source().includes('∀'),'Cancel applied the convention');
+assert(!source().includes('∀y'),'Cancel applied the convention');
 chooseFirst();await close('#dsApply');
 await until(()=>nested(source()));checkNotation(source(),1);
 const first=await download();
@@ -105,7 +123,7 @@ settings('3');q('#dsResetAll').click();
 assert(q('#dsLogicConvention').value===''&&!q('.dsExample').textContent.includes('∀'),'Reset preview failed');
 await close('#dsApply');
 await until(()=>paper().includes('foranyy'));
-assert(!paper().includes('∀'),'Notebook retained the old setting');
+assert(!paper().includes('∀y'),'Notebook retained the old setting');
 mode('source');
 await until(()=>source().includes('foranyy'));
 assert((await download()).displays.logicConvention===undefined,'Reset retained the convention in .ada');
@@ -118,4 +136,20 @@ settings('3');await close('#dsCancel');
 await upload(first.raw,'First.ada');
 await until(()=>source().includes('∀R(,)'));checkNotation(source(),1);
 settings('1');await close('#dsCancel');
-return {convention1:true,convention2:true,convention3:true,preview:true,cancel:true,source:true,notebook:true,reset:true,reopened:true};
+// The theorem and the explicit steps in a Leo proof use distinct rendering paths.
+const iff='¬(∃(x)(¬(R(x)))) ⇔ ∀(x)(R(x))';
+const written=['Theory 1 (Logic).',
+  'Theorem 1.1. For any R(), if ('+iff+') then ('+iff+').',
+  'Let R() be arbitrary. [1.1.2] Assume '+iff+'. \\+ Assume ¬(∃(x)(¬(R(x)))). '+
+  'Conclude by the forward direction of [1.1.2]: ∀(x)(R(x)). '+
+  '\\- [1.1.5] We have shown ¬(∃(x)(¬(R(x)))) ⇒ ∀(x)(R(x)). Conclude as in [1.1.2]: '+iff+'. QED.'
+].join('\n');
+await upload('// @displays v1 {"enabled":true,"entries":[],"writer":"leo"}\n'+written,'Leo.ada',written);
+mode('notebook');
+await until(()=>paper().includes('Wehaveshown')||q('.nbNotice'));
+const text=paper(),equivalence='(¬∃x¬R(x))⇔∀x(R(x))';
+assert(text.includes('If'+equivalence+',then'+equivalence+'.'),text);
+assert(text.includes('Wehaveshown(¬∃x¬R(x))⇒∀x(R(x)).'),text);
+assert(text.includes('ConcludeasinAssumption1:'+equivalence+'.'),text);
+unchanged(written);
+return {convention1:true,convention2:true,convention3:true,preview:true,cancel:true,source:true,notebook:true,reset:true,reopened:true,leoProof:true};

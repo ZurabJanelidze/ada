@@ -16,13 +16,14 @@ const lines=['Theory 1 (Lines).',
  '# This is an explicit display. $$f(x)+g(x)$$ Next.',
  '## Subsection (Pointwise Implication and Equivalence):',
  '# In Theorem 1.23 we already left the cat arbitrary. Let us now leave the three properties arbitrary as well. We write {{X(t)}}, {{Y(t)}} and {{Z(t)}} in place of “{{t}} is a cat”, “{{t}} meows at Kate” and “Kate feeds {{t}}”, respectively.',
+ '# Compare {{¬(Kate feeds Dan)}}, {{¬(P(x))}}, {{¬(∃(x)(¬(R(x))))}} and {{∀(x)(R(x))}}.',
  'Formulators 1.1. P(), Q(), a.',
  'Theorem 1.2. For any x, P(x) ⇒ (Q(x) ⇒ (P(x) ⇒ (Q(x) ⇒ (P(x) ⇒ (Q(x) ⇒ (P(x) ⇒ Q(x))))))).'];
 const settings={writer:'leo',enabled:true,entries:[],renderAll:true,logicConvention:3};
 dt.items.add(new File(['// @displays v1 '+JSON.stringify(settings)+'\n'+lines.join('\n')],'Wrap.ada',{type:'text/plain'}));
 upload.files=dt.files;await upload.onchange({target:upload});await until(idle);
 q('#languageMode').value='notebook';q('#languageMode').dispatchEvent(new Event('change'));
-await until(()=>q('.nbHit[data-line="12"]')||q('.nbNotice'),30000);
+await until(()=>q('.nbHit[data-line="13"]')||q('.nbNotice'),30000);
 assert(!q('.nbNotice'),q('.nbNotice')?.textContent);
 const paragraphs=[...document.querySelectorAll('.nbPaper > svg > g')];
 const byLine=p=>{
@@ -35,12 +36,14 @@ const byLine=p=>{
 };
 const comments=paragraphs.filter(p=>p.textContent.startsWith('Giving')).map(byLine);
 assert(comments.length===3,'Incomplete set of rendered comments');
-for(const [i,expr] of ['∀(x)(Katefeedsx)','(t)↦(Katefeedst)','(t)↦(Kate&feedst)'].entries()){
+for(const [i,expr] of ['∀x(Katefeedsx)','(t)↦(Katefeedst)','(t)↦(Kate&feedst)'].entries()){
  const rows=comments[i];
- assert(rows.some(r=>r.includes('∀(t)(Katefeedst)'))&&rows.some(r=>r.includes(expr)),
+ assert(rows.some(r=>r.includes('∀t(Katefeedst)'))&&rows.some(r=>r.includes(expr)),
    'Split inline expression '+rows.join(' / '))
 }
 const rowsFor=prefix=>byLine(paragraphs.find(p=>p.textContent.startsWith(prefix)));
+const notation=rowsFor('Compare').join('');
+assert(notation==='Compare¬(KatefeedsDan),¬P(x),¬∃x¬R(x)and∀x(R(x)).','Inconsistent comment scopes '+notation);
 const inline=rowsFor('Thisisashort');
 assert(inline.some(row=>row.includes('j(x)inthisline.')),'Centered inline math '+inline);
 const wide=rowsFor('Theexpression');

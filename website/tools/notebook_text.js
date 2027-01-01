@@ -31,18 +31,32 @@ function* nbCalls(body,offset){
  }
 }
 
-// Match the printed ∀x (…), ∃x (…) in proofs and PDF output. Only hide
-// the variable's delimiters once its scope is complete. The editor and
-// source offsets still use the two original argument lists.
+// Inline manuscript math is painted as text without running templates.
+// Hide only delimiters belonging to a complete native application.
+// Keep all indices in source coordinates, including while typing.
 function nbPrintedFormula(text){
- if(!/[∀∃]\(/.test(text))return text;
- const stack=[],closed=new Set();
+ if(!/[∀∃¬]\(/.test(text))return text;
+ const stack=[],closed=new Map(),prefix=new Map(),edits=new Map();
  for(let i=0;i<text.length;i++){
    if(text[i]==='(')stack.push(i);
-   else if(text[i]===')'&&stack.length)closed.add(stack.pop())
+   else if(text[i]===')'&&stack.length)closed.set(stack.pop(),i)
  }
- return text.replace(/([∀∃])\(([\p{L}_][\p{L}\p{M}\p{N}_'′]*)\)(?=\((?!\s*\)))/gu,
-   (raw,op,name,at)=>closed.has(at+raw.length)?op+name+'\u2009':raw)
+ for(const m of text.matchAll(/(?:[∀∃]\([\p{L}_][\p{L}\p{M}\p{N}_'′]*\)|¬)\((?!\s*\))/gu)){
+   const left=m.index+m[0].length-1,right=closed.get(left);
+   if(right!==undefined)prefix.set(m.index,{left,right})
+ }
+ for(const [at,{left,right}] of prefix){
+   if(text[at]!=='¬'){
+     edits.set(at+1,'');edits.set(left-1,'\u2009')
+   }
+   const child=prefix.get(left+1);
+   if(child?.right===right-1||text[at]==='¬'&&delimitedNegationOperand(text.slice(left+1,right).trim())){
+     edits.set(left,'');edits.set(right,'')
+   }
+ }
+ let out='';
+ for(let i=0;i<text.length;i++)out+=edits.get(i)??text[i];
+ return out
 }
 
 // In unmarked prose, offer math input inside calls like R(a,b). This

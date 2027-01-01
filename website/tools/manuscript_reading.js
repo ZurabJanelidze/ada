@@ -32,15 +32,15 @@ function readerSpans(text,marks,env,declaration=false,unit){
  return writerReading(text,marks,env,unit,owner)
 }
 
-// In a handwritten formula, neither simplify grouping by precedence nor
-// insert a new pair. A manuscript can declare the same logical symbols
-// itself. Keep its other display templates, including binder notation.
+// Preserve handwritten grouping between operands. The native unary signs
+// still use the same argument delimiters as they do in proof steps.
 const literalEnvironments=new WeakMap();
 function literalNotation(env){
  if(!env?.chosen?.size)return env;
  if(literalEnvironments.has(env))return literalEnvironments.get(env);
  const chosen=new Set(env.chosen);
  for(const token of chosen){
+   if(token==='¬[]'&&env.firstOrder?.has(token))continue;
    if(/^(?:\[\]\s*[≠∧∨⇒⇔]\s*\[\]|¬\s*\[\])$/.test(token))chosen.delete(token)
  }
  const literal={...env,chosen,preserveGrouping:true};

@@ -52,7 +52,7 @@ const examples=[
   ['If (P(a) implies Q(a)) then (Q(a) is false implies P(a) is false)','If P(a) ⇒ Q(a) then ¬Q(a) ⇒ ¬P(a)'],
   ['If (it is not true that ((R(f(a),b)))) then P(t)','If ¬R(f(a),b) then P(t)'],
   ['If (¬(P(a)) and ¬(¬(Q(t)))) then P(a)','If ¬P(a) ∧ ¬¬Q(t) then P(a)'],
-  ['If (it is false that for any x, y, R(x,y)) then P(t)','If ¬∀x,y R(x,y) then P(t)'],
+  ['If (it is false that for any x, y, R(x,y)) then P(t)','If ¬∀x,y(R(x,y)) then P(t)'],
   ['If (X(x) is false or Y(y) is false) then (X(x) and Y(y)) is false',
    'If ¬X(x) ∨ ¬Y(y) then (X(x) ∧ Y(y)) is false'],
   ['If ((P(a) or Q(a)) is false) then P(a)','If ¬(P(a) ∨ Q(a)) then P(a)'],
@@ -62,10 +62,10 @@ const examples=[
   ['P(a) ⇔ (there exists x such that Q(x) or P(x))','P(a) iff ∃x(Q(x) ∨ P(x))'],
   ['P(a) ∨ Q(a)','P(a) or Q(a)'],
   ['H(x, (if P(a) then Q(b)))','H(x, (P(a) ⇒ Q(b)))'],
-  ['If P(a) then for some x we have P(x) and (for any y, Q(y))','If P(a) then for some x we have P(x) and ∀y Q(y)'],
+  ['If P(a) then for some x we have P(x) and (for any y, Q(y))','If P(a) then for some x we have P(x) and ∀y(Q(y))'],
   ['For any x, if (for any t, P(t) iff Q(t)), Q(x) then P(x)','For any x, if ∀t(P(t) ⇔ Q(t)), Q(x) then P(x)'],
   ['If ∀(x)(P(x) ⇒ Q(x)) then ∃(y)(P(y) ∧ Q(y))','If ∀x(P(x) ⇒ Q(x)) then ∃y(P(y) ∧ Q(y))'],
-  ['If (there does not exist y such that P(y)) then Q(x)','If ¬∃y P(y) then Q(x)'],
+  ['If (there does not exist y such that P(y)) then Q(x)','If ¬∃y(P(y)) then Q(x)'],
   ['∀(x)(∃(z)(R(x,z) ∧ Q(x)))','For any x, ∃z(R(x,z) ∧ Q(x))']
 ];
 const higher=[
@@ -168,10 +168,80 @@ test('native negation uses the same grouping with no convention and custom predi
   const book=await display(raw),original=await verify(raw);
   const [,applied,equality,compound]=content(book);
   assert.equal(applied,'Theorem1.2.¬\\rho(f(x),y).');
-  assert.equal(equality,'Theorem1.3.¬x=y.');
+  assert.equal(equality,'Theorem1.3.¬(x=y).');
   assert.equal(compound,'Theorem1.4.¬(\\rho(x,y)∨\\rho(y,x)).');
   assert.equal(JSON.stringify(book.verification),JSON.stringify(original.verification));
   assert.equal(JSON.stringify(book.rows),JSON.stringify(original.rows))
+});
+
+test('symbolic negation groups the whole operand, including English predicates',async()=>{
+  const cases=[
+    ['¬(Kate feeds Dan)','¬(Kate feeds Dan)'],
+    ['¬(Dan is a cat)','¬(Dan is a cat)'],
+    ['¬(A)','¬A'],
+    ['¬(P(p))','¬P(p)'],
+    ['¬(¬(P(p)))','¬¬P(p)'],
+    ['¬(A ∧ B)','¬(A ∧ B)'],
+    ['¬(¬(A ∧ B))','¬¬(A ∧ B)'],
+    ['¬(¬(Kate feeds Dan))','¬¬(Kate feeds Dan)'],
+    ['¬(∀(x)(P(x) ∧ Q(x)))','¬∀x(P(x) ∧ Q(x))'],
+    ['¬(∃(x)(P(x) ∧ Q(x)))','¬∃x(P(x) ∧ Q(x))'],
+    ['¬(¬(P(p)) ∧ B)','¬(¬P(p) ∧ B)'],
+    ['¬(∀(x)(P(x) ∧ Q(x)) ∧ B)','¬(∀x(P(x) ∧ Q(x)) ∧ B)'],
+    ['¬(∃(x)(P(x) ∧ Q(x)) ∧ B)','¬(∃x(P(x) ∧ Q(x)) ∧ B)']
+  ];
+  const source=cases.map(([input],i)=>'Theorem 1.'+(i+1)+'. If ('+input+') then R(p).').join('\n');
+  for(const options of [{logicConvention:undefined},{logicConvention:2},{writer:'leo'}]){
+    const raw=file(source,{renderAll:true,groupedConjunction:true,...options});
+    const book=await display(raw),statements=content(book);
+    assert.equal(statements.length,cases.length);
+    for(const [i,[input,expected]] of cases.entries()){
+      const sentence='If'+strip(expected)+(options.writer?',':'')+'thenR(p).';
+      assert.ok(statements[i].replaceAll('\\textrm','').endsWith(sentence),
+        (options.writer||options.logicConvention||'native')+' '+input+' rendered as '+statements[i])
+    }
+    assert.equal(JSON.stringify(book.verification),JSON.stringify((await verify(raw)).verification))
+  }
+});
+
+test('a negated quantifier on the left keeps the symbolic connective and its scope',async()=>{
+  const left='¬(∃(x)(¬(R(x))))',right='∀(x)(R(x))';
+  const cases=[
+    ['If A then ('+left+' ⇔ '+right+')','If A then (¬∃x¬R(x)) ⇔ ∀x(R(x))'],
+    ['If A then ('+left+' ⇒ '+right+')','If A then (¬∃x¬R(x)) ⇒ ∀x(R(x))'],
+    ['If A then (¬(∀(x)(R(x))) ⇒ ∃(x)(¬(R(x))))','If A then (¬∀x(R(x))) ⇒ ∃x¬R(x)'],
+    ['If A then (Q(a) ⇒ '+left+')','If A then Q(a) ⇒ ¬∃x¬R(x)'],
+    ['If (∀(x)(∃(y)(P(x,y)))) then (∃(x)(R(x)))','If ∀x∃y(P(x,y)) then ∃x(R(x))'],
+    // A leading negation or quantifier does not span the whole conjunction.
+    ['If (∀(x)(¬(R(x)) ∧ Q(x))) then (∃(x)(∀(y)(P(x,y)) ∧ R(x)))',
+      'If ∀x(¬R(x) ∧ Q(x)) then ∃x(∀y(P(x,y)) ∧ R(x))']
+  ];
+  const source=cases.map(([input],i)=>'Theorem 1.'+(i+1)+'. '+input+'.').join('\n');
+  for(const options of [{logicConvention:undefined},{logicConvention:2},{writer:'leo'}]){
+    const raw=file(source,{renderAll:true,...options}),statements=content(await display(raw));
+    for(const [i,[input,expected]] of cases.entries()){
+      const sentence=options.writer?expected.replace(' then',', then'):expected;
+      assert.ok(statements[i].endsWith(strip(sentence+'.')),input+' rendered as '+statements[i])
+    }
+  }
+});
+
+for(const renderAll of [false,true])test('Leo groups the same quantified formulas in a theorem and written proof, renderAll='+renderAll,async()=>{
+  const left='¬(∃(x)(¬(R(x))))',right='∀(x)(R(x))',equivalence=left+' ⇔ '+right;
+  const source=[
+    'Theorem 1.1. For any R(), if ('+equivalence+') then ('+equivalence+').',
+    'Let R() be arbitrary. [1.1.2] Assume '+equivalence+'. \\+ Assume '+left+'. '+
+    'Conclude by the forward direction of [1.1.2]: '+right+'. '+
+    '\\- [1.1.5] We have shown '+left+' ⇒ '+right+'. Conclude as in [1.1.2]: '+equivalence+'. QED.'
+  ].join('\n');
+  const raw=file(source,{writer:'leo',renderAll}),book=await display(raw);
+  const statement=content(book)[0],proof=content(book,'proof').join('');
+  const iff='(¬∃x¬R(x))⇔∀x(R(x))';
+  assert.ok(statement.includes('If'+iff+',then'+iff+'.'),statement);
+  assert.ok(proof.includes('Assume'+iff+'.'),proof);
+  assert.ok(proof.includes('Wehaveshown(¬∃x¬R(x))⇒∀x(R(x)).'),proof);
+  assert.ok(proof.includes('ConcludeasinAssumption1:'+iff+'.'),proof);
+  assert.equal(JSON.stringify(book.verification),JSON.stringify((await verify(raw)).verification))
 });
 
 test('the local list of declarations survives implicit premise display',async()=>{
@@ -187,8 +257,8 @@ test('proof commands and local references keep their source addresses',async()=>
   const book=await display(file(source));
   const proof=content(book,'proof')[0];
   assert.ok(content(book)[0].includes('(ifandonlyif)'));
-  assert.match(proof,/given∀yP\(y\)\./);
-  assert.match(proof,/Wehaveshownthatif∀xP\(x\)thenP\(a\)/);
+  assert.match(proof,/given∀y\(P\(y\)\)\./);
+  assert.match(proof,/Wehaveshownthatif∀x\(P\(x\)\)thenP\(a\)/);
   assert.match(proof,/ConcludebyAssumption1witha:P\(a\)/);
   assert.equal(content(book,'comment').at(-1),'Foranyy,ifP(y)thenQ(y).');
   assert.deepEqual(content(await display(file(source,{logicConvention:9}))),content(await verify(file(source))))
@@ -219,7 +289,7 @@ for(const renderAll of [false,true])test('Leo preserves scopes and joins outer p
     ['P(x) iff Q(x) is false','P(x) iff ¬Q(x)'],
     ['(P(x) iff Q(x)) is false','¬(P(x) ⇔ Q(x))'],
     ['¬(¬(P(x) ∨ Q(x))) ⇒ ¬(R(x))','If ¬¬(P(x) ∨ Q(x)), then ¬R(x)'],
-    ['If ¬(∀(x)(P(x) ⇒ Q(x))) then Q(a)','If ¬(∀x(P(x) ⇒ Q(x))), then Q(a)'],
+    ['If ¬(∀(x)(P(x) ⇒ Q(x))) then Q(a)','If ¬∀x(P(x) ⇒ Q(x)), then Q(a)'],
     ['For any x, y, if F(x,y), R(x), S(y) then T(x,y)',
       'If F(x,y), R(x), and S(y), then T(x,y)'],
     ['If P(x), then Q(x)','If P(x), then Q(x)'],
@@ -250,8 +320,8 @@ test('Leo abbreviates only the exact optional unique witness pattern',async()=>{
   ].map((body,i)=>'Theorem 1.'+(i+1)+'. '+body+'.').join('\n');
   const written=async options=>content(await display(file(source,{writer:'leo',...options})));
   const [pair,english,...others]=await written({uniqueExistence:true});
-  assert.equal(pair,strip('Theorem 1. If ∃x R(x) and ∀x∀y((R(x)∧R(y))⇒(x=y)), then ∃!x R(x).'));
-  assert.equal(english,strip('Theorem 2. If ∃!x R(x), then A(a).'));
+  assert.equal(pair,strip('Theorem 1. If ∃x(R(x)) and ∀x∀y((R(x)∧R(y))⇒(x=y)), then ∃!x(R(x)).'));
+  assert.equal(english,strip('Theorem 2. If ∃!x(R(x)), then A(a).'));
   assert.ok(others.every(s=>!s.includes('∃!')));
   assert.ok((await written({uniqueExistence:false})).every(s=>!s.includes('∃!')))
 });
@@ -643,10 +713,10 @@ for(const renderAll of [false,true])test('Leo reads the opening quantifiers and 
     // Stop at the first binary operation. Neither operand extends the prefix.
     ['∀(x)(∃(y)(¬(P(x)) ⇒ Q(y)))','For every x, there exists y such that if ¬P(x), then Q(y)'],
     ['∀(x)(∃(y)(P(x) iff Q(y) is false))','For every x, there exists y such that P(x) iff ¬Q(y)'],
-    ['∀(x)(∃(y)(P(x) ⇒ ∀(z)(∃(a)(R(z,a)))))','For every x, there exists y such that if P(x), then ∀z∃a R(z,a)'],
+    ['∀(x)(∃(y)(P(x) ⇒ ∀(z)(∃(a)(R(z,a)))))','For every x, there exists y such that if P(x), then ∀z∃a(R(z,a))'],
     ['∀(x)(∃(y)(P(x) ∧ Q(y)))','For every x, there exists y such that P(x) ∧ Q(y)'],
-    ['∀(x)(∃(y)(R(x,y))) ⇒ Q(a)','If ∀x∃y R(x,y), then Q(a)'],
-    ['¬(∃(x)(R(x))) ⇔ ∀(x)(¬(R(x)))','¬∃x R(x) iff ∀x¬R(x)'],
+    ['∀(x)(∃(y)(R(x,y))) ⇒ Q(a)','If ∀x∃y(R(x,y)), then Q(a)'],
+    ['¬(∃(x)(R(x))) ⇔ ∀(x)(¬(R(x)))','¬∃x(R(x)) iff ∀x¬R(x)'],
     ['∀(x)(P(x) ⇒ Q(x))','For any x, if P(x), then Q(x)']
   ];
   const source=cases.map(([body],i)=>'Theorem 1.'+(i+1)+'. '+body+'.').join('\n');

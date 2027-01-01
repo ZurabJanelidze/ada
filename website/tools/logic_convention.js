@@ -76,6 +76,45 @@ function writerBoundSpelling(earlier,closing,protectedNames=new Set()){
 // matchAll gives each scan its own cursor, including during a preview.
 const manuscriptLogicTokens=/[\x01()[\]{}⟨⟩:;,.∀∃¬∧∨⇒⇔⊤⊥]|(?<![\p{L}\p{M}\p{N}_])(?:it\s+is\s+(?:false|not\s+true)\s+that|for\s+(?:any|all|some)|there\s+(?:is\s+some|exists|does\s+not\s+exist)|we\s+have|such\s+that|is\s+false|if|then|iff|implies|and|or|truth|true|false|contradiction)(?![\p{L}\p{M}\p{N}_])/giu;
 
+// A single symbol, a predicate call or an existing pair of parentheses
+// delimits its scope. R(f(x),y) qualifies but P(x) = Q(y) does not.
+function delimitedNegationOperand(raw){
+ if(/^(?:\p{L}[\p{M}\p{N}_′']*|[⊤⊥]|Truth|true|false|contradiction)$/u.test(raw))return true;
+ const call=/^(?:\p{L}[\p{L}\p{M}\p{N}_′']*)?\(/u.exec(raw);
+ if(!call)return false;
+ let depth=1;
+ for(let i=call[0].length;i<raw.length;i++){
+   if(raw[i]==='(')depth++;
+   if(raw[i]===')'&&!--depth)return i===raw.length-1
+ }
+ return false
+}
+
+// Explicit proof steps use the application tree. Only a child covering
+// the entire slot may supply its scope, even if it contains connectives.
+function manuscriptLogicTemplate(m,text,builtIn,template){
+ function whole(parent,index){
+   const {from,to}=parent.args[index];
+   const child=parent.children.find(c=>c.from>=from&&c.to<=to);
+   if(!child||!builtIn(child))return;
+   const before=text.slice(from,child.from).replace(/\s/g,'');
+   const after=text.slice(child.to,to).replace(/\s/g,'');
+   if(before.length===after.length&&/^\(*$/.test(before)&&/^\)*$/.test(after))return child
+ }
+ const quantifier=c=>c?.token==='∀[][]'||c?.token==='∃[][]';
+ const unary=c=>quantifier(c)||c?.token==='¬[]';
+ if(m.token==='¬[]'){
+   const child=whole(m,0),{from,to}=m.args[0];
+   if(child?unary(child):delimitedNegationOperand(text.slice(from,to).trim()))return '$\\neg #1$'
+ }else if(quantifier(m)&&unary(whole(m,1))){
+   return template.replace('(#2)','#2')
+ }else if(m.token==='[] ⇒ []'||m.token==='[] ⇔ []'){
+   const left=whole(m,0);
+   if(left?.token==='¬[]'&&quantifier(whole(left,0)))return template.replace('#1','(#1)')
+ }
+ return template
+}
+
 function logicalNotation(text,masked,marks,env,unit){
  const leo=env.writer==='leo',iris=env.writer==='iris';
  const grouped=env.groupedConjunction===true;
@@ -237,6 +276,14 @@ function logicalNotation(text,masked,marks,env,unit){
    return head?.kind==='not'&&!head.symbol||
      (head?.kind==='not'||a.at(-1)?.kind==='negative')&&head.kind!=='if'&&!isBinder(head.kind)&&connective(a)<0
  }
+ function quantified(a){
+   return isBinder(a[0]?.kind)&&(!a[0].symbol||a.length===3)
+ }
+ function negatedQuantifier(a){
+   if(a[0]?.kind==='nexists')return true;
+   if(!directlyNegated(a))return false;
+   return quantified(unwrap(a[0].kind==='not'?a.slice(1):a.slice(0,-1)))
+ }
  // Only abbreviate ∃x(P(x) ∧ ∀y(P(y) ⇒ y=x)). In particular a second
  // hypothesis about pairwise equality is never part of this pattern.
  function uniquePredicate(b){
@@ -345,14 +392,14 @@ function logicalNotation(text,masked,marks,env,unit){
      // calls such as R(f(x),y), where the comma separates arguments.
      arg=unwrap(arg);
      const value=sub(arg);
-     if(leo&&directlyNegated(arg))return '\\neg '+value;
-     const compound=hasBinary(arg)||!isBinder(arg[0].kind)&&arg.some(t=>t.kind===',');
-     return '\\neg '+(compound?parens(value):value)
+     const compact=quantified(arg)||directlyNegated(arg)||delimitedNegationOperand(take(arg));
+     return '\\neg '+(compact?value:parens(value))
    }
    // English prefix negation extends to the end of the assertion.
    // The symbol ¬ takes only its argument, before a following binary sign.
    if(k==='not'&&!head.symbol)return negate(a.slice(1));
-   function side(b,op){
+   function side(b,op,left=false){
+     if(left&&(op==='implies'||op==='iff')&&negatedQuantifier(unwrap(b)))return parens(sub(unwrap(b)));
      if(leo&&directlyNegated(unwrap(b)))return sub(unwrap(b));
      const value=sub(b),split=connective(b);
      if(isBinder(b[0].kind)&&!b[0].symbol)return parens(value);
@@ -364,13 +411,13 @@ function logicalNotation(text,masked,marks,env,unit){
      const then=consequent(a);
      if(then<2)throw Error('Missing consequent');
      const stop=then-(a[then-1].kind===','?1:0);
-     return side(a.slice(1,stop),'implies')+binary.implies+side(a.slice(then+1),'implies')
+     return side(a.slice(1,stop),'implies',true)+binary.implies+side(a.slice(then+1),'implies')
    }
-   if(isBinder(k)&&(!head.symbol||a.length===3)){
+   if(quantified(a)){
      const b=binder(a);
      if(!b)throw Error('Missing quantifier body');
      const predicate=k==='exists'&&uniquePredicate(b);
-     if(predicate)return '\\exists! '+atom(b.names)+'\\,'+sub(predicate);
+     if(predicate)return '\\exists! '+atom(b.names)+'\\,'+parens(sub(predicate));
      if(bindsSlots(b)){
        // Leo quantifies formulators just like variables. Only an
        // independently eligible "always holds" replaces a written binder.
@@ -382,13 +429,15 @@ function logicalNotation(text,masked,marks,env,unit){
        }
      }
      const op=k==='forall'?'\\forall ':k==='exists'?'\\exists ':'\\neg\\exists ';
-     const matrix=sub(b.body);
-     return op+atom(b.names)+'\\,'+(b.body.some(t=>binary[t.kind]||t.kind==='if'||t.kind===',')?parens(matrix):matrix)
+     const body=b.body[0]?.kind==='have'?b.body.slice(1):b.body;
+     const matrix=sub(body);
+     const compact=quantified(body)||directlyNegated(body)||body.length===1&&group(body[0]);
+     return op+atom(b.names)+'\\,'+(compact?matrix:parens(matrix))
    }
    const i=connective(a);
    if(i>0){
      const op=a[i].kind;
-     return side(a.slice(0,i),op)+(binary[op]||(grouped?', ':binary.and))+side(a.slice(i+1),op)
+     return side(a.slice(0,i),op,true)+(binary[op]||(grouped?', ':binary.and))+side(a.slice(i+1),op)
    }
    if(k==='not')return negate(a.slice(1));
    if(a.at(-1).kind==='negative')return negate(a.slice(0,-1));

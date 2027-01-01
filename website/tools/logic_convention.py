@@ -55,16 +55,12 @@ def install(html, once, *, editor=False):
     change('rank(m)?rank(child)<=rank(m):',
            """rank(m)?rank(child)<=rank(m)||
             (env.groupedConjunction&&m.token==='[] ⇔ []'&&child.token==='[] ∧ []'):""")
-    # The native ¬ template also renders formulas outside a symbolic
-    # inference, including those in comments and the "As written" setting.
+    # Proof steps and the "As written" setting use the native templates.
+    # Handwritten binary grouping is kept by literalNotation.
     start = html.index('   // In an atomic negation')
     end = html.index('   return displayTex(builder?.template||template,args,runs)', start)
-    change(html[start:end], r"""   if(builtIn(m)&&m.token==='¬[]'){
-     const arg=m.args[0],raw=text.slice(arg.from,arg.to);
-     const binary=child=>rank(child)||child.children.some(binary);
-     const words=/(?<![\p{L}\p{M}\p{N}_])(?:if|iff|implies|and|or)(?![\p{L}\p{M}\p{N}_])/iu;
-     if(!m.children.some(binary)&&!words.test(raw))return displayTex('$\\neg #1$',args,runs)
-   }
+    change(html[start:end], """   if(builtIn(m))
+     return displayTex(manuscriptLogicTemplate(m,text,builtIn,template),args,runs)
 """)
     anchor = 'function readerSpans(text,marks,env,declaration=false){'
     change(anchor, Path(__file__).with_suffix('.js').read_text(encoding='utf-8') + '\n' + anchor)

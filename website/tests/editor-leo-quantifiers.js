@@ -25,12 +25,13 @@ files.items.add(new File([raw],'Quantifiers.ada',{type:'text/plain'}));
 input.files=files.files;await input.onchange({target:input});await until(idle);
 const cm=q('.cm-content'),view=cm.cmView?.view||cm.cmView?.rootView?.view||cm.cmTile?.root?.view;
 const unchanged=()=>assert(view.state.doc.toString()===source,'Changed the underlying quantifiers');
+const mode=q('#languageMode');
+mode.value='source';mode.dispatchEvent(new Event('change',{bubbles:true}));
 await until(()=>compact(cm.innerText).includes('Forevery'));
 // Read each KaTeX expression once, without its duplicate MathML annotation.
 const displayed=cm.cloneNode(true);
 for(const math of displayed.querySelectorAll('.katex-mathml'))math.remove();
 check(displayed.textContent,'Source');unchanged();
-const mode=q('#languageMode');
 mode.value='notebook';mode.dispatchEvent(new Event('change',{bubbles:true}));
 await until(()=>q('.nbHit[data-line="4"]')||q('.nbNotice'),30000);
 assert(!q('.nbNotice'),q('.nbNotice')?.innerText);
