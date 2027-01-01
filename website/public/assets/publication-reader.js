@@ -1296,7 +1296,9 @@
       abstract.innerHTML=summary.split(/(\$[^$\n]+\$)/g).map((s,i)=>i%2?math(s.slice(1,-1)):brandedText(s)).join('')
     }
     status.classList.add('edition-counts');
-    status.dataset.sections=sections.length;
+    // Introductory prose has its own navigation tab. Count the manuscript's
+    // section headings when present, keeping the fallback for unsectioned works.
+    status.dataset.sections=blocks.filter(b=>b.kind==='section'&&!b.plate).length||sections.length;
     const readResults=()=>window.adaEditionStats.reader(status,item.proofStats,model.counts,item.kernel);
     let results=readResults();
     // The publication service supplies local source stamps. Older responses
