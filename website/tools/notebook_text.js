@@ -19,7 +19,7 @@ function nbTextSpans(text,calls=true){
 // A call has the same limits on paper and at the caret. Empty slots
 // count too. Never fill a slot or balance a partially typed expression.
 function* nbCalls(body,offset){
- const call=/[\p{L}_][\p{L}\p{M}\p{N}_'′]*\(/gu;
+ const call=/(?:[∀∃]\([\p{L}_][\p{L}\p{M}\p{N}_'′]*\)|[\p{L}_][\p{L}\p{M}\p{N}_'′]*)\(/gu;
  for(let hit;hit=call.exec(body);){
    let depth=1;
    while(call.lastIndex<body.length&&depth){
@@ -29,6 +29,20 @@ function* nbCalls(body,offset){
    }
    yield {from:offset+hit.index,to:offset+call.lastIndex}
  }
+}
+
+// Match the printed ∀x (…), ∃x (…) in proofs and PDF output. Only hide
+// the variable's delimiters once its scope is complete. The editor and
+// source offsets still use the two original argument lists.
+function nbPrintedFormula(text){
+ if(!/[∀∃]\(/.test(text))return text;
+ const stack=[],closed=new Set();
+ for(let i=0;i<text.length;i++){
+   if(text[i]==='(')stack.push(i);
+   else if(text[i]===')'&&stack.length)closed.add(stack.pop())
+ }
+ return text.replace(/([∀∃])\(([\p{L}_][\p{L}\p{M}\p{N}_'′]*)\)(?=\((?!\s*\)))/gu,
+   (raw,op,name,at)=>closed.has(at+raw.length)?op+name+'\u2009':raw)
 }
 
 // In unmarked prose, offer math input inside calls like R(a,b). This
@@ -58,7 +72,7 @@ function nbStepSpans(text,spans){
 function nbTextPart(part,text,prose,escape,typeset){
  if(part.nbFormula!==undefined||part.nbRaw!==undefined){
    const command=part.nbRaw!==undefined?'nbraw':'nbformula';
-   return '\\'+command+'{'+escape(part.nbRaw??part.nbFormula)+'}'
+   return '\\'+command+'{'+escape(part.nbRaw??nbPrintedFormula(part.nbFormula))+'}'
  }
  if(part.latex===undefined)return prose(part.words);
  const body=part.latex;

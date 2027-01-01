@@ -82,6 +82,28 @@ test('the Notebook shows expressions and raw ADA without any writer or proof eng
  assert.equal(show('Given {{[x]:[y]}}.'),'Given \\nbraw{[x]:[y]}.')
 });
 
+test('Notebook quantifiers omit only the variable delimiters in complete formulas',()=>{
+ const {nbTextLine,nbTextSpans,nbInlineAtoms}=runInNewContext(
+   headingScanner()+read('notebook_raw')+read('notebook_text')+'\n;({nbTextLine,nbTextSpans,nbInlineAtoms})');
+ const show=text=>nbTextLine(text,x=>x,x=>x,()=>assert.fail('unexpected TeX'));
+ for(const [source,printed] of [
+   ['∀(c)(R(c) ⇒ (c = w))','∀c\u2009(R(c) ⇒ (c = w))'],
+   ['∃(x₁)(∀(y′)(P(x₁,y′)))','∃x₁\u2009(∀y′\u2009(P(x₁,y′)))'],
+   ['∀(x)(∃(y)(y feeds x))','∀x\u2009(∃y\u2009(y feeds x))']
+ ]){
+   const expected='Given \\nbformula{'+printed+'}.';
+   assert.equal(show('Given {{'+source+'}}.'),expected);
+   assert.equal(show('Given '+source+'.'),expected);
+   assert.equal(nbTextSpans('{{'+source+'}}')[0].nbFormula,source);
+   const atom=nbInlineAtoms('Given '+source+'.')[0];
+   assert.equal(atom.from,6);
+   assert.equal(atom.to,6+source.length)
+ }
+ for(const text of ['∀','∃(x)','∃(x)()','∀(x)(P(x)','∀()(P(x))','∃(x,y)(P(x,y))','P((x))'])
+   assert.equal(show('{{'+text+'}}'),'\\nbformula{'+text+'}');
+ assert.equal(show('{{[∀(x)(P(x))]}}'),'\\nbraw{[∀(x)(P(x))]}')
+});
+
 test('drag copy before layout omits expression delimiters without stripping visible braces',()=>{
  const source=read('editor_notebook');
  const slice=source.slice(source.indexOf('function nbPrintedSlice('),source.indexOf('function nbCopySelection('));
