@@ -82,14 +82,15 @@ test('the Notebook shows expressions and raw ADA without any writer or proof eng
  assert.equal(show('Given {{[x]:[y]}}.'),'Given \\nbraw{[x]:[y]}.')
 });
 
-test('Notebook quantifiers omit only the variable delimiters in complete formulas',()=>{
+test('Notebook quantifiers share a prefix chain and retain grouping for compound scopes',()=>{
  const {nbTextLine,nbTextSpans,nbInlineAtoms}=runInNewContext(
    headingScanner()+read('notebook_raw')+read('notebook_text')+'\n;({nbTextLine,nbTextSpans,nbInlineAtoms})');
  const show=text=>nbTextLine(text,x=>x,x=>x,()=>assert.fail('unexpected TeX'));
  for(const [source,printed] of [
    ['∀(c)(R(c) ⇒ (c = w))','∀c\u2009(R(c) ⇒ (c = w))'],
-   ['∃(x₁)(∀(y′)(P(x₁,y′)))','∃x₁\u2009(∀y′\u2009(P(x₁,y′)))'],
-   ['∀(x)(∃(y)(y feeds x))','∀x\u2009(∃y\u2009(y feeds x))']
+   ['∃(x₁)(∀(y′)(P(x₁,y′)))','∃x₁\u2009∀y′\u2009(P(x₁,y′))'],
+   ['∀(x)(∃(y)(y feeds x))','∀x\u2009∃y\u2009(y feeds x)'],
+   ['∀(x)(∃(y)(P(x,y)) ⇒ Q(x))','∀x\u2009(∃y\u2009(P(x,y)) ⇒ Q(x))']
  ]){
    const expected='Given \\nbformula{'+printed+'}.';
    assert.equal(show('Given {{'+source+'}}.'),expected);

@@ -196,6 +196,31 @@ function transactionCut(tr){
     anchor = 'const displays=latexDisplays(pdfEquations),rows=notebook?.previewRows??displays.index?.rows??structure(editor.state.doc).rows;'
     html = once(html, anchor, anchor + """
  const omissions=notebook?notebook.omissions:observationOmissions(rows,false);""")
+    # Reuse the exporter's cover escaping, math and paragraph handling on
+    # every keystroke without walking the manuscript or building its index.
+    html = once(html, 'function latexDisplays(pdfEquations=null){',
+                'function latexDisplays(pdfEquations=null,coverOnly=false){')
+    html = once(html, 'const index=hasVisuals()?visualCatalogue():null;',
+                'const index=!coverOnly&&hasVisuals()?visualCatalogue():null;')
+    html = once(html, anchor, anchor.replace('latexDisplays(pdfEquations),rows=',
+                'latexDisplays(pdfEquations,notebook?.coverOnly),rows=notebook?.coverOnly?[]:'))
+    start = html.index(' // The title follows project renames.')
+    end = html.index(r" lines.push('\\mainmatter');", start)
+    front = html[start:end]
+    verified = ' const verified=lastResult&&sameCheck(lastResult.meta,rows)?lastResult.rows:null;'
+    front_body = once(front, verified + '\n', '')
+    front_body = once(front_body, 'const imports=importList()', 'const imports=notebook?.coverOnly?[]:importList()')
+    html = once(html, front, """ function writeCover(lines){
+""" + front_body + """   return {cover,title,metadata}
+ }
+ const {cover,title,metadata}=writeCover(lines);
+""" + verified + '\n')
+    anchor = ' // Leave ordinary words in text mode, with math runs'
+    html = once(html, anchor, """ if(notebook?.coverOnly){
+   const lines=[''];
+   return {...writeCover(lines),lines,pdfEquations,needed:new Set(),generated,plates:[]}
+ }
+""" + anchor)
     # Native Full LaTeX and Live PDF substitute TeX in emitRow before
     # writeManuscriptRow runs. Skip a hidden proof before either renderer.
     anchor = ' function emitRow(row,i){'

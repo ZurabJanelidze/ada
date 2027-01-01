@@ -192,8 +192,21 @@ async function notebookPaper(model,tick=async()=>{}){
    }
    return measured
  }
- function finish(pages,targets){
+ function finish(pages,targets,toc){
+   // Keep only what the cover's contents list prints. A title edit may
+   // hide or reveal the theory heading. Do not retain proof page objects.
+   if(toc&&!model.nbFront){
+     model.nbUsesTitle=pages.some(p=>p.kind!=='cover'&&p.kind!=='contents'&&!p.chapter);
+     model.nbOutline=toc.filter(({b})=>b.kind!=='subsection').map(({b,ref})=>{
+       const target=targets.get(ref);
+       return {kind:b.kind,label:b.label,runs:b.runs,plate:b.plate?{nodes:[]}:null,
+         destination:target&&{pg:{folio:target.pg.folio},y:target.y}}
+     })
+   }
    const index=new Map(pages.map((p,i)=>[p,i]));
+   if(model.nbFront)for(const {destination} of model.blocks){
+     if(destination)index.set(destination.pg,pages.length+destination.pg.folio-1)
+   }
    return pages.map(pg=>{
      const sheet=sheets.get(pg);
      for(const {x,y,w,h,id,subsection} of pg.links){

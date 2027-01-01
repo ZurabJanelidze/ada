@@ -210749,7 +210749,10 @@ class Notebook{
        for(const entry of entries){
          const page=this.sheets.get(entry.target);
          if(!page)continue;
-         if(entry.isIntersecting){this.nearby.add(page);arrived=true}
+         if(entry.isIntersecting){
+           this.nearby.add(page);
+           if(page.kind!=='cover'&&page.kind!=='contents')arrived=true
+         }
          else this.nearby.delete(page)
        }
        if(arrived)this.updateMargins()
@@ -210834,6 +210837,10 @@ class Notebook{
    this.finish(false);this.info.textContent='';
    $('#shortcut').replaceChildren(...this.hints)
  }
+ scalePage(page){
+   page.host.style.width=595.28*this.scale+'px';page.host.style.height=841.89*this.scale+'px';
+   page.element.style.transform='scale('+this.scale+')'
+ }
  resize(){
    if(this!==notebook)return;
    this.paneWidth=this.pane.clientWidth;
@@ -210847,10 +210854,7 @@ class Notebook{
    const x=(pane.scrollLeft+pane.clientWidth/2-Math.max(0,(pane.clientWidth-595.28*old)/2))/old;
    this.scale=scale;
    manuscriptZoom?.limits(scale);
-   for(const p of this.pages){
-     p.host.style.width=595.28*scale+'px';p.host.style.height=841.89*scale+'px';
-     p.element.style.transform='scale('+scale+')'
-   }
+   for(const p of this.pages)this.scalePage(p);
    if(old!==scale&&this.pages.length){
      if(pane.scrollTop>0)pane.scrollTop=y*scale+page*20+22-mid;
      pane.scrollLeft=Math.max(0,x*scale-pane.clientWidth/2);
@@ -210904,13 +210908,26 @@ class Notebook{
  }
  refresh(delay=0,paragraph=false){
    if(this!==notebook)return;
+   this.coverOutline=null;
    document.getElementById('editorSplash')?.waitForNotebook();
    if(!this.typingBatch)this.live?.schedule();
    clearTimeout(this.timer);cancelAnimationFrame(this.draftTick);this.draftTick=0;
    const v=++this.version;
    this.timer=setTimeout(()=>{this.timer=null;this.render(v,paragraph)},delay)
  }
- async render(v,paragraph){
+ refreshCover(){
+   if(this!==notebook)return;
+   // Never cancel a pending body reflow or reuse its stale page numbers.
+   if(!this.coverOutline||this.mapped!==this.doc)return this.refresh();
+   this.live?.schedule();
+   cancelAnimationFrame(this.draftTick);
+   const v=++this.version;
+   this.draftTick=requestAnimationFrame(()=>{
+     this.draftTick=0;
+     this.render(v,false,true)
+   })
+ }
+ async render(v,paragraph,coverOnly=false){
    if(this!==notebook||v!==this.version||active!==this.owner)return;
    this.flushTyping();
    const doc=this.doc;
@@ -210924,6 +210941,15 @@ class Notebook{
      }
    };
    try{
+     if(coverOnly){
+       const model=pdfModel(()=>{},{coverOnly:true});
+       model.nbFront=true;
+       model.blocks=this.coverOutline;
+       this.reserveCoverField(model);
+       const front=await notebookPaper(model,tick);
+       if(current())this.mount(front,true);
+       return
+     }
      const region=paragraph&&this.edit?.region;
      const blankEnd=Number.isInteger(this.edit?.key)&&active.displays.writer==='leo'&&
        /^\s*QED\.?\s*$/i.test(this.edit.node.textContent);
@@ -210952,11 +210978,7 @@ class Notebook{
        if(!block.runs.length&&block.nbFrom!=null&&nbEmptyComment.test(doc.line(block.nbFrom+1).text))
          block.runs.push({break:true})
      }
-     // Reserve the proper space when an empty cover field is first opened.
-     if(typeof i==='string'&&!active.cover?.[i]&&i!=='title'){
-       if(i==='author')model.author='·';
-       else model[i]=[{text:'·'}]
-     }
+     this.reserveCoverField(model);
      // While writing before a standalone QED, let the blank paragraph
      // own the closing square. Reading still uses the last printed step's
      // baseline, including when the author enters by clicking that square.
@@ -211021,11 +211043,14 @@ class Notebook{
        // Page breaks and reference links still need a complete layout.
        // Allow longer pauses between words on an unchanged sheet.
        this.refresh(this.pages.length>4&&region.h===region.baseHeight?1250:480)
-     }else{this.mount(pages);this.reading(false)}
+     }else{
+       this.coverOutline=model.nbOutline;this.bodyUsesTitle=model.nbUsesTitle;
+       this.mount(pages);this.reading(false)
+     }
      this.info.textContent=''
    }catch(err){
      if(!current())return;
-     if(paragraph)return this.refresh();
+     if(paragraph||coverOnly)return this.refresh();
      this.reading(false);this.info.textContent='Layout unavailable';
      this.pane.querySelector('.nbNotice')?.remove();
      const error=el('div','nbNotice','Could not lay out this draft. '+err.message+' ');
@@ -211071,11 +211096,32 @@ class Notebook{
      this.updateMargins()
    }
  }
- mount(pages){
+ reserveCoverField(model){
+   // Keep an editable baseline even for an empty optional field.
+   const key=this.edit?.field;
+   if(!key||key==='title'||model[key]?.length)return;
+   if(key==='author')model.author='·';
+   else model[key]=[{text:'·'}]
+ }
+ mount(pages,coverOnly=false){
    const edit=this.edit,scroll=this.pane.scrollTop;
    this.moving=true;
-   this.draftLines=null;this.pages=pages;this.mapped=this.doc;this.places=new Map();
-   this.visibility?.disconnect();this.nearby.clear();this.sheets=new Map();
+   if(coverOnly){
+     for(const key of Object.keys(nbFields))this.places.delete(key);
+     const previous=this.pages.splice(0,this.frontCount,...pages);
+     for(const page of previous){
+       this.visibility?.unobserve(page.host);
+       this.nearby.delete(page);this.sheets.delete(page.host);page.host.remove()
+     }
+     if(this.frontCount!==pages.length){
+       for(let i=pages.length;i<this.pages.length;i++)this.pages[i].host.setAttribute('aria-label','Page '+(i+1))
+     }
+     this.frontCount=pages.length
+   }else{
+     this.draftLines=null;this.pages=pages;this.mapped=this.doc;this.places=new Map();
+     this.frontCount=pages.findIndex(p=>p.kind!=='cover'&&p.kind!=='contents');
+     this.visibility?.disconnect();this.nearby.clear();this.sheets=new Map()
+   }
    const fragment=document.createDocumentFragment();
    for(const [index,page] of pages.entries()){
      const host=page.host=el('div','nbPageHost');
@@ -211086,7 +211132,7 @@ class Notebook{
        const key=r.field??r.block?.nbFrom;
        if(key==null)continue;
        r.page=page;r.key=key;
-       if(r.block?.temporary||r.field&&r.field!=='title'&&!active.cover?.[r.field]){
+       if(r.block?.temporary||r.field&&r.field!=='title'&&!active.cover?.[r.field]?.trim()){
          r.temporary=true;r.element.replaceChildren();for(const line of r.lines)line.ink=[]
        }
        if(!this.places.has(key))this.places.set(key,[]);
@@ -211094,6 +211140,9 @@ class Notebook{
        this.hit(r)
      }
      for(const link of page.links){
+       // The cover may grow or shrink. Body sheets stay in the book even
+       // when their absolute page numbers change. The imprint goes home.
+       const destination=this.pages[link.page];
        const a=el('div','nbLink');nbPosition(a,link);
        a.title=link.subsection||'Go to page '+(link.page+1);a.setAttribute('role','link');a.setAttribute('aria-label',a.title);
        a.tabIndex=0;
@@ -211128,7 +211177,7 @@ class Notebook{
            if(!owner||this.edit?.key!==owner.key||getSelection().isCollapsed)showReferencePreview(e,link.reference)
          }
          else if(owner&&e.detail&&!e.ctrlKey&&!e.metaKey)owner.hit.onclick(e);
-         else this.scroll(pages[link.page],link.top)
+         else this.scroll(link.page===0?this.pages[0]:destination,link.top)
        };
        a.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();a.click()}};
        page.element.append(a)
@@ -211147,7 +211196,6 @@ class Notebook{
        }else if(page.kind==='normal'&&!page.regions.length&&!this.doc.toString().trim())this.start(0)
      }
    }
-   this.bodyPage=pages.find(p=>p.regions.some(r=>Number.isInteger(r.key)))||pages.find(p=>p.kind==='normal')||pages.at(-1);
    const fields=el('div','nbCoverTools');
    let fieldTop=94;
    for(const [key,name] of Object.entries(nbFields)){
@@ -211159,6 +211207,16 @@ class Notebook{
      b.dataset.field=key;fields.append(b)
    }
    pages[0].element.append(fields);
+   if(coverOnly){
+     for(const p of pages)this.scalePage(p);
+     this.book.prepend(fragment);
+     for(const p of pages)this.visibility?.observe(p.host);
+     this.pane.scrollTop=scroll;
+     if(edit)this.attach(edit,undefined,!edit.scrolled);
+     this.moving=false;
+     return
+   }
+   this.bodyPage=pages.find(p=>p.regions.some(r=>Number.isInteger(r.key)))||pages.find(p=>p.kind==='normal')||pages.at(-1);
    const end=pages.flatMap(p=>p.regions).findLast(r=>Number.isInteger(r.key));
    const add=nbButton('+ Write','Continue writing here',()=>this.append(),'nbAdd');
    add.style.top=(end?Math.min(780,end.y+end.h+6):87)+'px';
@@ -212078,7 +212136,9 @@ class Notebook{
    }
    this.paint(!fromPoint);
    this.updateMargins();
-   if(!this.places.has(key)||edit.region.temporary||!navigating&&this.omissions?.has(key))this.refresh()
+   if(!this.places.has(key)||edit.region.temporary||!navigating&&this.omissions?.has(key)){
+     if(field)this.refreshCover();else this.refresh()
+   }
  }
  finish(print=true){
    this.flushTyping();
@@ -212117,7 +212177,10 @@ class Notebook{
    edit.region?.right?.removeAttribute('data-current');
    if(edit.field)for(const b of this.pages[0].element.querySelectorAll('.nbCoverTools [data-current]'))
      b.removeAttribute('data-current');
-   if(print&&(edit.dirty||edit.region.temporary||edit.region.block?.editingEnd||!this.places.has(edit.key)||!edit.navigating&&this.omissions?.has(edit.key)))this.refresh()
+   if(print&&(edit.dirty||edit.region.temporary||edit.region.block?.editingEnd||!this.places.has(edit.key)||!edit.navigating&&this.omissions?.has(edit.key))){
+     // Only a manuscript without chapter names uses its title in body headers.
+     if(edit.field&&(edit.field!=='title'||!this.bodyUsesTitle))this.refreshCover();else this.refresh()
+   }
  }
  convert(edit,text,final){
    const {field,context,original,mode,key}=edit;
@@ -212433,9 +212496,10 @@ class Notebook{
    }
    edit.previous=node.textContent;
    edit.dirty=true;
+   if(field)return this.refreshCover();
    if(!paste&&this.draft(edit))return;
    this.updateMargins();
-   this.refresh(0,this.doc.lines>40&&!field)
+   this.refresh(0,this.doc.lines>40)
  }
  insertText(edit,s,paste=false){
    this.flushTyping();
@@ -232108,9 +232172,9 @@ function nativeDiagram(raw,packages){
  return '\\begin{tikzcd}['+options+']\n  '+
    diagramSplit(body,'&').join('\\&')+'\n\\end{tikzcd}'
 }
-function latexDisplays(pdfEquations=null){
+function latexDisplays(pdfEquations=null,coverOnly=false){
  const packages=new Set(),cache=new Map(),boxes=new Set();
- const index=hasVisuals()?visualCatalogue():null;
+ const index=!coverOnly&&hasVisuals()?visualCatalogue():null;
  let skipped=0;
  function prepare(tex){
    if(cache.has(tex))return cache.get(tex);
@@ -232660,7 +232724,7 @@ function latexDocument(notify=()=>{},forPDF=false,notebook=false,nativeRow=null)
    if(forPDF)return '\\('+body+'\\)';
    return '\\adaexpr{'+body+'}\\adaTail{}'
  }
- const displays=latexDisplays(pdfEquations),rows=notebook?.previewRows??displays.index?.rows??structure(editor.state.doc).rows;
+ const displays=latexDisplays(pdfEquations,notebook?.coverOnly),rows=notebook?.coverOnly?[]:notebook?.previewRows??displays.index?.rows??structure(editor.state.doc).rows;
  const omissions=notebook?notebook.omissions:observationOmissions(rows,false);
  const nums=displayNumbering(rows);
  const escapes={'\\':'\\textbackslash{}','^':'\\textasciicircum{}','~':'\\textasciitilde{}'};
@@ -232675,6 +232739,10 @@ function latexDocument(notify=()=>{},forPDF=false,notebook=false,nativeRow=null)
    if(manualRow&&s.includes('\u200a'))return s.split('\u200a').map(plain).join('\\adasoft{}');
    return escape(s).replace(/\[ADA\]/g,forPDF?'[ADA]':'\\ADA{}').replace(/[₀-₉]+|[⁰¹²³⁴-⁹]+/gu,n=>
      (/[₀-₉]/.test(n)?'\\textsubscript{':'\\textsuperscript{')+n.normalize('NFKC')+'}').replace(/(?:(?![\x00-\x7f])[\p{Math}\p{Script=Greek}])+/gu,c=>inlineMath(manuscriptMath(c)))
+ }
+ if(notebook?.coverOnly){
+   const lines=[''];
+   return {...writeCover(lines),lines,pdfEquations,needed:new Set(),generated,plates:[]}
  }
  // Leave ordinary words in text mode, with math runs such as x ∈ {a,b}
  // and z'' typeset together. Unicode-math handles the editor's symbol set.
@@ -233521,6 +233589,7 @@ function latexDocument(notify=()=>{},forPDF=false,notebook=false,nativeRow=null)
 \newcommand{\adacomment}[1]{\adapar{0}{#1}}
 \newcommand{\adaproofheading}[2]{\par\addvspace{.6em}\adapar{#1}{#2}\nopagebreak[4]}
 \begin{document}`];
+ function writeCover(lines){
  // The title follows project renames. The date belongs to this export.
  const cover=copyCover(active.cover)||{};
  function coverText(s){
@@ -233546,15 +233615,18 @@ function latexDocument(notify=()=>{},forPDF=false,notebook=false,nativeRow=null)
    lines.push('\\begin{abstract}',cover.abstract.split(/\n\s*\n/).map(coverText).join('\n\\par\n'),'\\end{abstract}')
  }
  if(cover.msc)lines.push('\\adamsc{'+plain(cover.msc)+'}');
- const imports=importList().filter(item=>!item.inherited).map(item=>plain(item.title||item.alias)+' ('+plain(item.alias)+')');
+ const imports=notebook?.coverOnly?[]:importList().filter(item=>!item.inherited).map(item=>plain(item.title||item.alias)+' ('+plain(item.alias)+')');
  if(imports.length)lines.push('\\textit{Imports} '+imports.join(', ')+'.\\par');
- const verified=lastResult&&sameCheck(lastResult.meta,rows)?lastResult.rows:null;
  lines.push('\\begingroup','\\setlength{\\parskip}{0pt}','\\adacontents','\\endgroup');
  if(cover.acknowledgements){
    const paragraphs=cover.acknowledgements.split(/\n\s*\n/).map(p=>
      p.split('\n').map(coverText).join('\\\\{}\n'));
    lines.push('\\begin{adaacknowledgements}',paragraphs.join('\n\\par\n'),'\\end{adaacknowledgements}')
  }
+   return {cover,title,metadata}
+ }
+ const {cover,title,metadata}=writeCover(lines);
+ const verified=lastResult&&sameCheck(lastResult.meta,rows)?lastResult.rows:null;
  lines.push('\\mainmatter');
  const platePosition=lines.length,headingLines=new Map(),headingLabels=new Map();
  // Locate each outer proof once. An attached paragraph may begin with
@@ -235605,6 +235677,9 @@ function running(p){
    put(linesFor(b.runs,style,C-pad),L+pad);
    return paper.finish(main,targets)
  }
+ if(paper&&model.nbFront){
+   for(const {ref,b} of toc)if(b.destination)targets.set(ref,b.destination)
+ }else{
  const firstContent=paper?blocks.findIndex(b=>!b.nbBlank):0;
  await tick(.71,'Laying out the manuscript',true);
  for(const [i,b] of blocks.entries()){
@@ -235674,6 +235749,7 @@ function running(p){
  if(!main.length)throw Error("Add some text to the document before exporting.");
  finishOutlines();
  for(const p of main)running(p);
+ }
 chapter='';section=null;
 page(front,'cover');
 mark(libraryHome,0);
@@ -235749,7 +235825,7 @@ if(acknowledgements.length){
 for(const p of front)running(p);
  await tick(.84,'Linking references and index',true);
  const sheets=[...front,...main];
- if(paper)return paper.finish(sheets,targets);
+ if(paper)return paper.finish(sheets,targets,toc);
  for(const p of sheets)p.target=doc.addPage([W,H]);
  // XYZ destinations retain the reader's zoom and land slightly above the
  // first line rather than the beginning of a chapter-sized page range.
@@ -235998,8 +236074,21 @@ async function notebookPaper(model,tick=async()=>{}){
    }
    return measured
  }
- function finish(pages,targets){
+ function finish(pages,targets,toc){
+   // Keep only what the cover's contents list prints. A title edit may
+   // hide or reveal the theory heading. Do not retain proof page objects.
+   if(toc&&!model.nbFront){
+     model.nbUsesTitle=pages.some(p=>p.kind!=='cover'&&p.kind!=='contents'&&!p.chapter);
+     model.nbOutline=toc.filter(({b})=>b.kind!=='subsection').map(({b,ref})=>{
+       const target=targets.get(ref);
+       return {kind:b.kind,label:b.label,runs:b.runs,plate:b.plate?{nodes:[]}:null,
+         destination:target&&{pg:{folio:target.pg.folio},y:target.y}}
+     })
+   }
    const index=new Map(pages.map((p,i)=>[p,i]));
+   if(model.nbFront)for(const {destination} of model.blocks){
+     if(destination)index.set(destination.pg,pages.length+destination.pg.folio-1)
+   }
    return pages.map(pg=>{
      const sheet=sheets.get(pg);
      for(const {x,y,w,h,id,subsection} of pg.links){

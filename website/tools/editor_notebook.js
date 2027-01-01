@@ -519,7 +519,10 @@ class Notebook{
        for(const entry of entries){
          const page=this.sheets.get(entry.target);
          if(!page)continue;
-         if(entry.isIntersecting){this.nearby.add(page);arrived=true}
+         if(entry.isIntersecting){
+           this.nearby.add(page);
+           if(page.kind!=='cover'&&page.kind!=='contents')arrived=true
+         }
          else this.nearby.delete(page)
        }
        if(arrived)this.updateMargins()
@@ -604,6 +607,10 @@ class Notebook{
    this.finish(false);this.info.textContent='';
    $('#shortcut').replaceChildren(...this.hints)
  }
+ scalePage(page){
+   page.host.style.width=595.28*this.scale+'px';page.host.style.height=841.89*this.scale+'px';
+   page.element.style.transform='scale('+this.scale+')'
+ }
  resize(){
    if(this!==notebook)return;
    this.paneWidth=this.pane.clientWidth;
@@ -617,10 +624,7 @@ class Notebook{
    const x=(pane.scrollLeft+pane.clientWidth/2-Math.max(0,(pane.clientWidth-595.28*old)/2))/old;
    this.scale=scale;
    manuscriptZoom?.limits(scale);
-   for(const p of this.pages){
-     p.host.style.width=595.28*scale+'px';p.host.style.height=841.89*scale+'px';
-     p.element.style.transform='scale('+scale+')'
-   }
+   for(const p of this.pages)this.scalePage(p);
    if(old!==scale&&this.pages.length){
      if(pane.scrollTop>0)pane.scrollTop=y*scale+page*20+22-mid;
      pane.scrollLeft=Math.max(0,x*scale-pane.clientWidth/2);
@@ -674,13 +678,26 @@ class Notebook{
  }
  refresh(delay=0,paragraph=false){
    if(this!==notebook)return;
+   this.coverOutline=null;
    document.getElementById('editorSplash')?.waitForNotebook();
    if(!this.typingBatch)this.live?.schedule();
    clearTimeout(this.timer);cancelAnimationFrame(this.draftTick);this.draftTick=0;
    const v=++this.version;
    this.timer=setTimeout(()=>{this.timer=null;this.render(v,paragraph)},delay)
  }
- async render(v,paragraph){
+ refreshCover(){
+   if(this!==notebook)return;
+   // Never cancel a pending body reflow or reuse its stale page numbers.
+   if(!this.coverOutline||this.mapped!==this.doc)return this.refresh();
+   this.live?.schedule();
+   cancelAnimationFrame(this.draftTick);
+   const v=++this.version;
+   this.draftTick=requestAnimationFrame(()=>{
+     this.draftTick=0;
+     this.render(v,false,true)
+   })
+ }
+ async render(v,paragraph,coverOnly=false){
    if(this!==notebook||v!==this.version||active!==this.owner)return;
    this.flushTyping();
    const doc=this.doc;
@@ -694,6 +711,15 @@ class Notebook{
      }
    };
    try{
+     if(coverOnly){
+       const model=pdfModel(()=>{},{coverOnly:true});
+       model.nbFront=true;
+       model.blocks=this.coverOutline;
+       this.reserveCoverField(model);
+       const front=await notebookPaper(model,tick);
+       if(current())this.mount(front,true);
+       return
+     }
      const region=paragraph&&this.edit?.region;
      const blankEnd=Number.isInteger(this.edit?.key)&&active.displays.writer==='leo'&&
        /^\s*QED\.?\s*$/i.test(this.edit.node.textContent);
@@ -722,11 +748,7 @@ class Notebook{
        if(!block.runs.length&&block.nbFrom!=null&&nbEmptyComment.test(doc.line(block.nbFrom+1).text))
          block.runs.push({break:true})
      }
-     // Reserve the proper space when an empty cover field is first opened.
-     if(typeof i==='string'&&!active.cover?.[i]&&i!=='title'){
-       if(i==='author')model.author='·';
-       else model[i]=[{text:'·'}]
-     }
+     this.reserveCoverField(model);
      // While writing before a standalone QED, let the blank paragraph
      // own the closing square. Reading still uses the last printed step's
      // baseline, including when the author enters by clicking that square.
@@ -791,11 +813,14 @@ class Notebook{
        // Page breaks and reference links still need a complete layout.
        // Allow longer pauses between words on an unchanged sheet.
        this.refresh(this.pages.length>4&&region.h===region.baseHeight?1250:480)
-     }else{this.mount(pages);this.reading(false)}
+     }else{
+       this.coverOutline=model.nbOutline;this.bodyUsesTitle=model.nbUsesTitle;
+       this.mount(pages);this.reading(false)
+     }
      this.info.textContent=''
    }catch(err){
      if(!current())return;
-     if(paragraph)return this.refresh();
+     if(paragraph||coverOnly)return this.refresh();
      this.reading(false);this.info.textContent='Layout unavailable';
      this.pane.querySelector('.nbNotice')?.remove();
      const error=el('div','nbNotice','Could not lay out this draft. '+err.message+' ');
@@ -841,11 +866,32 @@ class Notebook{
      this.updateMargins()
    }
  }
- mount(pages){
+ reserveCoverField(model){
+   // Keep an editable baseline even for an empty optional field.
+   const key=this.edit?.field;
+   if(!key||key==='title'||model[key]?.length)return;
+   if(key==='author')model.author='·';
+   else model[key]=[{text:'·'}]
+ }
+ mount(pages,coverOnly=false){
    const edit=this.edit,scroll=this.pane.scrollTop;
    this.moving=true;
-   this.draftLines=null;this.pages=pages;this.mapped=this.doc;this.places=new Map();
-   this.visibility?.disconnect();this.nearby.clear();this.sheets=new Map();
+   if(coverOnly){
+     for(const key of Object.keys(nbFields))this.places.delete(key);
+     const previous=this.pages.splice(0,this.frontCount,...pages);
+     for(const page of previous){
+       this.visibility?.unobserve(page.host);
+       this.nearby.delete(page);this.sheets.delete(page.host);page.host.remove()
+     }
+     if(this.frontCount!==pages.length){
+       for(let i=pages.length;i<this.pages.length;i++)this.pages[i].host.setAttribute('aria-label','Page '+(i+1))
+     }
+     this.frontCount=pages.length
+   }else{
+     this.draftLines=null;this.pages=pages;this.mapped=this.doc;this.places=new Map();
+     this.frontCount=pages.findIndex(p=>p.kind!=='cover'&&p.kind!=='contents');
+     this.visibility?.disconnect();this.nearby.clear();this.sheets=new Map()
+   }
    const fragment=document.createDocumentFragment();
    for(const [index,page] of pages.entries()){
      const host=page.host=el('div','nbPageHost');
@@ -856,7 +902,7 @@ class Notebook{
        const key=r.field??r.block?.nbFrom;
        if(key==null)continue;
        r.page=page;r.key=key;
-       if(r.block?.temporary||r.field&&r.field!=='title'&&!active.cover?.[r.field]){
+       if(r.block?.temporary||r.field&&r.field!=='title'&&!active.cover?.[r.field]?.trim()){
          r.temporary=true;r.element.replaceChildren();for(const line of r.lines)line.ink=[]
        }
        if(!this.places.has(key))this.places.set(key,[]);
@@ -864,6 +910,9 @@ class Notebook{
        this.hit(r)
      }
      for(const link of page.links){
+       // The cover may grow or shrink. Body sheets stay in the book even
+       // when their absolute page numbers change. The imprint goes home.
+       const destination=this.pages[link.page];
        const a=el('div','nbLink');nbPosition(a,link);
        a.title=link.subsection||'Go to page '+(link.page+1);a.setAttribute('role','link');a.setAttribute('aria-label',a.title);
        a.tabIndex=0;
@@ -898,7 +947,7 @@ class Notebook{
            if(!owner||this.edit?.key!==owner.key||getSelection().isCollapsed)showReferencePreview(e,link.reference)
          }
          else if(owner&&e.detail&&!e.ctrlKey&&!e.metaKey)owner.hit.onclick(e);
-         else this.scroll(pages[link.page],link.top)
+         else this.scroll(link.page===0?this.pages[0]:destination,link.top)
        };
        a.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();a.click()}};
        page.element.append(a)
@@ -917,7 +966,6 @@ class Notebook{
        }else if(page.kind==='normal'&&!page.regions.length&&!this.doc.toString().trim())this.start(0)
      }
    }
-   this.bodyPage=pages.find(p=>p.regions.some(r=>Number.isInteger(r.key)))||pages.find(p=>p.kind==='normal')||pages.at(-1);
    const fields=el('div','nbCoverTools');
    let fieldTop=94;
    for(const [key,name] of Object.entries(nbFields)){
@@ -929,6 +977,16 @@ class Notebook{
      b.dataset.field=key;fields.append(b)
    }
    pages[0].element.append(fields);
+   if(coverOnly){
+     for(const p of pages)this.scalePage(p);
+     this.book.prepend(fragment);
+     for(const p of pages)this.visibility?.observe(p.host);
+     this.pane.scrollTop=scroll;
+     if(edit)this.attach(edit,undefined,!edit.scrolled);
+     this.moving=false;
+     return
+   }
+   this.bodyPage=pages.find(p=>p.regions.some(r=>Number.isInteger(r.key)))||pages.find(p=>p.kind==='normal')||pages.at(-1);
    const end=pages.flatMap(p=>p.regions).findLast(r=>Number.isInteger(r.key));
    const add=nbButton('+ Write','Continue writing here',()=>this.append(),'nbAdd');
    add.style.top=(end?Math.min(780,end.y+end.h+6):87)+'px';
@@ -1848,7 +1906,9 @@ class Notebook{
    }
    this.paint(!fromPoint);
    this.updateMargins();
-   if(!this.places.has(key)||edit.region.temporary||!navigating&&this.omissions?.has(key))this.refresh()
+   if(!this.places.has(key)||edit.region.temporary||!navigating&&this.omissions?.has(key)){
+     if(field)this.refreshCover();else this.refresh()
+   }
  }
  finish(print=true){
    this.flushTyping();
@@ -1887,7 +1947,10 @@ class Notebook{
    edit.region?.right?.removeAttribute('data-current');
    if(edit.field)for(const b of this.pages[0].element.querySelectorAll('.nbCoverTools [data-current]'))
      b.removeAttribute('data-current');
-   if(print&&(edit.dirty||edit.region.temporary||edit.region.block?.editingEnd||!this.places.has(edit.key)||!edit.navigating&&this.omissions?.has(edit.key)))this.refresh()
+   if(print&&(edit.dirty||edit.region.temporary||edit.region.block?.editingEnd||!this.places.has(edit.key)||!edit.navigating&&this.omissions?.has(edit.key))){
+     // Only a manuscript without chapter names uses its title in body headers.
+     if(edit.field&&(edit.field!=='title'||!this.bodyUsesTitle))this.refreshCover();else this.refresh()
+   }
  }
  convert(edit,text,final){
    const {field,context,original,mode,key}=edit;
@@ -2203,9 +2266,10 @@ class Notebook{
    }
    edit.previous=node.textContent;
    edit.dirty=true;
+   if(field)return this.refreshCover();
    if(!paste&&this.draft(edit))return;
    this.updateMargins();
-   this.refresh(0,this.doc.lines>40&&!field)
+   this.refresh(0,this.doc.lines>40)
  }
  insertText(edit,s,paste=false){
    this.flushTyping();

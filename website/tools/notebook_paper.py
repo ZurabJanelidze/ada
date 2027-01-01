@@ -170,6 +170,14 @@ def paper_patch(html, once):
    return paper.finish(main,targets)
  }
  await tick(.71,'Laying out the manuscript',true);""")
+    # Body folios start at one regardless of the number of cover sheets.
+    # A cover edit needs only the previously measured heading destinations.
+    change(" await tick(.71,'Laying out the manuscript',true);", """ if(paper&&model.nbFront){
+   for(const {ref,b} of toc)if(b.destination)targets.set(ref,b.destination)
+ }else{
+ await tick(.71,'Laying out the manuscript',true);""")
+    change(' for(const p of main)running(p);', ''' for(const p of main)running(p);
+ }''')
     # Tag only actual manuscript rows for editing. The automatically generated
     # index, references, running heads, graphs and contents remain print matter.
     change(' for(const [i,b] of blocks.entries()){',''' for(const [i,b] of blocks.entries()){
@@ -198,6 +206,6 @@ def paper_patch(html, once):
     pageInk='.11 .098 .153 rg';put(rows,L,C,extra);
     if(paper)paper.scope(null)""")
     change(' const sheets=[...front,...main];', ''' const sheets=[...front,...main];
- if(paper)return paper.finish(sheets,targets);''')
+ if(paper)return paper.finish(sheets,targets,toc);''')
     device = Path(__file__).with_suffix('.js').read_text(encoding='utf-8')
     return html[:begin] + code + device + '\n' + html[end:]
