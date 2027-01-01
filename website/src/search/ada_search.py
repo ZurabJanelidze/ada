@@ -29,7 +29,7 @@ from ada import (
 # To construct [:A], v63 and later need an explicit empty assumption. Version
 # 62 creates the wrapper when no assumption is present. Older kernels
 # need an unused input that a checked citation can omit.
-_EXPLICIT_EMPTY_ASSUMPTION = getattr(ada, '__version__', None) in ('63', '64')
+_EXPLICIT_EMPTY_ASSUMPTION = getattr(ada, '__version__', None) in ('63', '64', '65')
 _EMPTY_PREMISE_INFERENCE = _EXPLICIT_EMPTY_ASSUMPTION or getattr(ada, '__version__', None) == '62'
 
 
@@ -427,7 +427,7 @@ class _AnonymousScope:
             _sample(request)
             observer.reverse = self.reverse
         self.created = {}
-        if getattr(ada, '__version__', None) in ('55', '57', '58', '59', '60', '61', '62', '63', '64'):
+        if getattr(ada, '__version__', None) in ('55', '57', '58', '59', '60', '61', '62', '63', '64', '65'):
             # A goal's local pins are not necessarily in the proof history.
             # Reserve them too before translating a tactic's private names.
             self.created_literals = {t.replace('[]', '') for t in reservedTokens(request)}

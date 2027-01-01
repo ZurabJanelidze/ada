@@ -19,7 +19,17 @@ const owner = r`(?:${root}|${proof})`;
 const result = r`(?:result_${number}|p\d+_result)`;
 const options = r`(?:name=${str}, )?theme='(?:theory|fitch)', auto_declare=(?:True|False)`;
 const start = line(r`(${root}) = ada\.argument\((?:(${root}), )?${options}\)`);
+const header = new RegExp(start.source,'m');
+
+// Read the logical parent from a validated module. Repeated sibling
+// extractions keep the same parent even as the archive order advances.
+export function replayParent(body) {
+  const name = header.exec(body)?.[2];
+  return name ? Number(name.slice('imported_'.length)) : 0;
+}
 const child = line(r`(${proof}) = ada\.argument\((${owner})(?:, (?:theme='fitch'|${options}))?\)`);
+const selector = line(r`(proof_0_[1-9]\d*) = ada\.argument\((imported_[1-9]\d*)\)`);
+const selectedFact = line(r`(proof_0_[1-9]\d*)\.restate\(${str}\)`);
 // From v57 a parameter between supplied inputs can be unused. The serializer
 // writes the constant ada.N only in the input list following the rule.
 const application = input => r`${literal}(?:, ${input})*`;
@@ -70,8 +80,8 @@ function readRewrite(text, kernel) {
     if (!item) return null;
     const [,closed,use,applied,names] = item;
     if (closed || applied) {
-      // Only v64's rewrite emitter names an argument as a source.
-      if (kernel !== '64' || start[2] !== 'rewrite') return null;
+      // The rewrite emitter names argument sources from v64 onward.
+      if (!['64','65'].includes(kernel) || start[2] !== 'rewrite') return null;
       closures.push(closed || applied);
     }
     if (use) applies = true;
@@ -95,7 +105,7 @@ export function countDeductions(source,kernel='53') {
     if (!match[1] || readRewrite(match[0],kernel)?.applies) count++;
   // In v63 conclude('') records a conclusion block with zero entries.
   // There is no inference application to charge for that marker.
-  if (['63','64'].includes(kernel))
+  if (['63','64','65'].includes(kernel))
     for (const _ of source.matchAll(/^(?:theory(?:_\d+)?|proof_\d+(?:_\d+)*|p\d+)\.conclude\((?:''|"")\)$/gm)) count--;
   if (source.includes(', apply=True)'))
     for (const _ of source.matchAll(new RegExp(applyClosure.source,'gm'))) count++;
@@ -114,7 +124,7 @@ function* pins(statement,kernel) {
       const token=statement.slice(start,i);
       // Mirror v63 _argument_shape. Only ! and : can have empty blocks.
       // A first block without ! is allowed only in a two-block inference.
-      if(['63','64'].includes(kernel) && /^(?:(?:[!:](?:\[\])*|[@#](?:\[\])+)+|(?:\[\])+:(?:\[\])*)$/.test(token))continue;
+      if(['63','64','65'].includes(kernel) && /^(?:(?:[!:](?:\[\])*|[@#](?:\[\])+)+|(?:\[\])+:(?:\[\])*)$/.test(token))continue;
       // Bare ordinary tokens only. Exclude groups, inference and argument
       // symbols, preserving spaces and arity in names like "[] is a set".
       if(!/\[(?!\])/.test(token) && !/^(?:\[\])*$|^(?:\[\])*:(?:\[\])+$|^(?:[@!:](?:\[\])+)+$/.test(token))
@@ -204,8 +214,8 @@ function moduleFormulators(source,roots,kernel) {
 
 // Index is zero-based in the ordered list of ancestors followed by the
 // selected edition. A module can open a child of its parent, never edit it.
-export function validateReplay(body, index, isMain, kernel='53') {
-  const call = ['57','58','59','60','61','62','63','64'].includes(kernel) ? omissibleCall : legacyCall;
+export function validateReplay(body, index, isMain, kernel='53', sourceParent=index-1) {
+  const call = ['57','58','59','60','61','62','63','64','65'].includes(kernel) ? omissibleCall : legacyCall;
   if (typeof body !== 'string' || /[\0-\x09\x0b-\x1f\x7f-\x9f\u2028\u2029\ud800-\udfff]/u.test(body)) invalid();
   // Keep the memory cost independent of the number of blank or comment lines.
   let offset = 0;
@@ -216,18 +226,30 @@ export function validateReplay(body, index, isMain, kernel='53') {
     return text;
   }
   const owned = new Map(), roots = [];
-  // An earlier sibling must already have ended when the branch containing
-  // the consumer opened. A nested proof's private children stay private.
-  // Keep frame identities because generated local variable names can recur.
+  // Track identities, not variable names, because names can recur. Each
+  // consumer inherited its enclosing scopes at the time of opening.
   function canClose(receiver, name) {
     const proof = owned.get(name);
     if (!proof?.ended || receiver.ended || receiver === proof) return false;
     if (proof.parent === receiver) return true;
+    if (kernel === '65') {
+      // An enclosing section can stay open. The selected result must
+      // have finished before the fork and before any enclosing close.
+      const visible = new Map([[receiver, Infinity]]);
+      for (let branch = receiver; branch.parent; branch = branch.parent)
+        visible.set(branch.parent, branch.opened);
+      for (let source = proof; source.parent; source = source.parent) {
+        if (visible.has(source)) return false;
+        if (visible.has(source.parent)) return proof.ended < visible.get(source.parent);
+        if (source.parent.ended && proof.ended >= source.parent.ended) return false;
+      }
+      return false;
+    }
     for (let branch = receiver; branch.parent; branch = branch.parent)
       if (branch.parent === proof.parent) return proof.ended < branch.opened;
     return false;
   }
-  let origin, main, ended = false, selected = false;
+  let origin, main, ended = false, selected = false, sibling;
   while (offset < body.length) {
     const text = next();
     if (!text || text.startsWith('# ')) continue;
@@ -237,32 +259,39 @@ export function validateReplay(body, index, isMain, kernel='53') {
       continue;
     }
     let m;
-    if ((m = start.exec(text))) {
+    if (!roots.length && kernel === '65' && index >= 2 && (m = selector.exec(text))) {
+      // A final sibling can supply a public statement through the shared
+      // parent. Never let the main module append to either imported theory.
+      if (!(sourceParent > 0 && sourceParent < index) || m[2] !== 'imported_'+index || owned.has(m[1]) ||
+          selectedFact.exec(next())?.[1] !== m[1] || next() !== m[1]+'.end()') invalid();
+      sibling ??= {parent:{}};
+      owned.set(m[1], {parent:sibling, ended:offset});
+    } else if ((m = start.exec(text))) {
       if (!roots.length) {
         main = m[1] === 'theory';
         origin = m[2];
         if (!main && !m[1].startsWith('imported_')) invalid();
         if (index !== undefined) {
-          const parent = index ? 'imported_' + index : undefined;
+          const parent = index ? 'imported_' + (sibling ? sourceParent : index) : undefined;
           if (m[1] !== (isMain ? 'theory' : 'imported_' + (index + 1)) || origin !== parent) invalid();
         }
       } else if (!main || m[1] !== 'theory_' + (roots.length + 1) ||
                  (m[2] !== origin && !owned.has(m[2]))) invalid();
       roots.push(m[1]);
-      owned.set(m[1], {parent:owned.get(m[2]), opened:offset});
+      owned.set(m[1], {parent:owned.get(m[2]) ?? sibling?.parent, opened:offset});
     } else if (!roots.length) {
       invalid();
-    } else if (['61','62','63','64'].includes(kernel) && (m = comment.exec(text))) {
+    } else if (['61','62','63','64','65'].includes(kernel) && (m = comment.exec(text))) {
       if (!owned.has(m[1])) invalid();
     } else if ((m = call.exec(text)) || (m = conclude.exec(text)) ||
-               (['62','63','64'].includes(kernel) && (m = applyClosure.exec(text)))) {
+               (['62','63','64','65'].includes(kernel) && (m = applyClosure.exec(text)))) {
       const receiver = owned.get(m[1]);
       if (!receiver || (m[2] && !owned.has(m[2]))) invalid();
-      if (kernel === '64') {
+      if (['64','65'].includes(kernel)) {
         if (m[2] && !canClose(receiver, m[2])) invalid();
         if (text.startsWith(m[1]+'.end(')) receiver.ended = offset;
       }
-    } else if (['60','61','62','63','64'].includes(kernel) && (m = readRewrite(text,kernel))) {
+    } else if (['60','61','62','63','64','65'].includes(kernel) && (m = readRewrite(text,kernel))) {
       const receiver = owned.get(m.owner);
       if (!receiver || m.closures.some(name => !canClose(receiver, name))) invalid();
     } else if ((m = child.exec(text))) {

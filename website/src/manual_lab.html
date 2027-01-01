@@ -38,13 +38,19 @@ Conclude as in Lemma 1.6. Conclude by Axiom 1.5 with a, c, d: R(a,d). QED.</code
 
 <h3>Notes, sections and folded material</h3>
 <p>Notebook recognises prose and adds <code># </code> automatically. In Source you can type this marker or press Tab at the beginning of a line to write a comment. Press Enter to return to commands and Shift+Tab to remove the leading tab. In comments, use <code>$x\in A$</code> for inline LaTeX or <code>$$x\in A$$</code> for a separate display. For a formula that follows the manuscript’s formulator settings, select the expression and choose <strong>Insert expression</strong>, then <strong>Finish expression</strong>. For example, <code>Compare {{R(a,b)}} with {{R(b,a)}}.</code> mentions two assertions without assuming either one. Move off the line to see the result. A comment can still be part of the published file.</p>
-<p>A heading can contain these same double braces. Keep its final colon. Headings organise the exposition and leave mathematical scope unchanged. For example, group the two directions of an equivalence under two subsections inside the proof. Each direction still needs its own assumptions and closure.</p>
-<pre><code># Supercluster (Transport):
-## Section (Paths):
-### Subsection (From {{R(a,b)}} to {{R(a,c)}}):
-# End Subsection
-# End Section
-# End Supercluster</code></pre>
+<h3>Section assumptions and extraction</h3>
+<p>Choose <strong>Proof → Proof kernel → v65</strong> and start a named theory. Type <code>Section Paths</code> in Notebook or use the following commands in Source. Use <code>#</code> for prose. Older files with headings such as <code># Section (Paths):</code> remain readable. In numbered theories, including the v60 Routes example above, the headings retain their original organisational role.</p>
+<pre><code>Theory (Transport).
+Formulators 1. a, b, c, R(,).
+Section (Paths).
+Subsection (From {{R(a,b)}} to {{R(a,c)}}).
+Axiom A1.1. R(a,b).
+Axiom A1.2. R(b,c).
+End Subsection.
+End Section.</code></pre>
+<p>In a named theory each section or subsection opens an argument. Local notation and axioms stay there. A proved result remains available outside as an inference. It carries every assumption in force at the point of the result from the scopes it leaves. Confirm those premises and supply local formulators in declaration order, followed by the theorem’s own inputs. The common parent’s declarations stay fixed.</p>
+<p>Open the <a href="examples/Section_Extraction.ada">section extraction example</a> in the editor. Tiles and Examples both inherit Shapes. The last proof says <code>By applying Tiles.Theorem A1.3 with tile, we get Polygon(tile).</code> Try removing <code>Blue(tile)</code> in Examples. That premise is still required even though the proof in Tiles only used the square and rectangle laws.</p>
+<p>For separate files, load the shared parent followed by the source edition. Choose <strong>Use by extraction</strong> beside the last source in <strong>Inherited theories</strong>. This inserts <code>Extract from Theory Tiles.</code> below the new theory heading when the source alias is Tiles. The edition remains attached for checking and replay. The receiving theory has the shared parent, and the source edition’s own axioms become premises.</p>
 <p>A heading at the same or higher level closes the previous group. The explicit end markers finish a group early. Use the margin signs to collapse a block and reopen one level. Shift-click the toolbar’s expand control to open every level. A folded overview lets you follow headings to named statements. The outward arrow jumps to the source. Pressing Enter at the end of a collapsed heading inserts a line <em>after</em> the hidden block. Folded proofs still participate in checking, saving and export.</p>
 <p><strong>View → Axioms first</strong> gathers this theory’s axioms and axiom-definitions at the beginning. Use an arrow there to reveal the original line. In Routes, expect four axioms and no lemma in this list. Switching the overview off leaves the manuscript and its numbering intact.</p>
 

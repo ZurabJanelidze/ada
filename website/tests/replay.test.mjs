@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {countDeductions,countFormulators,validateReplay} from '../worker/replay.mjs';
+import {countDeductions,countFormulators,replayParent,validateReplay} from '../worker/replay.mjs';
 
 const start = "theory = ada.argument(name='Logic', theme='theory', auto_declare=True)";
 const finish = 'theories = (theory,)';
@@ -41,7 +41,7 @@ test('accepts the Python emitted for proofs, definitions, witnesses and abstract
   assert.equal(countDeductions(text),2);
 });
 
-for(const version of ['61','62','63','64'])test('v'+version+' accepts an owned argument comment as data, with no deductions or new formulators',()=>{
+for(const version of ['61','62','63','64','65'])test('v'+version+' accepts an owned argument comment as data, with no deductions or new formulators',()=>{
   const proof="proof_3_1 = ada.argument(theory, theme='fitch', auto_declare=True)";
   const sample=body(proof,"proof_3_1.comment('[P[a]][Q[a]]')",
     'proof_3_1.comment("[P\'[a]]")',"proof_3_1.end()","theory.conclude(proof_3_1)");
@@ -120,6 +120,57 @@ test('v64 accepts only closed, visible argument references in generated rewrites
   ]) reject(body(...lines),0,true,'64');
 });
 
+test('v65 can extract only a completed, earlier result at the common parent',()=>{
+  const section='proof_1 = ada.argument(theory)';
+  const subsection='proof_1_1 = ada.argument(proof_1)';
+  const nested='p1 = ada.argument(proof_1_1)';
+  const source=[section,subsection,nested,"p1.conclude('')",'p1.end()'];
+  const ends=['proof_1_1.end()','proof_1.end()'];
+  const sibling='proof_2 = ada.argument(theory)';
+  const request='proof_2.rewrite(ada.close(p1))';
+  const text=body(...source,...ends,'theory.conclude(p1)',sibling,request,
+    'p2 = ada.argument(proof_2)',"p2.rewrite(ada.use(p1, 'a'))");
+  assert.equal(validateReplay(text,0,true,'65'),text);
+  assert.equal(countDeductions(text,'65'),1);
+  reject(text,0,true,'64');
+  const open=body(...source,sibling,request);
+  assert.equal(validateReplay(open,0,true,'65'),open);
+  for (const lines of [
+    [...source.slice(0,-1),sibling,request],
+    [...source.slice(0,-1),ends[0],'p1.end()',ends[1],sibling,request],
+    [...source.slice(0,-1),sibling,'p1.end()',...ends,request],
+    [...source,...ends,sibling,'proof_2.end()',request],
+    [...source,...ends,sibling,"proof_2.rewrite(ada.close(p1, 'private'))"],
+    [...source,...ends,sibling,'proof_2.rewrite(ada.use(p1, other()))']
+  ]) reject(body(...lines),0,true,'65');
+});
+
+test('v65 requires exact sibling selections and a main theory on their shared parent',()=>{
+  const sample=[
+    '# Theory Target',
+    'proof_0_1 = ada.argument(imported_2)', "proof_0_1.restate('[P[a]]')", 'proof_0_1.end()',
+    'proof_0_2 = ada.argument(imported_2)', "proof_0_2.restate('[Q[a]]')", 'proof_0_2.end()',
+    "theory = ada.argument(imported_1, name='Target', theme='theory', auto_declare=True)",
+    'theory.rewrite(ada.close(proof_0_1))','theory.rewrite(ada.close(proof_0_2))', finish
+  ].join('\n');
+  assert.equal(validateReplay(sample,2,true,'65'),sample);
+  const asImport=sample.slice(0,-finish.length).replace(/^theory\b/gm,'imported_3');
+  assert.equal(validateReplay(asImport,2,false,'65'),asImport);
+  assert.equal(replayParent(asImport),1);
+  const next=sample.replaceAll('imported_2','imported_3');
+  assert.equal(validateReplay(next,3,true,'65',replayParent(asImport)),next);
+  reject(next.replace('imported_1','imported_2'),3,true,'65',replayParent(asImport));
+  reject(sample,2,true,'64');
+  reject(sample,1,true,'65');
+  reject(sample,2,false,'65');
+  for(const [old,value] of [
+    ['imported_2','imported_1'], ['imported_1','imported_2'], ['restate','assume'],
+    ["'[P[a]]'",'other()'], ['proof_0_1.end()', "proof_0_1.end('private')"],
+    ['proof_0_1.end()', "proof_0_1.end()\nimported_2.assume('unsafe')"],
+    ['proof_0_2.end()', 'proof_0_1.end()'], ['ada.close(proof_0_1)', 'ada.close(proof_0_3)']
+  ]) reject(sample.replace(old,value),2,true,'65');
+});
+
 test('v63 preserves an explicit empty assumption without counting it as a deduction',()=>{
   const open="proof_3 = ada.argument(theory, theme='fitch', auto_declare=True)";
   const result="proof_3.restate('[P[a]]')";
@@ -154,7 +205,7 @@ test('v63 raw transcripts with adjacent empty blocks do not declare names',()=>{
 test('v57 and later permit the omitted input constant only among application inputs', () => {
   const replay=body("theory.conclude('rule', 'x', ada.N, 'y', ada.N, 'z')",
     "theory._apply('rule', ada.N, 'y', full_only=True, outputs=('w',))");
-  for (const kernel of ['57','58','59','60','61','62','63','64']) assert.equal(validateReplay(replay,0,true,kernel),replay);
+  for (const kernel of ['57','58','59','60','61','62','63','64','65']) assert.equal(validateReplay(replay,0,true,kernel),replay);
   assert.equal(countDeductions(replay),2);
   for (const kernel of ['53','54','55']) reject(replay,0,true,kernel);
   for (const bad of [
@@ -162,7 +213,7 @@ test('v57 and later permit the omitted input constant only among application inp
     "theory.conclude('rule', ada.N())", "theory.conclude('rule', ada.N.extra)",
     "theory.conclude('rule', adaXN)", "theory.conclude('rule', ada.other)",
     "theory._apply('rule', full_only=True, outputs=(ada.N,))"
-  ]) for (const kernel of ['57','58','59','60','61','62','63','64']) reject(body(bad),0,true,kernel);
+  ]) for (const kernel of ['57','58','59','60','61','62','63','64','65']) reject(body(bad),0,true,kernel);
 });
 
 test('v60 validates the complete selection list and counts a mixed rewrite once',()=>{
@@ -174,7 +225,7 @@ test('v60 validates the complete selection list and counts a mixed rewrite once'
     "proof_1.rewrite(ada.use(':[P[a]]'), ada.use(':[Q[a]]', take=(1,), full_only=True, outputs=('private',)))",
     "proof_1.end()", "theory.conclude(proof_1)"
   );
-  for(const kernel of ['60','61','62','63','64'])assert.equal(validateReplay(text,0,true,kernel),text);
+  for(const kernel of ['60','61','62','63','64','65'])assert.equal(validateReplay(text,0,true,kernel),text);
   assert.equal(countDeductions(text),2);
   assert.deepEqual(countFormulators(text),{formulators:4,theoremFormulators:0});
   for (const kernel of ['53','54','55','57','58','59']) reject(text,0,true,kernel);
@@ -191,7 +242,7 @@ test('v60 deduce reads one replacement statement per use and counts the combined
     "proof_1.deduce(ada.use('[x]:[w][R[x][w]]', keep=(1,)))",
     "proof_1.end()", "theory.conclude(proof_1)"
   );
-  for(const kernel of ['60','61','62','63','64'])assert.equal(validateReplay(text,0,true,kernel),text);
+  for(const kernel of ['60','61','62','63','64','65'])assert.equal(validateReplay(text,0,true,kernel),text);
   assert.equal(countDeductions(text),3);
   assert.deepEqual(countFormulators(text),{formulators:5,theoremFormulators:0});
   for (const kernel of ['53','54','55','57','58','59']) reject(text,0,true,kernel);

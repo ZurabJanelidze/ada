@@ -36,10 +36,12 @@ def _restore_editor_replay(snapshot, imports, base, *, modules_only=False):
     # a Python body, whereas the language view groups rows by source file.
     for index in range(len(bodies), 0, -1):
         body = bodies[index-1]
+        if _SECTIONS and isinstance(body, str):
+            body = _section_replay_header(body, index, base)
         if not isinstance(body, str) or not body.startswith('imported_'+str(index)+' = ada.argument('):
             raise ValueError('Missing Python replay.')
         base._python_import_steps = body.partition('\n')[2]
-        base = base._parent
+        base = getattr(base, '_section_source', base._parent)
     # A publication stores the checked modules without private display rows.
     # Only opening the explicit language views needs those extra renderings.
     if modules_only and not any(k in snapshot for k in ('editorReplay', 'languageImports', 'languageEdits')):

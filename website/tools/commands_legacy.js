@@ -55,7 +55,7 @@ const commandLegacy={title:'Legacy syntax',items:[
    'An alternative ASCII inference arrow. The same condition and result can be written “If P(a) then Q(a)”.',
    'P(a) => Q(a)','arrow implication conditional'],
   ['# · comment',
-   'A line starting with # can supply printed commentary. Press Tab to begin a prose line in Source. The # sign still marks section headings and can force prose in Notebook.',
+   'A line starting with # can supply printed commentary. Press Tab to begin a prose line in Source. To open an argument in a named theory use Section (Title). or Subsection (Title). without a comment prefix.',
    '# We now reverse the arrow.','hash prose note'],
   ['// · source note',
    'A plain double-slash note normally stays out of the printed manuscript. A marked {{…}} expression can make the note visible in exports. Use Tab for ordinary printed prose. The // @rule directive has its own function.',
@@ -63,11 +63,11 @@ const commandLegacy={title:'Legacy syntax',items:[
   ['Cluster',
    'Use Section for this heading. When a file opens, the editor updates the spelling of complete markers.',
    '# Cluster (Reversal):','heading section'],
-  ['End Cluster','Close a section explicitly. The current spelling is “# End Section”.',
+  ['End Cluster','Close a section explicitly. Write “End Section.”',
    '# End Cluster','heading section'],
   ['Subcluster',
-   'Use Subsection for this heading. The contents stay in the same mathematical scope.',
+   'Use Subsection (Title). inside a section.',
    '## Subcluster (The return trip):','heading subsection'],
-  ['End Subcluster','Close a subsection explicitly. The current spelling is “# End Subsection”.',
+  ['End Subcluster','Close a subsection explicitly. Write “End Subsection.”',
    '## End Subcluster','heading subsection']
 ]};

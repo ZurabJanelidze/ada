@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#fff8fb">
-<meta name="description" content="Explore the [ADA] v64 kernel. Test brackets and pins, compare simultaneous and successive deductions, read replacement badges and prove a witness rule.">
+<meta name="description" content="Explore the [ADA] v65 kernel. Test brackets and pins, extract a theorem from a nested argument and prove a witness rule.">
 <title>The [ADA] kernel · Mathematical Theory Lab</title>
 <link rel="stylesheet" href="assets/site.css?v=15">
 <link rel="stylesheet" href="assets/wordmark.css">
@@ -57,7 +57,7 @@
 </aside>
 <article id="kernel" tabindex="-1">
   <header class="kernelIntro">
-    <p class="partLabel">Mathematical Theory Lab <span>Version 64</span></p>
+    <p class="partLabel">Mathematical Theory Lab <span>Version 65</span></p>
     <h1>The <span class="wordmark"><span>[</span>ADA<span>]</span></span> kernel</h1>
     <p class="introText">How does a line of square brackets and letters become a step in a mathematical proof?</p>
     <p>[ADA] stands for <em>Assembler of Deductive Arguments</em>. A mathematical proof starts with what we are given and explains why we can draw a conclusion. The part of [ADA] that checks whether each step is allowed is called the <dfn id="term-kernel" title="kernel">kernel</dfn>. A step in which we draw a justified conclusion is called a <dfn id="term-deduction" title="deduction">deduction</dfn>. A proof search program tries to find a sequence of such steps. The kernel checks a proposed step by the same rules whether a person or a program supplied it.</p>
@@ -540,6 +540,19 @@ second = ada.argument(theory)
 second.rewrite(ada.close(first))
 assert second.end() == '[:]'</code></pre>
     <p>Here <code>second.conclude(first)</code> gives the same result as the rewrite. In Notebook, write <code>By Argument 1.1, [:].</code> if the first argument is numbered 1.1. To use its result as an inference, ask for application as well. Citing a theorem that states the same fact is a separate operation.</p>
+    <h3>What happens when we extract a nested result?</h3>
+    <p>From kernel 65, <dfn id="term-extraction" title="extraction">extraction</dfn> lets a later argument use a completed result inside another branch. Trace the two branches back to their common parent. Keep its vocabulary fixed. Each section crossed on the way out contributes all the assumptions in force when its child opened, including assumptions the proof never used.</p>
+    <pre><code>theory = ada.argument()
+theory.assume('P[]', 'Q[]', 'a')
+section = ada.argument(theory)
+section.assume('P[a]', 'Q[a]')
+result = ada.argument(section)
+result.restate('P[a]')
+result.end()
+
+reader = ada.argument(theory)
+assert reader.extract(result) == '[[P[a]][Q[a]]:[P[a]]]'</code></pre>
+    <p>Here <code>reader</code> receives an inference. Applying it requires evidence for both <code>P[a]</code> and <code>Q[a]</code>. If a section declares a parameter, specialise it when applying the inference. Names produced by deductions remain outputs. The selected argument must have finished before the receiving branch opened.</p>
     <h3>Why restore the names of witnesses?</h3>
     <p>Fix the binary formulator <code>R[][]</code> and suppose we have <code>[x]:[y][R[x][y]]</code>. For any input this rule offers one new name related to it. Open a child with the parameter <code>u</code>. Apply the rule at <code>u</code> to obtain <code>[v][R[u][v]]</code>. The name <code>v</code> is now available. Supply it to the rule to obtain <code>[w][R[v][w]]</code>.</p>
     <p>Select only <code>R[u][v]</code> and <code>R[v][w]</code>. The first fact needs a declaration of <code>v</code>. The second uses that same <code>v</code> and also needs <code>w</code>. The kernel restores the two declarations, in that order. The parent receives</p>

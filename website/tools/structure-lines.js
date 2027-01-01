@@ -12,7 +12,8 @@ function structureLayout(meta,plan){
      if(r.hidden||r.cluster||/^(?: *\t|\s*(?:#|\/\/|This\s+means\s+that\b|$))/i.test(r.line.text))continue;
      // A declaration with no uses still counts. A title alone is not a
      // manuscript on which to award a positive theory badge.
-     if(!['theory','argument','inherit','proof','prooflink','qed'].includes(r.cmd))content=true;
+     if(!['theory','argument','inherit','proof','prooflink','qed',
+          'section','subsection','end section','end subsection','extract from theory'].includes(r.cmd))content=true;
      if(r.cmd==='proof'&&!r.argumentBody?.closed&&meta[r.end]?.cmd!=='qed')incomplete=true;
      lines[i]={at:r.waiting?-1:cell.at};
      continue
@@ -56,7 +57,7 @@ function structureJoin(values){
  return result||'?'
 }
 
-function structureReport(layout,rawRows,kernel,graded=['60','61','62','63','64'].includes(kernel)){
+function structureReport(layout,rawRows,kernel,graded=['60','61','62','63','64','65'].includes(kernel)){
  let incomplete=layout.incomplete||rawRows.length!==layout.count;
  let completeRanges=true;
  function stage(k,insideStep=false){
@@ -107,7 +108,7 @@ function structureReport(layout,rawRows,kernel,graded=['60','61','62','63','64']
    if(!['ok','note'].includes(row.status))return;
    // Headers and links check scope and attachment. The actual proof commands
    // (including the QED) carry their own positive or negative inspections.
-   if(['proof','prooflink'].includes(row.kind))return null;
+   if(['proof','prooflink','section','subsection','end section','end subsection','extract from theory'].includes(row.kind))return null;
    return row
  });
  if(graded){

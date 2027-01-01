@@ -1,7 +1,7 @@
 // The browser can reuse the stored ZIP only when the entire public import
 // plan matches. Read the fixed format produced by zip.mjs, never arbitrary
 // archives, filenames, runtimes or Python supplied with an import request.
-import {validateReplay} from './replay.mjs';
+import {replayParent,validateReplay} from './replay.mjs';
 
 // The hosted serializer emits this fixed line before each public theorem
 // that serves as a premise. It has no role in deciding what is trusted.
@@ -12,7 +12,7 @@ function ensure(ok) {
 }
 
 const loader = '\nada.notebook(printing=__name__ == "__main__", mode="console")\n\n';
-function importedBody(source, index, last, kernel) {
+function importedBody(source, index, last, kernel, previous) {
   const marker=source.indexOf(loader);
   ensure(marker>=0);
   const root='imported_'+(index+1);
@@ -24,7 +24,8 @@ function importedBody(source, index, last, kernel) {
   }
   // Each module in this archive has the same parent and position as in
   // the requested chain. A standalone module from another chain is unsafe.
-  validateReplay(body,index,last,kernel);
+  const sourceParent=kernel==='65'&&index>=2 ? replayParent(previous) : undefined;
+  validateReplay(body,index,last,kernel,sourceParent);
   // Editorial comments can contain the exporter's own section delimiters.
   // Keep the disclosure on every inherited premise through later exports.
   body=body.replace(/^# .*$/gm,line=>!last&&line===premiseMarker?line:'').trim();
@@ -37,8 +38,10 @@ function importedBody(source, index, last, kernel) {
     body=body.replace(/'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"|\btheory\b/g,
       word=>word==='theory'?root:word);
   }
-  ensure(body.startsWith(root+' = ada.argument(')&&!body.includes('\n'+root+'.end('));
-  return validateReplay(body,index,false,kernel);
+  const sibling=kernel==='65'&&index>=2&&body.startsWith('proof_0_')&&
+    body.includes('\n'+root+' = ada.argument(imported_'+sourceParent+', ');
+  ensure((sibling||body.startsWith(root+' = ada.argument('))&&!body.includes('\n'+root+'.end('));
+  return validateReplay(body,index,false,kernel,sourceParent);
 }
 
 // Reconstruct the gzip wrapper used in zip.mjs. The stream verifies both
@@ -73,7 +76,7 @@ export async function importedPython(bytes, count, kernel) {
     else {
       ensure(name.endsWith('.py')&&name!=='ada.py'&&name!=='ADA_Boolean.py');
       const source=await inflate(bytes,pos,start,end);
-      result.push(importedBody(source,i-1,i===count,kernel));
+      result.push(importedBody(source,i-1,i===count,kernel,result.at(-1)));
     }
     pos=end;
   }

@@ -427,7 +427,7 @@ function leoReasonCommand(reason,body,group,rows,implicit=false){
  // An argument heading names its exported statement. A bare citation can
  // repeat that statement or use it as a rule. “Applying” always means the latter.
  const localApplication=!supplied&&!evidence&&!apply&&!repeated&&/^(?:by|from|using|via|since|because)\b/i.test(lead)&&
-   (/^Argument\s+\d/i.test(ref)||leoTitleIndexes.get(rows)?.arguments.has(citationKey(ref.replace(/^\((.*)\)$/,'$1')))||
+   (/^Argument\s+(?:[A-Z]+\d*\.)?\d/i.test(ref)||leoTitleIndexes.get(rows)?.arguments.has(citationKey(ref.replace(/^\((.*)\)$/,'$1')))||
     fact&&leoLocalRule(group,ref,body));
  if(!supplied&&!evidence&&(repeated||!apply&&!localApplication&&(fact||literal||(implicit||/^from\b/i.test(lead))&&sources.length>1))){
    return result('citation',restatement,ref,sources,restatement)

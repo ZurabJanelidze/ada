@@ -216,7 +216,7 @@ function searchObservationNumbers(rows){
 // A disabled Tess lane follows the displayed default until a compatible kernel is active.
 function fitEngineToKernel(picker,preferred,fallback){
  const tess=picker.querySelector('option[value=tess]');
- tess.disabled=!['60','61','62','63','64'].includes(kernelVersion);
+ tess.disabled=!['60','61','62','63','64','65'].includes(kernelVersion);
  tess.title=tess.disabled?'Select v60 or later in Proof to use Tess.':'Simultaneous rewriting';
  picker.value=preferred;
  if(picker.selectedIndex<0||picker.selectedOptions[0].disabled)picker.value=fallback

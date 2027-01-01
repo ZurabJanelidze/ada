@@ -9,7 +9,7 @@ def install(html):
     html = install_replay(html)
     # An editor snapshot can now also supply a publication's Python modules.
     # The publisher binds v54 separately, even though v53 uses the same names.
-    html = once(html, "family=ada.__version__ if getattr(ada, '__version__', None) in ('55','57','58','59','60','61','62','63','64') else '53'",
+    html = once(html, "family=ada.__version__ if getattr(ada, '__version__', None) in ('55','57','58','59','60','61','62','63','64','65') else '53'",
                 "family=getattr(ada, '__version__', '53')")
     # A clash is a source warning. Derive it from the same public names as
     # the editor's vocabulary, without changing the publication checker.
@@ -17,7 +17,8 @@ def install(html):
     html = once(html, """                for token in _ambient_formulators(value):
                     imported_names.setdefault(str(token), title)
 """, '')
-    html = once(html, '    imported_names = dict(origins)\n', '')
+    # The editor derives imported_names below from the remaining public origins.
+    html = once(html, '    imported_names = dict(origins)\n', '    imported_names = {}\n')
     html = once(html, """        origins, imported_names, history = (saved_options[k] for k in ('origins','imported_names','history'))""",
                 """        origins, history = saved_options['origins'], saved_options['history']""")
     marker = '    options = dict(base=base,B=B,imported=refs,named=named,origins=origins,history=history,imported_names=imported_names)'

@@ -617,5 +617,10 @@ def install(html, once, *, goals=True, kernel=KERNELS[-1]):
     if int(kernel) >= 64:
         from earlier_closure import install as earlier_closure
         code = earlier_closure(code, once)
+    if int(kernel) >= 65:
+        from section_scopes import install as install_sections
+        code = install_sections(code, once)
+        from section_dependencies import install as section_dependencies
+        code = section_dependencies(code, once)
     compile(code, 'ada_editor_engine.py', 'exec')
     return before + tag + code + '</script>' + after

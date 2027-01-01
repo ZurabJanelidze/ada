@@ -426,7 +426,7 @@ test('v60 shared display combines the maximal domain and weakest injection with 
 
 test('the badge format and the selected kernel are independent, and both round-trip',async t=>{
   const {send,add,publish}=await fixture(t);
-  for(const kernel of ['53','54','55','57','58','59','60','61','62','63','64']){
+  for(const kernel of ['53','54','55','57','58','59','60','61','62','63','64','65']){
     const report={structure:'S',saturationVersion:60,saturationKernel:kernel,saturationBadge:'S0I0',adaGenerated:false,
       structureLines:[{value:'S',saturationBadge:'S0I0'},{value:'S',saturationBadge:'S0I0'},null,
         {value:'S',saturationBadge:'S0I0'}]};

@@ -143,6 +143,26 @@ test('public premises are identified in the ZIP and remain labelled when a desce
   }
 });
 
+test('browser lookup follows the common parent of successive v65 extractions',async()=>{
+  const list=['base','source','first','second'].map(publicationId=>({
+    inherited:true,publicationId,source:'Theory ('+publicationId+').'
+  }));
+  const header=(n,p)=>'imported_'+n+' = ada.argument(imported_'+p+", theme='theory', auto_declare=True)";
+  const pick=n=>['proof_0_1 = ada.argument(imported_'+(n-1)+')',
+    "proof_0_1.restate('[P[theory]]')",'proof_0_1.end()',header(n,1),
+    'imported_'+n+'.rewrite(ada.close(proof_0_1))'].join('\n');
+  const pythonImports=[parent,header(2,1),pick(3),pick(4)];
+  const data={kernel:'65',version:versions['65'],pythonImports,
+    chain:list.map(i=>({id:i.publicationId,manuscriptHash:digest(i.source)}))};
+  const lookup=runInNewContext(script,{crypto,TextEncoder,AbortController,setTimeout,clearTimeout,
+    window:{adaCheckerVersions:versions},fetch:async()=>Response.json(data)});
+  assert.deepEqual(await lookup(list,'65'),pythonImports);
+  pythonImports[3]=pick(4).replace(header(4,1),header(4,2));
+  assert.equal(await lookup(list,'65'),null);
+  pythonImports[3]=pick(4).replace('argument(imported_3)','argument(imported_2)');
+  assert.equal(await lookup(list,'65'),null);
+});
+
 test('stale or damaged archive data cannot supply modules',async t=>{
   const {db,fetch}=await fixture(t);
   assert.equal(await storedPython(db,'second','incorrect-digest'),null);

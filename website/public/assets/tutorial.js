@@ -471,7 +471,7 @@ guide.innerHTML=`
       ${rawCode(master?window.adaProjectLessons[0].before+'\n'+window.adaProjectLessons[0].solution:lessons[0].before+'\n'+lessons[0].solution)}
       <p>A formulator is a pattern. <code>a</code> is a name, <code>Warm()</code> takes one input and <code>Route(,)</code> takes two. Fill each slot to get an expression. Declaring a pattern fixes it for the rest of the theory.</p>
       <p><b>Axiom</b> states an assumption. <b>Definition</b> can introduce an equivalence with <code>iff</code>. <b>Conjecture</b> records an open question. A <b>Theorem</b>, <b>Lemma</b>, <b>Proposition</b> or <b>Corollary</b> carries a proof.</p>
-      <p>Organise longer manuscripts with <code># Section (Title):</code> and <code>## Subsection (Title):</code>.</p>
+      <p>In the v65 editor, use a named theory with <code>Section (Title).</code> and <code>Subsection (Title).</code> Each opens a scope for local assumptions. These practice exercises use the earlier numbered theory format.</p>
     </details>
     <details><summary>Write and cite a proof</summary>
       <p>Put the proof below its claim. Keep steps in one paragraph or write a sentence per line. Use a full stop at the end of each step.</p>

@@ -36,8 +36,8 @@ const reader=asset=>{
 
 test('publication and private receipts read explicit rules under the selected kernel',async()=>{
  const verify=reader('reader-model');
- for(const kernel of ['53','63','64']){
-   const explicit=kernel==='64';
+ for(const kernel of ['53','63','64','65']){
+   const explicit=Number(kernel)>=64;
    const proof='Proof. Assume P(p). Then P(p) by citation. QED.';
    const expected=explicit?'Conclude !citation P(p)':'Prove P(p) by using citation';
    const model=await verify(proof,'leo',{},kernel);

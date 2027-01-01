@@ -5,7 +5,7 @@ const assert=(ok,message)=>{if(!ok)throw Error(message)};
 const idle=()=>q('#stopCompute')?.disabled;
 await until(()=>q('.cm-content')&&idle()&&!q('#editorSplash'),30000);
 for(const id of ['autoRecheck','insertSteps'])if(q('#'+id).getAttribute('aria-checked')==='true')q('#'+id).click();
-assert(q('#proofKernel').value==='64','Expected the v64 kernel');
+assert(q('#proofKernel').value==='65','Expected the v65 kernel');
 const cm=q('.cm-content'),view=cm.cmView?.view||cm.cmView?.rootView?.view||cm.cmTile?.root?.view;
 const mode=q('#languageMode'),upload=q('#upload'),files=new DataTransfer();
 const show=name=>{mode.value=name;mode.dispatchEvent(new Event('change'))};

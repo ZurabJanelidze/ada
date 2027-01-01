@@ -161,7 +161,7 @@ function parseManuscript(body, imports, displays, withProofs, {ancestors, scans,
     }
     const rows=needsImports?scanDeclarations(body):local,nums=displayNumbering(rows),statements=[];
     for(const [i,r] of rows.entries()){
-      if(r.hidden||r.depth||r.paragraph||r.announcement||!r.line.text.trim()||isComment(r.line.text)||
+      if(r.hidden||r.depth||r.paragraph||r.announcement||r.sectionBoundary||!r.line.text.trim()||isComment(r.line.text)||
          intuition.test(r.line.text)||r.cmd==='proof'||r.cmd==='prooflink'||isSearch(r.cmd))continue;
       const kind=resultKind(r),claim=proofClaim(r);
       const body=citationBody(r);
@@ -191,7 +191,7 @@ function parseManuscript(body, imports, displays, withProofs, {ancestors, scans,
       });
       if(r.stamp)addresses.set(r.n,r.stamp);
       statements.push({kind,claim,stamp:r.stamp,visible:nums.stamp(r),
-        number:r.heading?.number||r.stamp,name:r.name,text});
+        number:r.sectionNumber??(r.heading?.number||r.stamp),name:r.name,text});
     }
     return statements;
   }
@@ -201,6 +201,7 @@ function parseManuscript(body, imports, displays, withProofs, {ancestors, scans,
   function importedRow(r){
     const {cmd,n,stamp,name,depth,hidden,waiting,line,clean,reserved,paragraph,cluster,root,end}=r;
     return {cmd,n,stamp,name,depth,hidden,waiting,line,clean,reserved,root,end,
+      sectionTheory:r.sectionTheory,sectionNumber:r.sectionNumber,sectionLabel:r.sectionLabel,sectionPath:r.sectionPath,
       paragraph:paragraph&&{start:paragraph.start,stamp:paragraph.stamp,attached:paragraph.attached},
       cluster:cluster&&{kind:cluster.kind}};
   }

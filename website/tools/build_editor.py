@@ -616,9 +616,9 @@ def build(editor, theories, output):
     boot = "<script>startADAEditor(ADAEditorModules)</script>"
     html = replace_once(html, boot, f'<script type="application/json" id="library-editions">{data}</script>\n'
                         f'<script src="../assets/checker-version.js?v=26"></script>\n'
-                        f'<script src="../assets/contexts.js?v=35"></script>\n'
-                        f'<script src="../assets/edition-stats.js?v=27"></script>\n'
-                        f'<script src="../assets/cloud-editor.js?v=60"></script>\n{boot}')
+                        f'<script src="../assets/contexts.js?v=36"></script>\n'
+                        f'<script src="../assets/edition-stats.js?v=28"></script>\n'
+                        f'<script src="../assets/cloud-editor.js?v=61"></script>\n{boot}')
     hosted = output.resolve() == (SITE / "public/editor/index.html").resolve()
     html = style_pdf(style_latex(html, replace_once), replace_once, hosted=hosted)
     output.parent.mkdir(parents=True, exist_ok=True)

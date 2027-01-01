@@ -83,7 +83,7 @@ def workspace(html):
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' blob: data:; worker-src blob:; connect-src blob: data:; style-src 'unsafe-inline' data: blob:; img-src data: blob:; font-src data: blob:; frame-src 'self' file: blob:; media-src data: blob:; form-action 'none'; base-uri 'none'">""")
     html = once(html, 'const examples=[', r"""const examples=[
  {title:'Transitivity',desc:'Use Find proof to derive the last statement from the three axioms.',
- source:'Theory 1 (Transitivity).\nFormulators 1.1. R(,), a, b, c.\nAxiom 1.2 (Transitivity). For any x, y, z, if R(x,y) and R(y,z) then R(x,z).\nAxiom 1.3. R(a,b).\nAxiom 1.4. R(b,c).\nTheorem 1.5. R(a,c).'},""")
+ source:'Theory (Transitivity).\nFormulators 1. R(,), a, b, c.\nAxiom 2 (Transitivity). For any x, y, z, if R(x,y) and R(y,z) then R(x,z).\nAxiom 3. R(a,b).\nAxiom 4. R(b,c).\nTheorem 5. R(a,c).'},""")
     # All other editor declarations remain synchronous after the initial read.
     html = once(html, '"use strict";function startADAEditor(', '"use strict";async function startADAEditor(')
     html = once(html, 'try{startADAEditor(ADAEditorModules)}catch(error){',

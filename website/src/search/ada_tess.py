@@ -24,7 +24,7 @@ from ada_search import (
 def propose(trial, request, hints, row, budget, *, similar, pattern, max_depth,
             max_attempts, record_alternate=None, nearby=(), advice=None):
     """Plan the whole goal within one clock, including any local assumptions."""
-    if (getattr(ada, '__version__', None) not in ('60', '61', '62', '63', '64') or budget <= 0 or max_depth < 1
+    if (getattr(ada, '__version__', None) not in ('60', '61', '62', '63', '64', '65') or budget <= 0 or max_depth < 1
             or max_attempts < 1 or not _eligible_goal(trial, request)):
         return None
     if hints or similar or pattern is not None:

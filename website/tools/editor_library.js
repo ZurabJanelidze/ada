@@ -86,6 +86,30 @@ function inheritedRemoval(list,item){
  return removed
 }
 
+function extractionOption(item,list,detail){
+ if(kernelVersion!=='65'||list.at(-1)!==item||list.length<2||item.branch||item.python)return;
+ const doc=editor.state.doc,rows=structure(doc).rows;
+ const roots=rows.filter(r=>r.cmd==='theory'&&!r.depth&&!r.hidden);
+ if(roots.length!==1||!roots[0].sectionTheory)return;
+ const root=roots[0];
+ const directive=rows.find(r=>r.cmd==='extract from theory');
+ if(directive){
+   if(directive.sectionCommand==='Extract from Theory '+item.alias)
+     detail.append(el('small','muted','Used by extraction. Supply its local assumptions when citing a result.'));
+   return
+ }
+ if(rows.some(r=>r.cmd==='inherit')||!item.parents?.includes(list.at(-2).alias))return;
+ const action=button('Use by extraction','layers',()=>{
+   if(editor.state.doc!==doc||importList()!==list||!dialog.open)return;
+   const from=root.line.to;
+   closeDialog();
+   editor.dispatch({changes:{from,insert:'\nExtract from Theory '+item.alias+'.'}});
+   blink('Cite results with '+item.alias+'. Their local axioms now require evidence.')
+ });
+ action.title='Keep '+list.at(-2).title+' as the parent. Cite '+item.title+' with its assumptions and parameters.';
+ detail.append(action)
+}
+
 function openInherited(){
  if(!inheritedItems().length){pickParent();return}
  const owner=active,catalogue=offlineLibrary?null:publishedEditions(undefined,true);
@@ -105,6 +129,7 @@ function openInherited(){
      const parents=parentCopies(item).map(x=>x.title);
      detail.append(el('strong','',item.title),el('div','muted',[item.filename,
        parents.length?'Inherits '+parents.join(', '):'',item.cover?.author].filter(Boolean).join(' · ')));
+     extractionOption(item,list,detail);
      const save=button('Download','download',()=>downloadParent(item));
      save.title='Download an editable copy with its dependencies';
      const update=button('Change edition','layers',()=>{closeDialog();pickParent(item.alias)});
@@ -982,7 +1007,7 @@ async function startLibraryEditor(){
      const key=libraryRoute.get('example');
      if(key)incoming=await manualExample(key);
      if(!incoming){
-       incoming={title:'Untitled theory',displays:newNotebookSettings(),source:'Theory 1 (Untitled theory).\n'};
+       incoming={title:'Untitled theory',displays:newNotebookSettings(),source:'Theory (Untitled theory).\n'};
        if(key)blink('Reopen the example from the manual or open its saved .ada file.')
      }
    }else{

@@ -19,6 +19,16 @@ test('domain size and restriction can attain their maxima on different lines',()
   assert.equal(report(rows.reverse()).saturationBadge,'S12I2');
 });
 
+test('checked v65 scope commands have no replacements and preserve the manuscript grade',()=>{
+  const headers=['extract from theory','section','subsection','end subsection','end section'];
+  const rows=headers.map(kind=>({kind,status:'ok'}));
+  assert.equal(report([...rows,row([2,1])],'65').saturationBadge,'S2I1');
+  assert.equal(report([...rows,row([2,1]),{kind:'section',status:'error'}],'65').saturationBadge,null);
+  const layout=structureLayout(headers.map(cmd=>({cmd,line:{text:cmd}})),
+    {lines:headers,map:headers.map((_,at)=>({at}))});
+  assert.equal(layout.content,false);
+});
+
 test('I qualifiers survive an unsaturated expression or replacement',()=>{
   for(const extra of [{expressionStructure:{saturated:false}},{saturation:['empty slot']},
                       {expressionStructure:{uniform:false,saturated:false}}]){
@@ -74,7 +84,7 @@ test('new readings are independent of kernel version and legacy fields remain re
   assert.equal(current.saturationBadge,'S2');
   assert.equal(current.standard,undefined);
   assert.equal(current.freeSlots,undefined);
-  for(const kernel of ['53','54','55','57','58','59','60','61','62','63','64']){
+  for(const kernel of ['53','54','55','57','58','59','60','61','62','63','64','65']){
     const latest=structureReport({lines:[{at:0}],content:true,count:1},rows,kernel,true);
     assert.equal(latest.saturationBadge,'S2');
     assert.equal(latest.saturationKernel,kernel);

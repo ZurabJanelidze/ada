@@ -27,8 +27,15 @@ def module_bodies(code, lines, numbers, *, count, boolean, headings):
     if boolean or 'import ADA_Boolean\n' in prefix:
         raise ValueError('Unexpected Boolean runtime in Python replay.')
     bodies = []
+    parent = 0
     for index, block in enumerate(imports, 1):
-        if not block.startswith(f'imported_{index} = ada.argument('):
+        header = f'imported_{index} = ada.argument('
+        if block.startswith(header):
+            parent = index - 1
+        # Consecutive extractions advance the archive, but each new
+        # receiver opens under the same logical parent as its source.
+        elif not (parent and block.startswith('proof_0_1 = ada.argument(imported_' + str(index-1) + ')\n')
+                  and '\n' + header + 'imported_' + str(parent) + ', ' in block):
             raise ValueError('Invalid import order in Python replay.')
         bodies.append(block.strip())
 

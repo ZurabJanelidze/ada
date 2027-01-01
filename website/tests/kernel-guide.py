@@ -4,7 +4,7 @@ from pathlib import Path
 from unittest import TestCase, main
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src/editor"))
-import ada_v64 as ada
+import ada_v65 as ada
 
 
 PQ = ("P[]", "Q[]")
@@ -18,6 +18,17 @@ class KernelGuide(TestCase):
 
     def same(self, actual, expected, fixed=()):
         self.assertTrue(ada.semanticEquivalence(actual, expected, fixed), (actual, expected))
+
+    def test_extraction_from_another_section(self):
+        theory = ada.argument()
+        theory.assume('P[]', 'Q[]', 'a')
+        section = ada.argument(theory)
+        section.assume('P[a]', 'Q[a]')
+        result = ada.argument(section)
+        result.restate('P[a]')
+        result.end()
+        reader = ada.argument(theory)
+        self.assertEqual(reader.extract(result), '[[P[a]][Q[a]]:[P[a]]]')
 
     def test_words_and_freshness(self):
         for word in ("", "[]", "[a]in[f[b]]", I):

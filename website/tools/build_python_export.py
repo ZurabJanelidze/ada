@@ -98,6 +98,11 @@ def build(editor_path=EDITOR, output_path=ASSET, *, kernel='53'):
     for scope, body in zip(snapshot['scopes'], bodies):
         base = _restore_import_scope(scope, base)
         base._python_import = body""")
+    if int(kernel) >= 65:
+        language = once(language, "    for scope, body in zip(snapshot['scopes'], bodies):",
+                        "    for index, (scope, body) in enumerate(zip(snapshot['scopes'], bodies), 1):")
+        language = once(language, '        base._python_import = body',
+                        '        base._python_import = _section_replay_header(body, index, base)')
     sources['ada_editor_engine.py'] = language
     # Use the same serializer and its closed-child registry immediately
     # after publish_context verifies the edition as an imported argument.

@@ -25,12 +25,12 @@ type('Assume nothing.');enter();type('Conclude nothing.');enter();
 assert(focused(5)&&/^\s*QED\.$/.test(field().textContent),'Expected the protected closing square');
 type('Theorem.');enter();
 await until(()=>action(6)==='State'&&action(2)==='Confirm');
-assert(focused(7)&&line(4)==='Conclude nothing.'&&line(5)==='QED.'&&line(6)==='Theorem 1.2.',
+assert(focused(7)&&line(4)==='Conclude nothing.'&&line(5)==='QED.'&&line(6)==='Theorem 2.',
        'An empty theorem must not consume QED');
 type('Theorem (Second).');enter();
 type('theorem.');enter();
 await until(()=>action(7)==='State'&&action(8)==='State');
-assert(line(7)==='Theorem (Second) 1.3.'&&line(8)==='theorem 1.4.','Missing theorem heading numbers');
+assert(line(7)==='Theorem (Second) 3.'&&line(8)==='theorem 4.','Missing theorem heading numbers');
 type('Argument (Echo).');enter();await until(()=>focused(10));
 type('\\+ Assume nothing. Conclude nothing. \\- Then [:].');
 // Enter after the square is clamped to the protected boundary.
@@ -55,7 +55,7 @@ verdict(12).click();
 options().find(b=>b.textContent.includes('(Echo)')).click();
 options().find(b=>b.textContent.includes('Raw')).click();
 await until(()=>idle()&&[9,12].every(n=>verdict(n)?.dataset.state==='confirmed'),30000);
-assert(line(12)==='Theorem (Echo) 1.6. [:].'&&line(13)==='Proof of Theorem 1.6 by Argument 1.5.',
+assert(line(12)==='Theorem (Echo) 6. [:].'&&line(13)==='Proof of Theorem 6 by Argument 5.',
        'State lost the label or selected the wrong argument');
 
 // A bracketed assertion remains raw ADA, even when begun on the square.

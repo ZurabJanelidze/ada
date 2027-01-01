@@ -53,7 +53,7 @@ await check();
 await verify('strict','----ccc');
 const saved=current(),outputs={};
 async function inspect(raw,total,valid,label,ids=['first']){
- const api=confirmationTest.api(),signal=new AbortController().signal,kernel='64';
+ const api=confirmationTest.api(),signal=new AbortController().signal,kernel='65';
  const model=await adaReadingModel(raw,ids,{signal}),plan=model.verification;
  const contexts=await api.getPublicationContexts(plan,signal,kernel);
  assert(contexts.length===ids.length,'Missing editor snapshot '+label);

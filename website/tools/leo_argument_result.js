@@ -209,7 +209,7 @@ function writeArgumentResult(request,results){
  const linked=heading.cmd==='proof'&&rows[heading.root]?.cmd==='theory';
  if(linked){
    if(target.root!==heading.root||!target.stamp||!heading.stamp)return;
-   insert=line.text.trimEnd()+' '+expression+'.\nProof of Theorem '+target.stamp+' by Argument '+heading.stamp+'.'
+   insert=line.text.trimEnd()+' '+expression+'.\nProof of Theorem '+publicNumber(target)+' by Argument '+publicNumber(heading)+'.'
  }else{
    const label=title.name?' ('+title.name+')':'';
    insert='\tTheorem'+label+'. '+expression+'.'

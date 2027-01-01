@@ -53,7 +53,7 @@ try{
   await open(sample);
   await wait(700);
   assert(preparations.length===0,'Opening a local file verified its imports');
-  const current=await replay('64');
+  const current=await replay('65');
   assert(preparations.length===1&&current?.gzip,'No shared background result');
   const language=get('languageMode');
   language.value='ada';language.dispatchEvent(new Event('change',{bubbles:true}));
@@ -76,7 +76,7 @@ try{
   }finally{HTMLAnchorElement.prototype.click=click}
   get('run').click();await until(idle,30000);
   await open(sample);
-  await replay('64');
+  await replay('65');
   assert(preparations.length===1,'Repeated analysis on an unchanged plan');
   const legacy=await replay('53',current);
   await replay('54');
@@ -88,15 +88,16 @@ try{
   const v61=await replay('61',v60);
   const v62=await replay('62',v61);
   const v63=await replay('63',v62);
-  await replay('64',v63);
+  const v64=await replay('64',v63);
+  await replay('65',v64);
   await open(sample.replace('"first"','"second"'));
-  await replay('64');
-  assert(preparations.length===13,'Changing edition with the same text must invalidate the cache');
+  await replay('65');
+  assert(preparations.length===14,'Changing edition with the same text must invalidate the cache');
   await open(sample.replace('Q(a). QED.', 'P(a). QED.'));
   get('run').click();await until(idle,30000);
   await until(()=>get('inheritanceStatus')?.textContent.includes('Earlier'));
   assert(!document.querySelector('#editor .proofBadge[data-state="confirmed"]'),'Invalid inheritance borrowed a verified plan');
-  assert(preparations.length===14,'Changed premises need a new check');
+  assert(preparations.length===15,'Changed premises need a new check');
   assert(aux.every(record=>record.candidates===1),'Auxiliary worker missed the shared analysis');
   return {kernels:checks.map(c=>c.kernel),reused:checks.map(c=>c.reused),independent:preparations.length,aux:aux.length}
 }finally{Worker.prototype.postMessage=post}

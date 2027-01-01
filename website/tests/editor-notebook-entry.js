@@ -47,7 +47,7 @@ mode('expressions');expect('expressions','\t{{R(a,b)}}.');
 type('an unusual expression');expect('expressions','\t{{an unusual expression}}');
 mode('auto');expect('comment','# an unusual expression');
 type('Reserve: () is an arrow');expect('sections','\tReserve: () is an arrow');
-type('Section Reversal');expect('sections','# Section (Reversal):');
+type('Section Reversal');expect('sections','Section (Reversal).');
 type('Theorem 2.3. S(a).');
 mode('expressions');expect('sections','Theorem 2.3. S(a).');
 mode('deductions');type('R(a,b).');expect('comment','# R(a,b).');

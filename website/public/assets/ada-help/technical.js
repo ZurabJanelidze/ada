@@ -97,7 +97,9 @@
   yield card('How do I choose between writing an axiom and proving a theorem?','Which statements need proof|Should I use Axiom or Theorem|Can I assume my goal as an axiom|Do axioms have proofs',
     'An axiom sets a starting assumption. A theorem asks for a deduction from the available assumptions and results. Making the desired result an axiom changes the theory.',tiles,'Here the square rule and the fact about ~a~ are assumptions. Rectangularity is the result we derive.');
   yield card('How do I write a section heading?','How do I add sections to a theory|How do I organize my proof into sections|What is section syntax|How do I insert a subsection',
-    'Give the heading a line of its own. Use ~# Section (Seed trays):~ and, one level below it, ~## Subsection (Observations):~.',sprout,'Section headings organise the text. They supply no assumptions, and inserting one does not close a subproof.');
+    'In a named v65 theory, give each heading a line of its own. Write ~Section (Seed trays).~ and then ~Subsection (Observations).~.',
+    manuscript('Theory (Greenhouse).','Section (Seed trays).','Subsection (Observations).','End Subsection.','End Section.'),
+    'An axiom or formulator introduced here stays local. Results used outside carry all assumptions from the scopes they leave.');
   yield card('How do I inherit an earlier theory in the same file?','How do I write Inherit Theory 1|Can I use one theory inside another|How do I reuse definitions in a second theory|How do I refer to the preceding theory',
     'Start a new numbered theory, then write ~Inherit Theory 1.~ The second theory can use the public results of the first.',unpack+'\nAppend these lines.\n'+manuscript('Theory 2 (New trays).','Inherit Theory 1.','Axiom 2.1. Ready(t).','Theorem 2.2. Warm(t).',forward,'Conclude Warm(t).','QED.'),'A named definition remains available in the new theory. Its private proof lines do not become your local assumptions.');
 

@@ -3,7 +3,7 @@
 import runtime from './runtime.json' with {type:'json'};
 import kernelSources from './kernel-sources.json' with {type:'json'};
 import {checkerVersion,reportKernel,supportedKernels} from './checker-versions.mjs';
-import {countDeductions,validateReplay} from './replay.mjs';
+import {countDeductions,replayParent,validateReplay} from './replay.mjs';
 import {premiseMarker} from './python-imports.mjs';
 import {makeZip} from './zip.mjs';
 
@@ -36,8 +36,10 @@ const loader = [
   'import ada'
 ];
 
-function theorySource(index, editions, names, body, kernel, premises) {
+function theorySource(index, editions, names, bodies, kernel, premises) {
   const main=index===editions.length-1;
+  const sourceParent=kernel==='65'&&index>=2 ? replayParent(bodies[index-1]) : undefined;
+  const body=validateReplay(bodies[index],index,main,kernel,sourceParent);
   const entry=editions[index];
   const description=premises.has(index)
     ? '# [ADA] uses marked published theorems as premises. Their proofs remain in the cited edition.'
@@ -47,10 +49,14 @@ function theorySource(index, editions, names, body, kernel, premises) {
   const source=['# -*- coding: utf-8 -*-','# '+line(entry.title)+' '+entry.version,
     description,'',...loader];
   if (index) {
+    // A v65 extraction can open the next theory on the common parent of
+    // the previous import. Both names then refer to the same parent object.
+    const parent=kernel==='65' ? replayParent(body) : index;
+    if (parent!==index)
+      source.push('from '+names[parent-1]+' import theory as imported_'+parent);
     source.push('from '+names[index-1]+' import theory as imported_'+index);
   }
-  source.push('ada.notebook(printing=__name__ == "__main__", mode="console")','',
-    validateReplay(body,index,main,kernel),'');
+  source.push('ada.notebook(printing=__name__ == "__main__", mode="console")','',body,'');
   if (!main) source.push('theory = imported_'+(index+1),'');
   return source.join('\n');
 }
@@ -101,7 +107,7 @@ export async function pythonArchive(editions, replay, boolean=false, kernel='53'
   for (let i=0;i<bodies.length-1;i++)
     if (typeof bodies[i]==='string' && bodies[i].includes('\n'+premiseMarker+'\n')) premises.add(i);
   for (let i=0;i<editions.length;i++) {
-    files.push(file(names[i]+'.py',theorySource(i,editions,names,bodies[i],kernel,premises)));
+    files.push(file(names[i]+'.py',theorySource(i,editions,names,bodies,kernel,premises)));
   }
   files.push(file('README.txt',instructions(editions,names,premises)));
   const bytes=await makeZip(files);

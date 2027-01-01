@@ -54,7 +54,7 @@ options().find(b=>b.textContent.includes('Leo')).click();
 await until(()=>idle()&&view.state.doc.lines===5,30000);
 await until(()=>idle()&&confirmed(),10000);
 const written=source(),claim=view.state.doc.line(4).text;
-assert(written.endsWith('\nProof of Theorem 1.2 by Argument 1.1.'),'Wrong proof link '+written);
+assert(written.endsWith('\nProof of Theorem 2 by Argument 1.'),'Wrong proof link '+written);
 assert(action(2)?.dataset.state==='confirmed'&&!q('.nbWarning'),'Unverified argument or theorem');
 const saved=await download();
 assert(saved.endsWith(written),'Saving changed the theorem or its proof');
@@ -68,10 +68,10 @@ await until(()=>action(6)?.textContent==='State');
 action(6).click();options().find(b=>b.textContent.includes('(Identity)')).click();
 options().find(b=>b.textContent.includes('Raw')).click();
 await until(()=>idle()&&action(6)?.dataset.state==='confirmed',30000);
-assert(confirmed()&&source().endsWith('Proof of Theorem 1.3 by Argument 1.1.'),'Reusing a proof lost its first or second link');
+assert(confirmed()&&source().endsWith('Proof of Theorem 3 by Argument 1.'),'Reusing a proof lost its first or second link');
 // Reopen with the long form on the second link, keeping the short form
 // on the first. Both must confirm from the same argument without search.
-const twice=source().replace('Theorem 1.3 by Argument','Theorem 1.3 is given by Argument');
+const twice=source().replace('Theorem 3 by Argument','Theorem 3 is given by Argument');
 await open('// @displays v1 {"writer":"leo","enabled":true,"entries":[]}\n'+twice);
 action(2).click();
 await until(()=>idle()&&confirmed()&&action(6)?.dataset.state==='confirmed',30000);
@@ -92,7 +92,7 @@ await until(()=>idle()&&confirmed(),30000);
 assert(budget.value==='0'&&source()===written,'Confirmation changed the manuscript or search budget');
 
 // A stale certificate cannot justify a different, independently provable theorem.
-const replacement='Theorem 1.2. For any a, we have a=a.';
+const replacement='Theorem 2. For any a, we have a=a.';
 await open(saved.replace(claim,replacement));
 assert(!confirmed()&&action(4)?.textContent==='Confirm','Changed theorem retained the old verdict or lost the link');
 action(4).click();

@@ -18,7 +18,7 @@ async function exercise(name){
  const fresh=name==='fresh',middle=name==='middle',n=fresh?2:middle?3:4;
  if(fresh){
    await until(()=>hit(1));
-   assert(source().startsWith('Theory 1 (Untitled theory).'),'Run this test with ?new=1')
+   assert(source().startsWith('Theory (Untitled theory).'),'Run this test with ?new=1')
  }else{
    change('source');
    const upload=q('#upload'),files=new DataTransfer();

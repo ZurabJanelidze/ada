@@ -31,17 +31,23 @@ class _PublicDependencies(_Dependencies):
             return used
 
 
-def _inherited_support(run, imported):
-    if not hasattr(run, '_support'):
+def _inherited_support(run, imported, arg):
+    # A sibling's unconditional facts are private to the sibling. Its
+    # extracted statements are registered by the section dependency trace.
+    sibling = getattr(arg, '_section_source', None)
+    if sibling is not None or not hasattr(run, '_support'):
         sources = {}
-        if run.base is not None:
+        base = sibling._parent if sibling is not None else run.base
+        if base is not None:
             for key, value in imported.items():
-                if isinstance(value, _Note):
+                if isinstance(value, _Note) or (sibling is not None and key.startswith(sibling._section_alias + '.')):
                     continue
                 for part in ada.components(value):
                     if part and not ada._isDeclarationToken(part):
-                        signature = ada._proof_signature(part, run.base._fixed_tokens)
+                        signature = ada._proof_signature(part, base._fixed_tokens)
                         sources.setdefault(signature, '@' + key)
+        if sibling is not None:
+            return sources
         run._support = sources
     return run._support
 
@@ -59,7 +65,7 @@ def install(html, *, standalone=False):
     marker = '            trace.blocks[arg] = trace._Scope(trace.blocks.get(parent), fixed)'
     html = once(html, marker, marker + """
             if parent is None:
-                trace.blocks[arg].inherited = _inherited_support(run, imported)""")
+                trace.blocks[arg].inherited = _inherited_support(run, imported, arg)""")
     html = once(html, "            if cached is None and (scope.facts or scope.names):",
                 "            if cached is None and (scope.facts or scope.names or scope.inherited):")
     html = once(html, """            cached = step.public_inputs = trace._order(used - producers)

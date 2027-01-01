@@ -73,7 +73,7 @@ def catalogue_reader(html):
                         if draft is not None and draft.get(number) == str(target):"""
     html = once(html, marker, """                    except _NeedsProof as missing:
                         target = missing.target
-                        if prefix and frame.parent is None and getattr(report, 'catalogue', False):
+                        if prefix and (frame.parent is None or frame.theory) and getattr(report, 'catalogue', False):
                             if ada.contextTokens(target):
                                 raise ValueError('An inherited theorem cannot declare new names.')
                             value = A._record('conclusion', target)

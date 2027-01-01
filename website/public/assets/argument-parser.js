@@ -132,17 +132,17 @@ const stepPattern=pattern=>new RegExp(pattern.source.replace('STEP',stepAlternat
 const stepHead=stepPattern(/^(\s*)((?:STEP)\b:?|(?:Theorem|Axiom)-Definition:?|\w+:?)/i);
 const stepPrefix=stepPattern(/^\s*(?:STEP|(?:Theorem|Axiom)-Definition|\w+)\b/i);
 const syntax={
- alternateHeading:stepPattern(/^(\s*(?:Argument|Proof|Formulators|Notation|Assume|Axiom|Definition|Introduce|Conclusion|Conclude|Theorem|Lemma|Proposition|Corollary|Compute|Prove|STEP|Goal|Conjecture))\s+\(([^()[\]\n]+)\)\s+(\d+(?:\.\d+)+)\.(?!\d)/i),
- numberedHeading:stepPattern(/^(\s*(?:Argument|Theory|Extension|Proof|Formulators|Notation|Assume|Axiom|Definition|Introduce|Conclusion|Conclude|Theorem|Lemma|Proposition|Corollary|Compute|Prove|STEP|Goal|Conjecture))\b(?:(?:\s+(\d+(?:\.\d+)*))|:?)\s*(?:\(([^()[\]\n]+)\)\s*)?\.(?!\d)/i),
+ alternateHeading:stepPattern(/^(\s*(?:Argument|Proof|Formulators|Notation|Assume|Axiom|Definition|Introduce|Conclusion|Conclude|Theorem|Lemma|Proposition|Corollary|Compute|Prove|STEP|Goal|Conjecture))\s+\(([^()[\]\n]+)\)\s+((?:[A-Z]+\d*\.)?\d+(?:\.\d+)*)\.(?!\d)/i),
+ numberedHeading:stepPattern(/^(\s*(?:Argument|Theory|Extension|Proof|Formulators|Notation|Assume|Axiom|Definition|Introduce|Conclusion|Conclude|Theorem|Lemma|Proposition|Corollary|Compute|Prove|STEP|Goal|Conjecture))\b(?:(?:\s+((?:[A-Z]+\d*\.)?\d+(?:\.\d+)*))|:?)\s*(?:\(([^()[\]\n]+)\)\s*)?\.(?!\d)/i),
  namedHeading:stepPattern(/^(\s*(?:Argument|Theory|Extension|Proof|QED|Formulators|Notation|Assume|Axiom|Definition|Introduce|Conclusion|Conclude|Theorem|Lemma|Proposition|Corollary|Compute|Prove|STEP|Goal|Conjecture))(:?\s*)\(([^()[\]\n]+)\)(:?\s*)(.*)$/i),
  labelNumber:stepPattern(/^(Theorem|Lemma|Proposition|Corollary|Axiom|(?:Theorem|Axiom)-Definition|Definition(?:\s+\((?:Axiom|Theorem)\))?|Introduce|Conclusion|Conclude|Assume|Assumption|Argument|Proof|Prove|STEP|Compute|Goal|Conjecture)\s+(\d+(?:\.\d+)+)(?![\w]|\.\d)/i),
- missingCitation:stepPattern(/^\?(?:\(|(?:Theorem|Lemma|Proposition|Corollary|Axiom|(?:Theorem|Axiom)-Definition|Definition(?:\s+\((?:Axiom|Theorem)\))?|Introduce|Conclusion|Assumption|Argument|Proof|Prove|STEP|Goal|Conjecture)\s+\d)/i),
- commandStart:stepPattern(/^(Argument|Theory|Inherit|Formulators|Notation|Proof|Assume|(?:Theorem|Axiom)-Definition|Axiom|Definition|Introduce|Conclude|Conclusion|Theorem|Lemma|Proposition|Corollary|Goal|Conjecture|Compute|Prove|STEP|QED)(?=[:\s]|$)/i),
+ missingCitation:stepPattern(/^\?(?:\(|(?:Theorem|Lemma|Proposition|Corollary|Axiom|(?:Theorem|Axiom)-Definition|Definition(?:\s+\((?:Axiom|Theorem)\))?|Introduce|Conclusion|Assumption|Argument|Proof|Prove|STEP|Goal|Conjecture)\s+(?:[A-Z]+\d*\.)?\d)/i),
+ commandStart:stepPattern(/^(Argument|Theory|Inherit|Extract from Theory|Formulators|Notation|Proof|Assume|(?:Theorem|Axiom)-Definition|Axiom|Definition|Introduce|Conclude|Conclusion|Theorem|Lemma|Proposition|Corollary|Goal|Conjecture|Compute|Prove|STEP|QED)(?=[:\s]|$)/i),
  searchStart:stepPattern(/^\s*(?:Prove|STEP|Compute)\b/i),
  declarationStart:stepPattern(/^\s*(?:Assume|(?:Theorem|Axiom)-Definition|Axiom|Definition|Introduce|Compute|Prove|STEP|Conclude|Conclusion|Theorem|Lemma|Proposition|Corollary|Goal|Conjecture|QED|Formulators|Notation)\b:?\s*/i),
  notationRef:stepPattern(/^\s*(?:Theorem|Lemma|Proposition|Corollary|Conclude|Conclusion|QED|Compute|Prove|STEP|Goal|Conjecture)\b:?\s*(?:Boolean\s+)?@[\w.#]*$/i),
  resultStart:stepPattern(/^\s*(Conclude|Conclusion|Theorem|Lemma|Proposition|Corollary|Prove|STEP|Compute|QED)(?::\s*|\s+)/i),
- citationStart:stepPattern(/^(?:[A-Za-z_]\w*\.)?(?:\([^()\n]*\)|(?:Theorem|Lemma|Proposition|Corollary|Conjecture|Conclusion|Conclude|Assume|Assumption|Axiom|(?:Theorem|Axiom)-Definition|Definition(?:\s+\((?:Axiom|Theorem)\))?|Introduce|Proof|Argument|Goal|Prove|STEP|Compute)\s+\d+(?:\.\d+)*)/i),
+ citationStart:stepPattern(/^(?:[A-Za-z_]\w*\.)?(?:\([^()\n]*\)|(?:Theorem|Lemma|Proposition|Corollary|Conjecture|Conclusion|Conclude|Assume|Assumption|Axiom|(?:Theorem|Axiom)-Definition|Definition(?:\s+\((?:Axiom|Theorem)\))?|Introduce|Proof|Argument|Goal|Prove|STEP|Compute)\s+(?:[A-Z]+\d*\.)?\d+(?:\.\d+)*)/i),
  booleanStart:stepPattern(/^\s*(?:Prove|STEP|Compute)\b:?\s*Boolean\b/i),
  emptyCommand:stepPattern(/^\s*(?:Assume|Axiom|(?:Theorem|Axiom)-Definition|Definition(?:\s+\((?:Axiom|Theorem)\))?|Introduce|Formulators|Notation|Compute|Prove|STEP|Conclude|Conclusion|Theorem|Lemma|Proposition|Corollary|Conjecture|Goal):?\s*$/i),
  startSuggestions:stepPattern(/^(?:(?:Theorem|Axiom)-Definition|Definition\s+\((?:Axiom|Theorem)\)|Introduce|Conclude|Theorem|Lemma|Proposition|Corollary|Prove|STEP|Proof of) $/),
@@ -156,10 +156,10 @@ function definitionPrefix(text){
  const command=m[1]+((m[2]||m[3]).toLowerCase()==='theorem'?'Introduce':'Definition');
  return {text:command+text.slice(m[0].length),end:m[0].length,extra:m[0].length-command.length}
 }
-function labelled(text,words=[]){
+function labelled(text,words=[],single=false){
  text=normalizeSimilarly(text);
  if(isComment(text))return {text,name:'',skip:0};
- const heading=sourceHeading(text);
+ const heading=sourceHeading(text,true,single);
  if(!heading)return unnumbered(text,words);
  const rest=text.slice(heading.end).trimStart();
  const clean=heading.command+' '+rest;
@@ -167,16 +167,175 @@ function labelled(text,words=[]){
 }
 // A period on a statement heading requests a number. The second period,
 // after the assertion, belongs to the line. Neither enters the language.
-function sourceHeading(text,readOrigin=true){
+// Named theories have a public address space of their own. Numeric stamps
+// and @ addresses still identify the checked rows and private proof steps.
+function sectionLetter(index){
+ let text='';
+ while(index>0){
+   index--;
+   text=String.fromCharCode(65+index%26)+text;
+   index=Math.floor(index/26)
+ }
+ return text
+}
+function publicNumber(row){return row.sectionNumber??row.stamp}
+// These are manuscript commands. A leading tab is still a literal note.
+// Captions can contain parentheses and embedded mathematical expressions.
+function sectionMarker(text){
+ const open=/^ *(Section|Subsection)[ \t]+\((.+)\)[ \t]*\.[ \t]*$/i.exec(text);
+ const end=!open&&/^ *End[ \t]+(Section|Subsection)[ \t]*\.[ \t]*$/i.exec(text);
+ if(!end&&!open?.[2].trim())return null;
+ const kind=/^sub/i.test((open||end)[1])?'Subsection':'Section';
+ if(end)return {kind,formal:true,closing:true};
+ const title=open[2].trim();
+ return {kind,formal:true,level:kind==='Section'?1:3,title,titleFrom:text.indexOf(title,text.indexOf('(')+1)}
+}
+function sectionContains(origin,target){
+ return !origin||origin===target||!!target&&origin===target.replace(/\d+$/,'')
+}
+function sectionExport(kind){
+ return ['theorem','lemma','corollary','proposition','conclusion','conclude','proof','introduce','prove','compute'].includes(kind)
+}
+// A local declaration is a premise, not something to offer as an
+// established result across a boundary. The checker handles extraction.
+function sectionVisible(r,here){
+ return !r.sectionPath||r.root===here.beforeRoot&&sectionContains(r.sectionPath,here.sectionPath)||sectionExport(r.cmd)
+}
+function sectionPins(group,path){
+ if(!path||!group?.sectionDeclarations)return group;
+ const byPath=group.views??=new Map();
+ if(!byPath.has(path)){
+   const view={...group,own:new Map(group.own),all:new Map(group.all),env:null};
+   for(const [area,pins] of group.sectionDeclarations){
+     if(!sectionContains(area,path))continue;
+     for(const [name,pin] of pins){
+       const scoped={...pin,group:view};
+       view.own.set(name,scoped);
+       view.all.set(name,scoped)
+     }
+   }
+   byPath.set(path,view)
+ }
+ return byPath.get(path)
+}
+function sectionBaseOps(frame){
+ let scope=frame.sectionLabels;
+ while(scope?.parent?.level)scope=scope.parent;
+ return scope?.ops??frame.ops
+}
+function sectionAlias(text){
+ const requested=text.replace(/^Extract\s+from\s+Theory\s+/i,'').trim();
+ if(importedSource.has(requested+'.'))return requested;
+ const aliases=[];
+ for(const [prefix,rows] of importedSource){
+   if(rows.some(row=>row.cmd==='theory'&&row.sectionTheory===requested))aliases.push(prefix.slice(0,-1))
+ }
+ return aliases.length===1?aliases[0]:requested
+}
+function namedTheory(text){
+ const m=/^(\s*Theory)\s+(?:\((.+)\)|([^\s\d(:][^.]*))\.\s*$/i.exec(text);
+ if(!m)return;
+ const name=(m[2]||m[3]).trim();
+ if(!name)return;
+ const from=m[1].length+text.slice(m[1].length).search(/\S/);
+ return {command:m[1],name,number:'',namedTheory:true,section:true,
+   from,to:text.trimEnd().length-1,end:text.trimEnd().length}
+}
+// Each cursor holds an immutable counter snapshot. Inserting a sentence
+// in one subsection never advances the counter for a sibling.
+function sectionRow(frame,row,marker,root){
+ const boundary=marker&&!marker.proofPart&&['Section','Subsection'].includes(marker.kind);
+ if(boundary&&(marker.formal||root?.sectionTheory&&!row.depth)){
+   row.sectionBoundary=true;
+   row.cmd=((marker.closing?'End ':'')+marker.kind).toLowerCase();
+   // Legacy numbered manuscripts have outline headings, with no scope.
+   row.sectionCommand=''
+ }
+ if(row.depth)return;
+ if(isRoot(row.cmd)&&!row.waiting){
+   frame.sectionLabels=null;
+   if(row.cmd==='theory'&&row.heading?.namedTheory){
+     row.sectionCommand='Theory !named '+row.name;
+     row.sectionNumber='';
+     row.sectionTheory=row.name;
+     frame.sectionLabels={level:0,number:'',count:0,children:0}
+   }
+   return
+ }
+ if(!frame.sectionLabels||!root?.sectionTheory)return;
+ row.sectionTheory=root.sectionTheory;
+ if(row.cmd==='extract from theory'&&!row.waiting)
+   row.sectionCommand='Extract from Theory '+sectionAlias(row.clean);
+ if(row.cmd==='qed'){frame.sectionLabels=null;return}
+ let scope=frame.sectionLabels;
+ if(boundary){
+   const level=marker.kind==='Section'?1:2;
+   while(scope.level>=level){
+     frame.ops=scope.ops;
+     frame.reserved=scope.reserved;
+     scope=scope.parent
+   }
+   if(marker.closing){
+     row.sectionCommand='End '+marker.kind
+   }else{
+     row.sectionCommand=marker.kind+' '+marker.title;
+     scope={...scope,children:scope.children+1};
+     const number=level===1?sectionLetter(scope.children):
+       scope.level===1?scope.number+scope.children:'A'+scope.children;
+     row.sectionLabel=number;
+     scope={parent:scope,level,number,children:0,count:0,ops:frame.ops,reserved:frame.reserved}
+   }
+ }else if(row.stamp){
+   scope={...scope,count:scope.count+1};
+   row.sectionNumber=(scope.number?scope.number+'.':'')+scope.count
+ }
+ row.sectionPath=scope.number;
+ frame.sectionLabels=scope
+}
+// Qualified references can be written as Source.Theorem A1.3,
+// Theorem Source.A1.3 or Source.A1.3. An alias on an imported edition
+// remains its actual wire address. Never resolve by a bare row index.
+const sectionReferencePattern=/^(?:([A-Za-z_]\w*)\.(?!\d))?(?:(Theorem|Lemma|Proposition|Corollary|Axiom|(?:Theorem|Axiom)-Definition|Definition|Introduce|Conclusion|Conclude|Assume|Assumption|Argument|Proof|Prove|Compute|Goal|Conjecture)\s+)?(?:([A-Za-z_]\w*)\.(?!\d))?([A-Z]+\d*\.[1-9]\d*|[1-9]\d*)(?![\w]|\.\d)/i;
+function sectionReference(text){
+ const m=sectionReferencePattern.exec(text);
+ if(!m)return;
+ const [,prefix,label,qualifier,address]=m;
+ if(!label&&!address.includes('.')||prefix&&qualifier)return;
+ if(!label&&!prefix&&!qualifier&&!/^[A-Z]+\d*\./.test(address))return;
+ return {raw:m[0],label,number:address.toUpperCase(),theory:prefix||qualifier}
+}
+function sectionMatches(site,entries){
+ let matches=entries.filter(o=>o.sectionNumber===site.number&&(!site.label||labelMatches(o,site.label)));
+ if(site.theory){
+   const exact=matches.filter(o=>o.prefix===site.theory+'.');
+   return exact.length?exact:matches.filter(o=>o.sectionTheory===site.theory||
+     o.sectionTheory?.replace(/\s+/g,'_')===site.theory)
+ }
+ // The local edition wins over ancestors, ancestors over imports.
+ const local=matches.filter(o=>!o.prefix&&!o.otherTheory&&!o.ancestor);
+ if(local.length)return local;
+ const inherited=matches.filter(o=>o.ancestor);
+ return inherited.length?inherited:matches.filter(o=>!o.otherTheory)
+}
+function sectionHit(site,entries){
+ const matches=sectionMatches(site,entries),target=matches.length===1?matches[0]:null;
+ return {target,kind:'number',raw:site.raw,error:target?'':matches.length?
+   '“'+site.raw+'” is ambiguous. Qualify it with the theory name.':
+   'No earlier result called “'+site.raw+'” is visible here.'}
+}
+
+function sourceHeading(text,readOrigin=true,single=false){
+ const theory=namedTheory(text);
+ if(theory)return theory;
  const origin=readOrigin&&definitionPrefix(text);
  if(origin){
-   const h=sourceHeading(origin.text,false);
+   const h=sourceHeading(origin.text,false,single);
    if(!h)return null;
    return {...h,sourceEnd:origin.end,from:h.from?h.from+origin.extra:0,to:h.to?h.to+origin.extra:0,end:h.end+origin.extra}
  }
  if(isComment(text))return null;
  const alternate=syntax.alternateHeading.exec(text);
- if(alternate&&alternate[2].trim()){
+ if(alternate&&alternate[2].trim()&&(single||alternate[3].includes('.'))){
    const [raw,command,title,number]=alternate;
    return {command,name:title.trim(),number,alternate:true,from:raw.indexOf('('),to:raw.indexOf(')')+1,
      end:raw.length,section:/^(?:argument|proof)$/i.test(command.trim())}
@@ -185,25 +344,25 @@ function sourceHeading(text,readOrigin=true){
  if(!m)return null;
  const [raw,command,number='',title='']=m,name=title.trim();
  const root=/^(?:argument|theory|extension)$/i.test(command.trim());
- if(number&&!/^argument$/i.test(command.trim())&&(root?number.includes('.'):!number.includes('.')))return null;
+ if(number&&!/^argument$/i.test(command.trim())&&(root?number.includes('.'):!single&&!number.includes('.')))return null;
  if(title&&(!name||/^[,\s]+$/.test(title)))return null;
  // Keep (x = y), (true) and similar grouped statements as operands.
  if(title&&!number&&!unnumbered(raw.slice(0,-1),[],false).name)return null;
  const from=title?raw.indexOf('('):0,to=title?raw.lastIndexOf(')')+1:0;
  return {command,number,name,from,to,end:raw.length,section:root||/^proof$/i.test(command.trim())}
 }
-function sourceLine(text,ops,exact=false){
+function sourceLine(text,ops,exact=false,single=false){
  if(!exact&&reserveStart.test(text))return {text:'// Reserve: '+text.replace(reserveStart,''),skip:0,name:'',waiting:false};
  if(tabComment.test(text))return {text:text.replace(tabComment,'// '),skip:0,name:'',waiting:false};
  if(exact)return {...unnumbered(normalizeSimilarly(text),ops),waiting:false};
  if(!text.trim()||isComment(text))return {text,skip:0,name:'',waiting:false};
- const raw=text.trimEnd(),heading=sourceHeading(raw);
+ const raw=text.trimEnd(),heading=sourceHeading(raw,true,single);
  const empty=heading&&heading.end===raw.length;
  // The dot in an unfinished @library. reference is a separator.
  const finished=raw.endsWith('.')&&!/@[A-Za-z_]\w*\.$/.test(raw)&&(!empty||heading.section)
    &&(!/\$[A-Za-z_]\w*\.$/.test(raw)||!importList().some(item=>raw.endsWith('$'+item.alias+'.')));
  const body=finished&&!empty?raw.slice(0,-1).trimEnd():text;
- const part=labelled(body,ops);
+ const part=labelled(body,ops,single);
  return {...part,waiting:!finished||!!(part.heading&&!part.heading.section&&!part.text.slice(part.heading.command.length).trim())}
 }
 function unnumbered(text,words=[],readOrigin=true){
@@ -259,7 +418,7 @@ function displayNumbering(rows){
   sections=!!cfg.numberSections,subs=!!cfg.numberSubsections,nest=!!cfg.nestItemNumbers&&(sections||subs);
  const key=[show,sections,subs,nest].join('-'),old=displayNumberCache.get(rows);
  if(old?.key===key)return old;
- const changed=!show||sections||subs;
+ const changed=!show||sections||subs||rows.some(r=>r.sectionTheory);
  const map=new Map(),headings=new Map(),titles=new Map();
  if(changed){
    // A standalone argument retains its own numbering. A detached theory
@@ -302,6 +461,10 @@ function displayNumbering(rows){
      map.set(id,(show?root.label+'.':'')+local)
    }
  }
+ if(changed)for(const row of rows){
+   if(row.sectionNumber!=null&&row.stamp)map.set(row.stamp,row.sectionNumber);
+   if(row.sectionLabel)headings.set(row,row.sectionLabel)
+ }
  function number(id){
    id=String(id??'');
    if(!changed)return id;
@@ -320,7 +483,7 @@ function displayNumbering(rows){
  function citation(r,words){
    if(!changed||!r?.stamp||!words||r.name&&(words===r.name||words===r.named))return words;
    const id=String(r.stamp),value=(foreign(r.prefix)||api).number(id);
-   if(value===id)return words;
+   if(value===id||r.sectionNumber!=null&&words.includes(r.sectionNumber))return words;
    // Replace only the referenced stamp, never a part number or an @address.
    const at=words.indexOf(id);
    if(at<0||/[\d@#]$/.test(words.slice(0,at))||/^(?:\d|\.\d)/.test(words.slice(at+id.length)))return words;
@@ -381,15 +544,16 @@ function resultKind(r){
  }
  return r.cmd==='compute'?'prove':r.cmd
 }
-function resultLabel(r){return (citationLabels[resultKind(r)]||r.cmd)+' '+r.stamp}
+function resultLabel(r){return (citationLabels[resultKind(r)]||r.cmd)+' '+publicNumber(r)}
 function citationRecord(r,index,item=null,name=r.name){
  const prefix=item?item.alias+'.':'',kind=resultKind(r),label=resultLabel(r);
  return {ref:'@'+prefix+r.n,label,name:name||'',kind,origin:item?.title||'',qualified:prefix+label,
+   sectionTheory:r.sectionTheory,sectionNumber:r.sectionNumber,
    text:r.clean.trim(),named:'',index,prefix,stamp:r.stamp,cmd:r.cmd,theory:r.theory}
 }
 function addPublicCitations(item,data){
  data.rows.forEach((r,i)=>{
-   if(!r.depth&&!r.waiting&&citationLabels[r.cmd]&&r.cmd!=='notation'&&(r.cmd!=='proof'||r.argumentBody?.closed||data.rows[r.end]?.cmd==='qed'))
+   if(!r.depth&&!r.waiting&&(!r.sectionPath||sectionExport(r.cmd))&&citationLabels[r.cmd]&&r.cmd!=='notation'&&(r.cmd!=='proof'||r.argumentBody?.closed||data.rows[r.end]?.cmd==='qed'))
      publicCitations.push(citationRecord(r,i,item,data.labels[r.n]||r.name))
  })
 }
@@ -445,10 +609,19 @@ function citationOptions(rows,i,query='',visibilityOnly=false){
    if(r?.namedProof){
      if(r.end<0||r.end>i||r.end===i&&!r.endBefore||r.path.slice(0,-1).some((id,k)=>here.path?.[k]!==id))return
    }else if(r?.visibleIn?.some((id,k)=>here.path?.[k]!==id))return;
-   if(!r||(r.waiting&&!r.renameTail)||!citationLabels[r.cmd]||r.cmd==='notation'||(r.root!==here.beforeRoot&&!here.bases?.includes(r.root)))return;
+   if(!r||(r.waiting&&!r.renameTail)||!citationLabels[r.cmd]||r.cmd==='notation'||!sectionVisible(r,here))return;
+   const otherTheory=r.root!==here.beforeRoot&&!here.bases?.includes(r.root);
+   if(otherTheory&&(!r.sectionTheory||!r.bases?.length||r.bases[0]!==here.bases?.[0]||
+       !rows[here.beforeRoot]?.sectionTheory||r.depth||!sectionExport(r.cmd)))return;
    if(r.owner!==-1&&!here.n.startsWith(rows[r.owner].n+'.'))return;
    if(r.cmd==='proof'&&!r.namedProof&&(r.end>=i||!(r.argumentBody?.closed??(rows[r.end]?.cmd==='qed'&&!rows[r.end]?.waiting))))return;
-   out.push(citationRecord(r,j))
+   const entry=citationRecord(r,j);
+   if(otherTheory||r.sectionTheory&&r.root!==here.beforeRoot){
+     entry.otherTheory=otherTheory;
+     entry.ancestor=!otherTheory;
+     entry.qualified=r.sectionTheory.replace(/\s+/g,'_')+'.'+entry.label
+   }
+   out.push(entry)
  }
  if(!query){
    for(let j=i-1;j>=0&&j>=first;j--)include(j);
@@ -540,14 +713,13 @@ function blockCommand(line,part,scope,exact){
  if(!hasParent(scope)||scope.top.i<0&&/^\s*Argument\s*:/i.test(line.text))return cmd;
  return 'proof'
 }
-// Sections are comment ranges, independent of the argument stack and of
-// the checker's statement numbering. A leading tab is always a plain note.
+// Section commands share the outline and folding index with legacy headings.
 // Persisted styles and graph node identities use the original keys.
 const headingNames={supercluster:'Supercluster',cluster:'Section',subcluster:'Subsection'};
 const headingKeys=Object.fromEntries(Object.entries(headingNames).map(([key,name])=>[name,key]));
 const clusterKinds=Object.keys(headingKeys);
 function clusterMarker(text,inProof=false){
- if(!/^ *#/.test(text))return null;
+ if(!/^ *#/.test(text))return sectionMarker(text);
  if(inProof){
    // A proof part shares the display and folding of a local section, but
    // never opens, closes or renumbers a section of the surrounding theory.
@@ -639,7 +811,7 @@ const completesHelp='Close the named subproof or the one containing a Step, incl
 const siblingHelp='Close only the innermost subproof and start a new one at the same level.';
 const closeHelp='Check the stated result and close the innermost subproof.';
 const proseSignal=/(?:^|\.\s+)(?:We\s+prove|We\s+(?:will|want\s+to)\s+show|Next\s*,|This\s+completes|We\s+have\s+shown|This\s+proves|We\s+can\s+let|Now\s+(?:let|assume)|Let|Suppose|Assume\s+(?:further|moreover|furthermore))\b/i;
-const proofBoundary=/^(?:(?:Theorem-Definition|Definition\s+\(Theorem\)|Introduce)\s+(?:\([^()]+\)\s+)?\d+\.\d+(?!\d|\.\d)|Theory|Theorem(?!-Definition\b)|Proposition|Lemma|Corollary|Conjecture|Axiom|Definition(?!\s+\(Theorem\)(?=[:.\s]|$))|Argument|Proof|Extension)\b/i;
+const proofBoundary=/^(?:(?:Theorem-Definition|Definition\s+\(Theorem\)|Introduce)\s+(?:\([^()]+\)\s+)?(?:[A-Z]+\d*\.)?\d+(?:\.\d+)?(?!\d|\.\d)|Theory|Extract from Theory|Theorem(?!-Definition\b)|Proposition|Lemma|Corollary|Conjecture|Axiom|Definition(?!\s+\(Theorem\)(?=[:.\s]|$))|Argument|Proof|Extension)\b/i;
 const explicitProof=/^(?:Proof\b|Argument\b|(?:Prove|Compute)\b(?!.*\.\s+\S))/i;
 // A custom Step header and its sentence form a single proof line. The
 // literal label is kept in the manuscript. Only its address is checked.
@@ -974,7 +1146,7 @@ function nextBodyLine(doc,i){
  return ''
 }
 function manuscriptBoundary(text){
- return proofBoundary.test(text)||/^(?:Formulators|Notation)\s+(?:\([^()]+\)\s+)?\d+\.\d+\.(?:\s|$)/i.test(text)
+ return !!sectionMarker(text)||proofBoundary.test(text)||/^(?:Formulators|Notation)\s+(?:\([^()]+\)\s+)?(?:[A-Z]+\d*\.)?\d+(?:\.\d+)?\.(?:\s|$)/i.test(text)
 }
 function manuscriptSibling(text,prose=false){
  if(!text)return true;
@@ -1847,7 +2019,7 @@ function leoReasonCommand(reason,body,group,rows,implicit=false){
  // An argument heading names its exported statement. A bare citation can
  // repeat that statement or use it as a rule. “Applying” always means the latter.
  const localApplication=!supplied&&!evidence&&!apply&&!repeated&&/^(?:by|from|using|via|since|because)\b/i.test(lead)&&
-   (/^Argument\s+\d/i.test(ref)||leoTitleIndexes.get(rows)?.arguments.has(citationKey(ref.replace(/^\((.*)\)$/,'$1')))||
+   (/^Argument\s+(?:[A-Z]+\d*\.)?\d/i.test(ref)||leoTitleIndexes.get(rows)?.arguments.has(citationKey(ref.replace(/^\((.*)\)$/,'$1')))||
     fact&&leoLocalRule(group,ref,body));
  if(!supplied&&!evidence&&(repeated||!apply&&!localApplication&&(fact||literal||(implicit||/^from\b/i.test(lead))&&sources.length>1))){
    return result('citation',restatement,ref,sources,restatement)
@@ -1920,7 +2092,7 @@ function leoHypotheticalPair(source,clauses){
 function leoBareClaim(start,bodyFrom=start){
  return {role:'conclude',start,leadFrom:bodyFrom,leadTo:bodyFrom,bodyFrom}
 }
-const leoReferenceStart=/^(?:@|\[[\d.]+\]|(?:[A-Za-z_]\w*\.)?(?:theorem|lemma|proposition|corollary|observation|axiom|definition|step|assumption|conclusion|argument|goal)\s+\d)/i;
+const leoReferenceStart=/^(?:@|\[[\d.]+\]|(?:[A-Za-z_]\w*\.)?(?:theorem|lemma|proposition|corollary|observation|axiom|definition|step|assumption|conclusion|argument|goal)\s+(?:[A-Z]+\d*\.)?\d)/i;
 function leoBareAfter(source,mask,reason){
  if(!leoCitationLead.test(source.slice(reason.leadFrom,reason.leadTo)))return;
  const comma=mask.indexOf(',',reason.bodyFrom);
@@ -2300,7 +2472,7 @@ function labelParts(text,prose=false,goals=false){
 function implicitProse(doc,start){
  for(let j=start+1;j<doc.lines;j++){
    const raw=doc.line(j+1).text,text=raw.trim();
-   if(clusterMarker(raw)?.kind==='Supercluster')break;
+   if(sectionMarker(raw)||clusterMarker(raw)?.kind==='Supercluster')break;
    if(isComment(raw))continue;
    if(proofBoundary.test(text)||/^QED\b/i.test(text))break;
    if(proseSignal.test(text))return true
@@ -2322,6 +2494,7 @@ function paragraphAt(doc,start,claim,ops,leo=leoArgumentInput()){
    const opener=!started&&(leo||claim>=0)&&
      (leoProofHeading(first)||stamp&&paragraphOpener(doc,j,leo,claim>=0));
    const marker=clusterMarker(raw,true);
+   if(marker?.formal)break;
    if(marker){
      // A local end marker must not close the theory's identically named section.
      if(marker.kind==='Supercluster')break;
@@ -2420,7 +2593,7 @@ function structure(doc,exact=false,base=null,start=0,leo=!exact&&leoArgumentInpu
  for(let entry=prior?.top;entry;entry=entry.up)stack.push({...entry});
  stack.reverse();
  const initialOps=base?.initialOps||[...new Set(importList().flatMap(item=>(importedSource.get(item.alias+'.')||[]).flatMap(r=>{
-   if(r.hidden||r.depth||r.waiting)return [];
+   if(r.hidden||r.depth||r.waiting||r.sectionPath)return [];
    const t=r.line.text;
    if(r.cmd==='introduce'&&r.reserved)return infixWords(readIntroduction(r));
    if(!/[(_\[]/.test(t)||isComment(t))return [];
@@ -2456,8 +2629,9 @@ function structure(doc,exact=false,base=null,start=0,leo=!exact&&leoArgumentInpu
    // turn a mixed line into a comment and lose its following deductions.
    const announcement=!exact&&goalLead.test(line.text)&&!isComment(line.text)&&proofSentences(line.text,true).length===1&&goalAnnouncement(line.text.trimEnd());
    const tagged=!exact&&!announcement&&!isComment(line.text)&&!intuition.test(line.text)&&line.text.includes('[')&&!/^\s*(?:Formulators|Notation)\b/i.test(line.text)?labelParts(line.text):null;
-   const part=sourceLine(tagged?.masked||line.text,stack.at(-1).ops,exact);
+   const part=sourceLine(tagged?.masked||line.text,stack.at(-1).ops,exact,stack.length===1&&!!rows[root]?.sectionTheory);
    let typed=blockCommand(line,part,rows.at(-1)?.cursor,exact);
+   if(typed==='argument'&&rows[root]?.sectionTheory&&part.heading?.number)typed='proof';
    // A bare inference in a theory remains a translation preview.
    if(typed==='we have'&&atTheory()&&!part.heading&&!/\sby(?:\s|\.|$)/i.test(line.text))typed='';
    let renameTail=null;
@@ -2475,7 +2649,7 @@ function structure(doc,exact=false,base=null,start=0,leo=!exact&&leoArgumentInpu
    const frame=stack.at(-1),n=frame.prefix+(++frame.count);
    const expected=(frame.stamp||section||1)+'.'+(frame.step+1);
    const h=part.heading;
-   if(h?.number&&!h.section&&!h.name&&h.number!==expected&&h.end===line.text.trimEnd().length){
+   if(h?.number&&!h.section&&!h.name&&h.number!==expected&&!rows[root]?.sectionTheory&&h.end===line.text.trimEnd().length){
      part.heading=null;part.waiting=false;part.text=(definitionPrefix(line.text)?.text||line.text).trimEnd().slice(0,-1)
    }
    const cmd=part.waiting?'':typed;
@@ -2486,7 +2660,7 @@ function structure(doc,exact=false,base=null,start=0,leo=!exact&&leoArgumentInpu
      if(!section&&typed==='theory'&&/^[1-9]\d{0,8}$/.test(h?.number))section=Number(h.number)-1;
      stamp=String(section+1);
      if(cmd){section++;frame.step=0}
-   }else if(typed&&typed!=='qed'&&typed!=='prooflink'&&typed!=='inherit'){
+   }else if(typed&&typed!=='qed'&&typed!=='prooflink'&&typed!=='inherit'&&typed!=='extract from theory'){
      if(!section)section=1;
      stamp=(frame.stamp||section)+'.'+(++frame.step)
    }
@@ -2502,6 +2676,8 @@ function structure(doc,exact=false,base=null,start=0,leo=!exact&&leoArgumentInpu
    if(renameTail)r.renameTail=renameTail;
    const marker=clusterMarker(line.text,r.depth>0);
    if(marker)groupLine(rows,frame,r,i,marker);
+   if(!exact)sectionRow(frame,r,marker,rows[root]);
+   if(r.depth&&stack[0].sectionLabels)r.sectionPath=stack[0].sectionLabels.number;
    maxDigits=Math.max(maxDigits,n.length);rows.push(r);
    r.theory=atTheory();
    if(leo&&!r.depth&&theoremWords.has(cmd))r.leoClaim=true;
@@ -2516,11 +2692,14 @@ function structure(doc,exact=false,base=null,start=0,leo=!exact&&leoArgumentInpu
    if(!exact&&reserveStart.test(line.text))reservePatterns(r,frame);
    if(!exact&&typed==='introduce'&&frame.reserved)r.reserved=frame.reserved;
    if(cmd==='inherit'&&atTheory()&&canInherit(rows,root,i)){
-     const match=/^Inherit\s+Theory\s+([1-9]\d*)$/i.exec(part.text.trim());
-     const p=match?rows.findIndex((v,k)=>k<root&&v.stamp===match[1]&&parentTheory(rows,v,k)):-1;
+     const match=/^Inherit\s+Theory\s+(.+)$/i.exec(part.text.trim());
+     const label=match?.[1].replace(/^\((.*)\)$/,'$1').trim();
+     const parents=match?rows.filter((v,k)=>k<root&&parentTheory(rows,v,k)&&
+       (v.stamp===label||!!v.sectionTheory&&v.sectionTheory===label)):[];
+     const p=parents.length===1?parents[0].root:-1;
      if(p>=0){
        const base=rows[rows[p].end].cursor.top;
-       frame.ops=base.ops;
+       frame.ops=sectionBaseOps(base);
        r.inherit=p;
        r.bases=frame.bases=[p,...(base.bases||[])]
      }
@@ -2936,6 +3115,13 @@ function hintReference(value,entries,allowArticle=true){
  const raw=value.trim().replace(/#\d+$/,'');
  const prefix=raw.match(/^[A-Za-z_]\w*\.(?=\S)/)?.[0]||'', key=raw.slice(prefix.length);
  const number=key.match(numberedCitation),paren=key.match(/^\(([^()[\]]+)\)$/);
+ const site=sectionReference(raw);
+ if(site&&site.raw===raw&&(site.number.includes('.')||entries.some(o=>o.sectionNumber===site.number)&&
+     !entries.some(o=>o.localStep&&citationKey(o.localStep)===citationKey(raw)))){
+   const hit=sectionHit(site,entries);
+   if(hit.target&&isNote(hit.target.kind))hit.error=raw+' is a target. Choose an established result.';
+   return hit
+ }
  let matches=[],kind='name',suffix='';
  if(raw.startsWith('@')){
    kind='margin';matches=entries.filter(o=>o.ref===raw)
@@ -3188,6 +3374,16 @@ function findReferenceSites(rows,i){
        return hits
      }
      const rest=s.slice(at),prefix=rest.match(/^[A-Za-z_]\w*\.(?=[^\s.])/u)?.[0]||'';
+     const site=sectionReference(rest);
+     if(site&&(site.number.includes('.')||site.theory||site.label&&
+        !/^(?:Assumption|Conclusion|Goal|Argument)$/i.test(site.label)||
+        site.label&&!stepByLabel(rows,r,site.raw)&&rows[r.beforeRoot]?.sectionTheory)){
+       const hit=sectionHit(site,options());
+       if(hit.target||site.number.includes('.')||site.theory){
+         hits.push({...hit,from:start+at,to:start+at+site.raw.length,article});
+         at+=site.raw.length;strict=false;article=0;continue
+       }
+     }
      const val=rest.slice(prefix.length),label=val.match(numberedCitation);
      const par=!label&&val.match(/^\(([^()[\]]+)\)(?=$|\s|#|,|\()/);
      let token=label?.[0]||par?.[0]||'',kind=label?'number':'name',entries=[];
@@ -3350,6 +3546,10 @@ function importData(item){
  const names=Object.assign(Object.create(null),item.names||{}),labels=Object.create(null);
  for(const [i,r] of rows.entries()){
    if(r.waiting||r.hidden)continue;
+   if(r.sectionPath&&!sectionExport(r.cmd)){
+     if(item.names)for(const [key,n] of Object.entries(item.names))if(String(n)===String(r.n))delete names[key];
+     continue
+   }
    if(!r.depth&&r.name)labels[r.n]=r.name;
    if(r.depth||!resultForms.has(r.cmd)&&!isSearch(r.cmd)&&!['assume','axiom','definition','introduce','conclude','proof'].includes(r.cmd))continue;
    const explicit=i&&!tabComment.test(rows[i-1].line.text)&&rows[i-1].line.text.trim().match(/^(?:#|\/\/)\s*@rule\s+([A-Za-z_]\w*)\s*$/i);
@@ -3637,7 +3837,7 @@ function newStep(group,item,physical,ops,rows){
    path,visibleIn:levels.map(l=>l.k),unwind:cmd==='qed'&&!item.argumentMarker?levels.length:0,
    from:physical.line.from+item.from,to:physical.line.from+item.to,physical:physical.line.number-1,
    clean:part.text,name:namedProof||part.name,heading:part.heading,waiting:!item.complete&&!fill||!!part.waiting&&!malformed,ops,depth:physical.depth+levels.length,
-   owner:group.start,root:physical.root,bases:physical.bases,beforeRoot:physical.beforeRoot,theory:false,closed:false,end:-1,
+   sectionPath:physical.sectionPath,owner:group.start,root:physical.root,bases:physical.bases,beforeRoot:physical.beforeRoot,theory:false,closed:false,end:-1,
    comment:item.comment||exitNote,announcement,exitNote,claim:group.claim};
  if(group.leo){
    step.argumentInput=true;
@@ -3677,6 +3877,7 @@ function addProofRow(group,line,frame,root,section,maxDigits,closed,depth,rows){
  }
  const after=i===group.end&&group.closed;
  const r={n,line,cmd:'paragraph',clean:line.text,ops:group.ops,paragraph:group,steps:[],
+   sectionPath:rows[group.claim]?.sectionPath??rows[group.argumentHead]?.sectionPath??frame.sectionLabels?.number,
    root,bases:frame.bases,beforeRoot:root,owner:group.start,depth:depth+1,end:-1,stamp:'',name:'',closed,
    waiting:false,theory:false,afterTheory:after&&depth===0&&rows[root]?.cmd==='theory'};
  const marker=clusterMarker(line.text,true);
@@ -4316,6 +4517,7 @@ const preparedCommands=new WeakMap();
 function commandAt(rows,index){
  const row=rows[index];
  if(row.hidden)return '';
+ if(row.sectionCommand!=null)return row.sectionCommand;
  if(!preparedCommands.has(row))preparedCommands.set(row,manuscriptCommandText(resolveSquareSteps(rows,index)));
  return preparedCommands.get(row)
 }

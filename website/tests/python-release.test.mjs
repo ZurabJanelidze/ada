@@ -12,6 +12,7 @@ import {archiveSql,currentArchives,checkedArchive,refreshPublications} from '../
 import {publicationHistory} from '../tools/release-checks.mjs';
 import {readZip} from './zip-helper.mjs';
 import {storedPython,pythonArchive,archiveStatements} from '../worker/python.mjs';
+import {importedPython} from '../worker/python-imports.mjs';
 import {fixturePython} from './backend-env.mjs';
 
 const hash=text=>createHash('sha256').update(text).digest('hex');
@@ -262,11 +263,42 @@ test('Python archives use safe distinct module names and only the core runtime',
   await assert.rejects(pythonArchive(items,{...replay,useBoolean:true}),/Boolean add-on/);
 });
 
+test('v65 reopens consecutive sibling extractions on the same logical parent',async t=>{
+  const items=['Base','Source','First','Second','Child'].map((title,i)=>({id:'x'+i,title,version:'v1'}));
+  const archive=async bodies=>{
+    const result=await pythonArchive(items.slice(0,bodies.length),{bodies,kernel:'65'},false,'65');
+    return Buffer.from(result.parts.join(''),'base64');
+  };
+  const root="theme='theory', auto_declare=True)";
+  const sibling=index=>[
+    'proof_0_1 = ada.argument(imported_'+index+')',
+    "proof_0_1.restate('[P[a]]')",'proof_0_1.end()',
+    'theory = ada.argument(imported_1, '+root,
+    'theory.rewrite(ada.close(proof_0_1))',"theory.assume('[P[a]]')",
+    'theories = (theory,)'
+  ].join('\n');
+  const first=await archive([
+    'imported_1 = ada.argument('+root+"\nimported_1.assume('[P[]][a]')",
+    'imported_2 = ada.argument(imported_1, '+root+"\nimported_2.assume('[P[a]]')",
+    sibling(2)
+  ]);
+  const imports=await importedPython(first,3,'65');
+  await assert.rejects(archive([...imports,sibling(3).replace('imported_1','imported_2')]),/Invalid Python replay/);
+  const second=await archive([...imports,sibling(3)]);
+  const child=await archive([...await importedPython(second,4,'65'),
+    'theory = ada.argument(imported_4, '+root+"\ntheory.restate('[P[a]]')\ntheories = (theory,)"]);
+  const tmp=mkdtempSync(join(tmpdir(),'ada-extract-test-'));
+  t.after(()=>rmSync(tmp,{force:true,recursive:true}));
+  for(const file of readZip(child))writeFileSync(join(tmp,file.name),inflateRawSync(file.compressed));
+  const result=spawnSync('python3',['-B','Child_v1.py'],{cwd:tmp,encoding:'utf8'});
+  assert.equal(result.status,0,result.stderr);
+});
+
 test('ZIPs embed exactly the selected trusted kernel and reject mismatched replays',async()=>{
   const items=[{id:'first',title:base.title,version:'v1'}], replay=fixturePython(base.source);
   const old=await pythonArchive(items,replay);
   const expected53=JSON.parse(readFileSync(new URL('../worker/runtime.json',import.meta.url)))['ada.py'];
-  for(const kernel of ['53','54','55','57','58','59','60','61','62','63','64']) {
+  for(const kernel of ['53','54','55','57','58','59','60','61','62','63','64','65']) {
     const source=kernel==='53' ? expected53 :
       readFileSync(new URL('../src/editor/ada_v'+kernel+'.py',import.meta.url),'utf8');
     const archive=await pythonArchive(items,{...replay,kernel,'ada.py':'wrong',runtime:'wrong'},false,kernel);
@@ -275,7 +307,7 @@ test('ZIPs embed exactly the selected trusted kernel and reject mismatched repla
     assert.equal(hash(inflateRawSync(runtime.compressed)),hash(source));
     if(kernel==='53') assert.equal(archive.digest,old.digest);
     else await assert.rejects(pythonArchive(items,replay,false,kernel),/kernel/);
-    for(const other of ['53','54','55','57','58','59','60','61','62','63','64',null,Number(kernel)]) {
+    for(const other of ['53','54','55','57','58','59','60','61','62','63','64','65',null,Number(kernel)]) {
       if(other!==kernel)
         await assert.rejects(pythonArchive(items,{...replay,kernel:other},false,kernel),/kernel/);
     }
@@ -288,7 +320,7 @@ test('ZIPs embed exactly the selected trusted kernel and reject mismatched repla
 test('stored downloads keep their own checker and old ZIPs survive a checker change',async t=>{
   const {db,select}=setup(t), client=workerDb(db);
   const edition={id:'first',title:base.title,version:'v1'};
-  for(const kernel of ['53','54','55','57','58','59','60','61','62','63','64']) {
+  for(const kernel of ['53','54','55','57','58','59','60','61','62','63','64','65']) {
     const replay={...fixturePython(base.source),kernel};
     const archive=await pythonArchive([edition],replay,false,kernel);
     const report={kernel,version:checker.kernels[kernel],sourceHash:hash(base.source)};
@@ -358,6 +390,42 @@ test('backfill refuses a legacy Boolean manuscript even with unmarked replay dat
 });
 
 // Opt in to the real isolated publication worker on machines with PySide6.
+test('v65 publication checks formal section boundaries and replays the extracted proof',
+    {skip:!process.env.ADA_PYTHON},async t=>{
+  const python=process.env.ADA_PYTHON;
+  const source=[
+    '// @displays v1 {"writer":"leo","enabled":true,"entries":[]}',
+    'Theory (Order).','Formulators. P(), a.',
+    'Section (First).','Axiom (Private). P(a).','Subsection (Inside).',
+    'Theorem (Original). P(a).','Proof. Conclude P(a). QED.',
+    'End Subsection.','End Section.','Section (Second).','Axiom. P(a).',
+    'Theorem. P(a).','Proof. By Theorem A1.1, P(a). QED.','End Section.'
+  ].join('\n');
+  function check(input){
+    const code=`import json, sys
+sys.path.insert(0, 'tools')
+from check_editions import check
+print(json.dumps(check(sys.stdin.read(), [], produce_python=True, kernel='65')))`;
+    const result=spawnSync(python,['-B','-c',code],{input,encoding:'utf8',timeout:120000});
+    assert.equal(result.status,0,result.stderr);
+    return JSON.parse(result.stdout);
+  }
+  const report=check(source);
+  assert.equal(report.complete,true);
+  assert.equal(report.confirmed,2);
+  assert.match(report.python.bodies[0],/theory\.rewrite\(ada\.close\(p\d+\)\)/);
+  const archive=await pythonArchive([{id:'order',title:'Order',version:'v1'}],report.python,false,'65');
+  const tmp=mkdtempSync(join(tmpdir(),'ada-formal-sections-'));
+  t.after(()=>rmSync(tmp,{force:true,recursive:true}));
+  for(const file of readZip(Buffer.from(archive.parts.join(''),'base64')))
+    writeFileSync(join(tmp,file.name),inflateRawSync(file.compressed));
+  const result=spawnSync(python,['-B','Order_v1.py'],{cwd:tmp,encoding:'utf8'});
+  assert.equal(result.status,0,result.stderr);
+  const missing=check(source.replace('Axiom. P(a).\n',''));
+  assert.equal(missing.complete,false);
+  assert.equal(missing.confirmed,1);
+});
+
 test('each checked kernel executes its own inherited Python archive',{skip:!process.env.ADA_PYTHON},async t=>{
   const python=process.env.ADA_PYTHON;
   const check=`import json, sys
@@ -366,16 +434,16 @@ from check_editions import check
 report = check(sys.stdin.read(), ['first'], produce_python=True, kernel=sys.argv[1])
 print(json.dumps(report))`;
   const items=[{id:'first',title:base.title,version:'v1'},{id:'child',title:'Child',version:'v1'}];
-  for(const kernel of ['53','54','55','57','58','59','60','61','62','63','64']) {
+  for(const kernel of ['53','54','55','57','58','59','60','61','62','63','64','65']) {
     // Exercise an application that v57 and later can replay correctly. Its
     // constant replacement drops Z's input and must keep the pin in false.
-    let input=['57','58','59','60','61','62','63','64'].includes(kernel) ? [child,
+    let input=['57','58','59','60','61','62','63','64','65'].includes(kernel) ? [child,
       'Axiom 2.2. If we are given (X(x) or Y(y) implies Z(z)) then (X(x) implies Z(z)), (Y(y) implies Z(z)).',
       'Theorem 2.3. If we are given (X(x) or Y(y)) is false then X(x) is false and Y(y) is false.',
       'Assume we are given (X(x) or Y(y)) is false. Conclude by Axiom 2.2 with false for Z(): X(x) is false and Y(y) is false. QED.'
     ].join('\n') : child;
     // Preserve both forms on export, even when they make the same deduction.
-    if (['58','59','60','61','62','63','64'].includes(kernel)) input+=[
+    if (['58','59','60','61','62','63','64','65'].includes(kernel)) input+=[
       '', 'Formulators 2.4. a, V(,), P(), Q().',
       'Axiom 2.5. For any F(), F(a).',
       'Theorem 2.6. V(P(a),Q(a)).',
@@ -383,7 +451,7 @@ print(json.dumps(report))`;
       'Theorem 2.7. V(a,a).',
       'Conclude by Axiom 2.5 with (x) ↦ (V(x,x)): V(a,a). QED.'
     ].join('\n');
-    if (['60','61','62','63','64'].includes(kernel)) input+=[
+    if (['60','61','62','63','64','65'].includes(kernel)) input+=[
       '', 'Axiom 2.8. For any x, if P(x) then Q(x).',
       'Axiom 2.9. P(a).',
       'Theorem 2.10. P(a), Q(a), V(a,a).',
@@ -393,7 +461,7 @@ print(json.dumps(report))`;
       'Theorem 2.12. If P(a) then P(a).',
       'Assume P(a). Goal P(a), Q(a). Conclude P(a). QED.'
     ].join('\n');
-    if (['63','64'].includes(kernel)) input+=[
+    if (['63','64','65'].includes(kernel)) input+=[
       '', 'Theorem 2.13. [:[P[a]]].',
       'Proof. Assume nothing. Conclude as in Axiom 2.9. QED.',
       'Theorem 2.14. Truth.',
@@ -405,10 +473,10 @@ print(json.dumps(report))`;
     assert.equal(result.status,0,result.stderr);
     const report=JSON.parse(result.stdout);
     assert.equal(report.complete,true);
-    assert.equal(report.confirmed,['63','64'].includes(kernel)?10:['60','61','62'].includes(kernel)?7:['58','59'].includes(kernel)?4:kernel==='57'?2:1);
-    if (['60','61','62','63','64'].includes(kernel)) {
+    assert.equal(report.confirmed,['63','64','65'].includes(kernel)?10:['60','61','62'].includes(kernel)?7:['58','59'].includes(kernel)?4:kernel==='57'?2:1);
+    if (['60','61','62','63','64','65'].includes(kernel)) {
       const steps=report.python.bodies.at(-1).split('\n');
-      assert.ok(steps.some(line=>['61','62','63','64'].includes(kernel) ? line.endsWith(".comment('[P[a]][Q[a]]')") :
+      assert.ok(steps.some(line=>['61','62','63','64','65'].includes(kernel) ? line.endsWith(".comment('[P[a]][Q[a]]')") :
         line==="ada.note('[P[a]][Q[a]]', 'Goal')"));
       const combined=steps.filter(line=>line.includes('.rewrite('));
       assert.equal(combined.length,1);
@@ -419,7 +487,7 @@ print(json.dumps(report))`;
       assert.ok(deduced[0].includes('.deduce(ada.use('));
       assert.ok(deduced[0].includes('[x][F[x]]%[V[x][P[x]]]'));
     }
-    if (['58','59','60','61','62','63','64'].includes(kernel)) {
+    if (['58','59','60','61','62','63','64','65'].includes(kernel)) {
       const steps=report.python.bodies.at(-1);
       assert.ok(steps.includes("'V[P[]][Q[]]'"));
       assert.ok(steps.includes("ada.abstract(('x',), 'V[x][x]')"));
@@ -430,7 +498,7 @@ print(json.dumps(report))`;
     // the seven attached proofs in v62 also applies its closed inference
     // to recover the theorem. The parent's deductions count separately.
     if (['60','61'].includes(kernel)) assert.equal(archive.deductions,5);
-    if (['63','64'].includes(kernel)) {
+    if (['63','64','65'].includes(kernel)) {
       const source=report.python.bodies.at(-1);
       assert.equal(source.match(/\.assume\(''\)$/gm)?.length,2);
       assert.equal(source.match(/\.conclude\(''\)$/gm)?.length,2);
@@ -448,7 +516,7 @@ print(json.dumps(report))`;
       writeFileSync(join(tmp,file.name),inflateRawSync(file.compressed));
     const run=spawnSync(python,['-I','-B',join(tmp,'Child_v1.py')],{encoding:'utf8',timeout:120000});
     assert.equal(run.status,0,run.stderr);
-    if (['58','59','60','61','62','63','64'].includes(kernel)) {
+    if (['58','59','60','61','62','63','64','65'].includes(kernel)) {
       // Execute the extracted runtime and distinguish the versions by behaviour.
       const inspect=spawnSync(python,['-I','-B','-c',`
 import sys
@@ -456,13 +524,13 @@ sys.path.insert(0,sys.argv[1])
 import ada
 rule='[P[a]]:[Q[a]]'
 assert ada.isInf(rule)
-assert ada.isArg(rule) == (sys.argv[2] in ('59', '60', '61', '62', '63', '64'))
-assert ada.isInf('!'+rule) == (sys.argv[2] in ('59', '60', '61', '62', '63', '64'))
+assert ada.isArg(rule) == (sys.argv[2] in ('59', '60', '61', '62', '63', '64', '65'))
+assert ada.isInf('!'+rule) == (sys.argv[2] in ('59', '60', '61', '62', '63', '64', '65'))
 assert ada.isArg('!'+rule)
-assert hasattr(ada.argument, 'rewrite') == (sys.argv[2] in ('60', '61', '62', '63', '64'))
-assert hasattr(ada.argument, 'deduce') == (sys.argv[2] in ('60', '61', '62', '63', '64'))
-assert hasattr(ada.argument, 'comment') == (sys.argv[2] in ('61', '62', '63', '64'))
-if sys.argv[2] in ('61', '62', '63', '64'):
+assert hasattr(ada.argument, 'rewrite') == (sys.argv[2] in ('60', '61', '62', '63', '64', '65'))
+assert hasattr(ada.argument, 'deduce') == (sys.argv[2] in ('60', '61', '62', '63', '64', '65'))
+assert hasattr(ada.argument, 'comment') == (sys.argv[2] in ('61', '62', '63', '64', '65'))
+if sys.argv[2] in ('61', '62', '63', '64', '65'):
     ada.notebook(printing=False,mode='console')
     p=ada.argument(auto_declare=False)
     c=ada.argument(p,auto_declare=False)
@@ -471,7 +539,7 @@ if sys.argv[2] in ('61', '62', '63', '64'):
     c.end()
     p.conclude(c)
     assert p.end() == ('[:[[[]]:[[]]]]' if sys.argv[2] == '62' else '[[[]]:[[]]]')
-    if sys.argv[2] in ('63', '64'):
+    if sys.argv[2] in ('63', '64', '65'):
         a=ada.argument(auto_declare=False)
         a.assume('a','P[]','P[a]')
         b=ada.argument(a)
@@ -485,7 +553,7 @@ if sys.argv[2] in ('61', '62', '63', '64'):
             assert child.end() == result
         assert not ada.evidenceEquivalence('[:]', '[:[x]]')
         assert not ada.evidenceEquivalence('[:]', '[[]:]')
-        if sys.argv[2] == '64':
+        if sys.argv[2] in ('64', '65'):
             first=ada.argument(a)
             first.assume()
             first.conclude(ada.N)

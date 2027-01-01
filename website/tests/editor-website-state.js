@@ -30,7 +30,7 @@ assert(labels.join('|')==='Argument 1|Argument 2 (Same)|Argument 3 (Same)','Unex
 options()[0].click();
 options().find(b=>b.textContent==='Raw [ADA]').click();
 await until(idle,30000);await wait(800);
-assert(line(8).includes('[[P[]][x][P[x]]:[P[x]]]')&&line(9)==='Proof of Theorem 1.4 by Argument 1.1.','Wrong raw statement '+source());
+assert(line(8).includes('[[P[]][x][P[x]]:[P[x]]]')&&line(9)==='Proof of Theorem 4 by Argument 1.','Wrong raw statement '+source());
 q('#run').click();
 await until(idle,30000);await wait(500);
 assert(!q('.nbWarning')&&action(8)?.dataset.state==='confirmed','Failed recheck '+q('#checkStatus')?.textContent+' '+source());
@@ -40,5 +40,5 @@ await until(()=>action(8)?.textContent==='State');
 action(8).click();options()[2].click();
 options().find(b=>b.textContent.includes('Leo')).click();
 await until(idle,30000);await wait(800);
-assert(line(8).includes('R(x)')&&line(9)==='Proof of Theorem 1.4 by Argument 1.3.','Wrong namesake argument '+source());
+assert(line(8).includes('R(x)')&&line(9)==='Proof of Theorem 4 by Argument 3.','Wrong namesake argument '+source());
 return {unnamed:true,defaultSettings:true,duplicates:true,conclude:true,rawProofLink:true,undo:true}

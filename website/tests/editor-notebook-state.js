@@ -142,7 +142,7 @@ try{
  await theorem(4,'Identity');
  await state(/Identity/,/Leo/i);
  await until(idle,30000);await wait(650);
- assert(lines()[3].includes('(Identity)')&&lines()[4]==='Proof of Theorem 1.2 by Argument 1.1.','Missing proof link '+source());
+ assert(lines()[3].includes('(Identity)')&&lines()[4]==='Proof of Theorem 2 by Argument 1.','Missing proof link '+source());
  q('#run').click();
  await until(idle,30000);await wait(560);
  assert(!q('.nbWarning')&&verdict(2)?.dataset.state==='confirmed'&&verdict(4)?.dataset.state==='confirmed',

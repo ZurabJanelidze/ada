@@ -59,7 +59,7 @@ function leoHypotheticalPair(source,clauses){
 function leoBareClaim(start,bodyFrom=start){
  return {role:'conclude',start,leadFrom:bodyFrom,leadTo:bodyFrom,bodyFrom}
 }
-const leoReferenceStart=/^(?:@|\[[\d.]+\]|(?:[A-Za-z_]\w*\.)?(?:theorem|lemma|proposition|corollary|observation|axiom|definition|step|assumption|conclusion|argument|goal)\s+\d)/i;
+const leoReferenceStart=/^(?:@|\[[\d.]+\]|(?:[A-Za-z_]\w*\.)?(?:theorem|lemma|proposition|corollary|observation|axiom|definition|step|assumption|conclusion|argument|goal)\s+(?:[A-Z]+\d*\.)?\d)/i;
 function leoBareAfter(source,mask,reason){
  if(!leoCitationLead.test(source.slice(reason.leadFrom,reason.leadTo)))return;
  const comma=mask.indexOf(',',reason.bodyFrom);

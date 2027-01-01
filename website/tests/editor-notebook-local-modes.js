@@ -107,7 +107,7 @@ assert(document.querySelectorAll('.nbVerdict[data-state="confirmed"]').length===
 select(0,text().length);write('Section Examples');
 assert(raw(5)==='# Section Examples','Converted prose to a heading in Auto');
 select(0,text().length);mode('sections');
-assert(raw(5)==='# Section (Examples):','Explicit Sections choice did not convert prose '+raw(5));
+assert(raw(5)==='Section (Examples).','Explicit Sections choice did not convert prose '+raw(5));
 // Round-trip a forced single-letter line, including a literal with an
 // existing display template. Its editable body should be just the letter.
 key('Escape');q('#nbWrite').click();mode('raw');write('z');

@@ -37,7 +37,7 @@ export function packStructure(report, expectedLength) {
   if (!rows.length || rows.length>90000 || (expectedLength!=null && rows.length!==expectedLength)) return null;
   const graded=report.saturationVersion===60;
   if(graded){
-    if(report.saturationKernel!==undefined&&!['53','54','55','57','58','59','60','61','62','63','64'].includes(report.saturationKernel))return null;
+    if(report.saturationKernel!==undefined&&!['53','54','55','57','58','59','60','61','62','63','64','65'].includes(report.saturationKernel))return null;
     if(report.adaGenerated!==undefined&&typeof report.adaGenerated!=='boolean')return null;
     const aggregate=gradeOf(rows);
     if(aggregate===false||report.saturationBadge!==null&&
@@ -97,7 +97,7 @@ export function packStructure(report, expectedLength) {
 
 // Catalogue queries need only the last 32 characters of a reading.
 export function specialisationFlags(tail) {
-  const m=/\|v60:(5[345789]|6[01234])?:([^:]*):([01-])$/.exec(tail);
+  const m=/\|v60:(5[345789]|6[012345])?:([^:]*):([01-])$/.exec(tail);
   if(m&&(m[2]==='?'||grade.test(m[2])))return {
     saturationVersion:60,saturationBadge:m[2]==='?'?null:m[2],
     ...(m[1]?{saturationKernel:m[1]}:{}),

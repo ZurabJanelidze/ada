@@ -256,7 +256,7 @@ test('Publish binds the checker, report and Python ZIP to the selected kernel wi
   assert.equal(first.kernel,'53');
   assert.equal(original.checker_version,checker.kernels['53']);
   let current=draft;
-  for (const kernel of ['55','54','53','57','58','59','60','61','62','63','64']){
+  for (const kernel of ['55','54','53','57','58','59','60','61','62','63','64','65']){
     current=(await call('drafts/'+current.id,{cookie,method:'PUT',
       data:{...current,raw:current.raw+'# Revision '+kernel+'\n'}})).draft;
     const version=checker.kernels[kernel];
@@ -272,14 +272,14 @@ test('Publish binds the checker, report and Python ZIP to the selected kernel wi
   }
   const history=(await call('publications?history=1')).publications;
   assert.deepEqual(Object.fromEntries(history.map(p=>[p.version,p.kernel])),
-    {v1:'53',v2:'55',v3:'54',v4:'53',v5:'57',v6:'58',v7:'59',v8:'60',v9:'61',v10:'62',v11:'63',v12:'64'});
+    {v1:'53',v2:'55',v3:'54',v4:'53',v5:'57',v6:'58',v7:'59',v8:'60',v9:'61',v10:'62',v11:'63',v12:'64',v13:'65'});
   assert.deepEqual((await call('publications/'+first.id)).publication.proofStats,first.proofStats);
 });
 
 test('mixed checker and Python kernels cannot consume an edition',async t=>{
   const {call,register,save,publish}=client(t);
   const cookie=await register(),draft=await save(cookie);
-  const kernels=['55','57','58','59','60','61','62','63','64'];
+  const kernels=['55','57','58','59','60','61','62','63','64','65'];
   for (const [i,kernel] of kernels.entries()) {
     if (!i) continue;
     const previous=kernels[i-1];

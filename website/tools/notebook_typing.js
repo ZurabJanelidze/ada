@@ -71,6 +71,7 @@ const nbEmptyComment=/^ *#[ \t]*$/;
 const nbLeadingHash=/^ *\t#/;
 function nbMarginMark(row){
  const raw=row.line.text;
+ if(row.cluster?.formal)return false;
  return !!row.cluster?.title||nbProseLine(raw)&&!nbLeadingHash.test(raw)
 }
 function nbWithoutMargin(row){
@@ -86,7 +87,7 @@ function notebookRead(line){
  const native=nbTeXSource(line);
  if(native!==null)return native;
  const marker=clusterMarker(line);
- if(marker)return marker.closing?'End '+marker.kind:marker.kind+' '+marker.title;
+ if(marker)return marker.closing?'End '+marker.kind+(marker.formal?'.':''):marker.kind+' '+marker.title;
  if(tabComment.test(line)){
    const text=line.replace(tabComment,'');
    return nbDisplayBody(text)??text
@@ -133,7 +134,7 @@ function notebookHeading(text){
  const kind=headingNames[m[1].toLowerCase()]||clusterKinds.find(k=>k.toLowerCase()===m[1].toLowerCase());
  const tail=text.slice(m[0].length).trim();
  if(/^ *End /i.test(m[0]))return !tail?{kind,closing:true,prefix:m[0]}:null;
- let title=tail.replace(/:$/,'').trimEnd();
+ let title=tail.replace(/(?::|(?<=\))\.)$/,'').trimEnd();
  // Strip a single optional wrapper, retaining parentheses inside the title.
  if(title.startsWith('(')&&title.endsWith(')')){
    let depth=0;
@@ -192,7 +193,7 @@ function notebookLead(text,proof=false){
  const cmd=commandKey(word),name=labelledHead?null:unnumbered(body.replace(/\.$/,''));
  const end=labelledHead?.end||name?.to||definitionPrefix(body)?.end||word.length;
  const kind=isRoot(cmd)?'chapter':
-   ['notation','theorem','proposition','lemma','corollary','axiom','definition','introduce','goal','conjecture','conclusion','inherit'].includes(cmd)?'statement':'proof';
+   ['notation','theorem','proposition','lemma','corollary','axiom','definition','introduce','goal','conjecture','conclusion','inherit','extract from theory'].includes(cmd)?'statement':'proof';
  return {kind,prefix:before+body.slice(0,end),cmd,labelled:!!labelledHead}
 }
 function notebookKind(text){
@@ -216,14 +217,16 @@ function notebookWrite(text,originalLine=''){
  if(lead?.heading){
    const {kind,closing}=lead.heading;
    let {title}=lead.heading;
-   if(closing)return '# End '+kind;
-   const hashes=old?.kind===kind?originalLine.match(/^ *#+/)[0]:kind==='Subsection'?'##':'#';
+   const legacy=kind==='Supercluster'||old?.kind===kind&&!old.formal;
+   if(closing)return legacy?'# End '+kind:'End '+kind+'.';
    // In a printed subsection title the author may keep the visible
    // parentheses around a caption, e.g. ## Subsection ((Diagonals)):.
    if(old?.title?.startsWith('(')&&old.title.endsWith(')')){
      const visible=text.slice(lead.prefix.length).trim();
      if(visible==='('+title+')')title=visible
    }
+   if(!legacy)return title?kind+' ('+title+').':text.trim();
+   const hashes=originalLine.match(/^ *#+/)?.[0]||(kind==='Subsection'?'##':'#');
    return title?hashes+' '+kind+' ('+title+'):':hashes+' '+text.trim()
  }
  if(lead)return text;
@@ -300,7 +303,8 @@ function nbContext(doc,i){
      !!prior&&!isComment(prior.line.text)&&/[,;:]\s*$/.test(prior.line.text),
    squareProof:!!group?.leo,commandBlock,
    afterClaim:!!prior&&proofClaim(prior),opening,explicitOpener,inside:!!(ongoing||commandBlock||prior?.cmd==='proof'&&!prior.emptyArgument),
-   theory:rows[row?.root]?.stamp,
+   theory:rows[row?.root]?.sectionTheory||rows[row?.root]?.stamp,
+   scoped:!!rows[row?.root]?.sectionTheory,
    get pins(){return names??=nbPins(doc,i)},
    get macros(){return macros??=nbPreviewMacros(rows)},
    parentPins:number=>nbPins(doc,i,number)
@@ -372,7 +376,7 @@ function nbDisplayLine(text,raw=false){
 }
 function nbPins(doc,i,parent){
  const index=visualCatalogue(doc),scope=index.at(i),pins=new Set();
- const ancestor=parent&&index.groups.get(parent);
+ const ancestor=parent&&(index.groups.get(parent)||index.list.find(g=>!g.prefix&&index.rows[g.root]?.sectionTheory===parent));
  const g=ancestor&&ancestor.root<i?ancestor:scope;
  if(g)for(const [token,d] of referencePins(index,g)){
    // A fresh root sees imports, plus any explicitly inherited local root.
@@ -564,8 +568,8 @@ function nbPaste(text,edit,splitProof=false){
  // Enter directly after the opening square creates a new proof line.
  for(let j=rows.length-2;!splitProof&&j>=0;j--)if(/^[ \t]*Proof\.[ \t]*$/i.test(rows[j])&&rows[j+1]&&!nbTeXBlock(rows[j+1]))
    rows.splice(j,2,'Proof. '+rows[j+1]);
- const out=[],theories=new Map();
- let context=edit.context,number=context.theory;
+ const out=[],theories=new Map(),scopes=[];
+ let context=edit.context,number=context.theory,scoped=context.scoped;
  let pins;
  const vocabulary=()=>pins??=new Set(edit.context.pins);
  for(let i=0;i<rows.length;i++){
@@ -587,16 +591,27 @@ function nbPaste(text,edit,splitProof=false){
      context.inside&&(!formal||!entry.line.trim()));
    // Later paragraphs of a paste should see earlier declarations, but
    // only descendants of their theory should inherit those declarations.
+   const marker=scoped&&clusterMarker(entry.line);
+   if(root||marker&&!marker.proofPart&&marker.kind!=='Supercluster'){
+     const level=root?0:marker.kind==='Section'?1:2;
+     while(scopes.length&&scopes.at(-1).level>=level)pins=scopes.pop().pins;
+     if(!root&&!marker.closing)scopes.push({level,pins:new Set(vocabulary())})
+   }
    if(root){
-     const id=sourceHeading(s.trim())?.number;
+     const heading=sourceHeading(s.trim());
+     scoped=!!heading?.namedTheory;
+     const id=scoped?heading.name:heading?.number;
      if(!id?.includes('.')){
        if(number)theories.set(number,vocabulary());
        number=id;
        pins=edit.context.parentPins?.('')||new Set()
      }
    }
-   const inherit=formal&&/^\s*Inherit\s+Theory\s+([1-9]\d*)\.\s*$/i.exec(s);
-   if(inherit)pins=new Set(theories.get(inherit[1])||edit.context.parentPins?.(inherit[1]));
+   const inherit=formal&&/^\s*Inherit\s+Theory\s+(.+?)\.\s*$/i.exec(s);
+   if(inherit){
+     const name=inherit[1].replace(/^\((.*)\)$/,'$1');
+     pins=new Set(theories.get(name)||edit.context.parentPins?.(name))
+   }
    if(formal&&/^\s*(?:Formulators|Notation)\b/i.test(s)){
      const body=labelled(s.replace(/\.\s*$/,'')).text.replace(/^\s*(?:Formulators|Notation)\s*:?\s*/i,'');
      for(const {token} of renameNotation(body))vocabulary().add(token)

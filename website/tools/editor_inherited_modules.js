@@ -24,11 +24,16 @@ async function publishedPythonImports(items,kernel,signal,identities){
    if(data?.kernel!==kernel||data.version!==window.adaCheckerVersions?.[kernel]||
       !Array.isArray(data.chain)||!Array.isArray(data.pythonImports)||
       data.chain.length!==ids.length||data.pythonImports.length!==ids.length)return null;
+   let parent=0;
    for(const [i,id] of ids.entries()){
      if(controller.signal.aborted||data.chain[i]?.id!==id||
         data.chain[i].manuscriptHash!==await inheritedDigest(items[i].source,items[i].displays)||
-        typeof data.pythonImports[i]!=='string'||
-        !data.pythonImports[i].startsWith('imported_'+(i+1)+' = ada.argument('))return null
+        typeof data.pythonImports[i]!=='string')return null;
+     const body=data.pythonImports[i],header='imported_'+(i+1)+' = ada.argument(';
+     if(body.startsWith(header))parent=i;
+     else if(!(kernel==='65' && parent>0 && body.startsWith('proof_0_') &&
+         body.split('\n',1)[0].endsWith(' = ada.argument(imported_'+i+')') &&
+         body.includes('\n'+header+'imported_'+parent+', ')))return null
    }
    return controller.signal.aborted?null:data.pythonImports
  }catch{return null}

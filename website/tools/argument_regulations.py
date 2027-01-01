@@ -403,4 +403,5 @@ def install(html, once):
         change('   const results=cell.steps.map(({step,at,previous,finish})=>{',
                """   const results=cell.steps.map(({step,at,previous,finish,fragment})=>{
      if(fragment)return {step,result:{status:'idle'}};""")
-    return html
+    from section_numbers import install as section_numbers
+    return section_numbers(html, once)
