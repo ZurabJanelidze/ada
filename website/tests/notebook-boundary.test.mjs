@@ -35,6 +35,18 @@ test('typing and undo grouping work with only a clock and a text sink',()=>{
  assert.equal(nbTextChange(changed,'F().',2).text,'F().')
 });
 
+test('a soft break at a printed list separator preserves only authored words',()=>{
+ const {nbVisibleReading,nbTextChange}=runInNewContext(
+   read('notebook_input')+'\n;({nbVisibleReading,nbTextChange})');
+ const shown=nbVisibleReading('A, B, C',[{from:6,to:6,words:'and '}]);
+ assert.equal(shown.text,'A, B, and C');
+ const split=nbTextChange(shown,'A, B, and\u200aC',10);
+ assert.equal(split.source,'A, B, \u200aC');
+ assert.equal(nbTextChange(split,'A, B, and\u200a- C',12).source,'A, B, \u200a- C');
+ const authored=nbVisibleReading('A, B, and C',[{from:1,to:1,words:'!'}]);
+ assert.equal(nbTextChange(authored,'A!, B, and\u200aC',11).source,'A, B, and\u200aC')
+});
+
 test('text classification works without loading the interpretation or proof engines',()=>{
  const syntax=runInNewContext(read('manuscript_syntax')+'\n;({leoStarter,leoGoalLead})');
  assert.equal(syntax.leoStarter('Assume P('),'assume');

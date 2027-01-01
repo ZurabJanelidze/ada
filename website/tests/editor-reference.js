@@ -1,6 +1,6 @@
 // Exercise the interactive reference and per-view zoom with tools/preview_test.py.
 const get=id=>document.getElementById(id),sel=s=>document.querySelector(s);
-await until(()=>get('languageMode')&&get('stopCompute').disabled,30000);
+await until(()=>get('languageMode')&&get('stopCompute').disabled&&!get('editorSplash'),60000);
 if(get('autoRecheck').getAttribute('aria-checked')==='true')get('autoRecheck').click();
 const input=get('upload'),dt=new DataTransfer();
 const sample=`Theory 1 (A star chart).
@@ -85,6 +85,14 @@ for(const [text,first] of [['Theory.','Theory'],['ARGUMENT','Argument'],['Theore
  assert(n.parentNode.querySelector('.crExample code')?.textContent.length,'Missing example for '+text);
  n.click();
 }
+query('bullet points');
+const bullet=items().find(n=>n.textContent.includes('bullets within a statement'));
+assert(bullet,'Missing Shift+Enter example');
+bullet.click();await until(()=>bullet.parentNode.querySelector('.crExample code'));
+const sampleLines=bullet.parentNode.querySelector('.crExample code').textContent.split('\n');
+assert(sampleLines.length===6&&sampleLines[1]==='- P(a,b)'&&sampleLines[4]==='then',
+ 'Bullet list lost visual line breaks in the command reference');
+bullet.click();
 query('existential');assert(items().some(n=>n.textContent==='There exists …'),'Search by meaning');
 query('');choose(cat,'Expressions');choose(topic,'Pinned formulators');
 assert(items().length===3&&items().some(n=>n.textContent==='Bright()'),'Formulator catalogue');
@@ -135,17 +143,18 @@ sel('.nbHit[data-line="3"]').scrollIntoView({block:'center'});await wait(200);
 // A manual writing preference narrows an open reference. It must not
 // force the panel open or discard the search when already in that group.
 get('closeReference').click();
-const mode=id=>choose(get('nbMode'),id);
-mode('deductions');
+// Notebook updates the reference category in the next animation frame.
+const mode=async id=>{choose(get('nbMode'),id);await new Promise(requestAnimationFrame)};
+await mode('deductions');
 assert(ref.hidden,'Mode changed the visibility of the reference');
 get('showCommands').click();
 assert(cat.value==='Arguments','Opening the reference missed the selected mode');
-query('let');mode('deductions');
+query('let');await mode('deductions');
 assert(ql.value==='let'&&items().length,'Lost the query in the same category');
-mode('expressions');
+await mode('expressions');
 assert(cat.value==='Expressions'&&!ql.value,'Mode did not change to Expressions');
-mode('sections');assert(cat.value==='Sections','Mode did not change to Sections');
-mode('auto');assert(cat.value==='','Auto did not return to all categories');
+await mode('sections');assert(cat.value==='Sections','Mode did not change to Sections');
+await mode('auto');assert(cat.value==='','Auto did not return to all categories');
 assert(view.state.doc===original&&status===get('checkStatus').textContent,'Reading preferences changed the draft or proof status');
 // Only the selected theory and its ancestors contribute pins. A reserved
 // pattern, a proof parameter or an independent branch must not leak in.

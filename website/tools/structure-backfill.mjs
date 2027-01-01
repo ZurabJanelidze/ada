@@ -48,7 +48,7 @@ export async function backfillStructure({execute,python,folder,log=console.log,i
         if(typeof row.raw!=='string'||!Number.isSafeInteger(row.revision)) throw Error('Invalid snapshot.');
         // V57 can have two distinct checked derivations for identical text.
         // Include the saved derivations, imports and kernel in the cache key.
-        const kernel=['54','55','57','58','59','60','61','62','63'].includes(row.kernel)?row.kernel:'53';
+        const kernel=['54','55','57','58','59','60','61','62','63','64'].includes(row.kernel)?row.kernel:'53';
         const raw=readWorkspaceSource(execute,row.raw);
         const key=createHash('sha256').update(kernel).update(raw).digest('hex');
         if(!cache.has(key))cache.set(key,Promise.resolve().then(()=>inspect(raw,python,folder,kernel,true))

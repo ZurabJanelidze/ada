@@ -27,8 +27,8 @@ function makeReader(){
 }
 const reader=makeReader();
 
-export async function inspectStructure(raw,python,folder,kernel='53',graded=['60','61','62','63'].includes(kernel),timeout=900000){
-  const {input,layout}=await reader.readPublication({raw,ancestors:[]},reader.ADAEditorModules);
+export async function inspectStructure(raw,python,folder,kernel='53',graded=['60','61','62','63','64'].includes(kernel),timeout=900000){
+  const {input,layout}=await reader.readPublication({raw,ancestors:[],kernel},reader.ADAEditorModules);
   const output=await new Promise((resolve,reject)=>{
     const child=execFile(python,['-I','-B',fileURLToPath(new URL('./structure_scan.py',import.meta.url))],{
       encoding:'utf8', timeout, maxBuffer:64*1024*1024,

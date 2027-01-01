@@ -122,7 +122,7 @@ PARAGRAPH = r"""
 // since a title can contain clause words such as “taking” or “in order”.
 function writtenRewrite(rows,i,labels,used){
  const text=rows[i].line.text;
- if(!['60','61','62','63'].includes(kernelVersion)||!/^(?:Conclude|Theorem) (?:by|as in) @/.test(text)||
+ if(!['60','61','62','63','64'].includes(kernelVersion)||!/^(?:Conclude|Theorem) (?:by|as in) @/.test(text)||
     !/ (?:and (?:by|as in) @|taking \d|in order \d)/.test(text))return;
  const visible=new Map(citationOptions(rows,i).map(o=>[o.ref,o.qualified]));
  return text.replace(/((?:^Conclude |^Theorem | and )(?:by|as in) )(@(?:[A-Za-z_]\w*\.)?\d+(?:\.\d+)*)/g,

@@ -219,7 +219,7 @@ function argumentHelp(){
      'Proof. Assume P(a). Conclude P(a). QED.'],
    ['\\+ ▪   \\- ▫','A proof starts at depth 1. Type \\+ or \\subproof to enter a subargument and \\-, \\qed or QED. to leave it. The small squares mark these changes. Source also shows the depth beside each proof line.',
      '\\+ Suppose that P(a). Then P(a). \\-','nested proof'],
-   ['-   •   List items','Separate statements with a comma, a semicolon or a full stop. For a list, press Enter and type a hyphen and a space. Add a hyphen for each deeper level. Backspace at the bullet restores the hyphens.',
+   ['-   •   List items','In Notebook, press Shift+Enter and type a hyphen and a space for each item on the same numbered line. Backspace at a bullet restores the hyphen. For a proof list on separate numbered lines, use Enter and add a hyphen for each deeper level.',
      'Suppose that\n- P(a),\n- Q(a).','bullet sublist separation rules']
  ]}
 }

@@ -177,6 +177,7 @@ function inspectSnapshot() {
       'tools/editor_notebook.py','tools/editor_notebook.js','tools/editor_notebook.css',
       'tools/notebook_paper.py','tools/notebook_paper.js','tools/notebook_mapping.py','tools/notebook_typing.js',
       'tools/notebook_sentence.py','tools/notebook_sentence.js','tools/notebook_selection.js',
+      'tools/manual_lines.py','tools/manual_lines.js','tests/editor-notebook-manual-lines.js','tests/editor-notebook-soft-bullets.js',
       'tests/editor-notebook-sentence-edit.js','tests/editor-notebook-selection.js',
       'tools/notebook_latex.js','tools/notebook_caret.js','tools/notebook_completions.js',
       'tools/notebook_suggestions.js','tools/notebook_native.py','tools/notebook_native.js',
@@ -257,7 +258,7 @@ function inspectSnapshot() {
       'tools/native_writer.py','tools/native_writer.js','tools/native_transcript.js',
       'tests/editor-native-writer.js','tests/writer-implications.test.mjs','tests/logic-convention.test.mjs','tests/editor-logic-convention.js',
       'public/assets/publication-export.js', 'public/assets/ada-logo.png',
-      'public/assets/python-export-v54.js', 'public/assets/python-export-v55.js', 'public/assets/python-export-v57.js', 'public/assets/python-export-v58.js', 'public/assets/python-export-v59.js', 'public/assets/python-export-v60.js', 'public/assets/python-export-v61.js', 'public/assets/python-export-v62.js', 'public/assets/python-export-v63.js',
+      'public/assets/python-export-v54.js', 'public/assets/python-export-v55.js', 'public/assets/python-export-v57.js', 'public/assets/python-export-v58.js', 'public/assets/python-export-v59.js', 'public/assets/python-export-v60.js', 'public/assets/python-export-v61.js', 'public/assets/python-export-v62.js', 'public/assets/python-export-v63.js', 'public/assets/python-export-v64.js',
       'public/assets/python-export.js', 'tools/build_python_export.py', 'tools/python_archive.py',
       'src/search/ada_search.py', 'src/search/ada_anna.py', 'src/search/ada_cole.py', 'src/search/ada_lisa.py',
       'src/search/ada_jake.py', 'src/search/ada_iris.py', 'src/search/ada_tess.py',
@@ -265,9 +266,10 @@ function inspectSnapshot() {
       'public/assets/iris-avatar.png', 'public/assets/portraits/iris.webp', 'public/assets/portraits/iris-sm.webp', 'public/assets/portraits/iris-smile.webp',
       'src/search/ada_saturation.py', 'src/search/ada_cooperate.py', 'tools/editor_cooperate.js', 'tools/build_search.py', 'tools/core_runtime.py',
       'tools/editor_engines.py', 'tools/editor_engines.css', 'tools/editor_timer.js',
-      'tools/editor_kernels.py', 'tools/editor_kernels.js', 'tools/editor_fresh_names.py', 'tools/editor_rewrite.py', 'src/editor/ada_v54.py', 'src/editor/ada_v55.py', 'src/editor/ada_v57.py', 'src/editor/ada_v58.py', 'src/editor/ada_v59.py', 'src/editor/ada_v60.py', 'src/editor/ada_v61.py', 'src/editor/ada_v62.py', 'src/editor/ada_v63.py', 'tools/empty_assumption.py', 'tests/goal_kernel_v61.py', 'tests/closure_kernel_v62.py',
+      'tools/editor_kernels.py', 'tools/editor_kernels.js', 'tools/editor_fresh_names.py', 'tools/editor_rewrite.py', 'src/editor/ada_v54.py', 'src/editor/ada_v55.py', 'src/editor/ada_v57.py', 'src/editor/ada_v58.py', 'src/editor/ada_v59.py', 'src/editor/ada_v60.py', 'src/editor/ada_v61.py', 'src/editor/ada_v62.py', 'src/editor/ada_v63.py', 'src/editor/ada_v64.py', 'tools/empty_assumption.py', 'tools/earlier_closure.py', 'tests/goal_kernel_v61.py', 'tests/closure_kernel_v62.py',
       'tests/search_closure_v62.py', 'tests/editor_closure_v62.py', 'tests/editor-closure-v62.js',
       'tests/closure_kernel_v63.py', 'tests/search_closure_v63.py', 'tests/editor_closure_v63.py', 'tests/editor-closure-v63.js',
+      'tests/closure_kernel_v64.py', 'tests/editor_closure_v64.py', 'tests/editor-argument-closure-v64.js',
       'tools/editor_lens.js', 'tools/editor_lens.css', 'src/editor/proof_lens.html',
       'tools/editor_discovery.py', 'tools/editor_discovery.js', 'tools/editor_discovery.css',
       'tools/editor_checks.py', 'tools/editor_checks.js', 'tools/editor_without_boolean.py',
@@ -342,7 +344,7 @@ function inspectSnapshot() {
     return bytes;
   };
   const model = checkAsset('reader-model');
-  for (const version of ['53','54','55','57','58','59','60','61','62','63']) {
+  for (const version of ['53','54','55','57','58','59','60','61','62','63','64']) {
     const legacy = version==='53';
     const tag = '<script id="ada-source-v'+version+'" type="text/plain">';
     const embedded = legacy ? core : editor.split(tag)[1]?.split('</script>')[0];
@@ -448,15 +450,6 @@ function buildPages() {
   writeFileSync(join(pages, '_routes.json'), JSON.stringify({
     version: 1, include: ['/api/*'], exclude: []
   }) + '\n');
-  // The hosted editor can reference the identical, same-origin PDF portrait.
-  // Keep the self-contained source intact for standalone use.
-  const editor = join(pages, 'editor/index.html');
-  const logo = readFileSync(join(pages, 'assets/ada-logo.png')).toString('base64');
-  const page = readFileSync(editor, 'utf8');
-  writeFileSync(editor, page.replace(
-    'id="library-portrait">data:image/png;base64,' + logo + '</script>',
-    'id="library-portrait">../assets/ada-logo.png</script>'
-  ));
   writePagesConfig();
   if (mode === '--check' || mode === '--pages-zip') {
     wr(['pages', 'functions', 'build', '--project-directory', target,

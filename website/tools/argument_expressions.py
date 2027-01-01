@@ -604,5 +604,8 @@ def install(html, once, *, goals=True, kernel=KERNELS[-1]):
 """ + point)
     if goals and 'def _language_rows(' in code:
         code = reading_trace(code, once)
+    if int(kernel) >= 64:
+        from earlier_closure import install as earlier_closure
+        code = earlier_closure(code, once)
     compile(code, 'ada_editor_engine.py', 'exec')
     return before + tag + code + '</script>' + after

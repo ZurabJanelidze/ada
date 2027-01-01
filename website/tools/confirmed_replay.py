@@ -37,6 +37,11 @@ def _confirmed_fragments(run, lines, numbers, audit, rows, options, groups, repl
         # the private spellings of the closing argument.
         if row.get('provedBy') and not row.get('namingClaim') and ada.contextTokens(row['value']):
             continue
+        # Isolated receipts contain statements and code for one claim. An
+        # explicit closure needs the original checked argument object, so
+        # keep that proof on the ordinary full-document verification path.
+        if any(audit[k].get('argumentClosure') for k in at):
+            continue
         selected[head] = at
     if not selected:
         return
@@ -76,6 +81,20 @@ def _confirmed_fragments(run, lines, numbers, audit, rows, options, groups, repl
 def _resume_confirmations(lines, numbers, confirmations):
     """Collapse each exact checked block to its public conclusion, in place."""
     compact, restored, copies = lines[:], {}, {}
+    # A completed theorem proof can itself be selected by a later closure.
+    # Its receipt contains only the exported value. Recheck the source when
+    # a command needs the argument, including a choice among matching proofs.
+    last_closure, referenced = -1, set()
+    if _EARLIER_CLOSURE:
+        for i, command in enumerate(lines):
+            if '!closure' not in command and '@' not in command:
+                continue
+            kind, body = _parse(command)
+            if kind not in ('conclude', 'theorem'):
+                continue
+            if body.startswith('!closure '):
+                last_closure = i
+            referenced.update(re.findall(r'\b(?:by|as\s+in)\s+@(\d+(?:\.\d+)*)', body, re.I))
     for positions, receipt in confirmations:
         head = positions[0]
         def same(line, command):
@@ -86,6 +105,9 @@ def _resume_confirmations(lines, numbers, confirmations):
                        for k, (n, command) in zip(positions, receipt['commands']))):
             raise ValueError('The checked manuscript changed.')
         claim = receipt['rows'][0]
+        if any(row['kind'] == 'proof' and (k < last_closure or str(numbers[k]) in referenced)
+               for k, row in zip(positions, receipt['rows'])):
+            continue
         if claim['kind'] == 'introduce':
             # Reconstruct the public definition, including its learned rules
             # and pinned name, using the kernel's direct introduction.
@@ -93,6 +115,13 @@ def _resume_confirmations(lines, numbers, confirmations):
         else:
             restored[head] = (claim['value'], claim.get('provedBy', '')[1:])
         for k, row, code in zip(positions, receipt['rows'], receipt['code']):
+            if _EARLIER_CLOSURE and row['kind'] == 'conclude':
+                # Reconstruct display flags only from the matched commands.
+                _, body = _parse(lines[k].removesuffix('\ufe01'))
+                if body.lower() in ('nothing', '!citation nothing'):
+                    row = dict(row, emptyConclusion=True)
+                elif body.startswith('!citation '):
+                    row = dict(row, directCitation=True)
             if k != head:
                 compact[k] = ''
             copies[k] = (head, row, code)

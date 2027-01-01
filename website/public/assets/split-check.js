@@ -4,7 +4,7 @@
   'use strict';
   const base=new URL('.',document.currentScript.src);
   const loaded=new Map();
-  const kernels=['53','54','55','57','58','59','60','61','62','63'];
+  const kernels=['53','54','55','57','58','59','60','61','62','63','64'];
   const hash=async bytes=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),
     b=>b.toString(16).padStart(2,'0')).join('');
 
@@ -71,7 +71,7 @@
     const {read,check}=await loaded.get(version);
     signal.throwIfAborted();
     report('Reading the revised manuscript…');
-    const [model,sourceHash]=await Promise.all([read(raw,ancestors,{signal}),hash(new TextEncoder().encode(raw))]);
+    const [model,sourceHash]=await Promise.all([read(raw,ancestors,{signal,kernel}),hash(new TextEncoder().encode(raw))]);
     signal.throwIfAborted();
     const {counts,verification:plan,rows}=model;
     const {claims,imports}=plan;

@@ -287,6 +287,21 @@ function resetLanguagePaint(){
  languageObserver?.disconnect();
  languageObserver=null
 }
+// A square opening a local subargument has no number of its own. The
+// Notebook and [ADA] views can both point to its first numbered step.
+function fitchClosureSource(rows,n){
+ if(n.includes('.')){
+   const parent=n.slice(0,n.lastIndexOf('.'));
+   const steps=rows.find(r=>r.paragraph?.number===parent)?.paragraph.steps||rows;
+   const at=steps.findIndex(s=>s.n===n);
+   if(steps[at]?.argumentMarker==='open'){
+     const first=steps.slice(at+1).find(s=>s.stamp||s.argumentMarker==='close');
+     const label=stepDisplay(rows,first);
+     return 'the subargument'+(label?' beginning at '+label:'')
+   }
+ }
+ return displayReference(rows,'@'+n)
+}
 function fitchCommands(host,rows,lines,numbers,source,locations,copy,slice){
  // Match headings by checker address since inherited claims may follow
  // their proofs in the replay. [ADA] always shows the complete proof.
@@ -367,12 +382,17 @@ function fitchCommands(host,rows,lines,numbers,source,locations,copy,slice){
      if(r.value)body.append(expression(r.value,templates));
      else if(r.kind==='prooflink')body.append(el('span','explicitNote',line.replace(/^Proof of /,'of ').replace(/@([\d.]+)/g,(_,n)=>cite(n))));
      else if(!empty&&!['proof','qed'].includes(kind))body.append(el('span','explicitNote',raw));
-     if(r.rule||r.citation||r.uses?.length){
+     if(r.argumentClosure||r.rule||r.citation||r.uses?.length){
        const why=el('div','explicitReason');
-       if(r.rule)why.append('Apply ',expression(r.rule,templates));
-       else if(r.citation)why.append('Restate');
+       if(r.argumentClosure){
+         const ref=source?fitchClosureSource(source,r.argumentClosure):cite(r.argumentClosure);
+         why.append('Closure of '+ref);
+         if(r.closureApplied)why.append(' followed by application')
+       }else if(r.rule)why.append('Apply ',expression(r.rule,templates));
+       else if(r.citation)why.append(r.emptyConclusion?'Citation of the empty statement':'Restate');
        if(r.inputs?.length)why.append('   ',expression(r.inputs.join('   '),templates));
-       if(r.uses?.length)why.append((why.textContent?'  ·  ':'')+'Uses '+r.uses.map(cite).join(', '));
+       const uses=r.uses?.filter(n=>String(n)!==r.argumentClosure);
+       if(uses?.length)why.append((why.textContent?'  ·  ':'')+'Uses '+uses.map(cite).join(', '));
        body.append(why)
      }
    }

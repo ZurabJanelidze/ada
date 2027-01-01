@@ -204,7 +204,8 @@ function createCommandReference(footer){
      if(sample){
        const example=el('div','crExample'),copy=button(null,'copy',()=>copySourceProof(sample,'Copy example'),'ic');
        copy.title='Copy example';copy.setAttribute('aria-label','Copy example for '+label);
-       example.append(el('code','',sample),copy);body.append(example)
+       // Show the manual baselines while copying the single numbered row.
+       example.append(el('code','',sample.replaceAll('\u200a','\n')),copy);body.append(example)
      }
      node.append(body)
    };

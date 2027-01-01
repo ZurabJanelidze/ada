@@ -5,6 +5,7 @@ from pathlib import Path
 import re
 
 from build_reader import MODEL, RANGES, SITE, once, script
+from editor_pdf import portrait_script
 
 EDITOR = SITE / "public" / "editor" / "index.html"
 ASSET = SITE / "public" / "assets" / "publication-export.js"
@@ -134,7 +135,7 @@ def declarations(html):
 def build(hosted_editor_path=EDITOR, output_path=ASSET):
     html = Path(hosted_editor_path).read_text(encoding="utf-8")
     prefix, _ = MODEL.split("  const rows=structure(doc).rows, nums=displayNumbering(rows);")
-    prefix = once(prefix, "async function readPublication({raw, ancestors}",
+    prefix = once(prefix, "async function readPublication({raw, ancestors, kernel:kernelVersion}",
                   "async function exportPublication({raw, format, title:pageTitle, version, publishedAt}")
     prefix = once(prefix, "active.title??='';", "active.title=active.title||pageTitle||'';")
     body = once(prefix, "/* ADA_DECLARATIONS */", declarations(html)) + RENDER
@@ -148,7 +149,7 @@ def build(hosted_editor_path=EDITOR, output_path=ASSET):
         ('<script id="katex-js">' + KATEX.read_text(encoding="utf-8") + '</script>'
          if KATEX_TAG in html else script(html, '<script id="katex-js">')),
         script(html, '<script id="ada-pdf-library">'),
-        script(html, '<script type="text/plain" id="library-portrait">'),
+        portrait_script(),
         script(html, '<script>var ADAEditorModules='),
         "<script>" + body + "</script>",
     ])

@@ -10,15 +10,17 @@ function readerSpans(text,marks,env,declaration=false,unit){
    return native?[native]:[]
  }
  if(!env)return proofDetailEdits(text,marks);
- if(owner)env=literalNotation(env);
+ if(owner||unit?.softList)env=literalNotation(env);
  if(env.writer==='leo'&&subject){
-   if(!unit.step&&owner){
+   // Bullets already separate the items. Projecting a generated "and"
+   // onto a comma here would make it editable at the next line break.
+   if(!unit.step&&owner&&!unit.softList){
      // Use only unchanged parts of the opening the author actually saw.
      // Re-inferring hidden inputs here would change an unfinished theorem.
      const edits=unit.nbPending?.spans??retainedWording(subject,text);
      return typesetReading(text,marks,env,edits)
    }
-   if(leoKeepsWords(row.paragraph,subject,owner)){
+   if(unit.softList||leoKeepsWords(row.paragraph,subject,owner)){
      if(!unit.step)return leoLiteralSpans(text,marks,env);
      const parts=unit.step.unread?leoPaperMarks(text,marks,env):marks;
      return leoSeparatedSpans(text,parts,env,leoLiteralSpans)

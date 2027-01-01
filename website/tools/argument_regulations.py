@@ -68,7 +68,7 @@ def install(html, once):
     point = '   r.theory=atTheory();'
     change(point, point + '\n   if(leo&&!r.depth&&theoremWords.has(cmd))r.leoClaim=true;')
     point = '     let command=commandAt(meta,i);'
-    change(point, point + '\n     if(r.leoClaim)command=leoClaimCommand(command);')
+    change(point, '     let command=leoSoftCommand(meta,i);\n     if(r.leoClaim)command=leoClaimCommand(command);')
     change('expandNamingProofs(s.doc,item.displays),!!item.python).rows;',
            'expandNamingProofs(s.doc,item.displays),!!item.python,null,0,!item.python&&leoArgumentInput(item.displays||{}),item.displays||{}).rows;')
     change('function paragraphAt(doc,start,claim,ops){',
@@ -345,7 +345,7 @@ def install(html, once):
      }
      const k=step.index;""")
     change('     let text=paragraphCommand(commandAt(context,k)),previous;',
-           "     let text=step.argumentMarker==='open'?'Proof':paragraphCommand(commandAt(context,k)),previous;")
+           "     let text=step.argumentMarker==='open'?'Proof':paragraphCommand(leoSoftCommand(context,k)),previous;")
     anchor = "       text=orderedProofPremise(text,commandAt(meta,g.claim));"
     change(anchor, anchor + r"""
      else if(g.leo&&g.attached&&!g.naming&&(step.open&&step.path.length===1||!step.path.length)&&

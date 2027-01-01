@@ -61,6 +61,11 @@ function leoReasonInputs(text,mode,offset){
  }
  return inputs
 }
+// Older kernels read “by citation” as a search hint. The selected
+// reader kernel controls this for imported manuscripts as well.
+function leoExplicitRules(){
+ return typeof kernelVersion==='undefined'||Number(kernelVersion)>=64
+}
 function leoReasonHint(text){
  const name=text.toLowerCase().replace(/\s+/g,' ').replace(/^(?:the|an?) /,'');
  if(/^(?:citation|reiteration|repetition|restatement|assumption|hypothesis|premise|direct (?:citation|reference)|repeating (?:the )?(?:hypothesis|assumption|premise))$/.test(name))return 'citation';
@@ -334,6 +339,12 @@ function leoReasonCommand(reason,body,group,rows,implicit=false){
    if(parts.some(part=>!part))return missing;
    const args=[method,...parts].filter(Boolean).join(', ');
    return result('hint','Prove '+body+' by using '+args,'',parts)
+ }
+ // A named rule on a deduction is mandatory. Keep explicit search
+ // requests ("by using ...") and named references on their usual paths.
+ if(leoExplicitRules()&&/^by\s+$/i.test(lead)&&/^(?:citation|closure)$/i.test(text)){
+   const rule=text.toLowerCase();
+   return implicit?unspecified:result(rule,'Conclude !'+rule+' '+body)
  }
  if(direct)return hints(direct);
  text=text.replace(/^(?:(?:making\s+)?use\s+of|use|invoke|apply|cite|repeat|restate|using|invoking|applying|employing|appealing\s+to|referring\s+to|citing|repeating|reiterating|restating|(?:the\s+|an?\s+)?(?:citation|reiteration|restatement|application)\s+of|we\s+have(?:\s+that)?|we\s+know(?:\s+that)?|it\s+is\s+known\s+that)\s+/i,'');

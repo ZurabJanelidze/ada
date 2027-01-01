@@ -149,7 +149,7 @@ def install(html, once):
    const g=row.paragraph;
    if(g?.unread&&(!focus||focus===g))leoPaperGroup(meta,g)
  }""")
-    anchor = '   if(!g){\n     let command=commandAt(meta,i);'
+    anchor = '   if(!g){\n     let command=leoSoftCommand(meta,i);'
     change('if(r.leoClaim)command=leoClaimCommand(command);',
            'if(!paper&&r.leoClaim)command=leoClaimCommand(command);')
     change(anchor, """   if(paper&&!g&&!r.argumentBody&&r.cmd!=='proof'&&r.cmd!=='prooflink'&&
@@ -159,6 +159,7 @@ def install(html, once):
      continue
    }
 """ + anchor)
+    change('let command=leoSoftCommand(meta,i);', 'let command=paper?commandAt(meta,i):leoSoftCommand(meta,i);')
     anchor = '   if(i===g.start){\n     context=stepContext(meta,g);'
     change(anchor, '''   if(focus&&g!==focus){
      // A one-proof translation uses declarations in their original scope.

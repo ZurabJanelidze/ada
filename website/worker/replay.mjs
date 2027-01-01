@@ -49,7 +49,8 @@ const premise = line(r`    (${owner})\.assume\(${str}\)`);
 // step, a name or an option. Keep the accepted grammar as narrow as the emitter.
 const rewriteStart = new RegExp(r`^(${owner})\.(rewrite|deduce)\(`);
 const indices = r`\([1-9]\d*,(?: [1-9]\d*(?:, [1-9]\d*)*)?\)`;
-const selectionGrammar = inputs => new RegExp(r`(?:ada\.cite\(${str}\)|ada\.(use)\(${str}` +
+const selectionGrammar = inputs => new RegExp(r`(?:ada\.cite\(${str}\)|ada\.close\((${proof})\)|` +
+  r`ada\.(use)\((?:${str}|(${proof}))` +
   r`${inputs}(?:, take=${indices})?(?:, keep=${indices})?` +
   r`(?:, full_only=True)?(?:, outputs=(${tuple}))?\))`, 'y');
 const rewriteSource = selectionGrammar(r`(?:, (?:${literal}|ada\.N))*`);
@@ -57,24 +58,30 @@ const rewriteSource = selectionGrammar(r`(?:, (?:${literal}|ada\.N))*`);
 // kernel checks its replacements, including the binding of each target.
 const deduceSource = selectionGrammar(r`(?:, ${str})?`);
 const rewriteEnd = new RegExp(r`(?:, order=${indices})?\)$`, 'y');
-function readRewrite(text) {
+function readRewrite(text, kernel) {
   const start = rewriteStart.exec(text);
   if (!start) return null;
   const source = start[2] === 'deduce' ? deduceSource : rewriteSource;
   let pos = start[0].length, applies = false;
-  const outputs = [];
+  const outputs = [], closures = [];
   for (;;) {
     source.lastIndex = pos;
     const item = source.exec(text);
     if (!item) return null;
-    if (item[1]) applies = true;
-    if (item[2]) outputs.push(item[2]);
+    const [,closed,use,applied,names] = item;
+    if (closed || applied) {
+      // Only v64's rewrite emitter names an argument as a source.
+      if (kernel !== '64' || start[2] !== 'rewrite') return null;
+      closures.push(closed || applied);
+    }
+    if (use) applies = true;
+    if (names) outputs.push(names);
     pos = source.lastIndex;
     if (!text.startsWith(', ada.', pos)) break;
     pos += 2;
   }
   rewriteEnd.lastIndex = pos;
-  return rewriteEnd.test(text) ? {owner:start[1], applies, outputs} : null;
+  return rewriteEnd.test(text) ? {owner:start[1], applies, outputs, closures} : null;
 }
 
 // Measure the selected edition's validated replay. A rewrite or deduce step
@@ -85,10 +92,10 @@ export function countDeductions(source,kernel='53') {
   const application = /^(?:theory(?:_\d+)?|proof_\d+(?:_\d+)*|p\d+)\.(?:(?:conclude|_apply)\((?:['"]|ada\.abstract\()|(rewrite|deduce)\([^\n]*)/gm;
   let count = 0;
   for (const match of source.matchAll(application))
-    if (!match[1] || readRewrite(match[0])?.applies) count++;
+    if (!match[1] || readRewrite(match[0],kernel)?.applies) count++;
   // In v63 conclude('') records a conclusion block with zero entries.
   // There is no inference application to charge for that marker.
-  if (kernel==='63')
+  if (['63','64'].includes(kernel))
     for (const _ of source.matchAll(/^(?:theory(?:_\d+)?|proof_\d+(?:_\d+)*|p\d+)\.conclude\((?:''|"")\)$/gm)) count--;
   if (source.includes(', apply=True)'))
     for (const _ of source.matchAll(new RegExp(applyClosure.source,'gm'))) count++;
@@ -107,7 +114,7 @@ function* pins(statement,kernel) {
       const token=statement.slice(start,i);
       // Mirror v63 _argument_shape. Only ! and : can have empty blocks.
       // A first block without ! is allowed only in a two-block inference.
-      if(kernel==='63' && /^(?:(?:[!:](?:\[\])*|[@#](?:\[\])+)+|(?:\[\])+:(?:\[\])*)$/.test(token))continue;
+      if(['63','64'].includes(kernel) && /^(?:(?:[!:](?:\[\])*|[@#](?:\[\])+)+|(?:\[\])+:(?:\[\])*)$/.test(token))continue;
       // Bare ordinary tokens only. Exclude groups, inference and argument
       // symbols, preserving spaces and arity in names like "[] is a set".
       if(!/\[(?!\])/.test(token) && !/^(?:\[\])*$|^(?:\[\])*:(?:\[\])+$|^(?:[@!:](?:\[\])+)+$/.test(token))
@@ -187,7 +194,7 @@ function moduleFormulators(source,roots,kernel) {
       const outputs=text.slice(text.lastIndexOf(', full_only=True, outputs=('));
       for(const token of outputs.match(quoted)||[]) add(spelling(token));
     } else if(text.includes('.rewrite(') || text.includes('.deduce(')) {
-      const step = readRewrite(text);
+      const step = readRewrite(text,kernel);
       if (step && roots.has(step.owner)) for (const tuple of step.outputs)
         for(const token of tuple.match(quoted)||[]) add(spelling(token));
     }
@@ -198,7 +205,7 @@ function moduleFormulators(source,roots,kernel) {
 // Index is zero-based in the ordered list of ancestors followed by the
 // selected edition. A module can open a child of its parent, never edit it.
 export function validateReplay(body, index, isMain, kernel='53') {
-  const call = ['57','58','59','60','61','62','63'].includes(kernel) ? omissibleCall : legacyCall;
+  const call = ['57','58','59','60','61','62','63','64'].includes(kernel) ? omissibleCall : legacyCall;
   if (typeof body !== 'string' || /[\0-\x09\x0b-\x1f\x7f-\x9f\u2028\u2029\ud800-\udfff]/u.test(body)) invalid();
   // Keep the memory cost independent of the number of blank or comment lines.
   let offset = 0;
@@ -208,7 +215,18 @@ export function validateReplay(body, index, isMain, kernel='53') {
     offset += text.length + 1;
     return text;
   }
-  const owned = new Set(), roots = [];
+  const owned = new Map(), roots = [];
+  // An earlier sibling must already have ended when the branch containing
+  // the consumer opened. A nested proof's private children stay private.
+  // Keep frame identities because generated local variable names can recur.
+  function canClose(receiver, name) {
+    const proof = owned.get(name);
+    if (!proof?.ended || receiver.ended || receiver === proof) return false;
+    if (proof.parent === receiver) return true;
+    for (let branch = receiver; branch.parent; branch = branch.parent)
+      if (branch.parent === proof.parent) return proof.ended < branch.opened;
+    return false;
+  }
   let origin, main, ended = false, selected = false;
   while (offset < body.length) {
     const text = next();
@@ -231,19 +249,25 @@ export function validateReplay(body, index, isMain, kernel='53') {
       } else if (!main || m[1] !== 'theory_' + (roots.length + 1) ||
                  (m[2] !== origin && !owned.has(m[2]))) invalid();
       roots.push(m[1]);
-      owned.add(m[1]);
+      owned.set(m[1], {parent:owned.get(m[2]), opened:offset});
     } else if (!roots.length) {
       invalid();
-    } else if (['61','62','63'].includes(kernel) && (m = comment.exec(text))) {
+    } else if (['61','62','63','64'].includes(kernel) && (m = comment.exec(text))) {
       if (!owned.has(m[1])) invalid();
     } else if ((m = call.exec(text)) || (m = conclude.exec(text)) ||
-               (['62','63'].includes(kernel) && (m = applyClosure.exec(text)))) {
-      if (!owned.has(m[1]) || (m[2] && !owned.has(m[2]))) invalid();
-    } else if (['60','61','62','63'].includes(kernel) && (m = readRewrite(text))) {
-      if (!owned.has(m.owner)) invalid();
+               (['62','63','64'].includes(kernel) && (m = applyClosure.exec(text)))) {
+      const receiver = owned.get(m[1]);
+      if (!receiver || (m[2] && !owned.has(m[2]))) invalid();
+      if (kernel === '64') {
+        if (m[2] && !canClose(receiver, m[2])) invalid();
+        if (text.startsWith(m[1]+'.end(')) receiver.ended = offset;
+      }
+    } else if (['60','61','62','63','64'].includes(kernel) && (m = readRewrite(text,kernel))) {
+      const receiver = owned.get(m.owner);
+      if (!receiver || m.closures.some(name => !canClose(receiver, name))) invalid();
     } else if ((m = child.exec(text))) {
       if (!owned.has(m[2])) invalid();
-      owned.add(m[1]);
+      owned.set(m[1], {parent:owned.get(m[2]), opened:offset});
     } else if ((m = compare.exec(text)) || (m = missing.exec(text))) {
       if (m[2] && (!owned.has(m[2]) ||
           next() !== '                           known=' + m[2] + '._evidence()):')) invalid();

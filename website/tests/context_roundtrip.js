@@ -199,10 +199,10 @@ const bindings=await readModel({source:[
   'Theorem 1.3. For any x, if P(x) then P(x).',
   'Let x be such that P(x). Conclude P(x). We have shown that for any x, if P(x) then P(x). QED.'
 ].join('\n')});
-for(const kernel of ['53','54','55','57','58','59','60','61','62','63']){
+for(const kernel of ['53','54','55','57','58','59','60','61','62','63','64']){
   const verify=kernel==='53'?window.adaCheckPythonEdition:window['adaCheckPythonEditionV'+kernel];
   const checked=await verify(bindings);
-  const body=checked.python?.bodies[0],name=['55','57','58','59','60','61','62','63'].includes(kernel)?'x₁':"x'";
+  const body=checked.python?.bodies[0],name=['55','57','58','59','60','61','62','63','64'].includes(kernel)?'x₁':"x'";
   assert(checked.complete&&checked.confirmed===1&&body?.includes('['+name+'][P['+name+']]')&&
     body.split('\n').some(line=>line.includes('.restate(')&&line.includes('[P['+name+']]')),
     'The publication replay for v'+kernel+' did not use the selected name consistently');
@@ -218,7 +218,7 @@ const freeSlots=await readModel({source:[
 ].join('\n')});
 const old=await window.adaCheckPythonEditionV55(freeSlots);
 assert(!old.complete&&!old.python,'v55 accepted a free-slot specialisation');
-for(const kernel of ['57','58','59','60','61','62','63']){
+for(const kernel of ['57','58','59','60','61','62','63','64']){
   const current=await window['adaCheckPythonEditionV'+kernel](freeSlots);
   assert(current.complete&&current.confirmed===1&&current.python?.kernel===kernel&&
     current.python.bodies.length===1,'v'+kernel+' did not check and export a free-slot specialisation');
@@ -230,7 +230,7 @@ for(const kernel of ['57','58','59','60','61','62','63']){
 const parentModel=await readModel(parent);
 const childModel=await readModel(child,[parent]);
 let other=pythonContexts[0];
-for(const kernel of ['54','55','57','58','59','60','61','62','63']){
+for(const kernel of ['54','55','57','58','59','60','61','62','63','64']){
   const verify=window['adaCheckPythonEditionV'+kernel];
   const root=await verify(parentModel,{produceContext:true});
   assert(root.complete&&root.context?.kernel===kernel&&root.python?.kernel===kernel&&root.kernel===kernel,

@@ -89,12 +89,22 @@ def install(html, once):
    explain('Subproof conclusion','Closes the subproof'+range+' and discharges its local assumptions.')""")
     change('function fitchReason(panel,group,scope,step,at,results,verdict){',
            'function fitchReason(panel,group,scope,step,at,results,verdict,brief=false){')
+    # Saved [ADA] readings carry the rule even when there is no printed trace.
+    change(" }else if(r.directCitation||!trace.includes(", " }else if(r.citation||r.directCitation||!trace.includes(")
+    point = " for(const k of ['uses','dependencies','proofNumbersByStep'])if(row[k])result[k]=row[k].map(ref);"
+    change(point, point + "\n if(row.argumentClosure)result.argumentClosure=ref(row.argumentClosure);")
     change("status==='confirmed'?'The argument proves '+resultLabel(scope[group.claim])+'.':",
            """status==='confirmed'?
      (group.argumentHead!=null?'All deductions in this argument are confirmed.':'The argument proves '+resultLabel(scope[group.claim])+'.'):""")
     anchor = " }else if(step.cmd==='qed'){\n   const status=verdict?.state,invalid=status==='invalid';"
-    change(anchor, """ }else if(r.emptyAssumption){
+    change(anchor, """ }else if(r.argumentClosure){
+   const source=fitchClosureSource(scope,r.argumentClosure);
+   if(r.closureApplied)explain('Closure and application','Closure of '+source+' followed by application of the resulting inference.')
+   else explain('Closure','Closure of '+source+'.')
+ }else if(r.emptyAssumption){
    explain('Empty assumption block','Records ! without adding a premise or declaring a name. Closing the argument with a conclusion yields an inference.')
+ }else if(r.emptyConclusion&&Number(kernelVersion)>=64){
+   explain('Citation','Citation of the empty statement. This records a conclusion with zero components.')
  }else if(r.emptyConclusion){
    explain('Empty conclusion block','Records : without asserting any fact. When the argument discharges assumptions, its inference has no conclusions.')
  }else if(step.compound?.definition){
@@ -116,7 +126,7 @@ def install(html, once):
      'Use '+equality+(reverse?' in reverse':'')+' to substitute '+to+' for '+which+from+' in '+source+'.')
 """ + anchor)
     change(" if(r.provisional)panel.append(el('div','fitchPending',",
-           " if(brief)return;\n if(r.provisional)panel.append(el('div','fitchPending',")
+           " if(brief)return refs.length>0;\n if(r.provisional)panel.append(el('div','fitchPending',")
     change("   if(transcript)panel.append(writtenProof(transcript,r,step.physical,step,true));",
            "   if(transcript&&!leoArgumentInput())panel.append(writtenProof(transcript,r,step.physical,step,true));")
     change(" function refresh(){\n   const current=lastResult?.rows[group.claim];",

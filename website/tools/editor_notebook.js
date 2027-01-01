@@ -428,7 +428,7 @@ class Notebook{
    this.pane=pane;
    const shortcut=$('#shortcut');
    this.hints=Array.from(shortcut.childNodes);
-   shortcut.textContent='Shift+Enter starts a new line  ·  Tab indents, centers or accepts a suggestion  ·  Esc dismisses it';
+   shortcut.textContent='Shift+Enter keeps the line number  ·  Dash + space adds a bullet  ·  Tab indents or centers  ·  Esc hides suggestions';
    this.mode=$('#nbMode').value;
    this.book=el('div','nbBook');
    this.pages=[];this.places=new Map();this.version=0;this.scale=1;
@@ -2244,7 +2244,10 @@ class Notebook{
  }
  enter(edit,soft=false){
    const value=edit.node.textContent;
-   if(!edit.field&&(nbTeXOpen(value)||soft&&(edit.mode==='latex'||nbTeXBlock(value)||nbTeXSource(edit.original)!==null))){
+   // Inline TeX belongs to the enclosing paragraph. Only a separate
+   // TeX block stores a literal newline inside its source record.
+   const formal=['statement','proof'].includes(edit.node.dataset.kind);
+   if(!edit.field&&!(soft&&formal)&&(nbTeXOpen(value)||soft&&(edit.mode==='latex'||nbTeXBlock(value)||nbTeXSource(edit.original)!==null))){
      const sel=nbSelection(edit.node),a=Math.min(...sel);
      edit.node.textContent=value.slice(0,a)+'\n'+value.slice(Math.max(...sel));
      nbSelect(edit.node,a+1);this.input(edit,true);return
@@ -2439,12 +2442,15 @@ class Notebook{
    // A click on the right edge of a bullet can land on either side of
    // its separator. Keep the hyphens editable in both cases, including
    // with a mobile keyboard that sends beforeinput without a keydown.
-   if(dir<0&&nbSquareInput(edit.context)&&node.dataset.kind==='proof'&&!edit.context.explicitComment){
-     const marker=text.match(/^(?:Proof\. )? *-+ /);
-     if(marker){
-       const [a,b]=nbSelection(node),end=marker[0].length;
-       if(a===b&&(b===end||b===end-1)){
-         nbSelect(node,end-1,end);this.insertText(edit,'');return true
+   if(dir<0&&text.includes('-')&&node.dataset.category!=='latex'){
+     const [a,b]=nbSelection(node),gap=text[b-1]==='-'?b:b-1;
+     if(a===b&&text[gap-1]==='-'&&text[gap]===' '){
+       const prefix=text.slice(0,gap+1),start=prefix.lastIndexOf(nbSoftBreak)+1;
+       const bullet=start?leoSoftBullets(prefix).at(-1)?.[0].length===prefix.length-start:
+         nbSquareInput(edit.context)&&node.dataset.kind==='proof'&&!edit.context.explicitComment&&
+         /^(?:Proof\. )? *-+ $/.test(prefix);
+       if(bullet){
+         nbSelect(node,gap,gap+1);this.insertText(edit,'');return true
        }
      }
    }
@@ -2522,7 +2528,8 @@ class Notebook{
      if(!e.shiftKey&&edit.local?.close){this.setMode('auto');return}
      const direction=e.shiftKey?-1:1;
      if(field)this.nextField(edit,direction);
-     else if(edit.mode!=='latex'&&nbTeXSource(edit.original)===null&&!nbTeXOpen(node.textContent)){
+     else if(['statement','proof'].includes(node.dataset.kind)||
+             edit.mode!=='latex'&&nbTeXSource(edit.original)===null&&!nbTeXOpen(node.textContent)){
        this.lineIndent(edit,e.shiftKey)
      }else{
        const i=this.nextVisibleLine(key,direction);

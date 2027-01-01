@@ -33,7 +33,7 @@ def main():
         if result.returncode:
             raise AssertionError(result.stdout)
         data = json.loads(result.stdout)
-        (site/'ada.py').write_text((ROOT/'src/editor/ada_v61.py').read_text())
+        (site/'ada.py').write_text((ROOT/'src/editor/ada_v64.py').read_text())
         for label, bodies in data.items():
             print(label, '·', len(bodies), 'Python modules', flush=True)
             # Standalone grammar checks and execution both have to succeed.
@@ -41,7 +41,7 @@ def main():
 import {validateReplay} from './worker/replay.mjs';
 import {readFileSync} from 'node:fs';
 const bodies=JSON.parse(readFileSync(0,'utf8'));
-bodies.forEach((body,i)=>validateReplay(body,i,i===bodies.length-1,'61'));
+bodies.forEach((body,i)=>validateReplay(body,i,i===bodies.length-1,'64'));
 """], input=json.dumps(bodies), text=True, cwd=ROOT, check=True)
             (site/'exercise.py').write_text('import ada\nada.notebook(printing=False)\n'+'\n'.join(bodies))
             subprocess.run([sys.executable, '-B', 'exercise.py'], cwd=site, check=True,

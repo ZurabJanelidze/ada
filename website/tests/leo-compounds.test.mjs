@@ -78,7 +78,7 @@ test('No accidental splits of quantified formulas, nested prose or native comman
  for(const s of ['Suppose that if P(a), then Q(a).','Assume for any x, we have P(x).',
    'Assume (if P(a) then Q(a)).','Suppose P(assuming x, we get y).','Assume $P(x), we get Q(x)$.',
    'Assume {{[P[we get Q(a)]]}}.','We have shown that if P(a) then Q(a).','Conclude by Axiom 1.2: Q(a).',
-   'Conclude that Q(a) from P(a) by Axiom 1.2.','We have P(a) by citation.'])
+   'Conclude that Q(a) from P(a) by Axiom 1.2.'])
    assert.equal(read(s).steps.length,0,s);
  assert.equal(read('Assuming P(a), we get Q(a).','ada').steps.length,0);
  assert.deepEqual(read('Assuming P(a), we get Q(a).').lines,['Assume P(a)','Prove Q(a)']);
@@ -370,4 +370,20 @@ test('Theorem reading keeps evidence, explicit expressions and other writers sep
  }
  assert.equal(theoremPlan('From Axiom 1.2 we can conclude Q(a)'),'theorem From @3 we can conclude Q(a)');
  assert.equal(theoremPlan('We obtain P(a) by assuming P(a)',{writer:'ada'}),'Theorem We obtain P(a) by assuming P(a)')
+});
+
+test('A named citation or closure checks one rule, in either clause order',()=>{
+ for(const method of ['citation','closure']){
+   for(const sentence of ['Then P(a) by '+method+'.','We have P(a) by '+method+'.',
+       'By '+method+', P(a).','By '+method+', we conclude P(a).','Conclude P(a) by '+method+'.']){
+     const {lines,steps}=read(sentence);
+     assert.deepEqual(lines,['Conclude !'+method+' P(a)'],sentence);
+     assert.equal(steps[0].compound.justification.kind,method)
+   }
+ }
+ assert.deepEqual(read('Conclude nothing by citation.').lines,['Conclude !citation nothing']);
+ assert.deepEqual(read('By closure, [[P[a]]:[P[a]]].').lines,['Conclude !closure [[P[a]]:[P[a]]]']);
+ assert.deepEqual(read('Conclude [:] by citation.').lines,['Conclude !citation [:]']);
+ assert.deepEqual(read('Then P(a) by using citation.').lines,['Prove P(a) by using citation']);
+ assert.deepEqual(read('Then Q(a) by Axiom 1.2.').lines,['conclude by @3: Q(a)']);
 });

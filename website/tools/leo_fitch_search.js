@@ -13,7 +13,7 @@ function fitchSearchTrace(result){
    const premise=line.startsWith('╠');
    const text=(premise?line.slice(1):line).trim().replace(/(?: \d+(?:\.\d+)*|\.)$/,'');
    if(!text.startsWith('['))continue;
-   const end=text.search(/ · (?:Apply|Reformulate|Citation|Subargument|Request|Introduce|Rewrite)\b/);
+   const end=text.search(/ · (?:Apply|Reformulate|Citation|Closure|Subargument|Request|Introduce|Rewrite)\b/);
    const displayAda=end<0?text:text.slice(0,end);
    if(!displayAda.endsWith(']'))continue;
    rows.push({type:closing?'close':premise?'assume':'conclude',displayAda,

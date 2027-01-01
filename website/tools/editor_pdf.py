@@ -3,15 +3,23 @@ from base64 import b64encode
 from pathlib import Path
 
 
-def style_pdf(html, replace_once, *, standalone=False):
+def portrait_script(*, hosted=False):
+    # The Pages editor shares the site image to stay under its 25 MiB limit.
+    # Local editors and the network-isolated export frame need the bytes.
+    image = '../assets/ada-logo.png'
+    if not hosted:
+        source = Path(__file__).resolve().parents[1] / 'public/assets/ada-logo.png'
+        image = 'data:image/png;base64,' + b64encode(source.read_bytes()).decode('ascii')
+    return '<script type="text/plain" id="library-portrait">' + image + '</script>'
+
+
+def style_pdf(html, replace_once, *, standalone=False, hosted=False):
     tools = Path(__file__).resolve().parent
     code = (tools / 'editor_pdf.js').read_text(encoding='utf-8')
-    logo = b64encode((tools.parent / 'public/assets/ada-logo.png').read_bytes()).decode('ascii')
     mark = '<script type="application/json" id="library-editions">'
     if standalone:
         mark = '<script>startADAEditor(ADAEditorModules)</script>'
-    html = replace_once(html, mark, '<script type="text/plain" id="library-portrait">data:image/png;base64,'
-                        + logo + '</script>\n' + mark)
+    html = replace_once(html, mark, portrait_script(hosted=hosted) + '\n' + mark)
     running, cover = code.split('// Cover and contents\n')
     reader = html.index('async function pdfBook(model,tick)')
     start = html.index(' function running(p){', reader)

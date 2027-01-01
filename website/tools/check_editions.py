@@ -16,7 +16,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 ASSETS = ROOT / 'public/assets'
 FILES = ('reader-model.js', 'publication-checker.js')
-KERNELS = ('53', '54', '55', '57', '58', '59', '60', '61', '62', '63')
+KERNELS = ('53', '54', '55', '57', '58', '59', '60', '61', '62', '63', '64')
 
 
 def kernel_guard(first, kernel):
@@ -68,7 +68,7 @@ def invalidate_if_changed():
 
 VERIFY = r"""
 const {raw,ancestors,produceContext,contexts,producePython,kernel}=JSON.parse(document.getElementById('source').textContent);
-const model=await window.adaReadingModel(raw,ancestors);
+const model=await window.adaReadingModel(raw,ancestors,{kernel});
 const {verification:plan,counts}=model;
 if(plan.claims.length!==counts.theorems||plan.imports.some(item=>item.python)||
    (ancestors&&ancestors.length!==plan.imports.length))

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#fff8fb">
-<meta name="description" content="Explore the [ADA] v63 kernel. Test brackets and pins, compare simultaneous and successive deductions, read replacement badges and prove a witness rule.">
+<meta name="description" content="Explore the [ADA] v64 kernel. Test brackets and pins, compare simultaneous and successive deductions, read replacement badges and prove a witness rule.">
 <title>The [ADA] kernel · Mathematical Theory Lab</title>
 <link rel="stylesheet" href="assets/site.css?v=15">
 <link rel="stylesheet" href="assets/wordmark.css">
@@ -57,7 +57,7 @@
 </aside>
 <article id="kernel" tabindex="-1">
   <header class="kernelIntro">
-    <p class="partLabel">Mathematical Theory Lab <span>Version 63</span></p>
+    <p class="partLabel">Mathematical Theory Lab <span>Version 64</span></p>
     <h1>The <span class="wordmark"><span>[</span>ADA<span>]</span></span> kernel</h1>
     <p class="introText">How does a line of square brackets and letters become a step in a mathematical proof?</p>
     <p>[ADA] stands for <em>Assembler of Deductive Arguments</em>. A mathematical proof starts with what we are given and explains why we can draw a conclusion. The part of [ADA] that checks whether each step is allowed is called the <dfn id="term-kernel" title="kernel">kernel</dfn>. A step in which we draw a justified conclusion is called a <dfn id="term-deduction" title="deduction">deduction</dfn>. A proof search program tries to find a sequence of such steps. The kernel checks a proposed step by the same rules whether a person or a program supplied it.</p>
@@ -526,8 +526,20 @@
     <h3>Which block discharges an assumption?</h3>
     <p>For example, an inner argument assumes <code>[[]]</code> and concludes that same statement. It proves <code>[[[]]:[[]]]</code>. An enclosing argument that simply concludes this inference returns it unchanged. If the enclosing argument begins with <strong>Assume nothing.</strong> it proves <code>[:[[[]]:[[]]]]</code>.</p>
     <p>In Python, <code>parent.conclude(child)</code> receives the result. After an empty discharge, <code>parent.conclude(child, apply=True)</code> applies the inference to obtain its conclusion. Kernel 62 always wrapped a nonempty result with no local premises in an inference.</p>
-    <p>Check the result in the vocabulary with which the child opened. Only the direct parent can receive it. When returning it, preserve every inherited reference and choose new local spellings if an intervening declaration in the parent would cause a conflict.</p>
+    <p>Check the result in the vocabulary with which the child opened. When returning it, preserve every inherited reference and choose new local spellings if an intervening declaration in the parent would cause a conflict.</p>
     <p>In a parent rewrite, <code>ada.close(child)</code> takes the checked result of a completed child. Use <code>ada.close(child, fact)</code> to make a new selection in the child’s scope without changing its own closing line. If the result is an inference, <code>ada.use(child, "a")</code> can apply it directly. Choose <code>ada.cite(child)</code> to keep the complete transcript.</p>
+    <h3>Can another argument use this result?</h3>
+    <p>Yes. In kernel 64, suppose <code>first</code> and <code>second</code> have the same parent. If <code>first</code> ended before <code>second</code> opened, <code>second</code> can take its result by closure. Arguments nested inside <code>second</code> can do the same. Only the direct parent can choose a different ending or take the full transcript.</p>
+    <pre><code>theory = ada.argument()
+first = ada.argument(theory)
+first.assume()
+first.conclude(ada.N)
+first.end()
+
+second = ada.argument(theory)
+second.rewrite(ada.close(first))
+assert second.end() == '[:]'</code></pre>
+    <p>Here <code>second.conclude(first)</code> gives the same result as the rewrite. In Notebook, write <code>By Argument 1.1, [:].</code> if the first argument is numbered 1.1. To use its result as an inference, ask for application as well. Citing a theorem that states the same fact is a separate operation.</p>
     <h3>Why restore the names of witnesses?</h3>
     <p>Fix the binary formulator <code>R[][]</code> and suppose we have <code>[x]:[y][R[x][y]]</code>. For any input this rule offers one new name related to it. Open a child with the parameter <code>u</code>. Apply the rule at <code>u</code> to obtain <code>[v][R[u][v]]</code>. The name <code>v</code> is now available. Supply it to the rule to obtain <code>[w][R[v][w]]</code>.</p>
     <p>Select only <code>R[u][v]</code> and <code>R[v][w]</code>. The first fact needs a declaration of <code>v</code>. The second uses that same <code>v</code> and also needs <code>w</code>. The kernel restores the two declarations, in that order. The parent receives</p>

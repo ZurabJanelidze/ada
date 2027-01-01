@@ -4,7 +4,7 @@ from pathlib import Path
 from unittest import TestCase, main
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src/editor"))
-import ada_v63 as ada
+import ada_v64 as ada
 
 
 PQ = ("P[]", "Q[]")
@@ -147,6 +147,16 @@ class KernelGuide(TestCase):
         self.assertEqual(proof.conclude(second, "a"), "[R[a]]")
         proof.end()
         self.same(theory.conclude(proof), "[[a][P[a]]:[R[a]]]", PQ + ("R[]",))
+
+    def test_earlier_argument(self):
+        theory = ada.argument()
+        first = ada.argument(theory)
+        first.assume()
+        first.conclude(ada.N)
+        first.end()
+        second = ada.argument(theory)
+        second.rewrite(ada.close(first))
+        self.assertEqual(second.end(), '[:]')
 
     def test_two_applications_and_witness_scope(self):
         theory = ada.argument()

@@ -15,7 +15,7 @@ def scan(plan):
     # ADA statements and, from v57 onwards, data replayed by the checked-operation
     # reader. No extension or saved proof verdict is loaded.
     kernel = plan.get('kernel')
-    replay = kernel in ('57', '58', '59', '60', '61', '62', '63')
+    replay = kernel in ('57', '58', '59', '60', '61', '62', '63', '64')
     html = (Path(__file__).resolve().parents[1] / 'public/editor/index.html').read_text(encoding='utf8')
     with tempfile.TemporaryDirectory() as folder:
         for name, tag in [('ada', f'ada-source-v{kernel}' if replay or kernel in ('54', '55') else 'ada-source'), ('ada_editor_engine', 'language-source'),

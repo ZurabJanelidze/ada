@@ -112,6 +112,12 @@ function nbTextChange(wording,text,caret,edit){
    const {from,to,value}=span;
    if(to<=a)kept.push(span);
    else if(from>=b)kept.push({...span,from:from+delta,to:to+delta});
+   else if(!value&&text.slice(a,b+delta)==='\u200a'&&prev.slice(from,to).trim()==='and'){
+     // A break in the printed “and ” must not copy either fragment
+     // into the manuscript, even before the next layout pass.
+     if(from<a)kept.push({from,to:a,value});
+     if(to>b)kept.push({from:b+delta,to:to+delta,value})
+   }
    else{
      if(edit)edit.beforePhrase=wording;
      // An introduction can stand for a binding clause. Keep the names

@@ -173,7 +173,8 @@ function leoCompoundClauses(source,claim=false){
    const lead=source.slice(head.leadFrom,head.leadTo);
    const why=source.slice(clauses[1].start).trimEnd();
    if(roles[0]==='goal'||/^Conclude(?:\s+that)?$/i.test(lead)&&/^(?:as in|from)\b/i.test(why)||
-      /^by\s+(?:using\b|(?:citation|application of inference|closure of argument|introduction via equality)\.?\s*$)/i.test(why))return
+      !leoExplicitRules()&&/^by\s+citation\.?\s*$/i.test(why)||
+      /^by\s+(?:using\b|(?:application of inference|closure of argument|introduction via equality)\.?\s*$)/i.test(why))return
  }
  for(const [j,c] of clauses.entries()){
    c.end=source.slice(0,clauses[j+1]?.start??source.length).trimEnd().length;

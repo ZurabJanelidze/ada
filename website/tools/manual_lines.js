@@ -7,13 +7,13 @@ function nbManualRuns(block,source){
    delete runs.manual;
    return block
  }
- const parts=source.split('\u200a');
+ const parts=source.split('\u200a'),bullets=leoSoftBullets(source);
  const segments=parts.map((s,index)=>{
    const lead=index?s:s.replace(/^[ \t]*(?:Proof\.|#+)[ \t]*/i,'');
    const indent=/^[ \t]*(\u2003{1,3})/.exec(lead)?.[1].length||0;
    // The third state overrides a default first-line indent. It is layout
    // metadata, absent from the editable text and its caret offsets.
-   return {index,indent:indent===3?0:indent,flush:indent===3,runs:[]}
+   return {index,indent:indent===3?0:indent,flush:indent===3,bullet:bullets[index]?.[1].length||0,runs:[]}
  });
  // A formatter can trim whitespace at either end of a paragraph. Keep
  // every empty segment, even at a proof boundary or before the first word.
@@ -38,6 +38,13 @@ function nbManualRuns(block,source){
    }
  }
  for(const segment of segments){
+   // Keep the saved dash and the draft splice in sync. Only this line's
+   // copy of the ink changes, including when the space is just typed.
+   if(segment.bullet){
+     const head=segment.runs.find(r=>r.text?.trim()||r.tex);
+     if(head?.text?.trimStart().startsWith('-'))
+       head.text='• '+head.text.trimStart().slice(segment.bullet).trimStart()
+   }
    if(segment.indent===2)segment.runs=segment.runs.map(r=>r.tex==null?r:{...r,block:false,manualDisplay:true})
  }
  runs.manual=segments;

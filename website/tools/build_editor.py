@@ -615,15 +615,16 @@ def build(editor, theories, output):
                         "\n" + launch + "\n}</script>")
     boot = "<script>startADAEditor(ADAEditorModules)</script>"
     html = replace_once(html, boot, f'<script type="application/json" id="library-editions">{data}</script>\n'
-                        f'<script src="../assets/checker-version.js?v=25"></script>\n'
-                        f'<script src="../assets/contexts.js?v=34"></script>\n'
-                        f'<script src="../assets/edition-stats.js?v=26"></script>\n'
-                        f'<script src="../assets/cloud-editor.js?v=59"></script>\n{boot}')
-    html = style_pdf(style_latex(html, replace_once), replace_once)
+                        f'<script src="../assets/checker-version.js?v=26"></script>\n'
+                        f'<script src="../assets/contexts.js?v=35"></script>\n'
+                        f'<script src="../assets/edition-stats.js?v=27"></script>\n'
+                        f'<script src="../assets/cloud-editor.js?v=60"></script>\n{boot}')
+    hosted = output.resolve() == (SITE / "public/editor/index.html").resolve()
+    html = style_pdf(style_latex(html, replace_once), replace_once, hosted=hosted)
     output.parent.mkdir(parents=True, exist_ok=True)
     if output.resolve() in {p.resolve() for p in [editor, *theories]}:
         raise ValueError("Output cannot overwrite an editor or theory input")
-    if output.resolve() == (SITE / "public/editor/index.html").resolve():
+    if hosted:
         from build_reader import build as build_reader
         from build_checker import build as build_checker
         from build_python_export import build_all as build_python_exports
@@ -642,7 +643,7 @@ def build(editor, theories, output):
         for name in ('reader-model', 'publication-checker', *exports):
             digest = hashlib.sha256((SITE / 'public/assets' / (name+'.js')).read_bytes()).digest()
             integrity[name] = 'sha256-' + base64.b64encode(digest).decode('ascii')
-        html = replace_once(html, '<script src="../assets/checker-version.js?v=25"></script>',
+        html = replace_once(html, '<script src="../assets/checker-version.js?v=26"></script>',
                             f'<script>{version}window.adaCheckerIntegrity={json.dumps(integrity)};</script>')
     # Verification, publication and replay above all use the same standalone
     # source. Only the interactive editor receives the optional search module.
@@ -697,7 +698,6 @@ def build(editor, theories, output):
     html = argument_ui(html, replace_once)
     from latex_view import install as latex_view
     html = latex_view(html, replace_once)
-    hosted = output.resolve() == (SITE / "public/editor/index.html").resolve()
     if hosted:
         from build_publication_export import build as build_export, shared_katex
         html = shared_katex(html)

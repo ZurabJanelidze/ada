@@ -113,6 +113,11 @@ test('empty assumptions survive v63 receipts without becoming v62 confirmations'
   assert.deepEqual((await get('62')).entries,[]);
   await put({...current,version:checkerVersion('62')},409);
   assert.deepEqual((await get('63')).entries,current.entries);
+  assert.deepEqual((await get('64')).entries,[]);
+  const latest={...current,kernel:'64',version:checkerVersion('64')};
+  assert.deepEqual(await put(latest),{count:1});
+  assert.deepEqual((await get('64')).entries,current.entries);
+  await put({...latest,version:checkerVersion('63')},409);
 });
 
 test('the private cache neither satisfies the publication report nor appears in public results',async t=>{

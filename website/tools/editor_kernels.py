@@ -9,28 +9,28 @@ def _kernel_help(html):
     # Both editors can change kernels without a reload. Read the selection
     # when showing a hint, opening the guide or copying a dictionary entry.
     html = once(html, "const truthDetail=",
-                "const truthDetail=kernelVersion==='63'?"
+                "const truthDetail=['63','64'].includes(kernelVersion)?"
                 "'[:] is the inference with no premises and no conclusions.':")
     html = once(html, "Write <code>Truth</code> with a capital T for <code>[:[x]]</code>. ",
                 "Write <code>Truth</code> with a capital T for "
-                "${kernelVersion==='63'?'<code>[:]</code>. To prove it, write "
+                "${['63','64'].includes(kernelVersion)?'<code>[:]</code>. To prove it, write "
                 "<code>Assume nothing. Conclude nothing.</code>':'<code>[:[x]]</code>. ")
     html = once(html, "example <code>[:[x₀]]</code>. Both",
                 "example <code>[:[x₀]]</code>.'} Both")
     html = once(html, "<code>Truth</code><code>There exists x</code>",
-                "<code>Truth</code><code>${kernelVersion==='63'?'[:]':'There exists x'}</code>")
+                "<code>Truth</code><code>${['63','64'].includes(kernelVersion)?'[:]':'There exists x'}</code>")
     html = once(html, '''"title": "Truth by existence",
         "src": "Truth",
         "out": "[:[x]]",
         "why": "The inference has one fresh output and no premise. If x is in use the editor chooses another name. The spelling «True» still has the same meaning as «true».",''',
-                '''get title(){return kernelVersion==='63'?'Truth with empty blocks':'Truth by existence'},
+                '''get title(){return ['63','64'].includes(kernelVersion)?'Truth with empty blocks':'Truth by existence'},
         "src": "Truth",
-        get out(){return kernelVersion==='63'?'[:]':'[:[x]]'},
-        get why(){return kernelVersion==='63'?
+        get out(){return ['63','64'].includes(kernelVersion)?'[:]':'[:[x]]'},
+        get why(){return ['63','64'].includes(kernelVersion)?
           'The inference has no premises and no conclusions. Prove it with «Assume nothing. Conclude nothing.»':
           'The inference has one fresh output and no premise. If x is in use the editor chooses another name. The spelling «True» still has the same meaning as «true».'},''')
     html = once(html, '"keys": " Truth existence fresh"',
-                "get keys(){return kernelVersion==='63'?'Truth nothing empty':'Truth existence fresh'}")
+                "get keys(){return ['63','64'].includes(kernelVersion)?'Truth nothing empty':'Truth existence fresh'}")
     html = once(html, 'The root has zero or more values before a single colon and at least one after.',
                 'A single colon separates premises from conclusions. The premises may be empty. '
                 'From v63 the conclusions may also be empty, as in «[[P[a]]:]» and «[:]».')
@@ -76,7 +76,7 @@ async """ + html[end:]
     html = once(html, "'proofOptions','Proof',[", "'proofOptions','Proof',[kernelControl(),")
     html = once(html, " $('#searchEngine').disabled=flag;",
                 " if($('#proofKernel'))$('#proofKernel').disabled=flag||!!publicationKernel;\n $('#searchEngine').disabled=flag;")
-    html = once(html, 'includes ada.py version 53.', 'includes ada.py versions 53, 54, 55, 57, 58, 59, 60, 61, 62 and 63.')
+    html = once(html, 'includes ada.py version 53.', 'includes ada.py versions 53, 54, 55, 57, 58, 59, 60, 61, 62, 63 and 64.')
     html = once(html, 'Editor version 133. ADA 53 by', "Editor version 133. ADA '+kernelVersion+' by")
     html = once(html, 'Open or download the source files used by this editor.',
                 'The ada.py download uses the kernel selected in the Proof menu.')
@@ -86,7 +86,7 @@ async """ + html[end:]
     # Reject a snapshot from a different replay format even if it has the
     # same import plan. Unmarked public snapshots are v53-compatible.
     html = once(html, "        cache.import_snapshot=data.get('snapshot')",
-                """        family=ada.__version__ if getattr(ada, '__version__', None) in ('55','57','58','59','60','61','62','63') else '53'
+                """        family=ada.__version__ if getattr(ada, '__version__', None) in ('55','57','58','59','60','61','62','63','64') else '53'
         snapshot=data.get('snapshot')
         cache.import_snapshot=(snapshot if isinstance(snapshot, dict)
                                and snapshot.get('kernel', '53')==family else None)""")

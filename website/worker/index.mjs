@@ -808,9 +808,9 @@ function editionStructure({standardCode,standardSource,standardArchive,structure
   // A private draft may retain its own credit. A publication always takes
   // credit from its proof records, independently of the structure report.
   delete flags.adaGenerated;
-  const oldStandard=standardArchive&&['57','58','59','60','61','62','63'].includes(structureKernel);
+  const oldStandard=standardArchive&&['57','58','59','60','61','62','63','64'].includes(structureKernel);
   if(!oldStandard)delete flags.standard;
-  const hasFreeSlots=standardArchive && ['58','59','60','61','62','63'].includes(structureKernel);
+  const hasFreeSlots=standardArchive && ['58','59','60','61','62','63','64'].includes(structureKernel);
   if (!hasFreeSlots) delete flags.freeSlots;
   if (verified) flags.standard=true;
   for (const line of row.structureLines||[]) if (line) {
@@ -1437,7 +1437,7 @@ function encodeProofReport(report) {
 // This runs only while updating an incomplete attribution, never on a list.
 async function updateOrigins(db,target,oldStats) {
   const {adaProofs:stamps,adaStrategies:strategies}=await proofDetails(db,target,true);
-  const sources=[{manuscript:target.manuscript,stamps,strategies}];
+  const sources=[{manuscript:target.manuscript,stamps,strategies,kernel:oldStats?.kernel??'53'}];
   if (target.edition<=1 || !oldStats?.theorems || Object.keys(strategies).length===oldStats.theorems)
     return sources;
   const prior=await db.prepare(`WITH recent AS MATERIALIZED (
@@ -1459,7 +1459,7 @@ async function updateOrigins(db,target,oldStats) {
     const approved=stats.stamps.filter(s=>existing.has(s));
     // The current submission still has to match each original claim,
     // proof and citation target. Do not copy a blanket publication flag.
-    sources.push({manuscript,stamps:approved,strategies:proofStrategies(manuscript,stats,approved)});
+    sources.push({manuscript,stamps:approved,kernel:stats.kernel??'53',strategies:proofStrategies(manuscript,stats,approved)});
   } catch { /* Unreadable historical metadata cannot block a new check. */ }
   return sources;
 }

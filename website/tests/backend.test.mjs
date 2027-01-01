@@ -256,7 +256,7 @@ test('Publish binds the checker, report and Python ZIP to the selected kernel wi
   assert.equal(first.kernel,'53');
   assert.equal(original.checker_version,checker.kernels['53']);
   let current=draft;
-  for (const kernel of ['55','54','53','57','58','59','60','61','62','63']){
+  for (const kernel of ['55','54','53','57','58','59','60','61','62','63','64']){
     current=(await call('drafts/'+current.id,{cookie,method:'PUT',
       data:{...current,raw:current.raw+'# Revision '+kernel+'\n'}})).draft;
     const version=checker.kernels[kernel];
@@ -272,8 +272,26 @@ test('Publish binds the checker, report and Python ZIP to the selected kernel wi
   }
   const history=(await call('publications?history=1')).publications;
   assert.deepEqual(Object.fromEntries(history.map(p=>[p.version,p.kernel])),
-    {v1:'53',v2:'55',v3:'54',v4:'53',v5:'57',v6:'58',v7:'59',v8:'60',v9:'61',v10:'62',v11:'63'});
+    {v1:'53',v2:'55',v3:'54',v4:'53',v5:'57',v6:'58',v7:'59',v8:'60',v9:'61',v10:'62',v11:'63',v12:'64'});
   assert.deepEqual((await call('publications/'+first.id)).publication.proofStats,first.proofStats);
+});
+
+test('mixed checker and Python kernels cannot consume an edition',async t=>{
+  const {call,register,save,publish}=client(t);
+  const cookie=await register(),draft=await save(cookie);
+  const kernels=['55','57','58','59','60','61','62','63','64'];
+  for (const [i,kernel] of kernels.entries()) {
+    if (!i) continue;
+    const previous=kernels[i-1];
+    for (const [checkerKernel,pythonKernel] of [[previous,kernel],[kernel,previous]]) {
+      const res=await publish(cookie,draft,{
+        proofStats:report(draft.raw,{kernel,version:checker.kernels[checkerKernel]}),
+        python:{...fixturePython(draft.raw),kernel:pythonKernel}});
+      assert.equal(res.status,422,[kernel,checkerKernel,pythonKernel].join('/'));
+    }
+  }
+  assert.deepEqual((await call('publications?history=1')).publications,[]);
+  assert.equal((await publish(cookie,draft)).publication.version,'v1');
 });
 
 test('an invalid checker or Python kernel cannot consume an edition',async t=>{
@@ -281,20 +299,6 @@ test('an invalid checker or Python kernel cannot consume an edition',async t=>{
   const cookie=await register(),draft=await save(cookie);
   const current=checker.kernels['55'];
   for (const [proof,python] of [
-    [{kernel:'63',version:checker.kernels['62']},{kernel:'63'}],
-    [{kernel:'63',version:checker.kernels['63']},{kernel:'62'}],
-    [{kernel:'62',version:checker.kernels['61']},{kernel:'62'}],
-    [{kernel:'62',version:checker.kernels['62']},{kernel:'61'}],
-    [{kernel:'61',version:checker.kernels['60']},{kernel:'61'}],
-    [{kernel:'61',version:checker.kernels['61']},{kernel:'60'}],
-    [{kernel:'60',version:checker.kernels['59']},{kernel:'60'}],
-    [{kernel:'60',version:checker.kernels['60']},{kernel:'59'}],
-    [{kernel:'59',version:checker.kernels['58']},{kernel:'59'}],
-    [{kernel:'59',version:checker.kernels['59']},{kernel:'58'}],
-    [{kernel:'58',version:checker.kernels['57']},{kernel:'58'}],
-    [{kernel:'58',version:checker.kernels['58']},{kernel:'57'}],
-    [{kernel:'57',version:current},{kernel:'57'}],
-    [{kernel:'57',version:checker.kernels['57']},{kernel:'55'}],
     [{kernel:'54',version:current},{kernel:'54'}],
     [{kernel:'55'},{kernel:'55'}],
     [{version:current},{}],

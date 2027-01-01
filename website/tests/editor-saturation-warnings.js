@@ -1,4 +1,4 @@
-// Exercise the display preference with the real v63 checker in a fresh profile.
+// Exercise the display preference with the real v64 checker in a fresh profile.
 const q=s=>document.querySelector(s);
 const assert=(ok,reason)=>{if(!ok)throw Error(reason)};
 const idle=()=>q('#stopCompute')?.disabled;

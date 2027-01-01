@@ -15,7 +15,8 @@ function set(id,value){
 for(const id of ['autoRecheck','insertSteps','nbSuggest'])
  if(q('#'+id)?.getAttribute('aria-checked')==='true')q('#'+id).click();
 set('limit','0');
-assert(q('#proofKernel').value==='63','Wrong default kernel');
+set('proofKernel','63');
+assert(q('#proofKernel').value==='63','Missing kernel 63');
 const inner='[[[]]:[[]]]',outer='[:'+inner+']';
 const proof='\\+ Assume [[]]. Conclude [[]]. \\- This proves '+inner+'.';
 async function load(name,body){

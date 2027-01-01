@@ -4,7 +4,7 @@ globalThis.adaMiloTrain=(()=>{
  const {allowed,bins,shape,predictor,key,valid}=adaMilo;
  function complete(p){
    const s=p?.proofStats,kernel=s?.kernel===undefined?'53':s.kernel;
-   if(!s||!['53','54','55','57','58','59','60','61','62','63'].includes(kernel)||(p.kernel!==undefined&&p.kernel!==kernel))return false;
+   if(!s||!['53','54','55','57','58','59','60','61','62','63','64'].includes(kernel)||(p.kernel!==undefined&&p.kernel!==kernel))return false;
    const version=window.adaCheckerVersions?.[kernel]??(kernel==='53'?window.adaCheckerVersion:undefined);
    return !!version&&s.version===version&&
      (s.provenance==='publisher'&&(s.complete===undefined||s.complete===true)||
@@ -33,7 +33,7 @@ globalThis.adaMiloTrain=(()=>{
    const s=p?.proofStats;
    if(p?.id!==id||p.latestId!==id||!complete(p)||!Array.isArray(s.stamps)||
       s.stamps.length!==s.theorems||new Set(s.stamps).size!==s.theorems)return;
-   const {verification:v}=await window.adaReadingModel(p.raw,p.ancestors);
+   const {verification:v}=await window.adaReadingModel(p.raw,p.ancestors,{kernel:s.kernel??'53'});
    if(v.unfinished||v.boolean||v.claims.length!==s.stamps.length||
       !v.claims.every((c,i)=>c.stamp===s.stamps[i]))return;
    return v

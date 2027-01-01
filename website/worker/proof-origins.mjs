@@ -114,9 +114,9 @@ function recordedUnits(proofs, plan, draft=false) {
   return result;
 }
 
-function originPlan({body,imports,displays,boolean}) {
+function originPlan({body,imports,displays,boolean},kernel) {
   try {
-    return boolean ? null : publicationProofKeys(body,imports,displays,true);
+    return boolean ? null : publicationProofKeys(body,imports,displays,true,kernel);
   } catch {
     // Compact legacy proofs and unreadable optional records carry no credit.
     return null;
@@ -127,7 +127,7 @@ function publishedPlan(manuscript,report) {
   if (!manuscript || !report?.theorems || report.complete===false ||
       report.theorems!==report.confirmed || !Array.isArray(report.stamps) ||
       report.stamps.length!==report.theorems || new Set(report.stamps).size!==report.theorems) return null;
-  const plan=originPlan(manuscript);
+  const plan=originPlan(manuscript,report.kernel??'53');
   return plan && plan.claims.length===report.theorems &&
     plan.claims.every(({stamp},i)=>stamp===report.stamps[i]) ? plan : null;
 }
@@ -201,7 +201,7 @@ export function generatedProofStamps(manuscript, report, previous, retained, met
       const missing=stamp=>retained && !current[stamp]?.strategy && !retained[stamp] &&
         source.strategies?.[stamp]?.strategy;
       if (![...eligible].some(s=>index.has(s) && (!recorded.has(index.get(s)) || missing(s)))) continue;
-      const old=originPlan(source.manuscript);
+      const old=originPlan(source.manuscript,source.kernel);
       if (!old) continue;
       for (const {unit:other,stamp} of old.claims) {
         const unit=index.get(stamp);
@@ -230,7 +230,7 @@ export function portableOrigins(manuscript,report,header) {
       record.originProofs.length<report.theorems ||
       record.importSeal!==proofFingerprint(['ADA53.1/imports',header,record.seal])) return;
   try {
-    const plan=localOriginKeys(manuscript.body,manuscript.imports,manuscript.displays);
+    const plan=localOriginKeys(manuscript.body,manuscript.imports,manuscript.displays,report?.kernel??'53');
     if (plan.claims.length!==report.theorems || plan.keys.length!==record.keys?.length ||
         !plan.keys.every((key,i)=>key===record.keys[i])) return;
     // Its null context forces recordedUnits to take the portable branch:
@@ -250,7 +250,7 @@ export function portableOrigins(manuscript,report,header) {
 // records may be used. No draft text, unvalidated fields or verdicts travel.
 export function matchingDraftProofStamps(manuscript, report, draft, methods) {
   if (!mayHaveCredit(draft?.proofs)) return [];
-  const candidate=originPlan(draft);
+  const candidate=originPlan(draft,report?.kernel??'53');
   if (!candidate) return [];
   const recorded=recordedUnits(draft.proofs,candidate,true);
   if (!recorded.size) return [];

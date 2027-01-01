@@ -54,7 +54,7 @@ function validRow(row,kernel) {
     (!('provedDefinition' in row) || text(row.provedDefinition) && address.test(row.provedDefinition)) &&
     (!('uses' in row) || strings(row.uses)) &&
     (!('inheritedUses' in row) || strings(row.inheritedUses) && row.inheritedUses.every(n=>address.test(n))) &&
-    (!('checkedSteps' in row) || validSteps(row.checkedSteps,['60','61','62','63'].includes(kernel))) &&
+    (!('checkedSteps' in row) || validSteps(row.checkedSteps,['60','61','62','63','64'].includes(kernel))) &&
     (!('publicationSteps' in row) || validSteps(row.publicationSteps,false));
 }
 
@@ -73,7 +73,7 @@ function validCode(code,kernel) {
 
 function matchEntries({body,imports,displays,boolean}, entries, kernel) {
   if (boolean) return false;
-  const {units,localReferences}=draftProofCommands(body,imports,displays);
+  const {units,localReferences}=draftProofCommands(body,imports,displays,kernel);
   const byNumber=new Map(),keys=new Set(),heads=new Set();
   for (const [i,u] of units.entries()) for (const [j,[n]] of u.commands.entries()) {
     if (byNumber.has(n)) return false;

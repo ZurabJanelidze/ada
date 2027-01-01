@@ -3,6 +3,7 @@ import {runInNewContext} from 'node:vm';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import '../public/assets/argument-parser.js';
+import {draftProofCommands} from '../worker/declarations.mjs';
 
 const root='Theory 1 (Reading).\nFormulators 1.1. P(), Q(), p, q.\nTheorem 1.2. If P(p) then P(p).\n';
 function read(proof,writer='leo',heading=root){
@@ -28,10 +29,27 @@ const reader=asset=>{
  ctx.window=ctx;
  for(const [,attrs,body] of template.matchAll(/<script([^>]*)>([\s\S]*?)<\/script>/g))
    if(!attrs.includes('text/plain'))runInNewContext(body,ctx);
- return (proof,writer='leo',options={})=>ctx.readPublication({
+ return (proof,writer='leo',options={},kernel)=>ctx.readPublication({
    raw:'// @displays v1 '+JSON.stringify({writer,enabled:true,entries:[],...options})+'\n'+root+proof,
-   ancestors:[]},ctx.ADAEditorModules);
+   ancestors:[],kernel},ctx.ADAEditorModules);
 };
+
+test('publication and private receipts read explicit rules under the selected kernel',async()=>{
+ const verify=reader('reader-model');
+ for(const kernel of ['53','63','64']){
+   const explicit=kernel==='64';
+   const proof='Proof. Assume P(p). Then P(p) by citation. QED.';
+   const expected=explicit?'Conclude !citation P(p)':'Prove P(p) by using citation';
+   const model=await verify(proof,'leo',{},kernel);
+   const commands=draftProofCommands(root+proof,[],{writer:'leo'},kernel).units.flatMap(u=>u.commands.map(v=>v[1]));
+   assert.ok(model.verification.lines.includes(expected),kernel+' reader '+model.verification.lines);
+   assert.ok(commands.includes(expected),kernel+' receipt '+commands);
+   const closure=await verify('Proof. Assume P(p). Then P(p) by closure. QED.','leo',{},kernel);
+   assert.equal(closure.verification.lines.includes('Conclude !closure P(p)'),explicit);
+   const hint=await verify('Proof. Assume P(p). Then P(p) by using citation. QED.','leo',{},kernel);
+   assert.ok(hint.verification.lines.includes('Prove P(p) by using citation'),kernel+' explicit hint');
+ }
+});
 
 test('Leo keeps an entry until the role changes, including across full stops',()=>{
  for(const start of ['Assume','Suppose','Consider','Case','Let']){
@@ -463,4 +481,50 @@ test('separate child proof commands inside a numbered argument are not stale ope
    assert.equal(rows[1].end,6);
    assert.equal(rows[2].end,5)
  }
+});
+
+test('visual bullets supply comma boundaries without adding proof steps or changing source',()=>{
+ const prefix='Theory 1 (Lists).\nFormulators 1.1. P(,), Q(), R(), a, b.\n';
+ const soft='\u200a',tab='\u2003',dash=soft+tab+'- ';
+ for(const end of [soft+'then'+soft+tab+tab+'D.',soft+'then'+dash+'D.',dash+'then D.']){
+   const claim='Theorem 1.2. If'+dash+'A'+dash+'B'+dash+'C'+end;
+   assert.equal(read(claim,'leo',prefix).lines.at(-1),'Theorem If A, B, C then D')
+ }
+ const grouped='Theorem 1.2. If'+dash+'P(a,b), Q(a)'+dash+'R(b)'+soft+'then R(b).';
+ assert.equal(read(grouped,'leo',prefix).lines.at(-1),'Theorem If (P(a,b), Q(a)), R(b) then R(b)');
+ const premises=dash+'P(a,b)'+dash+'Q(a)'+dash+'R(b)';
+ const proof='\nProof. Assume'+premises+'.'+soft+'Then'+dash+'P(a,b) by citation. QED.';
+ const inline='If P(a,b), Q(a), R(b) then P(a,b).';
+ const reference='Theorem 1.2. '+inline+'\nProof. Assume P(a,b), Q(a), R(b). Then P(a,b) by citation. QED.';
+ const base=read(reference,'leo',prefix);
+ for(const suffix of [soft+'then'+soft+tab+tab+'P(a,b).',', then'+dash+'P(a,b).',
+    soft+'then:'+dash+'P(a,b).',dash+'then P(a,b).',', then P(a,b).']){
+   const text='Theorem 1.2. If'+premises+suffix+proof;
+   const p=read(text,'leo',prefix);
+   assert.deepEqual(p.lines,base.lines);
+   assert.deepEqual(p.numbers,base.numbers);
+   assert.equal(p.rows.map(r=>r.line.text).join('\n'),prefix+text);
+   for(const step of p.rows.at(-1).steps)
+     assert.equal((prefix+text).slice(step.from,step.to),step.raw);
+   const units=raw=>draftProofCommands(prefix+raw,[],{writer:'leo'},'64').units;
+   assert.deepEqual(units(text).map(u=>u.commands),units(reference).map(u=>u.commands))
+ }
+ for(const kind of ['Axiom','Theorem','Proposition','Lemma','Corollary','Definition','Conjecture']){
+   const claim=kind+' 1.2. ';
+   assert.deepEqual(read(claim+'If:'+premises+soft+'then'+dash+'P(a,b).','leo',prefix).lines,
+     read(claim+inline,'leo',prefix).lines,kind)
+ }
+});
+
+test('only a dash with space at a top-level soft break can start a list',()=>{
+ const prefix='Theory 1 (Literal).\n',soft='\u200a';
+ for(const text of ['[r'+soft+'- s]', 'F(x'+soft+'- y)', 'x'+soft+'-y', 'x - y', 'x'+soft+'− y']){
+   const p=read('Axiom 1.1. '+text+'.','leo',prefix);
+   const inline=read('Axiom 1.1. '+text.replaceAll(soft,' ')+'.','leo',prefix);
+   assert.deepEqual(p.lines,inline.lines,text)
+ }
+ assert.deepEqual(read('Theorem 1.1.'+soft+'- P(a).','leo',prefix).lines,
+    read('Theorem 1.1. P(a).','leo',prefix).lines);
+ assert.deepEqual(commands('Proof. Assume'+soft+'- P(p). Then'+soft+'- P(p) by citation. QED.'),
+    commands('Proof. Assume P(p). Then P(p) by citation. QED.'))
 });

@@ -2,6 +2,7 @@
 // cannot select a kernel or supply any part of the Python implementation.
 const kernelPreference='ada-proof-editor-kernel';
 const kernelChoices=[
+ ['64','v64 · Closure of earlier arguments','Use an earlier completed argument by closure wherever it is in scope. Its private steps stay local.'],
  ['63','v63 · Empty blocks','A direct conclusion returns A. Start with “Assume nothing.” to obtain [:A]. “Assume nothing. Conclude nothing.” proves Truth ([:]).'],
  ['62','v62 · Argument closure','ada.py v62 returns [:A] when an argument proves A without local assumptions. Applying it yields A.'],
  ['61','v61 · Goals in proofs','ada.py v61 records goals as # comment steps. You can ask for a proof of a labelled goal. Goals supply no evidence.'],

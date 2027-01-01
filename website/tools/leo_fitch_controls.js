@@ -60,9 +60,11 @@ function fitchControls(page,proof,view,group,scope,entries,range){
    if(step.comment||step.cmd==='goal'||step.cmd==='qed'||step.cmd==='assume'||r?.kind==='assume')return '';
    if(!r&&verdict?.state==='confirmed')return 'Confirmed by the saved proof certificate.';
    const tmp=el('div');
-   fitchReason(tmp,group,scope,step,at,results,verdict,true);
+   const explicitSource=fitchReason(tmp,group,scope,step,at,results,verdict,true);
    const rule=tmp.querySelector('.fitchRule')?.textContent;
    const explanation=tmp.querySelector('.fitchExplanation')?.textContent;
+   // An identical local fact must not change the author's stated source.
+   if(r?.argumentClosure||r?.emptyConclusion||rule==='Citation'&&explicitSource)return explanation||rule;
    if(rule==='Citation'&&r?.value){
      const value=partsOf(r.value);
      // An input and a premise often share an address. A citation of just

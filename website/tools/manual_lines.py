@@ -16,6 +16,30 @@ def install(html, once):
     change("       }else if(cmd==='adacolon'){", r"""       }else if(cmd==='adasoft'){
          group();text('\u200a')
        }else if(cmd==='adacolon'){""")
+    # Without display templates, expression() handles the entire formula
+    # itself. Preserve breaks even inside an unfinished parenthesis.
+    change(" function expression(s){", r""" function expression(s){
+   if(manualRow&&s.includes('\u200a'))return s.split('\u200a').map(expression).join('\\adasoft{}');""")
+    # Treat the bullet marker like a protected reference. Preserve the
+    # author's dash in the text stream for editing and replace it only
+    # when laying out that baseline. Otherwise math reads "- P(x)" as
+    # subtraction, potentially joining it to the previous expression.
+    anchor = "   const marks=parts.length?unit.marks.concat(parts.map(p=>({...p,cls:'citation'}))):unit.marks;"
+    change(anchor, r"""   if(manualRow&&raw.includes('\u200a')&&raw.includes('-')){
+     const items=[];
+     let start=0;
+     for(const marker of leoSoftBullets(raw)){
+       if(marker){
+         const offset=start+marker[0].indexOf('-');
+         items.push({from:offset,to:start+marker[0].length,ref:marker[1]+' '})
+       }
+       start=raw.indexOf('\u200a',start)+1
+     }
+     if(items.length){parts=parts.concat(items);unit.softList=true}
+   }
+""" + anchor)
+    change("if(!refs.length&&!proofDetailEdits(raw,unit.marks).length)return expression(manuscript(text))+stop;",
+           "if(!manualRow&&!refs.length&&!proofDetailEdits(raw,unit.marks).length)return expression(manuscript(text))+stop;")
     # A single typeset expression may span the soft break in the input.
     # Split before building TeX so each side owns its own measured formula.
     change(" function renderPart(part,raw){", r""" function renderPart(part,raw){
@@ -46,6 +70,7 @@ def install(html, once):
    const match=/^(\\(?:adacomment|ada(?:proof)?step\{[0-9.]+\})\{)([\s\S]*)\}$/.exec(line);
    if(!match)return line.replaceAll(marker,' ').replace(/[\u200a\u2003]/g,' ');
    const raw=source.replace(/^[ \t]*(?:Proof\.|#+)[ \t]*/i,'').split('\u200a');
+   const bullets=leoSoftBullets(source);
    const chunks=match[2].split(marker);
    const opening='\\adastartproof{}',ending='\\adaendproof{}',pad='\\adaindent{}';
    const opens=chunks[0].startsWith(opening),ends=chunks.at(-1).endsWith(ending);
@@ -61,6 +86,11 @@ def install(html, once):
      let s=chunk.replace(/[\u200a\u2003]/g,' ').trim();
      if(level&&s.startsWith(pad))s=s.slice(pad.length);
      const last=ends&&j===chunks.length-1;
+     const bullet=bullets[j]?.[1];
+     if(bullet&&s.startsWith(bullet)){
+       s='\\(\\bullet\\) '+s.slice(bullet.length).trimStart();
+       if(level!==2)s='\\hspace*{'+Math.min(10,1.5*bullet.length)+'em}'+s
+     }
      if(level===1)s=pad+s;
      if(level===2&&!s.includes('\\['))
        s='\\hspace*{\\fill}'+s.replaceAll('\\(','\\(\\displaystyle ')+(last?'':'\\hspace*{\\fill}');
@@ -97,13 +127,15 @@ def install(html, once):
     change("   const {size=bodySize,leading=1.34}=style;", """   const {size=bodySize,leading=1.34}=style;
    if(runs.manual){
      const combined=[];
-     for(const {index,indent,flush,runs:content} of runs.manual){
+     for(const {index,indent,flush,bullet,runs:content} of runs.manual){
        const display=indent===2;
+       const pad=bullet&&!display?Math.min(10,1.5*bullet)*bodySize:0;
        const firstIndent=indent===1?1.5*bodySize:display||index||flush?0:style.firstIndent;
        const sub={...style,autoDisplay:false,firstIndent,manual:true,
          justify:!display&&style.justify,leo:!display&&style.leo,leoStart:!index&&style.leoStart,proofStart:!index&&style.proofStart,
          proofEnd:index===runs.manual.length-1&&style.proofEnd};
-       const lines=linesFor(content,sub,maxWidth);
+       const lines=linesFor(content,sub,maxWidth-pad);
+       if(pad)for(const line of lines)line.inset=(line.inset||0)+pad;
        lines[0].manual={index,indent};
        if(display)for(const row of lines){
          row.display=true;

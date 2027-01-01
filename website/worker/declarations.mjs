@@ -14,7 +14,7 @@ function fingerprintChunks(parts){
 // Determine which claims the submitted proof report must cover. Mathematical
 // proof checking takes place separately in the isolated publication checker.
 export function manuscriptDeclarations(body, imports, scans) {
-  return parseManuscript(body, imports, null, false, undefined, scans);
+  return parseManuscript(body, imports, null, false, {scans});
 }
 
 // Validate badge coverage using the same physical rows and sentence
@@ -23,26 +23,26 @@ export function structureShape(body) {
   return parseManuscript(body, [], {definitionParagraphs:true}, 'structure');
 }
 
-export function localOriginKeys(body, imports, displays) {
-  return parseManuscript(body, imports, displays, 'localOrigins');
+export function localOriginKeys(body, imports, displays, kernel) {
+  return parseManuscript(body, imports, displays, 'localOrigins', {kernelVersion:kernel});
 }
 
-export function publicationProofKeys(body, imports=[], displays={}, identities=false) {
-  return parseManuscript(body, imports, displays, identities?'origins':true);
+export function publicationProofKeys(body, imports=[], displays={}, identities=false, kernel) {
+  return parseManuscript(body, imports, displays, identities?'origins':true, {kernelVersion:kernel});
 }
 
 // Match private confirmations to the editor's exact commands and line numbers.
-export function draftProofCommands(body, imports=[], displays={}) {
-  return parseManuscript(body, imports, displays, 'certificates');
+export function draftProofCommands(body, imports=[], displays={}, kernel) {
+  return parseManuscript(body, imports, displays, 'certificates', {kernelVersion:kernel});
 }
 
 // Public statements in manuscript order. Keep both the canonical citation
 // address and the number a reader sees with this edition's display options.
 export function publicationStatements(body, imports=[], displays={}, ancestors, scans, sharedImports) {
-  return parseManuscript(body, imports, displays, 'statements', ancestors, scans, sharedImports);
+  return parseManuscript(body, imports, displays, 'statements', {ancestors, scans, sharedImports});
 }
 
-function parseManuscript(body, imports, displays, withProofs, ancestors, scans, sharedImports) {
+function parseManuscript(body, imports, displays, withProofs, {ancestors, scans, sharedImports, kernelVersion}={}) {
   const active={imports,displays};
   // The public citation table needs inherited declarations and labels,
   // but no private proof commands when validating portable local identities.
@@ -914,6 +914,86 @@ function manuscriptCommandText(text){
  if(!/[\u200a\u2003]/.test(text))return text;
  return text.replace(/^[\u2003]+/gm,'').replace(/[ \t]*\u200a[\u2003 \t\u200a]*/g,' ').trim()
 }
+// Only a dash at the beginning of a deliberate continuation is a bullet.
+// Keep literal dashes in grouped expressions, [ADA] terms and TeX. This
+// scan is shared with layout, so it never parses a mathematical statement.
+function leoSoftBullet(segment){
+ return /^[ \t\u2003]*(-+)[ \t]+/.exec(segment)
+}
+function leoSoftBullets(text){
+ const segments=text.split('\u200a'),matches=segments.map((s,i)=>i?leoSoftBullet(s):null);
+ if(!matches.some(Boolean))return matches;
+ const stack=[],pairs={'(':')','[':']','{':'}','⟨':'⟩'};
+ let math='';
+ for(const [i,part] of segments.entries()){
+   if(math||stack.length)matches[i]=null;
+   for(const [token] of part.matchAll(/\\[$\[\](){}]|\$\$?|[(){}\[\]⟨⟩]/g)){
+     if(math){if(token===math)math='';continue}
+     if(token[0]==='$')math=token;
+     else if(token==='\\('||token==='\\[')math='\\'+pairs[token[1]];
+     else if(pairs[token])stack.push(pairs[token]);
+     else if(token===stack.at(-1))stack.pop()
+   }
+ }
+ return matches
+}
+// A soft list belongs to its enclosing statement. Split it after resolving
+// references, before converting manual whitespace to ordinary spaces. The
+// authored row and the addresses of its proof steps remain unchanged.
+function leoSoftCommand(rows,index){
+ const row=rows[index],source=row.raw??row.line?.text??'';
+ if(row.hidden||!source.includes('\u200a')||!source.includes('-'))return commandAt(rows,index);
+ const raw=leoSoftBullets(source);
+ if(!raw.some(Boolean))return commandAt(rows,index);
+ let command=resolveSquareSteps(rows,index);
+ if(!command||command.startsWith('!citation-error'))return command;
+ // Removing a declaration number or expanding “Then” can consume the
+ // whitespace before the first bullet, even for a single-item list.
+ if(command.split('\u200a').length<raw.length)
+   command=command.replace(/^([^\u200a]*?)[ \t]+(?=-+[ \t])/,'$1\u200a');
+ const markers=leoSoftBullets(command);
+ if(!markers.some(Boolean))return manuscriptCommandText(command);
+ const entries=[];
+ for(const [i,line] of command.split('\u200a').entries()){
+   const marker=markers[i];
+   if(!i||marker)entries.push([]);
+   entries.at(-1).push(line.slice(marker?.[0].length||0).trim())
+ }
+ const content=parts=>parts.filter(Boolean).join(' ');
+ let head=content(entries[0]),items=[];
+ function flush(){
+   if(!items.length)return;
+   const start=/^\w+(?:\s+!(?:citation|closure))?$/i.test(head)||
+     /(?:\b(?:if|then|given|assume|suppose|conclude|that|we have|we are given)|[:,;])$/i.test(head);
+   head=head.replace(/:$/,'')+(start?' ':', ')+items.join(', ');
+   items=[]
+ }
+ for(const entry of entries.slice(1)){
+   let value=content(entry),depth=0,split=-1;
+   const mask=leoReasonMask(value);
+   // A “then” closing an inner “if” belongs to this bullet. An outer
+   // “then” ends the premise list, on the same or a later visual line.
+   for(const word of mask.matchAll(/(?:^|[\s,])(if|then)(?=[\s,:]|$)/gi)){
+     if(word[1].toLowerCase()==='if')depth++;
+     else if(depth)depth--;
+     else{split=word.index;break}
+   }
+   const tail=split<0?'':value.slice(split).replace(/^[,\s]+/,'').replace(/^(then)\s*[:,]\s*/i,'$1 ');
+   if(split>=0)value=value.slice(0,split).trimEnd();
+   value=value.replace(/[,;]$/,'').trimEnd();
+   if(!value&&!tail)return '!citation-error Give an expression after each bullet.';
+   if(value){
+     // A quantifier, a nested implication or a comma list owns all of its
+     // operands. Commas in F(x,y) are already protected by the reader.
+     if(/,|\b(?:if|iff|implies|for\s+(?:any|all|every|some)|there\s+(?:is|exists?))\b/i.test(mask.slice(0,value.length)))
+       value='('+value+')';
+     items.push(value)
+   }
+   if(tail){flush();head+=' '+tail.trim()}
+ }
+ flush();
+ return manuscriptCommandText(head)
+}
 function leoBoundaryHint(g){
  if(!g.leo||!g.closed||g.naming||g.interrupted||
     g.steps.some(s=>s.namedProof||s.malformed||s.waiting&&!s.comment))return '';
@@ -1439,6 +1519,11 @@ function leoReasonInputs(text,mode,offset){
  }
  return inputs
 }
+// Older kernels read “by citation” as a search hint. The selected
+// reader kernel controls this for imported manuscripts as well.
+function leoExplicitRules(){
+ return typeof kernelVersion==='undefined'||Number(kernelVersion)>=64
+}
 function leoReasonHint(text){
  const name=text.toLowerCase().replace(/\s+/g,' ').replace(/^(?:the|an?) /,'');
  if(/^(?:citation|reiteration|repetition|restatement|assumption|hypothesis|premise|direct (?:citation|reference)|repeating (?:the )?(?:hypothesis|assumption|premise))$/.test(name))return 'citation';
@@ -1713,6 +1798,12 @@ function leoReasonCommand(reason,body,group,rows,implicit=false){
    const args=[method,...parts].filter(Boolean).join(', ');
    return result('hint','Prove '+body+' by using '+args,'',parts)
  }
+ // A named rule on a deduction is mandatory. Keep explicit search
+ // requests ("by using ...") and named references on their usual paths.
+ if(leoExplicitRules()&&/^by\s+$/i.test(lead)&&/^(?:citation|closure)$/i.test(text)){
+   const rule=text.toLowerCase();
+   return implicit?unspecified:result(rule,'Conclude !'+rule+' '+body)
+ }
  if(direct)return hints(direct);
  text=text.replace(/^(?:(?:making\s+)?use\s+of|use|invoke|apply|cite|repeat|restate|using|invoking|applying|employing|appealing\s+to|referring\s+to|citing|repeating|reiterating|restating|(?:the\s+|an?\s+)?(?:citation|reiteration|restatement|application)\s+of|we\s+have(?:\s+that)?|we\s+know(?:\s+that)?|it\s+is\s+known\s+that)\s+/i,'');
  if(!text)return missing;
@@ -1981,7 +2072,8 @@ function leoCompoundClauses(source,claim=false){
    const lead=source.slice(head.leadFrom,head.leadTo);
    const why=source.slice(clauses[1].start).trimEnd();
    if(roles[0]==='goal'||/^Conclude(?:\s+that)?$/i.test(lead)&&/^(?:as in|from)\b/i.test(why)||
-      /^by\s+(?:using\b|(?:citation|application of inference|closure of argument|introduction via equality)\.?\s*$)/i.test(why))return
+      !leoExplicitRules()&&/^by\s+citation\.?\s*$/i.test(why)||
+      /^by\s+(?:using\b|(?:application of inference|closure of argument|introduction via equality)\.?\s*$)/i.test(why))return
  }
  for(const [j,c] of clauses.entries()){
    c.end=source.slice(0,clauses[j+1]?.start??source.length).trimEnd().length;
@@ -4596,7 +4688,7 @@ function proofPlan(meta,grouped=active.displays?.groupedConjunction===true){
  for(let i=0;i<meta.length;i++){
    const r=meta[i],g=r.paragraph;
    if(!g){
-     let command=commandAt(meta,i);
+     let command=leoSoftCommand(meta,i);
      if(r.leoClaim)command=leoClaimCommand(command);
      if(r.emptyArgument||r.argumentBody?.interrupted)command='';
      if(r.depth||meta[r.root]?.cmd==='argument'){
@@ -4619,7 +4711,7 @@ function proofPlan(meta,grouped=active.displays?.groupedConjunction===true){
        cell.steps.push({step,at:lines.length-1,structureStart:lines.length,fragment:true});continue
      }
      const k=step.index;
-     let text=step.argumentMarker==='open'?'Proof':paragraphCommand(commandAt(context,k)),previous;
+     let text=step.argumentMarker==='open'?'Proof':paragraphCommand(leoSoftCommand(context,k)),previous;
      const suggested=suggestion(context,k,text,g);
      if(suggested&&!step.rest)text+=' by using '+suggested;
      if(g.attached&&!g.naming&&step.open&&step.path.length===1&&/\bwe\s+are\s+given\b/i.test(text))

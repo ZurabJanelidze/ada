@@ -443,7 +443,7 @@
     // The selected editor option determines both the executable and the
     // checker fingerprint. No manuscript field can select or supply a script.
     const kernel=editor.getPublicationKernel?.();
-    if (!['53','54','55','57','58','59','60','61','62','63'].includes(kernel))
+    if (!['53','54','55','57','58','59','60','61','62','63','64'].includes(kernel))
       throw Error('Reload the editor and choose a proof kernel before publishing.');
     const version=window.adaCheckerVersions?.[kernel]??(kernel==='53'?window.adaCheckerVersion:null);
     const asset=kernel==='53'?'python-export':'python-export-v'+kernel;
@@ -519,7 +519,7 @@
     if (typeof window.adaReadingModel !== 'function')
       throw new CheckerLoadError('The publication checker for ada.py v'+kernel+' could not start. Open the saved draft in a new tab and try publishing again.');
     report('Reading the saved manuscript and its inherited theories…');
-    const [model,hash] = await Promise.all([window.adaReadingModel(raw,parents,{signal}), sourceHash(raw)]);
+    const [model,hash] = await Promise.all([window.adaReadingModel(raw,parents,{signal,kernel}), sourceHash(raw)]);
     signal.throwIfAborted();
     const {verification:plan,rows,counts} = model;
     const integer = n => Number.isSafeInteger(n)&&n>=0;
@@ -546,7 +546,7 @@
         contexts[0]?.length!==inherited||contexts[0].kernel!==kernel))
       throw Error('Could not match every inherited edition to its published statements. Review the inherited theories and try again.');
     let replayLines;
-    if (['57','58','59','60','61','62','63'].includes(kernel) && prepareSteps) {
+    if (['57','58','59','60','61','62','63','64'].includes(kernel) && prepareSteps) {
       replayLines=await prepareSteps(plan,signal,report,contexts);
       signal.throwIfAborted();
       if (replayLines) {

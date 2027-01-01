@@ -11,7 +11,7 @@ const read=()=>window.adaCurrentStructure();
 const ready=()=>until(()=>idle()&&read(),30000);
 await until(()=>document.querySelector('.cm-content')&&idle());
 if(id('autoRecheck').getAttribute('aria-checked')==='true')click('autoRecheck');
-assert(id('proofKernel').value==='63','Expected v63');
+assert(id('proofKernel').value==='64','Expected v64');
 const lines=[
   'Theory 1 (Proof filters).',
   'Formulators 1.1. a, b, V(,), d, M(,), P().',

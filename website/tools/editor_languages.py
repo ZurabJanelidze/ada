@@ -55,7 +55,7 @@ def _language_rows(records, checked, visible, *, fitch=False):
                               for key in ('value', 'targetValue', 'preview', 'requestedExpression')
                               if r.get(key)), '')
         for field in ('resultKind', 'uses', 'target', 'provedBy', 'dependencies',
-                      'emptyAssumption', 'emptyConclusion',
+                      'emptyAssumption', 'emptyConclusion', 'argumentClosure', 'closureApplied',
                       'pending', 'provisional', 'message', 'ignoredProse'):
             value = strict.get(field) or shown.get(field)
             if value:
@@ -64,6 +64,8 @@ def _language_rows(records, checked, visible, *, fitch=False):
         # transcript as a live check. Never start a search for missing rows.
         if fitch and kind == 'assume':
             extra = ('displayValue', 'factParts')
+        elif fitch and kind == 'conclude':
+            extra = ('directCitation',)
         elif fitch and kind in ('compute', 'prove'):
             extra = ('displayValue', 'trace', 'commands', 'sourceSteps', 'proofLines', 'pythonProof',
                      'proofReadings', 'proofNumbersByStep', 'proofMode', 'proofOrigin', 'directCitation', 'fromDischarge', 'hintRefs')
@@ -91,7 +93,11 @@ def _language_rows(records, checked, visible, *, fitch=False):
                 frame = frame.parent
             if argument is not None and stop > start and not line.get('gap'):
                 note, child = argument._display_notes.get(stop-1, (None, None))
-                if note is ada._restatement and not line.get('emptyConclusion') or (isinstance(note, ada._ApplicationNote) and note.citation):
+                if line.get('emptyConclusion'):
+                    if int(ada.__version__) >= 64:
+                        line['citation'] = True
+                elif not line.get('argumentClosure') and (note is ada._restatement or
+                        isinstance(note, ada._ApplicationNote) and note.citation):
                     line['citation'] = True
                 elif isinstance(note, ada._ApplicationNote):
                     nodes = ada._parsedExpression(note.rule)

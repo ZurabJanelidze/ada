@@ -35,7 +35,7 @@ test('every kernel recomputes saved grades on open without writing completed rea
 });
 
 test('drafts with unfinished readings can still complete their scans',()=>{
-  for(const version of ['59','60','61','62','63']){
+  for(const version of ['59','60','61','62','63','64']){
     for(const record of [{},{structure:'?',structureLines:[{value:'?'}]}]){
       assert.deepEqual(open(version,record,true),['scan','finish']);
       assert.deepEqual(open(version,record,false),['scan'])

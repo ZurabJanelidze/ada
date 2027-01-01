@@ -76,7 +76,7 @@ if(step!==1){
   testEditor.resume();
 }
 await until(()=>window.testEditor?.view&&!select('html[data-editor-loading],#editorSplash'));
-assert(select('#proofKernel').value==='63','Unexpected kernel');
+assert(select('#proofKernel').value==='64','Unexpected kernel');
 if(select('#autoRecheck').getAttribute('aria-checked')==='true')select('#autoRecheck').click();
 const {view}=testEditor;
 const edit=(from,to,insert)=>view.dispatch({changes:{from,to,insert},userEvent:'input.type'});
