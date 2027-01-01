@@ -76,6 +76,19 @@ def install(html, once, *, editor=False):
        const words=finish?raw.slice(0,-suffix.length):raw,prefix='\\adaindent{}',firstIndent=words.startsWith(prefix);
        const runs=rich(firstIndent?words.slice(prefix.length):words);
        if(finish)runs.push({text:' QED',leoEnd:true});""")
+    # Keep the starting depth on the paragraph, including continuations.
+    # A single-row Notebook refresh must not depend on earlier pages having
+    # been typeset. The checker and the editable text never see these breaks.
+    point = "   lines.push(command+'{'+indent+'}{'+(first?proofOpening(row):'')+words+'}')"
+    change(point, """   if(active.displays.indentSubarguments!==false&&row.paragraph?.manualDepth){
+     const depth=leoDepthAt(rows,i,'')-1;
+     if(depth||row.argumentMarkers?.some(m=>m.kind==='open'||m.kind==='close'))
+       (lines.proofDepths??=new Map()).set(lines.length,depth)
+   }
+""" + point)
+    point = "       add(m[1]==='adastep'?'paragraph':'proof',runs,firstIndent?{indent,firstIndent}:{indent});"
+    change(point, point + """
+       if(lines.proofDepths?.has(at))blocks.at(-1).proofDepth=lines.proofDepths.get(at);""")
     if not editor:
         return html
 
@@ -92,7 +105,7 @@ def install(html, once, *, editor=False):
     change(r"lines.push('\\adaproofstep{1.5}{'+label",
            r"lines.push('\\adaproofstep{'+(1.5+(usesSquares(row)?proofLabelIndent:0))+'}{'+label")
     anchor = 'function latexDocument('
-    change(anchor, 'const proofLabelIndent=3;\n' + anchor)
+    change(anchor, 'const proofLabelIndent=3,proofSquareWidth=.65;\n' + anchor)
     change('   return {pad,style}', '''   style.leoStart=!!b.runs[0]?.leoStart;
    style.proofEnd=!!b.runs.at(-1)?.leoEnd;
    return {pad,style}''')
@@ -130,7 +143,7 @@ def install(html, once, *, editor=False):
     # inset by half its stroke so it matches the corresponding solid one.
     anchor = ' function drawLine(row,x,ww,link){'
     change(anchor, """ function proofMark(kind,x,baseline,size){
-   const start=kind==='start',side=size*(start?.65:.36),stroke=kind==='close'?size*.045:0;
+   const start=kind==='start',side=size*(start?proofSquareWidth:.36),stroke=kind==='close'?size*.045:0;
    const left=x+(start?0:.1*size)+stroke/2;
    const top=baseline-(start?side:.43*size)+stroke/2,w=side-stroke;
    if(paper)paper.proofMark(pg,kind,left,top,w,stroke,baseline,size,L);
@@ -145,7 +158,7 @@ def install(html, once, *, editor=False):
      proofMark('start',L+proofLabelIndent*bodySize,baseline,bodySize)
    }
    if(row.proofEnd){
-     const side=bodySize*.65,stroke=.6,left=x+ww-side+stroke/2,top=baseline-side+stroke/2;
+     const side=bodySize*proofSquareWidth,stroke=.6,left=x+ww-side+stroke/2,top=baseline-side+stroke/2;
      if(paper)paper.square(pg,left,top,side-stroke,stroke);
      else pg.ops.push('q 0 G '+num(stroke)+' w '+num(left)+' '+num(H-baseline+stroke/2)+' '+num(side-stroke)+' '+num(side-stroke)+' re S Q')
    }

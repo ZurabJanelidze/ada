@@ -50,3 +50,29 @@ function nbManualRuns(block,source){
  runs.manual=segments;
  return block
 }
+
+// Split the layout only. Each real Shift+Enter keeps its source index,
+// including empty lines. A depth mark already at a line start uses it.
+function proofBaselines(runs,depth,opening){
+ const lines=[];
+ for(const part of runs.manual||[{runs}]){
+   let segment={...part,depth,runs:[]},ink=opening&&!part.index;
+   lines.push(segment);
+   for(const run of part.runs){
+     if(run.leoShift){
+       depth=Math.max(0,depth+(run.leoShift==='open'?1:-1));
+       if(ink){
+         // Invisible reference destinations belong with the new step.
+         const tail=segment.runs;
+         let at=tail.length;
+         while(at&&(tail[at-1].dest!=null||tail[at-1].text?.trim()===''))at--;
+         segment={depth,runs:tail.splice(at)};
+         lines.push(segment)
+       }else segment.depth=depth
+     }
+     segment.runs.push(run);
+     if(run.leoShift||run.tex!=null||run.text?.trim())ink=true
+   }
+ }
+ return lines
+}

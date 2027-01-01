@@ -34,8 +34,11 @@ def install(html, once, *, editor=False):
 
     # Older files, and unknown future choices, retain their authored spelling.
     change(' if(data.renderAll)result.renderAll=true;',
-           ' if(data.renderAll)result.renderAll=true;\n if([1,2,3].includes(data.logicConvention))result.logicConvention=data.logicConvention;')
-    change('data.definitionParagraphs||!!data.localGraphs', '[1,2,3].includes(data.logicConvention)||!!data.leoAuthored||data.definitionParagraphs||!!data.localGraphs')
+           ''' if(data.renderAll)result.renderAll=true;
+ if(data.indentSubarguments===false)result.indentSubarguments=false;
+ if([1,2,3].includes(data.logicConvention))result.logicConvention=data.logicConvention;''')
+    change('data.definitionParagraphs||!!data.localGraphs',
+           'data.indentSubarguments===false||[1,2,3].includes(data.logicConvention)||!!data.leoAuthored||data.definitionParagraphs||!!data.localGraphs')
     change('return active.displays?.implicitPremises?.length||active.displays?.renderAll',
            'return [1,2,3].includes(active.displays?.logicConvention)||active.displays?.implicitPremises?.length||active.displays?.renderAll')
     change(' const all=!!active.displays.renderAll;\n if(!g)return all?{tokens:[],',
@@ -150,6 +153,13 @@ function sourceColonDecorations(view){
  };
  logic.append(logicLabel,convention,logicHelp,uniqueLabel);
  switches.append(logic);""")
+    change(' switches.append(allText,allMath,specialisations,partNumbers);',
+           """ let indentSubarguments=active.displays.indentSubarguments!==false;
+ const indent=switcher('dsIndentSubarguments','Indent subarguments',()=>{
+   indentSubarguments=!indentSubarguments;refresh()
+ });
+ indent.title='Start a new line when entering or leaving a subargument. Each level adds the width of one solid square.';
+ switches.append(allText,allMath,specialisations,partNumbers,indent);""")
     # Preview presets without overwriting edits to the manual choices.
     change(' let showSpecialisations=active.displays.showSpecialisations!==false;',
            """ const personal=active.displays.manualReading||active.displays;
@@ -172,9 +182,10 @@ function sourceColonDecorations(view){
            """   specialisations.disabled=partNumbers.disabled=!!preset();
    specialisations.setAttribute('aria-checked',String(preset()?.showSpecialisations??showSpecialisations));""")
     change("   partNumbers.setAttribute('aria-checked',String(showPartNumbers));",
-           "   partNumbers.setAttribute('aria-checked',String(preset()?.showPartNumbers??showPartNumbers));")
+           """   partNumbers.setAttribute('aria-checked',String(preset()?.showPartNumbers??showPartNumbers));
+   indent.setAttribute('aria-checked',String(indentSubarguments));""")
     anchor = "   styles={};formulas=false;showSpecialisations="
-    change(anchor, "   convention.value='';unique.checked=false;\n" + anchor)
+    change(anchor, "   convention.value='';unique.checked=false;indentSubarguments=true;\n" + anchor)
     change('Reset text styles, expression colour', 'Reset the writer, text styles, expression colour')
     anchor = "   const premise=()=>['(',styledWord('forAny','for any')"
     change(anchor, """   const id=selectedWriter(),writer=manuscriptWriters[id];
@@ -202,7 +213,7 @@ function sourceColonDecorations(view){
    example.replaceChildren(heading,proof,equality);\n   if(reading)example.append(reading)""")
     anchor = "     showTheoryNumbers,numberSections,numberSubsections,nestItemNumbers:!nest.disabled"
     change(anchor,"""     manualReading:undefined,writer:selectedWriter()||undefined,logicConvention:manuscriptWriters[selectedWriter()]?.notation,
-     uniqueExistence:selectedWriter()==='leo'&&unique.checked||undefined,
+     uniqueExistence:selectedWriter()==='leo'&&unique.checked||undefined,indentSubarguments,
 """ + anchor)
     change('nestItemNumbers:!nest.disabled&&nestItemNumbers', 'nestItemNumbers:(numberSections||numberSubsections)&&nestItemNumbers')
     css = Path(__file__).with_suffix('.css').read_text(encoding='utf-8')

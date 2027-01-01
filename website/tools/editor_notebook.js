@@ -481,6 +481,8 @@ function nbKeepEmptyLines(model,doc,rows,hidden,edit){
      (!leo||i>0&&!rows[i-1].line.text.trim()):
      !leo||prior?.kind==='comment';
    const block={kind:proof?'proof':'comment',nbBlank:true,nbFrom:i,nbTo:i,indent,firstIndent,runs:[{break:true}]};
+   if(proof&&active.displays.indentSubarguments!==false&&row.paragraph?.manualDepth)
+     block.proofDepth=leoDepthAt(rows,i,'')-1;
    // A separate QED shares the last printed baseline. With a gap before
    // it, that baseline belongs to the last blank, not the last deduction.
    if(prior?.proofEndSource===i+1&&prior.runs.at(-1)?.leoEnd){
@@ -756,6 +758,8 @@ class Notebook{
        const indent=proof?Math.min(10,1.5*(rows[i]?.depth||1))+(nbSquareInput(context)?proofLabelIndent:0):0;
        const runs=endMark?[{break:true},endMark]:[{text:text||'·'}];
        const block={kind:proof?'proof':'comment',temporary:!text,editingEnd:!!endMark,nbFrom:i,nbTo:i,indent,firstIndent,runs};
+       if(proof&&active.displays.indentSubarguments!==false&&rows[i]?.paragraph?.manualDepth)
+         block.proofDepth=leoDepthAt(rows,i,'')-1;
        model.blocks.splice(at,0,nbManualRuns(block,context.flushLeft?nbFlushLeft+text:text))
      }
      if(single){

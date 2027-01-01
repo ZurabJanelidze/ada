@@ -24,6 +24,8 @@ Apply migration `0019_theory_splits.sql` via `bash deploy.sh --migrate` before u
 
 ## Editing a Notebook with Leo selected
 
+**View → Display → Indent subarguments** is on by default. Entering a subargument starts a new line one solid proof square farther in. Leaving it starts a new line at the parent’s indentation. Wrapped text keeps the same indentation. These breaks work like Shift+Enter within a paragraph and leave the source and proof numbering unchanged. Turn the option off and click **Apply** to put the squares back inline. Save the manuscript to keep that choice.
+
 The manuscript is the editable record. Typing, deleting, leaving a paragraph and saving it do not ask Leo to interpret it. An unfinished expression may stay unfinished. The Notebook keeps the opening words that were visible before the edit. A hidden declaration stays in the source. Only an explicit rewrite should change the wording on the author's behalf.
 
 - **Text and formatting** live in `tools/notebook_input.js`, `tools/notebook_typing.js` and `tools/manuscript_authorship.js`. Input owns the pending word, text substitutions and caret positions. The Notebook and Leo share the word and punctuation rules in `tools/manuscript_syntax.js`.

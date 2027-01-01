@@ -119,6 +119,40 @@ def install(html, once):
      blocks.push(block)
    }
    switch(m?.[1])""")
+    # TeX needs a new leftskip for every depth, including wrapped lines.
+    # Reuse the print step fitter with no paragraph gap between slices.
+    # Wait until a separate QED has been attached to its preceding row.
+    anchor = ' else rows.forEach(emitRow);'
+    change(anchor, anchor + r"""
+ if(!forPDF&&lines.proofDepths)for(const [i,initial] of lines.proofDepths){
+   const match=lines[i].match(/^(\\ada(?:proof)?step)\{([\d.]+)\}\{([\s\S]*)\}$/);
+   if(!match)continue;
+   const [,command,margin,words]=match,steps=[];
+   let depth=initial;
+   const emit=s=>{
+     const inset=Number((Number(margin)+depth*proofSquareWidth).toFixed(2));
+     steps.push(command+'{'+inset+'}{'+s+'}')
+   };
+   let text='';
+   for(const part of words.split(/(?=\\adadepth(?:open|close)\{\})/)){
+     const mark=part.match(/^\\adadepth(open|close)\{\}/);
+     if(mark){
+       // The author may already have put this square on a soft line.
+       text=text.replace(/\\newline\{\}\\strut\{\}\s*$/,'');
+       if(text.replace(/\\(?:adadest\{[\d.]+\}|strut\{\})/g,'').trim()){
+         emit(text.trimEnd());text=''
+       }
+       depth=Math.max(0,depth+(mark[1]==='open'?1:-1))
+     }
+     text+=part
+   }
+   emit(text);
+   if(steps.length>1){
+     steps.splice(1,0,'\\begingroup\\parskip=0pt\\relax');
+     steps.push('\\endgroup')
+   }
+   lines[i]=steps.join('\n')
+ }""")
     # Keep this helper in the shared PDF export range as well as the editor.
     change('async function pdfFormulaImages(', Path(__file__).with_suffix('.js').read_text() +
            '\nasync function pdfFormulaImages(')
@@ -127,25 +161,33 @@ def install(html, once):
    if(runs.manual)return runs.manual.flatMap(part=>prepare(part.runs));''')
     change('out.push({...run,img:imageIndex(run.tex,run.block)});',
            'out.push({...run,img:imageIndex(run.tex,run.block||run.manualDisplay)});')
+    anchor = '   style.leoStart=!!b.runs[0]?.leoStart;'
+    change(anchor, anchor + '\n   style.proofDepth=b.proofDepth;')
     change("   const {size=bodySize,leading=1.34}=style;", """   const {size=bodySize,leading=1.34}=style;
-   if(runs.manual){
+   if(runs.manual||style.proofDepth!=null){
      const combined=[];
-     for(const {index,indent,flush,bullet,runs:content} of runs.manual){
+     const parts=style.proofDepth==null?runs.manual:proofBaselines(runs,style.proofDepth,style.leoStart);
+     for(const [n,{index,indent,flush,bullet,depth=0,runs:content}] of parts.entries()){
        const display=indent===2;
-       const pad=bullet&&!display?Math.min(10,1.5*bullet)*bodySize:0;
-       const firstIndent=indent===1?1.5*bodySize:display||index||flush?0:style.firstIndent;
-       const sub={...style,autoDisplay:false,firstIndent,manual:true,
-         justify:!display&&style.justify,leo:!display&&style.leo,leoStart:!index&&style.leoStart,proofStart:!index&&style.proofStart,
-         proofEnd:index===runs.manual.length-1&&style.proofEnd};
+       const pad=Math.min(Math.max(0,maxWidth-4*size),bodySize*(
+         depth*proofSquareWidth+(bullet&&!display?Math.min(10,1.5*bullet):0)));
+       const firstIndent=indent===1?1.5*bodySize:display||n||flush?0:style.firstIndent;
+       const sub={...style,proofDepth:undefined,autoDisplay:!runs.manual&&style.autoDisplay,firstIndent,manual:true,
+         justify:!display&&style.justify,leo:!display&&style.leo,leoStart:!n&&style.leoStart,proofStart:!n&&style.proofStart,
+         proofEnd:n===parts.length-1&&style.proofEnd};
        const lines=linesFor(content,sub,maxWidth-pad);
-       if(pad)for(const line of lines)line.inset=(line.inset||0)+pad;
-       lines[0].manual={index,indent};
+       if(lines.awaitingWidth)combined.awaitingWidth=true;
+       if(index!=null)lines[0].manual={index,indent};
        if(display)for(const row of lines){
          row.display=true;
          row.ht=row.a+row.d+size*.88;
          row.base=row.a+size*.44
        }
-       for(const row of lines)combined.push(row)
+       for(const row of lines){
+         if(row.display)row.proofInset=pad;
+         else if(pad)row.inset=(row.inset||0)+pad;
+         combined.push(row)
+       }
      }
      return combined
    }""")
@@ -161,7 +203,9 @@ def install(html, once):
    return row.proofEnd?Math.max(0,Math.min(dx,ww-row.w-row.proofEnd)):dx
  }
  function drawLine(row,x,ww,link){""")
+    change('     const inset=row.display?0:row.inset||0;',
+           '     const inset=row.display?row.proofInset||0:row.inset||0;')
     change('     if(paper)paper.line(pg,x,y,ww,row.ht,row.size||bodySize,y+row.base,inset);',
            '''     if(paper)paper.line(pg,x,y,ww,row.ht,row.size||bodySize,y+row.base,
-       row.display&&row.manual?displayInset(row,ww):inset,row.manual);''')
+       row.display&&row.manual?inset+displayInset(row,ww-inset):inset,row.manual);''')
     return html

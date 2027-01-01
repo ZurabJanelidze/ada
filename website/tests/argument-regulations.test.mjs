@@ -85,6 +85,20 @@ test('Leo keeps separate levels on the same line, never inside text or mathemati
  assert.ok(!read('Assume P(\\+). Conclude [P[∴]]. QED.').rows[3].argumentMarkers)
 });
 
+test('the subargument layout follows nested markers across paragraphs without changing verification',async()=>{
+ const proof=['Proof. Assume P(p). \\subproof Suppose Q(q). \\+ Assume P(p).',
+   'Conclude P(p).\u200a\\- Conclude Q(q).','Conclude Q(q). \\qed Conclude P(p). QED.'].join('\n');
+ const display=reader('reader-display'),verify=reader('reader-model');
+ const enabled=await display(proof),inline=await display(proof,'leo',{indentSubarguments:false});
+ const body=model=>Array.from(model.blocks).filter(b=>b.kind==='proof');
+ assert.deepEqual(body(enabled).map(b=>b.proofDepth),[0,2,1]);
+ assert.ok(body(inline).every(b=>b.proofDepth==null));
+ assert.equal(JSON.stringify(body(enabled).map(b=>b.runs)),JSON.stringify(body(inline).map(b=>b.runs)));
+ const expected=JSON.stringify((await verify(proof)).verification);
+ for(const model of [enabled,inline,await verify(proof,'leo',{indentSubarguments:false})])
+   assert.equal(JSON.stringify(model.verification),expected)
+});
+
 test('long commands enter and leave exactly one level and retain their spelling',()=>{
  const proof='Proof. Assume P(p). \\subproof Case 1: Q(q). \\+ Assume P(p). Thus P(p).\n\\qed Conclude Q(q). \\- Therefore P(p). QED.';
  const long=read(proof),short=read(proof.replace('\\subproof','\\+').replace('\\qed','\\-'));

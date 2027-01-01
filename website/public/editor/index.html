@@ -184803,6 +184803,7 @@ function displayData(data){
  if(Object.keys(styles).length)result.textStyles=styles;
  if(data.renderAll!==undefined&&typeof data.renderAll!=='boolean')return null;
  if(data.renderAll)result.renderAll=true;
+ if(data.indentSubarguments===false)result.indentSubarguments=false;
  readWriterSettings(result,data);
  // Older manuscripts show the full citation. Only overrides need saving.
  for(const key of ['showSpecialisations','showPartNumbers','showTheoryNumbers']){
@@ -184896,7 +184897,7 @@ function copyDisplays(data){
  }
  return copy
 }
-function hasDisplays(data){return data&&(!!data.latexDraft||!!data.depthClasses||!!data.observationUses||data.groupedConjunction===true||[1,2,3].includes(data.logicConvention)||!!data.leoAuthored||data.definitionParagraphs||!!data.localGraphs||!!data.dependence||!!data.clusterDependence||!!data.subclusterDependence||!data.enabled||data.showSpecialisations===false||data.showPartNumbers===false||data.showTheoryNumbers===false||!!data.numberSections||!!data.numberSubsections||!!data.nestItemNumbers||!!data.headingLevels||!!data.textSize||!!data.renderAll||!!data.textStyles||!!data.latexUnpinned?.length||!!data.implicitPremises?.length||data.entries.length>0||!!data.explanations?.length)}
+function hasDisplays(data){return data&&(!!data.latexDraft||!!data.depthClasses||!!data.observationUses||data.groupedConjunction===true||data.indentSubarguments===false||[1,2,3].includes(data.logicConvention)||!!data.leoAuthored||data.definitionParagraphs||!!data.localGraphs||!!data.dependence||!!data.clusterDependence||!!data.subclusterDependence||!data.enabled||data.showSpecialisations===false||data.showPartNumbers===false||data.showTheoryNumbers===false||!!data.numberSections||!!data.numberSubsections||!!data.nestItemNumbers||!!data.headingLevels||!!data.textSize||!!data.renderAll||!!data.textStyles||!!data.latexUnpinned?.length||!!data.implicitPremises?.length||data.entries.length>0||!!data.explanations?.length)}
 function saveDisplays(data=active.displays){
  const next=displayData(data);
  if(next&&active.displays?.latexDraft)next.latexDraft=active.displays.latexDraft;
@@ -210651,6 +210652,8 @@ function nbKeepEmptyLines(model,doc,rows,hidden,edit){
      (!leo||i>0&&!rows[i-1].line.text.trim()):
      !leo||prior?.kind==='comment';
    const block={kind:proof?'proof':'comment',nbBlank:true,nbFrom:i,nbTo:i,indent,firstIndent,runs:[{break:true}]};
+   if(proof&&active.displays.indentSubarguments!==false&&row.paragraph?.manualDepth)
+     block.proofDepth=leoDepthAt(rows,i,'')-1;
    // A separate QED shares the last printed baseline. With a gap before
    // it, that baseline belongs to the last blank, not the last deduction.
    if(prior?.proofEndSource===i+1&&prior.runs.at(-1)?.leoEnd){
@@ -210926,6 +210929,8 @@ class Notebook{
        const indent=proof?Math.min(10,1.5*(rows[i]?.depth||1))+(nbSquareInput(context)?proofLabelIndent:0):0;
        const runs=endMark?[{break:true},endMark]:[{text:text||'·'}];
        const block={kind:proof?'proof':'comment',temporary:!text,editingEnd:!!endMark,nbFrom:i,nbTo:i,indent,firstIndent,runs};
+       if(proof&&active.displays.indentSubarguments!==false&&rows[i]?.paragraph?.manualDepth)
+         block.proofDepth=leoDepthAt(rows,i,'')-1;
        model.blocks.splice(at,0,nbManualRuns(block,context.flushLeft?nbFlushLeft+text:text))
      }
      if(single){
@@ -226340,7 +226345,12 @@ function openDisplaySettings(){
  });
  specialisations.title='Show the inputs after “with” in proof citations, including in LaTeX and PDF.';
  partNumbers.title='Type the part number you see. Saved proofs and the checker use the full numbering.';
- switches.append(allText,allMath,specialisations,partNumbers);
+ let indentSubarguments=active.displays.indentSubarguments!==false;
+ const indent=switcher('dsIndentSubarguments','Indent subarguments',()=>{
+   indentSubarguments=!indentSubarguments;refresh()
+ });
+ indent.title='Start a new line when entering or leaving a subargument. Each level adds the width of one solid square.';
+ switches.append(allText,allMath,specialisations,partNumbers,indent);
  const numbers=el('div','dsSwitches'),bar=el('div','dsNumberBar'),numberExample=el('output');
  numbers.setAttribute('role','group');numbers.setAttribute('aria-label','Numbering');
  numberExample.id='dsNumberExample';numberExample.setAttribute('aria-label','Numbering preview');
@@ -226428,7 +226438,7 @@ function openDisplaySettings(){
  copy.prepend(icon('copy'));group.append(copy);
  const cancel=action('dsCancel','Cancel',closeDialog,'dsSecondary');
  const resetAll=action('dsResetAll','Reset all',()=>{
-   convention.value='';unique.checked=false;
+   convention.value='';unique.checked=false;indentSubarguments=true;
    styles={};formulas=false;showSpecialisations=showPartNumbers=showTheoryNumbers=true;
    numberSections=numberSubsections=nestItemNumbers=false;refresh();notice('Defaults previewed. Cancel to keep the previous settings.')
  },'dsLink');
@@ -226559,6 +226569,7 @@ function openDisplaySettings(){
    specialisations.disabled=partNumbers.disabled=!!preset();
    specialisations.setAttribute('aria-checked',String(preset()?.showSpecialisations??showSpecialisations));
    partNumbers.setAttribute('aria-checked',String(preset()?.showPartNumbers??showPartNumbers));
+   indent.setAttribute('aria-checked',String(indentSubarguments));
    refreshNumbers();
    plain.setAttribute('aria-pressed',String(!value.latex));
    tex.setAttribute('aria-pressed',String(value.latex));
@@ -226576,7 +226587,7 @@ function openDisplaySettings(){
    if(!validColour()||apply.disabled)return;
    const ok=saveDisplays({...active.displays,renderAll:formulas,textStyles:styles,showSpecialisations,showPartNumbers,
      manualReading:undefined,writer:selectedWriter()||undefined,logicConvention:manuscriptWriters[selectedWriter()]?.notation,
-     uniqueExistence:selectedWriter()==='leo'&&unique.checked||undefined,
+     uniqueExistence:selectedWriter()==='leo'&&unique.checked||undefined,indentSubarguments,
      showTheoryNumbers,numberSections,numberSubsections,nestItemNumbers:(numberSections||numberSubsections)&&nestItemNumbers});
    syncTextStyles();syncMathMode();refreshVisuals();refreshNumbering();closeDialog();
    if(!ok)blink('Use Save to keep these display settings in the .ada file.')
@@ -232569,7 +232580,7 @@ function publicationLists(text,pdf=false){
  return pieces.length?pieces.join('')+text.slice(cursor):text
 }
 
-const proofLabelIndent=3;
+const proofLabelIndent=3,proofSquareWidth=.65;
 function latexDocument(notify=()=>{},forPDF=false,notebook=false,nativeRow=null){
  const generated=publicationDate();
  const pdfEquations=forPDF?[]:null;
@@ -233550,6 +233561,11 @@ function latexDocument(notify=()=>{},forPDF=false,notebook=false,nativeRow=null)
        ?words.replace(displayEnd,'\\tag*{QED}\\]$1')
        :words.replace(/\s+QED$/,'~QED')
    }
+   if(active.displays.indentSubarguments!==false&&row.paragraph?.manualDepth){
+     const depth=leoDepthAt(rows,i,'')-1;
+     if(depth||row.argumentMarkers?.some(m=>m.kind==='open'||m.kind==='close'))
+       (lines.proofDepths??=new Map()).set(lines.length,depth)
+   }
    lines.push(command+'{'+indent+'}{'+(first?proofOpening(row):'')+words+'}')
  }
  const manuscript=s=>notebook?s:s.replace(/(?<![\p{L}\p{N}_@\\])@(?:[A-Za-z_]\w*\.)?\d+(?:\.\d+)*(?![\p{L}\p{N}_]|\.[\p{L}\p{N}_])/gu,'[unresolved reference]');
@@ -233786,6 +233802,35 @@ function latexDocument(notify=()=>{},forPDF=false,notebook=false,nativeRow=null)
  }
  if(notebook?.line!=null)emitRow(rows[notebook.line],notebook.line);
  else rows.forEach(emitRow);
+ if(!forPDF&&lines.proofDepths)for(const [i,initial] of lines.proofDepths){
+   const match=lines[i].match(/^(\\ada(?:proof)?step)\{([\d.]+)\}\{([\s\S]*)\}$/);
+   if(!match)continue;
+   const [,command,margin,words]=match,steps=[];
+   let depth=initial;
+   const emit=s=>{
+     const inset=Number((Number(margin)+depth*proofSquareWidth).toFixed(2));
+     steps.push(command+'{'+inset+'}{'+s+'}')
+   };
+   let text='';
+   for(const part of words.split(/(?=\\adadepth(?:open|close)\{\})/)){
+     const mark=part.match(/^\\adadepth(open|close)\{\}/);
+     if(mark){
+       // The author may already have put this square on a soft line.
+       text=text.replace(/\\newline\{\}\\strut\{\}\s*$/,'');
+       if(text.replace(/\\(?:adadest\{[\d.]+\}|strut\{\})/g,'').trim()){
+         emit(text.trimEnd());text=''
+       }
+       depth=Math.max(0,depth+(mark[1]==='open'?1:-1))
+     }
+     text+=part
+   }
+   emit(text);
+   if(steps.length>1){
+     steps.splice(1,0,'\\begingroup\\parskip=0pt\\relax');
+     steps.push('\\endgroup')
+   }
+   lines[i]=steps.join('\n')
+ }
  // Write the combined index directly. Page numbers come from LaTeX,
  // so changing the paper size or editing the text never freezes pagination.
  function indexes(){
@@ -234168,6 +234213,7 @@ function pdfModel(notify=()=>{},notebook=false){
        const runs=rich(firstIndent?words.slice(prefix.length):words);
        if(finish)runs.push({text:' QED',leoEnd:true});
        add(m[1]==='adastep'?'paragraph':'proof',runs,firstIndent?{indent,firstIndent}:{indent});
+       if(lines.proofDepths?.has(at))blocks.at(-1).proofDepth=lines.proofDepths.get(at);
        break
      }
      case 'adacomment':{
@@ -234245,6 +234291,32 @@ function nbManualRuns(block,source){
  }
  runs.manual=segments;
  return block
+}
+
+// Split the layout only. Each real Shift+Enter keeps its source index,
+// including empty lines. A depth mark already at a line start uses it.
+function proofBaselines(runs,depth,opening){
+ const lines=[];
+ for(const part of runs.manual||[{runs}]){
+   let segment={...part,depth,runs:[]},ink=opening&&!part.index;
+   lines.push(segment);
+   for(const run of part.runs){
+     if(run.leoShift){
+       depth=Math.max(0,depth+(run.leoShift==='open'?1:-1));
+       if(ink){
+         // Invisible reference destinations belong with the new step.
+         const tail=segment.runs;
+         let at=tail.length;
+         while(at&&(tail[at-1].dest!=null||tail[at-1].text?.trim()===''))at--;
+         segment={depth,runs:tail.splice(at)};
+         lines.push(segment)
+       }else segment.depth=depth
+     }
+     segment.runs.push(run);
+     if(run.leoShift||run.tex!=null||run.text?.trim())ink=true
+   }
+ }
+ return lines
 }
 
 async function pdfFormulaImages(requests,tick=async()=>{},forPaper=false){
@@ -234614,6 +234686,7 @@ async function pdfBook(model,tick,paper=null){
    const style={justify:b.kind!=='bib'&&b.kind!=='proofHeading',autoDisplay:['paragraph','proof','comment','proofHeading'].includes(b.kind)};
    style.firstIndent=b.firstIndent?1.5*bodySize:0;
    style.leoStart=!!b.runs[0]?.leoStart;
+   style.proofDepth=b.proofDepth;
    style.proofEnd=!!b.runs.at(-1)?.leoEnd;
    style.proofStart=(b.kind==='proof'||b.kind==='proofHeading')&&b.runs[0]?.italic&&b.runs[0].text==='Proof.';
    style.leo=model.leoSpacing&&style.autoDisplay&&style.justify;
@@ -234682,24 +234755,30 @@ async function pdfBook(model,tick,paper=null){
  }
  function linesFor(runs,style,maxWidth){
    const {size=bodySize,leading=1.34}=style;
-   if(runs.manual){
+   if(runs.manual||style.proofDepth!=null){
      const combined=[];
-     for(const {index,indent,flush,bullet,runs:content} of runs.manual){
+     const parts=style.proofDepth==null?runs.manual:proofBaselines(runs,style.proofDepth,style.leoStart);
+     for(const [n,{index,indent,flush,bullet,depth=0,runs:content}] of parts.entries()){
        const display=indent===2;
-       const pad=bullet&&!display?Math.min(10,1.5*bullet)*bodySize:0;
-       const firstIndent=indent===1?1.5*bodySize:display||index||flush?0:style.firstIndent;
-       const sub={...style,autoDisplay:false,firstIndent,manual:true,
-         justify:!display&&style.justify,leo:!display&&style.leo,leoStart:!index&&style.leoStart,proofStart:!index&&style.proofStart,
-         proofEnd:index===runs.manual.length-1&&style.proofEnd};
+       const pad=Math.min(Math.max(0,maxWidth-4*size),bodySize*(
+         depth*proofSquareWidth+(bullet&&!display?Math.min(10,1.5*bullet):0)));
+       const firstIndent=indent===1?1.5*bodySize:display||n||flush?0:style.firstIndent;
+       const sub={...style,proofDepth:undefined,autoDisplay:!runs.manual&&style.autoDisplay,firstIndent,manual:true,
+         justify:!display&&style.justify,leo:!display&&style.leo,leoStart:!n&&style.leoStart,proofStart:!n&&style.proofStart,
+         proofEnd:n===parts.length-1&&style.proofEnd};
        const lines=linesFor(content,sub,maxWidth-pad);
-       if(pad)for(const line of lines)line.inset=(line.inset||0)+pad;
-       lines[0].manual={index,indent};
+       if(lines.awaitingWidth)combined.awaitingWidth=true;
+       if(index!=null)lines[0].manual={index,indent};
        if(display)for(const row of lines){
          row.display=true;
          row.ht=row.a+row.d+size*.88;
          row.base=row.a+size*.44
        }
-       for(const row of lines)combined.push(row)
+       for(const row of lines){
+         if(row.display)row.proofInset=pad;
+         else if(pad)row.inset=(row.inset||0)+pad;
+         combined.push(row)
+       }
      }
      return combined
    }
@@ -235111,7 +235190,7 @@ async function pdfBook(model,tick,paper=null){
    ops.push('ET');pg.ops.push(ops.join('\n'))
  }
  function proofMark(kind,x,baseline,size){
-   const start=kind==='start',side=size*(start?.65:.36),stroke=kind==='close'?size*.045:0;
+   const start=kind==='start',side=size*(start?proofSquareWidth:.36),stroke=kind==='close'?size*.045:0;
    const left=x+(start?0:.1*size)+stroke/2;
    const top=baseline-(start?side:.43*size)+stroke/2,w=side-stroke;
    if(paper)paper.proofMark(pg,kind,left,top,w,stroke,baseline,size,L);
@@ -235128,7 +235207,7 @@ async function pdfBook(model,tick,paper=null){
      proofMark('start',L+proofLabelIndent*bodySize,baseline,bodySize)
    }
    if(row.proofEnd){
-     const side=bodySize*.65,stroke=.6,left=x+ww-side+stroke/2,top=baseline-side+stroke/2;
+     const side=bodySize*proofSquareWidth,stroke=.6,left=x+ww-side+stroke/2,top=baseline-side+stroke/2;
      if(paper)paper.square(pg,left,top,side-stroke,stroke);
      else pg.ops.push('q 0 G '+num(stroke)+' w '+num(left)+' '+num(H-baseline+stroke/2)+' '+num(side-stroke)+' '+num(side-stroke)+' re S Q')
    }
@@ -235164,9 +235243,9 @@ async function pdfBook(model,tick,paper=null){
      const row=rows[i];
      const reserve=keepTogether(rows,i);
      if(y+reserve>B&&y>T+.01)more();
-     const inset=row.display?0:row.inset||0;
+     const inset=row.display?row.proofInset||0:row.inset||0;
      if(paper)paper.line(pg,x,y,ww,row.ht,row.size||bodySize,y+row.base,
-       row.display&&row.manual?displayInset(row,ww):inset,row.manual);
+       row.display&&row.manual?inset+displayInset(row,ww-inset):inset,row.manual);
      drawLine(row,x+inset,ww-inset,link)
    }
  }

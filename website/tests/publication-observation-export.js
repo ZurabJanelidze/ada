@@ -76,7 +76,8 @@ async function pdfWords(file){
     const start=m.index+m[0].length;
     const data=new Blob([buf.slice(start,start+Number(m[1]))]);
     const ops=await new Response(data.stream().pipeThrough(new DecompressionStream('deflate'))).text();
-    opened+=(ops.match(/q 0 g 71 [\d.]+ 7\.15 7\.15 re f Q/g)||[]).length;
+    // The 3em proof label precedes the solid square at the 71pt margin.
+    opened+=(ops.match(/q 0 g 104 [\d.]+ 7\.15 7\.15 re f Q/g)||[]).length;
     closed+=(ops.match(/q 0 G [.\d]+ w [.\d]+ [.\d]+ [.\d]+ [.\d]+ re S Q/g)||[]).length;
     for(const [,hex] of ops.matchAll(/ Td <([0-9a-f]+)> Tj ET/gi))
       words.push(String.fromCharCode(...hex.match(/../g).map(s=>parseInt(s,16))))

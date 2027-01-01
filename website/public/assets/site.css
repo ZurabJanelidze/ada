@@ -256,8 +256,10 @@ p:has(>.leoProofEnd){display:flow-root}
 .leoProofOpening{display:inline-block;margin-inline-end:.5em;white-space:nowrap;text-indent:0}
 /* Only the opening projects into the margin. Wrapped lines keep the same
    inset as the following proof steps. */
-.drawer[data-kind="proof"] .math>:is(p:has(>ada-leo-fit),h5:has(>.leoProofOpening)){padding-inline-start:1.5em}
-.drawer[data-kind="proof"] .math>:is(p,h5)>.leoProofOpening{margin-inline-start:-1.5em}
+.drawer[data-kind="proof"] .math>:is(p:has(>ada-leo-fit),p.leoProofLayout,h5:has(>.leoProofOpening)){padding-inline-start:1.5em}
+.drawer[data-kind="proof"] .math :is(p,h5,.leoProofLine)>.leoProofOpening{margin-inline-start:-1.5em}
+.leoProofLine{display:flow-root;padding-inline-start:calc(.65em * var(--proof-depth));text-indent:0}
+.firstIndent>.leoProofLine:first-child{text-indent:inherit}
 .leoShift{display:inline-block;font:1.1em/1 "Times New Roman",serif;color:#000;inline-size:.62em;vertical-align:middle;text-indent:0;text-align:center;text-align-last:center}
 .drawer pre{font:13px/1.7 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;margin:11px 0 0;user-select:text}
 .drawer dl{margin:0}

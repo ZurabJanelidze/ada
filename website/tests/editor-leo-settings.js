@@ -45,6 +45,7 @@ function toggle(id,checked,locked){
 }
 function checkWriter(leo,subsections=false){
  assert(q('#dsLogicConvention')?.value===(leo?'leo':''),'Wrong writer in settings');
+ toggle('dsIndentSubarguments',true,false);
  toggle('dsShowSpecialisations',!leo,leo);
  toggle('dsShowPartNumbers',!leo,leo);
  toggle('dsShowTheoryNumbers',!leo,leo);
@@ -71,6 +72,7 @@ function checkInk(text,leo){
  }
  unchanged()
 }
+change(q('#languageMode'),'source');
 await upload('// @displays v1 '+JSON.stringify(displays)+'\n'+source,'Detailed.ada');
 await until(()=>editor().includes('ConcludebyAssumption1#4'));checkInk(editor(),false);
 await checkCatalogue(false);

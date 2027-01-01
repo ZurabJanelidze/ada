@@ -39,6 +39,11 @@ if(location.pathname.endsWith('/publication.html')){
  const marks=all('.drawer .leoShift');
  assert(marks.length===2&&marks.every(n=>getComputedStyle(n).textAlign==='center'&&
    getComputedStyle(n).verticalAlign==='middle'),'Misaligned wiki scope symbols');
+ const [inside,outside]=marks.map(n=>n.closest('.leoProofLine'));
+ assert(inside&&outside&&inside.getBoundingClientRect().bottom<=outside.getBoundingClientRect().top+.1&&
+   Math.abs(parseFloat(getComputedStyle(inside).paddingInlineStart)-
+     parseFloat(getComputedStyle(outside).paddingInlineStart)-.65*parseFloat(getComputedStyle(inside).fontSize))<.05,
+   'Published subargument did not start and end on separate indented lines');
  q('[data-tool="fitch"]').click();
  assert(all('.fitchProof .leoShift').map(n=>n.textContent).join('')==='▪▫','Missing scope symbols in Fitch view');
  for(const button of all('[data-tool="proof"]').slice(1)){
@@ -73,8 +78,12 @@ async function download(id){
 const tex=await (await download('#exportLatex')).text();
 const proof=tex.split('\n').filter(s=>s.startsWith('\\adaproofstep{'));
 assert(proof[0]?.endsWith('Suppose that}'),'Repeated TeX list preamble '+proof[0]);
-assert(proof.some(p=>p.includes('\\adadepthopen{}')&&p.includes('\\adadepthclose{}')&&
-  p.endsWith('\\adaendproof{}}')),'Wrong TeX proof ending '+proof);
+// The inner argument and the return can occupy separate print steps.
+const firstProof=proof.slice(0,proof.findIndex(p=>p.endsWith('\\adaendproof{}}'))+1).join('');
+assert(/\\adadepthopen\{\}.*Suppose.*\\adadepthclose\{\}.*Then.*\\adaendproof\{\}\}$/.test(firstProof),
+  'Wrong TeX depth transitions or proof ending '+proof);
+assert(/\\adaproofstep\{5\.15\}\{\\adadepthopen\{\}/.test(firstProof)&&
+  /\\adaproofstep\{4\.5\}\{\\adadepthclose\{\}/.test(firstProof),'Wrong TeX subargument insets '+firstProof);
 assert(proof.join('').match(/\\adastartproof\{\}/g)?.length===3&&!proof.at(-1).includes('\\adaindent'),
   'Repeated heading or indented first line after explicit proof header '+proof);
 const items=proof.filter(line=>line.includes('\\(\\bullet\\)'));
@@ -95,9 +104,19 @@ for(const page of pdf.getPages()){
 const starts=[...ops.matchAll(/71 ([\d.]+) Td <50726f6f662e> Tj ET\s+q 0 g ([\d.]+) ([\d.]+) 7\.15 7\.15 re f Q/gi)];
 assert(starts.length===3&&starts.every(m=>+m[2]>71&&m[1]===m[3]),
  'Expected three PDF proof labels followed by filled squares on the same baseline, got '+starts.length);
-assert(/q 0 g [\d.]+ [\d.]+ 3\.96 3\.96 re f Q/.test(ops)&&
-  /q 0 G 0\.5 w [\d.]+ [\d.]+ 3\.47 3\.47 re S Q/.test(ops),'Wrong PDF depth signs');
-const signs=[...ops.slice(starts[0].index,starts[1].index).matchAll(
+const firstOps=ops.slice(starts[0].index,starts[1].index);
+const entry=firstOps.match(/q 0 g ([\d.]+) ([\d.]+) 3\.96 3\.96 re f Q/);
+const exit=firstOps.match(/q 0 G 0\.5 w ([\d.]+) ([\d.]+) 3\.47 3\.47 re S Q/);
+assert(entry&&exit,'Wrong PDF depth signs');
+const near=(a,b)=>Math.abs(a-b)<.025;
+// The outline is inset by half its stroke. Both marks align to the
+// x-height of the words following them, on two distinct lines.
+const suppose=firstOps.slice(entry.index).match(/([\d.]+) Td <537570706f7365> Tj/i);
+const then=firstOps.slice(exit.index).match(/([\d.]+) Td <5468656e> Tj/i);
+assert(suppose&&then&&+suppose[1]>+then[1]+10&&near(+entry[1]-(+exit[1]-.25),7.15)&&
+  near(+entry[2]+3.96/2,+suppose[1]+2.75)&&near(+exit[2]+3.47/2,+then[1]+2.75),
+  'PDF depth marks lost their separate lines, indentation, or adjacent words');
+const signs=[...firstOps.matchAll(
   /\/(Math\d+) [\d.]+ Tf\n1 0 0 1 ([\d.]+) [\d.]+ Tm <([a-f0-9]+)> Tj\nET/gi)].slice(0,3);
 const ids=signs.map(m=>m[1]+'-'+m[3]);
 assert(signs.length===3&&new Set(ids).size===1,'Invalid bullet glyphs '+ids);
@@ -121,9 +140,14 @@ const open=q('.nbDepthOpen'),close=q('.nbDepthClose');
 assert(open&&close&&!groups.some(g=>/[∵∴]/.test(g.textContent)),'Missing Notebook scope signs');
 const size=n=>n.width.baseVal.value+Number(n.getAttribute('stroke-width'));
 const mid=n=>n.y.baseVal.value+n.height.baseVal.value/2;
-const baseline=+open.parentElement.querySelector('text').getAttribute('y');
+const left=n=>n.x.baseVal.value-Number(n.getAttribute('stroke-width'))/2;
+const baseline=n=>Number(n.nextElementSibling?.getAttribute('y'));
 assert(Math.abs(size(open)-size(close))<.01&&size(open)<size(openings[0])&&
-  Math.abs(mid(open)-mid(close))<.01&&Math.abs(mid(open)+2.75-baseline)<.01,'Depth symbols are not centered');
+  [open,close].every(n=>near(mid(n)+2.75,baseline(n))),'Depth symbols are not centered with the following text');
+assert(open.nextElementSibling.textContent==='Suppose'&&close.nextElementSibling.textContent==='Then'&&
+  mid(close)>mid(open)+10&&near(left(open)-left(close),size(openings[0])),
+  'Notebook depth marks lost their separate lines or indentation');
+assert(near(left(open),+entry[1])&&near(left(close),+exit[1]-.25),'Different PDF and Notebook depth insets');
 assert(open.getAttribute('fill')==='black'&&close.getAttribute('fill')==='none','Wrong depth fills');
 assert(groups.some(g=>g.textContent.includes('Leave\\+and\\-here.')),'Changed commentary');
 assert(view.state.doc.toString()===source,'Display altered the manuscript');

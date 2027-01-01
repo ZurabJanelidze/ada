@@ -153,7 +153,7 @@
   const authorLink = (id,stamp='') => 'publication.html?id='+encodeURIComponent(id)+(stamp?'#item-'+encodeURIComponent(stamp):'');
   const label = r => r.kind+(r.visible?' '+r.visible:'');
   const originsURL=new URL('reader-origins.js?v=12',document.currentScript.src);
-  const displayURL=new URL('reader-display.js?v=17',document.currentScript.src);
+  const displayURL=new URL('reader-display.js?v=18',document.currentScript.src);
   // The checker pins the original reader. All wiki editions share one
   // display reader for proof labels, with notation chosen per edition.
   const hasWriterSettings=displays=>!!displays?.writer||[1,2,3].includes(displays?.logicConvention);
@@ -889,8 +889,8 @@
       if(!entry||entry.source.split('\n',1)[0].trim()!==source?.trim())return;
       return {
         statement:prose(entry.originalBody||entry.body,false),
-        proof:entry.completeProof.length?()=>entry.completeProof.map((b,i,all)=>paragraphTag(b)+
-          proofProse(entry,b.runs,i===all.length-1,false)+'</p>').join(''):null
+        proof:entry.completeProof.length?()=>entry.completeProof.map((b,i,all)=>
+          proofParagraph(entry,b,[b],i===all.length-1,false)).join(''):null
       };
     });
     // Decorate just the outer close, after splitting Fitch sentences. Never
@@ -927,6 +927,58 @@
       const badge=structureBadge(value,'Step');
       if(badge&&runs[0]?.leoStart)return prose([runs[0]])+badge+proofProse(e,runs.slice(1),last);
       return badge+proofProse(e,runs,last)
+    }
+    function shiftedDepth(depth,shift){
+      return shift==='open'?depth+1:Math.max(0,depth-1)
+    }
+    // Keep one paragraph per manuscript row. Split only its displayed
+    // lines, preserving the addresses, step badges and outer proof end.
+    function proofParagraph(e,block,parts,last,interactive=true,depth=block.proofDepth){
+      const render=(items,end)=>items.map(({runs,value},i)=>{
+        const final=end&&i===items.length-1;
+        return interactive?proofStep(e,runs,value,final):proofProse(e,runs,final,false)
+      }).join('');
+      if(!leo||!Number.isInteger(depth)||!depth&&!parts.some(p=>p.runs.some(r=>
+        r.leoShift||r.break||r.text?.includes('\u200a'))))
+        return paragraphTag(block)+render(parts,last)+'</p>';
+      const lines=[];
+      let line=[],ink=false;
+      function wrap(){
+        // A row destination, a soft break and a shift may all occur at
+        // the same position. They still start only one new line.
+        if(!ink)return;
+        lines.push({depth,line});
+        line=[];ink=false
+      }
+      for(const part of parts){
+        let fragment,value=part.value;
+        function append(run){
+          if(!fragment){
+            fragment={runs:[],value};
+            line.push(fragment);value=undefined
+          }
+          fragment.runs.push(run);
+          if(run.leoStart||run.leoShift||run.tex||run.text?.trim()||run.qed)ink=true
+        }
+        for(const run of part.runs){
+          if(run.leoShift||run.break){
+            wrap();fragment=undefined;
+            if(run.break)continue;
+            depth=shiftedDepth(depth,run.leoShift)
+          }
+          if(run.text?.includes('\u200a')){
+            for(const [j,text] of run.text.split('\u200a').entries()){
+              if(j){wrap();fragment=undefined}
+              if(text)append({...run,text})
+            }
+          }else append(run)
+        }
+      }
+      if(!ink&&lines.length)lines.at(-1).line.push(...line);
+      else lines.push({depth,line});
+      return '<p class="leoProofLayout'+(block.firstIndent?' firstIndent':'')+'">'+
+        lines.map(({depth,line},i)=>'<span class="leoProofLine" style="--proof-depth:'+depth+'">'+
+          fit+render(line,last&&i===lines.length-1)+'</span>').join('')+'</p>'
     }
     const subhead = runs => prose(runs).replace(/:\s*$/,'');
     const citation = e => '<a class="citation" href="#'+esc(e.id)+'"><span>'+esc(label(e))+'</span> '+esc(e.title)+'</a>';
@@ -1134,7 +1186,12 @@
       const lines=fitch?fitchLines(e,proofCommands()):e.proof.flatMap(block=>{
         const runs=block.runs.filter(r=>!r.italic||r.text!=='Proof.');
         const parts=block.kind==='proofHeading'?[{runs}]:proofParts(block.row,runs,proofCommands());
-        return parts.map(p=>({...p,block}))
+        let depth=block.proofDepth;
+        return parts.map(p=>{
+          const start=depth;
+          if(Number.isInteger(depth))for(const run of p.runs)if(run.leoShift)depth=shiftedDepth(depth,run.leoShift);
+          return {...p,block,proofDepth:start}
+        })
       });
       const starts=[0];
       let size=0,current=address?0:Number(panel.dataset.part||0);
@@ -1179,18 +1236,16 @@
         panel.replaceChildren(top,pane,controls(page));
         if(fitch)showFitch(pane,e,lines,start,end);
         else{
-          let last,previous,html='';
-          for(let i=start;i<end;i++){
-            const {block,runs,value}=lines[i];
-            if(block!==previous){
-              previous=block;
-              if(last)html+='</'+last+'>';
-              last=block.kind==='proofHeading'?'h5':'p';
-              html+=last==='h5'?'<h5>':paragraphTag(block)
-            }
-            html+=proofStep(e,runs,value,i===lines.length-1)
+          let html='';
+          for(let i=start;i<end;){
+            const {block,runs,value,proofDepth}=lines[i];
+            let next=i+1;
+            while(next<end&&lines[next].block===block)next++;
+            html+=block.kind==='proofHeading'?'<h5>'+proofStep(e,runs,value,next===lines.length)+'</h5>':
+              proofParagraph(e,block,lines.slice(i,next),next===lines.length,true,proofDepth);
+            i=next
           }
-          pane.innerHTML='<div class="math">'+html+'</'+last+'></div>';
+          pane.innerHTML='<div class="math">'+html+'</div>';
         }
         attachProofBadge(panel,e);
         if(scroll){
@@ -1219,8 +1274,7 @@
           const body=runs.filter(r=>!r.italic||r.text!=='Proof.');
           if(kind==='proofHeading')return '<h5>'+prose(body)+'</h5>';
           const parts=row?.structure?proofParts(row,body,proofCommands()):[{runs:body}];
-          return paragraphTag(e.proof[i])+parts.map(({runs,value},j)=>
-            proofStep(e,runs,value,i===e.proof.length-1&&j===parts.length-1)).join('')+'</p>'
+          return proofParagraph(e,e.proof[i],parts,i===e.proof.length-1)
         }).join('')+'</div>';
       }else if(kind==='cites')panel.innerHTML=Array.from(e.cited,citation).join('');
       else panel.innerHTML='<dl>'+e.notes.map(n=>'<dt>'+esc(n.token)+'</dt><dd>'+esc(n.text||n.explanation||'')+'</dd>').join('')+'</dl>';
