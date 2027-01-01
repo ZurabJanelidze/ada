@@ -50,7 +50,8 @@ def publish():
     import driver
     import python_archive
 
-    if ada.__version__ != '60':
+    kernel = sys.argv[2] if len(sys.argv) > 2 else '60'
+    if kernel not in ('60', '65') or ada.__version__ != kernel:
         raise ValueError('Wrong kernel.')
     # The hosted Python driver calls these JavaScript progress callbacks.
     driver._checking_line = driver._proof_counts = driver._search_event = lambda *args: None

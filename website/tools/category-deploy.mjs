@@ -13,7 +13,7 @@ import {read,inspect,publish,runPython,sha,version} from './revision/certify-run
 import {archiveBytes,archiveFormat} from '../worker/python.mjs';
 import {generatedProofStamps,portableOrigins} from '../worker/proof-origins.mjs';
 import {readWorkspaceSource} from './workspace-source.mjs';
-import {categoryInsert} from './category-insert.mjs';
+import {categoryInsert,editionKernel} from './category-insert.mjs';
 
 const title='General Category Theory';
 const author='zurabjanelidze';
@@ -107,9 +107,11 @@ async function prepare(source,dependencies,tmp,log){
     const edition=source.edition??1;
     const {proofStats,archive}=await worker.editionFiles(db,m.ancestors,{id,title,version:'v'+edition},
       python,report,{adaProofs,extensions:m.extensions},methods);
+    if(title==='Principles')assert(m.hash===source.hash&&archive.digest===archiveDigest,
+      'The publication differs from the verified Principles package.');
     if(!archiveDigest||archive.digest!==archiveDigest){
       log('Replaying the checked Python archive for '+title+'…');
-      writeFileSync(join(tmp,'ada.py'),kernels['60'],{mode:0o600});
+      writeFileSync(join(tmp,'ada.py'),kernels[archive.kernel],{mode:0o600});
       writeFileSync(join(tmp,'checked.zip'),Buffer.from(archive.parts.join(''),'base64'),{mode:0o600});
       await runPython(tmp,'certify.py',['replay',archive.digest,String(m.ancestors.length+1)]);
     }
@@ -164,7 +166,7 @@ async function verified(query,source,id,expected){
     }
   }
   const report=JSON.parse(p.proof_stats);
-  assert(report.sourceHash===source.sourceHash&&report.kernel==='60'&&report.theorems===n&&
+  assert(report.sourceHash===source.sourceHash&&report.kernel===editionKernel(title)&&report.theorems===n&&
     report.axioms===0&&report.confirmed===n&&report.stamps?.length===n&&report.complete!==false,
     'Incomplete stored proof inventory.');
   assert.deepEqual(JSON.parse(p.ancestors),source.m.imports.map(i=>i.publicationId));
@@ -188,11 +190,12 @@ async function verified(query,source,id,expected){
 
 async function planEdition(source,owner,query,pending,tmp,log){
   const {title}=source;
-  assert(['General Category Theory','Universal Algebra','Abelian Categories','Pointed Varieties with Normal Projections'].includes(title));
+  editionKernel(title);
   const ids=source.m.imports.map(i=>key(i.publicationId)).join(',');
   log('Looking for an existing edition of '+title+'…');
   let existing=query(
     "SELECT p.id,p.title,p.author,p.manuscript_hash,p.use_boolean,p.edition,coalesce(p.series_id,p.draft_id) AS family,"+
+    "json_extract(p.proof_stats,'$.sourceHash') AS sourceHash,c.publication_id AS overlay,p.ancestors,p.parents,"+
     "coalesce(p.next_edition,p.edition+1) AS next,coalesce(json_extract(c.cover,'$.title'),p.title) AS display "+
     "FROM publications p JOIN drafts d ON d.id=p.draft_id JOIN accounts a ON d.owner=a.id "+
     "LEFT JOIN publication_covers c ON c.publication_id=p.id WHERE a.username='"+author+"' AND ("+
@@ -204,7 +207,8 @@ async function planEdition(source,owner,query,pending,tmp,log){
     // cannot supply a family ID, even if they belong to the same account.
     const prev=existing.find(p=>p.id===source.prior.id);
     assert(prev&&prev.title===title&&prev.display===title&&prev.author===author&&prev.use_boolean===0&&
-      prev.edition===source.prior.edition&&prev.manuscript_hash===source.prior.hash,
+      prev.edition===source.prior.edition&&prev.manuscript_hash===source.prior.hash&&
+      (!source.prior.sourceHash||prev.sourceHash===source.prior.sourceHash&&!prev.overlay&&prev.parents==='[]'&&prev.ancestors==='[]'),
       'The reviewed predecessor of '+title+' is missing or has changed. No new editions were submitted.');
     assert(prev.next===source.edition,'The next edition number has changed for '+title+'. Check its publication history.');
     source={...source,prior:{...source.prior,series:prev.family}};
@@ -216,15 +220,18 @@ async function planEdition(source,owner,query,pending,tmp,log){
   if(existing.length){
     assert.equal(existing.length,1,'Several editions already exist. No edition was changed.');
     if(source.id)assert.equal(existing[0].id,source.id,'A different edition already exists for '+title+'. No changes.');
-    await verified(query,source,existing[0].id);
+    // Principles has no inherited modules. Reconstruct the complete expected
+    // report and ZIP on a retry, just as after the initial file import.
+    const expected=title==='Principles'?await prepare(source,[],tmp,log):undefined;
+    await verified(query,source,existing[0].id,expected);
     log('Already published and verified. No changes. '+address(existing[0].id));
     return;
   }
   log('Checking '+source.m.imports.length+' inherited editions for '+title+'…');
-  const dependencies=query(
+  const dependencies=ids?query(
     "SELECT id,title,edition,ancestors,manuscript_hash,series_id,draft_id,"+
     "json_extract(proof_stats,'$.editionState.previousSources') AS previous FROM publications "+
-    "WHERE use_boolean=0 AND id IN ("+ids+")",'reading inherited editions for '+title);
+    "WHERE use_boolean=0 AND id IN ("+ids+")",'reading inherited editions for '+title):[];
   // The immediately preceding edition may be created in this same
   // transaction. Its ID and its draft ID are fixed before encoding the SQL.
   for(const {item:a} of pending){

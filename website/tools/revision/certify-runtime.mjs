@@ -1,4 +1,4 @@
-// Offline v60 publication, using the same reader, verdict logic and Python
+// Offline publication, using the same reader, verdict logic and Python
 // sources as the shipped worker. The separate editor scan supplies badges.
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
@@ -17,9 +17,13 @@ const site=join(here,'../..');
 const asset=name=>get(join(site,'public/assets',name));
 const interpreter=process.env.ADA_PYTHON||
   (existsSync('/opt/anaconda3/bin/python')?'/opt/anaconda3/bin/python':'python3');
-const readerAsset=asset('reader-model.js'),publication=asset('python-export-v60.js');
-export const version=checkerVersion('60');
-assert.equal(sha(readerAsset+publication),version,'Build the v60 publication assets first.');
+// Legacy catalogue tools import this module without a selector. A separate
+// module instance keeps all phases of a v65 run on the same pinned kernel.
+export const kernel=new URL(import.meta.url).searchParams.get('kernel')??'60';
+assert.ok(['60','65'].includes(kernel),'Unsupported offline certification kernel.');
+const readerAsset=asset('reader-model.js'),publication=asset('python-export-v'+kernel+'.js');
+export const version=checkerVersion(kernel);
+assert.equal(sha(readerAsset+publication),version,'Build the v'+kernel+' publication assets first.');
 const template=JSON.parse(readerAsset.match(/const template=(.*);/)[1]);
 const modules=template.split('<script>var ADAEditorModules=')[1].split('</script>')[0];
 const readerCode=template.slice(template.indexOf('async function readPublication('))
@@ -34,7 +38,7 @@ vm.runInContext(get(join(here,'../structure-lines.js'))+'\n'+readerCode,reader);
 
 export async function read(raw,manuscript){
   const ancestors=manuscript.imports.map(i=>i.publicationId);
-  const model=await reader.readPublication({raw,ancestors},reader.ADAEditorModules);
+  const model=await reader.readPublication({raw,ancestors,kernel},reader.ADAEditorModules);
   const {verification:plan,counts,layout}=model;
   assert.ok(!plan.boolean&&!plan.unfinished&&layout&&layout.count===plan.lines.length,
     'Unsupported or incomplete manuscript.');
@@ -59,10 +63,10 @@ export function runPython(cwd,script,args=[],input=''){
 }
 
 export async function inspect(tmp,model){
-  const data=JSON.stringify({...model.verification,kernel:'60'});
+  const data=JSON.stringify({...model.verification,kernel});
   const rows=JSON.parse(await runPython(tmp,'../structure_scan.py',[],data));
   assert.ok(rows,'Editor could not read all inherited proofs.');
-  const report=reader.structureReport(model.layout,rows,'60');
+  const report=reader.structureReport(model.layout,rows,kernel);
   if(report.saturationBadge===null){
     const missing=report.structureLines.flatMap((line,i)=>line?.saturationBadge===null?[i+1]:[]);
     throw Error('Incomplete editor scan. First unreadable lines '+missing.slice(0,8).join(', '));
@@ -91,7 +95,7 @@ export async function publish(tmp,model){
     if(packet.replay){emit({kind:'replay',bodies});return}
     assert.equal(packet.seconds,0);
     writeFileSync(join(tmp,'request.json'),JSON.stringify(packet));
-    await runPython(tmp,'certify.py',['publish']);
+    await runPython(tmp,'certify.py',['publish',kernel]);
     const result=JSON.parse(get(join(tmp,'response.json')));
     bodies=result.bodies;
     emit(result.response);
@@ -103,7 +107,7 @@ export async function publish(tmp,model){
   assert.ok(report.complete&&report.python,'Incomplete publication check. First failures '+
     misses.slice(0,12).join(', ')+'. '+(report.pythonError||''));
   assert.equal(report.confirmed,model.counts.theorems);
-  assert.equal(report.kernel,'60');
+  assert.equal(report.kernel,kernel);
   assert.deepEqual(Array.from(report.stamps),Array.from(plan.claims,c=>c.stamp));
   return report;
 }
@@ -112,7 +116,7 @@ export async function replay(tmp,python){
   // The validator checks the actual grammar, ordering and kernel supplied by
   // the Worker. These temporary module labels never enter a publication.
   const modules=python.bodies.map((_,i)=>({id:'checked_'+i,title:'Checked '+i,version:'v1'}));
-  const zip=await pythonArchive(modules,python,false,'60');
+  const zip=await pythonArchive(modules,python,false,kernel);
   writeFileSync(join(tmp,'checked.zip'),Buffer.from(zip.parts.join(''),'base64'));
   await runPython(tmp,'certify.py',['replay',zip.digest,String(modules.length)]);
   return zip.deductions;

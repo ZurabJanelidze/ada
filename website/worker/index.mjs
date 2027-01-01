@@ -350,10 +350,11 @@ const draftFields = 'id, title, revision, updated_at AS updatedAt';
 function draftStructure(raw,report) {
   if (!report) return null;
   try {
-    const body=raw.slice(fileHeaders(raw).offset).replace(/\r\n?/g,'\n');
+    const headers=fileHeaders(raw);
+    const body=raw.slice(headers.offset).replace(/\r\n?/g,'\n');
     const packed=packStructure(report,body.split('\n').length);
     if(!packed)return null;
-    const shape=structureShape(body);
+    const shape=structureShape(body,headers.displays&&parseHeader(headers.displays));
     const positive=report.structure==='S'||report.structure==='U'||report.standard===true||report.freeSlots===true;
     if(positive && (!shape.content||shape.incomplete))return null;
     if(shape.lines.length!==report.structureLines.length)return null;
@@ -761,7 +762,10 @@ async function publicationProofs(report, raw, body, imports, scans) {
     'Every proof must pass before publication. Check this draft again using Publish.', 422);
   // Reconstruct the expected inventory from the saved text. A report cannot
   // omit a theorem by lowering its total or substituting another claim's ID.
-  const expected=manuscriptDeclarations(body, imports, scans);
+  // Leo can close a subargument immediately before QED. Read its markers
+  // with the same paragraph grammar that produced the checked commands.
+  const {displays}=fileHeaders(raw);
+  const expected=manuscriptDeclarations(body, imports, scans, displays&&parseHeader(displays));
   requireValue(!expected.unfinished && expected.counts.axioms===axioms &&
     expected.counts.theorems===theorems && expected.stamps.every((n,i)=>stamps[i]===n),
     'The proof report must cover every declaration in this draft. Check it again using Publish.', 422);

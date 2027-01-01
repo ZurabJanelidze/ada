@@ -28,6 +28,9 @@ export function replayParent(body) {
   return name ? Number(name.slice('imported_'.length)) : 0;
 }
 const child = line(r`(${proof}) = ada\.argument\((${owner})(?:, (?:theme='fitch'|${options}))?\)`);
+// The shared specialisation command creates a temporary subproof with
+// implicit declarations disabled. Only pN and this literal flag are emitted.
+const fixedChild = line(r`(p[1-9]\d*) = ada\.argument\((${owner}), auto_declare=False\)`);
 const selector = line(r`(proof_0_[1-9]\d*) = ada\.argument\((imported_[1-9]\d*)\)`);
 const selectedFact = line(r`(proof_0_[1-9]\d*)\.restate\(${str}\)`);
 // From v57 a parameter between supplied inputs can be unused. The serializer
@@ -294,7 +297,7 @@ export function validateReplay(body, index, isMain, kernel='53', sourceParent=in
     } else if (['60','61','62','63','64','65'].includes(kernel) && (m = readRewrite(text,kernel))) {
       const receiver = owned.get(m.owner);
       if (!receiver || m.closures.some(name => !canClose(receiver, name))) invalid();
-    } else if ((m = child.exec(text))) {
+    } else if ((m = child.exec(text)) || (m = fixedChild.exec(text))) {
       if (!owned.has(m[2])) invalid();
       owned.set(m[1], {parent:owned.get(m[2]), opened:offset});
     } else if ((m = compare.exec(text)) || (m = missing.exec(text))) {

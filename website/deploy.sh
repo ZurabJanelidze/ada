@@ -7,7 +7,7 @@ if [[ ${1-} = --pages-zip && ${2-} != /* && $# = 2 ]]; then
 fi
 cd "$(dirname "$0")"
 case "${1-}" in
-  ""|--check|--pages-zip|--github-only|--cloudflare-only|--migrate|--structure-badges|--standard-specialisations|--check-revision|--revise-theories|--check-cardinals-s2|--cardinals-s2|--check-rh|--publish-rh|--publish-rh-i|--publish-rh-ii|--publish-rh-iii|--publish-rh-iv|--check-category|--publish-category|--check-algebra|--publish-algebra|--check-pointed|--publish-pointed) ;;
-  *) echo "Usage: bash deploy.sh [--check | --pages-zip FILE.zip | --github-only | --cloudflare-only | --migrate | --structure-badges | --standard-specialisations | --check-revision | --revise-theories | --check-cardinals-s2 | --cardinals-s2 | --check-rh | --publish-rh | --publish-rh-i | --publish-rh-ii | --publish-rh-iii | --publish-rh-iv | --check-category | --publish-category | --check-algebra | --publish-algebra | --check-pointed | --publish-pointed]" >&2; exit 2 ;;
+  ""|--check|--pages-zip|--github-only|--cloudflare-only|--migrate|--structure-badges|--standard-specialisations|--check-revision|--revise-theories|--check-cardinals-s2|--cardinals-s2|--check-rh|--publish-rh|--publish-rh-i|--publish-rh-ii|--publish-rh-iii|--publish-rh-iv|--check-category|--publish-category|--check-algebra|--publish-algebra|--check-pointed|--publish-pointed|--check-principles|--publish-principles) ;;
+  *) echo "Usage: bash deploy.sh [--check | --pages-zip FILE.zip | --github-only | --cloudflare-only | --migrate | --structure-badges | --standard-specialisations | --check-revision | --revise-theories | --check-cardinals-s2 | --cardinals-s2 | --check-rh | --publish-rh | --publish-rh-i | --publish-rh-ii | --publish-rh-iii | --publish-rh-iv | --check-category | --publish-category | --check-algebra | --publish-algebra | --check-pointed | --publish-pointed | --check-principles | --publish-principles]" >&2; exit 2 ;;
 esac
 exec node tools/deploy.mjs "$@"

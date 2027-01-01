@@ -120,6 +120,22 @@ test('v64 accepts only closed, visible argument references in generated rewrites
   ]) reject(body(...lines),0,true,'64');
 });
 
+test('the shared specialisation command can disable declarations in a temporary subproof',()=>{
+  for(const parent of ['proof_274_1_0','p473']){
+    const start=parent+' = ada.argument(theory)';
+    const child='p474 = ada.argument('+parent+', auto_declare=False)';
+    const sample=body(start,child,"p474.assume('[R[x]]')","p474.conclude('[R[x]]:[S[x]]')",
+      'p474.end()',parent+'.conclude(p474)');
+    for(const version of ['53','54','55','57','58','59','60','61','62','63','64','65'])
+      assert.equal(validateReplay(sample,0,true,version),sample);
+    assert.equal(countDeductions(sample,'65'),1);
+    for(const bad of [child.replace(parent,'proof_999'),child.replace('p474','theory'),
+      child.replace('p474','proof_0_1'),child.replace('False','True'),child.replace('False','other()'),
+      child.replace('False','False, x=1'),child+'; other()'])
+      reject(body(start,bad),0,true,'65');
+  }
+});
+
 test('v65 can extract only a completed, earlier result at the common parent',()=>{
   const section='proof_1 = ada.argument(theory)';
   const subsection='proof_1_1 = ada.argument(proof_1)';

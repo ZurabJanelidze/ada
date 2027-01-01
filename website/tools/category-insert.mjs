@@ -11,26 +11,39 @@ const identifier=id=>typeof id==='string'&&/^[a-z0-9_-]{1,64}$/i.test(id);
 const digest=s=>typeof s==='string'&&/^[0-9a-f]{64}$/.test(s);
 const positive=n=>Number.isSafeInteger(n)&&n>0;
 
+// Only reviewed books enter the maintenance uploader. The existing
+// category and algebra packages remain tied to the v60 checker.
+export function editionKernel(title){
+  if(title==='Principles')return '65';
+  assert(['General Category Theory','Universal Algebra','Abelian Categories','Pointed Varieties with Normal Projections'].includes(title),
+    'Unexpected publication title.');
+  return '60';
+}
+
 export async function categoryInsert(item){
   const {raw,sourceHash,hash,proofStats,archive,origin,structureLines,draft,dependencies,parents,ancestors}=item;
-  assert(['General Category Theory','Universal Algebra','Abelian Categories','Pointed Varieties with Normal Projections'].includes(item.title)&&identifier(item.id)&&identifier(item.ownerId)&&
+  const kernel=editionKernel(item.title);
+  assert(identifier(item.id)&&identifier(item.ownerId)&&
     typeof raw==='string'&&raw.trim()&&!raw.includes('\0')&&sha(raw)===sourceHash&&digest(hash),
-    'Unexpected category theory manuscript.');
+    'Unexpected publication manuscript.');
   const stats=JSON.parse(proofStats);
-  assert(stats.kernel==='60'&&stats.version===checkerVersion('60')&&stats.provenance==='publisher'&&
+  assert(stats.kernel===kernel&&stats.version===checkerVersion(kernel)&&stats.provenance==='publisher'&&
     stats.sourceHash===sourceHash&&stats.complete!==false&&positive(stats.theorems)&&
     stats.confirmed===stats.theorems&&stats.stamps?.length===stats.theorems&&
     new Set(stats.stamps).size===stats.theorems&&proofStats.length<=95000&&
     (origin===''||origin===sourceHash)&&typeof structureLines==='string'&&structureLines,
-    'Invalid category theory proof report.');
-  assert(archive.kernel==='60'&&Number.isSafeInteger(archive.deductions)&&archive.deductions>=0&&
+    'Invalid publication proof report.');
+  assert(archive.kernel===kernel&&Number.isSafeInteger(archive.deductions)&&archive.deductions>=0&&
     archive.parts.length>0&&archive.parts.length<=128&&archive.parts.every(part=>
       typeof part==='string'&&part.length<=80000&&/^[A-Za-z0-9+/]+={0,2}$/.test(part))&&
     sha(Buffer.from(archive.parts.join(''),'base64'))===archive.digest,'Invalid Python archive.');
   const known=new Set(dependencies.map(d=>d.id));
   assert(known.size===dependencies.length&&new Set(ancestors).size===ancestors.length&&
     ancestors.every(id=>known.has(id))&&parents.every(id=>ancestors.includes(id))&&!known.has(item.id),
-    'Incomplete category theory ancestry.');
+    'Incomplete publication ancestry.');
+  if(item.title==='Principles')assert(item.edition===10&&item.prior?.edition===9&&digest(item.prior.sourceHash)&&
+    !draft&&!dependencies.length&&!ancestors.length&&!parents.length&&stats.axioms===0,
+    'Principles must continue v9 as a standalone, axiom-free edition.');
 
   // Reuse a saved revision only when its original bytes were verified. For
   // block storage the marker includes their digest and a unique save ID.
@@ -84,6 +97,8 @@ export async function categoryInsert(item){
       ' AND p.author='+author+' AND d.owner='+owner+' AND p.title='+title+
       " AND coalesce(json_extract(c.cover,'$.title'),p.title)="+title+
       ' AND p.use_boolean=0 AND p.manuscript_hash='+hex(prior.hash)+
+      (prior.sourceHash?" AND json_extract(p.proof_stats,'$.sourceHash')="+hex(prior.sourceHash)+
+        " AND c.publication_id IS NULL AND p.parents='[]' AND p.ancestors='[]'":'')+
       ' AND coalesce(p.series_id,p.draft_id)='+family+' AND p.edition='+prior.edition+
       ' AND coalesce(p.next_edition,p.edition+1)='+edition+' AND NOT EXISTS('+
       'SELECT 1 FROM publications q WHERE coalesce(q.series_id,q.draft_id)='+family+

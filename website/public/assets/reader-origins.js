@@ -100,14 +100,14 @@ function fingerprintChunks(parts){
 
 // Determine which claims the submitted proof report must cover. Mathematical
 // proof checking takes place separately in the isolated publication checker.
-function manuscriptDeclarations(body, imports, scans) {
-  return parseManuscript(body, imports, null, false, {scans});
+function manuscriptDeclarations(body, imports, scans, displays=null) {
+  return parseManuscript(body, imports, displays, false, {scans});
 }
 
 // Validate badge coverage using the same physical rows and sentence
 // boundaries as the live editor. No source or proof keys are modified.
-function structureShape(body) {
-  return parseManuscript(body, [], {definitionParagraphs:true}, 'structure');
+function structureShape(body, displays=null) {
+  return parseManuscript(body, [], {...displays,definitionParagraphs:true}, 'structure');
 }
 
 function localOriginKeys(body, imports, displays, kernel) {
@@ -3040,7 +3040,7 @@ function* headingPieces(text){
     const rows=scanDeclarations(body);
     // The publication inventory and the update check see the same immutable
     // manuscript within one request. Keep only its local, pre-import scan.
-    scans?.set(body,{imports,rows});
+    scans?.set(body,{imports,rows,leo:leoArgumentInput()});
     const {claims,counts}=publicationClaims(rows);
     const unfinished=rows.some(r=>unfinishedLine(r)||r.paragraph&&!r.paragraph.closed||
       r.cmd==='proof'&&!r.argumentBody?.closed&&rows[r.end]?.cmd!=='qed');
@@ -5228,7 +5228,7 @@ function inlineProofStart(rows,i,body=citationBody(rows[i])){
 }
   if(withProofs==='statements'){
     const saved=scans?.get(body);
-    const local=saved&&saved.imports===imports?saved.rows:scanDeclarations(body);
+    const local=saved&&saved.imports===imports&&saved.leo===leoArgumentInput()?saved.rows:scanDeclarations(body);
     // Explicitly numbered headings bypass both infix disambiguation and
     // title lookup. Paragraph boundaries use the original import aliases
     // only. Expand the inherited sources for every other case, including

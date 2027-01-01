@@ -15,7 +15,7 @@ const mode = process.argv[2] || '';
 const rhVolumes = new Map([['--publish-rh-i','I'],['--publish-rh-ii','II'],['--publish-rh-iii','III'],['--publish-rh-iv','IV']]);
 if (mode === '--pages-zip' && (process.argv.length !== 4 || !/\.zip$/i.test(process.argv[3])))
   throw Error('Usage: bash deploy.sh --pages-zip FILE.zip');
-if (mode !== '--pages-zip' && (process.argv.length > 3 || !['', '--check', '--github-only', '--cloudflare-only', '--migrate', '--structure-badges', '--standard-specialisations', '--check-revision', '--revise-theories', '--check-cardinals-s2', '--cardinals-s2','--check-rh','--publish-rh',...rhVolumes.keys(),'--check-category','--publish-category','--check-algebra','--publish-algebra','--check-pointed','--publish-pointed'].includes(mode)))
+if (mode !== '--pages-zip' && (process.argv.length > 3 || !['', '--check', '--github-only', '--cloudflare-only', '--migrate', '--structure-badges', '--standard-specialisations', '--check-revision', '--revise-theories', '--check-cardinals-s2', '--cardinals-s2','--check-rh','--publish-rh',...rhVolumes.keys(),'--check-category','--publish-category','--check-algebra','--publish-algebra','--check-pointed','--publish-pointed','--check-principles','--publish-principles'].includes(mode)))
   throw Error('Unexpected deploy option');
 // Ordinary uploads skip audits and proof replay. Refresh a stale editor
 // before taking the snapshot so both destinations get the same build.
@@ -294,7 +294,8 @@ function inspectSnapshot() {
       'tools/release-checks.mjs','tools/cloudflare-access.mjs','tools/import_context.py','tools/revision-deploy.mjs','tools/standard-deploy.mjs',
       'tools/d1-receipt.mjs','tools/rh-upload.mjs','tools/rh-editions.mjs','tools/rh-sql.mjs',
       'tools/rh-deploy.mjs','tools/rh-package.mjs','tools/rh-insert.mjs','tools/rh-plan.mjs','tools/rh-verify.py','tests/rh-rehearsal.mjs',
-      ...['automatic.py','certify.mjs','certify-runtime.mjs','certify-strategy.mjs','certify.py','revise.py','notation.py',
+      'tools/category-deploy.mjs','tools/category-insert.mjs','tools/principles-source.mjs','tests/principles-rehearsal.mjs',
+      ...['automatic.py','certify.mjs','certify-runtime.mjs','certify-v65.mjs','certify-strategy.mjs','certify.py','revise.py','notation.py',
         'shorten.py','shorten-plan.mjs','shorten-write.py','shorten-dependency.py','vocabulary.json','templates.json']
         .map(file=>'tools/revision/'+file)]) {
     if (!existsSync(join(release, file))) throw Error('Missing release file: ' + file);
@@ -693,7 +694,22 @@ async function pointedVarieties(){
   console.log('Theory map · '+site+'/map?focus='+encodeURIComponent(sources.at(-1).id));
 }
 
+async function principles(){
+  const {principlesSource}=await import('./principles-source.mjs');
+  const {installCategory}=await import('./category-deploy.mjs');
+  const source=await principlesSource(tmp);
+  if(mode==='--check-principles'){
+    const {checkPrinciples}=await import('../tests/principles-rehearsal.mjs');
+    return checkPrinciples(source,tmp);
+  }
+  mkdirSync(pages,{recursive:true});
+  writePagesConfig();
+  configureCloudflare();
+  await installCategory({source,tmp,...maintenanceDB('principles'),retryMode:mode});
+}
+
 async function main() {
+  if(mode==='--check-principles'||mode==='--publish-principles')return principles();
   if(mode==='--check-pointed'||mode==='--publish-pointed')return pointedVarieties();
   if(mode==='--check-algebra'||mode==='--publish-algebra')return algebra();
   if(mode==='--check-category'||mode==='--publish-category')return categoryTheory();
