@@ -30,14 +30,36 @@ function nbFlushOffset(raw){
  return raw.startsWith(nbFlushLeft,at)?at:-1
 }
 const nbLayoutClipboard='application/x-ada-notebook-lines';
+// The em spaces at the start of a manual line select its alignment.
+// Keep those controls in the private Notebook format only. In particular
+// two tabs in plain text can turn a formula into code when pasted.
+function nbClipboardLines(text){
+ return text.split(/[\n\u200a]/).map(line=>{
+   const prefix=line.match(/^[ \t]*(\u2003{1,3})/);
+   return {indent:prefix?.[1].length||0,body:prefix?line.slice(prefix[0].length):line}
+ })
+}
 function nbPlainLayout(text){
- return text.replaceAll(nbFlushLeft,'').replaceAll(nbSoftBreak,'\n').replaceAll(nbLineIndent,'\t')
+ return nbClipboardLines(text).map(line=>line.body).join('\n')
 }
 function nbCopyLayout(data,text){
- const plain=nbPlainLayout(text);
+ const lines=nbClipboardLines(text),plain=lines.map(line=>line.body).join('\n');
  data.setData('text/plain',plain);
- // Carry only the same selected characters, preserving the difference
- // between a soft and a paragraph break on a Notebook-to-Notebook paste.
+ // Rich editors can preserve centering and indentation without tabs or
+ // Markdown hard-break escapes. Use text nodes for all manuscript text.
+ if(lines.length>1||lines[0].indent){
+   const container=document.createElement('div');
+   for(const {indent,body} of lines){
+     const block=document.createElement('div');
+     if(indent===2)block.style.textAlign='center';
+     if(indent===1)block.style.textIndent='1.5em';
+     if(body)block.textContent=body;
+     else block.append(document.createElement('br'));
+     container.append(block)
+   }
+   data.setData('text/html',container.innerHTML)
+ }
+ // Distinguish a soft break from a paragraph on paste back into Notebook.
  if(text!==plain)data.setData(nbLayoutClipboard,text)
 }
 function nbPasteLayout(data){

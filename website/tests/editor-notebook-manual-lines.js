@@ -42,7 +42,11 @@ assert(text()==='Alpha '+br+tab+tab+'beta.'&&getSelection().focusOffset===9,'Dis
 const shown=text();
 select(0,shown.length);
 const data=clipboard('copy');
-assert(data.getData('text/plain')==='Alpha \n\t\tbeta.','Layout markers escaped to plain clipboard');
+assert(data.getData('text/plain')==='Alpha \nbeta.','Layout markers escaped to plain clipboard');
+const rich=document.createElement('div');
+rich.innerHTML=data.getData('text/html');
+assert(rich.children.length===2&&rich.lastElementChild.style.textAlign==='center'&&
+ rich.lastElementChild.textContent==='beta.','Missing centered display on formatted clipboard');
 clipboard('paste',data);
 assert(text()===shown&&view.state.doc.lines===lines.length,'Paste changed a soft break '+text());
 select(9);press('Tab');assert(text()===separate,'Third Tab did not reset the line');

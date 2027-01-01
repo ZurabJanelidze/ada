@@ -196667,14 +196667,36 @@ function nbFlushOffset(raw){
  return raw.startsWith(nbFlushLeft,at)?at:-1
 }
 const nbLayoutClipboard='application/x-ada-notebook-lines';
+// The em spaces at the start of a manual line select its alignment.
+// Keep those controls in the private Notebook format only. In particular
+// two tabs in plain text can turn a formula into code when pasted.
+function nbClipboardLines(text){
+ return text.split(/[\n\u200a]/).map(line=>{
+   const prefix=line.match(/^[ \t]*(\u2003{1,3})/);
+   return {indent:prefix?.[1].length||0,body:prefix?line.slice(prefix[0].length):line}
+ })
+}
 function nbPlainLayout(text){
- return text.replaceAll(nbFlushLeft,'').replaceAll(nbSoftBreak,'\n').replaceAll(nbLineIndent,'\t')
+ return nbClipboardLines(text).map(line=>line.body).join('\n')
 }
 function nbCopyLayout(data,text){
- const plain=nbPlainLayout(text);
+ const lines=nbClipboardLines(text),plain=lines.map(line=>line.body).join('\n');
  data.setData('text/plain',plain);
- // Carry only the same selected characters, preserving the difference
- // between a soft and a paragraph break on a Notebook-to-Notebook paste.
+ // Rich editors can preserve centering and indentation without tabs or
+ // Markdown hard-break escapes. Use text nodes for all manuscript text.
+ if(lines.length>1||lines[0].indent){
+   const container=document.createElement('div');
+   for(const {indent,body} of lines){
+     const block=document.createElement('div');
+     if(indent===2)block.style.textAlign='center';
+     if(indent===1)block.style.textIndent='1.5em';
+     if(body)block.textContent=body;
+     else block.append(document.createElement('br'));
+     container.append(block)
+   }
+   data.setData('text/html',container.innerHTML)
+ }
+ // Distinguish a soft break from a paragraph on paste back into Notebook.
  if(text!==plain)data.setData(nbLayoutClipboard,text)
 }
 function nbPasteLayout(data){
@@ -197260,6 +197282,8 @@ function nbWritingPlace(edit,text,at){
 }
 function nbInProse(edit,at){
  const {node}=edit;
+ // Other paragraphs in a drag selection have no live input element.
+ if(!node.dataset)return edit.context?.explicitComment||edit.region?.block?.kind==='comment';
  if(node.dataset.category==='comment')return true;
  if(['section','subsection'].includes(node.dataset.kind))return at>=edit.prefixLength;
  return node.dataset.category==='deductions'&&proofSentences(node.textContent,false).some(s=>s.comment&&s.from<=at&&at<=s.to)
@@ -199170,8 +199194,10 @@ function nbPrintedSlice(edit,from,to){
  const opening=start&&(whole||from===0&&to>=first);
  const closing=end&&(whole||to===text.length&&from<=last);
  const a=Math.max(first,from),b=Math.min(last,to);
+ const current=map?.source===text;
+ const marks=current&&ink.length?map.marks:nbExpressionMarks(text,null,edit);
  let selected=text.slice(a,b);
- if(map?.source===text&&ink.length&&a<b){
+ if(current&&ink.length&&a<b){
    let at=a,result='';
    const gaps=until=>text.slice(at,until).replace(/\S/gu,'');
    for(const g of ink){
@@ -199185,7 +199211,10 @@ function nbPrintedSlice(edit,from,to){
      // The text of a partially selected substitution still belongs to
      // the selection. Several printed letters can share one input span.
      if(g.from>=a&&g.to<=b)result+=g.s;
-     else if(g.to>at)result+=text.slice(Math.max(at,g.from),Math.min(b,g.to));
+     else if(g.to>at){
+       for(let i=Math.max(at,g.from);i<Math.min(b,g.to);i++)
+         if(!marks?.has(i))result+=text[i]
+     }
      at=Math.max(at,g.to)
    }
    selected=result+gaps(b)
@@ -199195,7 +199224,7 @@ function nbPrintedSlice(edit,from,to){
    function replace(left,right,value){
      if(left>=a&&right<=b)edits.push({from:left-a,to:right-a,value})
    }
-   if(node.dataset)for(const pos of nbExpressionMarks(text,null,edit)?.keys()||[])replace(pos,pos+1,'');
+   for(const pos of marks?.keys()||[])replace(pos,pos+1,'');
    let offset=0;
    for(const marker of leoSoftBullets(text)){
      if(marker){
@@ -200731,11 +200760,13 @@ class Notebook{
      if(e.type==='cut')nbProofSelection(edit);
      const [a,b]=nbSelection(node);
      if(a===b)return;
+     // The browser's default selection is in the hidden editing buffer.
+     // Never let it supply the raw markup as another clipboard format.
+     e.preventDefault();
      const from=Math.min(a,b),to=Math.max(a,b);
      const plain=nbCopySelection(this.doc,edit,from,to);
      const editable=edit.wording?.text===node.textContent?nbTextSlice(edit,from,to):node.textContent.slice(from,to);
      nbCopyLayout(e.clipboardData,this.rememberCopy(key,plain,editable));
-     e.preventDefault();
      if(e.type==='cut')this.insertText(edit,'')
    };
    node.onpaste=e=>{

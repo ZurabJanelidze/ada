@@ -36,6 +36,8 @@ function nbWritingPlace(edit,text,at){
 }
 function nbInProse(edit,at){
  const {node}=edit;
+ // Other paragraphs in a drag selection have no live input element.
+ if(!node.dataset)return edit.context?.explicitComment||edit.region?.block?.kind==='comment';
  if(node.dataset.category==='comment')return true;
  if(['section','subsection'].includes(node.dataset.kind))return at>=edit.prefixLength;
  return node.dataset.category==='deductions'&&proofSentences(node.textContent,false).some(s=>s.comment&&s.from<=at&&at<=s.to)

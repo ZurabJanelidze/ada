@@ -209,8 +209,10 @@ function nbPrintedSlice(edit,from,to){
  const opening=start&&(whole||from===0&&to>=first);
  const closing=end&&(whole||to===text.length&&from<=last);
  const a=Math.max(first,from),b=Math.min(last,to);
+ const current=map?.source===text;
+ const marks=current&&ink.length?map.marks:nbExpressionMarks(text,null,edit);
  let selected=text.slice(a,b);
- if(map?.source===text&&ink.length&&a<b){
+ if(current&&ink.length&&a<b){
    let at=a,result='';
    const gaps=until=>text.slice(at,until).replace(/\S/gu,'');
    for(const g of ink){
@@ -224,7 +226,10 @@ function nbPrintedSlice(edit,from,to){
      // The text of a partially selected substitution still belongs to
      // the selection. Several printed letters can share one input span.
      if(g.from>=a&&g.to<=b)result+=g.s;
-     else if(g.to>at)result+=text.slice(Math.max(at,g.from),Math.min(b,g.to));
+     else if(g.to>at){
+       for(let i=Math.max(at,g.from);i<Math.min(b,g.to);i++)
+         if(!marks?.has(i))result+=text[i]
+     }
      at=Math.max(at,g.to)
    }
    selected=result+gaps(b)
@@ -234,7 +239,7 @@ function nbPrintedSlice(edit,from,to){
    function replace(left,right,value){
      if(left>=a&&right<=b)edits.push({from:left-a,to:right-a,value})
    }
-   if(node.dataset)for(const pos of nbExpressionMarks(text,null,edit)?.keys()||[])replace(pos,pos+1,'');
+   for(const pos of marks?.keys()||[])replace(pos,pos+1,'');
    let offset=0;
    for(const marker of leoSoftBullets(text)){
      if(marker){
@@ -1770,11 +1775,13 @@ class Notebook{
      if(e.type==='cut')nbProofSelection(edit);
      const [a,b]=nbSelection(node);
      if(a===b)return;
+     // The browser's default selection is in the hidden editing buffer.
+     // Never let it supply the raw markup as another clipboard format.
+     e.preventDefault();
      const from=Math.min(a,b),to=Math.max(a,b);
      const plain=nbCopySelection(this.doc,edit,from,to);
      const editable=edit.wording?.text===node.textContent?nbTextSlice(edit,from,to):node.textContent.slice(from,to);
      nbCopyLayout(e.clipboardData,this.rememberCopy(key,plain,editable));
-     e.preventDefault();
      if(e.type==='cut')this.insertText(edit,'')
    };
    node.onpaste=e=>{

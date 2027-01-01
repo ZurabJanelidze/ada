@@ -56,10 +56,14 @@ test('text classification works without loading the interpretation or proof engi
  }
 });
 
-test('the Notebook shows expressions and raw ADA without any writer or proof engine',()=>{
+function headingScanner(){
  const html=readFileSync(new URL('../src/editor/ADA_Editor_v133.html',import.meta.url),'utf8');
- const scanner=html.slice(html.indexOf('const commentMath='),html.indexOf('function commentSpans('))+
-   html.slice(html.indexOf('function* headingPieces('),html.indexOf('function headingLabel('));
+ return html.slice(html.indexOf('const commentMath='),html.indexOf('function commentSpans('))+
+   html.slice(html.indexOf('function* headingPieces('),html.indexOf('function headingLabel('))
+}
+
+test('the Notebook shows expressions and raw ADA without any writer or proof engine',()=>{
+ const scanner=headingScanner();
  const {nbTextLine,nbInlineAtoms}=runInNewContext(
    scanner+read('notebook_raw')+read('notebook_text')+'\n;({nbTextLine,nbInlineAtoms})');
  const identity=x=>x;
@@ -76,6 +80,23 @@ test('the Notebook shows expressions and raw ADA without any writer or proof eng
  assert.equal(show('if P(x) then Q(x)'),'if \\nbformula{P(x)} then \\nbformula{Q(x)}');
  assert.equal(show('if P(f(x)) then Q('),'if \\nbformula{P(f(x))} then \\nbformula{Q(}');
  assert.equal(show('Given {{[x]:[y]}}.'),'Given \\nbraw{[x]:[y]}.')
+});
+
+test('drag copy before layout omits expression delimiters without stripping visible braces',()=>{
+ const source=read('editor_notebook');
+ const slice=source.slice(source.indexOf('function nbPrintedSlice('),source.indexOf('function nbCopySelection('));
+ const copy=runInNewContext(headingScanner()+read('argument_regulations')+read('notebook_typing')+
+   read('notebook_input')+read('notebook_caret')+read('notebook_modes')+slice+
+   '\n;(part,a,b)=>nbPlainLayout(nbPrintedSlice(part,a,b))');
+ const text='Using {{[:]}} we get\u200a\u2003\u2003{{P ∧ Q}}.\u200aApply {{[[] meows at []]}}. A {set}.';
+ const part={node:{textContent:text},context:{explicitComment:true}};
+ for(const map of [undefined,{source:'earlier text',rows:[]},{source:text,rows:[]}]){
+   part.map=map;
+   assert.equal(copy(part,0,text.length),'Using [:] we get\nP ∧ Q.\nApply [[] meows at []]. A {set}.');
+   assert.equal(copy(part,text.indexOf('{{')+1,text.indexOf('}}')+1),'[:]')
+ }
+ part.node.textContent='An unfinished {{expression';
+ assert.equal(copy(part,0,part.node.textContent.length),part.node.textContent)
 });
 
 test('Leo can keep explicit grouping when rewriting an assumption',()=>{

@@ -16,15 +16,17 @@ const lines=['Theory 1 (Reading).','# Section (A first proof):',
  'Argument 1.8.',
  'Proof. \\+ Assume nothing. Conclude [:] by citation. \\- This proves [:[:]] by closure. QED.',
  '# Finish. We write “Kate feeds {{t}}”.',
- 'Theorem 1.9. (Dan is a cat) ⇒ (Dan is a cat).'];
+ 'Theorem 1.9. (Dan is a cat) ⇒ (Dan is a cat).',
+ '# The conclusion reads\u200a\u2003\u2003[[Dan] is a cat][[Dan] meows at [Kate]].\u200aWe use {{[[] meows at []]}}.',
+ '# From {{[:]}} we get\u200a\u2003\u2003[:]\u200a\u2003\u2003[:[:]].\u200aWe write {{P ∧ Q}}. Literal <b> & text.'];
 const settings={writer:'leo',enabled:true,renderAll:true,entries:[],logicConvention:3,numberSections:true,nestItemNumbers:true};
 const source=lines.join('\n'),upload=q('#upload'),files=new DataTransfer();
 files.items.add(new File(['// @displays v1 '+JSON.stringify(settings)+'\n'+source],'Copy.ada',{type:'text/plain'}));
 upload.files=files.files;await upload.onchange({target:upload});await until(idle);
 const mode=q('#languageMode'),hit=n=>q('.nbHit[data-line="'+n+'"]'),field=()=>q('.nbType');
 mode.value='notebook';mode.dispatchEvent(new Event('change'));
-await until(()=>hit(16)||q('.nbNotice'),30000);
-assert(hit(16),q('.nbNotice')?.textContent);
+await until(()=>hit(18)||q('.nbNotice'),30000);
+assert(hit(18),q('.nbNotice')?.textContent);
 hit(10).scrollIntoView({block:'center'});await wait(100);
 async function focus(n){
  const box=hit(n).getBoundingClientRect();
@@ -36,11 +38,12 @@ async function focus(n){
 function select(a=0,b=field().textContent.length){
  getSelection().setBaseAndExtent(field().firstChild,a,field().firstChild,b)
 }
-function copy(){
+function copyData(){
  const clipboardData=new DataTransfer();
  assert(!field().dispatchEvent(new ClipboardEvent('copy',{clipboardData,cancelable:true,bubbles:true})),'Missing copy handler');
- return clipboardData.getData('text/plain')
+ return clipboardData
 }
+const copy=()=>copyData().getData('text/plain');
 const list='First\n• Dan is a cat.\n• Kate feeds Dan.';
 const body='If Dan is a cat, then Dan is a cat.',theorem='Theorem 1.7. '+body;
 const proof='Proof. ■ Assume Dan is a cat. Conclude that Dan is a cat by citation. □';
@@ -66,6 +69,17 @@ select(steps.indexOf(' QED.'),steps.indexOf('Assume'));check('Protected boundari
 await focus(14);select();check('Subargument',nested);
 await focus(15);select();check('Inline formula','Finish. We write “Kate feeds t”.');
 await focus(16);select();check('Parenthesised source','Theorem 1.9. '+body);
+await focus(17);select();
+check('Display with continuation','The conclusion reads\n[[Dan] is a cat][[Dan] meows at [Kate]].\nWe use [[] meows at []].');
+await focus(18);select();
+const data=copyData(),html=document.createElement('div');
+const expected='From [:] we get\n[:]\n[:[:]].\nWe write P ∧ Q. Literal <b> & text.';
+assert(data.getData('text/plain')===expected,'Formatting leaked into plain text '+data.getData('text/plain'));
+html.innerHTML=data.getData('text/html');
+assert(!html.querySelector('b')&&[...html.children].map(n=>n.textContent).join('\n')===expected,
+ 'HTML changed the text '+html.innerHTML);
+assert([...html.children].map(n=>n.style.textAlign).join(',')===',center,center,','Wrong display alignment');
+assert(!data.types.some(type=>/\{\{|\}\}|\\$|&#x9;|\t/m.test(data.getData(type))),'Unexpected clipboard markup');
 // Drag by the first and last printed words. This crosses the entire proof,
 // including the protected squares outside the editable part of the line.
 function at(word,index){
