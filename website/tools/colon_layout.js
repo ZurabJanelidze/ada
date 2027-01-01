@@ -7,7 +7,8 @@ function colonExpressions(raw,from,spans,marks,env){
    for(const m of marks||[])if(/^(?:proofWord|inferenceWord|citation|ref|label|stepNumber)\b/.test(m.cls))
      boundaries.add(m.from);
    let depth=0,colon=-1,j=0;
-   let bracketEnds;
+   let bracketEnds,rawRanges;
+   const nativeRanges=()=>rawRanges??=nbRawRanges(raw);
    function commentEnd(mark,part){
      let start=mark+1;
      while(start<raw.length&&/\s/.test(raw[start]))start++;
@@ -33,7 +34,7 @@ function colonExpressions(raw,from,spans,marks,env){
      }
      if(!bracketEnds){
        bracketEnds=new Map();
-       for(const {from,to} of nbRawRanges(raw)){
+       for(const {from,to} of nativeRanges()){
          // Leave an unfinished group, a label or the wordmark alone.
          let level=0;
          for(let k=from;k<to;k++)if(raw[k]==='[')level++;else if(raw[k]===']')level--;
@@ -69,6 +70,10 @@ function colonExpressions(raw,from,spans,marks,env){
      }
      const c=raw[i];
      if(c==='\\'){i++;continue}
+     // Render All can put the brackets of [:] in separate math spans
+     // and leave the colon in plain text. The skipped brackets then
+     // contribute no depth. Use the source to protect internal colons.
+     if(c===':'&&!depth&&nativeRanges().some(r=>r.from<=i&&i<r.to))continue;
      if(!depth&&colon>=0){
        if(c===','||c===';'||c==='.'&&!/\d/.test(raw[i+1]))return finish(i+1);
        if(boundaries.has(i)||c===':'&&!(raw[i-1]===']'&&raw[i+1]==='['))return finish(i);

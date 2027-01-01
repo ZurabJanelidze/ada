@@ -129,6 +129,14 @@ def paper_patch(html, once):
        }
      }''')
 
+    # PDF readers can concatenate separate text draws when copying a
+    # heading. Keep the label, space and address together, leaving any
+    # parenthesised title free to wrap. Notebook maps each word for edits.
+    anchor = r'     const chunks=r.text.split(/(\n|[^\S\n]+)/u);'
+    change(anchor, anchor + r'''
+     if(!paper&&head&&chunks[1]===' '&&/^(?:[A-Z]+\d*\.)?\d+(?:\.\d+)*\.?$/u.test(chunks[2]))
+       chunks.splice(0,3,chunks.slice(0,3).join(''));''')
+
     # Measure and draw an individual paragraph between complete layouts.
     # Use the exact same line breaking and math promotion rules as the book.
     change(" await tick(.71,'Laying out the manuscript',true);", """ if(paper&&model.nbLine){
