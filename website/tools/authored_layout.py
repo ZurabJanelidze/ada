@@ -24,8 +24,10 @@ def install(html, once):
  }
  function visibleRuns(unit,env,declaration,from,parts){''')
     anchor = ' function commentText(text,i){'
-    html = once(html, anchor, anchor + '''
-   if(notebook)return nbTextLine(text,prose,escape,renderPart);
+    # Even an imported comment with no recorded authorship is the
+    # author's prose. Only explicit display delimiters can center math.
+    html = once(html, anchor, anchor + r'''
+   if(notebook)return '\\adainline{'+nbTextLine(text,prose,escape,renderPart,true)+'}';
    return authoredLayout(rows[i],null,()=>commentRuns(text,i))
  }
  function commentRuns(text,i){''')

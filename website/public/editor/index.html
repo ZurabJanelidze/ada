@@ -189971,8 +189971,13 @@ function logicalNotation(text,masked,marks,env,unit){
    const head=body[0];
    if(!isBinder(head.kind)&&head.kind!=='if'&&body.some(t=>t.kind===','))return a;
    if(!hasLogic(body)){
-     if(!/[=≠≤≥<>]|\p{L}[\p{L}\p{N}′_]*\(/u.test(take(body))||
-        /[\[\]{}$\\]/.test(take(body))||env.tokens.some(t=>t.startsWith('(')&&t.endsWith(')')))return a
+     const clause=take(body);
+     // A single assertion in words, such as “Dan is a cat”, can
+     // already be read unambiguously between “If” and “then”.
+     const prose=body.length===1&&head.kind==='atom'&&
+       /^\p{L}[\p{L}\p{M}\p{N}′]*(?: +\p{L}[\p{L}\p{M}\p{N}′]*)+$/u.test(clause);
+     if(!prose&&!/[=≠≤≥<>]|\p{L}[\p{L}\p{N}′_]*\(/u.test(clause)||
+        /[\[\]{}$\\]/.test(clause)||env.tokens.some(t=>t.startsWith('(')&&t.endsWith(')')))return a
    }
    return body
  }
@@ -196610,11 +196615,21 @@ function nbTextPart(part,text,prose,escape,typeset){
  return prose(text.slice(part.from,part.to))
 }
 
-function nbTextLine(text,prose,escape,typeset){
+function nbTextLine(text,prose,escape,typeset,comment=false){
  let value='',at=0;
  for(const part of nbTextSpans(text)){
-   value+=prose(text.slice(at,part.from));
-   value+=nbTextPart(part,text,prose,escape,typeset);
+   const before=text.slice(at,part.from),item=nbTextPart(part,text,prose,escape,typeset);
+   // A short quotation can contain a single mathematical variable in
+   // ordinary prose. Preserve both fonts and every authored line break.
+   if(comment&&/^\p{L}[\p{M}\p{N}]*$/u.test(part.nbFormula||'')){
+     const left=before.match(/“[\p{L}\p{M} ]*$/u),right=text.slice(part.to).match(/^[\p{L}\p{M} ]*”/u);
+     if(left&&right&&left[0].length+right[0].length<=28){
+       value+=prose(before.slice(0,left.index))+'\\nbphrase{'+prose(left[0])+item+prose(right[0])+'}';
+       at=part.to+right[0].length;
+       continue
+     }
+   }
+   value+=prose(before)+item;
    at=part.to
  }
  return value+prose(text.slice(at))
@@ -198183,18 +198198,26 @@ class NotebookSelection{
  }
  copy(e){
    e.preventDefault();
-   const lines=[];
+   const lines=[],source=[];
    for(const [part,a,b] of this.segments()){
-     let text='',at=a;
+     let text='',editable='',at=a;
+     const append=until=>{
+       text+=nbCopySelection(this.book.doc,part,at,until);
+       editable+=nbTextSlice(part,at,until)
+     };
      for(const fold of part.folds){
        if(fold.from>=b)break;
-       if(fold.from>at)text+=nbCopySelection(this.book.doc,part,at,fold.from);
+       if(fold.from>at)append(fold.from);
        at=Math.max(at,fold.to)
      }
-     if(at<b)text+=nbCopySelection(this.book.doc,part,at,b);
-     lines.push(text)
+     if(at<b)append(b);
+     source.push(editable);
+     // A separate QED command shares the last step's printed baseline.
+     if(lines.length&&part.region.block?.kind==='proofEnd'&&text==='□')
+       lines[lines.length-1]+=' □';
+     else lines.push(text)
    }
-   nbCopyLayout(e.clipboardData,lines.join('\n'));
+   nbCopyLayout(e.clipboardData,this.book.rememberCopy(this.bounds()[0].key,lines.join('\n'),source.join('\n')));
    if(e.type==='cut')this.replace('')
  }
  beforeInput(e){
@@ -199132,17 +199155,75 @@ function nbSyncCustomLabels(doc,edit,input,renamed){
  nbSelect(node,prefix.length+projected.offset(pos));
  edit.savedSteps=null
 }
-// A printed proof may have a synthetic “Proof.” prefix and shorter
-// selectors before a later assumption. Locate each change in the editable
-// buffer, then apply only complete substitutions inside the selection.
+// The caret map already relates the printed letters, shortened labels
+// and squares to the selection. Spaces are positioned by the compositor,
+// so take them (including deliberate line breaks) from the reading.
+function nbPrintedSlice(edit,from,to){
+ const {map,node}=edit,text=node.textContent;
+ const ink=map?.rows.flatMap(row=>row.glyphs)||[];
+ const start=ink[0]?.proofMark==='start',end=ink.at(-1)?.proofMark==='end';
+ const first=start?text.match(nbOpener)?.[0].length||0:0;
+ const last=end?text.match(/(?<![^\s.])QED\.\s*$/i)?.index??text.length:text.length;
+ // Home and End stop just inside the protected proof boundaries.
+ // Include the marks for a whole paragraph, never for a single word.
+ const whole=from<=first&&to>=text.slice(0,last).trimEnd().length;
+ const opening=start&&(whole||from===0&&to>=first);
+ const closing=end&&(whole||to===text.length&&from<=last);
+ const a=Math.max(first,from),b=Math.min(last,to);
+ let selected=text.slice(a,b);
+ if(map?.source===text&&ink.length&&a<b){
+   let at=a,result='';
+   const gaps=until=>text.slice(at,until).replace(/\S/gu,'');
+   for(const g of ink){
+     if(g.proofMark==='start'||g.proofMark==='end'||g.from==null)continue;
+     if(g.from===g.to){
+       if(g.from>=a&&(g.from<b||g.from===b&&b===last))result+=g.s;
+       continue
+     }
+     if(g.to<=a||g.from>=b)continue;
+     if(g.from>at)result+=gaps(g.from);
+     // The text of a partially selected substitution still belongs to
+     // the selection. Several printed letters can share one input span.
+     if(g.from>=a&&g.to<=b)result+=g.s;
+     else if(g.to>at)result+=text.slice(Math.max(at,g.from),Math.min(b,g.to));
+     at=Math.max(at,g.to)
+   }
+   selected=result+gaps(b)
+ }else if(a<b){
+   // Typing can precede the next layout. Do not apply stale offsets.
+   const edits=[];
+   function replace(left,right,value){
+     if(left>=a&&right<=b)edits.push({from:left-a,to:right-a,value})
+   }
+   if(node.dataset)for(const pos of nbExpressionMarks(text,null,edit)?.keys()||[])replace(pos,pos+1,'');
+   let offset=0;
+   for(const marker of leoSoftBullets(text)){
+     if(marker){
+       const dash=offset+marker[0].indexOf('-');
+       replace(dash,dash+marker[1].length,'•')
+     }
+     offset=text.indexOf(nbSoftBreak,offset)+1
+   }
+   if(ink.some(g=>g.proofMark==='open'||g.proofMark==='close')){
+     for(const p of leoArgumentFragments(text,true))
+       if(p.argumentMarker==='open'||p.argumentMarker==='close')
+         replace(p.from,p.to,p.argumentMarker==='open'?'▪':'▫')
+   }
+   selected=stepProjection(selected,edits.sort((x,y)=>x.from-y.from)).text
+ }
+ if(opening)selected='Proof. ■'+(selected?' ':'')+selected;
+ if(closing)selected=selected.replace(/[ \t]+$/,'')+(selected.trimEnd()?' ':'')+'□';
+ return selected
+}
 function nbCopySelection(doc,edit,from,to){
  const text=edit.node.textContent;
- // A click on Leo's prose edits the printed reading. Recover the author's
- // spelling for complete substitutions (e.g. “or” from ∨), leaving literal
- // words, partial selections and edits still being typed untouched.
- if(edit.wording?.text===text)return nbTextSlice(edit,from,to);
+ if(!edit.field&&(active.displays.writer==='leo'||edit.context?.explicitComment||
+    text.includes(nbSoftBreak)||!usesInputRules()))
+   return nbPrintedSlice(edit,from,to);
+ // Older readings can abbreviate the premises without changing the
+ // editable buffer. Project complete abbreviations into the selection.
  let selected=text.slice(from,to);
- if(edit.field||active.displays.writer==='leo'||!usesInputRules()||!/\b(?:Let|Assume|For\s+(?:any|all))\s/i.test(selected))return selected;
+ if(edit.field||!usesInputRules()||!/\b(?:Let|Assume|For\s+(?:any|all))\s/i.test(selected))return selected;
  const i=edit.key,{rows}=structure(doc),row=rows[i];
  if(row.cluster||row.cmd==='notation'||isComment(row.line.text))return selected;
  const reading=nbPartLine(doc,i),prefix=text.lastIndexOf(reading.text);
@@ -199445,10 +199526,8 @@ class Notebook{
    },{once:true});
    showExpression(line.from+lo,reading)
  }
- // Inference recovers free names in order of first use. An exact paste
- // back into the same paragraph can also preserve the author's original
- // declaration order in legacy abbreviated readings. Leo copies the
- // original already, so never replay his generated prose over a paste.
+ // Keep the reversible spelling in this Notebook only. Plain text on
+ // the system clipboard always belongs to the person reading the page.
  rememberCopy(key,plain,editable){
    this.lastCopy=plain===editable?null:{manuscript:active,key,plain,editable};
    return plain
@@ -200631,8 +200710,6 @@ class Notebook{
      }
      if(!this.moving&&this.edit===edit)this.finish()
    };
-   // The selection is in the editable reading, which already has the
-   // visible premise numbers. Never copy internal selectors or SVG labels.
    node.oncopy=node.oncut=e=>{
      if(!e.clipboardData||edit.composing)return;
      if(this.selection.head)return this.selection.copy(e);
@@ -200641,7 +200718,8 @@ class Notebook{
      if(a===b)return;
      const from=Math.min(a,b),to=Math.max(a,b);
      const plain=nbCopySelection(this.doc,edit,from,to);
-     nbCopyLayout(e.clipboardData,this.rememberCopy(key,plain,edit.wording?plain:node.textContent.slice(from,to)));
+     const editable=edit.wording?.text===node.textContent?nbTextSlice(edit,from,to):node.textContent.slice(from,to);
+     nbCopyLayout(e.clipboardData,this.rememberCopy(key,plain,editable));
      e.preventDefault();
      if(e.type==='cut')this.insertText(edit,'')
    };
@@ -201063,9 +201141,10 @@ class Notebook{
    const before=node.textContent.slice(0,Math.min(...caret)),after=node.textContent.slice(Math.max(...caret));
    let pasted=s.replace(/\r\n?/g,'\n');
    const copy=this.lastCopy,original=pasted;
-   if(paste&&!field&&(!before.trim()||nbOpener.test(before)||edit.context.inside||['proof','statement'].includes(edit.node.dataset.kind))){
-     if(copy?.manuscript===active&&copy.key===key&&copy.plain===pasted)pasted=copy.editable;
-     else if(caret[0]!==caret[1]&&pasted===nbCopySelection(this.doc,edit,Math.min(...caret),Math.max(...caret)))
+   if(paste&&!field&&copy?.manuscript===active&&copy.key===key&&
+      (copy.plain===pasted||nbPlainLayout(copy.plain)===pasted))pasted=copy.editable;
+   else if(paste&&!field&&(!before.trim()||nbOpener.test(before)||edit.context.inside||['proof','statement'].includes(edit.node.dataset.kind))){
+     if(caret[0]!==caret[1]&&pasted===nbCopySelection(this.doc,edit,Math.min(...caret),Math.max(...caret)))
        pasted=node.textContent.slice(Math.min(...caret),Math.max(...caret))
    }
    const range=paste&&!field&&pasted===original?{before:edit.context.explicitOpener?before:before.replace(nbOpener,''),after}:null;
@@ -221464,7 +221543,7 @@ function latexDocument(notify=()=>{},forPDF=false,notebook=false,nativeRow=null)
    return result
  }
  function commentText(text,i){
-   if(notebook)return nbTextLine(text,prose,escape,renderPart);
+   if(notebook)return '\\adainline{'+nbTextLine(text,prose,escape,renderPart,true)+'}';
    return authoredLayout(rows[i],null,()=>commentRuns(text,i))
  }
  function commentRuns(text,i){
@@ -222725,8 +222804,20 @@ function pdfModel(notify=()=>{},notebook=false){
          const link=group();
          scan(group(),{...style,link})
        }else if(cmd==='adaheading')scan(group(),{...style,heading:true,bold:true});
-       else if(cmd==='nbraw'&&notebook)scan(group(),{...style,nbRaw:true});
-       else if(cmd==='nbformula'&&notebook)scan(group(),{...style,nbFormula:true});
+       else if(notebook&&cmd==='nbphrase')scan(group(),{...style,nbPhrase:true});
+       else if(notebook&&(cmd==='nbraw'||cmd==='nbformula')){
+         const first=runs.length;
+         scan(group(),{...style,[cmd==='nbraw'?'nbRaw':'nbFormula']:true});
+         // Escaping a literal &, _, etc. can split one marked expression
+         // into several text runs. Fit them as one inline phrase.
+         if(style.keepInline&&runs.length>first+1){
+           const parts=runs.slice(first);
+           if(parts.every(p=>p.text!=null)){
+             runs[first].text=parts.map(p=>p.text).join('');
+             runs.length=first+1
+           }
+         }
+       }
        else if(cmd==='adaproofmark')scan(group(),{...style,stepMark:true});
        else if(cmd==='textit')scan(group(),{...style,italic:true});
        else if(cmd==='textbf')scan(group(),{...style,bold:true});
@@ -223602,6 +223693,19 @@ async function pdfBook(model,tick,paper=null){
        continue
      }
      if(!r.text)continue;
+     if(paper&&r.nbPhrase){
+       add({text:r.text,font,size:em,link,w:width(font,em,r.text)});
+       continue
+     }
+     if(paper&&r.keepInline&&(r.nbFormula||r.nbRaw)&&/\S +\S/u.test(r.text)){
+       const text=r.text.trim(),w=width(font,em,text);
+       if(w<=maxWidth){
+         if(r.text.startsWith(' ')){commit();space=width(font,em,' ')}
+         add({text,font,size:em,link,w});
+         if(r.text.endsWith(' ')){commit();space=width(font,em,' ')}
+         continue
+       }
+     }
      if(style.leoLabels&&(r.stepMark||link!=null)){
        const label=/^(\(?)(Assumption|Conclusion)( \d+\)?\.?)$/.exec(r.text);
        if(label){

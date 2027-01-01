@@ -70,11 +70,21 @@ function nbTextPart(part,text,prose,escape,typeset){
  return prose(text.slice(part.from,part.to))
 }
 
-function nbTextLine(text,prose,escape,typeset){
+function nbTextLine(text,prose,escape,typeset,comment=false){
  let value='',at=0;
  for(const part of nbTextSpans(text)){
-   value+=prose(text.slice(at,part.from));
-   value+=nbTextPart(part,text,prose,escape,typeset);
+   const before=text.slice(at,part.from),item=nbTextPart(part,text,prose,escape,typeset);
+   // A short quotation can contain a single mathematical variable in
+   // ordinary prose. Preserve both fonts and every authored line break.
+   if(comment&&/^\p{L}[\p{M}\p{N}]*$/u.test(part.nbFormula||'')){
+     const left=before.match(/“[\p{L}\p{M} ]*$/u),right=text.slice(part.to).match(/^[\p{L}\p{M} ]*”/u);
+     if(left&&right&&left[0].length+right[0].length<=28){
+       value+=prose(before.slice(0,left.index))+'\\nbphrase{'+prose(left[0])+item+prose(right[0])+'}';
+       at=part.to+right[0].length;
+       continue
+     }
+   }
+   value+=prose(before)+item;
    at=part.to
  }
  return value+prose(text.slice(at))

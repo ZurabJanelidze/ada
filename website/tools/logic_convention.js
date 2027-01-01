@@ -468,8 +468,13 @@ function logicalNotation(text,masked,marks,env,unit){
    const head=body[0];
    if(!isBinder(head.kind)&&head.kind!=='if'&&body.some(t=>t.kind===','))return a;
    if(!hasLogic(body)){
-     if(!/[=≠≤≥<>]|\p{L}[\p{L}\p{N}′_]*\(/u.test(take(body))||
-        /[\[\]{}$\\]/.test(take(body))||env.tokens.some(t=>t.startsWith('(')&&t.endsWith(')')))return a
+     const clause=take(body);
+     // A single assertion in words, such as “Dan is a cat”, can
+     // already be read unambiguously between “If” and “then”.
+     const prose=body.length===1&&head.kind==='atom'&&
+       /^\p{L}[\p{L}\p{M}\p{N}′]*(?: +\p{L}[\p{L}\p{M}\p{N}′]*)+$/u.test(clause);
+     if(!prose&&!/[=≠≤≥<>]|\p{L}[\p{L}\p{N}′_]*\(/u.test(clause)||
+        /[\[\]{}$\\]/.test(clause)||env.tokens.some(t=>t.startsWith('(')&&t.endsWith(')')))return a
    }
    return body
  }

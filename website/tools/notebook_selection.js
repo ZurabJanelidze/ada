@@ -104,18 +104,26 @@ class NotebookSelection{
  }
  copy(e){
    e.preventDefault();
-   const lines=[];
+   const lines=[],source=[];
    for(const [part,a,b] of this.segments()){
-     let text='',at=a;
+     let text='',editable='',at=a;
+     const append=until=>{
+       text+=nbCopySelection(this.book.doc,part,at,until);
+       editable+=nbTextSlice(part,at,until)
+     };
      for(const fold of part.folds){
        if(fold.from>=b)break;
-       if(fold.from>at)text+=nbCopySelection(this.book.doc,part,at,fold.from);
+       if(fold.from>at)append(fold.from);
        at=Math.max(at,fold.to)
      }
-     if(at<b)text+=nbCopySelection(this.book.doc,part,at,b);
-     lines.push(text)
+     if(at<b)append(b);
+     source.push(editable);
+     // A separate QED command shares the last step's printed baseline.
+     if(lines.length&&part.region.block?.kind==='proofEnd'&&text==='□')
+       lines[lines.length-1]+=' □';
+     else lines.push(text)
    }
-   nbCopyLayout(e.clipboardData,lines.join('\n'));
+   nbCopyLayout(e.clipboardData,this.book.rememberCopy(this.bounds()[0].key,lines.join('\n'),source.join('\n')));
    if(e.type==='cut')this.replace('')
  }
  beforeInput(e){

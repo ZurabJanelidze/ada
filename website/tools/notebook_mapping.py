@@ -90,8 +90,20 @@ def mapping_patch(html, once):
      }
    }""")
     html = once(html, "       else if(cmd==='textit')scan(group(),{...style,italic:true});",
-                '''       else if(cmd==='nbraw'&&notebook)scan(group(),{...style,nbRaw:true});
-       else if(cmd==='nbformula'&&notebook)scan(group(),{...style,nbFormula:true});
+                '''       else if(notebook&&cmd==='nbphrase')scan(group(),{...style,nbPhrase:true});
+       else if(notebook&&(cmd==='nbraw'||cmd==='nbformula')){
+         const first=runs.length;
+         scan(group(),{...style,[cmd==='nbraw'?'nbRaw':'nbFormula']:true});
+         // Escaping a literal &, _, etc. can split one marked expression
+         // into several text runs. Fit them as one inline phrase.
+         if(style.keepInline&&runs.length>first+1){
+           const parts=runs.slice(first);
+           if(parts.every(p=>p.text!=null)){
+             runs[first].text=parts.map(p=>p.text).join('');
+             runs.length=first+1
+           }
+         }
+       }
        else if(cmd==='textit')scan(group(),{...style,italic:true});''')
 
     # An untitled argument has a single numbered heading. A named

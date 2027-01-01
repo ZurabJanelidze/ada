@@ -194,17 +194,75 @@ function nbSyncCustomLabels(doc,edit,input,renamed){
  nbSelect(node,prefix.length+projected.offset(pos));
  edit.savedSteps=null
 }
-// A printed proof may have a synthetic “Proof.” prefix and shorter
-// selectors before a later assumption. Locate each change in the editable
-// buffer, then apply only complete substitutions inside the selection.
+// The caret map already relates the printed letters, shortened labels
+// and squares to the selection. Spaces are positioned by the compositor,
+// so take them (including deliberate line breaks) from the reading.
+function nbPrintedSlice(edit,from,to){
+ const {map,node}=edit,text=node.textContent;
+ const ink=map?.rows.flatMap(row=>row.glyphs)||[];
+ const start=ink[0]?.proofMark==='start',end=ink.at(-1)?.proofMark==='end';
+ const first=start?text.match(nbOpener)?.[0].length||0:0;
+ const last=end?text.match(/(?<![^\s.])QED\.\s*$/i)?.index??text.length:text.length;
+ // Home and End stop just inside the protected proof boundaries.
+ // Include the marks for a whole paragraph, never for a single word.
+ const whole=from<=first&&to>=text.slice(0,last).trimEnd().length;
+ const opening=start&&(whole||from===0&&to>=first);
+ const closing=end&&(whole||to===text.length&&from<=last);
+ const a=Math.max(first,from),b=Math.min(last,to);
+ let selected=text.slice(a,b);
+ if(map?.source===text&&ink.length&&a<b){
+   let at=a,result='';
+   const gaps=until=>text.slice(at,until).replace(/\S/gu,'');
+   for(const g of ink){
+     if(g.proofMark==='start'||g.proofMark==='end'||g.from==null)continue;
+     if(g.from===g.to){
+       if(g.from>=a&&(g.from<b||g.from===b&&b===last))result+=g.s;
+       continue
+     }
+     if(g.to<=a||g.from>=b)continue;
+     if(g.from>at)result+=gaps(g.from);
+     // The text of a partially selected substitution still belongs to
+     // the selection. Several printed letters can share one input span.
+     if(g.from>=a&&g.to<=b)result+=g.s;
+     else if(g.to>at)result+=text.slice(Math.max(at,g.from),Math.min(b,g.to));
+     at=Math.max(at,g.to)
+   }
+   selected=result+gaps(b)
+ }else if(a<b){
+   // Typing can precede the next layout. Do not apply stale offsets.
+   const edits=[];
+   function replace(left,right,value){
+     if(left>=a&&right<=b)edits.push({from:left-a,to:right-a,value})
+   }
+   if(node.dataset)for(const pos of nbExpressionMarks(text,null,edit)?.keys()||[])replace(pos,pos+1,'');
+   let offset=0;
+   for(const marker of leoSoftBullets(text)){
+     if(marker){
+       const dash=offset+marker[0].indexOf('-');
+       replace(dash,dash+marker[1].length,'•')
+     }
+     offset=text.indexOf(nbSoftBreak,offset)+1
+   }
+   if(ink.some(g=>g.proofMark==='open'||g.proofMark==='close')){
+     for(const p of leoArgumentFragments(text,true))
+       if(p.argumentMarker==='open'||p.argumentMarker==='close')
+         replace(p.from,p.to,p.argumentMarker==='open'?'▪':'▫')
+   }
+   selected=stepProjection(selected,edits.sort((x,y)=>x.from-y.from)).text
+ }
+ if(opening)selected='Proof. ■'+(selected?' ':'')+selected;
+ if(closing)selected=selected.replace(/[ \t]+$/,'')+(selected.trimEnd()?' ':'')+'□';
+ return selected
+}
 function nbCopySelection(doc,edit,from,to){
  const text=edit.node.textContent;
- // A click on Leo's prose edits the printed reading. Recover the author's
- // spelling for complete substitutions (e.g. “or” from ∨), leaving literal
- // words, partial selections and edits still being typed untouched.
- if(edit.wording?.text===text)return nbTextSlice(edit,from,to);
+ if(!edit.field&&(active.displays.writer==='leo'||edit.context?.explicitComment||
+    text.includes(nbSoftBreak)||!active.displays.implicitPremises?.length))
+   return nbPrintedSlice(edit,from,to);
+ // Older readings can abbreviate the premises without changing the
+ // editable buffer. Project complete abbreviations into the selection.
  let selected=text.slice(from,to);
- if(edit.field||active.displays.writer==='leo'||!active.displays.implicitPremises?.length||!/\b(?:Let|Assume|For\s+(?:any|all))\s/i.test(selected))return selected;
+ if(edit.field||!active.displays.implicitPremises?.length||!/\b(?:Let|Assume|For\s+(?:any|all))\s/i.test(selected))return selected;
  const i=edit.key,{rows}=structure(doc),row=rows[i];
  if(row.cluster||row.cmd==='notation'||isComment(row.line.text))return selected;
  const reading=nbPartLine(doc,i),prefix=text.lastIndexOf(reading.text);
@@ -507,10 +565,8 @@ class Notebook{
    },{once:true});
    showExpression(line.from+lo,reading)
  }
- // Inference recovers free names in order of first use. An exact paste
- // back into the same paragraph can also preserve the author's original
- // declaration order in legacy abbreviated readings. Leo copies the
- // original already, so never replay his generated prose over a paste.
+ // Keep the reversible spelling in this Notebook only. Plain text on
+ // the system clipboard always belongs to the person reading the page.
  rememberCopy(key,plain,editable){
    this.lastCopy=plain===editable?null:{manuscript:active,key,plain,editable};
    return plain
@@ -1693,8 +1749,6 @@ class Notebook{
      }
      if(!this.moving&&this.edit===edit)this.finish()
    };
-   // The selection is in the editable reading, which already has the
-   // visible premise numbers. Never copy internal selectors or SVG labels.
    node.oncopy=node.oncut=e=>{
      if(!e.clipboardData||edit.composing)return;
      if(this.selection.head)return this.selection.copy(e);
@@ -1703,7 +1757,8 @@ class Notebook{
      if(a===b)return;
      const from=Math.min(a,b),to=Math.max(a,b);
      const plain=nbCopySelection(this.doc,edit,from,to);
-     nbCopyLayout(e.clipboardData,this.rememberCopy(key,plain,edit.wording?plain:node.textContent.slice(from,to)));
+     const editable=edit.wording?.text===node.textContent?nbTextSlice(edit,from,to):node.textContent.slice(from,to);
+     nbCopyLayout(e.clipboardData,this.rememberCopy(key,plain,editable));
      e.preventDefault();
      if(e.type==='cut')this.insertText(edit,'')
    };
@@ -2125,9 +2180,10 @@ class Notebook{
    const before=node.textContent.slice(0,Math.min(...caret)),after=node.textContent.slice(Math.max(...caret));
    let pasted=s.replace(/\r\n?/g,'\n');
    const copy=this.lastCopy,original=pasted;
-   if(paste&&!field&&(!before.trim()||nbOpener.test(before)||edit.context.inside||['proof','statement'].includes(edit.node.dataset.kind))){
-     if(copy?.manuscript===active&&copy.key===key&&copy.plain===pasted)pasted=copy.editable;
-     else if(caret[0]!==caret[1]&&pasted===nbCopySelection(this.doc,edit,Math.min(...caret),Math.max(...caret)))
+   if(paste&&!field&&copy?.manuscript===active&&copy.key===key&&
+      (copy.plain===pasted||nbPlainLayout(copy.plain)===pasted))pasted=copy.editable;
+   else if(paste&&!field&&(!before.trim()||nbOpener.test(before)||edit.context.inside||['proof','statement'].includes(edit.node.dataset.kind))){
+     if(caret[0]!==caret[1]&&pasted===nbCopySelection(this.doc,edit,Math.min(...caret),Math.max(...caret)))
        pasted=node.textContent.slice(Math.min(...caret),Math.max(...caret))
    }
    const range=paste&&!field&&pasted===original?{before:edit.context.explicitOpener?before:before.replace(nbOpener,''),after}:null;

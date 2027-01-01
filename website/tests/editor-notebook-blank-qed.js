@@ -36,7 +36,7 @@ press('End',true);
 const clipboardData=new DataTransfer();
 box().dispatchEvent(new ClipboardEvent('copy',{clipboardData,cancelable:true,bubbles:true}));
 const copied=clipboardData.getData('text/plain');
-assert(copied.includes(lines.slice(3,5).join('\n')),'Could not copy both proof paragraphs '+copied);
+assert(copied.includes('Proof. ■ Assume P(a).\nConclude P(a). □'),'Could not copy both proof paragraphs '+copied);
 press('Delete');assert(view.state.doc.toString()===lines.join('\n'),'Deleted through proof boundaries');
 press('ArrowLeft');
 clickMark(q('.nbProofLabel'));

@@ -111,6 +111,23 @@ def paper_patch(html, once):
    if(paper&&font==='NbRaw')return nbRawAdvance(size)*Array.from(s).length;''')
     change("     const font='R'+(r.bold||head||style.bold?",
            "     const font=paper&&r.nbRaw?'NbRaw':paper&&r.nbFormula?'NbFormula':'R'+(r.bold||head||style.bold?")
+    # Keep spaces inside a short inline expression. A longer expression
+    # wraps like prose, and manual lines have already been separated.
+    anchor = '     if(!r.text)continue;'
+    change(anchor, anchor + r'''
+     if(paper&&r.nbPhrase){
+       add({text:r.text,font,size:em,link,w:width(font,em,r.text)});
+       continue
+     }
+     if(paper&&r.keepInline&&(r.nbFormula||r.nbRaw)&&/\S +\S/u.test(r.text)){
+       const text=r.text.trim(),w=width(font,em,text);
+       if(w<=maxWidth){
+         if(r.text.startsWith(' ')){commit();space=width(font,em,' ')}
+         add({text,font,size:em,link,w});
+         if(r.text.endsWith(' ')){commit();space=width(font,em,' ')}
+         continue
+       }
+     }''')
 
     # Measure and draw an individual paragraph between complete layouts.
     # Use the exact same line breaking and math promotion rules as the book.
