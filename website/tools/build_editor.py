@@ -212,8 +212,13 @@ function draftStorage(){return scopedDraft?window.sessionStorage:window.localSto
     html = replace_once(html, '  <button id="saveTheory"', '  ' + CLOUD_CONTROLS + '\n  <button id="saveTheory"')
     html = replace_once(html, " ['Open file…','folder-open',chooseTheoryFile],",
                         """ ['Open file…','folder-open',chooseTheoryFile],
- ['Save to workspace','file-text',()=>workspaceAction('save')],
+ ['Save to workspace…','file-text',()=>workspaceAction('saveAs')],
  ['Review publication…','layers',()=>workspaceAction('publish')],""")
+    # A cover can give an opened .ada file a different display title. Keep
+    # its basename in the editor, outside the manuscript and publication.
+    html = replace_once(html, '   else load({...active,proofs:incoming.proofs},true);',
+                        '''   else load({...active,proofs:incoming.proofs},true);
+   active.workspaceFilename=file.name;''')
     html = replace_once(html, '<input type="file" id="inheritFile" accept=".ada" hidden>\n', "")
     strip_between("function pickParent(replace=''){", "function checkLineage(list)")
     # The Lab's inheritance manager and edition picker live in editor_library.js.
@@ -618,7 +623,7 @@ def build(editor, theories, output):
                         f'<script src="../assets/checker-version.js?v=26"></script>\n'
                         f'<script src="../assets/contexts.js?v=36"></script>\n'
                         f'<script src="../assets/edition-stats.js?v=28"></script>\n'
-                        f'<script src="../assets/cloud-editor.js?v=61"></script>\n{boot}')
+                        f'<script src="../assets/cloud-editor.js?v=62"></script>\n{boot}')
     hosted = output.resolve() == (SITE / "public/editor/index.html").resolve()
     html = style_pdf(style_latex(html, replace_once), replace_once, hosted=hosted)
     output.parent.mkdir(parents=True, exist_ok=True)

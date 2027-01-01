@@ -84,12 +84,57 @@ if(step===1){
   edit(0,view.state.doc.length,manuscript);
   select('#run').click();
   await until(()=>!testEditor.checking&&testEditor.verdicts.join()==='confirmed,confirmed',30000);
-  select('#workspaceSave').click();
-  await appear('.cloud-form input[name=title]');
-  select('.cloud-form input[name=title]').value=title;
+
+  // A manuscript opened outside the workspace has no draft ID. The only
+  // project in this account already has an earlier private revision.
+  const {draft:seed}=await ADACloud.api('drafts','POST',{title,raw:manuscript.split('\n')[0]});
+  const project=()=>select('.cloud-form select[name=project]');
+  const openSave=async()=>{
+    select('#workspaceSave').click();
+    await until(()=>project()?.querySelector('option[value="'+seed.id+'"]'));
+  };
+  const typeTitle=value=>{
+    const input=select('.cloud-form input[name=title]');
+    input.value=value;
+    input.dispatchEvent(new Event('input',{bubbles:true}));
+  };
+  const nextRevision=()=>project().value===seed.id&&
+    select('.cloud-form .cloud-submit').textContent.includes('Save revision '+(seed.revision+1));
+  async function checkProject(revision,raw){
+    const {drafts}=await ADACloud.api('drafts');
+    assert(drafts.length===1&&drafts[0].id===seed.id&&drafts[0].title===title&&drafts[0].revision===revision,
+      'Expected one unchanged project name and ID at revision '+revision+' '+JSON.stringify(drafts));
+    const {draft}=await ADACloud.api('drafts/'+seed.id+'?snapshot=1');
+    assert(draft.raw===raw,'Wrong manuscript in private revision '+revision);
+  }
+  await openSave();
+  typeTitle('Unrelated project');
+  assert(!project().value,'Unmatched title should offer a new project');
+  typeTitle(title);
+  assert(nextRevision(),'Typing an existing title should offer the next revision');
+  typeTitle(title+'.ada');
+  assert(nextRevision(),'A filename with the .ada extension should match the same project');
+  select('.cloud-form button[type=button]').click();
+  await appear('#workspaceSave:enabled');
+  await checkProject(seed.revision,seed.raw);
+  assert(!new URL(location.href).searchParams.has('draft'),'Cancel attached the editor to a project');
+
+  // Select a project deliberately, even though the typed title differs.
+  await openSave();
+  typeTitle('A different local filename');
+  assert(!project().value,'A different filename unexpectedly matched a project');
+  project().value=seed.id;
+  project().dispatchEvent(new Event('change',{bubbles:true}));
+  assert(nextRevision(),'Choosing a project should offer its next revision');
   select('.cloud-form .cloud-submit').click();
   await appear('#workspaceSave:enabled');
   await synced('PUT',2);
+  assert(select('#title').value===title&&new URL(location.href).searchParams.get('draft')===seed.id&&
+    history.state?.workspaceKey===seed.id,'Save did not attach the existing project and title');
+  await checkProject(seed.revision+1,testEditor.saveSource());
+  select('#workspaceSave').click();
+  await appear('#workspaceSave:enabled');
+  await checkProject(seed.revision+2,testEditor.saveSource());
   assert(!publications.length,'Private save ran a publication worker');
   return {step:'saved-two-proofs',next:'../workspace.html'};
 }

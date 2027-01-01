@@ -201255,12 +201255,12 @@ function logicalNotation(text,masked,marks,env,unit){
        for(const side of [left,right]){
          const body=unwrap(side);
          const child=body[connective(body)]?.kind;
-         // A symbolic operand is delimited by the words on either side.
+         // Group both conjunctions around “iff” as we do around ⇔.
          // Preserve actual sublists of components, not the declaration
          // comma in “for any w, …” or an inner quantified condition.
          const clause=isBinder(body[0]?.kind)||body[0]?.kind==='if'||directlyNegated(body);
          const list=body!==side&&(child==='and'||child===',')&&(!leo||!clause);
-         if(list||!leo&&child==='conjunction'&&(body!==side||op==='iff'))nested(side,true);
+         if(list||child==='conjunction'&&(op==='iff'||!leo&&body!==side))nested(side,true);
          else next(side,'operand')
        }
        return
@@ -202811,7 +202811,8 @@ function templateSpans(text,env,matches,paint,surface=text){
        const level=arithmeticRank(innerTemplate);
        const arithmetic=level&&(slot||unary||setOperation(m)||level<=arithmeticRank(template));
        const nested=rank(child)
-         ? (rank(m)?rank(child)<=rank(m):!builtIn(m)&&env.templates.has(m.token))
+         ? (rank(m)?rank(child)<=rank(m)||
+            (env.groupedConjunction&&m.token==='[] ⇔ []'&&child.token==='[] ∧ []'):!builtIn(m)&&env.templates.has(m.token))
          : postfix||arithmetic||((same||alias&&env.logical?.has(child.token)||
             (setOperation(m)||slot||unary)&&setOperation(child))&&child.args.length>1);
        const enclosed=nested&&child.from===from&&child.to===to&&
@@ -227972,7 +227973,7 @@ $('#exportLatex').onclick=exportLatex;
 $('#file').onclick=()=>menu($('#file'),[
  ['New document','file-plus',newEditorDocument],
  ['Open file…','folder-open',chooseTheoryFile],
- ['Save to workspace','file-text',()=>workspaceAction('save')],
+ ['Save to workspace…','file-text',()=>workspaceAction('saveAs')],
  ['Review publication…','layers',()=>workspaceAction('publish')],
  ['Save','download',()=>saveTheory(),/Mac|iPad/.test(navigator.platform)?'⌘S':'Ctrl S'],
  ['Save as…','file-text',()=>saveTheory(true),/Mac|iPad/.test(navigator.platform)?'⇧⌘S':'Ctrl Shift S'],
@@ -228435,6 +228436,7 @@ async function openTheoryFile(file,handle=null){
    // Reopening identical source need not allocate a second stale draft.
    if(!sameDraft(active,{...incoming,source:sectionHeadings(incoming.source)}))load(incoming);
    else load({...active,proofs:incoming.proofs},true);
+   active.workspaceFilename=file.name;
    if(handle&&/\.ada$/i.test(file.name)&&typeof handle.createWritable==='function'){
     fileTargets.set(active.id,{handle,text:raw,details:sourceDetails(incoming.source)})
    }else fileTargets.delete(active.id);
@@ -237370,7 +237372,7 @@ window.adaStructureForFile=raw=>{
  if(!data||!raw.endsWith(data.source))return;
  const prefix=raw.slice(0,raw.length-data.source.length);
  const current=theoryFile({...portable(active),source:data.source,cover:null,proofs:null});
- if(prefix.replace(/^(?:\/\/ @(cover|proofs) v1 [^\n]*\n)/gm,'')+data.source!==current)return;
+ if(workspaceHeader(prefix)!==workspaceHeader(current.slice(0,current.length-data.source.length)))return;
  // Recorded deductions can change without a change to the displayed text.
  const log=prefix.match(/^\/\/ @proofs v1 (.*)$/m);
  const steps=log?JSON.parse(log[1])?.replayLines:null;
@@ -238008,19 +238010,33 @@ function loadWorkspaceRecords(owner,draft){
  globalThis.document?.getElementById?.('editorSplash')?.track?.(restoring)
 }
 
-// A title, cover and display verdict can change during a save. Match the
-// actual manuscript, inherited sources and checking options to the same
-// immutable layout before taking any entries from this browser.
-function workspacePlan(owner,raw){
+// Leo serialises visible badges into the display header at save time.
+// These can change independently of a revision and are never evidence.
+function workspaceHeader(prefix){
+ return prefix.replace(/^\/\/ @(?:cover|proofs) v1 [^\n]*\n/gm,'')
+   .replace(/^\/\/ @displays v1 (.*)$/m,(_,json)=>{
+     const {writerProofs,...settings}=JSON.parse(json);
+     return '// @displays v1 '+headerJSON(settings)
+   })
+}
+function workspacePlan(owner,raw,formal=false){
  if(owner!==active||owner.boolean||typeof raw!=='string')return;
  const view=currentProofView(),source=editor.state.doc.toString();
  if(!view||!source||!raw.endsWith(source))return;
  const prefix=raw.slice(0,raw.length-source.length);
  const base=theoryFile({...portable(owner),cover:null,proofs:null,source});
- if(prefix.replace(/^\/\/ @(?:cover|proofs) v1 [^\n]*\n/gm,'')+source!==base)return;
+ if(workspaceHeader(prefix)!==workspaceHeader(base.slice(0,-source.length)))return;
  const log=prefix.match(/^\/\/ @proofs v1 (.*)$/m);
  const replayLines=log?JSON.parse(log[1])?.replayLines:null;
- const {layout}=view;
+ let {layout}=view;
+ if(formal&&layout.paper){
+   // Bind receipts to actual commands. An outline cannot validate a
+   // receipt or remap references after edits. Require the same claims.
+   const exact=localLayout(layout.meta,checkingPlan({meta:layout.meta}));
+   if(exact.units.length!==layout.units.length||
+      exact.units.some((u,i)=>u.claim!==layout.units[i].claim))return;
+   layout=exact
+ }
  if(layout.paper){
    // A paper outline cannot provide evidence. Keep receipts already
    // associated with the same checked source when autosave advances
@@ -238078,7 +238094,7 @@ async function restoreWorkspaceProofs(owner,state,kernel){
  const current=()=>active===owner&&workspaceRecords.get(owner)===state&&kernelVersion===kernel&&
    state.id===owner.workspaceId&&state.revision===owner.workspaceRevision&&!running&&!queued;
  if(!remote?.size||!current())return;
- const snapshot=workspacePlan(owner,state.raw);
+ const snapshot=workspacePlan(owner,state.raw,true);
  if(!snapshot||snapshot.paper)return;
  const {view,units}=snapshot;
  const matches=await workspaceMatches(snapshot,remote,true);
@@ -238092,6 +238108,7 @@ async function restoreWorkspaceProofs(owner,state,kernel){
    if(view.states[index]==='confirmed')continue;
    for(const i of parents)view.children[i].add(index);
    if(value.parents===null)view.independent.add(index);
+   if(view.layout.paper)(view.receiptKeys??=[])[index]=proofFingerprint(value.receipt.commands);
    view.states[index]='confirmed';
    changed=true
  }
@@ -238100,10 +238117,10 @@ async function restoreWorkspaceProofs(owner,state,kernel){
 
 // Capture before starting the revision write. This matters for a generated
 // batch where a new proof can arrive before the previous upload completes.
-function workspaceCertificateSave(owner,raw){
+function workspaceCertificateSave(owner,raw,formal=false){
  if(!window.ADACloud?.api||offlineLibrary)return;
  let snapshot;
- try{snapshot=workspacePlan(owner,raw)}catch{return}
+ try{snapshot=workspacePlan(owner,raw,formal)}catch{return}
  if(!snapshot)return;
  const {kernel}=snapshot,version=window.adaCheckerVersions?.[kernel];
  if(!version)return;
@@ -238191,7 +238208,7 @@ function workspaceAPI(resolvedParents){
  }
  return {
    createProofProgress,getPublicationKernel,preparePublicationSteps,
-   captureCertificates(raw){return workspaceCertificateSave(owner,raw)},
+   captureCertificates(raw){return workspaceCertificateSave(owner,raw,true)},
    checkConfirmedPublication(model,options){
      if(options.kernel!==getPublicationKernel())throw Error('The proof kernel changed during publication.');
      return checkConfirmedPublication(model,options)
@@ -238261,6 +238278,7 @@ function workspaceAPI(resolvedParents){
      appendEditionBadge($('#docname'),publication)
    },
    getTitle:()=>title,getAbstract:()=>snapshot.cover?.abstract||'',
+   getWorkspaceFilename:()=>fileTargets.get(owner.id)?.handle?.name||owner.workspaceFilename||'',
    getCurrentTitle:()=>owner.title.trim(),
    searchRunning:()=>active===owner&&!!(activeSearchBatch()||running?.single||forceRequest?.single),
    hasAcknowledgements:()=>!!snapshot.cover?.acknowledgements?.trim(),
@@ -238706,7 +238724,7 @@ window.adaCheckerVersions={"53": "262950050325348e36dd812c10dbdbfec6869502325b22
 window.adaLegacyPythonVersion='d788bffa9a9a777bcf94c6da97820eb682260104764e5e619a028d70cf6876b0';window.adaCheckerIntegrity={"reader-model": "sha256-qvccpTR4e5gSVzQBlrcX3UZ5C0KjB3KCFTqixKlp3oo=", "publication-checker": "sha256-C3jZTgsXK+/gA/CDLz20AHYHe8yTkuz9F6V0a1btcm8=", "python-export": "sha256-GVlbp7P2Y4DenpFjIG3nn6PAMjheGKNr138MdlhydeY=", "python-export-v54": "sha256-xRSU7Ym9g6NJR93DqB6oXtIuoCHjWoddSGufw7voSqQ=", "python-export-v55": "sha256-p1hgQDJmEbnHZ0ZfEqB0X5Bka9KWqmJFYlQJ1kNLwPU=", "python-export-v57": "sha256-dirVoShM1pKSF4B2YJDMM/wvS9RNZbn5MvbHEQul7hA=", "python-export-v58": "sha256-ImuxtPHHqezzoKhUpmnc6MbJXJAyV+rEZdSQMdpZNUY=", "python-export-v59": "sha256-wljUsgvXfL6qxaRsghlMr0wPrxM5OgRAfBIQFMDwJ18=", "python-export-v60": "sha256-rouW8D7GDQiIsIDymkYHs9UsYZaZdE2CJ1y1bTB5tks=", "python-export-v61": "sha256-1h+GBP2iD12ZeoN2kQOy2HqrHHZ2suill1SvqAP4PdY=", "python-export-v62": "sha256-/C7PGbkkoHKffwzUbru1C1qijFwqj2Nl8nsEVNEhH8c=", "python-export-v63": "sha256-khQkqfSLC29a2uG4qSOQ9A0aoKmvzgfGvgMGgCBpXqY=", "python-export-v64": "sha256-bxcjrVwshUqGnyMSj1thgItAt9YxcK7/OF3erH9m/b4=", "python-export-v65": "sha256-pgvsmoeFln7Gun1hiEI+5RDVvDmwbX1gHuwz+Zzalh0="};</script>
 <script src="../assets/contexts.js?v=36"></script>
 <script src="../assets/edition-stats.js?v=28"></script>
-<script src="../assets/cloud-editor.js?v=61"></script>
+<script src="../assets/cloud-editor.js?v=62"></script>
 <script>try{startADAEditor(ADAEditorModules)}catch(error){
  document.getElementById('editorSplash')?.reveal();
  throw error

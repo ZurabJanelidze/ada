@@ -199,10 +199,13 @@ const onReveal=new MutationObserver(()=>{
 });
 onReveal.observe(document.documentElement,{attributes:true,attributeFilter:['data-editor-loading']});
 """
-        editor.write_text(editor.read_text().replace("return checkConfirmedPublication(model,options)", """
+        opening = 'const openingEditor=startLibraryEditor();'
+        source = editor.read_text()
+        assert source.count(opening) == 1, 'Missing hosted editor startup hook'
+        editor.write_text(source.replace("return checkConfirmedPublication(model,options)", """
      if(window.testEditor?.failInherited && model.verification.imports.length)
        throw Error(window.testEditor.failInherited);
-     return window.testEditor?.forceFresh?undefined:checkConfirmedPublication(model,options)""").replace("\nstartLibraryEditor()",hook+"\nstartLibraryEditor()")
+     return window.testEditor?.forceFresh?undefined:checkConfirmedPublication(model,options)""").replace(opening,hook+opening)
                           .replace(' worker=instance;',""" worker=instance;
  const post=instance.postMessage.bind(instance);
  instance.postMessage=(msg,...rest)=>{

@@ -32,19 +32,33 @@ function loadWorkspaceRecords(owner,draft){
  globalThis.document?.getElementById?.('editorSplash')?.track?.(restoring)
 }
 
-// A title, cover and display verdict can change during a save. Match the
-// actual manuscript, inherited sources and checking options to the same
-// immutable layout before taking any entries from this browser.
-function workspacePlan(owner,raw){
+// Leo serialises visible badges into the display header at save time.
+// These can change independently of a revision and are never evidence.
+function workspaceHeader(prefix){
+ return prefix.replace(/^\/\/ @(?:cover|proofs) v1 [^\n]*\n/gm,'')
+   .replace(/^\/\/ @displays v1 (.*)$/m,(_,json)=>{
+     const {writerProofs,...settings}=JSON.parse(json);
+     return '// @displays v1 '+headerJSON(settings)
+   })
+}
+function workspacePlan(owner,raw,formal=false){
  if(owner!==active||owner.boolean||typeof raw!=='string')return;
  const view=currentProofView(),source=editor.state.doc.toString();
  if(!view||!source||!raw.endsWith(source))return;
  const prefix=raw.slice(0,raw.length-source.length);
  const base=theoryFile({...portable(owner),cover:null,proofs:null,source});
- if(prefix.replace(/^\/\/ @(?:cover|proofs) v1 [^\n]*\n/gm,'')+source!==base)return;
+ if(workspaceHeader(prefix)!==workspaceHeader(base.slice(0,-source.length)))return;
  const log=prefix.match(/^\/\/ @proofs v1 (.*)$/m);
  const replayLines=log?JSON.parse(log[1])?.replayLines:null;
- const {layout}=view;
+ let {layout}=view;
+ if(formal&&layout.paper){
+   // Bind receipts to actual commands. An outline cannot validate a
+   // receipt or remap references after edits. Require the same claims.
+   const exact=localLayout(layout.meta,checkingPlan({meta:layout.meta}));
+   if(exact.units.length!==layout.units.length||
+      exact.units.some((u,i)=>u.claim!==layout.units[i].claim))return;
+   layout=exact
+ }
  if(layout.paper){
    // A paper outline cannot provide evidence. Keep receipts already
    // associated with the same checked source when autosave advances
@@ -102,7 +116,7 @@ async function restoreWorkspaceProofs(owner,state,kernel){
  const current=()=>active===owner&&workspaceRecords.get(owner)===state&&kernelVersion===kernel&&
    state.id===owner.workspaceId&&state.revision===owner.workspaceRevision&&!running&&!queued;
  if(!remote?.size||!current())return;
- const snapshot=workspacePlan(owner,state.raw);
+ const snapshot=workspacePlan(owner,state.raw,true);
  if(!snapshot||snapshot.paper)return;
  const {view,units}=snapshot;
  const matches=await workspaceMatches(snapshot,remote,true);
@@ -116,6 +130,7 @@ async function restoreWorkspaceProofs(owner,state,kernel){
    if(view.states[index]==='confirmed')continue;
    for(const i of parents)view.children[i].add(index);
    if(value.parents===null)view.independent.add(index);
+   if(view.layout.paper)(view.receiptKeys??=[])[index]=proofFingerprint(value.receipt.commands);
    view.states[index]='confirmed';
    changed=true
  }
@@ -124,10 +139,10 @@ async function restoreWorkspaceProofs(owner,state,kernel){
 
 // Capture before starting the revision write. This matters for a generated
 // batch where a new proof can arrive before the previous upload completes.
-function workspaceCertificateSave(owner,raw){
+function workspaceCertificateSave(owner,raw,formal=false){
  if(!window.ADACloud?.api||offlineLibrary)return;
  let snapshot;
- try{snapshot=workspacePlan(owner,raw)}catch{return}
+ try{snapshot=workspacePlan(owner,raw,formal)}catch{return}
  if(!snapshot)return;
  const {kernel}=snapshot,version=window.adaCheckerVersions?.[kernel];
  if(!version)return;

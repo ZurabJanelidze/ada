@@ -648,12 +648,12 @@ function logicalNotation(text,masked,marks,env,unit){
        for(const side of [left,right]){
          const body=unwrap(side);
          const child=body[connective(body)]?.kind;
-         // A symbolic operand is delimited by the words on either side.
+         // Group both conjunctions around “iff” as we do around ⇔.
          // Preserve actual sublists of components, not the declaration
          // comma in “for any w, …” or an inner quantified condition.
          const clause=isBinder(body[0]?.kind)||body[0]?.kind==='if'||directlyNegated(body);
          const list=body!==side&&(child==='and'||child===',')&&(!leo||!clause);
-         if(list||!leo&&child==='conjunction'&&(body!==side||op==='iff'))nested(side,true);
+         if(list||child==='conjunction'&&(op==='iff'||!leo&&body!==side))nested(side,true);
          else next(side,'operand')
        }
        return

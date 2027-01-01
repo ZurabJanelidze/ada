@@ -416,22 +416,101 @@
     });
   }
 
-  function confirmSave(editor, user) {
+  // A filename can suggest a project, but only its owner-scoped ID and
+  // the revision shown in the dialog can authorize the next write.
+  function projectKey(name) {
+    return name.normalize('NFC').trim().replace(/\.(ada|txt)$/i,'').trim().replace(/\s+/g,' ').toLowerCase();
+  }
+  async function confirmSave(editor, user) {
     const label = 'Save to workspace';
     const initialTitle = editor.getTitle()?.trim() || editor.getDraftTitle() || 'Untitled theory';
+    const current = editor.getDraftId();
+    const filename = editor.getWorkspaceFilename?.() || '';
+    const {drafts} = await api('drafts');
+    const projects = new Map(drafts.map(d=>[d.id,d]));
+    const names = new Map();
+    for (const draft of drafts) {
+      const key = projectKey(draft.title);
+      if (!names.has(key)) names.set(key,[]);
+      names.get(key).push(draft);
+    }
     return promptPanel(label, (host, done) => {
       host.innerHTML = '<form class="cloud-form">'+markupTitle(label)+
-        '<label>Title<input name="title" autofocus required maxlength="95" value="'+escape(initialTitle)+'"></label>'+
-        '<p>Save a private draft in <b>@'+escape(user.username)+'</b>’s workspace. Generated proofs will save automatically. Use Save to workspace for other edits.</p>'+
+        '<label>Project in @'+escape(user.username)+'’s workspace<select name="project">'+
+        '<option value="">New project</option></select></label>'+
+        '<label>Title<input name="title" autofocus required maxlength="140" value="'+escape(initialTitle)+'"></label>'+
+        '<p class="cloud-help" aria-live="polite"><span></span> '+
+        '<a class="cloud-previous" target="_blank" rel="noopener" hidden>Open current draft ↗</a></p>'+
         '<button class="cloud-submit" type="submit">'+label+'</button>'+
         '<button class="cloud-text" type="button">Cancel</button></form>';
       const form = host.querySelector('form');
+      const select = form.elements.namedItem('project'), title = form.elements.namedItem('title');
+      const note = form.querySelector('.cloud-help span'), link = form.querySelector('.cloud-previous');
+      const submit = form.querySelector('.cloud-submit');
+      const prompt = new Option('Choose a project','?');
+      prompt.disabled = prompt.hidden = true;
+      select.add(prompt);
+      for (const d of drafts) {
+        const duplicate = names.get(projectKey(d.title)).length>1;
+        const suffix = duplicate ? ' · '+new Date(d.updatedAt).toLocaleString()+' · '+d.id.slice(0,8) : '';
+        select.add(new Option(d.title+' · Revision '+d.revision+suffix,d.id));
+      }
+      select.parentElement.hidden = !drafts.length;
+      let suggestedTitle = title.value;
+      function preview() {
+        const draft = projects.get(select.value);
+        const stale = draft && draft.id===current && draft.revision!==editor.getRevision();
+        link.hidden = !draft;
+        if (draft) link.href = '../editor/?draft='+encodeURIComponent(draft.id);
+        submit.disabled = select.value==='?' || !!stale;
+        submit.textContent = draft ? 'Save revision '+(draft.revision+1) : label;
+        note.textContent = stale ? 'This project has changed in another tab. Open the current draft or choose another project.' :
+          select.value==='?' ? 'Several projects match. Choose the one to continue or select New project.' :
+          draft ? 'This replaces the current private draft of “'+draft.title+'”. Published editions stay unchanged.' :
+          'Start a private project at revision 1. Generated proofs will save automatically.';
+      }
+      function suggest() {
+        suggestedTitle = title.value;
+        const matches = new Set(names.get(projectKey(title.value)) || []);
+        if (title.value===initialTitle && filename) {
+          for (const d of names.get(projectKey(filename)) || []) matches.add(d);
+        }
+        select.value = matches.size>1 ? '?' : matches.size ? [...matches][0].id : '';
+        preview();
+      }
+      function choose() {
+        // Keep a typed title for New project. An explicit selection keeps
+        // the target project's name even if the opened file is named differently.
+        title.parentElement.hidden = title.disabled = projects.has(select.value);
+        preview();
+      }
+      title.oninput = suggest;
+      select.onchange = choose;
+      if (projects.has(current)) {
+        select.value = current;
+        choose();
+      } else {
+        suggest();
+        // A filename match may have a different embedded cover title.
+        // Show only the chosen project name in that case.
+        const match = projects.get(select.value);
+        if (match && projectKey(match.title)!==projectKey(initialTitle)) choose();
+      }
       form.querySelector('[type=button]').onclick = () => done();
       form.onsubmit = event => {
         event.preventDefault();
-        const title = form.elements.namedItem('title').value.trim();
-        if (!title) return form.elements.namedItem('title').focus();
-        done({title});
+        // Autofill can change the title without an input event. Show a
+        // newly matched destination before accepting a replacement.
+        if (!title.disabled && title.value!==suggestedTitle) {
+          const before = select.value;
+          suggest();
+          if (select.value!==before) return;
+        }
+        if (submit.disabled) return;
+        const draft = projects.get(select.value);
+        if (draft) return done({title:draft.title, id:draft.id, revision:draft.revision});
+        if (!title.value.trim()) return title.focus();
+        done({title:title.value.trim()});
       };
     });
   }
@@ -807,7 +886,7 @@
     event.preventDefault();
     event.returnValue='';
   }
-  async function save(editor, publish = false) {
+  async function save(editor, publish = false, chooseProject = false) {
     if (busy) return;
     busy = true;
     let savedDraftId, publishing = false, updating = false, savingForPublication = false;
@@ -820,10 +899,15 @@
       if (!user) user = await promptPanel('Your workspace', (host, done) => accountForm(host, done));
       if (!user) return;
       let id = editor.getDraftId(), revision = editor.getRevision();
-      let details = id && !publish ? {title:(editor.getCurrentTitle?.() ?? editor.getTitle().trim()) || editor.getDraftTitle()} :
+      const pick = !publish && (!id || chooseProject);
+      let details = !publish && !pick ? {title:(editor.getCurrentTitle?.() ?? editor.getTitle().trim()) || editor.getDraftTitle()} :
         publish ? await reviewPublication(editor,user,checker.kernel) : await confirmSave(editor,user);
       if (!details) return;
       if (details.editCover) return editor.editCover();
+      if (pick) {
+        id = details.id || null;
+        revision = details.revision || null;
+      }
       // A search may finish while signing in, naming a new draft or
       // resolving a conflict. Only publication uses the reviewed snapshot.
       const raw = details.raw;
@@ -1001,5 +1085,6 @@
       buttons.forEach(b => b.disabled = false);
     }
   }
-  window.ADACloud = Object.freeze({api, accountForm, save, autosaveProof, rememberStructure, publish:editor=>save(editor,true)});
+  window.ADACloud = Object.freeze({api, accountForm, save, saveAs:editor=>save(editor,false,true),
+    autosaveProof, rememberStructure, publish:editor=>save(editor,true)});
 })();

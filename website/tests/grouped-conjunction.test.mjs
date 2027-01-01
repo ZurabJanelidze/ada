@@ -36,7 +36,7 @@ test(writer+' keeps each grouped assertion together and distinguishes component 
   for(const renderAll of [false,true]){
     const [statement,proof,flat,mixed,nested,lists]=await read(source,writer,{renderAll});
     const iff=writer==='iris'?'⇔':'iff';
-    const side=s=>writer==='leo'?strip(s):'('+strip(s)+')';
+    const side=s=>'('+strip(s)+')';
     assert.ok(text(statement).includes(side(left)+iff+side(right)),text(statement));
     for(const expr of [left,right]){
       assert.ok(proof.runs.some(r=>r.tex&&strip(r.tex).includes(strip(expr))),text(proof))
@@ -46,6 +46,16 @@ test(writer+' keeps each grouped assertion together and distinguishes component 
     assert.ok(text(mixed).includes('P(p)∧Q(q)andR(r)')&&text(mixed).includes('P(p)andQ(q)∧R(r)'),text(mixed));
     assert.ok(text(nested).includes('(P(p)andQ(q))∧R(r)')&&text(nested).includes('P(p)∧(Q(q)andR(r))'),text(nested));
     assert.ok(text(lists).includes('(P(p)andQ(q))andR(r)')&&text(lists).includes('P(p)and(Q(q)andR(r))'),text(lists))
+  }
+});
+
+test('Leo groups conjunctions on either side of equivalence in explicit proofs',async()=>{
+  for(const [formula,expected] of [
+    ['((Dan is a cat) ∧ (Dan is a cat)) ⇔ (Dan is a cat)','(Danisacat∧Danisacat)⇔Danisacat'],
+    ['P(p) ⇔ (P(p) ∧ P(p))','P(p)⇔(P(p)∧P(p))']
+  ]){
+    const [,proof]=await read('Theorem 1.1. '+formula+'.\nProof. Conclude '+formula+'. QED.','leo',{renderAll:true});
+    assert.ok(text(proof).includes(expected),text(proof));
   }
 });
 

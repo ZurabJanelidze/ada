@@ -47,6 +47,11 @@ def install(html, once, *, editor=False):
            'g.env.set(key,all||chosen.size||g.implicit||convention?{convention,tokens,')
     anchor = ' function content(m,depth,runs,binding){'
     change(anchor, anchor + '\n   if(m.logicTex)return m.logicTex;')
+    # Explicit proof steps use the native templates. Match formula()'s
+    # grouping of a conjunction on either side of an equivalence.
+    change('rank(m)?rank(child)<=rank(m):',
+           """rank(m)?rank(child)<=rank(m)||
+            (env.groupedConjunction&&m.token==='[] ⇔ []'&&child.token==='[] ∧ []'):""")
     # The native ¬ template also renders formulas outside a symbolic
     # inference, including those in comments and the "As written" setting.
     start = html.index('   // In an atomic negation')

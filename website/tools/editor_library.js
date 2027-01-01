@@ -594,7 +594,7 @@ window.adaStructureForFile=raw=>{
  if(!data||!raw.endsWith(data.source))return;
  const prefix=raw.slice(0,raw.length-data.source.length);
  const current=theoryFile({...portable(active),source:data.source,cover:null,proofs:null});
- if(prefix.replace(/^(?:\/\/ @(cover|proofs) v1 [^\n]*\n)/gm,'')+data.source!==current)return;
+ if(workspaceHeader(prefix)!==workspaceHeader(current.slice(0,current.length-data.source.length)))return;
  // Recorded deductions can change without a change to the displayed text.
  const log=prefix.match(/^\/\/ @proofs v1 (.*)$/m);
  const steps=log?JSON.parse(log[1])?.replayLines:null;
@@ -710,7 +710,7 @@ function workspaceAPI(resolvedParents){
  }
  return {
    createProofProgress,getPublicationKernel,preparePublicationSteps,
-   captureCertificates(raw){return workspaceCertificateSave(owner,raw)},
+   captureCertificates(raw){return workspaceCertificateSave(owner,raw,true)},
    checkConfirmedPublication(model,options){
      if(options.kernel!==getPublicationKernel())throw Error('The proof kernel changed during publication.');
      return checkConfirmedPublication(model,options)
@@ -780,6 +780,7 @@ function workspaceAPI(resolvedParents){
      appendEditionBadge($('#docname'),publication)
    },
    getTitle:()=>title,getAbstract:()=>snapshot.cover?.abstract||'',
+   getWorkspaceFilename:()=>fileTargets.get(owner.id)?.handle?.name||owner.workspaceFilename||'',
    getCurrentTitle:()=>owner.title.trim(),
    searchRunning:()=>active===owner&&!!(activeSearchBatch()||running?.single||forceRequest?.single),
    hasAcknowledgements:()=>!!snapshot.cover?.acknowledgements?.trim(),
