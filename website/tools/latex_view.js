@@ -5,7 +5,7 @@ function latexBase(){
  const d=active.displays;
  return proofFingerprint([editor.state.doc.toString(),active.title,copyCover(active.cover),d.writer,
    d.enabled,d.entries,d.showPartNumbers,d.showSectionNumbers,d.showSubsectionNumbers,d.showTheoryNumbers,
-   d.showSpecialisations,d.logicConvention,d.omitRepeatedInputs])
+   d.showSpecialisations,d.logicConvention,d.omitRepeatedInputs,...(d.applyCitationSettings?[true]:[])])
 }
 function latexSeed(){
  const doc=editor.state.doc,native=new Map(),raw=[];

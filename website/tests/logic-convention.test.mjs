@@ -365,6 +365,23 @@ test('Leo reads both citation switches independently and preserves the proof',as
     assert.equal(JSON.stringify(book.verification),JSON.stringify(original.verification));
   }
 });
+test('Manually indented Leo steps follow the applied citation switches without changing references or proofs',async()=>{
+  const source=['Theorem 1.1. For any x, y, F() if x = y, F(x) then F(y).',
+    '\\+ [1.1.1] Let x, y, F() be such that x = y, F(x). Conclude by [1.1.1]#4 with F(): F(y). \\- QED.'].join('\n');
+  const legacy={writer:'leo',showSpecialisations:false,showPartNumbers:false};
+  const original=await display(file(source,legacy));
+  const links=doc=>doc.blocks.flatMap(b=>b.runs||[]).filter(r=>r.link&&r.text.startsWith('Assumption')).map(r=>r.link);
+  assert.match(strip(writerText(original)),/ConcludebyAssumption1#4withF\(\):F\(y\)\./);
+  assert.equal(links(original).length,1);
+  for(const showSpecialisations of [false,true])for(const showPartNumbers of [false,true]){
+    const book=await display(file(source,{writer:'leo',applyCitationSettings:true,showSpecialisations,showPartNumbers}));
+    const expected='ConcludebyAssumption1'+(showPartNumbers?'#4':'')+(showSpecialisations?'withF()':'')+':F(y).';
+    const visible=strip(writerText(book));
+    assert.ok(visible.includes(expected),visible);
+    assert.deepEqual(links(book),links(original));
+    assert.equal(JSON.stringify(book.verification),JSON.stringify(original.verification));
+  }
+});
 function proofHint(source,confirmed){
   let sum=5381;
   const lines=('Theory 1 (Logic).\n'+source).split('\n');

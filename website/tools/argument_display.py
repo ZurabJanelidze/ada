@@ -31,7 +31,8 @@ def install(html, once, *, editor=False):
         anchor = "if(step.cmd!=='assume'||step.waiting||selection.ranges.some(s=>s.from<=step.to&&step.from<=s.to))continue;"
         change(anchor, anchor.replace('step.waiting||', 'step.waiting||leoKeepsWords(row.paragraph,step)||'))
     # Account for visible inputs at the cited assumption. On the citing
-    # side, retain an author's explicit # selector even with Leo selected.
+    # side, old handwritten steps retain their explicit # selector until
+    # the author applies the display settings.
     anchor = ' if(!counts||counts.i!==i||counts.raw!==raw||counts.prefix!==prefix){'
     change(anchor, ''' const keep=!prefix&&leoKeepsWords(index.rows[i]?.paragraph,target);
  if(!counts||counts.i!==i||counts.raw!==raw||counts.prefix!==prefix||counts.keep!==keep){''')
@@ -39,7 +40,7 @@ def install(html, once, *, editor=False):
     change(anchor, anchor.replace('if(env?.implicit)', 'if(env?.implicit&&!keep)'))
     change('counts={i,raw,prefix,inputs,hidden};','counts={i,raw,prefix,inputs,hidden,keep};')
     anchor = "active.displays.showPartNumbers===false?'':displayedPart(target,part)"
-    change(anchor, "active.displays.showPartNumbers===false&&!leoKeepsWords(rows[r.physical]?.paragraph,r)?'':displayedPart(target,part)")
+    change(anchor, "active.displays.showPartNumbers===false&&(active.displays.applyCitationSettings||!leoKeepsWords(rows[r.physical]?.paragraph,r))?'':displayedPart(target,part)")
     # “Suppose that” can now end a physical line before its first item.
     # Keep the final word in the matched prefix, including before a colon.
     anchor = ' const word=raw.slice(lead).match(/^(?:Assume|Suppose) (?:that |we are given )?/i);'

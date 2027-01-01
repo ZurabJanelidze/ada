@@ -20,6 +20,19 @@ export function editionKernel(title){
   return '60';
 }
 
+// Only the two reviewed display variants may already use the new body's
+// fingerprint. Both their IDs and file hashes must still be distinct.
+export function displayPredecessors({title,edition,prior,hash,sourceHash}){
+  if(title!=='Sets')return [];
+  const refs=[prior,...(prior?.previousDisplays??[])];
+  assert(edition===13&&refs.length===2&&refs[0]?.previous===refs[1].id&&
+    refs.every((ref,i)=>ref.edition===edition-i-1&&identifier(ref.id)&&identifier(ref.previous)&&
+      ref.hash===hash&&digest(ref.sourceHash)&&ref.sourceHash!==sourceHash)&&
+    refs[0].sourceHash!==refs[1].sourceHash&&refs[0].id!==refs[1].id,
+    'Expected Sets v11 and v12 with one manuscript fingerprint and distinct saved files.');
+  return refs;
+}
+
 export async function categoryInsert(item){
   const {raw,sourceHash,hash,proofStats,archive,origin,structureLines,draft,dependencies,parents,ancestors}=item;
   const kernel=editionKernel(item.title);
@@ -41,18 +54,17 @@ export async function categoryInsert(item){
   assert(known.size===dependencies.length&&new Set(ancestors).size===ancestors.length&&
     ancestors.every(id=>known.has(id))&&parents.every(id=>ancestors.includes(id))&&!known.has(item.id),
     'Incomplete publication ancestry.');
-  if(item.title==='Sets'){
+  const displays=displayPredecessors(item);
+  if(displays.length){
     const [d]=dependencies;
-    assert(item.edition===12&&item.prior?.edition===11&&digest(item.prior.sourceHash)&&
-      item.prior.hash===hash&&item.prior.sourceHash!==sourceHash&&
-      identifier(item.prior.previous)&&!draft&&!parents.length&&ancestors.length===1&&
+    assert(!draft&&!parents.length&&ancestors.length===1&&
       dependencies.length===1&&d.title==='Logical Principles'&&d.edition===11&&
       d.parents==='[]'&&d.ancestors==='[]'&&digest(d.sourceHash)&&
-      item.prior.parents?.length===0&&item.prior.ancestors?.length===1&&item.prior.ancestors[0]===d.id&&
-      item.prior.extractions?.length===1&&item.prior.extractions[0]===d.id&&
+      displays.every(ref=>ref.parents?.length===0&&ref.ancestors?.length===1&&ref.ancestors[0]===d.id&&
+        ref.extractions?.length===1&&ref.extractions[0]===d.id)&&
       stats.editionState?.extractions?.length===1&&stats.editionState.extractions[0]===d.id&&
       !stats.editionState.extensions?.length&&stats.axioms===7&&stats.theorems===166,
-      'Expected a display-only continuation of Sets v11 with one extraction source and no inherited theory.');
+      'Expected a display-only continuation of Sets v12 with one extraction source and no inherited theory.');
   }else if(kernel==='65'){
     const renamed=item.title==='Logical Principles';
     assert(item.edition===(renamed?11:10)&&item.prior?.edition===item.edition-1&&digest(item.prior.sourceHash)&&
@@ -107,29 +119,29 @@ export async function categoryInsert(item){
     owner+' AND a.username='+author+')');
   // Recheck the exact predecessor under the same write lock as the new
   // draft. Deleting a later edition can reserve its number permanently.
-  if(prior){
-    const priorTitle=hex(prior.title??item.title);
-    if(prior.previous)requireRow('EXISTS(SELECT 1 FROM publications WHERE id='+hex(prior.previous)+
-      ' AND coalesce(series_id,draft_id)='+family+' AND edition='+(prior.edition-1)+')');
+  for(const ref of displays.length?displays:prior?[prior]:[]){
+    const priorTitle=hex(ref.title??item.title);
+    if(ref.previous)requireRow('EXISTS(SELECT 1 FROM publications WHERE id='+hex(ref.previous)+
+      ' AND coalesce(series_id,draft_id)='+family+' AND edition='+(ref.edition-1)+')');
+    const latest=ref===prior?' AND coalesce(p.next_edition,p.edition+1)='+edition+' AND NOT EXISTS('+
+      'SELECT 1 FROM publications q WHERE coalesce(q.series_id,q.draft_id)='+family+
+      ' AND q.edition>p.edition)':'';
     requireRow('EXISTS(SELECT 1 FROM publications p JOIN drafts d ON d.id=p.draft_id '+
-      'LEFT JOIN publication_covers c ON c.publication_id=p.id WHERE p.id='+hex(prior.id)+
+      'LEFT JOIN publication_covers c ON c.publication_id=p.id WHERE p.id='+hex(ref.id)+
       ' AND p.author='+author+' AND d.owner='+owner+' AND p.title='+priorTitle+
       " AND coalesce(json_extract(c.cover,'$.title'),p.title)="+priorTitle+
-      ' AND p.use_boolean=0 AND p.manuscript_hash='+hex(prior.hash)+
-      (prior.sourceHash?" AND json_extract(p.proof_stats,'$.sourceHash')="+hex(prior.sourceHash)+
-        ' AND c.publication_id IS NULL AND p.parents='+hex(JSON.stringify(prior.parents??[]))+
-        ' AND p.ancestors='+hex(JSON.stringify(prior.ancestors??[])):'')+
-      (prior.extractions?" AND json_extract(p.proof_stats,'$.editionState.extractions')="+
-        hex(JSON.stringify(prior.extractions)):'')+
-      ' AND coalesce(p.series_id,p.draft_id)='+family+' AND p.edition='+prior.edition+
-      ' AND coalesce(p.next_edition,p.edition+1)='+edition+' AND NOT EXISTS('+
-      'SELECT 1 FROM publications q WHERE coalesce(q.series_id,q.draft_id)='+family+
-      ' AND q.edition>p.edition))');
+      ' AND p.use_boolean=0 AND p.manuscript_hash='+hex(ref.hash)+
+      (ref.sourceHash?" AND json_extract(p.proof_stats,'$.sourceHash')="+hex(ref.sourceHash)+
+        ' AND c.publication_id IS NULL AND p.parents='+hex(JSON.stringify(ref.parents??[]))+
+        ' AND p.ancestors='+hex(JSON.stringify(ref.ancestors??[])):'')+
+      (ref.extractions?" AND json_extract(p.proof_stats,'$.editionState.extractions')="+
+        hex(JSON.stringify(ref.extractions)):'')+
+      ' AND coalesce(p.series_id,p.draft_id)='+family+' AND p.edition='+ref.edition+latest+')');
   }
-  // Only Sets v12 may repeat a manuscript fingerprint, and only that
-  // of its pinned predecessor. Its display changes affect the file hash.
+  // All other IDs must have different manuscript fingerprints.
   const otherSeries=prior?'coalesce(p.series_id,p.draft_id)<>'+family:'1';
-  const duplicate='p.manuscript_hash='+hex(hash)+(item.title==='Sets'&&edition===12?' AND p.id<>'+hex(prior.id):'');
+  const duplicate='p.manuscript_hash='+hex(hash)+
+    (displays.length?' AND p.id NOT IN ('+displays.map(ref=>hex(ref.id)).join(',')+')':'');
   requireRow(`NOT EXISTS(SELECT 1 FROM publications p JOIN drafts d ON d.id=p.draft_id
     LEFT JOIN publication_covers c ON c.publication_id=p.id
     WHERE p.id=${id} OR p.draft_id=${draftId} OR p.series_id=${draftId}

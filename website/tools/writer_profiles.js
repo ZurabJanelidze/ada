@@ -99,6 +99,9 @@ function readWriterSettings(result,data){
  if(!id)return;
  result.writer=id;
  result.logicConvention=manuscriptWriters[id].notation;
+ // Pre-existing Leo manuscripts used literal citations in hand-formatted
+ // steps. Respect those until the author applies the citation preferences.
+ if(id==='leo'&&data.applyCitationSettings===true)result.applyCitationSettings=true;
  if(data.uniqueExistence===true)result.uniqueExistence=true;
  const snapshot=data.writerProofs;
  if(snapshot&&typeof snapshot.source==='string'&&snapshot.source.length<64&&Array.isArray(snapshot.confirmed)&&

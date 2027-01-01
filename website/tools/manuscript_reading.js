@@ -26,7 +26,7 @@ function readerSpans(text,marks,env,declaration=false,unit){
      // Manually indented proofs bypass the prefix writer.
      const independent=unit.step.cmd==='assume'&&leoIndependentPremise(text,env);
      if(independent)return typesetReading(text,parts,env,[independent]);
-     return leoSeparatedSpans(text,parts,env,leoLiteralSpans)
+     return leoWrittenSpans(text,parts,env)
    }
  }
  return writerReading(text,marks,env,unit,owner)

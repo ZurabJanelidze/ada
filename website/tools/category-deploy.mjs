@@ -13,7 +13,7 @@ import {read,inspect,publish,runPython,sha,version} from './revision/certify-run
 import {archiveBytes,archiveFormat} from '../worker/python.mjs';
 import {generatedProofStamps,portableOrigins} from '../worker/proof-origins.mjs';
 import {readWorkspaceSource} from './workspace-source.mjs';
-import {categoryInsert,editionKernel} from './category-insert.mjs';
+import {categoryInsert,displayPredecessors,editionKernel} from './category-insert.mjs';
 
 const title='General Category Theory';
 const author='zurabjanelidze';
@@ -207,7 +207,9 @@ async function planEdition(source,owner,query,pending,tmp,log){
   const kernel=editionKernel(title);
   // A continuation can have a new title. Resolve the prior edition by
   // its public ID, independently of the check for a collision on the new title.
-  const pinned=[source.id,source.prior?.id,source.prior?.previous].filter(Boolean).map(key);
+  const displays=displayPredecessors(source);
+  const history=displays.length?displays:source.prior?[source.prior]:[];
+  const pinned=[source.id,...history.flatMap(ref=>[ref.id,ref.previous])].filter(Boolean).map(key);
   const ids=source.m.imports.map(i=>key(i.publicationId)).join(',');
   log('Looking for an existing edition of '+title+'…');
   let existing=query(
@@ -223,22 +225,22 @@ async function planEdition(source,owner,query,pending,tmp,log){
   if(source.prior){
     // Continue only the pinned history. Other titles and similar editions
     // cannot supply a family ID, even if they belong to the same account.
-    const prev=existing.find(p=>p.id===source.prior.id),priorTitle=source.prior.title??title;
-    assert(prev&&prev.title===priorTitle&&prev.display===priorTitle&&prev.author===author&&prev.use_boolean===0&&
-      prev.edition===source.prior.edition&&prev.manuscript_hash===source.prior.hash&&
-      (!source.prior.extractions||prev.extractions===JSON.stringify(source.prior.extractions))&&
-      (!source.prior.sourceHash||prev.sourceHash===source.prior.sourceHash&&!prev.overlay&&
-        prev.parents===JSON.stringify(source.prior.parents??[])&&prev.ancestors===JSON.stringify(source.prior.ancestors??[])),
-      'The reviewed predecessor of '+title+' is missing or has changed. No new editions were submitted.');
+    const prev=existing.find(p=>p.id===source.prior.id);
+    for(const ref of history){
+      const row=existing.find(p=>p.id===ref.id),priorTitle=ref.title??title;
+      assert(row&&row.title===priorTitle&&row.display===priorTitle&&row.author===author&&row.use_boolean===0&&
+        row.edition===ref.edition&&row.manuscript_hash===ref.hash&&row.family===prev.family&&
+        (!ref.extractions||row.extractions===JSON.stringify(ref.extractions))&&
+        (!ref.sourceHash||row.sourceHash===ref.sourceHash&&!row.overlay&&
+          row.parents===JSON.stringify(ref.parents??[])&&row.ancestors===JSON.stringify(ref.ancestors??[])),
+        'The reviewed predecessor of '+title+' is missing or has changed. No new editions were submitted.');
+      if(ref.previous)assert(existing.some(p=>p.id===ref.previous&&
+        p.family===prev.family&&p.edition===ref.edition-1),'The predecessor no longer belongs to the reviewed series.');
+    }
     assert(prev.next===source.edition,'The next edition number has changed for '+title+'. Check its publication history.');
-    if(source.prior.previous)assert(existing.some(p=>p.id===source.prior.previous&&
-      p.family===prev.family&&p.edition===prev.edition-1),'The predecessor no longer belongs to the reviewed series.');
     source={...source,prior:{...source.prior,series:prev.family}};
-    // Only the pinned predecessor of the Sets v12 display revision may
-    // match both the family and manuscript fingerprint.
-    const displayOnly=title==='Sets'&&source.edition===12&&prev.edition===11&&
-      prev.manuscript_hash===source.hash&&prev.sourceHash!==source.sourceHash;
-    existing=existing.filter(p=>p.id===source.id||(p.manuscript_hash===source.hash&&!(displayOnly&&p.id===prev.id))||
+    // A repeated fingerprint is safe only for the display editions verified above.
+    existing=existing.filter(p=>p.id===source.id||(p.manuscript_hash===source.hash&&!displays.some(ref=>ref.id===p.id))||
       p.family!==prev.family||p.edition>prev.edition);
   }
   function prerequisites(){

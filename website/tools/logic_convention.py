@@ -224,6 +224,7 @@ function sourceColonDecorations(view){
     change(anchor,"""     manualReading:selectedWriter()==='leo'?{showSpecialisations,showPartNumbers,showTheoryNumbers,
        numberSections,numberSubsections,nestItemNumbers}:undefined,
      ...details(),writer:selectedWriter()||undefined,logicConvention:manuscriptWriters[selectedWriter()]?.notation,
+     applyCitationSettings:selectedWriter()==='leo'||undefined,
      uniqueExistence:selectedWriter()==='leo'&&unique.checked||undefined,indentSubarguments,
 """ + anchor)
     change('nestItemNumbers:!nest.disabled&&nestItemNumbers', 'nestItemNumbers:(numberSections||numberSubsections)&&nestItemNumbers')

@@ -89,6 +89,7 @@ await until(()=>editor().includes('ByAssumption1'));checkInk(editor(),true);
 await checkCatalogue(true);
 const saved=await download();
 assert(saved.settings.writer==='leo','Missing writer on disk');
+assert(saved.settings.applyCitationSettings===true,'Leo citation preferences were not applied to hand-formatted proofs');
 await upload(saved.text,'Reopened.ada');
 await until(()=>editor().includes('ByAssumption1'));checkInk(editor(),true);
 await checkCatalogue(true);

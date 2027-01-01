@@ -137,6 +137,16 @@ function leoManuscriptMarks(step,marks){
 function leoLiteralSpans(text,marks,env){
  return visualSpans(text,expressionMask(text,marks),env,marks)
 }
+// Recognise citations before splitting a step into prose and formulas.
+// The ranges stay relative to the original source, including hidden inputs.
+function leoWrittenSpans(text,marks,env){
+ const edits=active.displays.applyCitationSettings?proofDetailEdits(text,marks):[];
+ if(!edits.length)return leoSeparatedSpans(text,marks,env,leoLiteralSpans);
+ const barriers=edits.map(({from,to})=>({from,to,cls:'leoIgnored'}));
+ const spans=leoSeparatedSpans(text,marks.concat(barriers),env,leoLiteralSpans);
+ return spans.filter(s=>!edits.some(e=>e.from<s.to&&s.from<e.to))
+   .concat(edits).sort((a,b)=>a.from-b.from||a.to-b.to)
+}
 // Split before template matching. Blanking instruction words alone can
 // still let an infix template span the gap and join two separate terms.
 // Each returned range stays in the original, editable sentence coordinates.
