@@ -43,11 +43,11 @@ function toggle(id,checked,locked){
  assert(b?.disabled===locked&&b.getAttribute('aria-checked')===String(checked),
    id+' expected checked='+checked+', disabled='+locked+', got '+b?.outerHTML)
 }
-function checkWriter(leo,subsections=false){
+function checkWriter(leo,subsections=false,specialisations=!leo,parts=!leo){
  assert(q('#dsLogicConvention')?.value===(leo?'leo':''),'Wrong writer in settings');
  toggle('dsIndentSubarguments',true,false);
- toggle('dsShowSpecialisations',!leo,leo);
- toggle('dsShowPartNumbers',!leo,leo);
+ toggle('dsShowSpecialisations',specialisations,false);
+ toggle('dsShowPartNumbers',parts,false);
  toggle('dsShowTheoryNumbers',!leo,leo);
  toggle('dsNumberSections',leo,leo);
  toggle('dsNumberSubsections',!leo&&subsections,leo);
@@ -97,6 +97,29 @@ await until(()=>q('.nbHit[data-line="3"]')||q('.nbNotice'),30000);
 assert(!q('.nbNotice'),q('.nbNotice')?.innerText);checkInk(paper(),true);
 
 q('#displaySettings').click();checkWriter(true);
+q('#dsShowSpecialisations').click();checkWriter(true,false,true,false);
+q('#dsShowPartNumbers').click();checkWriter(true,false,true,true);
+q('#dsShowSpecialisations').click();checkWriter(true,false,false,true);
+q('#dsShowSpecialisations').click();await closeDialog('#dsApply');
+const detailed=await download();
+assert(detailed.settings.writer==='leo'&&detailed.settings.showSpecialisations===true&&
+ detailed.settings.showPartNumbers===true,'Leo lost detailed settings on save.');
+change(q('#languageMode'),'source');
+await upload(detailed.text,'Leo-detailed.ada');
+await until(()=>editor().includes('ByAssumption1'));
+assert(editor().includes('ByAssumption1#1withF()'),'Missing Leo details in source. '+editor());
+change(q('#languageMode'),'notebook');
+await until(()=>q('.nbHit[data-line="3"]'),20000);
+assert(/By(?:Assumption|Assump\.|A\.)1#1withF\(\)/.test(paper()),'Missing Leo details on paper. '+paper());
+q('#displaySettings').click();checkWriter(true,false,true,true);
+q('#dsShowSpecialisations').click();await closeDialog('#dsApply');
+await until(()=>!paper().includes('withF()'),20000);
+assert(/By(?:Assumption|Assump\.|A\.)1#1/.test(paper()),'Hiding specialisations also hid part numbers.');
+q('#displaySettings').click();checkWriter(true,false,false,true);
+q('#dsShowPartNumbers').click();q('#dsShowSpecialisations').click();await closeDialog('#dsApply');
+await until(()=>paper().includes('withF()'),20000);
+assert(!/#\d+/.test(paper()),'Part numbers still visible. '+paper());
+q('#displaySettings').click();checkWriter(true,false,true,false);
 change(q('#dsLogicConvention'),'');checkWriter(false,true);await closeDialog('#dsApply');
 await until(()=>paper().includes('ConcludebyAssumption1'),20000);checkInk(paper(),false);
 change(q('#languageMode'),'source');

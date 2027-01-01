@@ -43,13 +43,16 @@ export async function categoryInsert(item){
     'Incomplete publication ancestry.');
   if(item.title==='Sets'){
     const [d]=dependencies;
-    assert(item.edition===11&&item.prior?.edition===10&&digest(item.prior.sourceHash)&&
+    assert(item.edition===12&&item.prior?.edition===11&&digest(item.prior.sourceHash)&&
+      item.prior.hash===hash&&item.prior.sourceHash!==sourceHash&&
       identifier(item.prior.previous)&&!draft&&!parents.length&&ancestors.length===1&&
       dependencies.length===1&&d.title==='Logical Principles'&&d.edition===11&&
       d.parents==='[]'&&d.ancestors==='[]'&&digest(d.sourceHash)&&
+      item.prior.parents?.length===0&&item.prior.ancestors?.length===1&&item.prior.ancestors[0]===d.id&&
+      item.prior.extractions?.length===1&&item.prior.extractions[0]===d.id&&
       stats.editionState?.extractions?.length===1&&stats.editionState.extractions[0]===d.id&&
       !stats.editionState.extensions?.length&&stats.axioms===7&&stats.theorems===166,
-      'Expected Sets v11 with one Logical Principles extraction source and no inherited theory.');
+      'Expected a display-only continuation of Sets v11 with one extraction source and no inherited theory.');
   }else if(kernel==='65'){
     const renamed=item.title==='Logical Principles';
     assert(item.edition===(renamed?11:10)&&item.prior?.edition===item.edition-1&&digest(item.prior.sourceHash)&&
@@ -116,19 +119,22 @@ export async function categoryInsert(item){
       (prior.sourceHash?" AND json_extract(p.proof_stats,'$.sourceHash')="+hex(prior.sourceHash)+
         ' AND c.publication_id IS NULL AND p.parents='+hex(JSON.stringify(prior.parents??[]))+
         ' AND p.ancestors='+hex(JSON.stringify(prior.ancestors??[])):'')+
+      (prior.extractions?" AND json_extract(p.proof_stats,'$.editionState.extractions')="+
+        hex(JSON.stringify(prior.extractions)):'')+
       ' AND coalesce(p.series_id,p.draft_id)='+family+' AND p.edition='+prior.edition+
       ' AND coalesce(p.next_edition,p.edition+1)='+edition+' AND NOT EXISTS('+
       'SELECT 1 FROM publications q WHERE coalesce(q.series_id,q.draft_id)='+family+
       ' AND q.edition>p.edition))');
   }
-  // Earlier editions in this same series may share the title. A duplicate
-  // manuscript or an identically named independent series is a conflict.
+  // Only Sets v12 may repeat a manuscript fingerprint, and only that
+  // of its pinned predecessor. Its display changes affect the file hash.
   const otherSeries=prior?'coalesce(p.series_id,p.draft_id)<>'+family:'1';
+  const duplicate='p.manuscript_hash='+hex(hash)+(item.title==='Sets'&&edition===12?' AND p.id<>'+hex(prior.id):'');
   requireRow(`NOT EXISTS(SELECT 1 FROM publications p JOIN drafts d ON d.id=p.draft_id
     LEFT JOIN publication_covers c ON c.publication_id=p.id
     WHERE p.id=${id} OR p.draft_id=${draftId} OR p.series_id=${draftId}
       OR ((p.author=${author} OR d.owner=${owner}) AND (
-        p.manuscript_hash=${hex(hash)} OR (${otherSeries} AND (
+        (${duplicate}) OR (${otherSeries} AND (
           lower(trim(p.title))=lower(${title}) OR lower(trim(json_extract(c.cover,'$.title')))=lower(${title})
         ))
       )))`);

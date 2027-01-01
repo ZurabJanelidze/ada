@@ -7,7 +7,7 @@
 // Formula notation is inherited by profile. The numeric field survives
 // only as a compatibility hint for older editions of the Lab.
 const manuscriptWriters=Object.freeze({
- leo:{name:'Leo',proofEnd:'square',lang:'en',notation:3,help:'Leo keeps your wording and your choice of words or symbols for quantifiers and connectives. When he writes, he omits repeated inputs, specialisations and part numbers. He numbers sections and items within each section.',sample:'Suppose that P. By Lemma 2, we obtain Q.',
+ leo:{name:'Leo',proofEnd:'square',lang:'en',notation:3,help:'Leo keeps your wording and your choice of words or symbols for quantifiers and connectives. He omits repeated inputs and numbers items within each section. You can show specialisations and part numbers independently.',sample:'Suppose that P. By Lemma 2, we obtain Q.',
    implicit:{enabled:true,exceptTokens:[]},
    reading:{showSpecialisations:false,showPartNumbers:false,showTheoryNumbers:false,
      numberSections:true,numberSubsections:false,nestItemNumbers:true},
@@ -53,7 +53,10 @@ function applyWriterReading(result,data){
  result.manualReading={};
  for(const [key,value] of Object.entries(reading)){
    if(typeof personal[key]==='boolean')result.manualReading[key]=personal[key];
-   result[key]=value
+   // Older Leo manuscripts without citation preferences use compact citations.
+   // Read the original flags because displayData normally drops explicit true.
+   const citation=key==='showSpecialisations'||key==='showPartNumbers';
+   result[key]=citation && typeof data[key]==='boolean' ? data[key] : value
  }
  return result
 }

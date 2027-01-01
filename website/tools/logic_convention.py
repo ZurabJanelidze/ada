@@ -144,6 +144,10 @@ function sourceColonDecorations(view){
    if(id===currentWriter)option.selected=true
  }
  const selectedWriter=()=>convention.selectedOptions[0]?.dataset.writer||'';
+ const leoCitations=currentWriter==='leo'?active.displays:manuscriptWriters.leo.reading;
+ const leoDetails={showSpecialisations:leoCitations.showSpecialisations===true,
+                   showPartNumbers:leoCitations.showPartNumbers===true};
+ const details=()=>selectedWriter()==='leo'?leoDetails:{showSpecialisations,showPartNumbers};
  unique.onchange=convention.onchange=()=>{
    refresh();notice('Apply to this manuscript. Save the .ada file to keep the writer.')
  };
@@ -174,14 +178,18 @@ function sourceColonDecorations(view){
     change('   nest.disabled=!numberSections&&!numberSubsections;', '   nest.disabled=!!preset()||!numberSections&&!numberSubsections;')
     change('String(!nest.disabled&&nestItemNumbers)', 'String((numberSections||numberSubsections)&&nestItemNumbers)')
     change("nest.title=nest.disabled?", "nest.title=!(numberSections||numberSubsections)?")
+    for key in ('showSpecialisations','showPartNumbers'):
+        toggle = key+'=!'+key+';'
+        change('   '+toggle+'refresh()', f"""   if(selectedWriter()==='leo')leoDetails.{key}=!leoDetails.{key};
+   else {toggle}
+   refresh()""")
     change("   specialisations.setAttribute('aria-checked',String(showSpecialisations));",
-           """   specialisations.disabled=partNumbers.disabled=!!preset();
-   specialisations.setAttribute('aria-checked',String(preset()?.showSpecialisations??showSpecialisations));""")
+           """   specialisations.setAttribute('aria-checked',String(details().showSpecialisations));""")
     change("   partNumbers.setAttribute('aria-checked',String(showPartNumbers));",
-           """   partNumbers.setAttribute('aria-checked',String(preset()?.showPartNumbers??showPartNumbers));
+           """   partNumbers.setAttribute('aria-checked',String(details().showPartNumbers));
    indent.setAttribute('aria-checked',String(indentSubarguments));""")
     anchor = "   styles={};formulas=false;showSpecialisations="
-    change(anchor, "   convention.value='';unique.checked=false;indentSubarguments=true;\n" + anchor)
+    change(anchor, "   convention.value='';unique.checked=false;indentSubarguments=true;\n   leoDetails.showSpecialisations=leoDetails.showPartNumbers=false;\n" + anchor)
     change('Reset text styles, expression colour', 'Reset the writer, text styles, expression colour')
     anchor = "   const premise=()=>['(',styledWord('forAny','for any')"
     change(anchor, """   const id=selectedWriter(),writer=manuscriptWriters[id];
@@ -189,7 +197,12 @@ function sourceColonDecorations(view){
    uniqueLabel.hidden=id!=='leo';
    const reading=writer?.sample&&el('div','dsWriterSample',writer.sample);
    if(reading){
-     if(id==='leo'&&unique.checked)reading.append('  ∃! x R(x).');
+     if(id==='leo'){
+       const {showSpecialisations,showPartNumbers}=leoDetails;
+       reading.textContent='Suppose that P. By Lemma 2'+(showPartNumbers?'#1':'')+
+         (showSpecialisations?' with x':'')+', we obtain Q.';
+       if(unique.checked)reading.append('  ∃! x R(x).')
+     }
      if(writer.lang)reading.lang=writer.lang;
      if(!['anna','cole','lisa'].includes(id)){
        example.replaceChildren(reading);
@@ -208,7 +221,9 @@ function sourceColonDecorations(view){
    equality.append(styledWord('stop'));
    example.replaceChildren(heading,proof,equality);\n   if(reading)example.append(reading)""")
     anchor = "     showTheoryNumbers,numberSections,numberSubsections,nestItemNumbers:!nest.disabled"
-    change(anchor,"""     manualReading:undefined,writer:selectedWriter()||undefined,logicConvention:manuscriptWriters[selectedWriter()]?.notation,
+    change(anchor,"""     manualReading:selectedWriter()==='leo'?{showSpecialisations,showPartNumbers,showTheoryNumbers,
+       numberSections,numberSubsections,nestItemNumbers}:undefined,
+     ...details(),writer:selectedWriter()||undefined,logicConvention:manuscriptWriters[selectedWriter()]?.notation,
      uniqueExistence:selectedWriter()==='leo'&&unique.checked||undefined,indentSubarguments,
 """ + anchor)
     change('nestItemNumbers:!nest.disabled&&nestItemNumbers', 'nestItemNumbers:(numberSections||numberSubsections)&&nestItemNumbers')

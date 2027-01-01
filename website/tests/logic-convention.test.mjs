@@ -351,6 +351,20 @@ test('matching bound names cannot capture free, protected, shadowed or ambiguous
 });
 
 const writerText=model=>model.blocks.flatMap(b=>Array.from(b.runs||[],r=>r.text??r.tex??(r.break?'\n':''))).join('');
+test('Leo reads both citation switches independently and preserves the proof',async()=>{
+  const source=['Theorem 1.1. For any x, y, F() if x = y, F(x) then F(y).',
+    '[1.1.1] Let x, y, F() be such that x = y, F(x). Conclude by [1.1.1]#4 with F(): F(y). QED.'].join('\n');
+  const original=await verify(file(source,{writer:'leo'}));
+  for(const showSpecialisations of [false,true])for(const showPartNumbers of [false,true]){
+    const raw=file(source,{writer:'leo',showSpecialisations,showPartNumbers,
+      manualReading:{showSpecialisations:!showSpecialisations,showPartNumbers:!showPartNumbers}});
+    const book=await display(raw);
+    const expected='ByAssumption1'+(showPartNumbers?'#1':'')+(showSpecialisations?'withF()':'')+',weobtainF(y).';
+    const visible=strip(writerText(book));
+    assert.ok(visible.includes(expected),visible);
+    assert.equal(JSON.stringify(book.verification),JSON.stringify(original.verification));
+  }
+});
 function proofHint(source,confirmed){
   let sum=5381;
   const lines=('Theory 1 (Logic).\n'+source).split('\n');

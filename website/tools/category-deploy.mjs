@@ -213,6 +213,7 @@ async function planEdition(source,owner,query,pending,tmp,log){
   let existing=query(
     "SELECT p.id,p.title,p.author,p.manuscript_hash,p.use_boolean,p.edition,coalesce(p.series_id,p.draft_id) AS family,"+
     "json_extract(p.proof_stats,'$.sourceHash') AS sourceHash,c.publication_id AS overlay,p.ancestors,p.parents,"+
+    "json_extract(p.proof_stats,'$.editionState.extractions') AS extractions,"+
     "coalesce(p.next_edition,p.edition+1) AS next,coalesce(json_extract(c.cover,'$.title'),p.title) AS display "+
     "FROM publications p JOIN drafts d ON d.id=p.draft_id JOIN accounts a ON d.owner=a.id "+
     "LEFT JOIN publication_covers c ON c.publication_id=p.id WHERE a.username='"+author+"' AND ("+
@@ -225,6 +226,7 @@ async function planEdition(source,owner,query,pending,tmp,log){
     const prev=existing.find(p=>p.id===source.prior.id),priorTitle=source.prior.title??title;
     assert(prev&&prev.title===priorTitle&&prev.display===priorTitle&&prev.author===author&&prev.use_boolean===0&&
       prev.edition===source.prior.edition&&prev.manuscript_hash===source.prior.hash&&
+      (!source.prior.extractions||prev.extractions===JSON.stringify(source.prior.extractions))&&
       (!source.prior.sourceHash||prev.sourceHash===source.prior.sourceHash&&!prev.overlay&&
         prev.parents===JSON.stringify(source.prior.parents??[])&&prev.ancestors===JSON.stringify(source.prior.ancestors??[])),
       'The reviewed predecessor of '+title+' is missing or has changed. No new editions were submitted.');
@@ -232,9 +234,11 @@ async function planEdition(source,owner,query,pending,tmp,log){
     if(source.prior.previous)assert(existing.some(p=>p.id===source.prior.previous&&
       p.family===prev.family&&p.edition===prev.edition-1),'The predecessor no longer belongs to the reviewed series.');
     source={...source,prior:{...source.prior,series:prev.family}};
-    // The verified predecessor may have several earlier editions, even
-    // on other drafts. Only skip older rows in this exact series.
-    existing=existing.filter(p=>p.id===source.id||p.manuscript_hash===source.hash||
+    // Only the pinned predecessor of the Sets v12 display revision may
+    // match both the family and manuscript fingerprint.
+    const displayOnly=title==='Sets'&&source.edition===12&&prev.edition===11&&
+      prev.manuscript_hash===source.hash&&prev.sourceHash!==source.sourceHash;
+    existing=existing.filter(p=>p.id===source.id||(p.manuscript_hash===source.hash&&!(displayOnly&&p.id===prev.id))||
       p.family!==prev.family||p.edition>prev.edition);
   }
   function prerequisites(){
