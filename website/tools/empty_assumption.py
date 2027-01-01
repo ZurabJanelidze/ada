@@ -76,10 +76,10 @@ def _can_apply_closure(child):
                         row.update(status='ok', trace=trace.getvalue().strip())
                         continue
 """ + marker)
-    # No output supplies public evidence. A later step must retain its
-    # own support and citations even if the parent discards empty outputs.
+    # Only a genuinely empty QED has no public evidence. Check this
+    # discharge, even if the manuscript ends with a value-less proof link.
     marker = "            start = ending.arg._context.limit"
-    html = once(html, marker, """            if not row['value']:
+    html = once(html, marker, """            if not run.rows[index]['value']:
                 continue
 """ + marker)
     # A recipe represents an empty conclusion as a zero-width citation.

@@ -62,8 +62,7 @@ function rememberArgumentChecks(task,results){
  const record=(i,group)=>{
    const verdict=results[i]?.argumentVerdict;
    if(!group||!verdict)return;
-   const unit=proofAtLine(task.layout,i);
-   const dependencies=unit?citedArguments(task.layout,unit,task.layout.plan.lines.length).groups:[];
+   const dependencies=argumentDependencies(task.layout,group,results[i].uses);
    argumentChecks.set(group,{kernel:sources,imports:importSet,boolean:active.boolean,verdict,dependencies})
  };
  // A failed link calls for fixing that argument or its statement. The

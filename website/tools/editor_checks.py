@@ -371,8 +371,14 @@ def live_checks(html):
  busy(true);worker.postMessage(checkPayload(running,false,prefix,prefix===plan?key:null))""")
     html = once(html, 'message.proofGroups=proofGroups(task.layout,task.local?.indices,task.local?.dirty);',
                 'message.proofGroups=proofGroups(task.layout,task.local?.indices,task.local?.dirty||task.prefixEdits);')
+    marker = ' if(task?.local)Object.assign(m,localRebuild(task.local,received));'
+    html = once(html, marker, ''' if(task?.local){
+   Object.assign(m,localRebuild(task.local,received));
+   rememberArgumentRuns(task.layout,m.localRaw.rows)
+ }''')
     html = once(html, '   m.rows=rows.slice();projectResult(m,sent?.plan)',
-                '''   if(task?.prefixEdits)extendPrefix(task,m,received);
+                '''   if(task?.layout)rememberArgumentRuns(task.layout,rows);
+   if(task?.prefixEdits)extendPrefix(task,m,received);
    else{m.rows=rows.slice();projectResult(m,sent?.plan)}''')
     # A theorem that repeats a fact may have been accepted by implicit
     # citation before the checker also verified its own independent proof.
@@ -392,6 +398,7 @@ def live_checks(html):
     marker = "     if(!verifiedResult(base.display[prev.claim])||base.display[prev.claim].verdict&&base.display[prev.claim].verdict.state!=='confirmed')continue;"
     html = once(html, marker, """     if(r.deferred)return null;
      const result=base.display[prev.claim];
+     if(layout.meta[u.claim].argumentBody&&result.argumentVerdict?.state!=='confirmed')return null;
      if(!verifiedResult(result)||result.verdict&&result.verdict.state!=='confirmed'){
        if(job.includeOpen)return null;
        continue
@@ -432,10 +439,15 @@ def live_checks(html):
     html = once(html, marker, marker + '''
  if(group||meta[i].depth){
    const layout=localLayout(meta,plan),unit=layout.units[layout.owner[at]];
-   if(unit)prefix.deferProofLines=otherProofLines(layout,unit,at+1)
+   if(unit){
+     prefix.deferProofLines=otherProofLines(layout,unit,at+1);
+     includeArgumentContext(layout,unit.claim,prefix)
+   }
  }''')
     marker = ' if(same)message.previous=sent.id;'
-    html = once(html, marker, ' if(plan.deferProofLines)message.deferProofLines=plan.deferProofLines;\n' + marker)
+    html = once(html, marker, ''' if(plan.deferProofLines)message.deferProofLines=plan.deferProofLines;
+ if(plan.replayLines)message.replayLines=plan.replayLines;
+''' + marker)
     html = once(html, '   requestCheck(done.manual,true);return',
                 '   requestCheck(done.manual);return')
     # Unconfirmed results elsewhere are not a dependency. Retain actual
@@ -457,6 +469,8 @@ def live_checks(html):
                 'const batch=done.fullCheck,selected=batch?null:done.local&&done.manual?')
 
     html = once(html, "        cache.batch_partial=data.get('batchPartial',False)", """        cache.search_lines=set(data['searchLines']) if 'searchLines' in data else None
+        if cache.search_lines and data.get('seconds', 0) > 0:
+            cache.search_lines.update(data.get('argumentSearchLines', ()))
         cache.replay_lines=data.get('replayLines', {})
         cache.batch_partial=data.get('batchPartial',False)""")
     html = once(html, "data=_prepare_document(boolean,imports,seconds,import_search if capture else report,",

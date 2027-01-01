@@ -60,15 +60,16 @@ function submitProofSearch(task,packet){
  if(b||single)task.laneEngine=packet.searchEngine=task.probeEngine??streamEngine(1,fallback);
  const eligible=b?!b.writing:single?.find&&!single.naming&&!single.automatic&&!task.proposal?.compact;
  const line=packet.searchLines?.length===1&&packet.searchLines[0];
+ const claim=b?.targets[b.index]?.claim??single?.i??task.proposal?.i;
  const plan=task.layout?.plan,at=line?plan?.numbers.indexOf(line):-1;
  // The worker resolves scope from the manuscript, independently of lane
  // count, pending jobs, engine and whether another lane supplied a recipe.
  if(line&&!task.proposal?.compact&&!single?.naming&&
     (b?!b.writing:single?.find||task.proposal)){
    packet.conditionalLine=line;
-   const claim=b?.targets[b.index]?.claim??single?.i??task.proposal?.i;
    Object.assign(packet,searchScope(task.layout,claim,currentProofView()))
  }
+ if(!task.local&&claim!=null)includeArgumentContext(task.layout,claim,packet);
  if(!single?.naming&&!b?.targets[b.index]?.naming){
    const writing=b?b.writing||!b.targets[b.index]:task.proposal?.compact||single&&!single.find;
    proofLens.activity(task,writing?'Checking proof':packet.replayLines?.[line]?'Checking proposed proof':'Preparing context')
@@ -245,7 +246,7 @@ function stepTeam(t){
      seconds,watchSearch:true,batchPartial:true,probeAt:at,
      provisionalLines:packet.provisionalLines,deferProofLines:packet.deferProofLines,
      cut,lines:plan.lines.slice(cut,at+1),numbers:plan.numbers.slice(cut,at+1),
-     local:{first:at,restore:[],retain:[]},searchLines:[line],replayLines:packet.replayLines,
+     local:{first:at,restore:[],retain:[]},searchLines:[line],replayLines:packet.replayLines,argumentSearchLines:packet.argumentSearchLines,
      cooperate:{index:slot.index,count:t.pool.length,round:t.round,
        shared:slot.engine==='iris'||slot.engine==='tess'?[]:shared,finish:!!t.finish,whole:t.whole}})
  }

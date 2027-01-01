@@ -7627,6 +7627,8 @@ def check_document(raw):
         cache.badge_bound=data.get('badgeBound')
         cache.badge_injection=data.get('badgeInjection')
         cache.standard_search=False
+        if cache.search_lines and data.get('seconds', 0) > 0:
+            cache.search_lines.update(data.get('argumentSearchLines', ()))
         cache.replay_lines=data.get('replayLines', {})
         stored = data.get('structureReplay') if getattr(ada, '__version__', None) in ('57', '58', '59', '60', '61', '62', '63') else None
         cache.structure_replay = stored if isinstance(stored, dict) else {}
@@ -159888,7 +159890,7 @@ def _public_support(run, numbers, rows, imported):
             # The QED event's own offsets refer to the child. Its conclusion
             # occupies one step at the parent's original opening boundary.
             arg = frame.arg
-            if not row['value']:
+            if not run.rows[index]['value']:
                 continue
             start = ending.arg._context.limit
             stop = start + 1
@@ -176299,8 +176301,7 @@ function rememberArgumentChecks(task,results){
  const record=(i,group)=>{
    const verdict=results[i]?.argumentVerdict;
    if(!group||!verdict)return;
-   const unit=proofAtLine(task.layout,i);
-   const dependencies=unit?citedArguments(task.layout,unit,task.layout.plan.lines.length).groups:[];
+   const dependencies=argumentDependencies(task.layout,group,results[i].uses);
    argumentChecks.set(group,{kernel:sources,imports:importSet,boolean:active.boolean,verdict,dependencies})
  };
  // A failed link calls for fixing that argument or its statement. The
@@ -192945,12 +192946,13 @@ function languageTranslation(doc,group=null){
        if(!await readRequestedProofs(meta,groups,current)||!current()){finish();return}
      }
      const plan=checkingPlan({meta,languageGroup});
-     let deferProofLines;
+     const proofContext={};
      if(group){
        const layout=localLayout(meta,plan);
        const unit=proofAtLine(layout,focus);
        if(!unit)return fail('Reopen the proof to refresh its location.');
-       deferProofLines=otherProofLines(layout,unit,plan.lines.length)
+       proofContext.deferProofLines=otherProofLines(layout,unit,plan.lines.length);
+       includeArgumentContext(layout,unit.claim,proofContext)
      }
      try{task=inPage?pageEngine():workerEngine()}catch{task=pageEngine()}
      task.onerror=task.onmessageerror=()=>fail();
@@ -192963,7 +192965,7 @@ function languageTranslation(doc,group=null){
            task.postMessage({id:'languages',pythonReplay:true,boolean:active.boolean,seconds:0,
              searchLines:[],remembered:Array.from(proofMemory().recipes,([key,item])=>[key,item.value]),
              ...structureScanOptions(plan),...searchFilters(),searchEngine:selectedSearchEngine(),
-             lines:plan.lines,numbers:plan.numbers,imports:importPayload,deferProofLines})
+             lines:plan.lines,numbers:plan.numbers,imports:importPayload,...proofContext})
          }catch(error){finish(error)}
          return
        }
@@ -195970,6 +195972,7 @@ function localPacket(job){
      const r=base.raw.rows[detached?prev.body[0]:prev.head];
      if(r.deferred)return null;
      const result=base.display[prev.claim];
+     if(layout.meta[u.claim].argumentBody&&result.argumentVerdict?.state!=='confirmed')return null;
      if(!verifiedResult(result)||result.verdict&&result.verdict.state!=='confirmed'){
        if(job.includeOpen)return null;
        continue
@@ -196916,15 +196919,16 @@ function submitProofSearch(task,packet){
  if(b||single)task.laneEngine=packet.searchEngine=task.probeEngine??streamEngine(1,fallback);
  const eligible=b?!b.writing:single?.find&&!single.naming&&!single.automatic&&!task.proposal?.compact;
  const line=packet.searchLines?.length===1&&packet.searchLines[0];
+ const claim=b?.targets[b.index]?.claim??single?.i??task.proposal?.i;
  const plan=task.layout?.plan,at=line?plan?.numbers.indexOf(line):-1;
  // The worker resolves scope from the manuscript, independently of lane
  // count, pending jobs, engine and whether another lane supplied a recipe.
  if(line&&!task.proposal?.compact&&!single?.naming&&
     (b?!b.writing:single?.find||task.proposal)){
    packet.conditionalLine=line;
-   const claim=b?.targets[b.index]?.claim??single?.i??task.proposal?.i;
    Object.assign(packet,searchScope(task.layout,claim,currentProofView()))
  }
+ if(!task.local&&claim!=null)includeArgumentContext(task.layout,claim,packet);
  if(!single?.naming&&!b?.targets[b.index]?.naming){
    const writing=b?b.writing||!b.targets[b.index]:task.proposal?.compact||single&&!single.find;
    proofLens.activity(task,writing?'Checking proof':packet.replayLines?.[line]?'Checking proposed proof':'Preparing context')
@@ -197103,7 +197107,7 @@ function stepTeam(t){
      seconds,watchSearch:true,batchPartial:true,probeAt:at,
      provisionalLines:packet.provisionalLines,deferProofLines:packet.deferProofLines,
      cut,lines:plan.lines.slice(cut,at+1),numbers:plan.numbers.slice(cut,at+1),
-     local:{first:at,restore:[],retain:[]},searchLines:[line],replayLines:packet.replayLines,
+     local:{first:at,restore:[],retain:[]},searchLines:[line],replayLines:packet.replayLines,argumentSearchLines:packet.argumentSearchLines,
      cooperate:{index:slot.index,count:t.pool.length,round:t.round,
        shared:slot.engine==='iris'||slot.engine==='tess'?[]:shared,finish:!!t.finish,whole:t.whole}})
  }
@@ -197341,7 +197345,9 @@ function probePlan(b,job){
      plan.lines[k]='Introduce '+plan.lines[k].slice('Introduce !claim '.length)
    }
  }
- return {plan,at,...searchScope(b.snapshot.layout,claim,b.snapshot)}
+ const packet={...searchScope(b.snapshot.layout,claim,b.snapshot),searchLines:[String(plan.numbers[at])]};
+ includeArgumentContext({meta:rows,plan},claim,packet);
+ return {plan,at,packet}
 }
 // A proposal is editable text. Only the lead can establish that it works.
 // Render it against the current numbering, even when helpers finish out of
@@ -197390,7 +197396,7 @@ function sendSearchProbe(b,slot){
  try{
    const probe=probePlan(b,job);
    if(probe){
-     const {plan,at,provisionalLines,deferProofLines}=probe;
+     const {plan,at,packet}=probe;
      job.number=String(plan.numbers[at]);
      const previous=slot.previous;
      job.id='parallel-'+slot.id+'-'+job.index;
@@ -197402,8 +197408,7 @@ function sendSearchProbe(b,slot){
        ...(b.miloModel?{miloModel:b.miloModel}:{}),
        ...searchFilters(b),
        leoObservations:searchObservationNumbers(b.snapshot.meta),
-       cut:0,lines:plan.lines,numbers:plan.numbers,probeAt:at,provisionalLines,deferProofLines,
-       searchLines:[String(plan.numbers[at])]});
+       cut:0,lines:plan.lines,numbers:plan.numbers,probeAt:at,...packet});
      slot.previous=job.id;
      return
    }
@@ -202171,12 +202176,73 @@ function trackRequests(update,meta){
    }
  })
 }
-// An Argument has no separate statement. Reconstruct its result by
-// checking the closed block in its original scope. Follow references
-// transitively, even when State linked a block to a different unit.
+// A closed local Argument has no separate statement. Replay it in its
+// own scope, before the requested proof. Only the kernel's QED publishes
+// a result. Independent root arguments never share a theory context.
+const argumentRuns=new WeakMap();
+function completeArgument(g){
+ return g.closed&&!g.interrupted&&!g.steps.some(s=>s.waiting&&!s.comment)
+}
+function earlierArguments(layout,claim,end){
+ const {meta,plan}=layout,lines=new Set(),skip=[],requests=[];
+ for(const {g,begin,checks} of plan.blocks){
+   const head=meta[g.argumentHead];
+   if(head?.cmd!=='proof'||head.root!==meta[claim]?.root||g.end>=claim||begin>=end)continue;
+   if(!completeArgument(g)||!checks.length||checks.at(-1)>=end){
+     skip.push(begin);
+     for(const k of checks)if(k<end)skip.push(k);
+     continue
+   }
+   lines.add(begin);
+   const prior=argumentRun(g);
+   for(const k of checks){
+     lines.add(k);
+     if(/^(?:Prove|Compute|Similarly)\b/i.test(plan.lines[k].trimStart()))
+       requests.push([String(plan.numbers[k]),prior?.steps.get(k-begin)])
+   }
+ }
+ return {lines,skip,requests}
+}
+// Search lanes and the proof writer target a single goal. Prerequisite
+// deductions run only inside the worker, with the same search settings.
+// Prefer checked operations, which the kernel replays in the current scope.
+function includeArgumentContext(layout,claim,message,context=earlierArguments(layout,claim,layout.plan.lines.length)){
+ const {lines,skip,requests}=context;
+ const numbers=layout.plan.numbers;
+ if(skip.length||message.deferProofLines?.length){
+   const deferred=new Set(message.deferProofLines);
+   for(const k of lines)deferred.delete(String(numbers[k]));
+   for(const k of skip)deferred.add(String(numbers[k]));
+   message.deferProofLines=[...deferred]
+ }
+ if(requests.length&&message.searchLines?.length)
+   message.argumentSearchLines=requests.map(([n])=>n);
+ for(const [n,steps] of requests)if(steps&&!message.structureReplay?.[n])
+   (message.replayLines??={})[n]??=steps
+}
+// Remember derivations, never a conclusion to inject as evidence. Capture
+// these before a focused check hides the other arguments' display rows.
+function argumentRun(g){
+ const run=argumentRuns.get(g);
+ if(run?.kernel===sources&&run.imports===importSet&&run.boolean===active.boolean)return run
+}
+function rememberArgumentRuns(layout,rows){
+ const {plan}=layout;
+ for(const {g,begin,checks} of plan.blocks){
+   if(g.argumentHead==null||!verifiedResult(rows[begin])||!completeArgument(g))continue;
+   const steps=new Map();
+   for(const k of checks){
+     const row=rows[k];
+     if(verifiedResult(row)&&row.checkedSteps?.length)steps.set(k-begin,row.checkedSteps)
+   }
+   argumentRuns.set(g,{kernel:sources,imports:importSet,boolean:active.boolean,steps,uses:rows[begin].uses||[]})
+ }
+}
+// Visible for search does not mean used. Invalidate a check for actual
+// kernel dependencies and written references, including indirect ones.
 const argumentHeadings=new WeakMap();
-function citedArguments(layout,focus,end,selected){
- const {meta,plan,units}=layout,lines=new Set(),groups=[];
+function argumentDependencies(layout,group,uses){
+ const {meta,plan}=layout,groups=new Set();
  let headings=argumentHeadings.get(layout);
  if(!headings){
    headings=new Map();
@@ -202184,25 +202250,33 @@ function citedArguments(layout,focus,end,selected){
      if(meta[block.g.argumentHead]?.cmd==='proof'&&block.g.closed)
        headings.set(String(plan.numbers[block.begin]),block)
    }
+   // After State, the worker can attribute support to the theorem
+   // established by the argument instead of its original address.
+   for(const unit of layout.units)if(unit.linkedArguments?.size===1){
+     const [head]=unit.linkedArguments;
+     const block=headings.get(String(meta[head].n));
+     if(block)headings.set(String(plan.numbers[unit.head]),block)
+   }
    argumentHeadings.set(layout,headings)
  }
- if(headings.size){
-   const pending=new Set(focus.at);
-   for(const i of selected||[])for(const k of units[i].at)pending.add(k);
-   for(const k of pending)if(k<end)localReferences(plan.lines[k],n=>{
-     const block=headings.get(n);
-     if(block&&block.checks.at(-1)<k&&!lines.has(block.begin)&&
-        meta[block.g.argumentHead].root===meta[focus.claim].root){
-       groups.push(block.g);
-       lines.add(block.begin);
-       for(const j of block.checks){lines.add(j);pending.add(j)}
-     }
+ if(!headings.size)return [];
+ function collect(g,numbers){
+   const own=plan.map[g.start]?.block;
+   if(!own)return;
+   const visit=n=>{
+     const block=headings.get(String(n));
+     if(block&&block.checks.at(-1)<own.begin&&meta[block.g.argumentHead].root===meta[group.argumentHead].root)
+       groups.add(block.g);
      return '@'+n
-   })
+   };
+   for(const n of numbers||[])visit(n);
+   for(const k of own.checks)localReferences(plan.lines[k],visit)
  }
- return {lines,groups}
+ collect(group,uses);
+ for(const g of groups)collect(g,argumentRun(g)?.uses)
+ return [...groups]
 }
-function otherProofLines(layout,focus,end,selected,needed=citedArguments(layout,focus,end,selected).lines){
+function otherProofLines(layout,focus,end,selected,needed=earlierArguments(layout,focus.claim,end).lines){
  const lines=[];
  for(const u of layout.units){
    if(u===focus||selected?.has(u.index))continue;
@@ -202260,7 +202334,7 @@ function requestedDeductions(plan,indices){
    .map(k=>String(plan.numbers[k]))
 }
 // An argument can share a checking unit with a linked theorem. Confirm
-// may search only the deductions the author requested in this argument.
+// counts only the deductions the author requested in this argument.
 function scopeArgumentRequest(task,force){
  const plan=task.layout.plan;
  const block=plan.blocks.find(b=>b.g.argumentHead===force.argumentHead);
@@ -202273,25 +202347,24 @@ function scopeFocusedCheck(task,message,plan){
  const unit=task.layout.units.find(u=>u.claim===task.focusClaim);
  const allowed=new Set(unit.at.map(k=>String(task.layout.plan.numbers[k])));
  message.searchLines=(message.searchLines||[]).filter(n=>allowed.has(n));
- // Only the requested proof can search. A cited argument may replay
- // saved deductions, checked again against its own premises.
- const replayable=new Set(allowed);
- if(!task.local){
-   const needed=citedArguments(task.layout,unit,plan.lines.length,task.prefixEdits).lines;
-   message.deferProofLines=otherProofLines(task.layout,unit,plan.lines.length,task.prefixEdits,needed);
-   for(const k of needed){
-     const n=String(plan.numbers[k]),recipe=task.opening?.replays?.[n];
-     replayable.add(n);
-     if(recipe)(message.structureReplay??={})[n]=recipe
-   }
- }
- for(const n of Object.keys(message.replayLines||{}))if(!replayable.has(n))delete message.replayLines[n];
  if(task.argumentRequest){
    message.searchLines=task.argumentRequest.searchLines.filter(n=>allowed.has(n));
    message.retry=message.seconds>0&&message.searchLines.length>0
  }else if(task.manual&&!task.plan){
    message.searchLines=requestedDeductions(task.layout.plan,unit.at)
  }
+ if(!task.local){
+   const claim=task.argumentRequest?.argumentHead??unit.claim;
+   const context=earlierArguments(task.layout,claim,plan.lines.length);
+   message.deferProofLines=otherProofLines(task.layout,unit,plan.lines.length,task.prefixEdits,context.lines);
+   for(const [n] of context.requests){
+     allowed.add(n);
+     const recipe=task.opening?.replays?.[n];
+     if(recipe)(message.structureReplay??={})[n]=recipe
+   }
+   if(!task.single)includeArgumentContext(task.layout,claim,message,context)
+ }
+ for(const n of Object.keys(message.replayLines||{}))if(!allowed.has(n))delete message.replayLines[n];
 }
 // Cache just the presentation for this edit. The verifier still works
 // from the last checked snapshot and its own dependency graph.
@@ -202511,6 +202584,7 @@ function checkPayload(task,expand=false,plan=checkingPlan(task),key=null){
  const message={id:task.id,cut,lines:plan.lines.slice(cut),numbers:plan.numbers.slice(cut),boolean:task.boolean,
    seconds:task.seconds,expand,retry:!!task.manual&&!task.plan};
  if(plan.deferProofLines)message.deferProofLines=plan.deferProofLines;
+ if(plan.replayLines)message.replayLines=plan.replayLines;
  message.searchEngine=task.batch?.searchEngine??selectedSearchEngine();
  Object.assign(message,searchFilters(task.batch??task.single));
  if(typeof task.id==='number'&&!inPage){
@@ -202614,9 +202688,13 @@ function receiveTail(m){
  teamEconomy(task,rows);
  if(!task?.local)rememberResponse(m,received);
  delete m.remembered;
- if(task?.local)Object.assign(m,localRebuild(task.local,received));
+ if(task?.local){
+   Object.assign(m,localRebuild(task.local,received));
+   rememberArgumentRuns(task.layout,m.localRaw.rows)
+ }
  else{
    m.localRaw=received;m.localLayout=task?.layout;
+   if(task?.layout)rememberArgumentRuns(task.layout,rows);
    if(task?.prefixEdits)extendPrefix(task,m,received);
    else{m.rows=rows.slice();projectResult(m,sent?.plan)}
  }
@@ -206705,7 +206783,10 @@ function previewExpression(state,i,k,waiting,render,completion=false,heading='')
  const prefix={lines:plan.lines.slice(0,at+1),numbers:plan.numbers.slice(0,at+1),blocks:[]};
  if(group||meta[i].depth){
    const layout=localLayout(meta,plan),unit=layout.units[layout.owner[at]];
-   if(unit)prefix.deferProofLines=otherProofLines(layout,unit,at+1)
+   if(unit){
+     prefix.deferProofLines=otherProofLines(layout,unit,at+1);
+     includeArgumentContext(layout,unit.claim,prefix)
+   }
  }
  // Reuse the checked prefix when the worker is idle. A busy worker
  // keeps its active task and the isolated preview runs independently.
@@ -216335,8 +216416,8 @@ async function publishedPythonImports(items,kernel,signal,identities){
 
 <script type="application/json" id="library-editions">{}</script>
 <script>window.adaCheckerVersion='efd7fcc6a76431d0b46090f19cc5db68e75a8f7ed35216bcd2c4b58c93f95815';
-window.adaCheckerVersions={"53": "efd7fcc6a76431d0b46090f19cc5db68e75a8f7ed35216bcd2c4b58c93f95815", "54": "ee29dacb110fd496049da905aa9da112003f3d84b24a34a61129eda752d006e5", "55": "29e4825a2466f9e19071b33502b3e8d56c7379f09ea277ef5f1bb137e194748a", "57": "7e913d99dfe23e2d1873db6785292c8f16c872ced1916eedfa3fbfafcc5e4011", "58": "91ec75c8d8f22fd763fa6ead00adc76c2a45fc946a4e994ec1112f82ae01ea02", "59": "8364efa6481c7725e429df3298679b9f92002a103e5c54c7c62b9b96b1989824", "60": "d64fca83d9986d39b95b587f155df2efaefa7e53a1a87040aad5b94305a3f3c3", "61": "7dced97adbc860434549a2997db6c63e67d61177d2f739ea393b945841cfa1ad", "62": "5e9119f9821cd104422603c0a5b6618f7c7c01ecc632fe477b26eb4fbf26c81c", "63": "1c277d3f1975cc729b69e41e22adbf87b779f1b0acbfbbcfd576ca9626a677ba"};
-window.adaLegacyPythonVersion='e91910ab3642e5d65d7a262094189af5c2b98f08469709a5124428c70feb43ae';window.adaCheckerIntegrity={"reader-model": "sha256-ouhWYwc5y+jrZwtvsJqN86FCygGQXw6f36DKq52WrFk=", "publication-checker": "sha256-SjZVFvzGsJ36pIeEtqKLpnC9KSScjOELZS4lMUGCBug=", "python-export": "sha256-LcbENDcIrxzDw+sF6w6k1quL9c8G6VuwCEjflW3YFYg=", "python-export-v54": "sha256-JmkHJ1LOpZhqDF6c4UqKxK8CJgmNEkrrcQ2e58ZHlB4=", "python-export-v55": "sha256-0wxqaVe9NSfx8BUADEBEGDK9cxdduSVGwQwMwyTCSX0=", "python-export-v57": "sha256-3lhS/0UvgBwvCGk8+zKHiiDXfcM/sW7xpCDKdXfKeAM=", "python-export-v58": "sha256-/xXUvSkewAncFV+DdloS2DqHjGwRMef1nuDw6LG+dYc=", "python-export-v59": "sha256-ElJ8z2Le2P1f4X7uaAytAUYdyJoeXJ3v/t2a6W4F+do=", "python-export-v60": "sha256-G9JZdg+c/G3GQ61YHQ0EUeBzlSGrtlqO6sVlBtfHpTk=", "python-export-v61": "sha256-T5r8izrGwMD/2QJnoC90aYlMp184pWqDZx2eDbfTCKw=", "python-export-v62": "sha256-+lqjQm0mY6jKnm4LDcli46a3iWMjoOIygy4AGfewGqY=", "python-export-v63": "sha256-ZNAvUlDZSfVyiTBDlepZ0yS9IBSjnSgv4En1bI1O1HQ="};</script>
+window.adaCheckerVersions={"53": "efd7fcc6a76431d0b46090f19cc5db68e75a8f7ed35216bcd2c4b58c93f95815", "54": "ee29dacb110fd496049da905aa9da112003f3d84b24a34a61129eda752d006e5", "55": "29e4825a2466f9e19071b33502b3e8d56c7379f09ea277ef5f1bb137e194748a", "57": "7e913d99dfe23e2d1873db6785292c8f16c872ced1916eedfa3fbfafcc5e4011", "58": "91ec75c8d8f22fd763fa6ead00adc76c2a45fc946a4e994ec1112f82ae01ea02", "59": "8364efa6481c7725e429df3298679b9f92002a103e5c54c7c62b9b96b1989824", "60": "d64fca83d9986d39b95b587f155df2efaefa7e53a1a87040aad5b94305a3f3c3", "61": "7dced97adbc860434549a2997db6c63e67d61177d2f739ea393b945841cfa1ad", "62": "5e9119f9821cd104422603c0a5b6618f7c7c01ecc632fe477b26eb4fbf26c81c", "63": "9427b19d65e88469a4915bdcaa046f02ae58b5afb5aac2727351c360f5ed19b1"};
+window.adaLegacyPythonVersion='e91910ab3642e5d65d7a262094189af5c2b98f08469709a5124428c70feb43ae';window.adaCheckerIntegrity={"reader-model": "sha256-ouhWYwc5y+jrZwtvsJqN86FCygGQXw6f36DKq52WrFk=", "publication-checker": "sha256-SjZVFvzGsJ36pIeEtqKLpnC9KSScjOELZS4lMUGCBug=", "python-export": "sha256-LcbENDcIrxzDw+sF6w6k1quL9c8G6VuwCEjflW3YFYg=", "python-export-v54": "sha256-JmkHJ1LOpZhqDF6c4UqKxK8CJgmNEkrrcQ2e58ZHlB4=", "python-export-v55": "sha256-0wxqaVe9NSfx8BUADEBEGDK9cxdduSVGwQwMwyTCSX0=", "python-export-v57": "sha256-3lhS/0UvgBwvCGk8+zKHiiDXfcM/sW7xpCDKdXfKeAM=", "python-export-v58": "sha256-/xXUvSkewAncFV+DdloS2DqHjGwRMef1nuDw6LG+dYc=", "python-export-v59": "sha256-ElJ8z2Le2P1f4X7uaAytAUYdyJoeXJ3v/t2a6W4F+do=", "python-export-v60": "sha256-G9JZdg+c/G3GQ61YHQ0EUeBzlSGrtlqO6sVlBtfHpTk=", "python-export-v61": "sha256-T5r8izrGwMD/2QJnoC90aYlMp184pWqDZx2eDbfTCKw=", "python-export-v62": "sha256-+lqjQm0mY6jKnm4LDcli46a3iWMjoOIygy4AGfewGqY=", "python-export-v63": "sha256-3g+vFmfHRULCwAGVJofz6GudYwMUua2OT14hM18eD2g="};</script>
 <script src="../assets/contexts.js?v=34"></script>
 <script src="../assets/edition-stats.js?v=26"></script>
 <script src="../assets/cloud-editor.js?v=59"></script>

@@ -65,12 +65,73 @@ function trackRequests(update,meta){
    }
  })
 }
-// An Argument has no separate statement. Reconstruct its result by
-// checking the closed block in its original scope. Follow references
-// transitively, even when State linked a block to a different unit.
+// A closed local Argument has no separate statement. Replay it in its
+// own scope, before the requested proof. Only the kernel's QED publishes
+// a result. Independent root arguments never share a theory context.
+const argumentRuns=new WeakMap();
+function completeArgument(g){
+ return g.closed&&!g.interrupted&&!g.steps.some(s=>s.waiting&&!s.comment)
+}
+function earlierArguments(layout,claim,end){
+ const {meta,plan}=layout,lines=new Set(),skip=[],requests=[];
+ for(const {g,begin,checks} of plan.blocks){
+   const head=meta[g.argumentHead];
+   if(head?.cmd!=='proof'||head.root!==meta[claim]?.root||g.end>=claim||begin>=end)continue;
+   if(!completeArgument(g)||!checks.length||checks.at(-1)>=end){
+     skip.push(begin);
+     for(const k of checks)if(k<end)skip.push(k);
+     continue
+   }
+   lines.add(begin);
+   const prior=argumentRun(g);
+   for(const k of checks){
+     lines.add(k);
+     if(/^(?:Prove|Compute|Similarly)\b/i.test(plan.lines[k].trimStart()))
+       requests.push([String(plan.numbers[k]),prior?.steps.get(k-begin)])
+   }
+ }
+ return {lines,skip,requests}
+}
+// Search lanes and the proof writer target a single goal. Prerequisite
+// deductions run only inside the worker, with the same search settings.
+// Prefer checked operations, which the kernel replays in the current scope.
+function includeArgumentContext(layout,claim,message,context=earlierArguments(layout,claim,layout.plan.lines.length)){
+ const {lines,skip,requests}=context;
+ const numbers=layout.plan.numbers;
+ if(skip.length||message.deferProofLines?.length){
+   const deferred=new Set(message.deferProofLines);
+   for(const k of lines)deferred.delete(String(numbers[k]));
+   for(const k of skip)deferred.add(String(numbers[k]));
+   message.deferProofLines=[...deferred]
+ }
+ if(requests.length&&message.searchLines?.length)
+   message.argumentSearchLines=requests.map(([n])=>n);
+ for(const [n,steps] of requests)if(steps&&!message.structureReplay?.[n])
+   (message.replayLines??={})[n]??=steps
+}
+// Remember derivations, never a conclusion to inject as evidence. Capture
+// these before a focused check hides the other arguments' display rows.
+function argumentRun(g){
+ const run=argumentRuns.get(g);
+ if(run?.kernel===sources&&run.imports===importSet&&run.boolean===active.boolean)return run
+}
+function rememberArgumentRuns(layout,rows){
+ const {plan}=layout;
+ for(const {g,begin,checks} of plan.blocks){
+   if(g.argumentHead==null||!verifiedResult(rows[begin])||!completeArgument(g))continue;
+   const steps=new Map();
+   for(const k of checks){
+     const row=rows[k];
+     if(verifiedResult(row)&&row.checkedSteps?.length)steps.set(k-begin,row.checkedSteps)
+   }
+   argumentRuns.set(g,{kernel:sources,imports:importSet,boolean:active.boolean,steps,uses:rows[begin].uses||[]})
+ }
+}
+// Visible for search does not mean used. Invalidate a check for actual
+// kernel dependencies and written references, including indirect ones.
 const argumentHeadings=new WeakMap();
-function citedArguments(layout,focus,end,selected){
- const {meta,plan,units}=layout,lines=new Set(),groups=[];
+function argumentDependencies(layout,group,uses){
+ const {meta,plan}=layout,groups=new Set();
  let headings=argumentHeadings.get(layout);
  if(!headings){
    headings=new Map();
@@ -78,25 +139,33 @@ function citedArguments(layout,focus,end,selected){
      if(meta[block.g.argumentHead]?.cmd==='proof'&&block.g.closed)
        headings.set(String(plan.numbers[block.begin]),block)
    }
+   // After State, the worker can attribute support to the theorem
+   // established by the argument instead of its original address.
+   for(const unit of layout.units)if(unit.linkedArguments?.size===1){
+     const [head]=unit.linkedArguments;
+     const block=headings.get(String(meta[head].n));
+     if(block)headings.set(String(plan.numbers[unit.head]),block)
+   }
    argumentHeadings.set(layout,headings)
  }
- if(headings.size){
-   const pending=new Set(focus.at);
-   for(const i of selected||[])for(const k of units[i].at)pending.add(k);
-   for(const k of pending)if(k<end)localReferences(plan.lines[k],n=>{
-     const block=headings.get(n);
-     if(block&&block.checks.at(-1)<k&&!lines.has(block.begin)&&
-        meta[block.g.argumentHead].root===meta[focus.claim].root){
-       groups.push(block.g);
-       lines.add(block.begin);
-       for(const j of block.checks){lines.add(j);pending.add(j)}
-     }
+ if(!headings.size)return [];
+ function collect(g,numbers){
+   const own=plan.map[g.start]?.block;
+   if(!own)return;
+   const visit=n=>{
+     const block=headings.get(String(n));
+     if(block&&block.checks.at(-1)<own.begin&&meta[block.g.argumentHead].root===meta[group.argumentHead].root)
+       groups.add(block.g);
      return '@'+n
-   })
+   };
+   for(const n of numbers||[])visit(n);
+   for(const k of own.checks)localReferences(plan.lines[k],visit)
  }
- return {lines,groups}
+ collect(group,uses);
+ for(const g of groups)collect(g,argumentRun(g)?.uses)
+ return [...groups]
 }
-function otherProofLines(layout,focus,end,selected,needed=citedArguments(layout,focus,end,selected).lines){
+function otherProofLines(layout,focus,end,selected,needed=earlierArguments(layout,focus.claim,end).lines){
  const lines=[];
  for(const u of layout.units){
    if(u===focus||selected?.has(u.index))continue;
@@ -154,7 +223,7 @@ function requestedDeductions(plan,indices){
    .map(k=>String(plan.numbers[k]))
 }
 // An argument can share a checking unit with a linked theorem. Confirm
-// may search only the deductions the author requested in this argument.
+// counts only the deductions the author requested in this argument.
 function scopeArgumentRequest(task,force){
  const plan=task.layout.plan;
  const block=plan.blocks.find(b=>b.g.argumentHead===force.argumentHead);
@@ -167,25 +236,24 @@ function scopeFocusedCheck(task,message,plan){
  const unit=task.layout.units.find(u=>u.claim===task.focusClaim);
  const allowed=new Set(unit.at.map(k=>String(task.layout.plan.numbers[k])));
  message.searchLines=(message.searchLines||[]).filter(n=>allowed.has(n));
- // Only the requested proof can search. A cited argument may replay
- // saved deductions, checked again against its own premises.
- const replayable=new Set(allowed);
- if(!task.local){
-   const needed=citedArguments(task.layout,unit,plan.lines.length,task.prefixEdits).lines;
-   message.deferProofLines=otherProofLines(task.layout,unit,plan.lines.length,task.prefixEdits,needed);
-   for(const k of needed){
-     const n=String(plan.numbers[k]),recipe=task.opening?.replays?.[n];
-     replayable.add(n);
-     if(recipe)(message.structureReplay??={})[n]=recipe
-   }
- }
- for(const n of Object.keys(message.replayLines||{}))if(!replayable.has(n))delete message.replayLines[n];
  if(task.argumentRequest){
    message.searchLines=task.argumentRequest.searchLines.filter(n=>allowed.has(n));
    message.retry=message.seconds>0&&message.searchLines.length>0
  }else if(task.manual&&!task.plan){
    message.searchLines=requestedDeductions(task.layout.plan,unit.at)
  }
+ if(!task.local){
+   const claim=task.argumentRequest?.argumentHead??unit.claim;
+   const context=earlierArguments(task.layout,claim,plan.lines.length);
+   message.deferProofLines=otherProofLines(task.layout,unit,plan.lines.length,task.prefixEdits,context.lines);
+   for(const [n] of context.requests){
+     allowed.add(n);
+     const recipe=task.opening?.replays?.[n];
+     if(recipe)(message.structureReplay??={})[n]=recipe
+   }
+   if(!task.single)includeArgumentContext(task.layout,claim,message,context)
+ }
+ for(const n of Object.keys(message.replayLines||{}))if(!allowed.has(n))delete message.replayLines[n];
 }
 // Cache just the presentation for this edit. The verifier still works
 // from the last checked snapshot and its own dependency graph.

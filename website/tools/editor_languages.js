@@ -182,12 +182,13 @@ function languageTranslation(doc,group=null){
        if(!await readRequestedProofs(meta,groups,current)||!current()){finish();return}
      }
      const plan=checkingPlan({meta,languageGroup});
-     let deferProofLines;
+     const proofContext={};
      if(group){
        const layout=localLayout(meta,plan);
        const unit=proofAtLine(layout,focus);
        if(!unit)return fail('Reopen the proof to refresh its location.');
-       deferProofLines=otherProofLines(layout,unit,plan.lines.length)
+       proofContext.deferProofLines=otherProofLines(layout,unit,plan.lines.length);
+       includeArgumentContext(layout,unit.claim,proofContext)
      }
      try{task=inPage?pageEngine():workerEngine()}catch{task=pageEngine()}
      task.onerror=task.onmessageerror=()=>fail();
@@ -200,7 +201,7 @@ function languageTranslation(doc,group=null){
            task.postMessage({id:'languages',pythonReplay:true,boolean:active.boolean,seconds:0,
              searchLines:[],remembered:Array.from(proofMemory().recipes,([key,item])=>[key,item.value]),
              ...structureScanOptions(plan),...searchFilters(),searchEngine:selectedSearchEngine(),
-             lines:plan.lines,numbers:plan.numbers,imports:importPayload,deferProofLines})
+             lines:plan.lines,numbers:plan.numbers,imports:importPayload,...proofContext})
          }catch(error){finish(error)}
          return
        }

@@ -230,6 +230,16 @@ class ExplicitAssumptions(TestCase):
                     if expected:
                         self.assertEqual(checked['rows'][-1]['value'], expected)
 
+    def test_support_survives_a_trailing_proof_link(self):
+        # The proof link has no output. It must not erase the input of
+        # the theorem proof that just used the earlier argument.
+        lines = ['Theory Test', 'Proof ', EMPTY, ZERO, 'QED', 'Theorem [:]',
+                 'Proof !checking @3', 'Conclude Truth', 'QED', 'Proof of @3 by @4']
+        numbers = ['1', '2', '2.1', '2.2', '2.3', '3', '4', '4.1', '4.2', '5']
+        for engine in self.engines():
+            checked = self.check(engine, lines, numbers=numbers)
+            self.assertEqual(checked['rows'][5]['uses'], ['2'])
+
     def test_written_proofs_publish_and_import(self):
         source = ('// @displays v1 {"writer":"leo","enabled":true,"entries":[]}\n'
                   'Theory 1 (R).\nFormulators 1.1. a, P(), Q().\nAxiom 1.2. P(a).\n'

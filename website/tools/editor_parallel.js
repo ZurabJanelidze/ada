@@ -190,7 +190,9 @@ function probePlan(b,job){
      plan.lines[k]='Introduce '+plan.lines[k].slice('Introduce !claim '.length)
    }
  }
- return {plan,at,...searchScope(b.snapshot.layout,claim,b.snapshot)}
+ const packet={...searchScope(b.snapshot.layout,claim,b.snapshot),searchLines:[String(plan.numbers[at])]};
+ includeArgumentContext({meta:rows,plan},claim,packet);
+ return {plan,at,packet}
 }
 // A proposal is editable text. Only the lead can establish that it works.
 // Render it against the current numbering, even when helpers finish out of
@@ -239,7 +241,7 @@ function sendSearchProbe(b,slot){
  try{
    const probe=probePlan(b,job);
    if(probe){
-     const {plan,at,provisionalLines,deferProofLines}=probe;
+     const {plan,at,packet}=probe;
      job.number=String(plan.numbers[at]);
      const previous=slot.previous;
      job.id='parallel-'+slot.id+'-'+job.index;
@@ -248,8 +250,7 @@ function sendSearchProbe(b,slot){
      const seconds=probeSeconds(job.target,remaining);
      slot.worker.postMessage({id:job.id,previous,...(!previous?{imports:importPayload}:{}),
        boolean:b.boolean,searchEngine:job.engine,seconds,watchSearch:true,batchPartial:true,
-       cut:0,lines:plan.lines,numbers:plan.numbers,probeAt:at,provisionalLines,deferProofLines,
-       searchLines:[String(plan.numbers[at])]});
+       cut:0,lines:plan.lines,numbers:plan.numbers,probeAt:at,...packet});
      slot.previous=job.id;
      return
    }
