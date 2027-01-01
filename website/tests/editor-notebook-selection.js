@@ -28,9 +28,17 @@ function pointer(name,where,shiftKey=false){
  const target=document.elementFromPoint(where.clientX,where.clientY);
  target.dispatchEvent(new PointerEvent(name,{...where,shiftKey,button:0,buttons:name==='pointerup'?0:1,
    pointerType:'mouse',isPrimary:true,bubbles:true,cancelable:true}))
+ return target
 }
 function drag(a,b){
- pointer('pointerdown',a);pointer('pointermove',b);pointer('pointerup',b)
+ let target=pointer('pointerdown',a);
+ pointer('pointermove',b);
+ const last=pointer('pointerup',b);
+ // Native release sends a click to the nearest common ancestor. Synthetic
+ // PointerEvents alone omit it when the drag spans separate paragraphs.
+ while(!target.contains(last))target=target.parentElement;
+ target.dispatchEvent(new PointerEvent('click',{...b,detail:1,button:0,buttons:0,
+   pointerType:'mouse',isPrimary:true,bubbles:true,cancelable:true}))
 }
 function key(key,shiftKey=false){
  input().dispatchEvent(new KeyboardEvent('keydown',{key,shiftKey,cancelable:true,bubbles:true}))

@@ -525,6 +525,16 @@ class Notebook{
    window.addEventListener('pagehide',commit,capture);
    this.suggestions=new NotebookSuggestions(this,options);
    this.selection=new NotebookSelection(this);
+   // After a drag between two paragraphs the browser sends a click to
+   // their common page. Its gap handler would move the caret or add a
+   // paragraph. A fresh press always starts a new gesture, even if no
+   // click followed the preceding release.
+   pane.addEventListener('pointerdown',()=>{this.dragClick=false},capture);
+   pane.addEventListener('click',e=>{
+     if(!this.dragClick||!e.detail&&!e.clientX&&!e.clientY)return;
+     this.dragClick=false;
+     e.preventDefault();e.stopPropagation()
+   },capture);
    dialog.addEventListener('close',()=>{if(!this.inspecting)this.refresh()},options);
    pane.addEventListener('keydown',event=>this.keys(event),options);
    // A delayed line measurement or pagination must respect scrolling
@@ -944,14 +954,19 @@ class Notebook{
      if(!this.selection.extendClick(r,e))this.point(r,e);
      const edit=this.edit;if(!edit)return;
      const anchor=nbSelection(edit.node)[0];
+     let dragged=false;
      const drag=ev=>{
+       if(ev.pointerId!==e.pointerId)return;
        if(!ev.buttons||this.edit!==edit)return release();
-       if(Math.abs(ev.clientX-e.clientX)+Math.abs(ev.clientY-e.clientY)<3)return;
+       if(!dragged&&Math.abs(ev.clientX-e.clientX)+Math.abs(ev.clientY-e.clientY)<3)return;
+       dragged=true;
        if(this.selection.drag(ev,anchor))return;
        const pos=edit.map.hit(ev.clientX,ev.clientY,true);
        nbSelect(edit.node,anchor,pos);this.paint(true)
      };
-     const release=()=>{
+     const release=ev=>{
+       if(ev&&ev.pointerId!==e.pointerId)return;
+       this.dragClick=dragged&&ev?.type==='pointerup';
        document.removeEventListener('pointermove',drag);
        document.removeEventListener('pointerup',release);
        document.removeEventListener('pointercancel',release);
