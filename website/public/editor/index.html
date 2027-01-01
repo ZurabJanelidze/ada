@@ -3562,6 +3562,7 @@ body.hideStructureBadges :is(.structureBadge,#manuscriptStructure){display:none!
 .nbPaper>.nbHit,.nbPaper>.nbLink{position:absolute;cursor:text;outline:none}
 .nbPaper>.nbLink{cursor:pointer}
 .nbPaper>.nbLink:focus-visible{outline:1px dotted currentColor}
+.nbPaper>.nbSubsectionLink:is(:hover,:focus-visible){background:rgba(48,69,125,.075);border-radius:2px}
 /* The native input accepts composition and accessibility events. The page
    and its caret use the printed glyphs at every zoom level. */
 #languageView .nbType{position:fixed;left:0;top:0;width:1px;height:1px;overflow:hidden;opacity:0;white-space:pre;pointer-events:none;outline:none;font:16px/1 serif}
@@ -211015,11 +211016,15 @@ class Notebook{
      }
      for(const link of page.links){
        const a=el('div','nbLink');nbPosition(a,link);
-       a.title='Go to page '+(link.page+1);a.setAttribute('role','link');a.setAttribute('aria-label',a.title);
+       a.title=link.subsection||'Go to page '+(link.page+1);a.setAttribute('role','link');a.setAttribute('aria-label',a.title);
        a.tabIndex=0;
        // A citation is editable like the surrounding text. Keep navigation
        // on a modified click, leaving the contents and index as normal links.
-       const owner=page.regions.find(r=>r.hit&&link.y>=r.y-.5&&link.y<r.y+r.h-.5);
+       const owner=!link.subsection&&page.regions.find(r=>r.hit&&link.y>=r.y-.5&&link.y<r.y+r.h-.5);
+       if(link.subsection){
+         a.classList.add('nbSubsectionLink');
+         a.onpointerdown=e=>e.preventDefault()
+       }
        // A result's own heading is linked in the printed book. On the
        // editable page it belongs to the text, like the rest of its line.
        const self=owner&&link.reference&&!link.reference.target.prefix&&
@@ -211046,7 +211051,7 @@ class Notebook{
          else if(owner&&e.detail&&!e.ctrlKey&&!e.metaKey)owner.hit.onclick(e);
          else this.scroll(pages[link.page],link.top)
        };
-       a.onkeydown=e=>{if(e.key==='Enter')a.click()};
+       a.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();a.click()}};
        page.element.append(a)
      }
      page.element.onclick=e=>{
@@ -233585,7 +233590,10 @@ function latexDocument(notify=()=>{},forPDF=false,notebook=false,nativeRow=null)
      const heading={Supercluster:'part',Section:'section',Subsection:'subsection'}[row.cluster.kind];
      headingLines.set(i,lines.length);
      const number=nums.heading(row),prefix=number?number+' ':'';
-     if(forPDF)headingLabels.set(lines.length,prefix+headingLabel(row.cluster.title));
+     const parent=heading==='subsection'?row.cursor?.top.clusters?.parent?.index:null;
+     const owner=parent!=null&&rows[parent].root===row.root&&rows[parent].cluster?.kind==='Section'?
+       headingLines.get(parent):undefined;
+     if(forPDF)headingLabels.set(lines.length,{bookmark:prefix+headingLabel(row.cluster.title),owner,number});
      const title=prefix+headingText(row.cluster.title,i,true);
      if(!forPDF&&heading!=='part'&&title.includes('\\adaexpr{'))
        lines.push('\\'+heading+'[{'+title+'}]{\\adaprinttitle{'+title+'}}');
@@ -234083,6 +234091,7 @@ function pdfModel(notify=()=>{},notebook=false){
  if(abstract>=0)model.abstract=rich(lines[abstract+1]);
  const credits=lines.indexOf('\\begin{adaacknowledgements}');
  model.acknowledgements=credits>=0?rich(lines[credits+1]):[];
+ const sectionBlocks=new Map();
  let chapter=0,label='',back=false;
  for(let at=1;at<lines.length;at++){
    const line=lines[at];
@@ -234123,7 +234132,11 @@ function pdfModel(notify=()=>{},notebook=false){
      }
      case 'part':case 'section':case 'subsection':{
        const runs=rich(group()),id=line.slice(i).match(/^\\label\{ada:([^}]+)\}/)?.[1];
-       add(m[1]==='part'?'section':m[1],runs,{id,noToc:!!m[2],bookmark:headingLabels.get(at)});
+       const {bookmark,owner,number}=headingLabels.get(at)||{};
+       add(m[1]==='part'?'section':m[1],runs,{id,noToc:!!m[2],bookmark});
+       const block=blocks.at(-1),section=sectionBlocks.get(owner);
+       if(m[1]==='section'&&!block.noToc)sectionBlocks.set(at,block);
+       if(section&&!block.noToc)(section.subsections??=[]).push({block,number});
        for(const plate of localPlates.get(at)||[])add('localGraph',[],{plate});
        break
      }
@@ -235361,6 +235374,11 @@ function running(p){
    const start=pg,top=y;
    put(rows,x,w,more,id);
    const last=rows.at(-1),base=y-last.ht+last.base;
+   listingEnd(last,x,base,id,number);
+   jump(id,x,start===pg?top:y-last.ht,R-x,start===pg?y-top:last.ht);
+   y+=3.5
+ }
+ function listingEnd(last,x,base,id,number){
    const no=digits(id);
    let to=right(no,R,base,bodySize,'R');
    if(number)to=right(number,to-15,base,bodySize,'R');
@@ -235369,9 +235387,64 @@ function running(p){
      if(paper&&to>begin+10)paper.rule(pg,begin,base-1,to-6,base-1,.68,'#adadad',true);
      if(to>begin+10)pg.ops.push('q .68 G .68 w 1 J [0 4.3] 0 d '+num(begin)+' '+num(H-base+1)+' m '+num(to-6)+' '+num(H-base+1)+' l S Q')
    }
-   jump(id,x,start===pg?top:y-last.ht,R-x,start===pg?y-top:last.ht);
-   y+=3.5
  }
+ // Use the actual subsection runs, including their displayed numbers and
+ // typeset expressions. These entries have no source rows or proof marks.
+ const outlineFolios=[];
+ const outlineSize=10.6,outlineGap=2;
+ function sectionOutline(items){
+   // Align titles and wrapped continuation lines independently of the
+   // width of the printed address. Unnumbered headings keep their text.
+   const numbered=items.every(({block,number})=>number&&!block.runs.manual&&
+     block.runs[0]?.text?.startsWith(number+' '));
+   const indent=numbered?items.reduce((w,item)=>Math.max(w,width('RBold',outlineSize,item.number)),0)+7:0;
+   return items.map(({block:b,number})=>{
+     const runs=indent?[{...b.runs[0],text:b.runs[0].text.slice(number.length+1)},...b.runs.slice(1)]:b.runs;
+     const rows=linesFor(runs,{size:outlineSize,leading:1.24},C-32-indent);
+     return {rows,id:headings.get(b),title:b.bookmark||caption(b),space:height(rows)+outlineGap,
+       number:indent?number:'',x:L+indent}
+   })
+ }
+ function outlineReserve(entries,heading,following){
+   const full=entries.reduce((sum,e)=>sum+e.space,13);
+   // Keep a short list with the section and its opening paragraph. For
+   // multi-page lists leave room for at least the first two entries.
+   if(heading+full+following<=B-T)return full+following;
+   if(heading+full<=B-T)return full;
+   return 8+entries[0].space+(entries[1]?.space||0)
+ }
+ function putOutline(entries){
+   if(paper)paper.scope(null);
+   y+=3;
+   for(const [i,e] of entries.entries()){
+     if(!e.rows.length)continue;
+     need(e.space+(i===entries.length-2?entries[i+1].space:0));
+     let top=y;
+     const link=()=>pg.links.push({id:e.id,x:L,y:top,w:C,h:y-top,subsection:e.title});
+     if(e.number)textAt(e.number,L,y+e.rows[0].base,outlineSize,'RBold',false,navy);
+     put(e.rows,e.x,R-e.x-32,()=>{
+       if(y>top)link();
+       next();top=y
+     },e.id);
+     link();
+     const last=e.rows.at(-1);
+     // Reserve the PDF stream position too, so text selection reads the
+     // page number next to its title even though it is resolved later.
+     outlineFolios.push({page:pg,slot:pg.ops.length,last,base:y-last.ht+last.base,id:e.id,x:e.x});
+     if(!paper)pg.ops.push('');
+     y+=outlineGap
+   }
+   y+=5
+ }
+ function finishOutlines(){
+   for(const {page,slot,last,base,id,x} of outlineFolios){
+     pg=page;
+     const start=pg.ops.length;
+     listingEnd(last,x,base,id,'');
+     if(!paper)pg.ops[slot]=pg.ops.splice(start).join('\n')
+   }
+ }
+
  if(paper&&model.nbLine){
    const b=blocks[0],{pad,style}=bodyLayout(b);
    page(main,'normal',model.nbLine.y);paper.scope(b);
@@ -235403,10 +235476,15 @@ function running(p){
      const rows=linesFor(b.runs,st,C);
      const before=big?11:6;
      const following=blocks[i+1];
-     need(height(rows)+before+(following?.kind==='localGraph'?following.plate.h+85:following?.kind==='subsection'?67:38));
+     const outline=b.subsections&&sectionOutline(b.subsections);
+     const reserve=following?.kind==='localGraph'?following.plate.h+85:following?.kind==='subsection'?67:38;
+     const headingSpace=height(rows)+before;
+     need(headingSpace+(outline?outlineReserve(outline,headingSpace,reserve):reserve));
      if(y>T)y+=before;
-     if(big){section=b.runs;if(!pg.section)pg.section=section}
-     mark(b.id);mark(headings.get(b));put(rows);y+=big?5:4;continue
+     if(big){section=b.runs;if(!pg.section||y<=T+.01)pg.section=section}
+     mark(b.id);mark(headings.get(b));put(rows);y+=big?5:4;
+     if(outline)putOutline(outline);
+     continue
    }
    if(b.kind==='localGraph'){
      need(b.plate.h+78);
@@ -235440,6 +235518,7 @@ function running(p){
    if(!main.length)next()
  }
  if(!main.length)throw Error("Add some text to the document before exporting.");
+ finishOutlines();
  for(const p of main)running(p);
 chapter='';section=null;
 page(front,'cover');
@@ -235769,10 +235848,11 @@ async function notebookPaper(model,tick=async()=>{}){
    const index=new Map(pages.map((p,i)=>[p,i]));
    return pages.map(pg=>{
      const sheet=sheets.get(pg);
-     for(const {x,y,w,h,id} of pg.links){
+     for(const {x,y,w,h,id,subsection} of pg.links){
        const reference=model.nbReferences?.get(id);
        const target=targets.get(reference?.target.n??id);
-       if(target||reference)sheet.links.push({x,y,w,h,reference,page:target&&index.get(target.pg),top:target?.y})
+       if(target||reference)sheet.links.push({x,y,w,h,reference,page:target&&index.get(target.pg),top:target?.y,
+         subsection:subsection&&target?subsection+' · page '+target.pg.folio:undefined})
      }
      return sheet
    })

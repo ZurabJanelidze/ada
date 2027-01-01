@@ -196,10 +196,11 @@ async function notebookPaper(model,tick=async()=>{}){
    const index=new Map(pages.map((p,i)=>[p,i]));
    return pages.map(pg=>{
      const sheet=sheets.get(pg);
-     for(const {x,y,w,h,id} of pg.links){
+     for(const {x,y,w,h,id,subsection} of pg.links){
        const reference=model.nbReferences?.get(id);
        const target=targets.get(reference?.target.n??id);
-       if(target||reference)sheet.links.push({x,y,w,h,reference,page:target&&index.get(target.pg),top:target?.y})
+       if(target||reference)sheet.links.push({x,y,w,h,reference,page:target&&index.get(target.pg),top:target?.y,
+         subsection:subsection&&target?subsection+' · page '+target.pg.folio:undefined})
      }
      return sheet
    })

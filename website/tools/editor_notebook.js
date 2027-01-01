@@ -861,11 +861,15 @@ class Notebook{
      }
      for(const link of page.links){
        const a=el('div','nbLink');nbPosition(a,link);
-       a.title='Go to page '+(link.page+1);a.setAttribute('role','link');a.setAttribute('aria-label',a.title);
+       a.title=link.subsection||'Go to page '+(link.page+1);a.setAttribute('role','link');a.setAttribute('aria-label',a.title);
        a.tabIndex=0;
        // A citation is editable like the surrounding text. Keep navigation
        // on a modified click, leaving the contents and index as normal links.
-       const owner=page.regions.find(r=>r.hit&&link.y>=r.y-.5&&link.y<r.y+r.h-.5);
+       const owner=!link.subsection&&page.regions.find(r=>r.hit&&link.y>=r.y-.5&&link.y<r.y+r.h-.5);
+       if(link.subsection){
+         a.classList.add('nbSubsectionLink');
+         a.onpointerdown=e=>e.preventDefault()
+       }
        // A result's own heading is linked in the printed book. On the
        // editable page it belongs to the text, like the rest of its line.
        const self=owner&&link.reference&&!link.reference.target.prefix&&
@@ -892,7 +896,7 @@ class Notebook{
          else if(owner&&e.detail&&!e.ctrlKey&&!e.metaKey)owner.hit.onclick(e);
          else this.scroll(pages[link.page],link.top)
        };
-       a.onkeydown=e=>{if(e.key==='Enter')a.click()};
+       a.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();a.click()}};
        page.element.append(a)
      }
      page.element.onclick=e=>{

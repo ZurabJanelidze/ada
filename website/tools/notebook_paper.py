@@ -99,6 +99,30 @@ def paper_patch(html, once):
   if(paper)return paper.rule(pg,L,at,R,at,.45,'#b9b6c7');""")
     change('     const begin=x+last.w+6;',"""     const begin=x+last.w+6;
      if(paper&&to>begin+10)paper.rule(pg,begin,base-1,to-6,base-1,.68,'#adadad',true);""")
+    # Share the cover's dotted leaders and folio alignment. The local
+    # contents point forward, so fill the page numbers after pagination.
+    footer = '''   jump(id,x,start===pg?top:y-last.ht,R-x,start===pg?y-top:last.ht);
+   y+=3.5
+ }'''
+    contents = Path(__file__).with_name('section_contents.js').read_text(encoding='utf-8')
+    change(footer, ' }\n' + contents)
+    change('   const no=digits(id);', '   listingEnd(last,x,base,id,number);\n' + footer + '''
+ function listingEnd(last,x,base,id,number){
+   const no=digits(id);''')
+    change("     need(height(rows)+before+(following?.kind==='localGraph'?following.plate.h+85:following?.kind==='subsection'?67:38));",
+           """     const outline=b.subsections&&sectionOutline(b.subsections);
+     const reserve=following?.kind==='localGraph'?following.plate.h+85:following?.kind==='subsection'?67:38;
+     const headingSpace=height(rows)+before;
+     need(headingSpace+(outline?outlineReserve(outline,headingSpace,reserve):reserve));""")
+    # An opening moved to a fresh page inherits the previous running head
+    # until we know which section starts the page.
+    change("if(!pg.section)pg.section=section", "if(!pg.section||y<=T+.01)pg.section=section")
+    change("     mark(b.id);mark(headings.get(b));put(rows);y+=big?5:4;continue",
+           """     mark(b.id);mark(headings.get(b));put(rows);y+=big?5:4;
+     if(outline)putOutline(outline);
+     continue""")
+    change(" for(const p of main)running(p);",
+           " finishOutlines();\n for(const p of main)running(p);")
 
     # A literal command in Raw mode is editable text, not the imprint.
     change("if(!literal&&s.includes('[ADA]'))", "if(!literal&&font!=='NbRaw'&&font!=='NbFormula'&&s.includes('[ADA]'))")

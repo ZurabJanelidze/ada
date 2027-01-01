@@ -13,6 +13,7 @@
 .nbPaper>.nbHit,.nbPaper>.nbLink{position:absolute;cursor:text;outline:none}
 .nbPaper>.nbLink{cursor:pointer}
 .nbPaper>.nbLink:focus-visible{outline:1px dotted currentColor}
+.nbPaper>.nbSubsectionLink:is(:hover,:focus-visible){background:rgba(48,69,125,.075);border-radius:2px}
 /* The native input accepts composition and accessibility events. The page
    and its caret use the printed glyphs at every zoom level. */
 #languageView .nbType{position:fixed;left:0;top:0;width:1px;height:1px;overflow:hidden;opacity:0;white-space:pre;pointer-events:none;outline:none;font:16px/1 serif}

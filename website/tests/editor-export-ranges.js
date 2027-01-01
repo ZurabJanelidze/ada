@@ -57,16 +57,24 @@ assert(tex.includes('\\textit{Inside proof.}'),'Changed proof heading');
 const {PDFDocument,PDFName}=window.PDFLib;
 const pdf=await PDFDocument.load(await (await download('pdf')).arrayBuffer());
 const entry=(node,key)=>node.lookup(PDFName.of(key));
-const bookmarks=[];
+const bookmarks=[],subsectionTargets=[];
 function walk(root){
   for(let node=entry(root,'First');node;node=entry(node,'Next')){
-    bookmarks.push(entry(node,'Title').decodeText());
+    const title=entry(node,'Title').decodeText();
+    bookmarks.push(title);
+    if(expected.includes(title))subsectionTargets.push(String(entry(node,'Dest')));
     walk(node)
   }
 }
 walk(entry(pdf.catalog,'Outlines'));
 const actual=bookmarks.filter(s=>/Equality|One |Notes|Inside proof|When is/.test(s));
 assert(JSON.stringify(actual)===JSON.stringify(expected),'PDF bookmarks '+JSON.stringify(bookmarks));
+// Each generated link should land on the exact heading, including when
+// several subsections share a page or a title contains a formula.
+const destinations=pdf.getPages().flatMap(page=>
+  (page.node.Annots()?.asArray()||[]).map(ref=>String(entry(pdf.context.lookup(ref),'Dest'))));
+for(const [i,target] of subsectionTargets.entries())
+  assert(destinations.filter(d=>d===target).length===1,'Missing or repeated contents link '+expected[i]);
 if(!publication){
   const node=find('.cm-content'),editor=node.cmView?.view||node.cmView?.rootView?.view||node.cmTile?.root?.view;
   assert(editor.state.doc.toString()===text,'Export edited the manuscript')

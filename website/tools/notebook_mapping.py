@@ -179,6 +179,21 @@ def mapping_patch(html, once):
      }
      blocks.push(block)
    }''')
+    # The outline already knows about End Section, proof parts and theory
+    # boundaries. Bind a subsection to its actual parent, never to its title.
+    html = once(html, '     if(forPDF)headingLabels.set(lines.length,prefix+headingLabel(row.cluster.title));',
+                '''     const parent=heading==='subsection'?row.cursor?.top.clusters?.parent?.index:null;
+     const owner=parent!=null&&rows[parent].root===row.root&&rows[parent].cluster?.kind==='Section'?
+       headingLines.get(parent):undefined;
+     if(forPDF)headingLabels.set(lines.length,{bookmark:prefix+headingLabel(row.cluster.title),owner,number});''')
+    html = once(html, " let chapter=0,label='',back=false;",
+                " const sectionBlocks=new Map();\n let chapter=0,label='',back=false;")
+    html = once(html, "       add(m[1]==='part'?'section':m[1],runs,{id,noToc:!!m[2],bookmark:headingLabels.get(at)});",
+                """       const {bookmark,owner,number}=headingLabels.get(at)||{};
+       add(m[1]==='part'?'section':m[1],runs,{id,noToc:!!m[2],bookmark});
+       const block=blocks.at(-1),section=sectionBlocks.get(owner);
+       if(m[1]==='section'&&!block.noToc)sectionBlocks.set(at,block);
+       if(section&&!block.noToc)(section.subsections??=[]).push({block,number});""")
     # Typing in a long book first composes only the changed paragraph.
     # Numbering, proof scope and the vocabulary still use the complete rows.
     html = once(html, ' const options=active.displays.localGraphs;', """ if(notebook?.line!=null){
