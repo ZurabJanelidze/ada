@@ -13,9 +13,18 @@ function reader(asset){
   return raw=>ctx.readPublication({raw,ancestors:[]},ctx.ADAEditorModules)
 }
 const display=reader('reader-display'),verify=reader('reader-model');
+const wordingKey=runInNewContext(readFileSync(new URL('../tools/writer_profiles.js',import.meta.url),'utf8')+'\nleoWordingKey');
 function file(source,options={}){
   const displays={enabled:true,templateSyntax:'latex',entries:[],logicConvention:1,...options};
   return '// @displays v1 '+JSON.stringify(displays)+'\nTheory 1 (Logic).\n'+source
+}
+// In these examples the last theorem has a classic command proof. Its
+// exact text selects that grammar independently of any confirmation hint.
+function classicFile(source,options){
+  if(options.writer!=='leo')return file(source,options);
+  const raw=source.slice(source.lastIndexOf('\nTheorem ')+1);
+  assert.ok(raw.startsWith('Theorem ')&&raw.endsWith('QED.'));
+  return file(source,{...options,commandProofs:[wordingKey({raw})]})
 }
 const strip=s=>s.replace(/\\(?:,|left|right)|[{}\s]/g,'')
   .replaceAll('\\Rightarrow','⇒').replaceAll('\\Leftrightarrow','⇔')
@@ -278,29 +287,47 @@ function proofHint(source,confirmed){
   for(const line of lines)for(const c of (line+'\n').split(''))sum=Math.imul(sum,33)^c.charCodeAt(0);
   return {source:lines.length.toString(36)+'.'+(sum>>>0).toString(36),confirmed}
 }
-test('character choice changes proof phrases independently of manuscript and checker',async()=>{
+test('character choice changes classic proof phrases independently of manuscript and checker',async()=>{
   const source=['# Assume the theorem. Conclude by citation.',
     'Theorem 1.1. For any x, if P(x) then P(x).','Assume P(x). Conclude P(x). QED.'].join('\n');
   const original=await verify(file(source));
   for(const [writer,phrase] of [['leo','Suppose that '],['jake','Suppose '],['tess','Supposons que ']]){
-    const saved=file(source,{writer});
-    const prose=writerText(await display(saved));
+    const saved=classicFile(source,{writer});
+    const book=await display(saved),prose=writerText(book);
     assert.ok(prose.includes(phrase),prose);
     assert.match(prose,/Assume the theorem\. Conclude by citation\./);
-    assert.equal(JSON.stringify((await display(saved)).verification),JSON.stringify(original.verification));
+    for(const model of [book,await verify(saved)])
+      assert.equal(JSON.stringify(model.verification),JSON.stringify(original.verification));
   }
 });
-test('Leo removes only a confirmed, unmarked, exact closing recap',async()=>{
+test('Leo removes only a confirmed, unmarked, exact closing recap in a classic proof',async()=>{
   const source=['Theorem 1.1. For any x, if P(x) then P(x).',
     'Let x be such that P(x). Conclude P(x). We have shown that for any x, if P(x) then P(x). QED.'].join('\n');
   const options={writer:'leo',writerProofs:proofHint(source,['1.1'])};
-  const prose=writerText(await display(file(source,options)));
-  assert.doesNotMatch(prose,/This shows that/);
+  const prose=writerText(await display(classicFile(source,options)));
+  assert.doesNotMatch(prose,/This shows that|We have shown/);
   assert.match(prose,/Thus .*QED/);
   for(const altered of [source.replace('Conclude P','Conclude  P'),source.replace('We have','[1.1.3] We have')])
-    assert.match(writerText(await display(file(altered,options))),/This shows that/);
+    assert.match(writerText(await display(classicFile(altered,options))),/This shows that/);
   const different=source.replace('then P(x). QED','then Q(x). QED');
-  assert.match(writerText(await display(file(different,{...options,writerProofs:proofHint(different,['1.1'])}))),/This shows that/)
+  assert.match(writerText(await display(classicFile(different,{...options,writerProofs:proofHint(different,['1.1'])}))),/This shows that/)
+});
+test('Leo keeps an authored conclusion at its written depth, even with a stale classic proof key',async()=>{
+  const claim='for any x, if P(x) then P(x)';
+  const source='Theorem 1.1. For any x, if P(x) then P(x).\n'+
+    'Let x be such that P(x). Conclude P(x). We have shown that '+claim+'. QED.';
+  const options={writer:'leo',writerProofs:proofHint(source,['1.1'])};
+  const classic=await verify(classicFile(source,options));
+  assert.ok(classic.verification.lines.includes('QED !shown '+claim));
+  const reference=await verify(file(source,{writer:'leo'}));
+  assert.ok(reference.verification.lines.includes('Conclude '+claim));
+  const stale=wordingKey({raw:source.replace('Conclude P','Conclude  P')});
+  for(const raw of [file(source,options),file(source,{...options,commandProofs:[stale]})]){
+    const book=await display(raw);
+    assert.ok(writerText(book).includes('We have shown that '+claim+'.'));
+    for(const model of [book,await verify(raw)])
+      assert.equal(JSON.stringify(model.verification),JSON.stringify(reference.verification));
+  }
 });
 test('Leo preserves citation identity and only abbreviates a matching witness',async()=>{
   const source=['Theorem 1.1. For any X(), if (there exists x such that X(x)) then (there exists x such that X(x)).',
@@ -389,7 +416,7 @@ test('Leo keeps cases in one paragraph and only elides recaps of matching visibl
     'Theorem 1.1. If P(a) or Q(a) then R(a).',
     'Assume P(a). Conclude R(a). We have shown that if P(a) then R(a). '+
     'Assume Q(a). Conclude R(a). We have shown that if Q(a) then R(a). Conclude R(a). QED.'].join('\n');
-  const read=async text=>writerText(await display(file(text,{writer:'leo',writerProofs:proofHint(text,['1.1'])})));
+  const read=async text=>writerText(await display(classicFile(text,{writer:'leo',writerProofs:proofHint(text,['1.1'])})));
   const prose=await read(source);
   assert.match(prose,/We have shown that if P\(a\) then R\(a\)\./);
   assert.match(prose,/Thus R\(a\)\. For the next case, suppose that Q\(a\)\./);
@@ -402,7 +429,7 @@ test('Leo retains the first conclusion of a nested proof and drops its exact res
   const source=['Theorem 1.1. If P(a) then (Q(a) is false).',
     'Assume P(a). Assume Q(a). Conclude contradiction. We have shown Q(a) is false. '+
     'We have shown that if P(a) then Q(a) is false. QED.'].join('\n');
-  const prose=writerText(await display(file(source,{writer:'leo',writerProofs:proofHint(source,['1.1'])})));
+  const prose=writerText(await display(classicFile(source,{writer:'leo',writerProofs:proofHint(source,['1.1'])})));
   assert.doesNotMatch(prose,/This shows that|Hence if P/);
   assert.match(prose,/contradiction\. Hence .+\. QED/)
 });
@@ -465,7 +492,7 @@ test('Leo inherits implicit inputs from the statement at both ends of a proof',a
   const argument='[1.1.2] Assume (F(a) implies G(b)) and (G(b) implies F(a)). Conclude G(b) iff F(a).';
   const recap='We have shown that for any '+names+', we have (((F(a) implies G(b)) and (G(b) implies F(a))) implies (G(b) iff F(a))). QED.';
   const read=async(source,writer='leo')=>{
-    const raw=file(source,{writer}),book=await display(raw);
+    const raw=classicFile(source,{writer}),book=await display(raw);
     assert.equal(JSON.stringify(book.verification),JSON.stringify((await verify(raw)).verification));
     return content(book,'proof')
   };
@@ -473,7 +500,7 @@ test('Leo inherits implicit inputs from the statement at both ends of a proof',a
     const source=claim+'\n'+[opening,argument,recap].join(separator);
     const proof=(await read(source)).join('');
     assert.match(proof,/^\(Assumption1\)Supposethat/);
-    const book=await display(file(source,{writer:'leo'}));
+    const book=await display(classicFile(source,{writer:'leo'}));
     assert.equal(Array.from(book.blocks).flatMap(b=>b.runs||[]).filter(r=>r.leoStart).length,1);
     assert.match(proof,/Hencethefollowingalwaysholds:/);
     assert.doesNotMatch(proof,/bearbitrary|forany|F\(\)|G\(\)/i);
@@ -506,7 +533,7 @@ test('Leo closes nested arguments without repeating the visible derivation',asyn
     'We have shown that for any p, q, we have (p = q iff for any P(), we have (P(p) iff P(q))). QED.'
   ].join('\n');
   const read=async(text,writer='leo',confirmed=true)=>{
-    const raw=file(text,{writer,renderAll:true,writerProofs:proofHint(text,confirmed?['1.2']:[])});
+    const raw=classicFile(text,{writer,renderAll:true,writerProofs:proofHint(text,confirmed?['1.2']:[])});
     const book=await display(raw);
     assert.equal(JSON.stringify(book.verification),JSON.stringify((await verify(raw)).verification));
     return content(book,'proof').join('')
@@ -676,7 +703,7 @@ for(const renderAll of [true,false])test('Leo removes only boundary parentheses 
 });
 
 test('a labelled or colon-introduced formula keeps its space and loses only its outer delimiters',async()=>{
-  const raw=file(['Theorem 1.1. P(a).',
+  const raw=classicFile(['Theorem 1.1. P(a).',
     'Assume P(x) is false. Conclude P(x). We have shown: (if P(x) is false then P(x)).',
     'Now let (¬(P(p)) ⇒ Q(q)). Conclude P(a). QED.'
   ].join('\n'),{writer:'leo',renderAll:true,groupedConjunction:true});
@@ -686,6 +713,20 @@ test('a labelled or colon-introduced formula keeps its space and loses only its 
   assert.ok(proof.includes('Now let \\neg P(p)\\Rightarrow Q(q).'),proof)
 });
 
+test('Leo preserves authored wording after a colon and checks it like an explicit conclusion',async()=>{
+  const source='Theorem 1.1. P(a).\nAssume P(x) is false. Conclude P(x). '+
+    'We have shown: (if P(x) is false then P(x)). Conclude P(a). QED.';
+  const options={writer:'leo',renderAll:true,groupedConjunction:true};
+  const authored=file(source,options),command=file(source.replace('We have shown:','Conclude:'),options);
+  const prose=await display(authored),written=await display(command);
+  assert.ok(writerText(prose).includes('We have shown: (\\textrm{if }P(x)\\textrm{ is false then }P(x)).'));
+  assert.ok(writerText(written).includes('Conclude: \\neg P(x)\\Rightarrow P(x).'));
+  for(const [raw,book] of [[authored,prose],[command,written]])
+    assert.equal(JSON.stringify(book.verification),JSON.stringify((await verify(raw)).verification));
+  for(const key of ['lines','numbers'])
+    assert.deepEqual(Array.from(prose.verification[key]),Array.from(written.verification[key]));
+});
+
 test('authored notation survives legacy writer settings without changing checker input',async()=>{
   // This is a saved .ada fixture. Positions include the Theory line.
   const statement='Theorem 1.1. P(x) ∨ Q(x).';
@@ -693,8 +734,7 @@ test('authored notation survives legacy writer settings without changing checker
   const generated='Theorem 1.3. P(x) ∨ Q(x).';
   const source=[statement,nested,generated].join('\n');
   const pos='Theory 1 (Logic).\n'.length;
-  const spelling=runInNewContext(readFileSync(new URL('../tools/writer_profiles.js',import.meta.url),'utf8')+'\nleoWordingKey');
-  const leoAuthored={[pos]:'notation:'+spelling({raw:statement}),[pos+statement.length+1]:spelling({raw:nested})};
+  const leoAuthored={[pos]:'notation:'+wordingKey({raw:statement}),[pos+statement.length+1]:wordingKey({raw:nested})};
   for(const profile of [{writer:'leo'},{logicConvention:1},{logicConvention:2},{logicConvention:3}]){
     const options={...profile,renderAll:true},plain=file(source,options);
     const marked=file(source,{...options,leoAuthored}),model=await display(marked);
