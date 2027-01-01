@@ -409,7 +409,7 @@
       sections.push(s);
       return s;
     };
-    let current,entry,chapter,front=true;
+    let current,entry,chapter,front=true,sectionCount=0;
     for(const original of blocks){
       const block=captionBlock(original,captions,verification.imports?.length);
       const {kind,runs}=block;
@@ -426,6 +426,9 @@
         continue
       }
       if(kind==='section'){
+        // Count only manuscript headings, excluding the navigation overview
+        // and the alphabetical headings in the print index.
+        sectionCount++;
         current=section(block.bookmark||plain(runs),runs);
         entry=null;
         continue
@@ -554,7 +557,7 @@
         }
       }
     }
-    return {sections,entries,target,steps,anchors,excerpts,redirects,leo:displays?.writer==='leo'}
+    return {sections,sectionCount,entries,target,steps,anchors,excerpts,redirects,leo:displays?.writer==='leo'}
   }
 
   // The published layout supplies the typeset sentences and references.
@@ -788,7 +791,7 @@
     const {external={},blocks}=model,cover=item.cover||model.cover;
     const claims=new Set(model.verification.claims.map(c=>c.stamp));
     const structure=structureIndex(model,item.structureLines,item.saturationVersion===60);
-    const {sections,entries,target,steps,anchors,excerpts,redirects,leo}=indexManuscript(model,claims,structure,item.raw);
+    const {sections,sectionCount,entries,target,steps,anchors,excerpts,redirects,leo}=indexManuscript(model,claims,structure,item.raw);
     function sourceExcerpt(text,lines,first){
       if(!excerpts.size)return {text,lines};
       const shown=[],grades=[];
@@ -1296,9 +1299,7 @@
       abstract.innerHTML=summary.split(/(\$[^$\n]+\$)/g).map((s,i)=>i%2?math(s.slice(1,-1)):brandedText(s)).join('')
     }
     status.classList.add('edition-counts');
-    // Introductory prose has its own navigation tab. Count the manuscript's
-    // section headings when present, keeping the fallback for unsectioned works.
-    status.dataset.sections=blocks.filter(b=>b.kind==='section'&&!b.plate).length||sections.length;
+    status.dataset.sections=sectionCount||sections.length;
     const readResults=()=>window.adaEditionStats.reader(status,item.proofStats,model.counts,item.kernel);
     let results=readResults();
     // The publication service supplies local source stamps. Older responses

@@ -15,7 +15,7 @@ if(!nested&&!short&&!formal){
 const raw=formal?[
   '// @displays v1 {"writer":"leo","entries":[],"enabled":true}',
   'Theory (Cases).','# Introductory note.','Section (Results).','Subsection (Cases 2–4).',
-  'Theorem A1.1. Truth.','Assume nothing. Conclude nothing by citation. QED.',
+  'Theorem (truth) A1.1. Truth.','Assume nothing. Conclude nothing by citation. QED.',
   'End Subsection.','Theorem A.1. Truth.'
 ].join('\n'):[
   '// @displays v1 '+JSON.stringify(settings),
@@ -67,7 +67,8 @@ const checkBadges=(all,section)=>{
 };
 if(formal){
   assert(document.querySelectorAll('#theory-contents .sideGroup').length===2,'Missing introduction or section');
-  assert(document.getElementById('reading-status').dataset.sections==='1','Introduction counted as a formal section');
+  assert(model.blocks.some(b=>b.kind==='chapter'&&!b.label&&!b.plate),'Missing index fixture');
+  assert(document.getElementById('reading-status').dataset.sections==='1','Introduction or index counted as a section');
   document.querySelector('#theory-contents a[href="#s2"]').click();
   await until(()=>document.getElementById('item-1.1'));
   // Keep numbers written by the author. The unfinished theorem after End
