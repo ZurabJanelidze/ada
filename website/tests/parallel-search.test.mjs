@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 
-const source=readFileSync(new URL('../tools/editor_parallel.js',import.meta.url),'utf8');
+const checks=readFileSync(new URL('../tools/editor_checks.js',import.meta.url),'utf8');
+const source=checks+'\n'+readFileSync(new URL('../tools/editor_parallel.js',import.meta.url),'utf8');
 const teamwork=readFileSync(new URL('../tools/editor_cooperate.js',import.meta.url),'utf8');
 
 test('searching ahead proves earlier definitions privately and only borrows theorem gaps',()=>{
@@ -14,13 +15,13 @@ test('searching ahead proves earlier definitions privately and only borrows theo
  meta[3].proofGroup={start:4,end:7,closed:true};
  const targets=meta.map((r,original)=>({original,naming:r.cmd==='introduce',compact:true}));
  const env={theoremWords:new Set(['theorem']),checkingPlan:()=>({lines:commands.slice(),numbers:['1','2','3','4','5','5.1','5.2','5.0'],
-   map:[{at:0},{at:1},{at:2},{at:3},{steps:[{at:5}]}]})};
+   blocks:[],map:[{at:0},{at:1},{at:2},{at:3},{steps:[{at:5}]}]})};
  vm.runInNewContext(source,env);
  const layout={meta,plan:env.checkingPlan(),units:meta.map((_,i)=>({claim:i,index:i}))};
  const run=()=>env.probePlan({snapshot:{meta,layout,states:[]},targets},{target:targets[3],index:3});
  const result=run();
  assert.deepEqual(result.plan.lines,['Introduce M(x) = R(x)',commands[1],'Introduce H(t) = M(t)',...commands.slice(3)]);
- assert.deepEqual(Array.from(result.provisionalLines),['2']);
+ assert.deepEqual(Array.from(result.packet.provisionalLines),['2']);
  assert.equal(result.at,5);
  assert.equal(commands[0],'Introduce !claim M(x) = R(x)');
  commands[2]='!citation-error Unknown reference';
@@ -80,7 +81,7 @@ test('a busy helper keeps its engine when moved and takes the new assignment on 
 
 function sameProof(count,assignments){
  const f=fixture(1),{env,workers}=f;
- const plan={numbers:['1','2'],lines:['Theorem','Prove @1']};
+ const plan={numbers:['1','2'],lines:['Theorem','Prove @1'],blocks:[]};
  const task={id:9,revision:1,importSet:1,single:{find:true,i:0},layout:{plan,units:[]}};
  Object.assign(env,{currentProofView:()=>null,count,assignments,running:task,revision:1,importSet:1,active:{},inPage:false,
    setTimeout:()=>1,clearTimeout:()=>{},performance:{now:()=>env.now},now:100,

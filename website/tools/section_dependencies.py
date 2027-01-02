@@ -3,6 +3,27 @@
 from pathlib import Path
 
 
+def search_dispatch(code, once):
+    """Apply the same section-search hook for a full build and its refresh guard."""
+    marker = '                    recipe = propose(A._branch(), request, hints, row, budget, similar=similar, pattern=pattern,'
+    code = once(code, marker, '''                    section = None
+                    if (strict and not hints and not rules and not similar and pattern is None
+                            and not row.get('similarEngine') and hasattr(nearby, 'sections')):
+                        section = _section_search(A, request, nearby.sections, engine,
+                                                  monotonic() + min(.06, budget * .15))
+                        # Allow the selected engine to find a shorter proof.
+                        # Reserve time for replay when we already have one.
+                        budget = (search_deadline - monotonic()) * (.9 if section else 1)
+''' + marker)
+    marker = '                if recipe and automatic and not team:'
+    code = once(code, marker, '''                    if section:
+                        from ada_search import _record, cost
+                        if not recipe or cost(section) < cost(recipe):
+                            recipe = _record(row, None, None, others=[('reuse', 'Extracted theorem', section)])
+''' + marker)
+    return code
+
+
 def install(code, once):
     # This hook exists only in the interactive editor. Keep the publication
     # checker independent of automatic search, including section strategies.
@@ -14,22 +35,7 @@ def install(code, once):
         code = once(code, marker, '''                    if _SECTIONS and frame.refs.extracted:
                         nearby.sections = frame.refs
 ''' + marker)
-        marker = '                    recipe = propose(A._branch(), request, hints, row, budget, similar=similar, pattern=pattern,'
-        code = once(code, marker, '''                    section = None
-                    if (strict and not hints and not rules and not similar and pattern is None
-                            and not row.get('similarEngine') and hasattr(nearby, 'sections')):
-                        section = _section_search(A, request, nearby.sections, engine,
-                                                  monotonic() + min(.06, budget * .15))
-                        # Allow the selected engine to find a shorter proof.
-                        # Reserve time for replay when we already have one.
-                        budget = (search_deadline - monotonic()) * (.9 if section else 1)
-''' + marker)
-        marker = '                if recipe and automatic and not team:'
-        code = once(code, marker, '''                    if section:
-                        from ada_search import _record, cost
-                        if not recipe or cost(section) < cost(recipe):
-                            recipe = _record(row, None, None, others=[('reuse', 'Extracted theorem', section)])
-''' + marker)
+        code = search_dispatch(code, once)
     # A section boundary has no proof row of its own. Walk the steps between
     # events up to the next consumer, including an otherwise empty section's
     # exports present at a child opening. A sibling must never inherit later

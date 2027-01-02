@@ -1,5 +1,5 @@
-// Append a new checked manuscript. Keep the three earlier presentations
-// of the previous proof text pinned to their original public IDs.
+// Append a new proof revision, preserving the public statements and
+// citation addresses of Sets v14 and all preceding public editions.
 import assert from 'node:assert/strict';
 import {readFileSync,writeFileSync} from 'node:fs';
 import {join} from 'node:path';
@@ -8,6 +8,7 @@ import {kernel,version,sha,runPython} from './revision/certify-runtime.mjs?kerne
 import {pythonArchive} from '../worker/python.mjs';
 import {premiseMarker} from '../worker/python-imports.mjs';
 import {replayParent} from '../worker/replay.mjs';
+import {publicationStatements} from '../worker/declarations.mjs';
 import kernels from '../worker/kernel-sources.json' with {type:'json'};
 
 const principlesV9='575c6de3-656b-5111-b317-3f229959218e';
@@ -34,18 +35,30 @@ const v12={
   sourceHash:'4eca5df7cbeaeabf4f105c77b8f2c36bad7e15a2e40cee21855c79062f643dd5',
   report:'96184e7d7f327dd0e9292c6c7bae3bc4051198c90cdadaaeba5bb3d244e6e559'
 };
-const prior={
-  ...v11,id:'1d39cc2e-94e0-40cd-8311-ecb9a8550cd5',edition:13,previous:v12.id,previousDisplays:[v12,v11],
+const v13={
+  ...v11,id:'1d39cc2e-94e0-40cd-8311-ecb9a8550cd5',edition:13,previous:v12.id,
   sourceHash:'637b3690d6bdb5b196373d7801bf6cf616647a28df0e167e1723fb42f71b6d5b',
   report:'a7ea6503196468c29abec81e43fdc80dea322ba6ab7dc717b866028363a45ce9'
 };
 
-const reviewed={
-  id:'ce685ab3-6d40-43ef-8d70-f63464aee21f',title:'Sets',edition:14,
-  axioms:7,theorems:160,
-  source:'11ba5c40a06377a41585de39d52470543da11ef1129b6473dfb8bbbd64b14cfe',
+const prior={
+  ...v11,id:'ce685ab3-6d40-43ef-8d70-f63464aee21f',edition:14,previous:v13.id,previousDisplays:[v13,v12,v11],
+  hash:'21ac32f62fbb7a8988891c786f3de6ba013814a93e6706edb807dfbfee712b48',
+  sourceHash:'11ba5c40a06377a41585de39d52470543da11ef1129b6473dfb8bbbd64b14cfe',
   report:'0d89d78e110cad114c4461994497bb95da350acd3f77b51ffd59cee07c803a51'
 };
+const reviewed={
+  id:'97b48d72-eee0-41f7-ae3e-359fd95a6b88',title:'Sets',edition:15,
+  axioms:7,theorems:160,
+  source:'PENDING_SOURCE',
+  report:'PENDING_REPORT'
+};
+
+export function checkSetsStatements(before,after){
+  const statements=m=>publicationStatements(m.body,m.imports,m.displays,m.ancestors);
+  assert.deepEqual(statements(after),statements(before),
+    'The declarations, names, public statements and citation numbers must match Sets v14.');
+}
 
 export async function setsSource(tmp){
   const {id,title,edition}=reviewed;
@@ -53,11 +66,11 @@ export async function setsSource(tmp){
   const bytes=readFileSync(new URL('Sets.ada',folder)),raw=bytes.toString('utf8'),sourceHash=sha(bytes);
   const report=readFileSync(new URL('Sets.json',folder));
   assert(sourceHash===reviewed.source&&sha(raw)===sourceHash&&sha(report)===reviewed.report,
-    'Sets.ada or its proof report differs from the reviewed v14 package. Check both files.');
+    'Sets.ada or its proof report differs from the reviewed v15 package. Check both files.');
   const {proofStats:stats,python,scan}=JSON.parse(report);
   assert(stats.kernel===kernel&&stats.version===version&&stats.sourceHash===sourceHash&&stats.complete===true&&
     stats.axioms===reviewed.axioms&&stats.theorems===reviewed.theorems&&stats.confirmed===stats.theorems,
-    'Sets v14 requires a complete v65 report matching its reviewed axiom and theorem inventory.');
+    'Sets v15 requires a complete v65 report matching its reviewed axiom and theorem inventory.');
   assert(python.kernel===kernel&&!python.boolean&&!python.useBoolean&&python.bodies.length===2&&
     python.bodies.every(body=>replayParent(body)==='common')&&
     !python.bodies[0].includes('\n'+premiseMarker+'\n')&&
@@ -81,10 +94,15 @@ export async function setsSource(tmp){
     const old=await worker.validatePublication({},null,oldRaw,undefined,staged);
     assert(old.hash===ref.hash&&old.body!==m.body&&m.hash!==ref.hash,
       'Expected a changed manuscript and the original '+base+' fingerprint.');
+    if(ref===prior){
+      checkSetsStatements(old,m);
+      assert.deepEqual(stats.stamps,JSON.parse(oldReport).proofStats.stamps,
+        'The proof references differ from those in Sets v14.');
+    }
   }
   assert(m.displays.writer==='leo'&&m.displays.applyCitationSettings===true&&
     m.displays.showSpecialisations===false&&m.displays.showPartNumbers===false,
-    'Retain the compact citation settings of Sets v13.');
+    'Retain the compact citation settings of Sets v14.');
   assert(m.cover?.title===title&&m.cover.abstract?.trim()&&!m.extensions.length&&
     m.imports.length===1&&m.imports[0].title===extraction.title&&m.imports[0].source===lp.body,
     'Expected Sets with exactly the published Logical Principles v11 source.');
@@ -101,7 +119,7 @@ export async function setsSource(tmp){
   writeFileSync(join(tmp,'ada.py'),kernels[kernel],{mode:0o600});
   writeFileSync(join(tmp,'checked.zip'),Buffer.from(archive.parts.join(''),'base64'),{mode:0o600});
   await runPython(tmp,'certify.py',['replay',archive.digest,'2']);
-  console.log('Checked Sets v14 · '+stats.axioms+' axioms · '+stats.confirmed+' proofs · '+
+  console.log('Checked Sets v15 · '+stats.axioms+' axioms · '+stats.confirmed+' proofs · '+
     archive.deductions+' deductions · '+scan.saturationBadge+' · Logical Principles v11 by extraction');
   return {id,title,edition,prior,extraction,raw,m,hash:m.hash,sourceHash,summary:m.cover.abstract.trim(),worker,
     n:stats.theorems,certified:{stats,python,scan,archiveDigest:archive.digest}};

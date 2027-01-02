@@ -1,4 +1,4 @@
-"""Ensure inference search explicitly assumes the empty statement only in v63."""
+"""Ensure generated inference proofs use the selected kernel's closure rule."""
 from unittest import TestCase, main
 
 from search_closure_v62 import premises
@@ -125,6 +125,86 @@ class SearchEmptyAssumptions(TestCase):
             row = self.run_checked(editor, ['Theory R', 'Prove [:[[[]]:[[]]]]'])
             self.assertEqual(list(premises(row['checkedSteps'])), ['[[]]'])
             self.assertNotIn('Assume nothing', row['sourceSteps'])
+
+    def test_all_engines_discharge_only_the_inputs_they_use(self):
+        with runtime(self.html, kernel='65') as editor:
+            for engine in ('leo', 'anna', 'lisa', 'cole', 'jake', 'iris', 'tess'):
+                for goal, opening in [('[[t]:[P[a]][Q[a]]]', 'Assume nothing'),
+                                      ('[[x][u][P[x]]:[P[x]]]', 'Assume [x][P[x]]')]:
+                    with self.subTest(engine=engine, goal=goal):
+                        lines = ['Theory R', 'Formulators P(), Q(), a', 'Axiom P(a)',
+                                 'Axiom Q(a)', 'Theorem ' + goal]
+                        row = self.run_checked(editor, lines + ['Prove @5'], engine=engine)
+                        self.assertEqual(row['value'], goal)
+                        self.assertEqual(row['economy']['engine'], engine)
+                        steps = row['sourceSteps']
+                        self.assertEqual([s for s in steps if s.startswith(('Assume ', 'Let '))], [opening])
+                        self.run_checked(editor, lines + ['Proof !checking @5', *steps[1:-1],
+                                                          'Proof of @5 by @6'], seconds=0)
+
+    def test_packaging_two_facts_for_a_rule_needs_no_arbitrary_name(self):
+        # The intermediate premise is an inference. The rule's unused
+        # parameter can be omitted, but its two conclusions cannot.
+        with runtime(self.html, kernel='65') as editor:
+            lines = ['Theory R', 'Formulators P(), Q(), R(), a', 'Axiom P(a)', 'Axiom Q(a)',
+                     'Axiom [[[t]:[P[a]][Q[a]]]:[R[a]]]', 'Theorem R(a)']
+            for engine in ('leo', 'cole', 'iris'):
+                with self.subTest(engine=engine):
+                    row = self.run_checked(editor, lines + ['Prove @6'], engine=engine)
+                    self.assertEqual(list(premises(row['checkedSteps'])), [''])
+                    steps = row['sourceSteps']
+                    self.assertIn('Assume nothing', steps)
+                    self.run_checked(editor, lines + ['Proof !checking @6', *steps[1:],
+                                                      'Proof of @6 by @7'], seconds=0)
+
+    def test_direct_selection_and_existing_proofs_have_distinct_replays(self):
+        with runtime(self.html, kernel='65') as editor:
+            ada = editor.ada
+            ada.notebook(printing=False, mode='console')
+            scope = ada.argument(auto_declare=False)
+            scope.assume('P[]', 'Q[]', 'a', 'P[a]', 'Q[a]')
+            exact = ada.exp('[:[P[a]][Q[a]]]')
+            plan = [['argument', [['assume', '[t]']], '[P[a]][Q[a]]'], ['restate', str(exact)]]
+            proposed = scope._branch()
+            self.assertTrue(editor._replay_proposal(proposed, exact, plan, {}))
+            self.assertEqual(editor._proof_recipe(proposed, 0),
+                             [['argument', [['assume', ''], ['restate', '[P[a]][Q[a]]']], None],
+                              ['restate', str(exact)]])
+            saved = scope._branch()
+            self.assertTrue(editor._reuse_proof(saved, exact, plan))
+            self.assertEqual(editor._proof_recipe(saved, 0), plan)
+            rejected = scope._branch()
+            self.assertFalse(editor._replay_proposal(rejected, ada.exp('[P[a]][Q[a]]'), plan, {}))
+            self.assertFalse(rejected._steps)
+
+    def test_inner_calls_and_output_selections_count_as_uses(self):
+        with runtime(self.html, kernel='65') as editor:
+            inner = ['argument', [['assume', ''], ['apply', '[u]:[P[u]]', ['x'], []]], None]
+            body = [['assume', '[x][f[]][t]'], inner, ['restate', '[P[a]]']]
+            proposed = [['argument', body, '[f[a]]']]
+            trimmed = editor._without_dummy_inputs(proposed, set())
+            self.assertEqual(trimmed[0][1][0], ['assume', '[x][f[]]'])
+            self.assertEqual(body[0], ['assume', '[x][f[]][t]'])
+
+    def test_exchange_and_search_respect_old_closure_semantics(self):
+        for version in ('61', '62', '63', '64', '65'):
+            with self.subTest(kernel=version), runtime(self.html, kernel=version) as editor:
+                ada = editor.ada
+                ada.notebook(printing=False, mode='console')
+                scope = ada.argument(auto_declare=False)
+                scope.assume('P[]', 'Q[]', 'a', ':[P[a]][Q[a]]')
+                given, target = ada.exp('[:[P[a]][Q[a]]]'), ada.exp('[:[Q[a]][P[a]]]')
+                self.assertTrue(editor._derive_order(scope, given, target))
+                exchange = list(premises(editor._proof_recipe(scope, 1)))
+                row = self.run_checked(editor, ['Theory R', 'Formulators P(), Q(), a', 'Axiom P(a)',
+                                                'Axiom Q(a)', 'Theorem [[t]:[P[a]][Q[a]]]', 'Prove @5'])
+                generated = list(premises(row['checkedSteps']))
+                if version == '61':
+                    self.assertTrue(exchange and exchange[0] and generated and generated[0])
+                else:
+                    expected = [] if version == '62' else ['']
+                    self.assertEqual(exchange, expected)
+                    self.assertEqual(generated, expected)
 
 
 if __name__ == '__main__':

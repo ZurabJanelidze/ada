@@ -141,6 +141,28 @@ function leoLiteralSpans(text,marks,env){
 // The ranges stay relative to the original source, including hidden inputs.
 function leoWrittenSpans(text,marks,env){
  const edits=active.displays.applyCitationSettings?proofDetailEdits(text,marks):[];
+ // Preserve the literal introduction and colon while joining the visible
+ // references exactly as in a generated simultaneous rewrite.
+ if(env?.writer==='leo'&&active.displays.applyCitationSettings&&
+    active.displays.showSpecialisations===false&&/\sand by\s/i.test(text)){
+   const lead=/^\s*(?:\[[\d.]+\]\s*)?(?=Conclude by )/i.exec(text);
+   if(lead){
+     const from=lead[0].length;
+     const s={raw:text,body:text.slice(from),from,marks};
+     const header=writerHeader(s);
+     const shown=header&&writerCitationList(s,header,active.displays.showPartNumbers===false);
+     if(shown)writerJoinCitations(shown,header.delimiter,edits)
+   }
+ }
+ // A manually closed subargument can start its assertion with the same
+ // "we have" already supplied by the closing phrase. Hide only that lead
+ // when the reader marked it as an inference, leaving the assertion intact.
+ const closing=/^\s*(?:\[[\d.]+\]\s*)?We have shown that\s+(we have\s+)(?=\S)/i.exec(text);
+ if(closing&&env?.writer==='leo'){
+   const to=closing[0].length,from=to-closing[1].length;
+   if(marks.some(m=>m.from===from&&m.to===from+closing[1].trimEnd().length&&m.cls==='inferenceWord'))
+     edits.push({from,to,words:'',writer:true})
+ }
  if(!edits.length)return leoSeparatedSpans(text,marks,env,leoLiteralSpans);
  const barriers=edits.map(({from,to})=>({from,to,cls:'leoIgnored'}));
  const spans=leoSeparatedSpans(text,marks.concat(barriers),env,leoLiteralSpans);

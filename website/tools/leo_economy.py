@@ -1,8 +1,66 @@
-"""Bounded, strict proof comparisons for automatic Leo searches only.
+"""Shared replay of new proposals and bounded comparisons for automatic Leo searches.
 
 Compare the new fragment, including embedded arguments, using the same units
 as the complexity graph. Always replay from the original evidence boundary.
 """
+
+
+def _without_dummy_inputs(plan, fixed, local=frozenset()):
+    """Drop unused input declarations in proposed subarguments, never in saved proofs."""
+    def mentions(value):
+        # Include explicit application inputs, abstractions, witness selections
+        # and inner subproofs. A shadowed name can conservatively stay.
+        if isinstance(value, str):
+            yield from ada.reservedTokens(value)
+        elif isinstance(value, (list, tuple, dict)):
+            for part in value.values() if isinstance(value, dict) else value:
+                yield from mentions(part)
+
+    changed = None
+    for i, op in enumerate(plan):
+        if op[0] != 'argument':
+            continue
+        _, body, selected = op
+        first = body[0][1] if body and body[0][0] == 'assume' else ''
+        names = {p for p in ada.contextTokens(first) if p not in fixed and p not in local}
+        revised = _without_dummy_inputs(body, fixed, local | names)
+        if names:
+            parts = ada.components(first)
+            assertions = [p for p in parts if p not in names]
+            used = set(mentions((assertions, revised[1:], selected)))
+            unused = names - used
+            if unused:
+                premise = ada._state([p for p in parts if p not in unused])
+                opening = [['assume', str(premise)]] if premise or _EXPLICIT_EMPTY else []
+                revised = opening + list(revised[1:])
+        # Some engines close by selecting earlier facts directly. Give
+        # them an explicit citation so the inserted text can be rechecked.
+        empty = not revised or len(revised) == 1 and revised[0][0] == 'assume' and not revised[0][1]
+        if selected and empty and not ada.contextTokens(selected):
+            revised = [*revised, ['restate', selected]]
+            selected = None
+        if revised is not body:
+            if changed is None:
+                changed = list(plan)
+            changed[i] = ['argument', revised, selected]
+    return plan if changed is None else changed
+
+
+def _replay_proposal(A, request, plan, row):
+    """All engines must establish the exact requested result from the same evidence."""
+    if _EXPLICIT_EMPTY or getattr(ada, '__version__', None) == '62':
+        start = len(A._transcript_parts)
+        try:
+            revised = _without_dummy_inputs(plan, A._fixed_tokens)
+            accepted = revised is not plan and _reuse_proof(A, request, revised)
+        except (ValueError, TypeError, IndexError, KeyError, RecursionError, ada._SearchLimit):
+            accepted = False
+        if accepted:
+            report = row.get('economy', {})
+            if 'selected_units' in report:
+                report['selected_units'] = _proof_units('@[' + ''.join(A._transcript_parts[start:]) + ']')
+            return True
+    return _reuse_proof(A, request, plan)
 
 
 def _leo_single_step(A, request, rules, deadline):

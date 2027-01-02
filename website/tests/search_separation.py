@@ -56,6 +56,25 @@ def run(engine, *lines, seconds=0):
 
 
 class Boundaries(unittest.TestCase):
+    def test_search_refresh_requires_intact_section_dispatch(self):
+        import build_search
+
+        page = (ROOT / 'public/editor/index.html').read_text()
+        with tempfile.TemporaryDirectory() as folder:
+            site = Path(folder)
+            target = site / 'public/editor/index.html'
+            target.parent.mkdir(parents=True)
+            with patch.object(build_search, 'SEARCH', site / 'src/search/ada_search.py'):
+                for marker in ('section = _section_search(A, request', 'recipe and _replay_proposal(A',
+                               '<script id="search-source"'):
+                    with self.subTest(marker=marker):
+                        self.assertEqual(page.count(marker), 1)
+                        broken = page.replace(marker, 'incomplete')
+                        target.write_text(broken)
+                        with self.assertRaisesRegex(ValueError, 'Rebuild the editor'):
+                            build_search.refresh_search()
+                        self.assertEqual(target.read_text(), broken)
+
     def test_search_release(self):
         # Reproduce the actual release build, with no changes in the working tree.
         with tempfile.TemporaryDirectory() as folder:

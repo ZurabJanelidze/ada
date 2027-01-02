@@ -161,6 +161,19 @@ def install(html):
     code = once(code, marker, SOURCE + marker)
     # Empty assumptions are structural. Replaying a generated proof must
     # keep them, including inside raw ADA subproofs.
+    code = once(code, """    # Without a premise the kernel closes a proof as an assertion list.
+    # An unused parameter keeps the inference wrapper and drops out of
+    # the ordinary evidence signature.
+    if not left:
+        left = ada._state(next(ada._local_names(stage, 'unused')))""",
+                """    # Only kernels through v61 need a dummy input for the inference
+    # wrapper. v62 supplies it implicitly and v63+ record an empty block.
+    if not left and not _EXPLICIT_EMPTY and getattr(ada, '__version__', None) != '62':
+        left = ada._state(next(ada._local_names(stage, 'unused')))""")
+    code = once(code, '    if not child._auto_declare and child._steps[0][1] != left:',
+                '    if left and not child._auto_declare and child._steps[0][1] != left:')
+    code = once(code, '        given = ada.components(child._steps[0][1])',
+                '        given = ada.components(child._steps[0][1] if left else ada.N)')
     code = once(code, "                opening = ''\n                if let_count and not raw:",
                 "                opening = 'Assume nothing' if not statement else ''\n                if let_count and not raw:")
     marker = '                lines.append(command + (final or phrase(statement, names, scope, raw=raw)))'

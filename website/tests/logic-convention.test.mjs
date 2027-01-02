@@ -351,6 +351,58 @@ test('matching bound names cannot capture free, protected, shadowed or ambiguous
 });
 
 const writerText=model=>model.blocks.flatMap(b=>Array.from(b.runs||[],r=>r.text??r.tex??(r.break?'\n':''))).join('');
+test('Leo lists each source once when hiding simultaneous specialisations, keeping first links and results',async()=>{
+  const source=[
+    'Axiom 1.1 (first member). For any x, we have P(x).',
+    'Axiom 1.2 (second member). For any x, we have Q(x).',
+    'Axiom 1.3 (pair inclusion). For any x, we have R(x).',
+    'Theorem 1.4. For any j, k, we have R(j) and R(k).',
+    'Let j, k be arbitrary. Conclude by second member with j and by first member with j and by second member with k and by first member with k: Q(j), P(j), Q(k), P(k). '+
+      'Conclude by pair inclusion with j and by pair inclusion with k: R(j), R(k). QED.'
+  ].join('\n');
+  const read=showSpecialisations=>display(file(source,{writer:'leo',showSpecialisations,showPartNumbers:false}));
+  const full=await read(true),compact=await read(false);
+  const links=doc=>Array.from(doc.blocks).flatMap(b=>b.runs||[]).filter(r=>r.link&&!r.text.startsWith('Axiom'))
+    .map(r=>[r.link,r.text]);
+  const all=links(full);
+  assert.equal(all.length,6);
+  assert.deepEqual(links(compact),[all[0],all[1],all[4]]);
+  assert.match(writerText(compact),/By second member and first member, we obtain Q\(j\), P\(j\), Q\(k\), P\(k\)\./);
+  assert.match(writerText(compact),/By pair inclusion, we obtain R\(j\), R\(k\)\./);
+  assert.match(writerText(full),/By pair inclusion with j and pair inclusion with k/);
+  assert.equal(JSON.stringify(full.verification),JSON.stringify(compact.verification));
+
+  // Manual proofs keep "Conclude by" and the colon. Removing inputs must
+  // neither consume the conjunction nor leave the same source repeated.
+  const manual=source.replace('Let j, k be arbitrary.','Let j, k be arbitrary. \\+ Assume nothing.')
+    .replace('R(j), R(k). QED.','R(j), R(k). \\- We have shown that R(j) and R(k). QED.');
+  const literal=showSpecialisations=>display(file(manual,
+    {writer:'leo',applyCitationSettings:true,showSpecialisations,showPartNumbers:false}));
+  const long=await literal(true),short=await literal(false);
+  assert.match(writerText(short),/Conclude by second member and first member: Q\(j\), P\(j\), Q\(k\), P\(k\)\./);
+  assert.match(writerText(short),/Conclude by pair inclusion: R\(j\), R\(k\)\./);
+  assert.match(writerText(long),/Conclude by pair inclusion with j and by pair inclusion with k:/);
+  assert.deepEqual(links(short),links(compact));
+  assert.equal(JSON.stringify(short.verification),JSON.stringify(long.verification));
+});
+test('Leo preserves distinct visible part numbers in a simultaneous citation',async()=>{
+  const source=['Axiom 1.1 (pair rule). For any x, we have P(x) and Q(x).',
+    'Theorem 1.2. For any j, k, we have P(j) and Q(k).',
+    'Let j, k be arbitrary. Conclude by pair rule#1 with j and by pair rule#2 with k: P(j), Q(k). QED.'].join('\n');
+  const read=async showPartNumbers=>writerText(await display(file(source,
+    {writer:'leo',showSpecialisations:false,showPartNumbers})));
+  assert.match(await read(true),/By pair rule#1 and pair rule#2, we obtain/);
+  assert.match(await read(false),/By pair rule, we obtain/);
+});
+test('Leo hides the repeated we have in a manual closing step and preserves the same words in prose',async()=>{
+  const source=['Theorem 1.1. If P(a) then P(a).',
+    'Assume P(a). \\+ Assume nothing. Conclude P(a). \\- We have shown that we have P(a). Conclude P(a). QED.',
+    '# We have shown that we have P(a).'].join('\n');
+  const raw=file(source,{writer:'leo'}),book=await display(raw);
+  assert.match(writerText(book),/We have shown that P\(a\)\. Conclude P\(a\)\./);
+  assert.equal(writerText(book).match(/We have shown that we have P\(a\)\./g)?.length,1);
+  assert.equal(JSON.stringify(book.verification),JSON.stringify((await verify(raw)).verification));
+});
 test('Leo reads both citation switches independently and preserves the proof',async()=>{
   const source=['Theorem 1.1. For any x, y, F() if x = y, F(x) then F(y).',
     '[1.1.1] Let x, y, F() be such that x = y, F(x). Conclude by [1.1.1]#4 with F(): F(y). QED.'].join('\n');

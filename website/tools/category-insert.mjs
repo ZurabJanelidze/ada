@@ -20,17 +20,18 @@ export function editionKernel(title){
   return '60';
 }
 
-// A revision of Sets must have a new manuscript fingerprint. The three
-// preceding display variants all share one earlier logical manuscript.
+// Keep v14 distinct from the three preceding display variants and
+// require a fresh manuscript fingerprint for the new proof revision.
 export function publicationPredecessors({title,edition,prior,hash,sourceHash}){
   if(title!=='Sets')return prior?[prior]:[];
   const refs=[prior,...(prior?.previousDisplays??[])];
-  assert(edition===14&&refs.length===3&&refs.every((ref,i)=>
+  assert(edition===15&&refs.length===4&&refs.every((ref,i)=>
     ref.edition===edition-i-1&&identifier(ref.id)&&identifier(ref.previous)&&
-    (!i||refs[i-1].previous===ref.id)&&digest(ref.hash)&&ref.hash===prior.hash&&digest(ref.sourceHash))&&
+    (!i||refs[i-1].previous===ref.id)&&digest(ref.hash)&&ref.hash!==hash&&digest(ref.sourceHash))&&
+    prior.hash!==refs[1].hash&&refs.slice(1).every(ref=>ref.hash===refs[1].hash)&&
     new Set(refs.map(ref=>ref.id)).size===refs.length&&
-    new Set([sourceHash,...refs.map(ref=>ref.sourceHash)]).size===refs.length+1&&hash!==prior.hash,
-    'Expected distinct Sets v11–v13 files and a new manuscript for Sets v14.');
+    new Set([sourceHash,...refs.map(ref=>ref.sourceHash)]).size===refs.length+1,
+    'Expected distinct Sets v11–v14 files and a new manuscript for Sets v15.');
   return refs;
 }
 
@@ -64,8 +65,8 @@ export async function categoryInsert(item){
       history.every(ref=>ref.parents?.length===0&&ref.ancestors?.length===1&&ref.ancestors[0]===d.id&&
         ref.extractions?.length===1&&ref.extractions[0]===d.id)&&
       stats.editionState?.extractions?.length===1&&stats.editionState.extractions[0]===d.id&&
-      !stats.editionState.extensions?.length&&stats.axioms===7,
-      'Expected a continuation of Sets v13 with one extraction source and no inherited theory.');
+      !stats.editionState.extensions?.length&&stats.axioms===7&&stats.theorems===160,
+      'Expected a continuation of Sets v14 with one extraction source and no inherited theory.');
   }else if(kernel==='65'){
     const renamed=item.title==='Logical Principles';
     assert(item.edition===(renamed?11:10)&&item.prior?.edition===item.edition-1&&digest(item.prior.sourceHash)&&

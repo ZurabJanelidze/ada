@@ -342,7 +342,7 @@ function writerArbitrary(s,edits,env){
 function writerHeader(s){
  const {raw,from,marks}=s;
  const start=from+s.body.match(/^Conclude (?:by|as in) /i)[0].length,refs=[];
- for(const m of [...marks,...(s.step.tags||[])].sort((a,b)=>a.from-b.from||b.to-a.to)){
+ for(const m of [...marks,...(s.step?.tags||[])].sort((a,b)=>a.from-b.from||b.to-a.to)){
    if(m.from<start||m.from<refs.at(-1)?.to||(!m.num&&!/^(citation|ref|label)\b/.test(m.cls||'')))continue;
    const suffix=raw.slice(m.to).match(/^#\d+/)?.[0]||'';
    refs.push({from:m.from,to:m.to+suffix.length})
@@ -425,6 +425,33 @@ function writerDirection(s,ref,detail,input,output,env){
  const same=(a,b)=>{const x=tree(instantiate(a)),y=tree(b);return x&&y&&JSON.stringify(x)===JSON.stringify(y)};
  return same(parts[2],input)&&same(parts[3],output)
 }
+// In a simultaneous rewrite, hiding the inputs can leave several identical
+// citations. Keep the original range (and link) of the first occurrence.
+// Never treat an input, a witness name or a second visible part as a repeat.
+function writerCitationList(s,{start,items,delimiter},withoutParts){
+ if(items.length<2||items[0].from!==start)return;
+ const shown=[],seen=new Set();
+ for(const [i,item] of items.entries()){
+   const next=items[i+1],gap=s.raw.slice(item.to,next?.from??delimiter);
+   const join=next&&/\s+and by\s+$/i.exec(gap);
+   if(next&&!join)return;
+   const detail=next?gap.slice(0,join.index):gap;
+   if(detail&&(!/^ (?:with|keeping|taking) /i.test(detail)||/\b(?:calling|and by)\b/i.test(detail)))return;
+   const text=s.raw.slice(item.from,item.to);
+   const label=withoutParts?text.replace(/#\d+$/,''):text;
+   const target=s.marks.find(m=>m.from===item.from&&m.ref)?.ref||
+     s.step?.tags?.find(t=>t.from===item.from)?.num;
+   const key=label+'\n'+(target||'');
+   if(!seen.has(key))shown.push(item);
+   seen.add(key)
+ }
+ return shown
+}
+function writerJoinCitations(shown,delimiter,edits){
+ for(let i=1;i<shown.length;i++)
+   writerReplace(edits,shown[i-1].to,shown[i].from,i===shown.length-1?' and ':', ');
+ if(shown.at(-1).to<delimiter)writerReplace(edits,shown.at(-1).to,delimiter,'')
+}
 function writerCitations(s,env,edits,phrase){
  const {raw,from,confirmed,claim,step}=s,header=writerHeader(s);
  if(!header)return;
@@ -453,6 +480,7 @@ function writerCitations(s,env,edits,phrase){
  const conclusion=raw.slice(result).replace(/\.$/,'');
  const key=t=>raw.slice(t.from,t.to).replace(/#\d+$/,'');
  const pos=t=>raw.slice(t.from,t.to).match(/#(\d+)$/)?.[1];
+ const shown=hide&&writerCitationList(s,header,withoutParts);
  let join;
  if(items.length===2&&first.from===start){
    const connector=raw.slice(first.to,last.from).match(/\s+and by\s+$/i);
@@ -483,10 +511,14 @@ function writerCitations(s,env,edits,phrase){
        replace(from,start,phrase.forward);replace(first.to,last.from,phrase.backward);replace(last.to,raw.length,'.');return
      }
    }
-   // Replace the first application's hidden detail and its separator
-   // together, even when the original edit spans their shared whitespace.
-   if(hide&&application(a)&&!/\bcalling\b/.test(a))replace(first.to,last.from,' and ');
-   else replace(join,last.from,' and ')
+   if(!shown){
+     if(hide&&application(a)&&!/\bcalling\b/.test(a))replace(first.to,last.from,' and ');
+     else replace(join,last.from,' and ')
+   }
+ }
+ if(shown){
+   writerJoinCitations(shown,delimiter,edits);
+   return
  }
  if(hide)for(const [k,t] of items.entries()){
    const end=k===0&&join?join:delimiter;

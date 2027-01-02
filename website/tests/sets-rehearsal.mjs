@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {readdirSync,readFileSync} from 'node:fs';
 import {DatabaseSync} from 'node:sqlite';
 import {installCategory} from '../tools/category-deploy.mjs';
-import {setsV10 as v10} from '../tools/sets-source.mjs';
+import {checkSetsStatements,setsV10 as v10} from '../tools/sets-source.mjs';
 import {sha} from '../tools/revision/certify-runtime.mjs?kernel=65';
 import worker from '../worker/index.mjs';
 
@@ -18,8 +18,8 @@ export async function checkSets(source,tmp){
     db.exec("INSERT INTO accounts VALUES('owner','zurabjanelidze','test','test',1,'now');"+
       "INSERT INTO workspace_unlimited VALUES('owner')");
     const {id,title,edition,prior,extraction:lp,certified}=source;
-    const [v12,v11]=prior.previousDisplays;
-    const versions=[prior,v12,v11];
+    const [v13,v12,v11]=prior.previousDisplays;
+    const versions=[prior,...prior.previousDisplays];
     const history=[id,...versions.map(ref=>ref.id),v10.id,v10.previous],oldPrinciples=v10.parents[0];
     const archived=ref=>readFileSync(new URL('../../Theories/Sets/v'+ref.edition+'/Sets.ada',import.meta.url),'utf8');
     function seed(ref,name,family=null,body='Theory '+name+'.'){
@@ -60,13 +60,15 @@ export async function checkSets(source,tmp){
     }
     const change=(ref,fields)=>"UPDATE publications SET "+fields+" WHERE id='"+ref.id+"'";
     const races=[
-      [change(prior,'next_edition=15'),/next edition/],
+      [change(prior,'next_edition=16'),/next edition/],
       [change(prior,'series_id=NULL'),/series/],
       [change(prior,"parents=ancestors"),/predecessor/],
       [change(prior,"ancestors='[]'"),/predecessor/],
       [change(prior,"proof_stats='{}'"),/predecessor/],
       [change(prior,"proof_stats=json_remove(proof_stats,'$.editionState.extractions')"),/predecessor/],
       [change(prior,"manuscript_hash='different'"),/predecessor/],
+      [change(v13,"manuscript_hash='"+prior.hash+"'"),/predecessor/],
+      [change(v13,"proof_stats=json_remove(proof_stats,'$.editionState.extractions')"),/predecessor/],
       [change(v12,"manuscript_hash='"+source.hash+"'"),/predecessor/],
       [change(v12,"proof_stats=json_set(proof_stats,'$.sourceHash','"+prior.sourceHash+"')"),/predecessor/],
       [change(v11,'series_id=NULL'),/series/],
@@ -116,6 +118,7 @@ export async function checkSets(source,tmp){
       /differs from the verified Sets package/);
     await assert.rejects(run({...source,hash:sha('altered manuscript')}),/differs from the verified Sets package/);
     await assert.rejects(run({...source,hash:prior.hash}),/new manuscript/);
+    await assert.rejects(run({...source,hash:v13.hash}),/new manuscript/);
     await assert.rejects(run({...source,sourceHash:v11.sourceHash}),/new manuscript/);
     assert.equal(uploads,0);
     await run();
@@ -123,6 +126,7 @@ export async function checkSets(source,tmp){
       change(lp,"proof_stats='{}'"),
       change(v11,"manuscript_hash='changed'"),
       change(v12,"parents=ancestors"),
+      change(v13,"manuscript_hash='"+prior.hash+"'"),
       change(prior,"proof_stats=json_set(proof_stats,'$.sourceHash','"+v11.sourceHash+"')"),
       change(source,"manuscript_hash='changed'"),
       change(source,"parents=ancestors"),
@@ -200,9 +204,16 @@ export async function checkSets(source,tmp){
       assert.notEqual(p.proofStats.sourceHash,previous.proofStats.sourceHash);
       const old=await source.worker.savedManuscript(previous.raw);
       assert(current.body!==old.body);
-      assert.equal(old.displays.applyCitationSettings,ref.edition===13?true:undefined);
+      assert.equal(old.displays.applyCitationSettings,ref.edition>=13?true:undefined);
       assert.equal(old.displays.showSpecialisations,ref.edition===12);
       assert.equal(old.displays.showPartNumbers,ref.edition===12);
+      if(ref===prior){
+        checkSetsStatements(old,current);
+        const changed=current.body.replace(/^Theorem \(the second power set\) L4\.2\..+$/m,
+          'Theorem (the second power set) L4.2. For any A, we have A = A.');
+        assert.notEqual(changed,current.body);
+        assert.throws(()=>checkSetsStatements(old,{...current,body:changed}),/citation numbers must match/);
+      }
     }
     assert.equal(p.proofStats.theorems,source.n);
     assert.equal(p.proofStats.confirmed,source.n);
@@ -215,7 +226,7 @@ export async function checkSets(source,tmp){
     assert.equal(p.extends,undefined);
     assert.equal(p.pythonReady,true);
     const zip=await request('/'+id+'/python.zip');
-    assert(zip.headers.get('Content-Disposition').includes('Sets_v14_Python.zip'));
+    assert(zip.headers.get('Content-Disposition').includes('Sets_v15_Python.zip'));
     assert.equal(sha(Buffer.from(await zip.arrayBuffer())),certified.archiveDigest);
     const reuse=await get('/'+id+'/python-imports');
     assert.equal(reuse.kernel,'65');
@@ -223,6 +234,6 @@ export async function checkSets(source,tmp){
     assert.equal(reuse.pythonImports.length,2);
     assert(reuse.pythonImports[1].includes('proof_0_1 = ada.argument(imported_1)'));
     assert(reuse.pythonImports[1].includes('imported_2 = ada.argument(common, '));
-    console.log('Sets v14 passed local history, display, extraction, reader, archive, rollback and retry checks. No remote changes.');
+    console.log('Sets v15 passed local history, statements, extraction, reader, archive, rollback and retry checks. No remote changes.');
   }finally{db.close()}
 }

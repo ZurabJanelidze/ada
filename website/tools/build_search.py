@@ -40,7 +40,7 @@ INTERACTIVE = '''            # Measure the successful search separately from man
                 trial = A._branch()
                 if _repeat_pattern(trial, request, pattern, row, budget, 32, 4096):
                     try:
-                        if _reuse_proof(A, request, _proof_recipe(trial, 0)):
+                        if _replay_proposal(A, request, _proof_recipe(trial, 0), row):
                             value = request
                     except (ValueError, TypeError, KeyError, IndexError, RecursionError, ada._SearchLimit):
                         pass
@@ -134,7 +134,7 @@ INTERACTIVE = '''            # Measure the successful search separately from man
                 if observe is not None:
                     set_search_observer(None)
             search_millis = round((monotonic() - search_started) * 1000, 3)
-            if recipe and _reuse_proof(A, request, recipe):
+            if recipe and _replay_proposal(A, request, recipe, row):
                 if 'economy' in row and not hints and (not similar or engine == 'iris'):
                     row['economy']['engine'] = engine
                     row['economy']['searchMillis'] = search_millis
@@ -815,12 +815,19 @@ def attach_search(html, path=SEARCH):
 
 def refresh_search():
     """Rebuild only the editor's embedded module after editing the solver."""
+    from section_dependencies import search_dispatch
+
     target = SEARCH.parents[2] / "public/editor/index.html"
     html = target.read_text(encoding="utf-8")
+    # The full editor adds section search after attach_search. Require the
+    # entire final dispatch, including both budget and comparison hooks.
+    expected = search_dispatch(INTERACTIVE, once) if 'def _section_search(' in html else INTERACTIVE
+    if html.count(expected) != 1:
+        raise ValueError("Rebuild the editor first with python3 -B tools/build_editor.py.")
     updated = html
     for tag, path in MODULES:
         prefix = f'<script id="{tag}" type="text/plain" data-version="'
-        if updated.count(prefix) != 1 or INTERACTIVE not in updated:
+        if updated.count(prefix) != 1:
             raise ValueError("Rebuild the editor first with python3 -B tools/build_editor.py.")
         start = updated.index(prefix)
         end = updated.index("</script>", start) + len("</script>")

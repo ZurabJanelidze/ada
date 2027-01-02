@@ -174341,20 +174341,19 @@ def _apply_exchange(stage, rule, desired, plan, rigid):
     """Prove a reordered inference, converting inner rules in the direction of use."""
     inputs, witnesses = plan
     left, right = ada._inference_parts(desired)
-    # Without a premise the kernel closes a proof as an assertion list.
-    # An unused parameter keeps the inference wrapper and drops out of
-    # the ordinary evidence signature.
-    if not left:
+    # Only kernels through v61 need a dummy input for the inference
+    # wrapper. v62 supplies it implicitly and v63+ record an empty block.
+    if not left and not _EXPLICIT_EMPTY and getattr(ada, '__version__', None) != '62':
         left = ada._state(next(ada._local_names(stage, 'unused')))
     child = ada._learned_child(stage, left)
-    if not child._auto_declare and child._steps[0][1] != left:
+    if left and not child._auto_declare and child._steps[0][1] != left:
         child._exchange_premise = left
     try:
         result = child._apply(rule, *inputs, full_only=True, outputs=witnesses)
     except ada._IncompleteApplication as request:
         # The goal supplies the premises. Convert its inner rules to the
         # instances required by the proved rule, then retry that same call.
-        given = ada.components(child._steps[0][1])
+        given = ada.components(child._steps[0][1] if left else ada.N)
         if not _derive_missing_orders(child, request.outstanding, given):
             return False
         # The premise proofs may have used a planned witness name. Allocate
@@ -178593,11 +178592,69 @@ def _nearby_results(frame, rows, numbers, index, body):
     return tuple(dict.fromkeys(selected))
 
 
-"""Bounded, strict proof comparisons for automatic Leo searches only.
+"""Shared replay of new proposals and bounded comparisons for automatic Leo searches.
 
 Compare the new fragment, including embedded arguments, using the same units
 as the complexity graph. Always replay from the original evidence boundary.
 """
+
+
+def _without_dummy_inputs(plan, fixed, local=frozenset()):
+    """Drop unused input declarations in proposed subarguments, never in saved proofs."""
+    def mentions(value):
+        # Include explicit application inputs, abstractions, witness selections
+        # and inner subproofs. A shadowed name can conservatively stay.
+        if isinstance(value, str):
+            yield from ada.reservedTokens(value)
+        elif isinstance(value, (list, tuple, dict)):
+            for part in value.values() if isinstance(value, dict) else value:
+                yield from mentions(part)
+
+    changed = None
+    for i, op in enumerate(plan):
+        if op[0] != 'argument':
+            continue
+        _, body, selected = op
+        first = body[0][1] if body and body[0][0] == 'assume' else ''
+        names = {p for p in ada.contextTokens(first) if p not in fixed and p not in local}
+        revised = _without_dummy_inputs(body, fixed, local | names)
+        if names:
+            parts = ada.components(first)
+            assertions = [p for p in parts if p not in names]
+            used = set(mentions((assertions, revised[1:], selected)))
+            unused = names - used
+            if unused:
+                premise = ada._state([p for p in parts if p not in unused])
+                opening = [['assume', str(premise)]] if premise or _EXPLICIT_EMPTY else []
+                revised = opening + list(revised[1:])
+        # Some engines close by selecting earlier facts directly. Give
+        # them an explicit citation so the inserted text can be rechecked.
+        empty = not revised or len(revised) == 1 and revised[0][0] == 'assume' and not revised[0][1]
+        if selected and empty and not ada.contextTokens(selected):
+            revised = [*revised, ['restate', selected]]
+            selected = None
+        if revised is not body:
+            if changed is None:
+                changed = list(plan)
+            changed[i] = ['argument', revised, selected]
+    return plan if changed is None else changed
+
+
+def _replay_proposal(A, request, plan, row):
+    """All engines must establish the exact requested result from the same evidence."""
+    if _EXPLICIT_EMPTY or getattr(ada, '__version__', None) == '62':
+        start = len(A._transcript_parts)
+        try:
+            revised = _without_dummy_inputs(plan, A._fixed_tokens)
+            accepted = revised is not plan and _reuse_proof(A, request, revised)
+        except (ValueError, TypeError, IndexError, KeyError, RecursionError, ada._SearchLimit):
+            accepted = False
+        if accepted:
+            report = row.get('economy', {})
+            if 'selected_units' in report:
+                report['selected_units'] = _proof_units('@[' + ''.join(A._transcript_parts[start:]) + ']')
+            return True
+    return _reuse_proof(A, request, plan)
 
 
 """Shared search for section results which are themselves inferences."""
@@ -178877,7 +178934,7 @@ def _search_goal_body(A, request, hints, row, seconds, number, report, similar, 
                 trial = A._branch()
                 if _repeat_pattern(trial, request, pattern, row, budget, 32, 4096):
                     try:
-                        if _reuse_proof(A, request, _proof_recipe(trial, 0)):
+                        if _replay_proposal(A, request, _proof_recipe(trial, 0), row):
                             value = request
                     except (ValueError, TypeError, KeyError, IndexError, RecursionError, ada._SearchLimit):
                         pass
@@ -178983,7 +179040,7 @@ def _search_goal_body(A, request, hints, row, seconds, number, report, similar, 
                 if observe is not None:
                     set_search_observer(None)
             search_millis = round((monotonic() - search_started) * 1000, 3)
-            if recipe and _reuse_proof(A, request, recipe):
+            if recipe and _replay_proposal(A, request, recipe, row):
                 if 'economy' in row and not hints and (not similar or engine == 'iris'):
                     row['economy']['engine'] = engine
                     row['economy']['searchMillis'] = search_millis
@@ -202057,7 +202114,7 @@ function writerArbitrary(s,edits,env){
 function writerHeader(s){
  const {raw,from,marks}=s;
  const start=from+s.body.match(/^Conclude (?:by|as in) /i)[0].length,refs=[];
- for(const m of [...marks,...(s.step.tags||[])].sort((a,b)=>a.from-b.from||b.to-a.to)){
+ for(const m of [...marks,...(s.step?.tags||[])].sort((a,b)=>a.from-b.from||b.to-a.to)){
    if(m.from<start||m.from<refs.at(-1)?.to||(!m.num&&!/^(citation|ref|label)\b/.test(m.cls||'')))continue;
    const suffix=raw.slice(m.to).match(/^#\d+/)?.[0]||'';
    refs.push({from:m.from,to:m.to+suffix.length})
@@ -202140,6 +202197,33 @@ function writerDirection(s,ref,detail,input,output,env){
  const same=(a,b)=>{const x=tree(instantiate(a)),y=tree(b);return x&&y&&JSON.stringify(x)===JSON.stringify(y)};
  return same(parts[2],input)&&same(parts[3],output)
 }
+// In a simultaneous rewrite, hiding the inputs can leave several identical
+// citations. Keep the original range (and link) of the first occurrence.
+// Never treat an input, a witness name or a second visible part as a repeat.
+function writerCitationList(s,{start,items,delimiter},withoutParts){
+ if(items.length<2||items[0].from!==start)return;
+ const shown=[],seen=new Set();
+ for(const [i,item] of items.entries()){
+   const next=items[i+1],gap=s.raw.slice(item.to,next?.from??delimiter);
+   const join=next&&/\s+and by\s+$/i.exec(gap);
+   if(next&&!join)return;
+   const detail=next?gap.slice(0,join.index):gap;
+   if(detail&&(!/^ (?:with|keeping|taking) /i.test(detail)||/\b(?:calling|and by)\b/i.test(detail)))return;
+   const text=s.raw.slice(item.from,item.to);
+   const label=withoutParts?text.replace(/#\d+$/,''):text;
+   const target=s.marks.find(m=>m.from===item.from&&m.ref)?.ref||
+     s.step?.tags?.find(t=>t.from===item.from)?.num;
+   const key=label+'\n'+(target||'');
+   if(!seen.has(key))shown.push(item);
+   seen.add(key)
+ }
+ return shown
+}
+function writerJoinCitations(shown,delimiter,edits){
+ for(let i=1;i<shown.length;i++)
+   writerReplace(edits,shown[i-1].to,shown[i].from,i===shown.length-1?' and ':', ');
+ if(shown.at(-1).to<delimiter)writerReplace(edits,shown.at(-1).to,delimiter,'')
+}
 function writerCitations(s,env,edits,phrase){
  const {raw,from,confirmed,claim,step}=s,header=writerHeader(s);
  if(!header)return;
@@ -202168,6 +202252,7 @@ function writerCitations(s,env,edits,phrase){
  const conclusion=raw.slice(result).replace(/\.$/,'');
  const key=t=>raw.slice(t.from,t.to).replace(/#\d+$/,'');
  const pos=t=>raw.slice(t.from,t.to).match(/#(\d+)$/)?.[1];
+ const shown=hide&&writerCitationList(s,header,withoutParts);
  let join;
  if(items.length===2&&first.from===start){
    const connector=raw.slice(first.to,last.from).match(/\s+and by\s+$/i);
@@ -202198,10 +202283,14 @@ function writerCitations(s,env,edits,phrase){
        replace(from,start,phrase.forward);replace(first.to,last.from,phrase.backward);replace(last.to,raw.length,'.');return
      }
    }
-   // Replace the first application's hidden detail and its separator
-   // together, even when the original edit spans their shared whitespace.
-   if(hide&&application(a)&&!/\bcalling\b/.test(a))replace(first.to,last.from,' and ');
-   else replace(join,last.from,' and ')
+   if(!shown){
+     if(hide&&application(a)&&!/\bcalling\b/.test(a))replace(first.to,last.from,' and ');
+     else replace(join,last.from,' and ')
+   }
+ }
+ if(shown){
+   writerJoinCitations(shown,delimiter,edits);
+   return
  }
  if(hide)for(const [k,t] of items.entries()){
    const end=k===0&&join?join:delimiter;
@@ -202525,6 +202614,28 @@ function leoLiteralSpans(text,marks,env){
 // The ranges stay relative to the original source, including hidden inputs.
 function leoWrittenSpans(text,marks,env){
  const edits=active.displays.applyCitationSettings?proofDetailEdits(text,marks):[];
+ // Preserve the literal introduction and colon while joining the visible
+ // references exactly as in a generated simultaneous rewrite.
+ if(env?.writer==='leo'&&active.displays.applyCitationSettings&&
+    active.displays.showSpecialisations===false&&/\sand by\s/i.test(text)){
+   const lead=/^\s*(?:\[[\d.]+\]\s*)?(?=Conclude by )/i.exec(text);
+   if(lead){
+     const from=lead[0].length;
+     const s={raw:text,body:text.slice(from),from,marks};
+     const header=writerHeader(s);
+     const shown=header&&writerCitationList(s,header,active.displays.showPartNumbers===false);
+     if(shown)writerJoinCitations(shown,header.delimiter,edits)
+   }
+ }
+ // A manually closed subargument can start its assertion with the same
+ // "we have" already supplied by the closing phrase. Hide only that lead
+ // when the reader marked it as an inference, leaving the assertion intact.
+ const closing=/^\s*(?:\[[\d.]+\]\s*)?We have shown that\s+(we have\s+)(?=\S)/i.exec(text);
+ if(closing&&env?.writer==='leo'){
+   const to=closing[0].length,from=to-closing[1].length;
+   if(marks.some(m=>m.from===from&&m.to===from+closing[1].trimEnd().length&&m.cls==='inferenceWord'))
+     edits.push({from,to,words:'',writer:true})
+ }
  if(!edits.length)return leoSeparatedSpans(text,marks,env,leoLiteralSpans);
  const barriers=edits.map(({from,to})=>({from,to,cls:'leoIgnored'}));
  const spans=leoSeparatedSpans(text,marks.concat(barriers),env,leoLiteralSpans);
