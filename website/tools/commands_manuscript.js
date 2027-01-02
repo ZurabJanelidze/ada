@@ -77,7 +77,7 @@ const commandManuscript = [
      'Assume a defining equation or equivalence. With P() and Q() declared, this equivalence supplies both directions as premises of the theory.',
      'Axiom-Definition 1.2. For any x, P(x) iff Q(x).','axiom definition law equivalence'],
     ['Theorem-Definition',
-     'Introduce a fresh formulator by proving its defining equality. With M(,) already available, the editor can supply an editable introduction proof. Here two uses of x on the right define one input on the left.',
+     'Write the defining equation once. [ADA] checks that the name is fresh, the inputs are distinct and the expression on the right is in scope. No separate proof is needed. Here M(,) is already available.',
      'Theorem-Definition 1.2 (Diagonal). D(x) = M(x,x).','theorem definition derived notation equality'],
     ['For each …, we define …',
      'Bind the inputs of an axiom-definition before giving one equation. Here the two inputs change order. In Source, the same clause by itself previews the equation.',

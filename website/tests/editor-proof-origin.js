@@ -68,15 +68,17 @@ function check(raw,stage,expected=generated,codes='------ccccc'){
 }
 
 await until(()=>find('.cm-content')&&idle());
+find('#languageMode').value='source';
+find('#languageMode').dispatchEvent(new Event('change'));
 for(const id of ['autoRecheck','insertSteps']){
   if(find('#'+id).getAttribute('aria-checked')==='true')click(id)
 }
 const limit=find('#limit');
 limit.value='15';
 for(const type of ['input','change'])limit.dispatchEvent(new Event(type,{bubbles:true}));
-// Request a naming proof from Compute all, bypassing legacy auto-expansion.
+// The introduction is available immediately, before Compute all.
 // The last two proofs are handwritten, with a local search inside the last.
-await open([
+const initial=[
   '// @displays v1 {"enabled":false,"entries":[],"definitionParagraphs":true}',
   'Theory 1 (Origins).',
   'Formulators 1.1. P(), Q(), R(), S(), M(,), a.',
@@ -91,8 +93,10 @@ await open([
   'Let x be such that P(x). Conclude P(x). QED.',
   'Theorem 1.10 (mixed). If P(a) then Q(a).',
   'Assume P(a). Then Q(a). QED.'
-].join('\n'),'Origins');
-assert(!source().includes('Introduce Square'),'Naming proof was already present');
+].join('\n');
+await open(initial,'Origins',initial.split('\n').slice(1).join('\n').replace(
+  '\nTheorem 1.7','\nIntroduce Square(x) = M(x,x). QED.\nTheorem 1.7'));
+assert(source().includes('Introduce Square'),'Definition needed proof search');
 click('computeAllProofs');await until(idle,45000);
 assert(source().includes('Introduce Square(x) = M(x,x). QED.'),'Missing generated naming proof');
 // A trailing handwritten proof can remain unchecked after Compute all.
@@ -233,7 +237,7 @@ const restored=checkOrigins(await download(),'Undo selective deletion',generated
 assert(JSON.stringify(restored.strategies)===JSON.stringify(appended.strategies),'Selective undo lost a certificate');
 
 await keepProofs('No');click('confirmDeleteProofs');await until(idle);
-checkOrigins(await download(),'No paragraph to credit','------000000');
+checkOrigins(await download(),'Only the definition retains its introduction','------100000');
 click('undo');await until(()=>source()===beforeDelete&&idle());
 const undone=checkOrigins(await download(),'Undo proof deletion',generated+'0');
 assert(JSON.stringify(undone.strategies)===JSON.stringify(appended.strategies),'Undo lost a proof certificate');
@@ -286,9 +290,11 @@ await append('\n'+header.slice(0,-1));
 assert(!source().includes('Introduce Square'),'Proof inserted before the period');
 await append('.');
 await naming('Typed header','--1');
-await open('// @displays v1 {"enabled":false,"entries":[],"definitionParagraphs":true}\n'+compact,'Manual');
-await append('\n'+proof);
-await naming('Typed proof','--0');
+const modern='// @displays v1 {"enabled":false,"entries":[],"definitionParagraphs":true}\n';
+await open(modern+compact,'Compact definition',full);
+await naming('Compact definition','--1');
+await open(modern+full,'Authored introduction');
+await naming('Authored introduction','--0');
 await open(preamble,'Paste');
 await append('\n'+header+'\n'+proof,'input.paste');
 await naming('Pasted proof','--0');

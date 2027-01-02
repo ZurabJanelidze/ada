@@ -109,7 +109,7 @@ afterSearchToggle.onclick=()=>{
    const written=attached.has(i)?!wholeRequest(view.layout,attached.get(i)):
      !!r.proofGroup||inlineProofStart(rows,i)>=0;''')
     html = once(html, 'state,verdict?.message||\'\',body,collapsed);',
-                '''state,verdict?.message||'',body,collapsed,written);''')
+                '''state,verdict?.message||'',body,collapsed,written,r.cmd==='introduce');''')
     marker = 'EditorState.transactionFilter.of(formatHeadings),'
     html = once(html, marker, marker+'EditorState.transactionFilter.of(completeEasyCommand),')
     html = once(html, ' queueProofRefresh(update);\n trackRequests(update,after);',

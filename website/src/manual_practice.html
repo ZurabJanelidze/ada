@@ -132,7 +132,6 @@ We have shown that for any x, y, if x = y then y = x. QED.</code></pre></details
 <pre data-example><code>Theory 1 (A diagonal).
 Formulators 1.1. M(,), a.
 Theorem-Definition 1.2 (square). Square(x) = M(x,x).
-Introduce Square(x) = M(x,x). QED.
 Theorem 1.3. Square(a) = M(a,a).
 Conclude by square#2 with a: Square(a) = M(a,a). QED.</code></pre>
 <details><summary>Vary the arity</summary><p>The first component declares the new name. The second supplies the law. Try <code>Opp(x,y) = M(y,x)</code> instead and add a second constant <code>b</code>. You can prove <code>Opp(a,b) = M(b,a)</code>. Equality with <code>M(a,b)</code> would require further information about the operation.</p></details>

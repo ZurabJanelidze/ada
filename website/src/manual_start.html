@@ -89,7 +89,7 @@ End Section.</code></pre>
 <tr><td><code>Formulators</code></td><td>Fix patterns. The arity and literal parts together identify each one.</td></tr>
 <tr><td><code>Axiom</code></td><td>Add a premise. Give the vocabulary explicitly to avoid accidentally introducing a new symbol in an assumption.</td></tr>
 <tr><td><code>Axiom-Definition</code></td><td>Add a defining assumption, for example an equivalence. Include its mathematical cost when listing the axioms of the theory.</td></tr>
-<tr><td><code>Theorem-Definition</code></td><td>Introduce fresh notation with a proved defining equation. The editor can supply the introduction proof. A binary operation may define a unary one, as in <code>Square(x) = M(x,x)</code>.</td></tr>
+<tr><td><code>Theorem-Definition</code></td><td>Introduce fresh notation with a defining equation. If the binary operation <code>M(,)</code> is in scope, write <code>Square(x) = M(x,x)</code>. [ADA] checks the definition without asking for a proof.</td></tr>
 <tr><td><code>Lemma</code>, <code>Theorem</code>, <code>Proposition</code>, <code>Corollary</code></td><td>State a proof obligation. These differ in exposition. They have the same force once proved.</td></tr>
 <tr><td><code>Conjecture</code> or an argument's <code>Goal</code></td><td>Record a target. A target can guide search. It supplies no evidence.</td></tr>
 <tr><td><code>Argument</code>, <code>Proof</code>, <code>QED</code></td><td>Open a block or close it. A proof paragraph also creates an argument, even when the opening word is implicit.</td></tr>

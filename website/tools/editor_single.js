@@ -25,11 +25,11 @@ function completeEasyCommand(tr){
 // say "missing" for an open handwritten argument, or "unchecked" for a bare
 // statement in a saved manuscript. Use the actual proof for this distinction.
 class TheoremBadge extends WidgetType{
- constructor(i,label,state,message,body,collapsed,written){
-   super();Object.assign(this,{i,label,state,message,body,collapsed,written})
+ constructor(i,label,state,message,body,collapsed,written,definition){
+   super();Object.assign(this,{i,label,state,message,body,collapsed,written,definition})
  }
  eq(other){
-   return this.i===other.i&&this.label===other.label&&this.state===other.state&&
+   return this.i===other.i&&this.label===other.label&&this.state===other.state&&this.definition===other.definition&&
      this.message===other.message&&this.body===other.body&&this.collapsed===other.collapsed&&this.written===other.written
  }
  updateDOM(node){
@@ -41,10 +41,11 @@ class TheoremBadge extends WidgetType{
    toggle.title=disclosure;
    toggle.setAttribute('aria-label',disclosure);
    toggle.replaceChildren(icon(this.body?'chevron-right':'plus'));
-   const label=confirmed?'Confirmed':this.written?this.state==='dependent'?'Pending':'Confirm':'Find proof';
+   const label=confirmed?'Confirmed':this.definition?'Check definition':this.written?this.state==='dependent'?'Pending':'Confirm':'Find proof';
    const title=confirmed?(this.body?disclosure:'Show proof output for '+this.label):this.written?'Check the proof of '+this.label:
      'Search for a proof of '+this.label+' using the selected engine';
-   const info=title+(confirmed?'':' · '+proofBadgeLabels[this.state])+(this.message?'\n'+this.message:'');
+   const info=(this.definition&&!confirmed?'Check the defining equation':title)+(confirmed?'':' · '+proofBadgeLabels[this.state])+(this.message?'\n'+this.message:'');
+   if(this.definition&&!this.body)toggle.hidden=true;
    action.className='proofBadge '+this.state;
    action.dataset.state=this.state;
    action.title=info;

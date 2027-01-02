@@ -382,6 +382,16 @@ function logicalNotation(text,masked,marks,env,unit){
    }
    return tex+(from<end(a)?atom([{from,to:end(a)}]):'')
  }
+ // Braces and angle brackets are part of the formulator, not grouping
+ // around its entire value. Find its parenthesized logical arguments
+ // without handing their binder commas to the application matcher.
+ function* logicalArguments(tokens){
+   for(const [i,t] of tokens.entries()){
+     if(t.kind!=='group'||!hasLogic(t.children))continue;
+     if(group(t))yield [t.children,i>0&&tokens[i-1].to===t.from];
+     else yield* logicalArguments(t.children)
+   }
+ }
  function formula(a,depth=0,prose=null){
    if(!a.length||depth>64)throw Error('Unfinished logical expression');
    const sub=b=>formula(b,depth+1,prose),head=a[0],k=head.kind;
@@ -447,12 +457,11 @@ function logicalNotation(text,masked,marks,env,unit){
    // can itself have a parameter that is an inference.
    if(a.length===1&&group(head))return parens(sub(head.children));
    const slots=[];
-   for(const [j,t] of a.entries())if(group(t)&&hasLogic(t.children)){
-     const args=t.children;
+   for(const [args,attached] of logicalArguments(a)){
      let at=0;
      // Commas separating actual arguments of F(x, (if ... then ...))
      // are part of the call, unlike the condition list in an inference.
-     if(j&&a[j-1].to===t.from&&!isBinder(args[0]?.kind)&&args[0]?.kind!=='if'){
+     if(attached&&!isBinder(args[0]?.kind)&&args[0]?.kind!=='if'){
        for(const [i,v] of args.entries())if(v.kind===','){
          put(args.slice(at,i));at=i+1
        }
@@ -720,6 +729,9 @@ function logicalNotation(text,masked,marks,env,unit){
    if(a.length===2&&group(head)&&a[1].kind==='negative'&&hasBinary(head.children))
      return nested(head.children);
    if(head.symbol&&(k==='true'||k==='false'))words(head.from,head.to,lead(k==='true'?'True':'False'));
+   // A bound variable in a comprehension is local to the condition.
+   // Typeset the complete application before Leo elides implicit inputs.
+   if(a.some(t=>t.kind==='group'&&!group(t)&&hasLogic(t.children)))return nested(a);
    const groups=a.filter(t=>group(t)&&hasLogic(t.children));
    // Retain the call around its arguments so formula() can distinguish
    // an argument separator from a comma between hypotheses.

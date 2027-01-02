@@ -735,7 +735,7 @@ class Notebook{
      // Only an intentional edit needs the complete underlying paragraph.
      const {rows}=structure(doc),omissions=observationOmissions(rows);
      const i=this.edit?.key;
-     if(this.edit?.navigating&&omissions.hidden.has(rows[i])){
+     if(definitionProofRow(rows[i])||this.edit?.navigating&&omissions.hidden.has(rows[i])){
        this.start(i,null,'navigate');return this.refresh()
      }
      const model=pdfModel(()=>{},{references,caretRuns:new Map(),line:single?region.key:null,
@@ -1131,7 +1131,8 @@ class Notebook{
    const doc=this.doc,line=doc.line(i+1),rows=structure(doc).rows;
    const omitted=observationOmissions(rows);
    if(omitted.hidden.has(rows[i]))return;
-   const attached=omitted.proofs.has(i)?
+   const naming=rows[i].proofGroup?.naming;
+   const attached=omitted.proofs.has(i)||naming?
      allProofDeletions(doc,new Set([i])).changes.filter(c=>c.from>=line.to||c.to<=line.from):[];
    const remove=(includeProof=false)=>{
      if(notebook!==this||active!==this.owner||this.doc!==doc){
@@ -1169,6 +1170,11 @@ class Notebook{
    const cancel=button('Cancel',null,closeDialog);
    const choice=(label,include)=>button(label,'trash-2',()=>{closeDialog();remove(include)},'batchDanger');
    actions.append(el('span','grow'),cancel);
+   if(naming&&attached.length){
+     actions.append(choice('Delete definition',true));
+     body.append(el('p','','This definition spans several source lines. Delete the entire definition?'),actions);
+     cancel.focus();return
+   }
    if(attached.length)actions.append(choice('Delete line only',false),choice('Delete with proof',true));
    else actions.append(choice('Delete line',false));
    body.append(el('p','',attached.length?
@@ -1251,6 +1257,9 @@ class Notebook{
      this.marginChecks=checks;
      let previous=null;
      for(let i=0;i<rows.length;i++){
+       // The definition already carries the verdict. A second margin
+       // here would put a line button over the following paragraph.
+       if(definitionProofRow(rows[i]))continue;
        const pos=this.places.get(i)?.at(-1);
        if(pos){previous=pos;continue}
        const c=checks[i];
@@ -1271,9 +1280,11 @@ class Notebook{
      for(const r of page.regions){
        const i=r.key;
        if(!Number.isInteger(i)||!rows[i]||this.places.get(i)?.[0]!==r)continue;
-       const row=rows[i],unit=units.get(i),claim=proofClaim(row);
+       const row=rows[i],unit=units.get(i);
+       const definition=!row.depth&&!row.paragraph&&(row.cmd==='introduce'||row.cmd==='definition');
+       const claim=!definition&&proofClaim(row);
        const check=checks[i]||'',status=check.status||check;
-       const phase=activity?.index===i?activity.phase:null;
+       const phase=!definition&&activity?.index===i?activity.phase:null;
        const body=row.argumentBody,argument=!!body||row.argumentHeading&&row.end<=i;
        const pending=body&&this.typingBatch&&this.edit?.key>=i&&this.edit.key<=body.end;
        const verdict=argument?(body&&!pending?checkedArgument(body,view,rows):null):verdicts[i];
@@ -1286,7 +1297,8 @@ class Notebook{
        const stateHeading=!!emptyTheoremHeading(row);
        const missingStop=!stateHeading&&!drafting&&unfinishedLine(row);
        const unfinishedProof=!drafting&&/^\s*Proof\.\s*$/i.test(raw)&&tabComment.test(raw);
-       const problem=/^(?:error|miss|open|preview|dependent)/.test(status)||code==='invalid'||code==='dependent';
+       const problem=/^(?:error|miss|open|preview|dependent)/.test(status)||code==='invalid'||code==='dependent'||
+         definition&&verdict?.state==='invalid';
        const issue=visibleStructureIssue(check.uniformity);
        const result=outputView.steps[i]?.data;
        const failed=result?.steps?.find(s=>s.result?.status==='error');
@@ -1307,7 +1319,7 @@ class Notebook{
          problem?prefix+(message||'Check the justification of this line.'):'',
          issue?((issue.uniformity!=null?'Non-uniform':'Unsaturated')+' expression. '+issue.text):''
        ].filter(Boolean).join('\n');
-       const cert=endings?.get(i)?.index,proofSeal=cert!=null?proofCode(reading,view,cert):'';
+       const cert=definition?null:endings?.get(i)?.index,proofSeal=cert!=null?proofCode(reading,view,cert):'';
        if(!r.left){
          r.left=el('div','nbSide nbLeft');r.right=el('div','nbSide nbRight');
          r.page.element.append(r.left,r.right)
@@ -2496,10 +2508,10 @@ class Notebook{
  // Always use the current document. A recent edit can move the hidden
  // proof before the next page layout has replaced the old hit targets.
  nextVisibleLine(key,direction){
-   if(leoArgumentInput()||active.displays.writer==='ada')return key+direction;
-   const {rows}=structure(this.doc),{hidden}=observationOmissions(rows);
+   const {rows}=structure(this.doc);
+   const hidden=leoArgumentInput()||active.displays.writer==='ada'?null:observationOmissions(rows).hidden;
    let i=key+direction;
-   while(rows[i]&&hidden.has(rows[i]))i+=direction;
+   while(rows[i]&&(definitionProofRow(rows[i])||hidden?.has(rows[i])))i+=direction;
    return i
  }
  // Backspace at the opening square can undo an empty proof as a unit.

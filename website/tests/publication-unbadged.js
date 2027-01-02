@@ -6,7 +6,7 @@ const raw=['// @imports '+JSON.stringify([parent]),'Theory 2 (Sets).',
   '# Section (First):','Theorem 2.1. P(a).','Conclude P(a). QED.',
   'Theorem 2.2. P(a).','Conclude P(a). QED.','Theorem 2.3. P(a).',
   '# Section (Second):','Conjecture 2.4. P(a).',
-  'Theorem-Definition 2.5. Test(x) = P(x).','Introduce Test(x) = P(x). QED.',
+  'Theorem 2.5 (Test). P(a).','Conclude P(a). QED.',
   'Theorem 2.6. P(a).','Conclude P(a). QED.'].join('\n');
 const model=await window.adaReadingModel(raw,['parent']);
 const stamps=['2.1','2.2','2.5'];

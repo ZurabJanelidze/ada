@@ -212,6 +212,7 @@ function inspectSnapshot() {
       'tools/editor_depth_view.js','tools/editor_depth_dialog.js','tools/editor_depth_view.css',
       'tools/editor_observations.js','tools/depth_references.js',
       'tests/editor-depth-classification.js','tests/publication-depth.js',
+      'tests/definition-ink.test.mjs','tests/editor-definition-ink.js',
       'tests/editor-observation-export.js','tests/publication-observation-export.js',
       'tests/editor-observation-confirmations.js','tests/editor-observation-editing.js',
       'tests/editor-selective-confirmations.js','tests/editor-confirmed-activity.js',

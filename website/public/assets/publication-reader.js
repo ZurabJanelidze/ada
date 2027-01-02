@@ -153,7 +153,7 @@
   const authorLink = (id,stamp='') => 'publication.html?id='+encodeURIComponent(id)+(stamp?'#item-'+encodeURIComponent(stamp):'');
   const label = r => r.kind+(r.visible?' '+r.visible:'');
   const originsURL=new URL('reader-origins.js?v=12',document.currentScript.src);
-  const displayURL=new URL('reader-display.js?v=18',document.currentScript.src);
+  const displayURL=new URL('reader-display.js?v=19',document.currentScript.src);
   // The checker pins the original reader. All wiki editions share one
   // display reader for proof labels, with notation chosen per edition.
   const hasWriterSettings=displays=>!!displays?.writer||[1,2,3].includes(displays?.logicConvention);
@@ -397,7 +397,7 @@
         else if(r.cluster||r.cmd==='theory'||r.cmd==='end section'||r.cmd==='end subsection'||
             /^ *#+[ \t]+End[ \t]+(?:Supercluster|Section|Subsection)[.:]?[ \t]*$/i.test(r.line))stats=null;
         // Count the claim even when its proof is missing from the book.
-        if(stats&&claims.has(r.stamp))stats.claims.push(r.stamp)
+        if(stats&&r.cmd!=='introduce'&&claims.has(r.stamp))stats.claims.push(r.stamp)
       }
       if(stats&&lines?.[i])stats.grades.push(lines[i].value);
       byNumber.set(r.num,{...r,i,structure:lines?.[i]})
@@ -443,6 +443,9 @@
         continue
       }
       if(kind==='proof'||kind==='proofHeading'){
+        // A cached model can still contain the checked introduction.
+        // Its source remains available through the definition's code tool.
+        if(entry?.definition)continue;
         if(entry){
           let row=byNumber.get(runs.find(r=>r.dest)?.dest);
           // Numbered arguments end in a bare square without a destination.
@@ -471,12 +474,13 @@
         let end=row.i;
         if(rows[end+1]?.cmd==='proof'&&/^\s*Proof\b/i.test(rows[end+1].line))end++;
         while(rows[end+1]?.cmd==='paragraph'||rows[end+1]?.depth>0)end++;
+        const definition=row.cmd==='introduce'||row.cmd==='definition';
         const statementValue=row.structure?.value,proofValue=proofs.get(row.stamp);
-        const value=!proofs.has(row.stamp)?statementValue:
+        const value=definition||!proofs.has(row.stamp)?statementValue:
           window.ADAStructure.combineBadges([statementValue,proofValue]);
         const source=rows.slice(row.i,end+1).map(r=>r.line).join('\n');
         entry={id,firstRow:row.i,position:entries.length,kind:type,visible:row.visible,stamp:row.stamp,title,body,source,proof:[],cited:new Set(),notes:[],
-          sourceLines:lines?.slice(row.i,end+1),lastRow:row.i,value,statementValue,proofValue,
+          sourceLines:lines?.slice(row.i,end+1),lastRow:row.i,value,statementValue,proofValue,definition,
           axiom:!row.depth&&(row.cmd==='axiom'||row.cmd==='definition'||row.cmd==='assume'&&type==='Axiom'),
           search:fold([type,row.visible,title,source,plain(body),current.title,current.sub.at(-1)?.title].join(' '))};
         entries.push(entry);current.parts.push({entry});
@@ -986,7 +990,7 @@
     const subhead = runs => prose(runs).replace(/:\s*$/,'');
     const citation = e => '<a class="citation" href="#'+esc(e.id)+'"><span>'+esc(label(e))+'</span> '+esc(e.title)+'</a>';
     function credited(e,grade){
-      return (grade??'')+(generated.has(e.stamp)?'A':'')
+      return (grade??'')+(!e.definition&&generated.has(e.stamp)?'A':'')
     }
     function statement(e){
       const id=esc(e.id),title=esc(label(e));

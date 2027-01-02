@@ -189713,7 +189713,7 @@ function namingInsertion(row){
 // Convert compact documents once, before rendering or importing. Use
 // the normal reference tracker so numeric citations follow their targets.
 function expandNamingProofs(doc,settings,foldOwner){
- if(settings?.definitionParagraphs||!hasNamingHeaders(doc.toString()))return doc;
+ if((!foldOwner&&settings?.definitionParagraphs)||!hasNamingHeaders(doc.toString()))return doc;
  const rows=structure(doc).rows,changes=[];
  for(const r of rows){
    if(r.cmd!=='introduce'||!r.proofBadge||r.proofGroup||r.waiting||r.depth)continue;
@@ -190788,19 +190788,32 @@ function formatHeadings(tr){
  const rows=changedStructure(tr).rows,local=notebookNumberingScope(tr,rows);
  const edits=headingChanges(rows,tr,local);
  const names=[];
- if(tr.isUserEvent('input.type')||tr.isUserEvent('input.complete')||tr.isUserEvent('input.paste')){
+ if(tr.isUserEvent('input')||tr.isUserEvent('delete')||nbContinuation(tr)){
    const previous=structure(tr.startState.doc).rows,seen=new Set();
    tr.changes.iterChangedRanges((a,b,c,d)=>{
-     if(d===c)return;
      for(let j=tr.newDoc.lineAt(c).number-1;j<tr.newDoc.lineAt(d).number;j++){
        const row=rows[j];
-       if(seen.has(j)||row?.cmd!=='introduce'||row.depth||!row.proofBadge||row.proofGroup||row.waiting)continue;
+       if(seen.has(j)||row?.cmd!=='introduce'||row.depth||!row.proofBadge||row.waiting)continue;
        seen.add(j);
-       const at=tr.changes.invertedDesc.mapPos(row.line.from,1);
-       const prior=previous[tr.startState.doc.lineAt(at).number-1];
-       if(prior?.cmd==='introduce'&&!prior.waiting)continue;
        const edit=namingInsertion(row);
-       if(edit){edits.push(edit);names.push(j)}
+       if(!edit)continue;
+       if(row.proofGroup){
+         // Update only a verbatim one-step introduction of the previous
+         // equation. An authored proof or a simultaneous proof edit stays
+         // intact and must independently establish the revised equation.
+         const at=tr.changes.invertedDesc.mapPos(row.line.from,-1);
+         const prior=previous[tr.startState.doc.lineAt(at).number-1],g=row.proofGroup;
+         if(prior?.cmd!=='introduce'||!prior.proofGroup?.naming||!g.naming||
+            g.start!==j+1||g.end!==g.start||!g.closed)continue;
+         const old=namingInsertion(prior)?.insert,line=rows[g.start].line;
+         if(!old||old===edit.insert||old.slice(1)!==line.text||tr.changes.touchesRange(
+            previous[prior.proofGroup.start].line.from,previous[prior.proofGroup.end].line.to))continue;
+         edits.push({from:line.from,to:line.to,insert:edit.insert.slice(1)})
+       }else{
+         if(d===c||tr.isUserEvent('input.notebook.delete'))continue;
+         edits.push(edit)
+       }
+       names.push(j)
      }
    })
  }
@@ -192987,11 +193000,11 @@ function completeEasyCommand(tr){
 // say "missing" for an open handwritten argument, or "unchecked" for a bare
 // statement in a saved manuscript. Use the actual proof for this distinction.
 class TheoremBadge extends WidgetType{
- constructor(i,label,state,message,body,collapsed,written){
-   super();Object.assign(this,{i,label,state,message,body,collapsed,written})
+ constructor(i,label,state,message,body,collapsed,written,definition){
+   super();Object.assign(this,{i,label,state,message,body,collapsed,written,definition})
  }
  eq(other){
-   return this.i===other.i&&this.label===other.label&&this.state===other.state&&
+   return this.i===other.i&&this.label===other.label&&this.state===other.state&&this.definition===other.definition&&
      this.message===other.message&&this.body===other.body&&this.collapsed===other.collapsed&&this.written===other.written
  }
  updateDOM(node){
@@ -193003,10 +193016,11 @@ class TheoremBadge extends WidgetType{
    toggle.title=disclosure;
    toggle.setAttribute('aria-label',disclosure);
    toggle.replaceChildren(icon(this.body?'chevron-right':'plus'));
-   const label=confirmed?'Confirmed':this.written?this.state==='dependent'?'Pending':'Confirm':'Find proof';
+   const label=confirmed?'Confirmed':this.definition?'Check definition':this.written?this.state==='dependent'?'Pending':'Confirm':'Find proof';
    const title=confirmed?(this.body?disclosure:'Show proof output for '+this.label):this.written?'Check the proof of '+this.label:
      'Search for a proof of '+this.label+' using the selected engine';
-   const info=title+(confirmed?'':' · '+proofBadgeLabels[this.state])+(this.message?'\n'+this.message:'');
+   const info=(this.definition&&!confirmed?'Check the defining equation':title)+(confirmed?'':' · '+proofBadgeLabels[this.state])+(this.message?'\n'+this.message:'');
+   if(this.definition&&!this.body)toggle.hidden=true;
    action.className='proofBadge '+this.state;
    action.dataset.state=this.state;
    action.title=info;
@@ -193382,7 +193396,7 @@ function theoremBadgeSet(rows,folds,verdicts,doc){
    for(let j=i+1;!body&&j<=r.end;j++)body=!!rows[j].line.text.trim();
    const widget=new TheoremBadge(i,displayNumbering(rows).citation(r,resultLabel(r)),state,[verdict?.message,
      generated.has(i)?'Proof generated by [ADA].':view&&state==='confirmed'?'No [ADA] generation recorded.':''
-   ].filter(Boolean).join('\n'),body,collapsed,written);
+   ].filter(Boolean).join('\n'),body,collapsed,written,r.cmd==='introduce');
    // At the start of a closed fold the button must precede the hidden
    // range. While editing, keep the caret before the button instead.
    items.push(Decoration.widget({widget,side:collapsed?-2:1}).range(pos));
@@ -201017,6 +201031,16 @@ function logicalNotation(text,masked,marks,env,unit){
    }
    return tex+(from<end(a)?atom([{from,to:end(a)}]):'')
  }
+ // Braces and angle brackets are part of the formulator, not grouping
+ // around its entire value. Find its parenthesized logical arguments
+ // without handing their binder commas to the application matcher.
+ function* logicalArguments(tokens){
+   for(const [i,t] of tokens.entries()){
+     if(t.kind!=='group'||!hasLogic(t.children))continue;
+     if(group(t))yield [t.children,i>0&&tokens[i-1].to===t.from];
+     else yield* logicalArguments(t.children)
+   }
+ }
  function formula(a,depth=0,prose=null){
    if(!a.length||depth>64)throw Error('Unfinished logical expression');
    const sub=b=>formula(b,depth+1,prose),head=a[0],k=head.kind;
@@ -201082,12 +201106,11 @@ function logicalNotation(text,masked,marks,env,unit){
    // can itself have a parameter that is an inference.
    if(a.length===1&&group(head))return parens(sub(head.children));
    const slots=[];
-   for(const [j,t] of a.entries())if(group(t)&&hasLogic(t.children)){
-     const args=t.children;
+   for(const [args,attached] of logicalArguments(a)){
      let at=0;
      // Commas separating actual arguments of F(x, (if ... then ...))
      // are part of the call, unlike the condition list in an inference.
-     if(j&&a[j-1].to===t.from&&!isBinder(args[0]?.kind)&&args[0]?.kind!=='if'){
+     if(attached&&!isBinder(args[0]?.kind)&&args[0]?.kind!=='if'){
        for(const [i,v] of args.entries())if(v.kind===','){
          put(args.slice(at,i));at=i+1
        }
@@ -201355,6 +201378,9 @@ function logicalNotation(text,masked,marks,env,unit){
    if(a.length===2&&group(head)&&a[1].kind==='negative'&&hasBinary(head.children))
      return nested(head.children);
    if(head.symbol&&(k==='true'||k==='false'))words(head.from,head.to,lead(k==='true'?'True':'False'));
+   // A bound variable in a comprehension is local to the condition.
+   // Typeset the complete application before Leo elides implicit inputs.
+   if(a.some(t=>t.kind==='group'&&!group(t)&&hasLogic(t.children)))return nested(a);
    const groups=a.filter(t=>group(t)&&hasLogic(t.children));
    // Retain the call around its arguments so formula() can distinguish
    // an argument separator from a comma between hypotheses.
@@ -202336,6 +202362,23 @@ function writeSituation(s,env,edits){
  }
 }
 
+// Keep notes surrounding a naming argument, and ordinary introductions
+// inside other proofs. Only the definition's own derivation is omitted.
+function definitionProofRow(row){
+ return row?.paragraph?.naming && row.steps?.some(step=>!step.comment)
+}
+
+// In an axiom-definition the opening list declares the symbols used by
+// the law. Keep quantifiers in the law itself. Offsets still refer to
+// the complete, editable manuscript.
+function definitionLead(row,text){
+ if(row?.cmd!=='definition'||row.depth||row.waiting)return;
+ const from=citationBody(row).start;
+ const prefix=/^Let\s+.+?\s+be\s+such\s+that\s+(?=\S)/iu.exec(text.slice(from));
+ if(!prefix)return;
+ return {from,to:from+prefix[0].length,words:'',writer:true}
+}
+
 // Every surface asks the same question before it typesets a sentence.
 // Authored statements have fixed wording. A formula edit in a generated
 // proof can retain its surrounding "Suppose that" or "Thus".
@@ -202530,6 +202573,20 @@ function leoSeparatedSpans(text,marks,env,readSpan){
 }
 
 function readerSpans(text,marks,env,declaration=false,unit){
+ const lead=!unit?.step&&definitionLead(unit?.rows?.[unit.i],text);
+ if(!lead)return manuscriptSpans(text,marks,env,declaration,unit);
+ const reading=manuscriptSpans(text,marks,env&&{...env,implicit:null},declaration,unit);
+ // A native transcript already replaces the entire statement.
+ if(env?.writer==='ada'&&reading.length)return reading;
+ const spans=reading.filter(s=>s.to<=lead.from||s.from>=lead.to);
+ // Uppercase a sentence opener, never a variable or a symbol.
+ if(/^(?:for (?:any|all|each)|if|we have|there (?:is|exists))\b/.test(text.slice(lead.to))&&
+    !spans.some(s=>s.from===lead.to)){
+   lead.words=text[lead.to].toUpperCase();lead.to++
+ }
+ return spans.concat(lead).sort((a,b)=>a.from-b.from)
+}
+function manuscriptSpans(text,marks,env,declaration,unit){
  if(declaration)return env?.all?typesetVisible(text,expressionMask(text,marks),[],marks):[];
  const row=unit?.rows?.[unit.i],subject=unit?.step||row;
  const owner=manuscriptAuthorship(subject);
@@ -211002,7 +211059,7 @@ class Notebook{
      // Only an intentional edit needs the complete underlying paragraph.
      const {rows}=structure(doc),omissions=observationOmissions(rows);
      const i=this.edit?.key;
-     if(this.edit?.navigating&&omissions.hidden.has(rows[i])){
+     if(definitionProofRow(rows[i])||this.edit?.navigating&&omissions.hidden.has(rows[i])){
        this.start(i,null,'navigate');return this.refresh()
      }
      const model=pdfModel(()=>{},{references,caretRuns:new Map(),line:single?region.key:null,
@@ -211398,7 +211455,8 @@ class Notebook{
    const doc=this.doc,line=doc.line(i+1),rows=structure(doc).rows;
    const omitted=observationOmissions(rows);
    if(omitted.hidden.has(rows[i]))return;
-   const attached=omitted.proofs.has(i)?
+   const naming=rows[i].proofGroup?.naming;
+   const attached=omitted.proofs.has(i)||naming?
      allProofDeletions(doc,new Set([i])).changes.filter(c=>c.from>=line.to||c.to<=line.from):[];
    const remove=(includeProof=false)=>{
      if(notebook!==this||active!==this.owner||this.doc!==doc){
@@ -211436,6 +211494,11 @@ class Notebook{
    const cancel=button('Cancel',null,closeDialog);
    const choice=(label,include)=>button(label,'trash-2',()=>{closeDialog();remove(include)},'batchDanger');
    actions.append(el('span','grow'),cancel);
+   if(naming&&attached.length){
+     actions.append(choice('Delete definition',true));
+     body.append(el('p','','This definition spans several source lines. Delete the entire definition?'),actions);
+     cancel.focus();return
+   }
    if(attached.length)actions.append(choice('Delete line only',false),choice('Delete with proof',true));
    else actions.append(choice('Delete line',false));
    body.append(el('p','',attached.length?
@@ -211518,6 +211581,9 @@ class Notebook{
      this.marginChecks=checks;
      let previous=null;
      for(let i=0;i<rows.length;i++){
+       // The definition already carries the verdict. A second margin
+       // here would put a line button over the following paragraph.
+       if(definitionProofRow(rows[i]))continue;
        const pos=this.places.get(i)?.at(-1);
        if(pos){previous=pos;continue}
        const c=checks[i];
@@ -211538,9 +211604,11 @@ class Notebook{
      for(const r of page.regions){
        const i=r.key;
        if(!Number.isInteger(i)||!rows[i]||this.places.get(i)?.[0]!==r)continue;
-       const row=rows[i],unit=units.get(i),claim=proofClaim(row);
+       const row=rows[i],unit=units.get(i);
+       const definition=!row.depth&&!row.paragraph&&(row.cmd==='introduce'||row.cmd==='definition');
+       const claim=!definition&&proofClaim(row);
        const check=checks[i]||'',status=check.status||check;
-       const phase=activity?.index===i?activity.phase:null;
+       const phase=!definition&&activity?.index===i?activity.phase:null;
        const body=row.argumentBody,argument=!!body||row.argumentHeading&&row.end<=i;
        const pending=body&&this.typingBatch&&this.edit?.key>=i&&this.edit.key<=body.end;
        const verdict=argument?(body&&!pending?checkedArgument(body,view,rows):null):verdicts[i];
@@ -211553,7 +211621,8 @@ class Notebook{
        const stateHeading=!!emptyTheoremHeading(row);
        const missingStop=!stateHeading&&!drafting&&unfinishedLine(row);
        const unfinishedProof=!drafting&&/^\s*Proof\.\s*$/i.test(raw)&&tabComment.test(raw);
-       const problem=/^(?:error|miss|open|preview|dependent)/.test(status)||code==='invalid'||code==='dependent';
+       const problem=/^(?:error|miss|open|preview|dependent)/.test(status)||code==='invalid'||code==='dependent'||
+         definition&&verdict?.state==='invalid';
        const issue=visibleStructureIssue(check.uniformity);
        const result=outputView.steps[i]?.data;
        const failed=result?.steps?.find(s=>s.result?.status==='error');
@@ -211574,7 +211643,7 @@ class Notebook{
          problem?prefix+(message||'Check the justification of this line.'):'',
          issue?((issue.uniformity!=null?'Non-uniform':'Unsaturated')+' expression. '+issue.text):''
        ].filter(Boolean).join('\n');
-       const cert=endings?.get(i)?.index,proofSeal=cert!=null?proofCode(reading,view,cert):'';
+       const cert=definition?null:endings?.get(i)?.index,proofSeal=cert!=null?proofCode(reading,view,cert):'';
        if(!r.left){
          r.left=el('div','nbSide nbLeft');r.right=el('div','nbSide nbRight');
          r.page.element.append(r.left,r.right)
@@ -212763,10 +212832,10 @@ class Notebook{
  // Always use the current document. A recent edit can move the hidden
  // proof before the next page layout has replaced the old hit targets.
  nextVisibleLine(key,direction){
-   if(leoArgumentInput()||active.displays.writer==='ada')return key+direction;
-   const {rows}=structure(this.doc),{hidden}=observationOmissions(rows);
+   const {rows}=structure(this.doc);
+   const hidden=leoArgumentInput()||active.displays.writer==='ada'?null:observationOmissions(rows).hidden;
    let i=key+direction;
-   while(rows[i]&&hidden.has(rows[i]))i+=direction;
+   while(rows[i]&&(definitionProofRow(rows[i])||hidden?.has(rows[i])))i+=direction;
    return i
  }
  // Backspace at the opening square can undo an empty proof as a unit.
@@ -215509,7 +215578,7 @@ const commandManuscript = [
      'Assume a defining equation or equivalence. With P() and Q() declared, this equivalence supplies both directions as premises of the theory.',
      'Axiom-Definition 1.2. For any x, P(x) iff Q(x).','axiom definition law equivalence'],
     ['Theorem-Definition',
-     'Introduce a fresh formulator by proving its defining equality. With M(,) already available, the editor can supply an editable introduction proof. Here two uses of x on the right define one input on the left.',
+     'Write the defining equation once. [ADA] checks that the name is fresh, the inputs are distinct and the expression on the right is in scope. No separate proof is needed. Here M(,) is already available.',
      'Theorem-Definition 1.2 (Diagonal). D(x) = M(x,x).','theorem definition derived notation equality'],
     ['For each …, we define …',
      'Bind the inputs of an axiom-definition before giving one equation. Here the two inputs change order. In Source, the same clause by itself previews the equation.',
@@ -219079,6 +219148,9 @@ function proofExtents(rows,onlyClaims){
 // so the editor's normal heading and reference filters can track them.
 function allProofDeletions(doc,onlyClaims=null){
  const rows=structure(doc).rows;
+ // Bulk removal keeps introductions. Deleting the definition in Notebook
+ // explicitly selects its heading and must also remove the introduction.
+ if(!onlyClaims)onlyClaims=new Set(rows.flatMap((row,i)=>row.cmd==='introduce'?[]:[i]));
  const {removed,claims,skipped,changes}=proofExtents(rows,onlyClaims);
  // Two claims can point at the same explicit argument. In a partial
  // deletion remove only the selected links while another still needs it.
@@ -233247,7 +233319,7 @@ function latexDocument(notify=()=>{},forPDF=false,notebook=false,nativeRow=null)
    const off=row.cmd?citationBody(row).start:row.line.text.search(/\S|$/);
    const raw=row.line.text.slice(0,off)+text+stop;
    const unit=readerUnit(rows,i,null,null,raw);
-   if(!env&&unit&&!(notebook&&nbRawRanges(text).length)){
+   if(!env&&unit&&!definitionLead(row,raw)&&!(notebook&&nbRawRanges(text).length)){
      const refs=links(rows,i,raw);
      if(!manualRow&&!refs.length&&!proofDetailEdits(raw,unit.marks).length)return expression(manuscript(text))+stop;
      return visible({...unit,raw:raw.slice(0,off+text.length)},env,false,off,refs)+stop
@@ -233688,7 +233760,7 @@ function latexDocument(notify=()=>{},forPDF=false,notebook=false,nativeRow=null)
  const proofRanges=new Map();
  rows.forEach((row,i)=>{
    const body=row.proofGroup||row.argumentBody;
-   if(body){
+   if(body&&!body.naming){
      const first=body.steps.find(s=>!(s.cmd==='assume'&&active.displays.writer==='leo'&&
        writerOmitDeclaration(rows,s,visualEnv(s.physical)))&&!omitted(s,s.physical)&&
        (s.announcement||!s.comment||rows[s.physical].cluster));
@@ -233789,6 +233861,7 @@ function latexDocument(notify=()=>{},forPDF=false,notebook=false,nativeRow=null)
      if(rendered)commentLine(rendered,i);
      return
    }
+   if(definitionProofRow(row))return;
    if(!row.line.text.trim()||row.reservation)return;
    if(tabComment.test(row.line.text)){
      commentLine(row.line.text,i);

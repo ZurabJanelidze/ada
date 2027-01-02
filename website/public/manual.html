@@ -146,7 +146,7 @@ End Section.</code></pre>
 <tr><td><code>Formulators</code></td><td>Fix patterns. The arity and literal parts together identify each one.</td></tr>
 <tr><td><code>Axiom</code></td><td>Add a premise. Give the vocabulary explicitly to avoid accidentally introducing a new symbol in an assumption.</td></tr>
 <tr><td><code>Axiom-Definition</code></td><td>Add a defining assumption, for example an equivalence. Include its mathematical cost when listing the axioms of the theory.</td></tr>
-<tr><td><code>Theorem-Definition</code></td><td>Introduce fresh notation with a proved defining equation. The editor can supply the introduction proof. A binary operation may define a unary one, as in <code>Square(x) = M(x,x)</code>.</td></tr>
+<tr><td><code>Theorem-Definition</code></td><td>Introduce fresh notation with a defining equation. If the binary operation <code>M(,)</code> is in scope, write <code>Square(x) = M(x,x)</code>. [ADA] checks the definition without asking for a proof.</td></tr>
 <tr><td><code>Lemma</code>, <code>Theorem</code>, <code>Proposition</code>, <code>Corollary</code></td><td>State a proof obligation. These differ in exposition. They have the same force once proved.</td></tr>
 <tr><td><code>Conjecture</code> or an argument's <code>Goal</code></td><td>Record a target. A target can guide search. It supplies no evidence.</td></tr>
 <tr><td><code>Argument</code>, <code>Proof</code>, <code>QED</code></td><td>Open a block or close it. A proof paragraph also creates an argument, even when the opening word is implicit.</td></tr>
@@ -1188,7 +1188,7 @@ Theorem 1.6. S(a).</code></pre>
 <p>Choose <strong>Confirm labels</strong> to apply the preview. Closing the chart without confirming discards the preview. The <code>.ada</code> file stores the criterion, cutoffs and labels so that inheriting theories can cite the results by their displayed names. Choose <strong>Original labels</strong> to undo the classification. You can also adjust the cutoffs under <strong>View → Classify theorems…</strong>.</p>
 <p>Notebook, Source, the wiki, PDF and LaTeX show observation statements and omit their proofs. In other proofs they omit deductions that use observations. If this leaves no deductions in a completed proof, only the statement remains. The <strong>Proof</strong> heading and <strong>QED</strong> disappear too.</p>
 <p>Choose <strong>View → Show omitted proof steps</strong> to inspect or edit the full proof in Notebook or Source. This switch leaves PDF and LaTeX unchanged. [ADA], the checker, the saved .ada file and Python replay retain every step.</p>
-<p>A theorem-definition appears as <strong>Definition</strong> and retains its proof. Definitions stay outside the four groups. Moving the cursor onto a heading in Source reveals the original command for editing.</p>
+<p>A theorem-definition appears as <strong>Definition</strong>. Write the defining equation once. [ADA] checks that the name is new, the inputs are distinct and the defining expression uses only those inputs and the vocabulary already in scope. The source keeps the introduction step for verification. Notebook, the public reader and PDF show just the definition. An axiom-definition displays its law without repeating the list of new formulators. You can edit that list in Source.</p>
 
 <h3 id="revising-all-proofs">Revising all proofs</h3>
 <p>Choose <strong>Proof → Revise all proofs…</strong> or click <strong>Revise all proofs…</strong> in the editor’s complexity chart. Keep <strong>Substantiality</strong> to minimise depth × proof complexity, or choose <strong>Proof complexity</strong> to minimise the cost of the proof expression alone. Click <strong>Start revision</strong>.</p>
@@ -1554,7 +1554,6 @@ We have shown that for any x, y, if x = y then y = x. QED.</code></pre></details
 <pre data-example><code>Theory 1 (A diagonal).
 Formulators 1.1. M(,), a.
 Theorem-Definition 1.2 (square). Square(x) = M(x,x).
-Introduce Square(x) = M(x,x). QED.
 Theorem 1.3. Square(a) = M(a,a).
 Conclude by square#2 with a: Square(a) = M(a,a). QED.</code></pre>
 <details><summary>Vary the arity</summary><p>The first component declares the new name. The second supplies the law. Try <code>Opp(x,y) = M(y,x)</code> instead and add a second constant <code>b</code>. You can prove <code>Opp(a,b) = M(b,a)</code>. Equality with <code>M(a,b)</code> would require further information about the operation.</p></details>

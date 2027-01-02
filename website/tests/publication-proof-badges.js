@@ -45,6 +45,11 @@ window.showPublication(item,model);
 assert(!document.querySelector('.adaQedBadge'),'A badge escaped into the theorem statement');
 for(const stamp of stamps){
   const entry=document.getElementById('item-'+stamp);
+  if(stamp==='1.10'){
+    assert(!entry.querySelector('[data-tool="proof"],[data-tool="fitch"],.structureBadge'),
+      'Naming credit exposed a proof on a definition');
+    continue
+  }
   const generated=legacy||stamp!=='1.8';
   for(const kind of ['proof','fitch','code']){
     entry.querySelector('[data-tool="'+kind+'"]').click();
@@ -74,9 +79,7 @@ for(const stamp of stamps){
     assert(field('.adaCertificateTitle')==='Proof certificate'&&
       field('.adaCertificateClaim').startsWith(entry.querySelector('.tag').textContent)&&
       field('.adaCertificateCheck strong')==='Confirmed','Missing proof identification or saved check');
-    if(item.adaStrategies?.[stamp]?.automatic){
-      assert(field('.adaStrategyMissing').includes('directly')&&!field('.adaSearchTime'),'Wrong naming details')
-    }else if(item.adaStrategies?.[stamp]){
+    if(item.adaStrategies?.[stamp]){
       assert(popup().querySelector('.adaEngineName').textContent===engines[stamp],'Wrong engine');
       const names=[...popup().querySelectorAll('li')].map(row=>row.textContent);
       const expected=[item.adaStrategies[stamp].strategy];

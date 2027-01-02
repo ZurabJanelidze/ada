@@ -13,7 +13,7 @@ import {read,inspect,publish,runPython,sha,version} from './revision/certify-run
 import {archiveBytes,archiveFormat} from '../worker/python.mjs';
 import {generatedProofStamps,portableOrigins} from '../worker/proof-origins.mjs';
 import {readWorkspaceSource} from './workspace-source.mjs';
-import {categoryInsert,displayPredecessors,editionKernel} from './category-insert.mjs';
+import {categoryInsert,editionKernel,publicationPredecessors} from './category-insert.mjs';
 
 const title='General Category Theory';
 const author='zurabjanelidze';
@@ -207,8 +207,7 @@ async function planEdition(source,owner,query,pending,tmp,log){
   const kernel=editionKernel(title);
   // A continuation can have a new title. Resolve the prior edition by
   // its public ID, independently of the check for a collision on the new title.
-  const displays=displayPredecessors(source);
-  const history=displays.length?displays:source.prior?[source.prior]:[];
+  const history=publicationPredecessors(source);
   const pinned=[source.id,...history.flatMap(ref=>[ref.id,ref.previous])].filter(Boolean).map(key);
   const ids=source.m.imports.map(i=>key(i.publicationId)).join(',');
   log('Looking for an existing edition of '+title+'…');
@@ -239,8 +238,9 @@ async function planEdition(source,owner,query,pending,tmp,log){
     }
     assert(prev.next===source.edition,'The next edition number has changed for '+title+'. Check its publication history.');
     source={...source,prior:{...source.prior,series:prev.family}};
-    // A repeated fingerprint is safe only for the display editions verified above.
-    existing=existing.filter(p=>p.id===source.id||(p.manuscript_hash===source.hash&&!displays.some(ref=>ref.id===p.id))||
+    // Reject a duplicate manuscript even in this series. Retrying the exact
+    // new ID is safe because the complete stored package is verified below.
+    existing=existing.filter(p=>p.id===source.id||p.manuscript_hash===source.hash||
       p.family!==prev.family||p.edition>prev.edition);
   }
   function prerequisites(){

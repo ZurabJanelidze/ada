@@ -1,7 +1,38 @@
+// Keep notes surrounding a naming argument, and ordinary introductions
+// inside other proofs. Only the definition's own derivation is omitted.
+function definitionProofRow(row){
+ return row?.paragraph?.naming && row.steps?.some(step=>!step.comment)
+}
+
+// In an axiom-definition the opening list declares the symbols used by
+// the law. Keep quantifiers in the law itself. Offsets still refer to
+// the complete, editable manuscript.
+function definitionLead(row,text){
+ if(row?.cmd!=='definition'||row.depth||row.waiting)return;
+ const from=citationBody(row).start;
+ const prefix=/^Let\s+.+?\s+be\s+such\s+that\s+(?=\S)/iu.exec(text.slice(from));
+ if(!prefix)return;
+ return {from,to:from+prefix[0].length,words:'',writer:true}
+}
+
 // Every surface asks the same question before it typesets a sentence.
 // Authored statements have fixed wording. A formula edit in a generated
 // proof can retain its surrounding "Suppose that" or "Thus".
 function readerSpans(text,marks,env,declaration=false,unit){
+ const lead=!unit?.step&&definitionLead(unit?.rows?.[unit.i],text);
+ if(!lead)return manuscriptSpans(text,marks,env,declaration,unit);
+ const reading=manuscriptSpans(text,marks,env&&{...env,implicit:null},declaration,unit);
+ // A native transcript already replaces the entire statement.
+ if(env?.writer==='ada'&&reading.length)return reading;
+ const spans=reading.filter(s=>s.to<=lead.from||s.from>=lead.to);
+ // Uppercase a sentence opener, never a variable or a symbol.
+ if(/^(?:for (?:any|all|each)|if|we have|there (?:is|exists))\b/.test(text.slice(lead.to))&&
+    !spans.some(s=>s.from===lead.to)){
+   lead.words=text[lead.to].toUpperCase();lead.to++
+ }
+ return spans.concat(lead).sort((a,b)=>a.from-b.from)
+}
+function manuscriptSpans(text,marks,env,declaration,unit){
  if(declaration)return env?.all?typesetVisible(text,expressionMask(text,marks),[],marks):[];
  const row=unit?.rows?.[unit.i],subject=unit?.step||row;
  const owner=manuscriptAuthorship(subject);

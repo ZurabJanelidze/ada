@@ -107,6 +107,9 @@ function proofExtents(rows,onlyClaims){
 // so the editor's normal heading and reference filters can track them.
 function allProofDeletions(doc,onlyClaims=null){
  const rows=structure(doc).rows;
+ // Bulk removal keeps introductions. Deleting the definition in Notebook
+ // explicitly selects its heading and must also remove the introduction.
+ if(!onlyClaims)onlyClaims=new Set(rows.flatMap((row,i)=>row.cmd==='introduce'?[]:[i]));
  const {removed,claims,skipped,changes}=proofExtents(rows,onlyClaims);
  // Two claims can point at the same explicit argument. In a partial
  // deletion remove only the selected links while another still needs it.

@@ -161,4 +161,14 @@ def install(html, once, *, editor=False):
                'add(hit.to-leoCitationOffset(r,hit,r.offset||0),scope[hit.target.index]);')
         from authored_layout import install as authored_layout
         html = authored_layout(html, once)
+    # Keep the checked naming argument in the verification plan, but do
+    # not print or register it as a separate proof in any reading format.
+    anchor = '   const body=row.proofGroup||row.argumentBody;\n   if(body){'
+    change(anchor, anchor.replace('if(body)', 'if(body&&!body.naming)'))
+    anchor = '   if(!row.line.text.trim()||row.reservation)return;'
+    change(anchor, '   if(definitionProofRow(row))return;\n' + anchor)
+    # The unformatted writer can normally skip the span reader. The
+    # declaration before a defining law still needs a source-relative edit.
+    anchor = '   if(!env&&unit'
+    change(anchor, anchor + '&&!definitionLead(row,raw)')
     return html
